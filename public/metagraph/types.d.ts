@@ -10272,6 +10272,22 @@ export interface components {
                 short_funding: "lift" | "mint";
                 short_yield_multiplier: components["schemas"]["ChainU32"];
                 shorting_enabled: boolean;
+                /** @description Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms. */
+                terms?: {
+                    charge_interval_blocks: components["schemas"]["ChainU32"];
+                    deprecated_yield_margin_bps: components["schemas"]["ChainU32"];
+                    long_apr_bps: components["schemas"]["ChainU32"];
+                    long_dump_cover_bps: components["schemas"]["ChainU32"];
+                    long_rate_cap_bps: components["schemas"]["ChainU32"];
+                    max_long_duration_blocks: components["schemas"]["ChainU32"];
+                    max_long_share_bps: components["schemas"]["ChainU32"];
+                    max_short_duration_blocks: components["schemas"]["ChainU32"];
+                    max_short_share_bps: components["schemas"]["ChainU32"];
+                    min_notional_rao: string;
+                    short_apr_bps: components["schemas"]["ChainU32"];
+                    short_cover_bps: components["schemas"]["ChainU32"];
+                    short_rate_cap_bps: components["schemas"]["ChainU32"];
+                };
                 total_positions: components["schemas"]["ChainU32"];
             };
             /** @description SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */

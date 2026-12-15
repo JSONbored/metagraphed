@@ -2606,7 +2606,27 @@ export type ChainStateLending = {
   short_funding: Scalars['String']['output'];
   short_yield_multiplier: Scalars['Float']['output'];
   shorting_enabled: Scalars['Boolean']['output'];
+  /** Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms. */
+  terms?: Maybe<ChainStateLendingTerms>;
   total_positions: Scalars['Float']['output'];
+};
+
+/** Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms. */
+export type ChainStateLendingTerms = {
+  __typename?: 'ChainStateLendingTerms';
+  charge_interval_blocks: Scalars['Float']['output'];
+  deprecated_yield_margin_bps: Scalars['Float']['output'];
+  long_apr_bps: Scalars['Float']['output'];
+  long_dump_cover_bps: Scalars['Float']['output'];
+  long_rate_cap_bps: Scalars['Float']['output'];
+  max_long_duration_blocks: Scalars['Float']['output'];
+  max_long_share_bps: Scalars['Float']['output'];
+  max_short_duration_blocks: Scalars['Float']['output'];
+  max_short_share_bps: Scalars['Float']['output'];
+  min_notional_rao: Scalars['String']['output'];
+  short_apr_bps: Scalars['Float']['output'];
+  short_cover_bps: Scalars['Float']['output'];
+  short_rate_cap_bps: Scalars['Float']['output'];
 };
 
 export type ChainSubnetChange = {
@@ -12007,6 +12027,7 @@ export type ResolversTypes = ResolversObject<{
   ChainStakeTransfersNetwork: ResolverTypeWrapper<ChainStakeTransfersNetwork>;
   ChainStakeTransfersSubnet: ResolverTypeWrapper<ChainStakeTransfersSubnet>;
   ChainStateLending: ResolverTypeWrapper<ChainStateLending>;
+  ChainStateLendingTerms: ResolverTypeWrapper<ChainStateLendingTerms>;
   ChainSubnetChange: ResolverTypeWrapper<ChainSubnetChange>;
   ChainSubnetChanges: ResolverTypeWrapper<ChainSubnetChanges>;
   ChainSubnetLifecycle: ResolverTypeWrapper<ChainSubnetLifecycle>;
@@ -12643,6 +12664,7 @@ export type ResolversParentTypes = ResolversObject<{
   ChainStakeTransfersNetwork: ChainStakeTransfersNetwork;
   ChainStakeTransfersSubnet: ChainStakeTransfersSubnet;
   ChainStateLending: ChainStateLending;
+  ChainStateLendingTerms: ChainStateLendingTerms;
   ChainSubnetChange: ChainSubnetChange;
   ChainSubnetChanges: ChainSubnetChanges;
   ChainSubnetLifecycle: ChainSubnetLifecycle;
@@ -14972,7 +14994,24 @@ export type ChainStateLendingResolvers<ContextType = GqlContext, ParentType exte
   short_funding?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   short_yield_multiplier?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   shorting_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  terms?: Resolver<Maybe<ResolversTypes['ChainStateLendingTerms']>, ParentType, ContextType>;
   total_positions?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type ChainStateLendingTermsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainStateLendingTerms'] = ResolversParentTypes['ChainStateLendingTerms']> = ResolversObject<{
+  charge_interval_blocks?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  deprecated_yield_margin_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  long_apr_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  long_dump_cover_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  long_rate_cap_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  max_long_duration_blocks?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  max_long_share_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  max_short_duration_blocks?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  max_short_share_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  min_notional_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  short_apr_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  short_cover_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  short_rate_cap_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type ChainSubnetChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSubnetChange'] = ResolversParentTypes['ChainSubnetChange']> = ResolversObject<{
@@ -20421,6 +20460,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ChainStakeTransfersNetwork?: ChainStakeTransfersNetworkResolvers<ContextType>;
   ChainStakeTransfersSubnet?: ChainStakeTransfersSubnetResolvers<ContextType>;
   ChainStateLending?: ChainStateLendingResolvers<ContextType>;
+  ChainStateLendingTerms?: ChainStateLendingTermsResolvers<ContextType>;
   ChainSubnetChange?: ChainSubnetChangeResolvers<ContextType>;
   ChainSubnetChanges?: ChainSubnetChangesResolvers<ContextType>;
   ChainSubnetLifecycle?: ChainSubnetLifecycleResolvers<ContextType>;
