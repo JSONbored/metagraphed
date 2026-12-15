@@ -37,7 +37,7 @@ import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 const schema = buildSchema(SDL);
 const queryFields = schema.getQueryType()!.getFields();
 
-describe("validator economics at a shared metagraph block", () => {
+describe("neuron and validator reads at a shared metagraph block", () => {
   const start = { netuid: 64, block_number: 9_724_377 };
   const end = { ...start, block_number: 9_724_402 };
 
@@ -51,6 +51,20 @@ describe("validator economics at a shared metagraph block", () => {
     );
     assert.deepEqual(held, { block: end.block_number, answers: 2 });
     assert.equal(calls, 2);
+  });
+
+  test("a neuron refresh between MCP and GraphQL keeps the second triple", async () => {
+    const stamps = [start, end, end];
+    const triples = [
+      [start, start, end],
+      [end, end, end],
+    ];
+    const held = await withinMetagraphBlock(
+      64,
+      async () => stamps.shift() ?? null,
+      async () => triples.shift(),
+    );
+    assert.deepEqual(held?.answers, [end, end, end]);
   });
 
   test("a stable disagreement still fails the exact comparison", async () => {

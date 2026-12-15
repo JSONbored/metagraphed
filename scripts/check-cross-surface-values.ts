@@ -86,6 +86,7 @@ const SUBNET_READS = new Set([
   "get_subnet_lease_history",
   "get_subnet_services",
   "get_subnet_validator_economics",
+  "get_neuron",
 ]);
 const REQUIRED_COMPARISONS = [
   ...SUBNET_READS,
@@ -524,7 +525,7 @@ export function sharedTaoWindow(rows: Row[]): boolean {
   );
 }
 
-// The validator earning floor reads live neuron weights. The economics
+// The neuron detail and validator earning floor read live weights. The economics
 // artifact timestamp describes reserves, so it cannot date those weights.
 // Read the same subnet's metagraph block on both sides of the comparison.
 export async function withinMetagraphBlock<T>(
@@ -679,7 +680,7 @@ export async function run(
     };
 
     let answers;
-    if (tool === "get_subnet_validator_economics") {
+    if (tool === "get_subnet_validator_economics" || tool === "get_neuron") {
       const { netuid } = mcpArgs;
       const query = `{ neuron(netuid: ${netuid}, uid: 0) { netuid block_number } }`;
       const observe = async () => {
@@ -699,7 +700,7 @@ export async function run(
         report.declined.push(`${tool}: no stable metagraph block`);
         continue;
       }
-      console.log(`Compared SN${netuid} validator economics at ${held.block}.`);
+      console.log(`Compared SN${netuid} ${tool} at ${held.block}.`);
       answers = held.answers;
     } else {
       answers = await readAnswers();
