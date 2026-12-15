@@ -12,10 +12,7 @@
 // A registration is a run of state.subnets rows holding one
 // `registered_at_block`; it was deregistered where its last row closed, or
 // at the next registration of its netuid where that came first (the runtime
-// prunes a subnet inside the registration that reuses its netuid). A day's
-// deregistration inputs are each subnet's last epoch of that UTC day,
-// pinned to the day's newest epoch block, with the registration, mechanism
-// and immunity period held there.
+// prunes a subnet inside the registration that reuses its netuid).
 //
 // A subnet's timeline reads every state.subnets and state.subnet_identities
 // row of its netuid, oldest first, with the history walk's completeness
@@ -46,6 +43,74 @@ const LATER = { registered: 0, deregistered: 1 } as const;
 
 const ms = (column: string) =>
   `(extract(epoch FROM ${column}) * 1000)::bigint::text`;
+
+// A daily capture is already a network-wide snapshot. Where it is absent
+// or incomplete, use the market pass at one block for every subnet. The
+// root row identifies the pass even on days when root has no epoch. A
+// missing market price is an incomplete read, unlike a measured zero.
+// Check membership against the registrations at that block before ranking.
+// Never fill an older registration with a later mechanism or immunity rule.
+const DAILY_RANK_INPUTS = `
+WITH bounds AS (
+  SELECT ?::date AS lo, COALESCE(?::date, (now() AT TIME ZONE 'UTC')::date + 1) AS hi
+), daily AS MATERIALIZED (
+  SELECT a.* FROM app.subnet_deregistration_daily a, bounds b
+  WHERE a.snapshot_date >= to_char(b.lo, 'YYYY-MM-DD')
+    AND a.snapshot_date < to_char(b.hi, 'YYYY-MM-DD') AND a.netuid <> 0
+), captures AS (
+  SELECT snapshot_date AS day, min(pinned_block) AS pin, min(captured_at) AS stamp,
+    min(network_immunity_period) AS immunity, count(*) AS expected
+  FROM daily GROUP BY snapshot_date
+  HAVING min(pinned_block) = max(pinned_block)
+    AND min(network_immunity_period) = max(network_immunity_period)
+    AND min(captured_at) = max(captured_at)
+    AND bool_and(pinned_block IS NOT NULL AND network_immunity_period IS NOT NULL
+      AND registered_at_block IS NOT NULL AND subnet_mechanism IS NOT NULL)
+), pool AS MATERIALIZED (
+  -- pool_days_day (day, netuid) bounds the read. Only sampled rows
+  -- have the pinned moving price in alpha_price (migration 0080).
+  SELECT to_char(p.day, 'YYYY-MM-DD') AS day, p.block_number AS pin,
+    p.netuid, p.alpha_price, p.observed_at
+  FROM market.pool_days p, bounds b
+  WHERE p.day >= b.lo AND p.day < b.hi AND p.sampled
+), market_days AS (
+  SELECT day, pin, (extract(epoch FROM max(observed_at)) * 1000)::bigint AS stamp,
+    count(*) FILTER (WHERE netuid <> 0) AS expected
+  FROM pool GROUP BY day, pin HAVING bool_or(netuid = 0)
+), sources AS (
+  SELECT day, pin, stamp, immunity, expected, true AS captured FROM captures
+  UNION ALL
+  SELECT m.day, m.pin, m.stamp, h.value, m.expected, false
+  FROM market_days m JOIN chain_params h ON h.param = (
+    SELECT id FROM hyperparams WHERE scope = 'storage' AND name = 'network_immunity_period'
+  ) AND h.valid_from <= m.pin AND (h.valid_to IS NULL OR h.valid_to > m.pin)
+), candidates AS MATERIALIZED (
+  SELECT d.*, s.netuid, s.registered_at_block,
+    CASE WHEN d.captured THEN a.moving_price ELSE p.alpha_price END AS price,
+    CASE WHEN d.captured THEN a.subnet_mechanism ELSE (
+      SELECT (x."values"->>'subnet_mechanism')::integer FROM subnet_value_epochs x
+      WHERE x.netuid = s.netuid AND x.block_number <= d.pin
+        AND x.block_number >= s.registered_at_block
+      ORDER BY x.block_number DESC LIMIT 1
+    ) END AS mechanism,
+    CASE WHEN d.captured THEN a.netuid IS NOT NULL ELSE p.alpha_price IS NOT NULL END AS measured
+  FROM sources d JOIN subnets s ON s.netuid <> 0 AND s.valid_from <= d.pin
+    AND (s.valid_to IS NULL OR s.valid_to > d.pin)
+  LEFT JOIN daily a ON d.captured AND a.snapshot_date = d.day AND a.netuid = s.netuid
+    AND a.registered_at_block = s.registered_at_block
+  LEFT JOIN pool p ON NOT d.captured AND p.day = d.day AND p.pin = d.pin
+    AND p.netuid = s.netuid
+), chosen AS (
+  SELECT DISTINCT ON (day) day, captured FROM candidates GROUP BY day, captured
+  HAVING count(*) = max(expected) AND bool_and(measured AND mechanism IS NOT NULL)
+  ORDER BY day, captured DESC
+)
+SELECT day AS snapshot_date, netuid, price AS moving_price,
+  registered_at_block::float8 AS registered_at_block, mechanism::integer AS subnet_mechanism,
+  immunity::float8 AS network_immunity_period, pin::float8 AS pinned_block,
+  stamp::float8 AS captured_at
+FROM candidates JOIN chosen USING (day, captured) ORDER BY day, netuid
+`;
 
 export function createSubnetHistoryReads(
   state: Query,
@@ -301,51 +366,10 @@ export function createSubnetHistoryReads(
 
     timelines: () => histories(null),
 
-    async deregistrationDays(sinceDay: string) {
-      if (
-        !(await all(["metagraph", "subnets", "subnet_values", "chain_params"]))
-      )
+    async deregistrationDays(sinceDay: string, beforeDay?: string) {
+      if (!(await all(["subnets", "subnet_values", "chain_params"])))
         return null;
-      // Bounded by index probes, not a scan of the epoch history: each
-      // subnet's last epoch of each day in the window through the
-      // (netuid, block_time) index, then per day and per row one probe for
-      // the value held at the pinned block, or the first observed after it
-      // where the census began later than the metagraph.
-      const held = (column: string, from: string, block: string) =>
-        `COALESCE((SELECT x.${column} FROM ${from} AND x.${block} <= d.pinned ` +
-        `ORDER BY x.${block} DESC LIMIT 1), (SELECT x.${column} FROM ${from} ` +
-        `AND x.${block} > d.pinned ORDER BY x.${block} LIMIT 1))`;
-      return state.query(
-        "WITH n AS (SELECT DISTINCT netuid FROM subnets), " +
-          "g AS (SELECT g::date AS day FROM generate_series(?::date, " +
-          "(SELECT max(block_time) AT TIME ZONE 'UTC' FROM metagraph_current)::date, " +
-          "interval '1 day') g), " +
-          "last AS MATERIALIZED (SELECT n.netuid, g.day, e.block_number, e.block_time, e.moving_price " +
-          "FROM g CROSS JOIN n CROSS JOIN LATERAL (SELECT block_number, block_time, moving_price " +
-          "FROM metagraph_history m WHERE m.netuid = n.netuid " +
-          "AND m.block_time >= g.day::timestamp AT TIME ZONE 'UTC' " +
-          "AND m.block_time < (g.day + 1)::timestamp AT TIME ZONE 'UTC' " +
-          "ORDER BY m.block_time DESC LIMIT 1) e), " +
-          "days AS (SELECT day, max(block_number) AS pinned, max(block_time) AS pinned_at " +
-          "FROM last GROUP BY day), " +
-          "pinned AS (SELECT d.*, " +
-          held(
-            "value",
-            "chain_params x WHERE x.param = (SELECT id FROM hyperparams " +
-              "WHERE scope = 'storage' AND name = 'network_immunity_period')",
-            "valid_from",
-          ) +
-          " AS immunity FROM days d) " +
-          "SELECT to_char(l.day, 'YYYY-MM-DD') AS snapshot_date, l.netuid, " +
-          "l.moving_price::float8 AS moving_price, s.registered_at_block::float8 AS registered_at_block, " +
-          `(${held('"values"', "subnet_value_epochs x WHERE x.netuid = l.netuid", "block_number")}->>'subnet_mechanism')::integer ` +
-          "AS subnet_mechanism, d.immunity::float8 AS network_immunity_period, " +
-          "d.pinned::float8 AS pinned_block, (extract(epoch FROM d.pinned_at) * 1000)::float8 AS captured_at " +
-          "FROM last l JOIN pinned d ON d.day = l.day " +
-          "JOIN subnets s ON s.netuid = l.netuid AND s.valid_from <= d.pinned " +
-          "AND (s.valid_to IS NULL OR s.valid_to > d.pinned) ORDER BY l.day, l.netuid",
-        [sinceDay],
-      );
+      return state.query(DAILY_RANK_INPUTS, [sinceDay, beforeDay ?? null]);
     },
   };
 }
