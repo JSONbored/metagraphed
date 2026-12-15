@@ -6968,6 +6968,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         });
       const subnets = page.map((subnet: Row) => ({
         netuid: subnet.netuid,
+        registered_at_block: subnet.registered_at_block ?? null,
         slug: subnet.slug ?? null,
         title: subnet.name ?? null,
         subnet_type: subnet.subnet_type ?? null,

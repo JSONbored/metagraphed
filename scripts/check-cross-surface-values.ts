@@ -28,9 +28,15 @@ import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { mcpRpc } from "./mcp-catalog.ts";
 import { verifyActivity } from "./lib/finney-activity.ts";
 import {
+  ECONOMICS_STORAGE_MAPS,
+  LIVE_ECONOMICS_DEFAULT_RPC_URL,
+} from "../src/live-economics-refresh.ts";
+import { createSubtensorPinnedStorage } from "../src/subtensor-pinned-storage.ts";
+import {
   catalogIndex,
   catalogRead,
   compareDirectory,
+  compareRegistrations,
   compareSurfaceHistory,
   compareTimeline,
   compareTurnoverPages,
@@ -1062,6 +1068,20 @@ async function checkFinneyCatalog() {
     sleep,
   );
   const index = catalogIndex(directory);
+  const archive = createSubtensorPinnedStorage({
+    rpcUrl: LIVE_ECONOMICS_DEFAULT_RPC_URL,
+  });
+  const { blockHash, blockNumber } = await archive.pinHead(true);
+  const active = await archive.activeNetuids(blockHash);
+  const registrations = await archive.readNetuidMap(
+    ECONOMICS_STORAGE_MAPS.network_registered_at,
+    blockHash,
+    active,
+  );
+  console.log(
+    `Finalized Finney ${blockNumber} (${blockHash}) has ${active.length} active networks including root.`,
+  );
+  compareRegistrations(index, active, registrations);
   const graphqlPages = await compareDirectory(index, "graphql", (cursor) => {
     const query = subnetPageQuery(cursor === null ? null : String(cursor));
     const plan = {

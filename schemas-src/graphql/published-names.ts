@@ -1059,7 +1059,6 @@ export const PROJECTED_TYPES: Readonly<Record<string, ProjectedType>> = {
       "native_slug",
       "participant_count",
       "partnership",
-      "registered_at_block",
       "registry_observed_count",
       "social",
       "source_repo",
