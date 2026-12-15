@@ -232,6 +232,22 @@ if (phase === "pool-inventory") {
       observed: history.observed_block, recent: history.epoch_count, next: history.next_before, steps }));
   }
   console.log(JSON.stringify({ inventoried_subnets: netuids.length }));
+} else if (phase === "short-epochs") {
+  await prepareMcpProbe(mcp);
+  const netuid = 1;
+  const hotkey = "5HbNZ77cXQXbUjXG3YLVBGk6N4WbtKtGQYAWLXd2aWa8fqGe";
+  const data = await page({ netuid, hotkey, before:9729053, limit:32 }, true);
+  const rows = data.history.filter((point: Point) =>
+    point.epoch_block >= 9727568 && point.epoch_block <= 9728954);
+  // Compare each expected close with its actual on-chain epoch clock and
+  // nonempty pool at the recorded block. The spacing alone is not evidence.
+  assert.equal(rows.length,15);
+  for (const [i,point] of rows.entries()) {
+    assert.equal(point.epoch_block,9728954-99*i);
+    assert.ok(point.alpha && point.shares);
+    await verify(netuid,hotkey,point);
+  }
+  console.log(JSON.stringify({ netuid, consecutive_verified_epochs:rows.length }));
 } else {
   assert.ok(["pool-pages", "pool-recovery", "pool-performance"].includes(phase));
   await prepareMcpProbe(mcp);

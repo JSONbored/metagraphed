@@ -336,7 +336,30 @@ async function balances() {
   assert.ok(current.point_count && current.captured_from);
   const id = accountIdFromSs58(owner)!;
   const storage = "0x"+Buffer.concat([storageMapPrefix("System","Account"),blake2b(id,{dkLen:16}),id]).toString("hex");
-  for (const p of [current.points[0],current.points.at(-1)]) {
+  const checks = [current.points[0],current.points.at(-1)];
+  if (phase === "balance-recovery") {
+    const older = await days({window:"30d",before:"2026-12-01"});
+    const close = older.points.at(-1);
+    assert.ok(close && !close.carried && close.source_day === "2026-11-30");
+    assert.equal(close.block_number,9623260);
+    assert.ok(current.captured_from <= close.day);
+    const retained = current.points.find((p: any) => p.block_number === 9636321);
+    assert.ok(retained && retained.source_day === "2026-12-02");
+    checks.push(close,retained);
+    const prefix = "0x"+Buffer.from(storageMapPrefix("Timestamp","Now")).toString("hex");
+    const readDay = async (block: number) => {
+      const hash = await rpc("chain_getBlockHash",[block]);
+      if (block === close.block_number) {
+        assert.equal(hash,"0xe2a9d62e9b547e299fe359cce071f594151d2c4491b59fa8715f444065559aec");
+      }
+      const stamp = await rpc("state_getStorage",[prefix,hash]);
+      const ms = Buffer.from(stamp.slice(2),"hex").readBigUInt64LE();
+      return new Date(Number(ms)).toISOString().slice(0,10);
+    };
+    assert.equal(await readDay(close.block_number),"2026-11-30");
+    assert.equal(await readDay(close.block_number+1),"2026-12-01");
+  }
+  for (const p of new Map(checks.map(p => [p.block_number,p])).values()) {
     const hash = await rpc("chain_getBlockHash",[p.block_number]);
     const v = await rpc("state_getStorage",[storage,hash]);
     assert.ok(v && v.length === 114);
@@ -571,7 +594,7 @@ if (phase === "new-subnet") {
   await economics();
 } else if (phase === "ranks") {
   await ranks();
-} else if (phase === "balance-pages") {
+} else if (phase === "balance-pages" || phase === "balance-recovery") {
   await balances();
 } else if (phase === "cursor") {
   await cursors();
