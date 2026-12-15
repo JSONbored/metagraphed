@@ -3,6 +3,9 @@ import { gotoThroughRestart } from "./server-restart.ts";
 
 const owner = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
 const leader = "5CsvRJXuR955WojnGMdok1hbhffZyB4N5ocrv82f3p5A2zVp";
+// Keep the site's two sticky bars in normal flow during a section capture.
+// Otherwise the bars paint across the middle of a tall mobile screenshot.
+const capture = { style: ".mg-header, .mg-section-nav { position: static !important; }" };
 const ownership = {
   status: "below_threshold",
   block_hash: `0x${"ab".repeat(32)}`,
@@ -58,6 +61,7 @@ test.describe("subnet ownership", () => {
           const overflow = await section.evaluate((node) => node.scrollWidth - node.clientWidth);
           expect(overflow).toBeLessThanOrEqual(1);
           await section.screenshot({
+            ...capture,
             path: info.outputPath(`control-${state}-${theme}-${width}.png`),
             animations: "disabled",
           });
@@ -141,7 +145,7 @@ test.describe("subnet ownership", () => {
     await expect(row.locator('a[href="/extrinsics/200-4"]')).toBeVisible();
     await expect(row).toContainText("without specifying an amount");
     expect(calls).toEqual(["200"]);
-    await section.screenshot({ path: info.outputPath("control-action-375.png") });
+    await section.screenshot({ ...capture, path: info.outputPath("control-action-375.png") });
     await section.getByRole("button", { name: "Older actions" }).tap();
     await expect(row).toContainText("Earlier registration");
     await row.locator("summary").tap();

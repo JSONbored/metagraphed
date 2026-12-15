@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
-import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
+import { formatCompact, formatDecimal, formatNumber } from "@/lib/metagraphed/format";
 import { subnetConvictionQuery } from "@/lib/metagraphed/queries";
 import type { SubnetControl, SubnetConviction } from "@/lib/metagraphed/types";
 import { shortKey } from "@/lib/metagraphed/validator-operators";
@@ -24,6 +24,11 @@ const statusLabel = {
 function exactAlpha(raw: string) {
   const digits = raw.padStart(10, "0");
   return `${digits.slice(0, -9)}.${digits.slice(-9)} α`;
+}
+
+function compactAlpha(raw: number) {
+  const amount = raw / 1e9;
+  return `${amount >= 1000 ? formatCompact(amount) : formatNumber(amount)} α`;
 }
 
 function Wallet({ label, address }: { label: string; address: string }) {
@@ -52,11 +57,11 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
   const cells: FactCells = [
     {
       label: "Locked for leader",
-      value: leader ? `${formatNumber(leader.locked_mass / 1e9)} α` : "—",
+      value: leader ? compactAlpha(leader.locked_mass) : "—",
     },
     {
       label: "Matured conviction",
-      value: leader ? `${formatNumber(leader.conviction / 1e9)} α` : "—",
+      value: leader ? compactAlpha(leader.conviction) : "—",
     },
     {
       label: "Share of eligible supply",
@@ -73,7 +78,7 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
           {challenger ? <Wallet label="Challenger" address={control.leader_coldkey!} /> : null}
         </dl>
       </div>
-      {leader ? <FactStrip cells={cells} variant="grid" /> : null}
+      {leader ? <FactStrip cells={cells} /> : null}
       <p>
         {challenger && gap != null && control.status !== "at_boundary" ? (
           <>
@@ -89,9 +94,8 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
       </p>
       <p className="text-ink-muted">
         Holders lock alpha behind a hotkey. A challenger’s support matures over time. The owner’s
-        hotkey gets full credit for its remaining locks. A change requires one hotkey to exceed the
-        threshold at a successful epoch. Scores are calculated from the locks and rates at the
-        finalized block.
+        hotkey gets full credit for its remaining locks. A transfer requires one hotkey to exceed
+        the threshold at a successful epoch.
       </p>
       <details>
         <summary className="mg-focus-ring min-h-11 cursor-pointer py-2">
@@ -138,6 +142,10 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
               ))}
             </ol>
           ) : null}
+          <p>
+            Estimates use the locks and rates at this block. Protocol holdings and burned alpha are
+            excluded from eligible supply.
+          </p>
           <p className="break-all font-mono text-11">
             Finney {control.spec_version} · {control.block_hash}
           </p>
