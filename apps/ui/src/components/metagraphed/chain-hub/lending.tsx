@@ -17,8 +17,8 @@ function LendingTerms({ terms }: { terms: NonNullable<ChainLending["terms"]> }) 
       </summary>
       <p className="mg-section-note">
         Minimum position size {minimum} TAO · Interest interval{" "}
-        {formatNumber(terms.charge_interval_blocks)} blocks. Actual interest depends on the
-        subnet and the position.
+        {formatNumber(terms.charge_interval_blocks)} blocks. Actual interest depends on the subnet
+        and the position.
       </p>
       <div className="grid min-w-0 gap-4 py-2 md:grid-cols-2">
         {[
