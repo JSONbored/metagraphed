@@ -113,7 +113,7 @@ export function FlowSection({
       visual={
         <div className="space-y-3">
           {stakeVisual}
-          <BalanceHistory ss58={ss58} />
+          <BalanceHistory key={ss58} ss58={ss58} />
         </div>
       }
       legend={query.isPending || (data && rails.length > 0) ? <FactStrip cells={cells} /> : null}

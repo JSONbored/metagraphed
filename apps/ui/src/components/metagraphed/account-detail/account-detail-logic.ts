@@ -411,9 +411,9 @@ export function balanceHistoryNote(data: AccountBalanceHistory | undefined): str
   const changes = data.points.filter((point) => !point.carried).length;
   if (data.points.length === 0) {
     return data.captured_from
-      ? `${window} · no balance recorded · history begins ${data.captured_from}`
+      ? `${window} · no balance recorded · archive starts ${data.captured_from}`
       : `${window} · no balance history captured yet`;
   }
-  const begins = data.captured_from ? ` · history begins ${data.captured_from}` : "";
+  const begins = data.captured_from ? ` · archive starts ${data.captured_from}` : "";
   return `${window} · ${formatNumber(changes)} ${changes === 1 ? "change" : "changes"}${begins}`;
 }

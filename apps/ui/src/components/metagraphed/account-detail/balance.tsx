@@ -1,49 +1,73 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LineWithWindow } from "@jsonbored/ui-kit";
+import { Link } from "@tanstack/react-router";
+import { LineWithWindow, RangeControl } from "@jsonbored/ui-kit";
 import { ErrorState } from "@/components/metagraphed/states";
 import { accountBalanceHistoryQuery } from "@/lib/metagraphed/queries";
+import type {
+  AccountBalanceDay,
+  AccountBalanceHistory,
+  BalancePeriod,
+} from "@/lib/metagraphed/types";
+import { formatNumber } from "@/lib/metagraphed/format";
 import { balanceHistoryNote, balanceStepPoints, fmtCompactTao } from "./account-detail-logic";
 
-/**
- * The account's balance by UTC day (`/accounts/{ss58}/balance/history`), drawn
- * inside the Flow section: how the money moved over time sits beside where the
- * stake moved, and the page keeps its seven sections (the page-shape rule).
- *
- * One point per day the balance changed, the balance from before the window
- * carried in at its first day. A failed read is an error with a retry and a
- * declined one says unavailable, never an empty account; an empty series says
- * where the record begins.
- */
-export function BalanceHistory({ ss58 }: { ss58: string }) {
-  const query = useQuery({ ...accountBalanceHistoryQuery(ss58), retry: 0 });
+const periods = [
+  { value: "30d", label: "30d" },
+  { value: "90d", label: "90d" },
+  { value: "180d", label: "180d" },
+  { value: "365d", label: "365d" },
+] as const;
 
-  if (query.isPending) {
-    return (
-      <LineWithWindow
-        loading
-        points={[]}
-        window={{ from: 0, to: 0 }}
-        unit="TAO"
-        ariaLabel="Loading balance history"
-        source="account-balance-history"
-      />
-    );
-  }
-  if (query.isError) {
-    return (
-      <ErrorState
-        error={query.error}
-        onRetry={() => void query.refetch()}
-        context="balance history"
-      />
-    );
-  }
+const button =
+  "mg-focus-ring min-h-11 rounded border border-rule-strong px-3 text-13 hover:bg-layer";
 
-  const data = query.data.data;
-  const points = data.degraded ? [] : data.points;
-  const line = balanceStepPoints(points);
+function BalanceRecord({ point }: { point: AccountBalanceDay }) {
+  return (
+    <li className="border-t border-rule py-2">
+      <div className="flex flex-wrap justify-between gap-x-3">
+        <time dateTime={point.day}>{point.day}</time>
+        <Link
+          to="/blocks/$ref"
+          params={{ ref: String(point.block_number) }}
+          className="mg-focus-ring min-h-11 underline underline-offset-2"
+        >
+          Block {formatNumber(point.block_number)}
+        </Link>
+      </div>
+      {point.carried ? <p>Opening balance carried from {point.source_day}</p> : null}
+      <dl className="grid gap-1">
+        {[
+          ["Free", point.free_rao],
+          ["Reserved", point.reserved_rao],
+          ["Frozen", point.frozen_rao],
+          ["Total", point.total_rao],
+        ].map(([label, amount]) => (
+          <div className="flex flex-wrap justify-between gap-x-2" key={label}>
+            <dt className="text-ink-muted">{label}</dt>
+            <dd className="break-all tabular-nums">{amount} rao</dd>
+          </div>
+        ))}
+      </dl>
+    </li>
+  );
+}
+
+function BalancePage({ data }: { data: AccountBalanceHistory }) {
+  const line = balanceStepPoints(data.points);
+  const first = data.points[0];
+  const last = data.points.at(-1);
   return (
     <div className="space-y-3">
+      <p className="text-ink-muted" role="status">
+        {data.since} to {data.through} UTC · {balanceHistoryNote(data)}
+      </p>
+      {data.account_first_day && data.account_last_day ? (
+        <p className="text-ink-muted">
+          Account records · {data.account_first_day} to {data.account_last_day}
+        </p>
+      ) : null}
+      {data.window_truncated ? <p>Days before the first stored record are unknown.</p> : null}
       {line.length > 1 ? (
         <LineWithWindow
           points={line}
@@ -56,9 +80,95 @@ export function BalanceHistory({ ss58 }: { ss58: string }) {
           zeroBaseline
         />
       ) : null}
-      <p className="text-ink-muted" role={data.degraded ? "status" : undefined}>
-        Balance by day · {balanceHistoryNote(data)}
-      </p>
+      {last ? (
+        <p>
+          {formatNumber(last.total_tao)} TAO · Free plus reserved at {last.source_day}
+        </p>
+      ) : null}
+      {first?.carried ? <p>Opening balance carried from {first.source_day}</p> : null}
+      {last ? (
+        <details>
+          <summary className="mg-focus-ring min-h-11 cursor-pointer py-2">
+            Exact balances and source blocks
+          </summary>
+          <p>Frozen funds can overlap other balances. The total counts free and reserved only.</p>
+          <ol className="mt-2">
+            {[...data.points].reverse().map((point) => (
+              <BalanceRecord key={point.day} point={point} />
+            ))}
+          </ol>
+        </details>
+      ) : null}
     </div>
+  );
+}
+
+export function BalanceHistory({ ss58 }: { ss58: string }) {
+  const [period, setPeriod] = useState<BalancePeriod>("90d");
+  const [pages, setPages] = useState<string[]>([]);
+  const before = pages.at(-1);
+  const query = useQuery({ ...accountBalanceHistoryQuery(ss58, period, before), retry: 0 });
+  const data = query.data?.data;
+  const next = data?.next_before;
+  return (
+    <section aria-label="Balance by day" className="min-w-0 space-y-3 border-t border-rule pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium">Balance by day</h3>
+        <RangeControl
+          label="Balance window"
+          options={periods}
+          value={period}
+          onChange={(value) => {
+            setPeriod(value);
+            setPages([]);
+          }}
+        />
+      </div>
+      {query.isPending ? (
+        <LineWithWindow
+          loading
+          points={[]}
+          window={{ from: 0, to: 0 }}
+          unit="TAO"
+          ariaLabel="Loading balance history"
+          source="account-balance-history"
+        />
+      ) : query.isError ? (
+        <ErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          context="balance history"
+        />
+      ) : !data || data.degraded ? (
+        <p role="status">Balance history unavailable</p>
+      ) : (
+        <BalancePage data={data} />
+      )}
+      {next || pages.length ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            className={button}
+            type="button"
+            disabled={!next || query.isError}
+            onClick={() => next && setPages([...pages, next])}
+          >
+            Older balances
+          </button>
+          <button
+            className={button}
+            type="button"
+            disabled={!pages.length}
+            onClick={() => setPages(pages.slice(0, -1))}
+          >
+            Newer balances
+          </button>
+          {pages.length > 1 ? (
+            <button type="button" className={button} onClick={() => setPages([])}>
+              Latest
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }

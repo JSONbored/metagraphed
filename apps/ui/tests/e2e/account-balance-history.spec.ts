@@ -1,0 +1,137 @@
+import { expect, test } from "@playwright/test";
+import { gotoThroughRestart } from "./server-restart";
+
+const ss58 = "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9";
+const route = `/accounts/${ss58}#flow`;
+const history = `**/api/v1/accounts/${ss58}/balance/history*`;
+const opening = {
+  day: "2026-09-01",
+  source_day: "2026-08-15",
+  block_number: 9200000,
+  carried: true,
+  free_rao: "9007199254740993",
+  free_tao: 9007199.254740993,
+  reserved_rao: "7",
+  reserved_tao: 0.000000007,
+  frozen_rao: "11",
+  frozen_tao: 0.000000011,
+  total_rao: "9007199254741000",
+  total_tao: 9007199.254741,
+};
+const zero = {
+  day: "2026-11-30",
+  source_day: "2026-11-30",
+  block_number: 9500000,
+  carried: false,
+  free_rao: "0",
+  free_tao: 0,
+  reserved_rao: "0",
+  reserved_tao: 0,
+  frozen_rao: "0",
+  frozen_tao: 0,
+  total_rao: "0",
+  total_tao: 0,
+};
+const source = { ...opening, day: opening.source_day, carried: false };
+const pageData = {
+  ss58,
+  window: "90d",
+  since: "2026-09-01",
+  through: "2026-11-30",
+  next_before: "2026-08-16",
+  account_first_day: "2026-08-15",
+  account_last_day: "2026-11-30",
+  captured_from: "2026-07-01",
+  window_truncated: null,
+  point_count: 2,
+  points: [opening, zero],
+};
+
+test.describe("account balance pages", () => {
+  test.use({ serviceWorkers: "block", hasTouch: true });
+
+  for (const theme of ["light", "dark"]) {
+    test(`exact UTC balances in ${theme}`, async ({ page }, info) => {
+      await page.addInitScript((value) => localStorage.setItem("mg-theme", value), theme);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.route(history, (request) => {
+        const params = new URL(request.request().url()).searchParams;
+        const older = params.get("before") === pageData.next_before;
+        const wide = params.get("window") === "180d" && !params.has("before");
+        const data = older
+          ? {
+              ...pageData,
+              since: "2026-05-17",
+              through: "2026-08-15",
+              next_before: null,
+              window_truncated: true,
+              point_count: 1,
+              points: [source],
+            }
+          : wide
+            ? {
+                ...pageData,
+                window: "180d",
+                since: "2026-06-03",
+                next_before: null,
+                window_truncated: true,
+                points: [source, zero],
+              }
+            : pageData;
+        return request.fulfill({ json: { ok: true, data } });
+      });
+      await gotoThroughRestart(page, route);
+      const chart = page.getByRole("region", { name: "Balance by day" });
+      await expect(chart).toContainText("Opening balance carried from 2026-08-15");
+      await expect(chart).toContainText("0 TAO · Free plus reserved at 2026-11-30");
+      await chart.locator("summary").press("Enter");
+      await expect(chart.getByText("9007199254740993 rao")).toBeVisible();
+      await expect(chart.getByText("9007199254741000 rao")).toBeVisible();
+      await expect(chart.locator('a[href="/blocks/9200000"]')).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      for (const width of [375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const overflow = await chart.evaluate((node) => node.scrollWidth - node.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
+        await chart.screenshot({
+          path: info.outputPath(`balance-history-${theme}-${width}.png`),
+          animations: "disabled",
+        });
+      }
+      const older = chart.getByRole("button", { name: "Older balances" });
+      await older.tap();
+      await expect(chart).toContainText("2026-05-17 to 2026-08-15 UTC");
+      await expect(chart).toContainText("Days before the first stored record are unknown");
+      await expect(chart).not.toContainText("carried from");
+      await expect(older).toBeDisabled();
+      await chart.getByRole("button", { name: "Newer balances" }).press("Enter");
+      await expect(chart).toContainText("2026-09-01 to 2026-11-30 UTC");
+      await older.tap();
+      await expect(chart).toContainText("2026-05-17 to 2026-08-15 UTC");
+      await chart.getByRole("radio", { name: "180d" }).tap();
+      await expect(chart).toContainText("2026-06-03 to 2026-11-30 UTC");
+      await expect(chart.getByRole("button", { name: "Newer balances" })).toHaveCount(0);
+    });
+  }
+
+  for (const invalid of [true, false]) {
+    test(`distinguishes an empty observation from missing evidence (${invalid})`, async ({
+      page,
+    }) => {
+      const data = {
+        ...pageData,
+        account_first_day: null,
+        account_last_day: null,
+        next_before: null,
+        points: [],
+        point_count: invalid ? 1 : 0,
+      };
+      await page.route(history, (request) => request.fulfill({ json: { ok: true, data } }));
+      await gotoThroughRestart(page, route);
+      const chart = page.getByRole("region", { name: "Balance by day" });
+      const notice = invalid ? "Balance history unavailable" : "no balance recorded";
+      await expect(chart).toContainText(notice);
+      await expect(chart).not.toContainText("0 TAO");
+    });
+  }
+});
