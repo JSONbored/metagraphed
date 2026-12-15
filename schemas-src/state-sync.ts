@@ -375,6 +375,8 @@ export const StakeSharesSyncSchema = z.strictObject({
 
 export const HotkeyAlphaSyncSchema = z.strictObject({
   family: z.literal("hotkey-alpha"),
+  /** One independent group of historical subnet epochs. Never a live pass. */
+  historical: z.literal(true).optional(),
   ...Read,
   range: NetuidRange,
   subnets: list(

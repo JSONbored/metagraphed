@@ -191,7 +191,7 @@ function subnet(netuid: number, uids: number, epoch = 9) {
 
 describe("the writer lands passes in the state schema", () => {
   let db: PGlite;
-  let chainRows: { block_hash: string }[];
+  let chainRows: { block_hash: string; produced_ms?: string | null }[];
   const run =
     (runner: PGlite | { query: PGlite["query"] }) =>
     async <T>(text: string, values: unknown[] = []) =>
@@ -1123,6 +1123,106 @@ describe("the writer lands passes in the state schema", () => {
         },
       ],
     );
+  });
+
+  test("historical alpha fills holes without touching a live pass", async () => {
+    const snapshot = (block: number, epoch = block) => ({
+      family: "hotkey-alpha",
+      ...read(block),
+      range: whole,
+      subnets: [
+        {
+          netuid: 7,
+          epoch_block: epoch,
+          hotkeys: [k(1)],
+          total_alpha: ["9007199254740993"],
+          total_shares: ["123.00000000000000001"],
+        },
+      ],
+    });
+    const replay = { ...snapshot(200, 190), historical: true };
+    const valid = { block_hash: HASH.slice(2), produced_ms: String(T0) };
+    await assert.rejects(write(replay), /block time is unverified/);
+    chainRows = [{ ...valid, block_hash: OTHER_HASH.slice(2) }];
+    await assert.rejects(write(replay), /STATE_SYNC_CONFLICT: block 200/);
+    chainRows = [valid];
+    await assert.rejects(
+      write({ ...replay, block_time: T0 + 1 }),
+      /block time is unverified/,
+    );
+    for (const bad of [
+      { chunk: { count: 2, index: 0 } },
+      { subnets: [] },
+      {
+        subnets: [
+          {
+            netuid: 7,
+            epoch_block: 190,
+            hotkeys: [],
+            total_alpha: [],
+            total_shares: [],
+          },
+        ],
+      },
+    ])
+      await assert.rejects(write({ ...replay, ...bad }), /nonempty historical/);
+    await assert.rejects(write(replay), /unbounded historical epoch/);
+    await write(snapshot(400));
+    await write({ ...snapshot(600), chunk: { count: 2, index: 0 } });
+    const cursors = () =>
+      sql(
+        "SELECT w.block_number::text AS pass, w.received, o.block_number::text AS observed " +
+          "FROM walks w JOIN observations o USING (family)",
+      );
+    const progress = await cursors();
+    assert.deepEqual(progress, [
+      { pass: "600", received: [0], observed: "400" },
+    ]);
+    await assert.rejects(write(snapshot(200, 190)), /STATE_SYNC_STALE/);
+    await assert.rejects(
+      write({ ...snapshot(500), historical: true }),
+      /unbounded historical epoch/,
+    );
+    assert.deepEqual(await write(replay), {
+      family: "hotkey-alpha",
+      block_number: 200,
+      chunk: 0,
+      applied: true,
+      complete: true,
+      opened: 0,
+      closed: 0,
+      written: 1,
+    });
+    assert.equal((await write(replay)).applied, false);
+    assert.equal(
+      (await write({ ...snapshot(195, 190), historical: true })).written,
+      0,
+    );
+    await assert.rejects(
+      write({
+        ...replay,
+        subnets: [{ ...replay.subnets[0], total_alpha: ["1"] }],
+      }),
+      /inconsistent/,
+    );
+    assert.deepEqual(await cursors(), progress);
+    assert.deepEqual(
+      await sql(
+        "SELECT block_number::text AS b, total_alpha[1]::text AS a, " +
+          "total_shares[1]::text AS s FROM hotkey_alpha_epochs ORDER BY block_number",
+      ),
+      ["200", "400", "600"].map((b) => ({
+        b,
+        a: "9007199254740993",
+        s: "123.00000000000000001",
+      })),
+    );
+    const done = await write({
+      ...snapshot(600),
+      chunk: { count: 2, index: 1 },
+      subnets: [],
+    });
+    assert.equal(done.complete, true);
   });
 
   test("balances update in place and close one row per changed day", async () => {
