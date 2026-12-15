@@ -1498,6 +1498,27 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Network-wide Prometheus telemetry-endpoint announcement leaderboard over a 7d/30d window (default 7d): subnets ranked by PrometheusServed announcements with each's distinct-exporter count and announcements-per-exporter re-announcement intensity, plus a network rollup and the per-subnet intensity spread, summed live from the account_events stream. The telemetry-endpoint companion to chain_serving's axon endpoints -- which subnets run observability infrastructure. limit caps the leaderboard (default 20, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/prometheus.",
   },
   {
+    field: "deregistration_ranking",
+    operation: "deregistration-ranking",
+    returns: "DeregistrationRanking!",
+    description:
+      "Pruning order at the captured block. Immune subnets have no rank. The first candidate can change before a registration occurs. Mirrors GET /api/v1/chain/deregistration-ranking.",
+  },
+  {
+    field: "subnet_deregistration_ranking_history",
+    operation: "subnet-deregistration-ranking-history",
+    returns: "DeregistrationRankingHistory!",
+    description:
+      "Daily pruning rank reconstructed from the entire network at each pinned block. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history.",
+  },
+  {
+    field: "chain_tokenomics",
+    operation: "chain-tokenomics",
+    returns: "ChainTokenomics!",
+    description:
+      "TAO issuance, reserves, emission and halving thresholds at one block. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics.",
+  },
+  {
     field: "chain_deregistrations",
     operation: "chain-deregistrations",
     returns: "ChainDeregistrations!",

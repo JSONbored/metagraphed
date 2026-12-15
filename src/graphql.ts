@@ -489,7 +489,22 @@ import {
   buildSubnetPriceShareComposition,
   loadSubnetPriceShareComposition,
 } from "./subnet-price-share-composition.ts";
-import { DEFAULT_PIPELINE_HISTORY_WINDOW } from "./route-limits.ts";
+import {
+  DEFAULT_DEREGISTRATION_HISTORY_WINDOW,
+  DEFAULT_PIPELINE_HISTORY_WINDOW,
+  DEREGISTRATION_HISTORY_WINDOW_DAYS,
+} from "./route-limits.ts";
+import {
+  buildDeregistrationHistory,
+  declineDeregistrationHistory,
+  loadDeregistrationHistory,
+} from "./subnet-deregistration-history.ts";
+import {
+  DEREGISTRATION_UNAVAILABLE_CODE,
+  DEREGISTRATION_UNAVAILABLE_MESSAGE,
+  projectDeregistrationRanking,
+} from "./subnet-deregistration-ranking.ts";
+import { buildChainTokenomics } from "./chain-tokenomics.ts";
 import {
   EVM_TRANSACTIONS_LIMIT_DEFAULT,
   EVM_TRANSACTIONS_LIMIT_MAX,
@@ -1098,6 +1113,7 @@ import {
   EMISSION_CHANGES_TABLES,
   FAILURE_REASONS_TABLES,
   SUBNET_BURN_HISTORY_TABLES,
+  SUBNET_DEREGISTRATION_DAILY_TABLES,
   SUBNET_SNAPSHOT_TABLES,
   SURFACE_HISTORY_TABLES,
   TAO_USD_TABLES,
@@ -3349,6 +3365,56 @@ const rootValue = {
         { nowMs },
       );
     });
+  },
+
+  async deregistration_ranking(
+    _args: Record<string, never>,
+    context: GqlContext,
+  ) {
+    const data = projectDeregistrationRanking(await loadEconomics(context));
+    if (!data) {
+      throw new GraphQLError(DEREGISTRATION_UNAVAILABLE_MESSAGE, {
+        extensions: { code: DEREGISTRATION_UNAVAILABLE_CODE.toUpperCase() },
+      });
+    }
+    return data;
+  },
+
+  async chain_tokenomics(_args: Record<string, never>, context: GqlContext) {
+    const data = buildChainTokenomics(await loadEconomics(context));
+    if (!data) {
+      throw new GraphQLError(
+        "The economics capture carries no block or total issuance, so the supply cannot be read.",
+        { extensions: { code: "TOKENOMICS_UNAVAILABLE" } },
+      );
+    }
+    return data;
+  },
+
+  async subnet_deregistration_ranking_history(
+    { netuid, window }: { netuid: number; window?: string | null },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    const period = window ?? DEFAULT_DEREGISTRATION_HISTORY_WINDOW;
+    if (!Object.hasOwn(DEREGISTRATION_HISTORY_WINDOW_DAYS, period)) {
+      throw routeInputError(
+        unsupportedWindowMessage(period, DEREGISTRATION_HISTORY_WINDOW_DAYS),
+      );
+    }
+    const args = { window: period };
+    // A rank needs every subnet at the same pin. Aliases for the same
+    // window can reuse that read even when they request different subnets.
+    const rows = await once(context, `deregistration-days:${period}`, () =>
+      loadDeregistrationHistory(
+        readStore(context.env, SUBNET_DEREGISTRATION_DAILY_TABLES),
+        args,
+        context.env,
+      ),
+    );
+    return rows === null
+      ? declineDeregistrationHistory("unavailable", netuid, args)
+      : buildDeregistrationHistory(rows, netuid, args);
   },
 
   async subnet_emission_pipeline_history(

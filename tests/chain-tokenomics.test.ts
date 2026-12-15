@@ -14,6 +14,8 @@ import {
   TOKENOMICS_SCHEDULE_HALVINGS,
 } from "../src/chain-tokenomics.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
+import { projectDeregistrationRanking } from "../src/subnet-deregistration-ranking.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { handleRequest } from "../workers/api.ts";
 import { parseJsonBody, type Row } from "./row-type.ts";
@@ -234,6 +236,80 @@ function envWithArtifact(economics: Row | null): Row {
     },
   } as unknown as Row;
 }
+
+describe("one GraphQL economics capture", () => {
+  async function query(fields: string, data: Row | null) {
+    const response = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: `{ ${fields} }` }),
+      }),
+      envWithArtifact(data) as never,
+    );
+    return (await response.json()) as {
+      data?: Row;
+      errors?: { extensions: { code: string } }[];
+    };
+  }
+
+  test("ranks only eligible registrations and preserves issuance units", async () => {
+    const data = capture({
+      chain_state: {
+        block: 7_250_000,
+        network_immunity_period: 864_000,
+        total_issuance_tao: 11_800_000,
+      },
+      subnets: [
+        {
+          netuid: 1,
+          registered_at_block: 1_000_000,
+          moving_price_pinned: 0.02,
+          subnet_mechanism: 1,
+        },
+        { netuid: 2, registered_at_block: 7_249_999, subnet_mechanism: 1 },
+      ],
+    });
+    const entry = `netuid rank comparison_price moving_price registered_at_block
+      subnet_mechanism immune immune_until_block blocks_until_prunable`;
+    const result = await query(
+      `deregistration_ranking {
+        schema_version block network_immunity_period ranked_count immune_count
+        chain_state { block total_issuance_tao network_immunity_period }
+        ranked { ${entry} } immune { ${entry} } next_to_deregister field_sources
+      }
+      chain_tokenomics {
+        schema_version block captured_at max_supply_tao total_issuance_tao
+        unissued_tao issued_fraction halvings block_emission_tao daily_emission_tao
+        next_halving { halving starts_at_issuance_tao remaining_tao
+          blocks_at_current_rate earliest_at }
+        schedule { halving starts_at_issuance_tao block_emission_tao
+          daily_emission_tao reached }
+        holdings { subnet_reserves_tao root_reserve_tao outside_reserves_tao
+          subnet_count }
+        root_stake_tao usd_per_tao issued_value_usd
+      }`,
+      data,
+    );
+    assert.equal(result.errors, undefined);
+    assert.deepEqual(result.data, {
+      deregistration_ranking: projectDeregistrationRanking(data),
+      chain_tokenomics: buildChainTokenomics(data),
+    });
+  });
+
+  test("missing economics cannot become a ranking or a supply", async () => {
+    for (const field of ["deregistration_ranking", "chain_tokenomics"]) {
+      const result = await query(`${field} { block }`, null);
+      assert.equal(
+        result.errors?.[0]?.extensions.code,
+        field === "chain_tokenomics"
+          ? "TOKENOMICS_UNAVAILABLE"
+          : "DEREGISTRATION_RANKING_UNAVAILABLE",
+      );
+    }
+  });
+});
 
 describe("GET /api/v1/chain/tokenomics", () => {
   test("serves the capture's tokenomics", async () => {

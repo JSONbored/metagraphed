@@ -45,6 +45,8 @@ import { SUBNET_DEREGISTRATION_DAILY_TABLE } from "../src/subnet-deregistration-
 import { SUBNET_DEREGISTRATION_HISTORY_PATH_PATTERN } from "../workers/config.ts";
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
 const IMMUNITY = 864_000;
@@ -500,11 +502,87 @@ describe("wiring", () => {
   });
 });
 
-// Both surfaces serve the SAME builder over the SAME loader, so the thing worth
-// testing here is that each one reaches it -- and that each declines rather
-// than 500s when the store cannot answer, which is the state every deployment
-// without a Hyperdrive binding is in.
-describe("the two surfaces over this series", () => {
+describe("GraphQL daily network ranking", () => {
+  const field = "subnet_deregistration_ranking_history";
+  const select = `schema_version netuid window point_count distinct_observations
+    oldest_day newest_day first_captured_day captured_from window_truncated
+    degraded { reason } points {
+      day pinned_block repeats_previous_observation captured_at rank immune
+      immune_until_block blocks_until_prunable comparison_price moving_price
+      registered_at_block subnet_mechanism network_immunity_period ranked_count
+      immune_count next_to_deregister next_to_deregister_comparison_price
+    }`;
+
+  async function query(
+    fields: string,
+    deregistrationDays: () => Promise<Point[]>,
+  ) {
+    const response = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: `{ ${fields} }` }),
+      }),
+      { SUBNET_STATE_STORE: subnetStateStub({ deregistrationDays }) } as never,
+    );
+    return (await response.json()) as {
+      data?: Record<string, Point>;
+      errors?: { extensions: { code: string } }[];
+    };
+  }
+
+  test("aliases share network inputs across a re-registration and a repeated pin", async () => {
+    const held = rows();
+    for (const row of held) {
+      if (row.snapshot_date === "2026-08-15")
+        row.pinned_block = BLOCKS["2026-08-14"];
+    }
+    const read = vi.fn(async () => held);
+    const result = await query(
+      `a: ${field}(netuid: 70) { ${select} }
+       b: ${field}(netuid: 86, window: "30d") { ${select} }`,
+      read,
+    );
+    assert.equal(result.errors, undefined);
+    assert.equal(read.mock.calls.length, 1);
+    for (const [alias, netuid] of [
+      ["a", 70],
+      ["b", 86],
+    ] as const) {
+      assert.deepEqual(result.data?.[alias], {
+        ...buildDeregistrationHistory(held, netuid, { window: "30d" }),
+        degraded: null,
+      });
+    }
+  });
+
+  test("an empty week and an unavailable week are distinct", async () => {
+    const fields = `${field}(netuid: 36, window: "7d") { ${select} }`;
+    const empty = await query(fields, async () => []);
+    assert.deepEqual(empty.data?.[field], {
+      ...buildDeregistrationHistory([], 36, { window: "7d" }),
+      degraded: null,
+    });
+    const failed = await query(fields, async () => {
+      throw new Error("unavailable");
+    });
+    assert.deepEqual(
+      failed.data?.[field],
+      declineDeregistrationHistory("unavailable", 36, { window: "7d" }),
+    );
+  });
+
+  test("invalid inputs do not query the network", async () => {
+    const read = vi.fn(async () => []);
+    for (const args of ['netuid: 1, window: "4d"', "netuid: 65536"]) {
+      const result = await query(`${field}(${args}) { point_count }`, read);
+      assert.equal(result.errors?.[0]?.extensions.code, "BAD_USER_INPUT");
+    }
+    assert.equal(read.mock.calls.length, 0);
+  });
+});
+
+describe("REST and MCP daily network ranking", () => {
   const PATH = "/api/v1/subnets/74/deregistration-ranking/history";
 
   function answerWith(rowsForQuery: unknown[]) {
