@@ -129,7 +129,8 @@ describe("checkQueryArguments", () => {
     // subnet_weight_matrix one more, its `setter` argument derived the same way.
     // #14030 adds chain_subnet_changes with the same filters as REST.
     // Both subnet_timeline and subnet_owner_links take the netuid path argument.
-    assert.equal(report.exact, 248);
+    // account_balance_history takes ss58, window and before.
+    assert.equal(report.exact, 249);
     assert.equal(report.skipped, 0);
   });
 

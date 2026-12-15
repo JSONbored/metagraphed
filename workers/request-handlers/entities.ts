@@ -3465,7 +3465,10 @@ export async function handleAccountBalanceHistory(
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
   const window = routeValue<string>(url, "window");
-  const read = await loadAccountBalanceHistory(env, ss58, { window });
+  const read = await loadAccountBalanceHistory(env, ss58, {
+    window,
+    before: routeText(url, "before"),
+  });
   const data =
     read === null
       ? declineAccountBalanceHistory(ss58, { window })

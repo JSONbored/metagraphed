@@ -11796,7 +11796,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/balance/history.json",
       "cache": "short",
-      "description": "Fetch one account's balance by day. One account's free, reserved and frozen TAO by UTC day, from the balance table the producer's balance pass writes (System.Account). The table holds a row only on a day the balance changed, so the series is sparse: the balance on a day without a point is the newest point before it. The newest row from before the window rides first, placed at the window's first day with carried true, so a chart starts at the right level; every other point is carried false. Amounts are rao / 1e9; total_tao is free_tao plus reserved_tao, the figure /accounts/{ss58}/balance reports live. captured_from is the earliest day the table holds for any account: the series begins there, so a day before it is unmeasured rather than a zero balance. ?window= is 30d, 90d (default), 180d or 365d, ending today UTC; oldest_day and newest_day are the depth found. An account with no rows is an empty series, a measurement; a read that cannot be made returns degraded. Returns 400 on invalid ss58. Mainnet only: the table carries no network dimension.",
+      "description": "Fetch one account's balance by day. Pages contain changes in free, reserved and frozen TAO with exact rao strings. Total is free plus reserved. Choose a window of 30d, 90d (default), 180d or 365d. It ends today UTC unless before specifies an exclusive UTC date. Pass next_before to fetch the next older page. A carried point opens the page with a previous balance and retains its source_day and block. The account bounds span all stored pages. captured_from is the first day stored for any account and does not guarantee continuous coverage. Earlier balances are unknown. An empty page has no points and degraded marks an unavailable read. Mainnet only.",
       "id": "account-balance-history",
       "mainnet_only": true,
       "method": "GET",
@@ -11808,6 +11808,15 @@
       "query_collection": null,
       "query_filter_names": [],
       "query_parameters": [
+        {
+          "description": "Exclusive UTC date (YYYY-MM-DD). Omit to end today. Pass next_before to reach the next older change.",
+          "name": "before",
+          "schema": {
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
         {
           "name": "window",
           "schema": {

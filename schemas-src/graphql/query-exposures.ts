@@ -1708,6 +1708,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached, not the Postgres tier). balance_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/accounts/{ss58}/balance.",
   },
   {
+    field: "account_balance_history",
+    operation: "account-balance-history",
+    returns: "AccountBalanceHistory!",
+    description:
+      "Recorded UTC balance changes in TAO and exact rao. Pass next_before as before for earlier observations. A carried value retains its original source_day and block. The table start does not certify continuous coverage. Mirrors GET /api/v1/accounts/{ss58}/balance/history.",
+  },
+  {
     field: "account_root_claim",
     operation: "account-root-claim",
     returns: "AccountRootClaim",

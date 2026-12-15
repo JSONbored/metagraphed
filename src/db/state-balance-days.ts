@@ -78,7 +78,7 @@ export function createStateBalanceDaysStore(
         throw new TypeError("Invalid native balance history identity");
       if (!DATE.test(since) || !DATE.test(through) || since > through)
         throw new TypeError("Invalid native balance history window");
-      const [rows, from] = await Promise.all([
+      const [rows, from, [bounds]] = await Promise.all([
         state.query<BalanceDayRow>(
           `(SELECT ${COLUMNS}, true AS carried FROM balance_days ` +
             "WHERE account = decode(?, 'hex') AND day < ?::date " +
@@ -89,6 +89,17 @@ export function createStateBalanceDaysStore(
           [hex, since, hex, since, through, BALANCE_HISTORY_ROW_CAP],
         ),
         capturedFrom(),
+        // The account equality lets both extremes use the (account, day)
+        // primary key, including for a page with no changes.
+        state.query<{
+          account_first_day: string | null;
+          account_last_day: string | null;
+        }>(
+          "SELECT min(day)::text AS account_first_day, " +
+            "max(day)::text AS account_last_day FROM balance_days " +
+            "WHERE account = decode(?, 'hex')",
+          [hex],
+        ),
       ]);
       // UNION ALL promises no order: the carried row first, then by day.
       const ordered = [...rows].sort(
@@ -96,7 +107,12 @@ export function createStateBalanceDaysStore(
           Number(b.carried === true) - Number(a.carried === true) ||
           (a.day < b.day ? -1 : a.day > b.day ? 1 : 0),
       );
-      return { rows: ordered, captured_from: from };
+      return {
+        rows: ordered,
+        captured_from: from,
+        account_first_day: bounds.account_first_day,
+        account_last_day: bounds.account_last_day,
+      };
     },
   });
 }

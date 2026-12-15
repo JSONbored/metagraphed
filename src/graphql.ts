@@ -579,6 +579,11 @@ import {
 } from "./chain-network.ts";
 import { loadSubnetLease } from "./subnet-lease.ts";
 import { loadAccountBalance, isFinneySs58Address } from "./account-balance.ts";
+import {
+  buildAccountBalanceHistory,
+  declineAccountBalanceHistory,
+  loadAccountBalanceHistory,
+} from "./account-balance-history.ts";
 import { loadAccountRootClaim } from "./account-root-claim.ts";
 // #6976: GraphQL parity for the children/parents/weight-setters/entities account
 // relationship routes, reusing the same loaders/builders REST + MCP already call.
@@ -1400,6 +1405,13 @@ function assertRouteArgs(routePath: string, args: Record<string, unknown>) {
 
 function routeInputError(message: string) {
   return new GraphQLError(message, { extensions: { code: "BAD_USER_INPUT" } });
+}
+
+// The route parser validates the query. The account path also needs its
+// Finney network and checksum verified before either balance read.
+function assertBalanceAccount(ss58: string) {
+  if (!isFinneySs58Address(ss58))
+    throw routeInputError("ss58 must be a valid Finney ss58 address.");
 }
 
 // --- Pagination ---
@@ -9987,11 +9999,7 @@ const rootValue = {
     { ss58, network }: QueryAccount_BalanceArgs,
     context: GqlContext,
   ) {
-    if (!isFinneySs58Address(ss58)) {
-      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
-        extensions: { code: "BAD_USER_INPUT" },
-      });
-    }
+    assertBalanceAccount(ss58);
     // The same loader as REST's handleAccountBalance: typed state on mainnet,
     // the KV-cached chain read on testnet. balance_tao stays null when no
     // value can be read (schema-stable), never a GraphQL error.
@@ -10002,6 +10010,22 @@ const rootValue = {
       ss58,
       chainNetworkFromChainName(network),
     );
+  },
+
+  async account_balance_history(
+    args: { ss58: string; window: string; before?: string | null },
+    context: GqlContext,
+  ) {
+    // parseArgumentsAtDispatch supplies the published window default.
+    const { ss58, before, window } = args;
+    assertBalanceAccount(ss58);
+    const read = await loadAccountBalanceHistory(context.env, ss58, {
+      window,
+      before,
+    });
+    return read === null
+      ? declineAccountBalanceHistory(ss58, { window })
+      : buildAccountBalanceHistory(read, ss58, { window });
   },
 
   async account_root_claim(
