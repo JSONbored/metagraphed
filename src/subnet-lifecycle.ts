@@ -7,12 +7,9 @@
 // deregistered subnet's row stays forever and its disappearance is never
 // observable. Using it would be circular.
 //
-// The native neuron summary store's newest complete pass is the source (it
-// read the Neon `neurons` table until that retired). The metagraph lane
-// rewrites EVERY netuid on every pass -- measured on production: 30,129 rows,
-// 129 netuids, one shared `captured_at`. So the netuid set of the newest
-// complete pass is the live subnet set, observed directly, and diffing two
-// consecutive observations is the lifecycle event.
+// Compare the newest complete metagraph pass with the independent active
+// registrations. The captures can straddle a change, so wait for agreement
+// before diffing the observation against the last recorded set.
 //
 // ## The gate that makes this safe
 //
@@ -21,12 +18,9 @@
 // does die: `lane_health` recorded `scan Delegates: Encountered an error
 // iterating over storage` twice within one hour on 2026-08-08.
 //
-// So detection runs only when the pass cleared the same coverage floor
-// `neurons-staleness` uses -- 80% of the expected netuids, the ratio already
-// sized and justified there. Below it, this lane records `partial` and writes
-// NOTHING. Writing nothing is always recoverable: the next complete pass sees
-// the same difference and emits the same event. Writing a false deregistration
-// is not.
+// Keep the minimum pass size as a backstop, including on installations
+// without a registration store. Where bound, the store must confirm every
+// ID. Even a single substitution can hide a missing subnet at full count.
 //
 // This is the same distinction #10236's registry resync had to make between an
 // empty listing and an unreachable one -- absence is only meaningful when you
@@ -38,6 +32,7 @@ import { readStore } from "./read-store.ts";
 import { NEURONS_COVERAGE_FLOOR_NETUIDS } from "./neurons-staleness-watchdog.ts";
 import type { NeonWriteEnv } from "./neon-write.ts";
 import { selectedNeuronSummaryStore } from "./neuron-summary-store.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 import { selectedNativeProducerStore } from "./native-producer-store.ts";
 import { lifecycleValidityPredicate } from "./subnet-lifecycle-read.ts";
 
@@ -145,9 +140,6 @@ export async function runSubnetLifecycleLane(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const floor = deps.coverageFloor ?? NEURONS_COVERAGE_FLOOR_NETUIDS;
-  // The observed netuids come from the native summary store's newest complete
-  // pass alone: the Neon `neurons` table the portable read fell back to is not
-  // in the native schema.
   const native = selectedNeuronSummaryStore(env);
   const db = readStore(env, ["subnet_lifecycle"]);
   if (!native || !db?.query) return { ok: false, reason: "no store bound" };
@@ -169,12 +161,22 @@ export async function runSubnetLifecycleLane(
     // Receipt-backed distinct-row completeness: a recent partial pass above
     // the coverage floor is not evidence that missing subnets left.
     const observedRows = await native.completeRows();
-
     const observed = new Set<number>();
     let blockNumber: number | null = null;
+    let invalid = false;
     for (const row of observedRows) {
-      const netuid = Number(row.netuid);
-      if (!Number.isInteger(netuid)) continue;
+      const cell = row.netuid;
+      const netuid =
+        typeof cell === "string" && /^\d+$/.test(cell) ? Number(cell) : cell;
+      if (
+        typeof netuid !== "number" ||
+        !Number.isInteger(netuid) ||
+        netuid < 0 ||
+        netuid > 65535
+      ) {
+        invalid = true;
+        continue;
+      }
       observed.add(netuid);
       const block = Number(row.block_number);
       if (
@@ -185,16 +187,34 @@ export async function runSubnetLifecycleLane(
       }
     }
 
-    if (observed.size < floor) {
-      // The gate. A short pass says nothing about what left.
-      const detail = `partial: ${observed.size} netuid(s) under the ${floor} floor -- no events written`;
-      await record("stale", detail);
+    const partial = async (detail: string) => {
+      await record("stale", `partial: ${detail} -- no events written`);
       return {
         ok: true,
         alerted: true,
         reason: "partial",
         observed: observed.size,
       };
+    };
+    if (invalid) return partial("invalid metagraph ID");
+    if (observed.size < floor)
+      return partial(`${observed.size} netuid(s) under the ${floor} floor`);
+
+    const state = selectedSubnetStateStore(env);
+    if (state) {
+      const membership = await state.owners().catch(() => null);
+      if (!membership) return partial("registrations unavailable");
+      const active = new Set(membership.rows.map((row) => row.netuid));
+      if (
+        !active.has(0) ||
+        active.size !== membership.rows.length ||
+        active.size !== observed.size ||
+        [...active].some((id) => !observed.has(id))
+      ) {
+        return partial(
+          `metagraph and registration IDs disagree (${observed.size} observed, ${active.size} active)`,
+        );
+      }
     }
 
     // What the table currently believes: netuids whose NEWEST event is a
