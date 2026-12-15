@@ -181,7 +181,7 @@ const PRICE_COLUMNS: DataTableColumn<SubnetBurnHistoryPoint>[] = [
   ),
 ];
 
-function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
+export function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
   const { netuid } = Route.useParams();
   const { before } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -190,7 +190,7 @@ function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
     retry: 0,
   });
   const result = page.data?.data;
-  const next = result?.next_before;
+  const next = !page.isError && result?.series === series ? result.next_before : null;
   const jump = (cursor: string) =>
     void navigate({ search: (prev) => ({ ...prev, before: cursor }), resetScroll: false });
 
@@ -506,17 +506,19 @@ export function SubnetRegistrationsPage() {
             ) : (
               <p className="mg-section-empty">
                 {points.length
-                  ? "Only one comparable price. Open Finalized for individual readings."
+                  ? "Only one comparable price. Select a source to see individual readings."
                   : "No recorded prices in this window."}
               </p>
             )
           }
           footnote={
-            prices === "chart"
-              ? burn.data?.data.series === "timed"
-                ? `${formatNumber(points.length)} timed samples · no block or registration evidence`
-                : `${formatNumber(points.length)} comparable prices · open Finalized for all records`
-              : "All recorded prices, newest first. The window above applies to recent counts."
+            prices !== "chart"
+              ? "All recorded prices, newest first. The window above applies to recent counts."
+              : !burn.data?.data.series || burn.isError
+                ? "Choose Finalized or Timed to browse individual readings."
+                : burn.data.data.series === "timed"
+                  ? `${formatNumber(points.length)} timed samples · no block or registration evidence`
+                  : `${formatNumber(points.length)} comparable prices · open Finalized for all records`
           }
         />
         <AnalyticsSection
