@@ -15885,7 +15885,7 @@ export interface components {
                 alpha_amount: number;
                 amount_tao: number;
                 /** @enum {string} */
-                category: "registration" | "stake" | "serving" | "consensus" | "delegation" | "identity" | "governance" | "transfer" | "other";
+                category: "registration" | "stake" | "lending" | "serving" | "consensus" | "delegation" | "identity" | "governance" | "transfer" | "other";
                 event_count: number;
                 first_block: number | null;
                 first_observed_at: string | null;
@@ -15899,7 +15899,7 @@ export interface components {
                 alpha_amount: number;
                 amount_tao: number;
                 /** @enum {string} */
-                category: "registration" | "stake" | "serving" | "consensus" | "delegation" | "identity" | "governance" | "transfer" | "other";
+                category: "registration" | "stake" | "lending" | "serving" | "consensus" | "delegation" | "identity" | "governance" | "transfer" | "other";
                 coldkey_count: number;
                 event_count: number;
                 event_kind: string;

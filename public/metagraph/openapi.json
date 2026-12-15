@@ -62768,6 +62768,7 @@
                   "enum": [
                     "registration",
                     "stake",
+                    "lending",
                     "serving",
                     "consensus",
                     "delegation",
@@ -62874,6 +62875,7 @@
                   "enum": [
                     "registration",
                     "stake",
+                    "lending",
                     "serving",
                     "consensus",
                     "delegation",
