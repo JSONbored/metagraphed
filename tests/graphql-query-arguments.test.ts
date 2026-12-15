@@ -130,7 +130,8 @@ describe("checkQueryArguments", () => {
     // #14030 adds chain_subnet_changes with the same filters as REST.
     // Both subnet_timeline and subnet_owner_links take the netuid path argument.
     // account_balance_history takes ss58, window and before.
-    assert.equal(report.exact, 249);
+    // Pruning order, daily rank and issuance mirror their three routes.
+    assert.equal(report.exact, 252);
     assert.equal(report.skipped, 0);
   });
 

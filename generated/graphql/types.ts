@@ -2592,6 +2592,58 @@ export type ChainSubnetLifecycle = {
   subnet_count: Scalars['Int']['output'];
 };
 
+/** TAO's supply, block emission, halving schedule and the earliest date of the next halving, and where the issued supply is held, all read at one block. Mirrors GET /api/v1/chain/tokenomics. */
+export type ChainTokenomics = {
+  __typename?: 'ChainTokenomics';
+  /** The block every chain figure here was read at. */
+  block: Scalars['Int']['output'];
+  /** TAO emitted per block at the current halving. */
+  block_emission_tao: Scalars['Float']['output'];
+  /** When the economics capture was read; null when it carries no time. */
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** block_emission_tao over a day of 12-second blocks (7,200). */
+  daily_emission_tao: Scalars['Float']['output'];
+  /** Halvings the chain has passed, derived from total issuance by the runtime's rule (never the stale BlockEmission storage item). */
+  halvings: Scalars['Int']['output'];
+  /** Where the issued TAO is held, the three parts summing to total_issuance_tao. Null when a subnet's reserve is missing from the capture or the reserves exceed the issuance: a partial sum would misplace that TAO. */
+  holdings?: Maybe<TokenomicsHoldings>;
+  /** total_issuance_tao / max_supply_tao. */
+  issued_fraction: Scalars['Float']['output'];
+  /** total_issuance_tao x usd_per_tao; null without a price. */
+  issued_value_usd?: Maybe<Scalars['Float']['output']>;
+  /** The supply the halving curve approaches: the runtime constant 2 x 10,500,000 TAO. */
+  max_supply_tao: Scalars['Float']['output'];
+  /** The next halving and the earliest it can begin. */
+  next_halving: NextHalving;
+  /** TAO staked on root, as the economics summary totals it; reported beside root_reserve_tao, which is the reserve the pallet holds for it. Null when the capture has no summary. */
+  root_stake_tao?: Maybe<Scalars['Float']['output']>;
+  /** The halving schedule from the start (halving 0) through halving 8, oldest first. */
+  schedule: Array<ChainTokenomicsHalving>;
+  /** The artifact's schema version. */
+  schema_version: Scalars['Int']['output'];
+  /** SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled or burned. */
+  total_issuance_tao: Scalars['Float']['output'];
+  /** max_supply_tao less total_issuance_tao. */
+  unissued_tao: Scalars['Float']['output'];
+  /** The capture's TAO/USD price; null when it carries none. */
+  usd_per_tao?: Maybe<Scalars['Float']['output']>;
+};
+
+/** One step of TAO's halving schedule. */
+export type ChainTokenomicsHalving = {
+  __typename?: 'ChainTokenomicsHalving';
+  /** TAO emitted per block from this halving on: 1 / 2^halving. */
+  block_emission_tao: Scalars['Float']['output'];
+  /** block_emission_tao over a day of 12-second blocks (7,200). */
+  daily_emission_tao: Scalars['Float']['output'];
+  /** The halving's number: 0 is the start, before any halving. */
+  halving: Scalars['Int']['output'];
+  /** True when the chain's issuance has reached this halving. */
+  reached: Scalars['Boolean']['output'];
+  /** The total issuance at which this halving begins: 21,000,000 x (1 - 2^-halving) TAO, the runtime's own rule. */
+  starts_at_issuance_tao: Scalars['Float']['output'];
+};
+
 /** One UTC day the chain core holds whole, and its native-TAO transfers. */
 export type ChainTransferDay = {
   __typename?: 'ChainTransferDay';
@@ -3348,6 +3400,87 @@ export type DeregistrationDerivation = {
   unattributed_registrations: Scalars['Int']['output'];
   /** Registrations observed inside the reported window. */
   window_registrations: Scalars['Int']['output'];
+};
+
+export type DeregistrationHistoryPoint = {
+  __typename?: 'DeregistrationHistoryPoint';
+  /** 0 once prunable; how far protection still reaches while immune. */
+  blocks_until_prunable: Scalars['Int']['output'];
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** What get_network_to_prune() actually compares: SubnetMovingPrice, except a Stable (SubnetMechanism 0) subnet substitutes a FLAT 1.0. Published beside moving_price so the substitution is visible rather than inferred. */
+  comparison_price: Scalars['Float']['output'];
+  day: Scalars['String']['output'];
+  /** Inside NetworkRegisteredAt + NetworkImmunityPeriod at this block, so it cannot be pruned at all. */
+  immune: Scalars['Boolean']['output'];
+  immune_count: Scalars['Int']['output'];
+  immune_until_block?: Maybe<Scalars['Int']['output']>;
+  /** The raw SubnetMovingPrice read at pinned_block. NULL is not zero -- a subnet with no price is not a subnet priced at zero, though the pallet's ValueQuery makes an ABSENT entry compare as 0. */
+  moving_price?: Maybe<Scalars['Float']['output']>;
+  network_immunity_period: Scalars['Int']['output'];
+  /** Which netuid held rank 1 that day. */
+  next_to_deregister?: Maybe<Scalars['Int']['output']>;
+  /** Rank 1's comparison_price that day. Published rather than a pre-computed gap, because the distance that matters depends on the question being asked. */
+  next_to_deregister_comparison_price?: Maybe<Scalars['Float']['output']>;
+  /** The chain state this point's inputs were read at. A day that cannot say which block it came from is not served. */
+  pinned_block: Scalars['Int']['output'];
+  /** Position in the pallet's pruning order that day, 1 = next to deregister. NULL while immune: an immune subnet holds no position in the prunable order, and reporting one would invent a standing it does not have. Read `immune` to tell that from an unreadable rank. */
+  rank?: Maybe<Scalars['Int']['output']>;
+  /** How many subnets were prunable that day. A rank means different things in a field of 100 and a field of 128, so the denominator rides with it. */
+  ranked_count: Scalars['Int']['output'];
+  registered_at_block: Scalars['Int']['output'];
+  /** True when this day carries the previous day's observation rather than a fresh read: NOT an independent sample, so a rank that looks unchanged may simply not have been re-measured. */
+  repeats_previous_observation: Scalars['Boolean']['output'];
+  subnet_mechanism: Scalars['Int']['output'];
+};
+
+export type DeregistrationRankEntry = {
+  __typename?: 'DeregistrationRankEntry';
+  blocks_until_prunable: Scalars['Int']['output'];
+  comparison_price: Scalars['Float']['output'];
+  immune: Scalars['Boolean']['output'];
+  immune_until_block?: Maybe<Scalars['Int']['output']>;
+  moving_price?: Maybe<Scalars['Float']['output']>;
+  netuid: Scalars['Int']['output'];
+  rank?: Maybe<Scalars['Int']['output']>;
+  registered_at_block: Scalars['Int']['output'];
+  subnet_mechanism: Scalars['Int']['output'];
+};
+
+export type DeregistrationRanking = {
+  __typename?: 'DeregistrationRanking';
+  block: Scalars['Int']['output'];
+  chain_state: EmissionPipelineChainState;
+  /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
+  field_sources: Scalars['JSON']['output'];
+  immune: Array<DeregistrationRankEntry>;
+  immune_count: Scalars['Int']['output'];
+  network_immunity_period: Scalars['Int']['output'];
+  next_to_deregister?: Maybe<Scalars['Int']['output']>;
+  ranked: Array<DeregistrationRankEntry>;
+  ranked_count: Scalars['Int']['output'];
+  schema_version: Scalars['Int']['output'];
+};
+
+export type DeregistrationRankingHistory = {
+  __typename?: 'DeregistrationRankingHistory';
+  /** Earliest UTC day represented by the returned observations. */
+  captured_from?: Maybe<Scalars['String']['output']>;
+  /** Present ONLY on a decline. An empty series is a measurement -- a subnet registered after the lane began returns one legitimately. */
+  degraded?: Maybe<UnavailableDegraded>;
+  /** Independent observations -- the honest denominator for any claim that a rank MOVED. Counts distinct pinned_block values, never ranks compared for equality. */
+  distinct_observations?: Maybe<Scalars['Int']['output']>;
+  /** The first day the daily lane ever wrote, so a short series reads as a start rather than a gap. */
+  first_captured_day: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  newest_day?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
+  /** Points emitted. NOT the number of times the inputs were read. */
+  point_count?: Maybe<Scalars['Int']['output']>;
+  points: Array<DeregistrationHistoryPoint>;
+  schema_version: Scalars['Int']['output'];
+  window?: Maybe<Scalars['String']['output']>;
+  /** True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+  window_truncated?: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type DeregistrationTenure = {
@@ -4677,6 +4810,21 @@ export type NeuronState = {
   weights?: Maybe<Array<Scalars['Int']['output']>>;
 };
 
+/** The next halving and the earliest it can begin. */
+export type NextHalving = {
+  __typename?: 'NextHalving';
+  /** Blocks until it begins if every block issues the current block emission; null when the emission is zero. */
+  blocks_at_current_rate?: Maybe<Scalars['Int']['output']>;
+  /** captured_at plus blocks_at_current_rate 12-second blocks. Recycled and burned TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is. */
+  earliest_at?: Maybe<Scalars['String']['output']>;
+  /** The next halving's number. */
+  halving: Scalars['Int']['output'];
+  /** TAO still to be issued before it begins. */
+  remaining_tao: Scalars['Float']['output'];
+  /** The total issuance at which it begins. */
+  starts_at_issuance_tao: Scalars['Float']['output'];
+};
+
 /** One nominating `coldkey`'s staking activity toward a validator within the window. */
 export type Nominator = {
   __typename?: 'Nominator';
@@ -5256,6 +5404,8 @@ export type Query = {
   chain_subnet_changes: ChainSubnetChanges;
   /** Every subnet's registrations and deregistrations across the network, newest first. window is 7d|30d|90d|1y|all and defaults to all, because a subnet changes state a handful of times in its lifetime. Mirrors GET /api/v1/chain/subnet-lifecycle. */
   chain_subnet_lifecycle: ChainSubnetLifecycle;
+  /** TAO issuance, reserves, emission and halving thresholds at one block. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics. */
+  chain_tokenomics: ChainTokenomics;
   /** Network-wide directed native-TAO transfer-corridor leaderboard over a 7d/30d window (default 7d): top sender->receiver pairs ranked by volume (default) or transfer count, each with volume, count, and last block/time, plus a network rollup (total volume, transfer count, unique corridors, top-corridor share). Self-transfers and malformed rows are excluded. limit caps the corridors (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfer-pairs. */
   chain_transfer_pairs: ChainTransferPairs;
   /** Network-wide native-TAO transfer analytics over a 7d/30d window (default 7d): total Balances.Transfer volume and count, distinct senders/receivers, top senders and receivers ranked by volume, and the top senders' share of total volume. limit caps each leaderboard (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfers. */
@@ -5284,6 +5434,8 @@ export type Query = {
   coverage_depth?: Maybe<Scalars['JSON']['output']>;
   /** Per-subnet curation states with full REST filter parity: each subnet's coverage_level, curation_level, and source counts. Filter by netuid/coverage_level/curation_level, sort with sort/order, and page with limit (1-100)/cursor. The envelope carries the same pagination meta REST returns (total, returned, limit, cursor, next_cursor, sort, order) alongside the curation rows, as opaque JSON. An invalid filter/sort is a GraphQL error, and a cold/absent artifact is a GraphQL error (matching REST/MCP not_found), not a null. Mirrors GET /api/v1/curation. */
   curation: CurationList;
+  /** Pruning order at the captured block. Immune subnets have no rank. The first candidate can change before a registration occurs. Mirrors GET /api/v1/chain/deregistration-ranking. */
+  deregistration_ranking: DeregistrationRanking;
   /** One domain/capability tag's own rollup. tag must be one of the 14 fixed domain tags (the same enum ?domain= validates on subnets); an unknown tag is a BAD_USER_INPUT error. Mirrors GET /api/v1/domains/{tag}/summary. Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   domain_summary: DomainSummary;
   /** The per-domain rollup overview: every tag in the fixed 14-tag capability taxonomy with its member subnet count, total stake, total emission share, and within-domain emission concentration. Computed live from the subnets index + economics tier. Mirrors GET /api/v1/domains. Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
@@ -5434,6 +5586,8 @@ export type Query = {
   subnet_conviction: SubnetConviction;
   /** What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: `entry_cost` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); `declared_compute` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; `earnings` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a `required: False` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state most subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate. */
   subnet_cost_to_participate: SubnetCostToParticipate;
+  /** Daily pruning rank reconstructed from the entire network at each pinned block. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history. */
+  subnet_deregistration_ranking_history: DeregistrationRankingHistory;
   /** Per-subnet neuron-deregistration activity over a 7d/30d window (distinct deregistered hotkeys, deregistration count, and deregistrations per hotkey), DERIVED from UID reuse in the NeuronRegistered stream -- NeuronDeregistered has never been emitted by the runtime (#9307). A subnet with no slot turnover in the window resolves to a schema-stable zeroed card, never null; when nothing derived the window the card carries a degraded block instead of a confident zero. Mirrors GET /api/v1/subnets/{netuid}/deregistrations. */
   subnet_deregistrations: SubnetDeregistrations;
   /** One subnet's stored pipeline inputs and legacy price share OVER TIME: emission share, the TAO split (pool-liquidity injection vs chain buys), alpha in/out emission, miner burned fraction and whether emission is enabled, one point per day, each pinned to the block it was captured at. chain_emission_pipeline answers ONE BLOCK for every subnet; this answers one subnet across days. READ THE DEPTH: the pipeline columns began on 2026-08-02, so a wide window returns the days that EXIST -- first_captured_day says where the series starts. READ distinct_observations, NOT point_count, when claiming a value moved: the snapshot writer carries the last capture forward when a fresh one has not landed, so two consecutive points can be THE SAME OBSERVATION, flagged per point as repeats_previous_observation. Treating one as an independent sample reports a value as FLAT when it was simply not re-measured. window is 7d, 30d (default), 90d or 180d. An empty series is a measurement. Mainnet only. Mirrors GET /api/v1/subnets/{netuid}/emission-pipeline/history. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
@@ -6753,6 +6907,12 @@ export type QuerySubnet_ConvictionArgs = {
 
 export type QuerySubnet_Cost_To_ParticipateArgs = {
   netuid: Scalars['Int']['input'];
+};
+
+
+export type QuerySubnet_Deregistration_Ranking_HistoryArgs = {
+  netuid: Scalars['Int']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -10870,6 +11030,18 @@ export type TaoUsdPoint = {
   usd_per_tao?: Maybe<Scalars['Float']['output']>;
 };
 
+export type TokenomicsHoldings = {
+  __typename?: 'TokenomicsHoldings';
+  /** Issued TAO in no reserve: total_issuance_tao less both reserves. Free and reserved balances and all other account-held TAO. */
+  outside_reserves_tao: Scalars['Float']['output'];
+  /** Root's reserve: SubnetTAO for netuid 0 at `block`. */
+  root_reserve_tao: Scalars['Float']['output'];
+  /** Subnets summed into subnet_reserves_tao (root excluded). */
+  subnet_count: Scalars['Int']['output'];
+  /** TAO held in the subnets' pool reserves: SubtensorModule.SubnetTAO summed over every netuid but root, at `block`. */
+  subnet_reserves_tao: Scalars['Float']['output'];
+};
+
 export type TreasuryMinerPayoutEpoch = {
   __typename?: 'TreasuryMinerPayoutEpoch';
   block_hash: Scalars['String']['output'];
@@ -11670,6 +11842,8 @@ export type ResolversTypes = ResolversObject<{
   ChainSubnetChange: ResolverTypeWrapper<ChainSubnetChange>;
   ChainSubnetChanges: ResolverTypeWrapper<ChainSubnetChanges>;
   ChainSubnetLifecycle: ResolverTypeWrapper<ChainSubnetLifecycle>;
+  ChainTokenomics: ResolverTypeWrapper<ChainTokenomics>;
+  ChainTokenomicsHalving: ResolverTypeWrapper<ChainTokenomicsHalving>;
   ChainTransferDay: ResolverTypeWrapper<ChainTransferDay>;
   ChainTransferPair: ResolverTypeWrapper<ChainTransferPair>;
   ChainTransferPairs: ResolverTypeWrapper<ChainTransferPairs>;
@@ -11728,6 +11902,10 @@ export type ResolversTypes = ResolversObject<{
   DailyHistoryCoverage: ResolverTypeWrapper<DailyHistoryCoverage>;
   DegradedInfo: ResolverTypeWrapper<DegradedInfo>;
   DeregistrationDerivation: ResolverTypeWrapper<DeregistrationDerivation>;
+  DeregistrationHistoryPoint: ResolverTypeWrapper<DeregistrationHistoryPoint>;
+  DeregistrationRankEntry: ResolverTypeWrapper<DeregistrationRankEntry>;
+  DeregistrationRanking: ResolverTypeWrapper<DeregistrationRanking>;
+  DeregistrationRankingHistory: ResolverTypeWrapper<DeregistrationRankingHistory>;
   DeregistrationTenure: ResolverTypeWrapper<DeregistrationTenure>;
   DomainOverview: ResolverTypeWrapper<DomainOverview>;
   DomainSummary: ResolverTypeWrapper<DomainSummary>;
@@ -11817,6 +11995,7 @@ export type ResolversTypes = ResolversObject<{
   NeuronHistory: ResolverTypeWrapper<NeuronHistory>;
   NeuronHistoryPoint: ResolverTypeWrapper<NeuronHistoryPoint>;
   NeuronState: ResolverTypeWrapper<NeuronState>;
+  NextHalving: ResolverTypeWrapper<NextHalving>;
   Nominator: ResolverTypeWrapper<Nominator>;
   NominatorList: ResolverTypeWrapper<NominatorList>;
   NominatorPosition: ResolverTypeWrapper<NominatorPosition>;
@@ -12070,6 +12249,7 @@ export type ResolversTypes = ResolversObject<{
   TaoUsdOracle: ResolverTypeWrapper<TaoUsdOracle>;
   TaoUsdOracleFeed: ResolverTypeWrapper<TaoUsdOracleFeed>;
   TaoUsdPoint: ResolverTypeWrapper<TaoUsdPoint>;
+  TokenomicsHoldings: ResolverTypeWrapper<TokenomicsHoldings>;
   TreasuryMinerPayoutEpoch: ResolverTypeWrapper<TreasuryMinerPayoutEpoch>;
   TreasuryMinerPayouts: ResolverTypeWrapper<TreasuryMinerPayouts>;
   TreasuryWeightPolicy: ResolverTypeWrapper<TreasuryWeightPolicy>;
@@ -12293,6 +12473,8 @@ export type ResolversParentTypes = ResolversObject<{
   ChainSubnetChange: ChainSubnetChange;
   ChainSubnetChanges: ChainSubnetChanges;
   ChainSubnetLifecycle: ChainSubnetLifecycle;
+  ChainTokenomics: ChainTokenomics;
+  ChainTokenomicsHalving: ChainTokenomicsHalving;
   ChainTransferDay: ChainTransferDay;
   ChainTransferPair: ChainTransferPair;
   ChainTransferPairs: ChainTransferPairs;
@@ -12351,6 +12533,10 @@ export type ResolversParentTypes = ResolversObject<{
   DailyHistoryCoverage: DailyHistoryCoverage;
   DegradedInfo: DegradedInfo;
   DeregistrationDerivation: DeregistrationDerivation;
+  DeregistrationHistoryPoint: DeregistrationHistoryPoint;
+  DeregistrationRankEntry: DeregistrationRankEntry;
+  DeregistrationRanking: DeregistrationRanking;
+  DeregistrationRankingHistory: DeregistrationRankingHistory;
   DeregistrationTenure: DeregistrationTenure;
   DomainOverview: DomainOverview;
   DomainSummary: DomainSummary;
@@ -12439,6 +12625,7 @@ export type ResolversParentTypes = ResolversObject<{
   NeuronHistory: NeuronHistory;
   NeuronHistoryPoint: NeuronHistoryPoint;
   NeuronState: NeuronState;
+  NextHalving: NextHalving;
   Nominator: Nominator;
   NominatorList: NominatorList;
   NominatorPosition: NominatorPosition;
@@ -12692,6 +12879,7 @@ export type ResolversParentTypes = ResolversObject<{
   TaoUsdOracle: TaoUsdOracle;
   TaoUsdOracleFeed: TaoUsdOracleFeed;
   TaoUsdPoint: TaoUsdPoint;
+  TokenomicsHoldings: TokenomicsHoldings;
   TreasuryMinerPayoutEpoch: TreasuryMinerPayoutEpoch;
   TreasuryMinerPayouts: TreasuryMinerPayouts;
   TreasuryWeightPolicy: TreasuryWeightPolicy;
@@ -14606,6 +14794,33 @@ export type ChainSubnetLifecycleResolvers<ContextType = GqlContext, ParentType e
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type ChainTokenomicsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTokenomics'] = ResolversParentTypes['ChainTokenomics']> = ResolversObject<{
+  block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  block_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  daily_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  halvings?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  holdings?: Resolver<Maybe<ResolversTypes['TokenomicsHoldings']>, ParentType, ContextType>;
+  issued_fraction?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  issued_value_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  max_supply_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  next_halving?: Resolver<ResolversTypes['NextHalving'], ParentType, ContextType>;
+  root_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  schedule?: Resolver<Array<ResolversTypes['ChainTokenomicsHalving']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  total_issuance_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  unissued_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  usd_per_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type ChainTokenomicsHalvingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTokenomicsHalving'] = ResolversParentTypes['ChainTokenomicsHalving']> = ResolversObject<{
+  block_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  daily_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  halving?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  reached?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  starts_at_issuance_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type ChainTransferDayResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTransferDay'] = ResolversParentTypes['ChainTransferDay']> = ResolversObject<{
   date?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   transfer_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -15179,6 +15394,66 @@ export type DeregistrationDerivationResolvers<ContextType = GqlContext, ParentTy
   method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   unattributed_registrations?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   window_registrations?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type DeregistrationHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DeregistrationHistoryPoint'] = ResolversParentTypes['DeregistrationHistoryPoint']> = ResolversObject<{
+  blocks_until_prunable?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  comparison_price?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  immune?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  immune_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  immune_until_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  moving_price?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  network_immunity_period?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_to_deregister?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  next_to_deregister_comparison_price?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  pinned_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  rank?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  ranked_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  repeats_previous_observation?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  subnet_mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type DeregistrationRankEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DeregistrationRankEntry'] = ResolversParentTypes['DeregistrationRankEntry']> = ResolversObject<{
+  blocks_until_prunable?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  comparison_price?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  immune?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  immune_until_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  moving_price?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  rank?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  subnet_mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type DeregistrationRankingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DeregistrationRanking'] = ResolversParentTypes['DeregistrationRanking']> = ResolversObject<{
+  block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  chain_state?: Resolver<ResolversTypes['EmissionPipelineChainState'], ParentType, ContextType>;
+  field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
+  immune?: Resolver<Array<ResolversTypes['DeregistrationRankEntry']>, ParentType, ContextType>;
+  immune_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  network_immunity_period?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_to_deregister?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  ranked?: Resolver<Array<ResolversTypes['DeregistrationRankEntry']>, ParentType, ContextType>;
+  ranked_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type DeregistrationRankingHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DeregistrationRankingHistory'] = ResolversParentTypes['DeregistrationRankingHistory']> = ResolversObject<{
+  captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
+  distinct_observations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  first_captured_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  point_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  points?: Resolver<Array<ResolversTypes['DeregistrationHistoryPoint']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
 export type DeregistrationTenureResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DeregistrationTenure'] = ResolversParentTypes['DeregistrationTenure']> = ResolversObject<{
@@ -16150,6 +16425,14 @@ export type NeuronStateResolvers<ContextType = GqlContext, ParentType extends Re
   weights?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
 
+export type NextHalvingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['NextHalving'] = ResolversParentTypes['NextHalving']> = ResolversObject<{
+  blocks_at_current_rate?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  earliest_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  halving?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  remaining_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  starts_at_issuance_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type NominatorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Nominator'] = ResolversParentTypes['Nominator']> = ResolversObject<{
   coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   event_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -16520,6 +16803,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   chain_stake_transfers?: Resolver<ResolversTypes['ChainStakeTransfers'], ParentType, ContextType, Partial<QueryChain_Stake_TransfersArgs>>;
   chain_subnet_changes?: Resolver<ResolversTypes['ChainSubnetChanges'], ParentType, ContextType, Partial<QueryChain_Subnet_ChangesArgs>>;
   chain_subnet_lifecycle?: Resolver<ResolversTypes['ChainSubnetLifecycle'], ParentType, ContextType, Partial<QueryChain_Subnet_LifecycleArgs>>;
+  chain_tokenomics?: Resolver<ResolversTypes['ChainTokenomics'], ParentType, ContextType>;
   chain_transfer_pairs?: Resolver<ResolversTypes['ChainTransferPairs'], ParentType, ContextType, Partial<QueryChain_Transfer_PairsArgs>>;
   chain_transfers?: Resolver<ResolversTypes['ChainTransfers'], ParentType, ContextType, Partial<QueryChain_TransfersArgs>>;
   chain_transfers_daily?: Resolver<ResolversTypes['ChainTransfersDaily'], ParentType, ContextType, Partial<QueryChain_Transfers_DailyArgs>>;
@@ -16534,6 +16818,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   coverage?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, Partial<QueryCoverageArgs>>;
   coverage_depth?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, Partial<QueryCoverage_DepthArgs>>;
   curation?: Resolver<ResolversTypes['CurationList'], ParentType, ContextType, Partial<QueryCurationArgs>>;
+  deregistration_ranking?: Resolver<ResolversTypes['DeregistrationRanking'], ParentType, ContextType>;
   domain_summary?: Resolver<ResolversTypes['DomainSummary'], ParentType, ContextType, RequireFields<QueryDomain_SummaryArgs, 'tag'>>;
   domains?: Resolver<ResolversTypes['DomainOverview'], ParentType, ContextType>;
   economics?: Resolver<ResolversTypes['EconomicsList'], ParentType, ContextType, Partial<QueryEconomicsArgs>>;
@@ -16609,6 +16894,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_concentration_history?: Resolver<ResolversTypes['SubnetConcentrationHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Concentration_HistoryArgs, 'netuid'>>;
   subnet_conviction?: Resolver<ResolversTypes['SubnetConviction'], ParentType, ContextType, RequireFields<QuerySubnet_ConvictionArgs, 'netuid'>>;
   subnet_cost_to_participate?: Resolver<ResolversTypes['SubnetCostToParticipate'], ParentType, ContextType, RequireFields<QuerySubnet_Cost_To_ParticipateArgs, 'netuid'>>;
+  subnet_deregistration_ranking_history?: Resolver<ResolversTypes['DeregistrationRankingHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Deregistration_Ranking_HistoryArgs, 'netuid'>>;
   subnet_deregistrations?: Resolver<ResolversTypes['SubnetDeregistrations'], ParentType, ContextType, RequireFields<QuerySubnet_DeregistrationsArgs, 'netuid'>>;
   subnet_emission_pipeline_history?: Resolver<ResolversTypes['SubnetPipelineHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_Pipeline_HistoryArgs, 'netuid'>>;
   subnet_emission_split?: Resolver<ResolversTypes['SubnetEmissionSplit'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_SplitArgs, 'netuid'>>;
@@ -19304,6 +19590,13 @@ export type TaoUsdPointResolvers<ContextType = GqlContext, ParentType extends Re
   usd_per_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
+export type TokenomicsHoldingsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TokenomicsHoldings'] = ResolversParentTypes['TokenomicsHoldings']> = ResolversObject<{
+  outside_reserves_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  root_reserve_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  subnet_reserves_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type TreasuryMinerPayoutEpochResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryMinerPayoutEpoch'] = ResolversParentTypes['TreasuryMinerPayoutEpoch']> = ResolversObject<{
   block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -19863,6 +20156,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ChainSubnetChange?: ChainSubnetChangeResolvers<ContextType>;
   ChainSubnetChanges?: ChainSubnetChangesResolvers<ContextType>;
   ChainSubnetLifecycle?: ChainSubnetLifecycleResolvers<ContextType>;
+  ChainTokenomics?: ChainTokenomicsResolvers<ContextType>;
+  ChainTokenomicsHalving?: ChainTokenomicsHalvingResolvers<ContextType>;
   ChainTransferDay?: ChainTransferDayResolvers<ContextType>;
   ChainTransferPair?: ChainTransferPairResolvers<ContextType>;
   ChainTransferPairs?: ChainTransferPairsResolvers<ContextType>;
@@ -19921,6 +20216,10 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   DailyHistoryCoverage?: DailyHistoryCoverageResolvers<ContextType>;
   DegradedInfo?: DegradedInfoResolvers<ContextType>;
   DeregistrationDerivation?: DeregistrationDerivationResolvers<ContextType>;
+  DeregistrationHistoryPoint?: DeregistrationHistoryPointResolvers<ContextType>;
+  DeregistrationRankEntry?: DeregistrationRankEntryResolvers<ContextType>;
+  DeregistrationRanking?: DeregistrationRankingResolvers<ContextType>;
+  DeregistrationRankingHistory?: DeregistrationRankingHistoryResolvers<ContextType>;
   DeregistrationTenure?: DeregistrationTenureResolvers<ContextType>;
   DomainOverview?: DomainOverviewResolvers<ContextType>;
   DomainSummary?: DomainSummaryResolvers<ContextType>;
@@ -20007,6 +20306,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   NeuronHistory?: NeuronHistoryResolvers<ContextType>;
   NeuronHistoryPoint?: NeuronHistoryPointResolvers<ContextType>;
   NeuronState?: NeuronStateResolvers<ContextType>;
+  NextHalving?: NextHalvingResolvers<ContextType>;
   Nominator?: NominatorResolvers<ContextType>;
   NominatorList?: NominatorListResolvers<ContextType>;
   NominatorPosition?: NominatorPositionResolvers<ContextType>;
@@ -20259,6 +20559,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   TaoUsdOracle?: TaoUsdOracleResolvers<ContextType>;
   TaoUsdOracleFeed?: TaoUsdOracleFeedResolvers<ContextType>;
   TaoUsdPoint?: TaoUsdPointResolvers<ContextType>;
+  TokenomicsHoldings?: TokenomicsHoldingsResolvers<ContextType>;
   TreasuryMinerPayoutEpoch?: TreasuryMinerPayoutEpochResolvers<ContextType>;
   TreasuryMinerPayouts?: TreasuryMinerPayoutsResolvers<ContextType>;
   TreasuryWeightPolicy?: TreasuryWeightPolicyResolvers<ContextType>;
