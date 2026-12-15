@@ -115,9 +115,8 @@ describe("search corpus invariants", () => {
   });
 
   function textTokens(...fields: unknown[]) {
-    return new Set(
-      fields.map(stripUrls).join(" ").toLowerCase().split(/[^a-z0-9]+/),
-    );
+    const plain = fields.map(stripUrls).join(" ");
+    return new Set(plain.toLowerCase().split(/[^a-z0-9]+/));
   }
 
   test("a product term can also occur in a logo host", () => {
