@@ -2496,6 +2496,8 @@ export interface SubnetConvictionEntry {
   conviction: number;
 }
 
+export type SubnetControl = NonNullable<ApiSchema<"SubnetConvictionArtifact">["ownership"]>;
+
 /** Live per-subnet ownership-contest leaderboard from
  * /api/v1/subnets/{netuid}/conviction (#6638). king is the top-ranked
  * hotkey by rolled conviction (or null if the leaderboard is empty -- most
@@ -2508,6 +2510,8 @@ export interface SubnetConviction {
   unlock_rate: number | null;
   maturity_rate: number | null;
   king: string | null;
+  owner_hotkey: string | null;
+  ownership: SubnetControl | null;
   count: number;
   leaderboard: SubnetConvictionEntry[];
 }

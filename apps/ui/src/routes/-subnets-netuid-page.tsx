@@ -44,6 +44,7 @@ import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity
 import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
 import { SubnetTimelineSection } from "@/components/metagraphed/subnet-detail/timeline";
+import { OwnershipSection } from "@/components/metagraphed/subnet-detail/ownership";
 import {
   emissionNotStarted,
   emissionRank,
@@ -81,12 +82,13 @@ const apiPaths = (netuid: number) => [
   `/api/v1/economics`,
 ];
 
-/** The five reader tasks, linked through the existing section anchors. */
+/** Reader tasks linked through the section anchors. */
 const SECTIONS = [
   { id: "overview", name: "Overview" },
   { id: "momentum", name: "Market & stake" },
   { id: "validators", name: "Participants" },
   { id: "activity", name: "Activity" },
+  { id: "ownership", name: "Ownership" },
   { id: "surfaces", name: "Build & API" },
 ] as const;
 
@@ -308,7 +310,7 @@ export function SubnetDetailPage() {
     <AppShell>
       <ApiSources paths={paths} />
       <AnalyticsPage
-        sections={SECTIONS}
+        sections={isRoot ? SECTIONS.filter((section) => section.id !== "ownership") : SECTIONS}
         hero={
           <section id="overview" aria-label="Overview" className="scroll-mt-(--mg-sticky-offset)">
             <EntityHero
@@ -395,6 +397,7 @@ export function SubnetDetailPage() {
           economicsPending={economics.isPending}
         />
         <ActivitySection netuid={netuid} />
+        {isRoot ? null : <OwnershipSection key={`control-${netuid}`} netuid={netuid} />}
         <SubnetTimelineSection key={netuid} netuid={netuid} />
         <SurfacesSection netuid={netuid} name={name}>
           <ServicesEvidence netuid={netuid} />

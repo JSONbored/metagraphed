@@ -258,6 +258,7 @@ import type {
   SubnetOhlcCandle,
   SubnetConviction,
   SubnetConvictionEntry,
+  SubnetControl,
   SubnetHolderEntry,
   SubnetHolders,
   SubnetOwnershipHistory,
@@ -5877,9 +5878,53 @@ export function normalizeSubnetConvictionEntry(raw: unknown): SubnetConvictionEn
   };
 }
 
-// Cold/absent store or a subnet with no active challengers both yield a
-// schema-stable empty leaderboard -- never throws, matching the OHLC/volume
-// live-tier convention.
+// Suppress the assessment if the inputs do not describe the same finalized
+// board. In particular a missing observation must never read as no locks.
+function subnetControl(d: Record<string, unknown>, netuid: number): SubnetControl | null {
+  const c = d.ownership;
+  const account = (key: unknown) => typeof key === "string" && isValidSs58(key);
+  if (
+    d.netuid !== netuid ||
+    d.degraded ||
+    !isRecord(c) ||
+    !Number.isSafeInteger(d.queried_at_block) ||
+    !Number.isSafeInteger(c.registered_at) ||
+    !Number.isSafeInteger(c.eligible_at) ||
+    !Number.isSafeInteger(c.spec_version) ||
+    !Number.isFinite(c.threshold_percent) ||
+    typeof c.block_hash !== "string" ||
+    !/^0x[0-9a-f]{64}$/i.test(c.block_hash) ||
+    ![c.owner_coldkey, d.owner_hotkey].every(account) ||
+    ![c.alpha_out_raw, c.protocol_alpha_raw, c.burned_alpha_raw, c.eligible_alpha_raw].every(
+      (value) => typeof value === "string" && /^\d+$/.test(value),
+    ) ||
+    !Array.isArray(d.leaderboard) ||
+    !d.leaderboard.every(
+      (row) =>
+        isRecord(row) &&
+        account(row.hotkey) &&
+        Number.isFinite(row.locked_mass) &&
+        Number.isFinite(row.conviction),
+    ) ||
+    d.count !== d.leaderboard.length
+  )
+    return null;
+  if (c.status === "no_locks") {
+    if (d.count || d.king !== null || c.leader_coldkey !== null) return null;
+  } else {
+    const first = d.leaderboard[0];
+    if (
+      !isRecord(first) ||
+      first.hotkey !== d.king ||
+      ![c.leader_coldkey, d.king].every(account) ||
+      (c.eligible_alpha_raw !== "0" &&
+        (!Number.isFinite(c.leader_percent) || !Number.isFinite(c.gap_alpha)))
+    )
+      return null;
+  }
+  return c as SubnetControl;
+}
+
 export function normalizeSubnetConviction(netuid: number, raw: unknown): SubnetConviction {
   const d = isRecord(raw) ? raw : {};
   const leaderboard = Array.isArray(d.leaderboard)
@@ -5894,6 +5939,8 @@ export function normalizeSubnetConviction(netuid: number, raw: unknown): SubnetC
     unlock_rate: firstFiniteNumber(d.unlock_rate) ?? null,
     maturity_rate: firstFiniteNumber(d.maturity_rate) ?? null,
     king: firstString(d.king) ?? null,
+    owner_hotkey: firstString(d.owner_hotkey) ?? null,
+    ownership: subnetControl(d, netuid),
     count: firstFiniteNumber(d.count) ?? leaderboard.length,
     leaderboard,
   };
@@ -5913,7 +5960,7 @@ export const subnetConvictionQuery = (netuid: number) =>
       );
       return { data: normalizeSubnetConviction(netuid, res.data), meta: res.meta, url: res.url };
     },
-    staleTime: STALE_MED,
+    staleTime: 60_000,
   });
 
 // A well-formed holder row, or null to drop a malformed one rather than
@@ -7466,14 +7513,16 @@ export const subnetLeaseHistoryQuery = (netuid: number) =>
 export interface SubnetEventsParams {
   /** Filter to one event_kind (e.g. "StakeAdded"). */
   kind?: string;
+  cursor?: string;
+  limit?: number;
 }
 
 export const subnetEventsQuery = (netuid: number, params: SubnetEventsParams = {}) =>
   queryOptions({
-    queryKey: k("subnet-events", netuid, params.kind ?? null),
+    queryKey: k("subnet-events", netuid, params.kind ?? null, params.cursor ?? null, params.limit),
     queryFn: async ({ signal }) => {
       const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/events`, {
-        params: { limit: 100, kind: params.kind },
+        params: { limit: params.limit ?? 100, kind: params.kind, cursor: params.cursor },
         signal,
       });
       const d = (res.data ?? {}) as Record<string, unknown>;
@@ -7482,6 +7531,13 @@ export const subnetEventsQuery = (netuid: number, params: SubnetEventsParams = {
         data: {
           netuid,
           event_count: firstFiniteNumber(d.event_count) ?? events.length,
+          next_cursor: firstString(d.next_cursor) ?? null,
+          measured:
+            !d.degraded &&
+            d.netuid === netuid &&
+            Array.isArray(d.events) &&
+            d.events.length === events.length &&
+            d.event_count === events.length,
           events,
         },
         meta: res.meta,
