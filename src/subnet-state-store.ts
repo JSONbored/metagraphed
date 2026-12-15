@@ -79,10 +79,12 @@ export interface SubnetStateStore {
     netuid: number | null,
     page: { limit: number; offset: number; sinceMs?: number | null },
   ): Promise<Row[] | null>;
-  /** Every subnet's deregistration inputs at the end of each UTC day from
-   * `sinceDay` (YYYY-MM-DD), oldest day first, as subnet_deregistration_daily
-   * rows. */
-  deregistrationDays(sinceDay: string): Promise<Row[] | null>;
+  /** One complete network observation per UTC date, oldest first. Dates
+   * are inclusive at sinceDay and exclusive at beforeDay. */
+  deregistrationDays(
+    sinceDay: string,
+    beforeDay?: string,
+  ): Promise<Row[] | null>;
   /** Every state.subnets and state.subnet_identities row of one netuid,
    * oldest first, with the history walk's completeness and each boundary
    * block's time (src/subnet-timeline.ts builds the entries). Optional, so

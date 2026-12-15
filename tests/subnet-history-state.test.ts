@@ -123,11 +123,13 @@ const migration = (name: string) =>
 beforeEach(async () => {
   db = new PGlite();
   for (const name of [
+    "0012_economic_history.sql",
     "0057_chain_core.sql",
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0070_state_subnets_and_stake.sql",
     "0073_state_chain_census.sql",
+    "0074_market.sql",
     "0089_state_param_scopes.sql",
     "0117_mechanism_neurons.sql",
     "0122_metagraph_day_passes.sql",
@@ -144,7 +146,7 @@ describe("before the producer has observed a family", () => {
     assert.equal(await store.latestBurns(), null);
     assert.equal(await store.lifecycle(null, { limit: 5, offset: 0 }), null);
     assert.equal(await store.deregistrationDays("2026-12-01"), null);
-    // The deregistration inputs rest on four families, not the metagraph alone.
+    // The metagraph alone cannot supply synchronized prices and parameters.
     await metagraph(100, [subnet(1, 90, "1")]);
     await subnets(100, [registration(1, 50)]);
     assert.equal(await store.deregistrationDays("2026-12-01"), null);
@@ -335,54 +337,107 @@ describe("the deregistration inputs", () => {
       ],
     });
 
-  test("are each subnet's last epoch of a day, pinned to the day's newest", async () => {
+  async function market(block: number, prices: (number | null)[]) {
+    for (const [netuid, price] of prices.entries()) {
+      await db.query(
+        "INSERT INTO market.pool_samples (netuid, block_number, observed_at, moving_price) " +
+          "VALUES ($1, $2, to_timestamp($3::double precision / 1000), $4)",
+        [netuid, block, at(block), price],
+      );
+    }
+  }
+
+  async function captured(day: string, netuid: number, block: number) {
+    await db.query(
+      "INSERT INTO app.subnet_deregistration_daily (netuid, snapshot_date, " +
+        "moving_price, registered_at_block, subnet_mechanism, network_immunity_period, " +
+        "pinned_block, captured_at) VALUES ($1, $2, 0.125, $3, 1, 1500, $4, $5)",
+      [netuid, day, netuid === 1 ? 50 : 60, block, at(block)],
+    );
+  }
+
+  const day = (
+    date: string,
+    netuid: number,
+    price: number,
+    registered: number,
+    mechanism: number,
+    pinned: number,
+    immunity = 1000,
+  ) => ({
+    snapshot_date: date,
+    netuid,
+    moving_price: price,
+    registered_at_block: registered,
+    subnet_mechanism: mechanism,
+    network_immunity_period: immunity,
+    pinned_block: pinned,
+    captured_at: at(pinned),
+  });
+
+  test("one market pin covers every registration, even without an epoch that day", async () => {
     await subnets(100, [registration(1, 50), registration(2, 60)]);
-    await metagraph(100, [subnet(1, 90, "1", "0.25"), subnet(2, 90, "1")]);
-    await metagraph(200, [
-      subnet(1, 190, "1", "0.75"),
-      subnet(2, 190, "1", "1.5"),
-    ]);
-    // The census began after the day's last epoch: its first record answers.
+    await metagraph(110, [subnet(1, 90, "1"), subnet(2, 90, "1")]);
+    await metagraph(200, [subnet(1, 190, "1", "0.75"), subnet(2, 90, "1")]);
+    await market(210, [0, 0.5, 1]);
     await mechanisms(250, 240);
     await params(250, "1000");
-    // Netuid 2 is gone before the next day's epoch.
+    // All parameter evidence is later than the sample.
+    assert.deepEqual(await store.deregistrationDays("2026-12-01"), []);
+    await market(300, [0, 0.25, 1.5]);
+    await market(400, [0, 0, 1.75]);
     await subnets(7210, [registration(1, 50)]);
-    await metagraph(7300, [subnet(1, 7290, "1", "2"), subnet(2, 7290, "1")]);
+    await market(7300, [0, 2]);
     await params(7400, "2000");
 
-    const day = (
-      date: string,
-      netuid: number,
-      price: number,
-      registered: number,
-      mechanism: number,
-      pinned: number,
-    ) => ({
-      snapshot_date: date,
-      netuid,
-      moving_price: price,
-      registered_at_block: registered,
-      subnet_mechanism: mechanism,
-      network_immunity_period: 1000,
-      pinned_block: pinned,
-      captured_at: at(pinned),
-    });
+    const first = [
+      day("2026-12-01", 1, 0, 50, 1, 400),
+      day("2026-12-01", 2, 1.75, 60, 0, 400),
+    ];
+    const second = [day("2026-12-02", 1, 2, 50, 1, 7300)];
     assert.deepEqual(await store.deregistrationDays("2026-12-01"), [
-      day("2026-12-01", 1, 0.75, 50, 1, 200),
-      day("2026-12-01", 2, 1.5, 60, 0, 200),
-      day("2026-12-02", 1, 2, 50, 1, 7300),
+      ...first,
+      ...second,
     ]);
-    assert.deepEqual(await store.deregistrationDays("2026-12-02"), [
-      day("2026-12-02", 1, 2, 50, 1, 7300),
-    ]);
+    assert.deepEqual(
+      await store.deregistrationDays("2026-12-01", "2026-12-02"),
+      first,
+    );
+    assert.deepEqual(await store.deregistrationDays("2026-12-02"), second);
 
-    // The history route replays them.
     const rows = await loadDeregistrationHistory(
       null,
       { window: "7d", nowMs: at(7400) },
       { SUBNET_STATE_STORE: store },
     );
     assert.equal(rows!.length, 3);
+  });
+
+  test("a complete daily capture survives an incomplete market and the census start", async () => {
+    await subnets(100, [registration(1, 50), registration(2, 60)]);
+    await mechanisms(250, 240);
+    await params(250, "1000");
+    await market(300, [0, null, 0.5]);
+    await captured("2026-12-01", 1, 150);
+    assert.deepEqual(await store.deregistrationDays("2026-12-01"), []);
+    await captured("2026-12-01", 2, 150);
+    await captured("2026-12-02", 1, 7300);
+    await captured("2026-12-02", 2, 7301);
+    // Day two has the same number of rows but two different pins.
+    assert.deepEqual(await store.deregistrationDays("2026-12-01"), [
+      day("2026-12-01", 1, 0.125, 50, 1, 150, 1500),
+      day("2026-12-01", 2, 0.125, 60, 1, 150, 1500),
+    ]);
+  });
+
+  test("missing peers and a prior registration's mechanism cannot establish rank", async () => {
+    await subnets(100, [registration(1, 50), registration(2, 60)]);
+    await mechanisms(150, 140);
+    await params(150, "1000");
+    await market(200, [0, 0.25]);
+    await subnets(7300, [registration(1, 7280), registration(2, 60)]);
+    await market(7400, [0, 0.25, 0.5]);
+    assert.deepEqual(await store.deregistrationDays("2026-12-01"), []);
   });
 });
 
