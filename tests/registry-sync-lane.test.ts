@@ -7,7 +7,7 @@
 // work that did not land, because a skipped range is a permanent hole in an
 // append-only audit trail rather than a delay.
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
 
 import {
   REGISTRY_SYNC_LANE,
@@ -536,6 +536,7 @@ describe("the cursor", () => {
   });
 
   test("one transport failure recovers on the same tick", async () => {
+    vi.useFakeTimers();
     const original = globalThis.fetch;
     let calls = 0;
     globalThis.fetch = (async () => {
@@ -544,15 +545,21 @@ describe("the cursor", () => {
     }) as typeof fetch;
     try {
       const store = kv("same");
-      const result = await runRegistrySyncLane(ENV, {
+      const tick = runRegistrySyncLane(ENV, {
         kv: store,
         registrySyncApi: OK_API,
       });
+      await vi.advanceTimersByTimeAsync(999);
+      assert.equal(calls, 1);
+      await vi.advanceTimersByTimeAsync(1);
+      assert.equal(calls, 2);
+      const result = await tick;
       assert.equal(calls, 2);
       assert.equal(result.ok, true);
       assert.equal(store.read(), "same");
     } finally {
       globalThis.fetch = original;
+      vi.useRealTimers();
     }
   });
 
@@ -599,6 +606,7 @@ describe("the cursor", () => {
   });
 
   test("an unreachable GitHub leaves the cursor alone after one retry", async () => {
+    vi.useFakeTimers();
     const original = globalThis.fetch;
     let calls = 0;
     globalThis.fetch = (async () => {
@@ -607,16 +615,22 @@ describe("the cursor", () => {
     }) as typeof fetch;
     try {
       const store = kv("base1");
-      const r = await runRegistrySyncLane(ENV, {
+      const tick = runRegistrySyncLane(ENV, {
         kv: store,
         registrySyncApi: OK_API,
       });
+      await vi.advanceTimersByTimeAsync(999);
+      assert.equal(calls, 1);
+      await vi.advanceTimersByTimeAsync(1);
+      assert.equal(calls, 2);
+      const r = await tick;
       assert.equal(r.ok, false);
       assert.equal(r.detail, "HTTP 500");
       assert.equal(calls, 2);
       assert.equal(store.read(), "base1");
     } finally {
       globalThis.fetch = original;
+      vi.useRealTimers();
     }
   });
 });
