@@ -41,7 +41,7 @@ async function mcp(name: string, args: Record<string, number | string>) {
 
 await prepareMcpProbe(endpoint);
 
-const witnesses = exactFrom === 0 ? [7, 18, 72, 137, 138] : [7, 18, 72, 137];
+const witnesses = exactFrom === 0 ? [7, 18, 72, 137, 138, 139] : [7, 18, 72, 137];
 const netuids: number[] = exactFrom === 0
   ? (await rest("/subnets")).subnets.map((subnet: { netuid: number }) => subnet.netuid)
   : witnesses;
@@ -60,6 +60,11 @@ for (const netuid of netuids) {
     assert.equal(tool[field], expected, `SN${netuid} MCP ${field}`);
   }
   assert.deepEqual(tool.entries, api.entries, `SN${netuid} timeline entries`);
+  if (netuid === 139) {
+    for (const height of [9728335,9728373]) {
+      assert(api.entries.some((e: any) => e.block_number === height && e.block_exact));
+    }
+  }
   console.log(JSON.stringify({ netuid, ...coverage, entries: tool.entries.length }));
 }
 console.log(JSON.stringify({ rest_timelines_verified: netuids.length, authenticated_timelines_verified: witnesses.length }));

@@ -605,6 +605,7 @@ if (phase === "new-subnet") {
   await action(74,9665407,216,"PerpetualLockUpdated",true);
   await action(74,9433907,199,"LockMoved",false);
 } else if (phase === "links") {
+  await changes(139,"registered",[9728335]);
   await changes(7,"registered",[1470064,2627691,9568319]);
   await changes(18,"owner_changed",[8724813]);
   await changes(72,"owner_changed",[8786915]);
