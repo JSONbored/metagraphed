@@ -766,7 +766,9 @@ export function ExplorerPage() {
               cells={[
                 {
                   label: "Paid",
-                  value: sample ? `${formatNumber(tally.paid)} / ${formatNumber(tally.total)}` : "—",
+                  value: sample
+                    ? `${formatNumber(tally.paid)} / ${formatNumber(tally.total)}`
+                    : "—",
                   loading: !emissionNearViewport || pipeline.isPending,
                 },
                 {
