@@ -87,7 +87,8 @@ async function emission(height?: number) {
   const parent = header.parentHash;
   const runtime = await get("state_getRuntimeVersion",[parent]);
   const number = Number(header.number);
-  assert.equal(runtime.specVersion, number >= 9729426 ? 506 : 502);
+  assert.deepEqual([runtime.specName,runtime.specVersion,runtime.transactionVersion],
+    ["node-subtensor",number >= 9730748 ? 507 : number >= 9729426 ? 506 : 502,3]);
   if (height) assert.equal(number,height);
   const active = new Set<string>();
   const maps = new Map<string, string>();
@@ -119,7 +120,7 @@ async function emission(height?: number) {
     return Response.json({jsonrpc:"2.0",id,result});
   };
   const {summary,reasons} = await checkEmissionDrift({rpcUrl:url,fetchImpl});
-  console.log(JSON.stringify({hash,parent,active:active.size,child:[...maps.values()].filter(h=>h===hash).length,maps:maps.size,summary,reasons}));
+  console.log(JSON.stringify({hash,parent,executed_by:runtime.specVersion,active:active.size,child:[...maps.values()].filter(h=>h===hash).length,maps:maps.size,summary,reasons}));
   assert.equal(summary.block_number,Number(header.number));
   assert.equal(summary.rank,48);
   if (number%360===0) assert.ok(Math.abs(summary.theta-summary.theta_recomputed) < 1e-8);
@@ -161,13 +162,16 @@ async function markets() {
   };
   const storage = createSubtensorPinnedStorage({rpcUrl:url,fetchImpl});
   const latest = await storage.pinHead(true);
-  for (const n of [9729424,9729425,9729849,9729868,latest.blockNumber]) {
+  for (const n of [9729424,9729425,9729849,9729868,9730746,9730747,9730748,latest.blockNumber]) {
     const hash = n===latest.blockNumber ? latest.blockHash : await get("chain_getBlockHash",[n]);
     pin=hash; records.clear(); pageCount=0;
     const ids = await storage.activeNetuids(pin);
     assert.ok(ids.includes(0) && ids.includes(139));
     const market = await readFinneyMarkets(storage,n,hash,ids);
     if(n===9729424){assert.equal(market,null); continue;}
+    const runtime=await get("state_getRuntimeVersion",[hash]);
+    assert.deepEqual([runtime.specName,runtime.specVersion,runtime.transactionVersion],
+      ["node-subtensor",n >= 9730747 ? 507 : 506,3]);
     assert.equal(market.rows.size,ids.length-1);
     assert.equal(market.rows.has(0),false);
     assert.ok(market.lending);
@@ -194,12 +198,12 @@ async function markets() {
       }
     }
     if (n===9729849) assert.ok(BigInt(market.rows.get(77).short_outstanding_alpha_rao)>0n);
-    console.log(JSON.stringify({block:n,hash,ids:ids.length,verified,nonzero,pageCount,lending:market.lending}));
+    console.log(JSON.stringify({block:n,hash,spec:runtime.specVersion,ids:ids.length,verified,nonzero,pageCount,lending:market.lending}));
   }
 }
 if (process.argv[2] === "market-inputs") await markets();
 else if (process.argv[2] === "balance-closes") await closes();
 else if (process.argv[2] === "emission-inputs") {
-  for (const block of [9729425,9729426,9729612,9729720,undefined]) await emission(block);
+  for (const block of [9729425,9729426,9729612,9729720,9730746,9730747,9730748,undefined]) await emission(block);
 }
 else throw Error("unknown archive probe");

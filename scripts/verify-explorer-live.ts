@@ -100,6 +100,13 @@ async function rpc(method: string, params: unknown[]) {
   throw Error("No archive answer for " + method);
 }
 
+async function liveRuntime(block:number, hash:string) {
+  assert.ok(Number.isInteger(block) && block >= 9730747);
+  const v=await rpc("state_getRuntimeVersion",[hash]);
+  assert.deepEqual([v.specName,v.specVersion,v.transactionVersion],["node-subtensor",507,3]);
+  return v;
+}
+
 async function control(netuid: number) {
   const board = await check("subnets/" + netuid + "/conviction", "subnet_conviction", { netuid }, `
     schema_version netuid queried_at_block unlock_rate maturity_rate king owner_hotkey count field_sources
@@ -112,8 +119,7 @@ async function control(netuid: number) {
   assert.ok(c && board.king && board.leaderboard.length > 0);
   assert.equal(board.king, board.leaderboard[0].hotkey);
   assert.equal(c.block_hash, await rpc("chain_getBlockHash", [block]));
-  assert.equal(c.spec_version, (await rpc("state_getRuntimeVersion", [c.block_hash])).specVersion);
-  assert.equal(c.spec_version, 506);
+  assert.equal(c.spec_version, (await liveRuntime(block,c.block_hash)).specVersion);
   const suffix = Buffer.alloc(2);
   suffix.writeUInt16LE(netuid);
   const key = accountIdFromSs58(board.king)!;
@@ -318,9 +324,9 @@ async function lending() {
     const data = await check("economics?netuid="+netuid,"economics",{netuid},
       "chain_state { block block_hash emission_bar_rank lending { shorting_enabled longing_enabled buy_longing_enabled short_funding total_positions short_yield_multiplier long_yield_multiplier } } subnets { netuid block "+Object.keys(marketFields).join(" ")+" }");
     const state = data.chain_state;
-    assert.ok(state.lending && state.block >= 9729425);
+    assert.ok(state.lending);
     assert.equal(state.block_hash,await rpc("chain_getBlockHash",[state.block]));
-    assert.equal((await rpc("state_getRuntimeVersion",[state.block_hash])).specVersion,506);
+    await liveRuntime(state.block,state.block_hash);
     assert.equal(data.subnets.length,1);
     const row = data.subnets[0];
     assert.equal(row.netuid,netuid);
@@ -423,9 +429,8 @@ async function lendingTerms() {
   const keys=names.map(name=>"0x"+Buffer.from(storageMapPrefix("Lending",name)).toString("hex"));
   const [values]=await rpc("state_queryStorageAt",[keys,hash]);
   assert.equal(values.block,hash);
-  const version=await rpc("state_getRuntimeVersion",[hash]);
-  assert.deepEqual([version.specName,version.specVersion,version.transactionVersion],["node-subtensor",506,3]);
-  // Explicit absence applies the 506 v15 metadata defaults. A missing
+  await liveRuntime(block,hash);
+  // Explicit absence applies the 507 v15 metadata defaults. A missing
   // key in the response is a read error and never takes the default.
   const defaults=["0x409c000064000000e0c40000","0x1027000064000000e0c4000008070000204e0000",
     "0x00e40b540200000008070000f4010000204e000008070000"];
@@ -466,7 +471,7 @@ async function runtimeHealth() {
   const head=await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])]);
   const age=Number(head.number)-height;
   assert.ok(age>=0 && age<180);
-  const version=await rpc("state_getRuntimeVersion",[m[2]]);
+  const version=await liveRuntime(height,m[2]!);
   assert.equal(version.specName,"node-subtensor");
   assert.equal(version.specVersion,Number(m[3]));
   assert.equal(version.transactionVersion,Number(m[4]));

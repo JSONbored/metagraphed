@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, release-506, lending-terms, runtime-health]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, release-507, lending-terms, runtime-health]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -93,7 +93,7 @@ jobs:
             node scripts/verify-archive-reads.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "market-inputs" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
-            revision=c5815a45ac5a5f851ba79dd7df057305d23f397b
+            revision=d676023ca2c16c78107fe73cea57c0afef518e74
             git fetch --no-tags --depth=1 origin "$revision"
             git worktree add --detach "$RUNNER_TEMP/market-reader" FETCH_HEAD
             test "$(git -C "$RUNNER_TEMP/market-reader" rev-parse HEAD)" = "$revision"
@@ -102,7 +102,7 @@ jobs:
             node scripts/verify-archive-reads.ts "$HISTORY_PHASE" "$RUNNER_TEMP/market-reader" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "emission-inputs" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
-            revision=0143810fc7cae44dc22dfda13204c8aeacc75e1c
+            revision=d676023ca2c16c78107fe73cea57c0afef518e74
             git fetch --no-tags --depth=1 origin "$revision"
             git worktree add --detach "$RUNNER_TEMP/emission-reader" FETCH_HEAD
             test "$(git -C "$RUNNER_TEMP/emission-reader" rev-parse HEAD)" = "$revision"
@@ -136,11 +136,11 @@ jobs:
           elif [[ "$HISTORY_PHASE" =~ ^runtime-(502|506|507|508)$ ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-finney-runtime-502.ts "$HISTORY_PHASE" | tee mcp-conformance.log
-          elif [[ "$HISTORY_PHASE" == "release-506" ]]; then
+          elif [[ "$HISTORY_PHASE" == "release-507" ]]; then
             # Keep each phase independently repeatable. A failing surface
             # should not hide results for other parts of the same release.
             failed=0
-            for phase in control lending active-ids economics funding new-subnet links; do
+            for phase in control lending active-ids economics funding new-subnet links lending-terms price-pages runtime-health; do
               echo "::group::Production acceptance $phase"
               if node scripts/verify-explorer-live.ts "$phase" | tee -a mcp-conformance.log; then
                 echo "Accepted $phase" | tee -a mcp-conformance.log
