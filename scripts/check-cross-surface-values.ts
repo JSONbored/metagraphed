@@ -27,11 +27,7 @@ import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { mcpRpc } from "./mcp-catalog.ts";
 import { verifyActivity } from "./lib/finney-activity.ts";
-import {
-  ECONOMICS_STORAGE_MAPS,
-  LIVE_ECONOMICS_DEFAULT_RPC_URL,
-} from "../src/live-economics-refresh.ts";
-import { createSubtensorPinnedStorage } from "../src/subtensor-pinned-storage.ts";
+import { finneyRegistrations } from "./lib/finney-registrations.ts";
 import {
   catalogIndex,
   catalogRead,
@@ -1068,16 +1064,8 @@ async function checkFinneyCatalog() {
     sleep,
   );
   const index = catalogIndex(directory);
-  const archive = createSubtensorPinnedStorage({
-    rpcUrl: LIVE_ECONOMICS_DEFAULT_RPC_URL,
-  });
-  const { blockHash, blockNumber } = await archive.pinHead(true);
-  const active = await archive.activeNetuids(blockHash);
-  const registrations = await archive.readNetuidMap(
-    ECONOMICS_STORAGE_MAPS.network_registered_at,
-    blockHash,
-    active,
-  );
+  const { blockHash, blockNumber, active, registrations } =
+    await finneyRegistrations();
   console.log(
     `Finalized Finney ${blockNumber} (${blockHash}) has ${active.length} active networks including root.`,
   );
