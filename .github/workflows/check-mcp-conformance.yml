@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs, market-inputs, runtime-507, lending]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -91,6 +91,15 @@ jobs:
           if [[ "$HISTORY_PHASE" == "balance-closes" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
             node scripts/verify-archive-reads.ts "$HISTORY_PHASE" | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" == "market-inputs" ]]; then
+            unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
+            revision=c5815a45ac5a5f851ba79dd7df057305d23f397b
+            git fetch --no-tags --depth=1 origin "$revision"
+            git worktree add --detach "$RUNNER_TEMP/market-reader" FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/market-reader" rev-parse HEAD)" = "$revision"
+            cmp package-lock.json "$RUNNER_TEMP/market-reader/package-lock.json"
+            ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/market-reader/node_modules"
+            node scripts/verify-archive-reads.ts "$HISTORY_PHASE" "$RUNNER_TEMP/market-reader" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "emission-inputs" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
             revision=0143810fc7cae44dc22dfda13204c8aeacc75e1c
@@ -124,14 +133,14 @@ jobs:
             fi
             grep -F 'Stale live registrations' "$RUNNER_TEMP/stale-live"
             cd "$GITHUB_WORKSPACE"
-          elif [[ "$HISTORY_PHASE" == "runtime-502" || "$HISTORY_PHASE" == "runtime-506" ]]; then
+          elif [[ "$HISTORY_PHASE" =~ ^runtime-(502|506|507)$ ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-finney-runtime-502.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "treasury" ]]; then
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "account-latency" ]]; then
             node scripts/verify-account-latency-live.ts | tee mcp-conformance.log
-          elif [[ "$HISTORY_PHASE" =~ ^(control|links|balance-pages|balance-recovery|lock-recovery|cursor|economics|ranks|new-subnet|active-ids|funding)$ ]]; then
+          elif [[ "$HISTORY_PHASE" =~ ^(lending|control|links|balance-pages|balance-recovery|lock-recovery|cursor|economics|ranks|new-subnet|active-ids|funding)$ ]]; then
             node scripts/verify-explorer-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "pool-inventory" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \

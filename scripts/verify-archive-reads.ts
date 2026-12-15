@@ -137,7 +137,67 @@ async function emission(height?: number) {
   assert.deepEqual(reasons,[]);
 }
 
-if (process.argv[2] === "balance-closes") await closes();
+async function markets() {
+  const reader = (name:string) => import(pathToFileURL(join(process.argv[3]!, "src",name+".ts")).href);
+  const {createSubtensorPinnedStorage} = await reader("subtensor-pinned-storage");
+  const {readFinneyMarkets} = await reader("finney-markets");
+  const {MARKET_FIELDS} = await reader("finney-market-fields");
+  let pageCount = 0;
+  let pin = "";
+  const records = new Map<string,string|null>();
+  const fetchImpl = async (_url:string, init:RequestInit) => {
+    const {id,method,params} = JSON.parse(String(init.body));
+    const result = await get(method,params);
+    if (method==="state_queryStorageAt") {
+      assert.equal(params[1],pin);
+      assert.equal(result.length,1);
+      assert.equal(result[0].block,pin);
+      assert.ok(params[0].length<=384);
+      for (const [k,v] of result[0].changes) records.set(k,v);
+      pageCount++;
+    }
+    return Response.json({jsonrpc:"2.0",id,result});
+  };
+  const storage = createSubtensorPinnedStorage({rpcUrl:url,fetchImpl});
+  const latest = await storage.pinHead(true);
+  for (const n of [9729424,9729425,9729849,9729868,latest.blockNumber]) {
+    const hash = n===latest.blockNumber ? latest.blockHash : await get("chain_getBlockHash",[n]);
+    pin=hash; records.clear(); pageCount=0;
+    const ids = await storage.activeNetuids(pin);
+    assert.ok(ids.includes(0) && ids.includes(139));
+    const market = await readFinneyMarkets(storage,n,hash,ids);
+    if(n===9729424){assert.equal(market,null); continue;}
+    assert.equal(market.rows.size,ids.length-1);
+    assert.equal(market.rows.has(0),false);
+    assert.ok(market.lending);
+    const raw = (key:string) => {
+      assert.ok(records.has(key));
+      const hex=records.get(key);
+      return hex===null ? null : BigInt("0x"+Buffer.from(hex!.slice(2),"hex").reverse().toString("hex"));
+    };
+    for (const [field,name,defaultVal] of [
+      ["total_positions","TotalPositions",0],["short_yield_multiplier","ShortYieldPerRootProportion",2],
+      ["long_yield_multiplier","LongYieldPerRootProportion",2],["shorting_enabled","IsShortingEnabled",0],
+      ["longing_enabled","IsLongingEnabled",0],["buy_longing_enabled","IsBuyLongingEnabled",0]
+    ] as const) assert.equal(Number(market.lending[field]),Number(raw(prefix("Lending",name))??defaultVal));
+    assert.equal(market.lending.short_funding,raw(prefix("Lending","ShortFunding"))===1n?"mint":"lift");
+    let nonzero=0, verified=0;
+    for(const id of ids.filter((id:number)=>id!==0)) {
+      const row=market.rows.get(id);
+      const suffix=Buffer.alloc(2);suffix.writeUInt16LE(id);
+      for(const [field,item] of Object.entries(MARKET_FIELDS) as [string,string][]) {
+        const [pallet,name]=item.split(".");
+        const v=raw(prefix(pallet,name)+suffix.toString("hex"))??0n;
+        assert.equal(row[field],v.toString()); verified++;
+        if (v>0n) nonzero++;
+      }
+    }
+    if (n===9729849) assert.ok(BigInt(market.rows.get(77).short_outstanding_alpha_rao)>0n);
+    console.log(JSON.stringify({block:n,hash,ids:ids.length,verified,nonzero,pageCount,lending:market.lending}));
+  }
+}
+if (process.argv[2] === "market-inputs") await markets();
+else if (process.argv[2] === "balance-closes") await closes();
 else if (process.argv[2] === "emission-inputs") {
   for (const block of [9729425,9729426,9729612,9729720,undefined]) await emission(block);
 }
