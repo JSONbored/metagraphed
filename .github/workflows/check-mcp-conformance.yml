@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -95,6 +95,8 @@ jobs:
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "account-latency" ]]; then
             node scripts/verify-account-latency-live.ts | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" =~ ^(control|links|balance-pages|lock-recovery)$ ]]; then
+            node scripts/verify-explorer-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "pool-inventory" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-pool-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
