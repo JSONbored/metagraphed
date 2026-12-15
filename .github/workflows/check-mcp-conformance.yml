@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, registration-watch, active-ids, funding, balance-closes, emission-inputs]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -124,9 +124,9 @@ jobs:
             fi
             grep -F 'Stale live registrations' "$RUNNER_TEMP/stale-live"
             cd "$GITHUB_WORKSPACE"
-          elif [[ "$HISTORY_PHASE" == "runtime-502" ]]; then
+          elif [[ "$HISTORY_PHASE" == "runtime-502" || "$HISTORY_PHASE" == "runtime-506" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
-              node scripts/verify-finney-runtime-502.ts | tee mcp-conformance.log
+              node scripts/verify-finney-runtime-502.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "treasury" ]]; then
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "account-latency" ]]; then

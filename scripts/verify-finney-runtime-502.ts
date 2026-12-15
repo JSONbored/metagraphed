@@ -6,6 +6,7 @@ import { xxhashAsHex } from "@polkadot/util-crypto";
 const endpoint = "https://archive.chain.opentensor.ai";
 
 async function rpc(method: string, params: unknown[]) {
+  await new Promise(resolve => setTimeout(resolve, 600));
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -90,6 +91,48 @@ async function snapshot(block: number, spec: number) {
   return { hash, shape };
 }
 
+if (process.argv[2] === "runtime-506") {
+  const head = await rpc("chain_getFinalizedHead", []);
+  const newest = Number((await rpc("chain_getHeader", [head])).number);
+  const current = (await rpc("state_getRuntimeVersion", [head])).specVersion;
+  console.log(JSON.stringify({head,newest,current}));
+  const at = async (block: number) => {
+    const hash = await rpc("chain_getBlockHash", [block]);
+    return (await rpc("state_getRuntimeVersion", [hash])).specVersion;
+  };
+  let base = 9695242;
+  let previous = await snapshot(base,502);
+  let spec = 502;
+  for (let i=0; spec < current && i<8; i++) {
+    let low = base, high = newest;
+    while (high > low + 1) {
+      const mid = Math.floor((high+low)/2);
+      if (await at(mid) === spec) low = mid;
+      else high = mid;
+    }
+    assert.equal(await at(low),spec);
+    const version = await at(high);
+    assert.ok(version>spec);
+    const target = await snapshot(high,version);
+    console.log(JSON.stringify({previous:spec, version,last:low,first:high,hash:target.hash}));
+    for (const name of new Set([...previous.shape.keys(),...target.shape.keys()])) {
+      const before = previous.shape.get(name);
+      const after = target.shape.get(name);
+      if (JSON.stringify(before) !== JSON.stringify(after))
+        console.log(JSON.stringify({name,before:before??null,after:after??null}));
+    }
+    for (const name of ["EmissionBarRank","EmissionBarQuantile","EmissionGateExponent","SubnetLimit","NetworkImmunityPeriod","MinerBurned","HotkeyLock","DecayingHotkeyLock"]) {
+      const key = xxhashAsHex("SubtensorModule",128)+xxhashAsHex(name,128).slice(2);
+      console.log(JSON.stringify({name,key,metadata:target.shape.get("SubtensorModule.storage."+name),
+        value:await rpc("state_getStorage",[key,head])}));
+    }
+    base = high;
+    spec = version;
+    previous = target;
+  }
+  assert.equal(spec,current);
+  assert.equal(current,506);
+} else {
 const before = await snapshot(9695240, 501);
 const after = await snapshot(9695242, 502);
 const expected = new Set(["Crowdloan.errors.CallWeightExceeded", "MevShield.storage.LastAnnouncedBlock"]);
@@ -112,3 +155,4 @@ assert.match(raw, /^0x[0-9a-f]{8}$/);
 const last = Buffer.from(raw.slice(2), "hex").readUInt32LE();
 assert(last >= 9695241 && last <= Number(header.number));
 console.log(JSON.stringify({ storage: "MevShield.LastAnnouncedBlock", block: Number(header.number), block_hash: finalizedHash, last_announced_block: last }));
+}
