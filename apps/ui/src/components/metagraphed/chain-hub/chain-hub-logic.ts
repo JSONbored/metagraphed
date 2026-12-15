@@ -12,6 +12,7 @@ import type {
   ChainTokenomicsHalving,
   ChainStakeFlowSubnet,
   ChainTransferDay,
+  EmissionPipeline,
   Extrinsic,
   GammaDeposit,
   GammaDeposits,
@@ -314,6 +315,27 @@ export interface PipelineRail {
   detail: { key: string; label: string; value: string }[];
 }
 
+// A cached response from before the 506 fix can balance in aggregate
+// while giving individual subnets the wrong share.
+export function verifiedPipeline(sample: EmissionPipeline | undefined) {
+  if (!sample?.verification.verified || sample.chain_state.block == null) return null;
+  const checks = sample.verification.checks;
+  if (checks.some((check) => !check.ok)) return null;
+  if (sample.chain_state.block < 9_729_426) return sample;
+  return checks.some((check) => check.name === "individual_shares_match_tao_channels")
+    ? sample
+    : null;
+}
+
+export function gateLabel({ chain_state: state }: EmissionPipeline): string {
+  const rank = state.emission_bar_rank;
+  if (rank != null && rank > 0) return `Gate rank ${formatNumber(rank)}`;
+  if (rank === 0 && state.emission_bar_quantile != null) {
+    return `Cumulative share ${fmtShare(state.emission_bar_quantile)}`;
+  }
+  return "Gate rule unavailable";
+}
+
 /**
  * Subnets by the share of emission they ACTUALLY receive, with each stage of
  * the pipeline that produced it in the tooltip.
@@ -347,8 +369,8 @@ export function pipelineRails(
       value: subnet.final_share ?? 0,
       href: `/subnets/${subnet.netuid}`,
       detail: [
-        { key: "raw", label: "Published share", value: fmtShare(subnet.emission_share, 3) },
-        { key: "weighted", label: "After weighting", value: fmtShare(subnet.weighted_share, 3) },
+        { key: "raw", label: "Price share", value: fmtShare(subnet.emission_share, 3) },
+        { key: "weighted", label: "Gate input", value: fmtShare(subnet.weighted_share, 3) },
         { key: "gated", label: "After the gate", value: fmtShare(subnet.gated_share, 3) },
         {
           key: "delta",
@@ -381,9 +403,7 @@ export interface PipelineTally {
  * them side by side would read as 126 of 163, and 163 is not the count of
  * anything. The rows carry the same numbers unambiguously.
  *
- * `weighted_share === 0` on a subnet with a published `emission_share` is the
- * third route to nothing and the least visible one: 11 subnets publish a share
- * and are zeroed by the weighting before the gate ever sees them.
+ * Count enabled zero shares separately. Their cause depends on the runtime.
  */
 export function pipelineTally(
   subnets: readonly {
