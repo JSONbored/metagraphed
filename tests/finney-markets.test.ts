@@ -8,13 +8,13 @@ const block = 9_729_425;
 const key = (item: string, suffix = "", pallet = "Lending") =>
   bytesToHex(storageMapPrefix(pallet, item)) + suffix;
 
-function fixture(values: Map<string, string>) {
+function fixture(values: Map<string, string>, spec = 506) {
   const batches: number[] = [];
   return {
     batches,
     async runtimeSpec(at: string) {
       assert.equal(at, hash);
-      return 506;
+      return spec;
     },
     async readKeys(keys: string[], at: string) {
       assert.equal(at, hash);
@@ -26,6 +26,25 @@ function fixture(values: Map<string, string>) {
     },
   };
 }
+
+test("matches each reviewed post-state to its own finalized runtime", async () => {
+  for (const [height, spec] of [
+    [9_729_425, 506],
+    [9_730_746, 506],
+    [9_730_747, 507],
+    [9_730_748, 507],
+  ] as const) {
+    const storage = fixture(new Map(), spec);
+    const result = await readFinneyMarkets(storage, height, hash, [7]);
+    assert.equal(result?.lending.terms.short_apr_bps, 1_800);
+    assert.equal(result?.rows.get(7)?.short_outstanding_alpha_rao, "0");
+    for (const other of [spec === 506 ? 507 : 506, 508]) {
+      const wrong = fixture(new Map(), other);
+      assert.equal(await readFinneyMarkets(wrong, height, hash, [7]), null);
+      assert.deepEqual(wrong.batches, []);
+    }
+  }
+});
 
 test("decodes a sparse market across pages without losing a single rao", async () => {
   const sub = (item: string) => key(item, "0001", "SubtensorModule");

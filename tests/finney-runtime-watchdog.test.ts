@@ -6,7 +6,7 @@ import { runStalenessLane } from "./helpers/staleness-lane.ts";
 
 const good = {
   specName: "node-subtensor",
-  specVersion: 506,
+  specVersion: 507,
   transactionVersion: 3,
 };
 const primary = "https://first.example";
@@ -69,12 +69,16 @@ test("the registered runtime lane records one hash and a reviewed pair", async (
   assert.ok(Number.isSafeInteger(rows[0].checked_at));
   assert.equal(
     rows[0].detail,
-    `Finalized Finney 64 (${hash}) spec 506, transaction 3`,
+    `Finalized Finney 64 (${hash}) spec 507, transaction 3`,
   );
 });
 
-test("a skipped spec or a changed transaction version requires review", async () => {
-  for (const change of [{ specVersion: 508 }, { transactionVersion: 4 }]) {
+test("an unexpected spec or a changed transaction version requires review", async () => {
+  for (const change of [
+    { specVersion: 506 },
+    { specVersion: 508 },
+    { transactionVersion: 4 },
+  ]) {
     const { request, calls } = fixture({ ...good, ...change });
     const result = await runFinneyRuntimeWatchdog(
       { insert: echo },
@@ -108,8 +112,8 @@ test("unreadable evidence stays unknown without exposing provider errors", async
     {},
     { ...good, specName: "another-chain" },
     { specName: good.specName },
-    { specName: good.specName, specVersion: 506 },
-    { ...good, specVersion: "506" },
+    { specName: good.specName, specVersion: 507 },
+    { ...good, specVersion: "507" },
     { ...good, specVersion: 1.5 },
     { ...good, specVersion: -1 },
     { ...good, transactionVersion: 2 ** 32 },

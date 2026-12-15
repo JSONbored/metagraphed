@@ -713,9 +713,10 @@ describe("refreshLiveEconomics", () => {
   });
 
   test("publishes reviewed lending state without inventing root holdings", async () => {
-    for (const spec of [506, 508, undefined]) {
+    for (const spec of [506, 507, 508, undefined]) {
       const chain = defaultChain();
-      chain.header = { number: "0x" + (9_729_425).toString(16) };
+      const height = spec === 506 ? 9_729_425 : 9_730_747;
+      chain.header = { number: "0x" + height.toString(16) };
       chain.spec = spec;
       const { env, readArtifact, puts } = harness();
       const { impl } = chainFetch(chain);
@@ -736,7 +737,7 @@ describe("refreshLiveEconomics", () => {
       const root = SubnetEconomicsSchema.parse(find(0));
       const row = SubnetEconomicsSchema.parse(find(64));
       assert.equal(root.basket_live_alpha_rao, undefined);
-      if (spec === 506) {
+      if (spec === 506 || spec === 507) {
         assert.equal(state.lending?.total_positions, 0);
         assert.equal(state.lending?.shorting_enabled, false);
         assert.equal(row.basket_live_alpha_rao, "0");

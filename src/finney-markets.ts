@@ -9,6 +9,7 @@ import {
 // The 506 storage layout is present in the upgrade block's post-state.
 // The first coinbase executed by the new runtime comes one block later.
 const FIRST_STATE = 9_729_425;
+const FIRST_507_STATE = 9_730_747;
 const SETTINGS = {
   shorting_enabled: "IsShortingEnabled",
   longing_enabled: "IsLongingEnabled",
@@ -42,7 +43,7 @@ function flag(raw: string | null) {
 }
 
 // SCALE encodes the three fixed-size groups in field order. The fallback
-// bytes are the v506 ValueQuery defaults. A stored group replaces all of
+// bytes are the 506 and 507 ValueQuery defaults. A stored group replaces all of
 // them, including any explicit zeros.
 function lendingTerms(
   short: string | null,
@@ -113,9 +114,9 @@ export async function readFinneyMarkets(
   hash: string,
   netuids: number[],
 ) {
-  if (block < FIRST_STATE || (await storage.runtimeSpec(hash)) !== 506) {
-    return null;
-  }
+  if (block < FIRST_STATE) return null;
+  const expectedSpec = block < FIRST_507_STATE ? 506 : 507;
+  if ((await storage.runtimeSpec(hash)) !== expectedSpec) return null;
   const lending = await lendingSettings(storage, hash);
   const fields = Object.entries(MARKET_FIELDS).map(([field, source]) => {
     const [pallet, item] = source.split(".");

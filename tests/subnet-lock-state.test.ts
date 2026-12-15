@@ -210,10 +210,12 @@ describe("loadSubnetConvictionChainTier", () => {
     }
     const result = await read();
     assert.equal(result!.spec_version, 502);
-    assert.deepEqual(await read({}, "live", 506), {
-      ...result,
-      spec_version: 506,
-    });
+    for (const spec of [506, 507]) {
+      assert.deepEqual(await read({}, "live", spec), {
+        ...result,
+        spec_version: spec,
+      });
+    }
     assert.equal(result!.status, "below_threshold");
     assert.equal(result!.block_hash, FINAL);
     assert.equal(result!.eligible_at, 2_629_801);
@@ -233,7 +235,7 @@ describe("loadSubnetConvictionChainTier", () => {
     assert.equal(empty!.status, "no_locks");
     assert.equal(empty!.leader_coldkey, null);
     assert.equal(empty!.gap_alpha, null);
-    for (const spec of [503, 507]) {
+    for (const spec of [503, 508]) {
       assert.equal(await read({}, "live", spec), null);
     }
     for (const mode of ["missing", "failed", "changed"])

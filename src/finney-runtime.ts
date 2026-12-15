@@ -1,6 +1,6 @@
 // Reviewed versions are shared by the independent hosted and native checks.
 // Changing this pair does not authorize a new storage or event decoder.
-export const reviewedSpec = 506;
+export const reviewedSpec = 507;
 export const reviewedTransaction = 3;
 
 function version(value: unknown): value is number {
