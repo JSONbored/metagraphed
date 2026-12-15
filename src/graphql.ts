@@ -576,7 +576,6 @@ import { loadSubnetRecycled, isU16Netuid } from "./subnet-recycled.ts";
 import { loadSubnetBurn } from "./subnet-burn.ts";
 import { loadChainBurn } from "./chain-burn.ts";
 import {
-  BURN_HISTORY_MAX_POINTS,
   BURN_HISTORY_WINDOWS,
   DEFAULT_BURN_HISTORY_WINDOW,
   buildSubnetBurnHistory,
@@ -9800,7 +9799,10 @@ const rootValue = {
   },
 
   async subnet_burn_history(
-    { netuid, window, before, series, limit }: QuerySubnet_Burn_HistoryArgs,
+    // Dispatch applies the published limit for both missing and null inputs.
+    { netuid, window, before, series, limit }: QuerySubnet_Burn_HistoryArgs & {
+      limit: number;
+    },
     context: GqlContext,
   ) {
     if (!isU16Netuid(netuid)) {
@@ -9809,16 +9811,15 @@ const rootValue = {
       });
     }
     const label = window ?? DEFAULT_BURN_HISTORY_WINDOW;
-    const take = limit ?? BURN_HISTORY_MAX_POINTS;
     const page = await loadSubnetBurnHistory(
       readStore(context.env, SUBNET_BURN_HISTORY_TABLES),
       netuid,
-      { windowDays: BURN_HISTORY_WINDOWS[label], before, series, limit: take },
+      { windowDays: BURN_HISTORY_WINDOWS[label], before, series, limit },
       context.env,
     );
     return buildSubnetBurnHistory(page?.rows, netuid, {
       window: label,
-      limit: take,
+      limit,
       series: page?.series,
     });
   },

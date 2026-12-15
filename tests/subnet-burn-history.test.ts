@@ -567,13 +567,19 @@ test("the three readers agree on an exclusive finalized page", async () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        query: "{ subnet_burn_history(netuid:7) { window point_count } }",
+        query: `{
+          omitted: subnet_burn_history(netuid:7) { window point_count }
+          explicit: subnet_burn_history(netuid:7,limit:null) { window point_count }
+        }`,
       }),
     }),
     env,
   );
   assert.deepEqual(await defaults.json(), {
-    data: { subnet_burn_history: { window: "7d", point_count: 2 } },
+    data: {
+      omitted: { window: "7d", point_count: 2 },
+      explicit: { window: "7d", point_count: 2 },
+    },
   });
   assert.equal(inputs.at(-1)?.[2], BURN_HISTORY_MAX_POINTS + 1);
 });
