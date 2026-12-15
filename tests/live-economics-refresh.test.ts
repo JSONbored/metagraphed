@@ -147,6 +147,7 @@ interface ChainState {
   maps: Partial<Record<MapName, Record<number, string>>>;
   values: Partial<Record<keyof typeof ECONOMICS_STORAGE_VALUES, string | null>>;
   header?: unknown;
+  spec?: number;
   /** current_alpha_price_all's answer; netuid 9 is deliberately unpriced. */
   prices?: unknown;
 }
@@ -223,6 +224,8 @@ function chainFetch(chain: ChainState): {
     let result: unknown;
     if (body.method === "chain_getHeader") {
       result = chain.header ?? { number: `0x${BLOCK_NUMBER.toString(16)}` };
+    } else if (body.method === "state_getRuntimeVersion") {
+      result = { specVersion: chain.spec };
     } else if (body.method === "chain_getFinalizedHead") {
       result = BLOCK_HASH;
     } else if (body.method === "state_getKeysPaged") {
@@ -707,6 +710,41 @@ describe("refreshLiveEconomics", () => {
     assert.equal(rows.get(64)!.name, "Subnet 64");
     assert.equal(rows.get(64)!.alpha_price_change_1d, null);
     assert.equal(rows.get(64)!.alpha_price_change_1h, null);
+  });
+
+  test("publishes reviewed lending state without inventing root holdings", async () => {
+    for (const spec of [506, 508, undefined]) {
+      const chain = defaultChain();
+      chain.header = { number: "0x" + (9_729_425).toString(16) };
+      chain.spec = spec;
+      const { env, readArtifact, puts } = harness();
+      const { impl } = chainFetch(chain);
+      const result = await refreshLiveEconomics(env, {
+        readArtifact,
+        fetchImpl: impl,
+        now: NOW,
+      });
+      if (spec === undefined) {
+        assert.equal(result.ok, false);
+        assert.equal(puts.length, 0);
+        continue;
+      }
+      const blob = JSON.parse(puts[0]!.value);
+      const state = ChainStateSchema.parse(blob.chain_state);
+      const find = (id: number) =>
+        blob.subnets.find((s: Row) => s.netuid === id);
+      const root = SubnetEconomicsSchema.parse(find(0));
+      const row = SubnetEconomicsSchema.parse(find(64));
+      assert.equal(root.basket_live_alpha_rao, undefined);
+      if (spec === 506) {
+        assert.equal(state.lending?.total_positions, 0);
+        assert.equal(state.lending?.shorting_enabled, false);
+        assert.equal(row.basket_live_alpha_rao, "0");
+      } else {
+        assert.equal(state.lending, undefined);
+        assert.equal(row.basket_live_alpha_rao, undefined);
+      }
+    }
   });
 
   test("publishes 256 non-root subnets across two membership pages", async () => {

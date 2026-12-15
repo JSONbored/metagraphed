@@ -7442,6 +7442,15 @@
               "emission_bar_rank": 1,
               "emission_gate_bar": 0.5,
               "emission_gate_exponent": 1,
+              "lending": {
+                "buy_longing_enabled": false,
+                "long_yield_multiplier": 1,
+                "longing_enabled": false,
+                "short_funding": "lift",
+                "short_yield_multiplier": 1,
+                "shorting_enabled": false,
+                "total_positions": 1
+              },
               "network_immunity_period": 1,
               "pruning_required": true,
               "queued_registrations": 1,
@@ -7661,6 +7670,15 @@
               "emission_bar_rank": 1,
               "emission_gate_bar": 0.5,
               "emission_gate_exponent": 1,
+              "lending": {
+                "buy_longing_enabled": false,
+                "long_yield_multiplier": 1,
+                "longing_enabled": false,
+                "short_funding": "lift",
+                "short_yield_multiplier": 1,
+                "shorting_enabled": false,
+                "total_positions": 1
+              },
               "network_immunity_period": 1,
               "pruning_required": true,
               "queued_registrations": 1,
@@ -12675,6 +12693,15 @@
               "emission_bar_rank": 1,
               "emission_gate_bar": 0.5,
               "emission_gate_exponent": 1,
+              "lending": {
+                "buy_longing_enabled": false,
+                "long_yield_multiplier": 1,
+                "longing_enabled": false,
+                "short_funding": "lift",
+                "short_yield_multiplier": 1,
+                "shorting_enabled": false,
+                "total_positions": 1
+              },
               "network_immunity_period": 1,
               "pruning_required": true,
               "queued_registrations": 1,
@@ -12864,11 +12891,18 @@
               "alpha_price_change_7d": 0.5,
               "alpha_price_tao": 0.5,
               "alpha_price_usd": 0.5,
+              "basket_live_alpha_rao": "1250000000000",
+              "basket_sell_rate_u64f64": "1250000000000",
               "block": 5000000,
+              "cumulative_tao_emission_rao": "1250000000000",
               "emission_enabled": false,
               "emission_share": 0.5,
               "excess_tao": 0.5,
               "first_emission_block": 5000000,
+              "historical_auto_burn_parts": "1250000000000",
+              "historical_auto_recycle_parts": "1250000000000",
+              "long_collateral_alpha_rao": "1250000000000",
+              "long_lift_rao": "1250000000000",
               "max_stake_alpha": 0.5,
               "max_uids": 1,
               "max_validators": 1,
@@ -12885,6 +12919,11 @@
               "registration_allowed": false,
               "registration_allowed_pinned": false,
               "registration_cost_tao": 0.5,
+              "residual_alpha_rao": "1250000000000",
+              "short_cap_principal_rao": "1250000000000",
+              "short_lift_rao": "1250000000000",
+              "short_outstanding_alpha_rao": "1250000000000",
+              "short_proceeds_rao": "1250000000000",
               "slug": "example-subnet",
               "spot_price_tao": 0.5,
               "subnet_mechanism": 1,
@@ -36145,6 +36184,41 @@
             ],
             "description": "h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet."
           },
+          "lending": {
+            "additionalProperties": false,
+            "description": "Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.",
+            "properties": {
+              "buy_longing_enabled": {
+                "type": "boolean"
+              },
+              "long_yield_multiplier": { "$ref": "#/components/schemas/ChainU32" },
+              "longing_enabled": {
+                "type": "boolean"
+              },
+              "short_funding": {
+                "enum": [
+                  "lift",
+                  "mint"
+                ],
+                "type": "string"
+              },
+              "short_yield_multiplier": { "$ref": "#/components/schemas/ChainU32" },
+              "shorting_enabled": {
+                "type": "boolean"
+              },
+              "total_positions": { "$ref": "#/components/schemas/ChainU32" }
+            },
+            "required": [
+              "shorting_enabled",
+              "longing_enabled",
+              "buy_longing_enabled",
+              "short_funding",
+              "total_positions",
+              "short_yield_multiplier",
+              "long_yield_multiplier"
+            ],
+            "type": "object"
+          },
           "network_immunity_period": {
             "anyOf": [
               {
@@ -37476,6 +37550,11 @@
           "subnets"
         ],
         "type": "object"
+      },
+      "ChainU32": {
+        "maximum": 4294967295,
+        "minimum": 0,
+        "type": "integer"
       },
       "ChainU64": {
         "description": "An unsigned 64-bit integer read from chain storage. Published as Float in GraphQL: the runtime's range exceeds that of GraphQL's Int.",
@@ -61855,6 +61934,16 @@
             "description": "alpha_price_tao converted at the blob's tao_usd reading.",
             "type": "number"
           },
+          "basket_live_alpha_rao": {
+            "description": "Live basket holdings across funds on this subnet in alpha rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "basket_sell_rate_u64f64": {
+            "description": "Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
           "block": {
             "anyOf": [
               {
@@ -61866,6 +61955,11 @@
                 "type": "null"
               }
             ]
+          },
+          "cumulative_tao_emission_rao": {
+            "description": "Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
           },
           "emission_enabled": {
             "type": [
@@ -61903,6 +61997,26 @@
                 "type": "null"
               }
             ]
+          },
+          "historical_auto_burn_parts": {
+            "description": "Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "historical_auto_recycle_parts": {
+            "description": "Historical miner weight moved to recycling in parts of 2^64 minus one. Retained for cleanup, not a current payout.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "long_collateral_alpha_rao": {
+            "description": "Alpha locked as collateral for open longs, in alpha rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "long_lift_rao": {
+            "description": "TAO lifted for open longs, in rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
           },
           "max_stake_alpha": {
             "type": [
@@ -62015,6 +62129,31 @@
               "number",
               "null"
             ]
+          },
+          "residual_alpha_rao": {
+            "description": "Unrecovered minted alpha remaining in issuance after defaults, in alpha rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "short_cap_principal_rao": {
+            "description": "Short principal counted toward the open interest cap, in TAO rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "short_lift_rao": {
+            "description": "TAO lifted for open shorts, in rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "short_outstanding_alpha_rao": {
+            "description": "Alpha owed by all open shorts, both lifted and minted, in alpha rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "short_proceeds_rao": {
+            "description": "Proceeds held by open shorts, in TAO rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
           },
           "slug": {
             "type": "string"

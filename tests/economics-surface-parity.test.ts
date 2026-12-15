@@ -56,6 +56,15 @@ const ECONOMICS_BLOB = {
     total_issuance_tao: 9_500_000,
     emission_gate_bar: null,
     emission_bar_quantile: null,
+    lending: {
+      shorting_enabled: true,
+      longing_enabled: false,
+      buy_longing_enabled: false,
+      short_funding: "lift",
+      total_positions: 4,
+      short_yield_multiplier: 2,
+      long_yield_multiplier: 2,
+    },
     emission_gate_exponent: null,
   },
   summary: {
@@ -181,6 +190,7 @@ describe("economics: REST and MCP resolve one snapshot", () => {
 
     const restData = rest.data;
     assert.ok(restData.chain_state);
+    assert.deepEqual(mcp.chain_state, restData.chain_state);
     assert.equal(
       restData.captured_at,
       CAPTURED_AT,

@@ -62,6 +62,7 @@ import {
 } from "./alpha-price-change.ts";
 import { CONTRACT_VERSION } from "./contracts.ts";
 import { EMISSION_BAR_RANK_KEY, emissionBarRank } from "./emission-pipeline.ts";
+import { readFinneyMarkets } from "./finney-markets.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
 import {
   decodeLeU64,
@@ -643,6 +644,12 @@ export async function refreshLiveEconomics(
       await db.query(ALPHA_PRICE_HOUR_SQL, []),
     );
 
+    const markets = await readFinneyMarkets(
+      storage,
+      blockNumber,
+      blockHash,
+      netuids,
+    );
     const economicsByNetuid = new Map<number, Row>();
     const pinnedSubnets: Row[] = [];
     for (const netuid of netuids) {
@@ -654,7 +661,10 @@ export async function refreshLiveEconomics(
         neurons.get(netuid),
         prices,
       );
-      economicsByNetuid.set(netuid, economics);
+      economicsByNetuid.set(netuid, {
+        ...economics,
+        ...markets?.rows.get(netuid),
+      });
       if (
         row &&
         (netuid === 0 ||
@@ -702,6 +712,7 @@ export async function refreshLiveEconomics(
           : {
               block: blockNumber,
               block_hash: blockHash,
+              ...(markets ? { lending: markets.lending } : {}),
               total_issuance_tao: raoBigToTao(totalIssuance),
               emission_gate_bar:
                 gateBar === null ? null : u64f64U128ToFloat(gateBar),

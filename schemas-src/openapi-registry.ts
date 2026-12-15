@@ -60,6 +60,7 @@ import {
   HealthStatusSchema,
   PartnershipMetadataSchema,
   PartnershipTierSchema,
+  ChainU32Schema,
   ChainU64Schema,
   DurationMillisSchema,
   EpochMillisSchema,
@@ -1358,6 +1359,7 @@ register(EpochMillisSchema, "EpochMillis");
 // the same reason `EpochMillis` does, and both are registered here so the fact
 // lives in the schema instead of in a field name.
 register(DurationMillisSchema, "DurationMillis");
+register(ChainU32Schema, "ChainU32");
 register(ChainU64Schema, "ChainU64");
 
 // Batch 8 (#8062) additions. Only the 18 top-level route artifacts (each

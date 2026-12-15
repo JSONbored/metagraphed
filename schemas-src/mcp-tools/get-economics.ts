@@ -22,7 +22,7 @@ import {
   sortSchema,
 } from "./shared.ts";
 import { EconomicsSummarySchema } from "../routes/economics.ts";
-import { SubnetEconomicsSchema } from "../shared.ts";
+import { ChainStateSchema, SubnetEconomicsSchema } from "../shared.ts";
 
 export const GetEconomicsInputSchema = z
   .object({
@@ -55,6 +55,7 @@ export const GetEconomicsOutputSchema = z
     // totals -- nine decimal places, exactly, and a caller reading them as
     // floats loses rao.
     summary: EconomicsSummarySchema.nullable().optional(),
+    chain_state: ChainStateSchema.optional(),
     // PARTIAL: this tool advertises `fields`, so a caller can project a row
     // down to one column and a strict row schema would break the tool's own
     // contract the moment they do (#9884).

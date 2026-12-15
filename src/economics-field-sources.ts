@@ -50,11 +50,20 @@
 // `source` loadNetworkEconomics already tracks, rather than one static map that
 // is true of whichever tier happens not to be serving.
 import type { FieldSource, FieldSources } from "./field-provenance.ts";
+import { MARKET_FIELDS } from "./finney-market-fields.ts";
+
+const marketSources: FieldSources = Object.fromEntries(
+  Object.entries(MARKET_FIELDS).map(([field, storage]) => [
+    field,
+    { kind: "measured", storage, read_at: "chain_state.block" },
+  ]),
+);
 
 /** The bulk runtime call every capture-instant field is read from. */
 const BULK = "SubnetInfoRuntimeApi.get_all_metagraphs_info";
 
 export const ECONOMICS_FIELD_SOURCES = {
+  ...marketSources,
   // --- Read off the bulk call, at its own height -----------------------------
   block: { kind: "measured", storage: BULK, read_at: "capture" },
   name: { kind: "measured", storage: BULK, read_at: "capture" },
@@ -222,6 +231,7 @@ const pinned = (storage: string): FieldSource => ({
  * the mapping from field to pallet item is checked rather than asserted.
  */
 export const ECONOMICS_FIELD_SOURCES_LIVE_KV = {
+  ...marketSources,
   // --- one pinned storage read each ------------------------------------------
   max_uids: pinned("SubtensorModule.MaxAllowedUids"),
   max_validators: pinned("SubtensorModule.MaxAllowedValidators"),
