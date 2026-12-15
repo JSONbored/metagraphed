@@ -72,7 +72,7 @@ function BalancePage({ data }: { data: AccountBalanceHistory }) {
         <LineWithWindow
           points={line}
           className="mr-4 sm:mr-10 lg:mr-4"
-          daily
+          step
           window={{ from: line[0].t, to: line[line.length - 1].t }}
           unit="TAO"
           formatValue={fmtCompactTao}
@@ -87,7 +87,7 @@ function BalancePage({ data }: { data: AccountBalanceHistory }) {
         </p>
       ) : null}
       {first?.carried ? <p>Opening balance carried from {first.source_day}</p> : null}
-      {line.length > data.points.length ? (
+      {line.length > 1 ? (
         <p>Between recorded changes, the chart carries forward the last known balance.</p>
       ) : null}
       {last ? (

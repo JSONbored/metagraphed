@@ -11,6 +11,7 @@ import {
   monthTicks,
   placePoints,
   smoothPath,
+  stepPath,
   windowDelta,
   windowPoints,
   type LinePoint,
@@ -66,6 +67,8 @@ export interface LineWithWindowProps {
   zeroBaseline?: boolean;
   /** The source publishes UTC daily periods, so missing days break the line. */
   daily?: boolean;
+  /** Draw changes at their recorded timestamps, holding the previous value until then. */
+  step?: boolean;
   /** Draw the line on mount; pair with a keyed metric switch to replay the transition. */
   animate?: boolean;
   /**
@@ -109,6 +112,7 @@ export function LineWithWindow({
   loading = false,
   zeroBaseline = false,
   daily = false,
+  step = false,
   animate = false,
   menu = true,
 }: LineWithWindowProps) {
@@ -141,6 +145,7 @@ export function LineWithWindow({
   const markerPoint =
     typeof marker === "number" ? placed.find((p) => p.t === marker) : undefined;
   const maxGapMs = daily ? DAY_MS : undefined;
+  const path = step ? stepPath : smoothPath;
   const first = placed[0];
   const wStart = inside[0];
   const wEnd = inside[inside.length - 1];
@@ -203,12 +208,12 @@ export function LineWithWindow({
           >
             <path
               className="mg-line-muted"
-              d={smoothPath(placed, maxGapMs)}
+              d={path(placed, maxGapMs)}
               pathLength="1"
             />
             <path
               className="mg-line-active"
-              d={smoothPath(inside, maxGapMs)}
+              d={path(inside, maxGapMs)}
               pathLength="1"
             />
             {markerPoint ? (

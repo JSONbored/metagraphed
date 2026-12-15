@@ -379,31 +379,12 @@ export function basketClaimsNote(data: AccountBasketClaims | null | undefined): 
   return `Newest ${formatNumber(count)} claim event${count === 1 ? "" : "s"} ${since} · indexed`;
 }
 
-const DAY_MS = 86_400_000;
-
-/**
- * The balance series as line points that hold each value until the next
- * change. The API returns a point only on a day the balance changed, so a
- * straight line between two points would draw a balance that never existed;
- * the daily chart breaks a line across missing days. Fill between records
- * only, leaving both ends anchored to the page's actual evidence.
- */
+/** Keep only source rows. The chart draws the held level between them. */
 export function balanceStepPoints(points: readonly AccountBalanceDay[]): LinePoint[] {
-  const ordered = points
+  return points
     .map((point) => ({ t: dayToMs(point.day), v: point.total_tao }))
     .filter((point) => Number.isFinite(point.t) && Number.isFinite(point.v))
     .sort((a, b) => a.t - b.t);
-  const out: LinePoint[] = [];
-  for (const point of ordered) {
-    const previous = out.at(-1);
-    if (previous) {
-      for (let t = previous.t + DAY_MS; t < point.t; t += DAY_MS) {
-        out.push({ t, v: previous.v });
-      }
-    }
-    out.push(point);
-  }
-  return out;
 }
 
 /** The balance section's footnote: unavailable, empty with where the record

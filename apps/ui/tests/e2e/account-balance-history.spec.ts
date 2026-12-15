@@ -84,6 +84,10 @@ test.describe("account balance pages", () => {
       const chart = page.getByRole("region", { name: "Balance by day", exact: true });
       await expect(chart).toContainText("Opening balance carried from 2026-08-15");
       await expect(chart).toContainText("the chart carries forward the last known balance");
+      await expect(chart.locator(".mg-line-active")).toHaveAttribute(
+        "d",
+        /^M[\d.]+ [\d.]+ h0 H[\d.]+ V[\d.]+$/,
+      );
       await expect(chart).toContainText("0 TAO · Free plus reserved at 2026-11-30");
       await chart.locator("summary").press("Enter");
       await expect(chart.getByText("9007199254740993 rao")).toBeVisible();
