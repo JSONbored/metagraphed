@@ -18,7 +18,10 @@ import {
 } from "../src/db/subnet-state.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { buildSubnetOwnershipHistory } from "../src/subnet-ownership-history.ts";
-import { buildSubnetTimeline, timelineEntries } from "../src/subnet-timeline.ts";
+import {
+  buildSubnetTimeline,
+  timelineEntries,
+} from "../src/subnet-timeline.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { SUBNET_HYPERPARAMS_INSERT_COLUMNS } from "../src/subnet-hyperparams.ts";
