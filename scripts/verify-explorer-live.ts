@@ -658,13 +658,18 @@ async function balances() {
     assert.equal(first.block_number,9162586);
     checks.push({p:first, ss58:seedAccount});
     assert.ok(current.captured_from <= "2026-08-26");
-    const august = await days({window:"30d",before:"2026-08-27"},seedAccount);
+    // The later seed account first appears in September. Check the August
+    // seed against a successful signer at the close itself (extrinsic 14).
+    const augustSigner = "5Fjn67RPHY1XEP3G5GpkvoDm9rdDg7YUcXEAZQioA99Dr4TD";
+    const august = await days({window:"30d",before:"2026-08-27"},augustSigner);
     const augustSeed = august.points.at(-1);
     assert.ok(augustSeed && !augustSeed.carried && augustSeed.source_day==="2026-08-26");
     assert.equal(augustSeed.block_number,8932668);
-    checks.push({p:augustSeed, ss58:seedAccount});
+    checks.push({p:augustSeed, ss58:augustSigner});
+    const augustRange = await days({window:"90d",before:"2026-10-30"},augustSigner);
+    assert.deepEqual(augustRange.points.filter((v:any)=>v.day === "2026-08-26"),[augustSeed]);
     const range = await days({window:"90d",before:"2026-10-30"},seedAccount);
-    assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-08-26"),[augustSeed]);
+    assert.ok(!range.points.some((v:any)=>v.day === "2026-08-26"));
     assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-09-27"),[first]);
     assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-10-29"),[seed]);
     for (const [day,n] of [["2026-11-29",9616060],["2026-11-30",9623260],
