@@ -183,8 +183,7 @@ describe("loadSubnetConvictionChainTier", () => {
         keys: { [nk("HotkeyLock")]: mode === "empty" ? [] : [active, other] },
       });
       const rpc = async (method: string, params: unknown[]) => {
-        if (method === "state_getRuntimeVersion")
-          return { specVersion };
+        if (method === "state_getRuntimeVersion") return { specVersion };
         if (method !== "state_queryStorageAt") return c.rpc(method, params);
         assert.equal(params[1], FINAL);
         const keys = params[0] as string[];
@@ -234,8 +233,9 @@ describe("loadSubnetConvictionChainTier", () => {
     assert.equal(empty!.status, "no_locks");
     assert.equal(empty!.leader_coldkey, null);
     assert.equal(empty!.gap_alpha, null);
-    for (const spec of [503, 507])
+    for (const spec of [503, 507]) {
       assert.equal(await read({}, "live", spec), null);
+    }
     for (const mode of ["missing", "failed", "changed"])
       assert.equal(await read({}, mode), null);
     assert.equal(await read({ 1: null }), null);
