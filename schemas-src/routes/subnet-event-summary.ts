@@ -15,6 +15,7 @@ export const SUBNET_EVENT_SUMMARY_WINDOW_VALUES = ["7d", "30d", "90d"] as const;
 const EVENT_CATEGORIES = [
   "registration",
   "stake",
+  "lending",
   "serving",
   "consensus",
   "delegation",

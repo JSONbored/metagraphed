@@ -763,6 +763,30 @@ describe("summarizeEvent", () => {
     expect(summarizeEvent("Proxy", "ProxyExecuted", {})).toBe("A proxied call was executed.");
   });
 
+  it("labels the Lending call separately from the finalized outcome", () => {
+    const calls = summarizableCallKeys().filter((key) => key.startsWith("Lending."));
+    const events = summarizableEventKeys().filter((key) => key.startsWith("Lending."));
+    expect(calls).toHaveLength(15);
+    expect(events).toHaveLength(32);
+    for (const key of calls) {
+      const args = [{ name: "netuid", type: "NetUid", value: 77 }];
+      expect(summarizeCall("Lending", key.split(".")[1], args)).toMatch(/requested/i);
+    }
+    for (const key of events) {
+      const args = { netuid: [77], enabled: true };
+      expect(summarizeEvent("Lending", key.split(".")[1], args)).toBeTruthy();
+    }
+    const closed = { who: SIGNER, netuid: [77], alpha: 3000000000000, cost: 12288063070 };
+    expect(summarizeEvent("Lending", "PositionClosed", closed)).toBe("Short closed on SN77.");
+    expect(summarizeEvent("Lending", "IsShortingEnabledSet", { enabled: false })).toBe(
+      "Shorts disabled.",
+    );
+    expect(summarizeCall("Lending", "open_short", { netuid: 0 })).toBeNull();
+    expect(summarizeEvent("Lending", "PositionOpened", { netuid: [1, 2] })).toBeNull();
+    expect(summarizeEvent("Lending", "IsShortingEnabledSet", {})).toBeNull();
+    expect(summarizeEvent("Other", "PositionClosed", closed)).toBeNull();
+  });
+
   it("summarizableEventKeys reports every registered event template", () => {
     const keys = summarizableEventKeys();
     expect(keys).toContain("Balances.Transfer");

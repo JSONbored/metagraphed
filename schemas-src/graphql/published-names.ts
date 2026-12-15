@@ -104,6 +104,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ChainBurnArtifact: "ChainBurn",
   ChainBurnEntry: "ChainBurnEntry",
   ChainState: "EmissionPipelineChainState",
+  ChainStateLending: "ChainStateLending",
   DegradedInfo: "DegradedInfo",
   DeregistrationDerivation: "DeregistrationDerivation",
   DailyHistoryCoverage: "DailyHistoryCoverage",
@@ -1312,7 +1313,6 @@ export const PROJECTED_TYPES: Readonly<Record<string, ProjectedType>> = {
       "schema_version",
       "captured_at",
       "network",
-      "chain_state",
       "field_sources",
       // The USD overlay (#10790). `withAlphaUsdEconomics` decorates the REST
       // payload at serve time; this field's own loader does not run it, so the

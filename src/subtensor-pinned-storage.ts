@@ -83,6 +83,12 @@ export interface SubtensorPinnedStorage {
     blockHash: string,
     netuids: number[],
   ): Promise<Map<number, string>>;
+  runtimeSpec(blockHash: string): Promise<number>;
+  /** Exact keys across pallets. Omitted or duplicate answers reject the batch. */
+  readKeys(
+    keys: string[],
+    blockHash: string,
+  ): Promise<Map<string, string | null>>;
   /** One plain (non-map) storage item at the pinned block. */
   readValue(itemHash: string, blockHash: string): Promise<string | null>;
   /** Named plain items in one call. An unset key must explicitly return null. */
@@ -140,6 +146,17 @@ export function createSubtensorPinnedStorage(
   }
 
   return {
+    readKeys,
+    async runtimeSpec(blockHash) {
+      const version = await call<{ specVersion: number }>(
+        "state_getRuntimeVersion",
+        [blockHash],
+      );
+      if (!Number.isSafeInteger(version.specVersion)) {
+        throw new Error("Missing runtime spec");
+      }
+      return version.specVersion;
+    },
     async pinHead(finalized = false): Promise<PinnedBlock> {
       const method = finalized
         ? "chain_getFinalizedHead"

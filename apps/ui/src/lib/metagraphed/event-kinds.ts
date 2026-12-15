@@ -5,6 +5,7 @@
 export type EventKindCategory =
   | "registration"
   | "stake"
+  | "lending"
   | "serving"
   | "consensus"
   | "delegation"
@@ -130,6 +131,29 @@ export const EVENT_KIND_CATEGORIES: Record<string, EventKindCategory> = {
   ChainIdentitySet: "identity",
   SubnetIdentitySet: "identity",
   SubnetIdentityRemoved: "identity",
+  PositionOpened: "lending",
+  PositionClosed: "lending",
+  InterestCharged: "lending",
+  ShortDefaulted: "lending",
+  ShortExpired: "lending",
+  ShortOverdue: "lending",
+  ShortSettledOnDissolution: "lending",
+  PositionRekeyed: "lending",
+  BuyLongOpened: "lending",
+  BuyLongClosed: "lending",
+  BuyLongDefaulted: "lending",
+  BuyLongExpired: "lending",
+  ShortLifted: "lending",
+  ShortLiftReturned: "lending",
+  CollateralReturnedToOwnerHotkey: "lending",
+  CollateralReturnRefused: "lending",
+  LongOpened: "lending",
+  LongClosed: "lending",
+  LongInterestCharged: "lending",
+  LongDefaulted: "lending",
+  LongExpired: "lending",
+  LongSettledOnDissolution: "lending",
+  ShortSqueezeBurned: "lending",
 };
 
 /** Explorer-facing labels for known event kinds. */
@@ -246,12 +270,36 @@ export const EVENT_KIND_LABELS: Record<string, string> = {
   ChainIdentitySet: "Chain identity set",
   SubnetIdentitySet: "Subnet identity set",
   SubnetIdentityRemoved: "Subnet identity removed",
+  PositionOpened: "Short opened",
+  PositionClosed: "Short closed",
+  InterestCharged: "Short interest charged",
+  ShortDefaulted: "Short defaulted",
+  ShortExpired: "Short expired",
+  ShortOverdue: "Short overdue",
+  ShortSettledOnDissolution: "Short settled at dissolution",
+  PositionRekeyed: "Position moved to new coldkey",
+  BuyLongOpened: "Buy long opened",
+  BuyLongClosed: "Buy long closed",
+  BuyLongDefaulted: "Buy long defaulted",
+  BuyLongExpired: "Buy long expired",
+  ShortLifted: "Pool liquidity lifted for short",
+  ShortLiftReturned: "Short liquidity returned to pool",
+  CollateralReturnedToOwnerHotkey: "Collateral returned via owner hotkey",
+  CollateralReturnRefused: "Collateral return refused",
+  LongOpened: "Long opened",
+  LongClosed: "Long closed",
+  LongInterestCharged: "Long interest charged",
+  LongDefaulted: "Long defaulted",
+  LongExpired: "Long expired",
+  LongSettledOnDissolution: "Long settled at dissolution",
+  ShortSqueezeBurned: "Short squeeze burn",
 };
 
 /** Short category labels for chips / filters. */
 export const EVENT_KIND_CATEGORY_LABELS: Record<EventKindCategory, string> = {
   registration: "Registration",
   stake: "Stake",
+  lending: "Lending",
   serving: "Serving",
   consensus: "Consensus",
   delegation: "Delegation",

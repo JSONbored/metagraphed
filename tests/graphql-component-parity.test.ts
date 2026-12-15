@@ -451,7 +451,9 @@ describe("paginated views", () => {
     // 195 -> 196 (MET-7458): EconomicsList.tao_usd_age_seconds, the same
     // overlay's age of a refused reading, dropped for the same reason.
     // 196 -> 195 (#14087): Subnet now exposes registered_at_block.
-    assert.equal(report.droppedFields, 195);
+    // 195 -> 194 (#14116): EconomicsList exposes the same chain_state as REST.
+    assert.equal(report.droppedFields, 194);
+    assert.ok(!PROJECTED_TYPES.EconomicsList.dropped?.includes("chain_state"));
   });
 
   test("it FAILS when a component field is neither published nor declared dropped", () => {

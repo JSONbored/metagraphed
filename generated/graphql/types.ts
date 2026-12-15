@@ -2597,6 +2597,18 @@ export type ChainStakeTransfersSubnet = {
   transfers_per_sender?: Maybe<Scalars['Float']['output']>;
 };
 
+/** Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
+export type ChainStateLending = {
+  __typename?: 'ChainStateLending';
+  buy_longing_enabled: Scalars['Boolean']['output'];
+  long_yield_multiplier: Scalars['Float']['output'];
+  longing_enabled: Scalars['Boolean']['output'];
+  short_funding: Scalars['String']['output'];
+  short_yield_multiplier: Scalars['Float']['output'];
+  shorting_enabled: Scalars['Boolean']['output'];
+  total_positions: Scalars['Float']['output'];
+};
+
 export type ChainSubnetChange = {
   __typename?: 'ChainSubnetChange';
   /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
@@ -3595,6 +3607,7 @@ export type DomainSummary = {
 
 export type EconomicsList = {
   __typename?: 'EconomicsList';
+  chain_state?: Maybe<EmissionPipelineChainState>;
   next_cursor?: Maybe<Scalars['String']['output']>;
   subnets: Array<SubnetEconomics>;
   summary?: Maybe<EconomicsSummary>;
@@ -3743,6 +3756,8 @@ export type EmissionPipelineChainState = {
   emission_gate_bar?: Maybe<Scalars['Float']['output']>;
   /** h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
   emission_gate_exponent?: Maybe<Scalars['Int']['output']>;
+  /** Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
+  lending?: Maybe<ChainStateLending>;
   /** SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
   network_immunity_period?: Maybe<Scalars['Int']['output']>;
   /** Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal. */
@@ -4992,8 +5007,22 @@ export type OpportunityEntry = {
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
   /** alpha_price_tao converted at the blob's tao_usd reading. */
   alpha_price_usd?: Maybe<Scalars['Float']['output']>;
+  /** Live basket holdings across funds on this subnet in alpha rao. */
+  basket_live_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate. */
+  basket_sell_rate_u64f64?: Maybe<Scalars['String']['output']>;
+  /** Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
+  cumulative_tao_emission_rao?: Maybe<Scalars['String']['output']>;
   /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
+  /** Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout. */
+  historical_auto_burn_parts?: Maybe<Scalars['String']['output']>;
+  /** Historical miner weight moved to recycling in parts of 2^64 minus one. Retained for cleanup, not a current payout. */
+  historical_auto_recycle_parts?: Maybe<Scalars['String']['output']>;
+  /** Alpha locked as collateral for open longs, in alpha rao. */
+  long_collateral_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** TAO lifted for open longs, in rao. */
+  long_lift_rao?: Maybe<Scalars['String']['output']>;
   max_uids?: Maybe<Scalars['Int']['output']>;
   max_validators?: Maybe<Scalars['Int']['output']>;
   miner_count?: Maybe<Scalars['Int']['output']>;
@@ -5002,6 +5031,16 @@ export type OpportunityEntry = {
   open_slots?: Maybe<Scalars['Int']['output']>;
   registration_allowed?: Maybe<Scalars['Boolean']['output']>;
   registration_cost_tao?: Maybe<Scalars['Float']['output']>;
+  /** Unrecovered minted alpha remaining in issuance after defaults, in alpha rao. */
+  residual_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** Short principal counted toward the open interest cap, in TAO rao. */
+  short_cap_principal_rao?: Maybe<Scalars['String']['output']>;
+  /** TAO lifted for open shorts, in rao. */
+  short_lift_rao?: Maybe<Scalars['String']['output']>;
+  /** Alpha owed by all open shorts, both lifted and minted, in alpha rao. */
+  short_outstanding_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** Proceeds held by open shorts, in TAO rao. */
+  short_proceeds_rao?: Maybe<Scalars['String']['output']>;
   slug?: Maybe<Scalars['String']['output']>;
   total_stake_alpha?: Maybe<Scalars['Float']['output']>;
   validator_count?: Maybe<Scalars['Int']['output']>;
@@ -8889,12 +8928,26 @@ export type SubnetEconomics = {
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
   /** alpha_price_tao converted at the blob's tao_usd reading. */
   alpha_price_usd?: Maybe<Scalars['Float']['output']>;
+  /** Live basket holdings across funds on this subnet in alpha rao. */
+  basket_live_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate. */
+  basket_sell_rate_u64f64?: Maybe<Scalars['String']['output']>;
   block?: Maybe<Scalars['Int']['output']>;
+  /** Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
+  cumulative_tao_emission_rao?: Maybe<Scalars['String']['output']>;
   emission_enabled?: Maybe<Scalars['Boolean']['output']>;
   /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   excess_tao?: Maybe<Scalars['Float']['output']>;
   first_emission_block?: Maybe<Scalars['Int']['output']>;
+  /** Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout. */
+  historical_auto_burn_parts?: Maybe<Scalars['String']['output']>;
+  /** Historical miner weight moved to recycling in parts of 2^64 minus one. Retained for cleanup, not a current payout. */
+  historical_auto_recycle_parts?: Maybe<Scalars['String']['output']>;
+  /** Alpha locked as collateral for open longs, in alpha rao. */
+  long_collateral_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** TAO lifted for open longs, in rao. */
+  long_lift_rao?: Maybe<Scalars['String']['output']>;
   max_stake_alpha?: Maybe<Scalars['Float']['output']>;
   max_uids: Scalars['Int']['output'];
   max_validators: Scalars['Int']['output'];
@@ -8913,6 +8966,16 @@ export type SubnetEconomics = {
   registration_allowed: Scalars['Boolean']['output'];
   registration_allowed_pinned?: Maybe<Scalars['Boolean']['output']>;
   registration_cost_tao?: Maybe<Scalars['Float']['output']>;
+  /** Unrecovered minted alpha remaining in issuance after defaults, in alpha rao. */
+  residual_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** Short principal counted toward the open interest cap, in TAO rao. */
+  short_cap_principal_rao?: Maybe<Scalars['String']['output']>;
+  /** TAO lifted for open shorts, in rao. */
+  short_lift_rao?: Maybe<Scalars['String']['output']>;
+  /** Alpha owed by all open shorts, both lifted and minted, in alpha rao. */
+  short_outstanding_alpha_rao?: Maybe<Scalars['String']['output']>;
+  /** Proceeds held by open shorts, in TAO rao. */
+  short_proceeds_rao?: Maybe<Scalars['String']['output']>;
   slug?: Maybe<Scalars['String']['output']>;
   /** The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark. */
   spot_price_tao?: Maybe<Scalars['Float']['output']>;
@@ -11943,6 +12006,7 @@ export type ResolversTypes = ResolversObject<{
   ChainStakeTransfers: ResolverTypeWrapper<ChainStakeTransfers>;
   ChainStakeTransfersNetwork: ResolverTypeWrapper<ChainStakeTransfersNetwork>;
   ChainStakeTransfersSubnet: ResolverTypeWrapper<ChainStakeTransfersSubnet>;
+  ChainStateLending: ResolverTypeWrapper<ChainStateLending>;
   ChainSubnetChange: ResolverTypeWrapper<ChainSubnetChange>;
   ChainSubnetChanges: ResolverTypeWrapper<ChainSubnetChanges>;
   ChainSubnetLifecycle: ResolverTypeWrapper<ChainSubnetLifecycle>;
@@ -12578,6 +12642,7 @@ export type ResolversParentTypes = ResolversObject<{
   ChainStakeTransfers: ChainStakeTransfers;
   ChainStakeTransfersNetwork: ChainStakeTransfersNetwork;
   ChainStakeTransfersSubnet: ChainStakeTransfersSubnet;
+  ChainStateLending: ChainStateLending;
   ChainSubnetChange: ChainSubnetChange;
   ChainSubnetChanges: ChainSubnetChanges;
   ChainSubnetLifecycle: ChainSubnetLifecycle;
@@ -14900,6 +14965,16 @@ export type ChainStakeTransfersSubnetResolvers<ContextType = GqlContext, ParentT
   transfers_per_sender?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
+export type ChainStateLendingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainStateLending'] = ResolversParentTypes['ChainStateLending']> = ResolversObject<{
+  buy_longing_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  long_yield_multiplier?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  longing_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  short_funding?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  short_yield_multiplier?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  shorting_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  total_positions?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type ChainSubnetChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSubnetChange'] = ResolversParentTypes['ChainSubnetChange']> = ResolversObject<{
   block_exact?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -15636,6 +15711,7 @@ export type DomainSummaryResolvers<ContextType = GqlContext, ParentType extends 
 }>;
 
 export type EconomicsListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EconomicsList'] = ResolversParentTypes['EconomicsList']> = ResolversObject<{
+  chain_state?: Resolver<Maybe<ResolversTypes['EmissionPipelineChainState']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subnets?: Resolver<Array<ResolversTypes['SubnetEconomics']>, ParentType, ContextType>;
   summary?: Resolver<Maybe<ResolversTypes['EconomicsSummary']>, ParentType, ContextType>;
@@ -15745,6 +15821,7 @@ export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, Parent
   emission_bar_rank?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   emission_gate_bar?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_gate_exponent?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  lending?: Resolver<Maybe<ResolversTypes['ChainStateLending']>, ParentType, ContextType>;
   network_immunity_period?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pruning_required?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   queued_registrations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -16645,7 +16722,14 @@ export type OpportunityEntryResolvers<ContextType = GqlContext, ParentType exten
   alpha_price_change_7d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   alpha_price_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   alpha_price_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  basket_live_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  basket_sell_rate_u64f64?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  cumulative_tao_emission_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   emission_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  historical_auto_burn_parts?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  historical_auto_recycle_parts?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  long_collateral_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  long_lift_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   max_uids?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   max_validators?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   miner_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -16654,6 +16738,11 @@ export type OpportunityEntryResolvers<ContextType = GqlContext, ParentType exten
   open_slots?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   registration_allowed?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   registration_cost_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  residual_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_cap_principal_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_lift_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_outstanding_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_proceeds_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   slug?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total_stake_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   validator_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -18126,11 +18215,18 @@ export type SubnetEconomicsResolvers<ContextType = GqlContext, ParentType extend
   alpha_price_change_7d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   alpha_price_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   alpha_price_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  basket_live_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  basket_sell_rate_u64f64?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  cumulative_tao_emission_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   emission_enabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   emission_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   excess_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   first_emission_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  historical_auto_burn_parts?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  historical_auto_recycle_parts?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  long_collateral_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  long_lift_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   max_stake_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   max_uids?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   max_validators?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -18147,6 +18243,11 @@ export type SubnetEconomicsResolvers<ContextType = GqlContext, ParentType extend
   registration_allowed?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   registration_allowed_pinned?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   registration_cost_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  residual_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_cap_principal_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_lift_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_outstanding_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  short_proceeds_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   slug?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   spot_price_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   subnet_mechanism?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -20319,6 +20420,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ChainStakeTransfers?: ChainStakeTransfersResolvers<ContextType>;
   ChainStakeTransfersNetwork?: ChainStakeTransfersNetworkResolvers<ContextType>;
   ChainStakeTransfersSubnet?: ChainStakeTransfersSubnetResolvers<ContextType>;
+  ChainStateLending?: ChainStateLendingResolvers<ContextType>;
   ChainSubnetChange?: ChainSubnetChangeResolvers<ContextType>;
   ChainSubnetChanges?: ChainSubnetChangesResolvers<ContextType>;
   ChainSubnetLifecycle?: ChainSubnetLifecycleResolvers<ContextType>;

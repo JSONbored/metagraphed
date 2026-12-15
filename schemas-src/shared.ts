@@ -338,6 +338,9 @@ export const ALPHA_USD_ROW_OVERLAY = {
     .describe("alpha_fdv_tao converted at the blob's tao_usd reading."),
 } as const;
 
+const MarketWord = z.string().regex(/^(0|[1-9][0-9]*)$/);
+export const ChainU32Schema = z.int().min(0).max(4_294_967_295);
+
 export const SubnetEconomicsSchema = z
   .object({
     // The serve-time USD twins (#10381), declared with the schema they are
@@ -436,6 +439,43 @@ export const SubnetEconomicsSchema = z
     // non-zero value lands in (0, 1] with a maximum of exactly 1.0, which a
     // misscaled amount would not.
     miner_burned_fraction: z.number().min(0).max(1).nullable().optional(),
+    // Finney 506. Never coerce these exact unsigned words to a JS number.
+    cumulative_tao_emission_rao: MarketWord.optional().describe(
+      "Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions.",
+    ),
+    basket_live_alpha_rao: MarketWord.optional().describe(
+      "Live basket holdings across funds on this subnet in alpha rao.",
+    ),
+    basket_sell_rate_u64f64: MarketWord.optional().describe(
+      "Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate.",
+    ),
+    historical_auto_burn_parts: MarketWord.optional().describe(
+      "Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout.",
+    ),
+    historical_auto_recycle_parts: MarketWord.optional().describe(
+      "Historical miner weight moved to recycling in parts of 2^64 minus one. Retained for cleanup, not a current payout.",
+    ),
+    short_outstanding_alpha_rao: MarketWord.optional().describe(
+      "Alpha owed by all open shorts, both lifted and minted, in alpha rao.",
+    ),
+    residual_alpha_rao: MarketWord.optional().describe(
+      "Unrecovered minted alpha remaining in issuance after defaults, in alpha rao.",
+    ),
+    short_proceeds_rao: MarketWord.optional().describe(
+      "Proceeds held by open shorts, in TAO rao.",
+    ),
+    short_cap_principal_rao: MarketWord.optional().describe(
+      "Short principal counted toward the open interest cap, in TAO rao.",
+    ),
+    short_lift_rao: MarketWord.optional().describe(
+      "TAO lifted for open shorts, in rao.",
+    ),
+    long_lift_rao: MarketWord.optional().describe(
+      "TAO lifted for open longs, in rao.",
+    ),
+    long_collateral_alpha_rao: MarketWord.optional().describe(
+      "Alpha locked as collateral for open longs, in alpha rao.",
+    ),
     name: z.string().optional(),
     netuid: z.int().min(0).optional(),
     open_slots: z.int().min(0).nullable().optional(),
@@ -598,6 +638,21 @@ export const ChainStateSchema = z
       .optional()
       .describe(
         "A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting.",
+      ),
+    lending: z
+      .object({
+        shorting_enabled: z.boolean(),
+        longing_enabled: z.boolean(),
+        buy_longing_enabled: z.boolean(),
+        short_funding: z.enum(["lift", "mint"]),
+        total_positions: ChainU32Schema,
+        short_yield_multiplier: ChainU32Schema,
+        long_yield_multiplier: ChainU32Schema,
+      })
+      .strict()
+      .optional()
+      .describe(
+        "Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.",
       ),
     // NULL MEANS THE RUNTIME DEFAULT h = 3, NOT ZERO. h = 0 would make the
     // Hill gate return exactly 0.5 for every subnet, so coercing absent to 0

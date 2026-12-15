@@ -137,6 +137,7 @@ export interface NetworkEconomicsResult {
   captured_at: unknown;
   network: unknown;
   summary: unknown;
+  chain_state?: unknown;
   subnets: Row[];
   total: unknown;
   returned: unknown;
@@ -191,6 +192,7 @@ export async function loadNetworkEconomics(
     captured_at: data.captured_at ?? null,
     network: data.network ?? null,
     summary: data.summary ?? null,
+    chain_state: data.chain_state,
     subnets,
     total: page.total ?? subnetLen,
     returned: page.returned ?? subnetLen,
