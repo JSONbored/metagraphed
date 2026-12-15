@@ -591,6 +591,14 @@ export const ChainStateSchema = z
         "theta. Null when the bar is unset, which disables the gate outright.",
       ),
     emission_bar_quantile: z.number().nullable(),
+    emission_bar_rank: z
+      .int()
+      .nonnegative()
+      .nullable()
+      .optional()
+      .describe(
+        "A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting.",
+      ),
     // NULL MEANS THE RUNTIME DEFAULT h = 3, NOT ZERO. h = 0 would make the
     // Hill gate return exactly 0.5 for every subnet, so coercing absent to 0
     // silently replaces the gate with a constant. Left null here and resolved

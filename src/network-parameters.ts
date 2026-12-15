@@ -28,6 +28,8 @@
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { chainRpcResult } from "./chain-rpc.ts";
+import { decodeLeU16 } from "./lib/decode-le-u16.ts";
+export { decodeLeU16 };
 import { NETWORK_PARAMETERS_KV_TTL } from "./network-parameters-cache.ts";
 export { NETWORK_PARAMETERS_KV_TTL } from "./network-parameters-cache.ts";
 
@@ -209,14 +211,6 @@ async function fetchStorageU64(
  * perfectly good 16-byte value is exactly how these three parameters would
  * have read as "unavailable" forever.
  */
-/** A little-endian u16 StorageValue. Exactly four hex digits -- the width
- * check is the point: decodeLeU64 would reject a u16 and decodeLeU128 a u64,
- * and a silently wrong width is a silently wrong number. */
-export function decodeLeU16(hex: unknown): number | null {
-  if (typeof hex !== "string" || !/^0x[0-9a-fA-F]{4}$/.test(hex)) return null;
-  return parseInt(hex.slice(4, 6) + hex.slice(2, 4), 16);
-}
-
 export function decodeLeU128(hex: unknown): bigint | null {
   if (typeof hex !== "string" || !/^0x[0-9a-fA-F]{32}$/.test(hex)) {
     return null;

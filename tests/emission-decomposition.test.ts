@@ -194,6 +194,44 @@ describe("the decomposition against the committed finney fixture", () => {
     );
   });
 
+  it("switches after activation and rejects a balanced misallocation", () => {
+    function replay(block: number, payout: number) {
+      return buildEmissionDecomposition({
+        chainState: {
+          ...chainState,
+          block,
+          emission_bar_rank: 48,
+          emission_bar_quantile: null,
+          emission_gate_bar: 0.5,
+        },
+        subnets: [95, 139].map((netuid, i) => ({
+          netuid,
+          moving_price_pinned: 1,
+          first_emission_block: 1,
+          subtoken_enabled: true,
+          registration_allowed_pinned: true,
+          miner_burned_fraction: i === 0 ? 1 : 0,
+          tao_in_emission_tao: i === 0 ? payout : 0.5 - payout,
+          excess_tao: 0,
+        })),
+      });
+    }
+    const before = replay(9_729_425, 0);
+    expect(before.subnets[0].weighted_share).toBe(0);
+    expect(before.verification.verified).toBe(true);
+    const after = replay(9_729_426, 0.25);
+    expect(after.subnets[0].miner_burned).toBe(1);
+    expect(after.subnets[0].weighted_share).toBe(0.5);
+    expect(after.subnets[0].final_share).toBe(0.5);
+    expect(after.verification.verified).toBe(true);
+    const drift = replay(9_729_612, 0.24);
+    expect(drift.verification.verified).toBe(false);
+    const failed = drift.verification.checks.filter((c) => !c.ok);
+    expect(failed.map((c) => c.name)).toEqual([
+      "individual_shares_match_tao_channels",
+    ]);
+  });
+
   it("normalizes a measured price using the other eligible prices", () => {
     const row = (
       netuid: number,

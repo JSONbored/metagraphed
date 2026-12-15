@@ -30,6 +30,8 @@ import {
 } from "./network-parameters.ts";
 import { blockEmissionForIssuance } from "./block-emission.ts";
 import {
+  EMISSION_BAR_RANK_KEY,
+  emissionBarRank,
   emissionIdentityChecks,
   reconstructEmissionPipeline,
   recomputeEmissionGateBar,
@@ -54,6 +56,7 @@ const MAPS = {
 } as const;
 
 const VALUES = {
+  emission_bar_rank: EMISSION_BAR_RANK_KEY,
   emission_gate_bar: "7c9b0d2964cc73e7519676c3cc4d5df9",
   emission_bar_quantile: "a772007dde2ed63e0f21b5f9d7f16650",
   emission_gate_exponent: "88c70e8dd0cf4af3aeb977ba2eee1df4",
@@ -75,6 +78,7 @@ export interface EmissionDriftSummary {
   theta_recomputed: number | null;
   exponent: number;
   quantile: number;
+  rank: number;
   block_emission_rao: string;
   halvings: number;
   eligible: number;
@@ -151,6 +155,7 @@ export async function checkEmissionDrift(
   }
 
   const theta = u64f64U128ToFloat(decodeLeU128(values.emission_gate_bar) ?? 0n);
+  const rank = emissionBarRank(values.emission_bar_rank, blockNumber) ?? 0;
   const quantile = u64f64U128ToFloat(
     decodeLeU128(values.emission_bar_quantile) ?? 0n,
   );
@@ -195,7 +200,7 @@ export async function checkEmissionDrift(
 
   const reconstruction = reconstructEmissionPipeline({
     subnets: inputs,
-    parameters: { theta, exponent },
+    parameters: { theta, exponent, block: blockNumber },
   });
 
   const checks = emissionIdentityChecks({
@@ -203,6 +208,8 @@ export async function checkEmissionDrift(
     reconstruction,
     blockEmissionRao: blockEmission.rao_per_block,
     quantile,
+    rank,
+    theta,
   });
 
   // Per-subnet reconstruction error, against the same tolerance CI holds.
@@ -243,6 +250,7 @@ export async function checkEmissionDrift(
       // on the ineligible rows the filter just dropped.
       .map((r) => r.weighted_share as number),
     quantile,
+    rank,
   );
 
   const failed = checks.filter((c) => !c.ok);
@@ -263,6 +271,7 @@ export async function checkEmissionDrift(
       theta_recomputed: recomputedBar,
       exponent,
       quantile,
+      rank,
       block_emission_rao: blockEmission.rao_per_block.toString(),
       halvings: blockEmission.halvings,
       eligible: reconstruction.eligible_count,

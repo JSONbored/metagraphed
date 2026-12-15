@@ -60,7 +60,7 @@ function capturedFetch(
       const source =
         usePostBlockInputs && !isOutput ? fixture.post_block_inputs : block;
       if (method === "state_getStorage") {
-        result = (source.values as Record<string, string | null>)[name];
+        result = (source.values as Record<string, string | null>)[name] ?? null;
       } else {
         assert.equal(method, "state_queryStorageAt");
         const map = (source.maps as Record<string, Record<string, string>>)[

@@ -966,7 +966,7 @@ type Query {
   chain_revenue_coverage(window: String): ChainRevenueCoverage!
 
   """
-  The v440 emission pipeline decomposed per subnet at the block the economics capture was pinned to: each subnet's stage-1 price share, its MinerBurned-reweighted and Hill-gated shares, its final share of block emission, and the split of its TAO intake between pool injection (tao_in_emission) and chain buys (excess_tao). netuid narrows the per-subnet rows only -- aggregate and verification stay network-wide, since a one-subnet slice of a network identity cannot be verified. ALWAYS read verification.verified: false means the four identities did not hold on these exact rows and the response is not defensible. field_sources labels every field measured or reconstructed. A capture with no chain_state is an EMISSION_PIPELINE_UNAVAILABLE error, never a partial body. Mirrors GET /api/v1/chain/emission-pipeline.
+  The Finney emission pipeline decomposed per subnet at the block the economics capture was pinned to: each subnet's stage-1 price share, its gate input (equal to price share from block 9729426) and Hill-gated share, its final share of block emission, and the split of its TAO intake between pool injection (tao_in_emission) and chain buys (excess_tao). netuid narrows the per-subnet rows only -- aggregate and verification stay network-wide, since a one-subnet slice of a network identity cannot be verified. ALWAYS read verification.verified: false means a verification check failed on these exact rows and the response is not defensible. field_sources labels every field measured or reconstructed. A capture with no chain_state is an EMISSION_PIPELINE_UNAVAILABLE error, never a partial body. Mirrors GET /api/v1/chain/emission-pipeline.
   """
   emission_pipeline(netuid: Int, sort: String, order: String, limit: Int): EmissionPipeline!
 
@@ -10419,7 +10419,7 @@ type ChainRevenueCoverage {
 }
 
 """
-The v440 emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served.
+The Finney emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served.
 """
 type EmissionPipeline {
   schema_version: Int!
@@ -10469,6 +10469,11 @@ type EmissionPipelineChainState {
   """theta. Null when the bar is unset, which disables the gate outright."""
   emission_gate_bar: Float
   emission_bar_quantile: Float
+
+  """
+  A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting.
+  """
+  emission_bar_rank: Int
 
   """
   h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet.
@@ -10524,8 +10529,14 @@ type SubnetEmissionDecomposition {
   """
   emission_share: Float
 
-  """Stage 2 input. A FRACTION in [0,1], never an amount."""
+  """
+  Measured fraction withheld from miner rewards. Finney 506 removed it from subnet emission weighting.
+  """
   miner_burned: Float!
+
+  """
+  Share entering the Hill gate. From Finney block 9729426 this equals emission_share. Earlier blocks apply the miner burn multiplier and renormalize.
+  """
   weighted_share: Float
   gated_share: Float
 

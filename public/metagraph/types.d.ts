@@ -2173,7 +2173,7 @@ export interface paths {
         };
         /**
          * Fetch the emission pipeline decomposed per subnet
-         * @description Fetch the v440 emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the post-burn weighted share, the post-Hill-gate share, SubnetEmissionEnabled, the final share of block emission actually received, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the WEIGHTED share (theta is computed over the post-burn distribution, so comparing stage 1 to it answers a question the gate does not ask), and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. EVERY SHARE IS RECONSTRUCTED, NOT READ: the chain publishes the inputs, not the decomposition. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item behind it; every value is pinned to `chain_state.block`; and the four pipeline identities are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.
+         * @description Fetch the Finney emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the gate input (equal to the price share since Finney 506), the post-Hill-gate share, SubnetEmissionEnabled, the final share of block emission actually received, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the gate input, and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. EVERY SHARE IS RECONSTRUCTED, NOT READ: the chain publishes the inputs, not the decomposition. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item behind it; every value is pinned to `chain_state.block`; and the aggregate and individual share checks are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.
          */
         get: operations["emissionPipeline"];
         put?: never;
@@ -10257,6 +10257,8 @@ export interface components {
             /** @description The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg. */
             block_hash: string;
             emission_bar_quantile: number | null;
+            /** @description A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting. */
+            emission_bar_rank?: number | null;
             /** @description theta. Null when the bar is unset, which disables the gate outright. */
             emission_gate_bar: number | null;
             /** @description h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
@@ -11500,7 +11502,7 @@ export interface components {
             source: ("governance" | "runtime_recomputed") | null;
             value: number | null;
         };
-        /** @description The v440 emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served. */
+        /** @description The Finney emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served. */
         EmissionPipelineArtifact: {
             /** @description Network-wide totals across every row in the capture -- unchanged by the netuid argument, which narrows the per-subnet rows only. */
             aggregate: {
@@ -11551,7 +11553,7 @@ export interface components {
                 ineligible_reason: ("root" | "never_emitted" | "subtoken_disabled" | "registration_closed") | null;
                 /** @description tao_in_emission / tao_total, the headline per-subnet number. Null rather than NaN for a zero-intake subnet: 0/0 is not a fraction, and zero intake is a real state. */
                 liquidity_fraction: number | null;
-                /** @description Stage 2 input. A FRACTION in [0,1], never an amount. */
+                /** @description Measured fraction withheld from miner rewards. Finney 506 removed it from subnet emission weighting. */
                 miner_burned: number;
                 /** @description SubtensorModule.SubnetMovingPrice in TAO -- the EMA of the subnet's alpha price and stage 1's raw input. Published unnormalized because it is the quantity the runtime compares when deciding which subnet to deregister; emission_share divides it by the sum across subnets, so a caller cannot recover it from anything else here. Null for a subnet with no positive moving price (root, and the never-emitted set). */
                 moving_price?: number | null;
@@ -11560,6 +11562,7 @@ export interface components {
                 tao_in_emission: number | null;
                 /** @description Their sum -- the subnet's whole TAO intake this block. Null unless both channels were actually read. */
                 tao_total: number | null;
+                /** @description Share entering the Hill gate. From Finney block 9729426 this equals emission_share. Earlier blocks apply the miner burn multiplier and renormalize. */
                 weighted_share: number | null;
             }[];
             /** @description The four identities, evaluated on the rows being served rather than read from a stored flag -- a stored flag can be green while THIS response is broken, and it can go stale. ADR 0023 decision 3. */
@@ -23337,6 +23340,7 @@ export interface operations {
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
+                     *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,
@@ -35267,6 +35271,7 @@ export interface operations {
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
+                     *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,
@@ -35774,6 +35779,7 @@ export interface operations {
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
+                     *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,
@@ -41841,6 +41847,7 @@ export interface operations {
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
+                     *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,

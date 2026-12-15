@@ -3692,7 +3692,7 @@ export type EmissionIdentityCheck = {
   ok: Scalars['Boolean']['output'];
 };
 
-/** The v440 emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served. */
+/** The Finney emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served. */
 export type EmissionPipeline = {
   __typename?: 'EmissionPipeline';
   /** Network-wide totals across every row in the capture -- unchanged by the netuid argument, which narrows the per-subnet rows only. */
@@ -3737,6 +3737,8 @@ export type EmissionPipelineChainState = {
   /** The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg. */
   block_hash: Scalars['String']['output'];
   emission_bar_quantile?: Maybe<Scalars['Float']['output']>;
+  /** A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting. */
+  emission_bar_rank?: Maybe<Scalars['Int']['output']>;
   /** theta. Null when the bar is unset, which disables the gate outright. */
   emission_gate_bar?: Maybe<Scalars['Float']['output']>;
   /** h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
@@ -5536,7 +5538,7 @@ export type Query = {
   economics_trends: EconomicsTrends;
   /** Every recorded change to the emission gate -- its governance parameters, the per-subnet emission switches, and the dormant TAO-flow path, in one chronological feed. network_parameters serves these as CURRENT state; this says when they became that and what they were before. CRITICAL FOR COUNTING: predates_capture means the entry is the FIRST OBSERVATION of a value, not a change to it, so subtract predates_capture_count before reporting how often something changed. Each entry carries only the fields its kind has. kind filters to param, subnet or flow; newest first across all three tables. An empty feed is the steady state, not an error. Mainnet only. Mirrors GET /api/v1/chain/governance/emission-changes. */
   emission_changes: EmissionGateChanges;
-  /** The v440 emission pipeline decomposed per subnet at the block the economics capture was pinned to: each subnet's stage-1 price share, its MinerBurned-reweighted and Hill-gated shares, its final share of block emission, and the split of its TAO intake between pool injection (tao_in_emission) and chain buys (excess_tao). netuid narrows the per-subnet rows only -- aggregate and verification stay network-wide, since a one-subnet slice of a network identity cannot be verified. ALWAYS read verification.verified: false means the four identities did not hold on these exact rows and the response is not defensible. field_sources labels every field measured or reconstructed. A capture with no chain_state is an EMISSION_PIPELINE_UNAVAILABLE error, never a partial body. Mirrors GET /api/v1/chain/emission-pipeline. */
+  /** The Finney emission pipeline decomposed per subnet at the block the economics capture was pinned to: each subnet's stage-1 price share, its gate input (equal to price share from block 9729426) and Hill-gated share, its final share of block emission, and the split of its TAO intake between pool injection (tao_in_emission) and chain buys (excess_tao). netuid narrows the per-subnet rows only -- aggregate and verification stay network-wide, since a one-subnet slice of a network identity cannot be verified. ALWAYS read verification.verified: false means a verification check failed on these exact rows and the response is not defensible. field_sources labels every field measured or reconstructed. A capture with no chain_state is an EMISSION_PIPELINE_UNAVAILABLE error, never a partial body. Mirrors GET /api/v1/chain/emission-pipeline. */
   emission_pipeline: EmissionPipeline;
   /** Probe-derived endpoint incident feed -- active endpoint failures/degradations with severity, state, provider, and subnet. Filter by netuid/kind/provider/status/severity/state, sort with sort/order, and page with limit (1-100)/cursor. An invalid filter/sort/limit/cursor is a GraphQL error, not a silently substituted default. Mirrors GET /api/v1/endpoint-incidents. */
   endpoint_incidents: IncidentList;
@@ -8945,7 +8947,7 @@ export type SubnetEmissionDecomposition = {
   ineligible_reason?: Maybe<Scalars['String']['output']>;
   /** tao_in_emission / tao_total, the headline per-subnet number. Null rather than NaN for a zero-intake subnet: 0/0 is not a fraction, and zero intake is a real state. */
   liquidity_fraction?: Maybe<Scalars['Float']['output']>;
-  /** Stage 2 input. A FRACTION in [0,1], never an amount. */
+  /** Measured fraction withheld from miner rewards. Finney 506 removed it from subnet emission weighting. */
   miner_burned: Scalars['Float']['output'];
   /** SubtensorModule.SubnetMovingPrice in TAO -- the EMA of the subnet's alpha price and stage 1's raw input. Published unnormalized because it is the quantity the runtime compares when deciding which subnet to deregister; emission_share divides it by the sum across subnets, so a caller cannot recover it from anything else here. Null for a subnet with no positive moving price (root, and the never-emitted set). */
   moving_price?: Maybe<Scalars['Float']['output']>;
@@ -8954,6 +8956,7 @@ export type SubnetEmissionDecomposition = {
   tao_in_emission?: Maybe<Scalars['Float']['output']>;
   /** Their sum -- the subnet's whole TAO intake this block. Null unless both channels were actually read. */
   tao_total?: Maybe<Scalars['Float']['output']>;
+  /** Share entering the Hill gate. From Finney block 9729426 this equals emission_share. Earlier blocks apply the miner burn multiplier and renormalize. */
   weighted_share?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -15739,6 +15742,7 @@ export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, Parent
   block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   emission_bar_quantile?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  emission_bar_rank?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   emission_gate_bar?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_gate_exponent?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   network_immunity_period?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;

@@ -61,6 +61,7 @@ import {
   indexAlphaPriceHourByNetuid,
 } from "./alpha-price-change.ts";
 import { CONTRACT_VERSION } from "./contracts.ts";
+import { EMISSION_BAR_RANK_KEY, emissionBarRank } from "./emission-pipeline.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
 import {
   decodeLeU64,
@@ -164,6 +165,7 @@ export const ECONOMICS_STORAGE_MAPS = {
 
 /** Network-level (non-map) items, read once at the same pinned block. */
 export const ECONOMICS_STORAGE_VALUES = {
+  emission_bar_rank: EMISSION_BAR_RANK_KEY,
   /** SubtensorModule.TotalIssuance -- u64 rao. */
   total_issuance: "57c875e4cff74148e4628f264b974c80",
   /** SubtensorModule.EmissionGateBar -- U64F64 (theta). */
@@ -705,6 +707,10 @@ export async function refreshLiveEconomics(
                 gateBar === null ? null : u64f64U128ToFloat(gateBar),
               emission_bar_quantile:
                 quantile === null ? null : u64f64U128ToFloat(quantile),
+              emission_bar_rank: emissionBarRank(
+                values.emission_bar_rank,
+                blockNumber,
+              ),
               // UNSET IS NOT ZERO. Absent means the runtime default h = 3
               // applies (buildEmissionDecomposition resolves the null itself),
               // while h = 0 would make the Hill gate a constant 0.5 for every

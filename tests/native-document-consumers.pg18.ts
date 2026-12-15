@@ -315,6 +315,7 @@ describe(
         const values: Record<string, string> = {
           "5f3bb7bcd0a076a48abf8c256d221721": "0x0200",
           a336e39c4086c4d5f43b7e6dff8a04f6: "0xa000",
+          d33bd686290d014475513443305882be: "0x3000",
           "1b3f4fb9309f90f6e26d5767a2118eca": "0x00",
           "7317bfa2e1d07976bf90ee457ab92d9c": "0x00",
         };
@@ -377,6 +378,7 @@ describe(
       assert.equal(writes.length, 1);
       const capture = JSON.parse(writes[0]!);
       assert.equal(capture.chain_state.available_slots, 159);
+      assert.equal(capture.chain_state.emission_bar_rank, 48);
       const subnet = capture.subnets.find(
         (s: { netuid: number }) => s.netuid === 7,
       );

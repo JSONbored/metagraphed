@@ -22,6 +22,7 @@ import {
 } from "../src/network-parameters.ts";
 import { blockEmissionForIssuance } from "../src/block-emission.ts";
 import {
+  emissionBarRank,
   emissionGate,
   emissionIdentityChecks,
   reconstructEmissionPipeline,
@@ -194,6 +195,21 @@ describe("the reconstruction reproduces the chain", () => {
     // They genuinely differ — that is the point, not a failure.
     expect(Math.abs(recomputed - theta) / theta).toBeGreaterThan(1e-4);
     expect(fixture.block_number - fixture.last_gate_block).toBeGreaterThan(0);
+  });
+});
+
+describe("Finney 506 emission gate", () => {
+  it("uses the rank among positive shares, capped at the smallest", () => {
+    const shares = [0.1, 0.6, 0, 0.3];
+    expect(recomputeEmissionGateBar(shares, 0.75, 1)).toBe(0.6);
+    expect(recomputeEmissionGateBar(shares, 0.75, 48)).toBe(0.1);
+    expect(recomputeEmissionGateBar(shares, 0.75, 0)).toBe(0.3);
+    expect(recomputeEmissionGateBar([0], 0.75, 1)).toBeNull();
+    expect(emissionBarRank("0x3000", 9_729_612)).toBe(48);
+    expect(emissionBarRank("0x0000", 9_729_612)).toBe(0);
+    expect(emissionBarRank(null, 9_729_612)).toBe(32);
+    expect(emissionBarRank(null, 8_000_000)).toBeNull();
+    expect(() => emissionBarRank("0x30", 9_729_612)).toThrow("EmissionBarRank");
   });
 });
 
