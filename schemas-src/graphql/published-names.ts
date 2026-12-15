@@ -1313,7 +1313,6 @@ export const PROJECTED_TYPES: Readonly<Record<string, ProjectedType>> = {
       "schema_version",
       "captured_at",
       "network",
-      "chain_state",
       "field_sources",
       // The USD overlay (#10790). `withAlphaUsdEconomics` decorates the REST
       // payload at serve time; this field's own loader does not run it, so the

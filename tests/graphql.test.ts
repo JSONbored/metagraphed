@@ -1073,6 +1073,22 @@ describe("handleGraphQLRequest — resolvers (injected data)", () => {
     assert.equal(body.data.economics.subnets[0].spot_price_tao, 0.25);
   });
 
+  test("economics pins Lending settings and preserves unsigned counters", async () => {
+    const chain_state = {
+      block: 9_729_849,
+      lending: { shorting_enabled: true, total_positions: 4_294_967_295 },
+    };
+    const env = fixtureEnv({
+      "/metagraph/economics.json": { chain_state, subnets: [] },
+    });
+    const { status, body } = await gql(
+      "{ economics { chain_state { block lending { shorting_enabled total_positions } } } }",
+      env as unknown as Env,
+    );
+    assert.equal(status, 200);
+    assert.deepEqual(body.data.economics.chain_state, chain_state);
+  });
+
   test("economics rows carry spot on the live KV tier too (#9408 completion)", async () => {
     const blob = {
       contract_version: "test-contract",

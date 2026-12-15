@@ -339,7 +339,7 @@ export const ALPHA_USD_ROW_OVERLAY = {
 } as const;
 
 const MarketWord = z.string().regex(/^(0|[1-9][0-9]*)$/);
-const LendingU32 = z.int().min(0).max(4_294_967_295);
+export const ChainU32Schema = z.int().min(0).max(4_294_967_295);
 
 export const SubnetEconomicsSchema = z
   .object({
@@ -645,9 +645,9 @@ export const ChainStateSchema = z
         longing_enabled: z.boolean(),
         buy_longing_enabled: z.boolean(),
         short_funding: z.enum(["lift", "mint"]),
-        total_positions: LendingU32,
-        short_yield_multiplier: LendingU32,
-        long_yield_multiplier: LendingU32,
+        total_positions: ChainU32Schema,
+        short_yield_multiplier: ChainU32Schema,
+        long_yield_multiplier: ChainU32Schema,
       })
       .strict()
       .optional()
