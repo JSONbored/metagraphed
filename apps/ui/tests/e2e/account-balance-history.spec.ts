@@ -91,13 +91,19 @@ test.describe("account balance pages", () => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       for (const width of [375, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
-        const overflow = await chart.evaluate((node) => node.scrollWidth - node.clientWidth);
-        expect(overflow).toBeLessThanOrEqual(1);
         await chart.screenshot({
           style: ".mg-header, .mg-section-nav { position: static !important; }",
           path: info.outputPath(`balance-history-${theme}-${width}.png`),
           animations: "disabled",
         });
+        const layout = await chart.evaluate((node) => {
+          const right = node.getBoundingClientRect().right;
+          const outside = Array.from(node.querySelectorAll("*"))
+            .filter((child) => child.getBoundingClientRect().right > right + 1)
+            .map((child) => child.getAttribute("class") ?? child.tagName);
+          return { overflow: node.scrollWidth - node.clientWidth, outside };
+        });
+        expect(layout.overflow, JSON.stringify({ width, ...layout })).toBeLessThanOrEqual(1);
       }
       const older = chart.getByRole("button", { name: "Older balances" });
       await older.tap();

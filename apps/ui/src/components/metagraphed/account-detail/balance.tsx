@@ -71,6 +71,7 @@ function BalancePage({ data }: { data: AccountBalanceHistory }) {
       {line.length > 1 ? (
         <LineWithWindow
           points={line}
+          className="mr-4 sm:mr-10 lg:mr-4"
           daily
           window={{ from: line[0].t, to: line[line.length - 1].t }}
           unit="TAO"
