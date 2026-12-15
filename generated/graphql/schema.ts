@@ -7216,6 +7216,30 @@ type ChainStateLending {
   total_positions: Float!
   short_yield_multiplier: Float!
   long_yield_multiplier: Float!
+
+  """
+  Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms.
+  """
+  terms: ChainStateLendingTerms
+}
+
+"""
+Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms.
+"""
+type ChainStateLendingTerms {
+  short_cover_bps: Float!
+  max_short_share_bps: Float!
+  max_short_duration_blocks: Float!
+  long_dump_cover_bps: Float!
+  max_long_share_bps: Float!
+  max_long_duration_blocks: Float!
+  long_apr_bps: Float!
+  long_rate_cap_bps: Float!
+  min_notional_rao: String!
+  short_apr_bps: Float!
+  deprecated_yield_margin_bps: Float!
+  short_rate_cap_bps: Float!
+  charge_interval_blocks: Float!
 }
 
 type EconomicsSummary {

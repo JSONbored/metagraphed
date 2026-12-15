@@ -1076,13 +1076,24 @@ describe("handleGraphQLRequest — resolvers (injected data)", () => {
   test("economics pins Lending settings and preserves unsigned counters", async () => {
     const chain_state = {
       block: 9_729_849,
-      lending: { shorting_enabled: true, total_positions: 4_294_967_295 },
+      lending: {
+        shorting_enabled: true,
+        total_positions: 4_294_967_295,
+        terms: {
+          max_short_duration_blocks: 4_294_967_295,
+          min_notional_rao: "18446744073709551615",
+          long_dump_cover_bps: 0,
+        },
+      },
     };
     const env = fixtureEnv({
       "/metagraph/economics.json": { chain_state, subnets: [] },
     });
     const { status, body } = await gql(
-      "{ economics { chain_state { block lending { shorting_enabled total_positions } } } }",
+      `{ economics { chain_state { block lending {
+        shorting_enabled total_positions
+        terms { max_short_duration_blocks min_notional_rao long_dump_cover_bps }
+      } } } }`,
       env as unknown as Env,
     );
     assert.equal(status, 200);

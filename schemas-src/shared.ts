@@ -648,6 +648,27 @@ export const ChainStateSchema = z
         total_positions: ChainU32Schema,
         short_yield_multiplier: ChainU32Schema,
         long_yield_multiplier: ChainU32Schema,
+        terms: z
+          .object({
+            short_cover_bps: ChainU32Schema,
+            max_short_share_bps: ChainU32Schema,
+            max_short_duration_blocks: ChainU32Schema,
+            long_dump_cover_bps: ChainU32Schema,
+            max_long_share_bps: ChainU32Schema,
+            max_long_duration_blocks: ChainU32Schema,
+            long_apr_bps: ChainU32Schema,
+            long_rate_cap_bps: ChainU32Schema,
+            min_notional_rao: MarketWord,
+            short_apr_bps: ChainU32Schema,
+            deprecated_yield_margin_bps: ChainU32Schema,
+            short_rate_cap_bps: ChainU32Schema,
+            charge_interval_blocks: ChainU32Schema,
+          })
+          .strict()
+          .optional()
+          .describe(
+            "Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms.",
+          ),
       })
       .strict()
       .optional()
