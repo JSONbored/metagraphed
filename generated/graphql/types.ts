@@ -8351,6 +8351,7 @@ export type Subnet = {
   netuid: Scalars['Int']['output'];
   official_surface_count?: Maybe<Scalars['Int']['output']>;
   probed_surface_count?: Maybe<Scalars['Int']['output']>;
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
   slug: Scalars['String']['output'];
   status: Scalars['String']['output'];
   subnet_type: Scalars['String']['output'];
@@ -17691,6 +17692,7 @@ export type SubnetResolvers<ContextType = GqlContext, ParentType extends Resolve
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   official_surface_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   probed_surface_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   slug?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   subnet_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;

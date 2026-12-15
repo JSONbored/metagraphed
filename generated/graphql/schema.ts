@@ -1319,6 +1319,7 @@ type Subnet {
   netuid: Int!
   official_surface_count: Int
   probed_surface_count: Int
+  registered_at_block: Int
   slug: String!
   status: String!
   subnet_type: String!
