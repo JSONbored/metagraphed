@@ -517,8 +517,57 @@ async function ranks() {
   console.log(JSON.stringify({exhausted:true,dates:points.length,first:points[0].day,last:points.at(-1).day}));
 }
 
+async function newSubnet() {
+  const netuid = 139;
+  const block = 9728335;
+  const name = "Tisney";
+  const directory = await read("subnets");
+  assert.equal(new Set(directory.subnets.map((s:any)=>s.netuid)).size,directory.subnets.length);
+  const item = directory.subnets.find((s:any)=>s.netuid===netuid);
+  const detail = await read("subnets/139");
+  const profile = await read("subnets/139/profile?sections=profile,subnet");
+  const search = await read("search?q=Tisney");
+  assert.ok(search.documents.some((s:any)=>s.netuid===netuid && s.type==="subnet" && s.title===name));
+  const gql = await read("graphql","{subnets(netuid:139){total items{netuid name slug}} subnet(netuid:139){netuid name slug}}");
+  assert.equal(gql.subnets.total,1);
+  async function tool(name: string,args: Params) {
+    await delay(1650);
+    const reply = await mcpRpc(endpoint,"mcp-conformance","tools/call",{
+      name:"invoke_read_tool", arguments:{name,arguments:args,context:"Check discovery of a new finalized subnet registration"},
+    });
+    assert.ok(!reply.error && !reply.result?.isError,name);
+    return reply.result.structuredContent;
+  }
+  const listing = await tool("list_subnets",{netuid});
+  const m = await tool("get_subnet_detail",{netuid});
+  const found = await tool("search_subnets",{q:name});
+  assert.equal(listing.total,1);
+  assert.equal(listing.subnets[0].title,name);
+  assert.ok(found.results.some((s:any)=>s.netuid===netuid && s.title===name));
+  for (const row of [item,detail.subnet,profile.subnet,m.subnet]) assert.equal(row.registered_at_block,block);
+  for (const row of [item,detail.subnet,profile.subnet,m.subnet,gql.subnets.items[0],gql.subnet]) {
+    assert.equal(row.netuid,netuid);
+    assert.equal(row.name,name);
+  }
+  const html = await fetch("https://metagraph.sh/subnets/139",{signal:AbortSignal.timeout(20000)});
+  assert.equal(html.status,200);
+  const page = await html.text();
+  assert.match(page,/<title>SN139 .*Tisney/);
+  assert.ok(page.includes(String(block)));
+  const hash = await rpc("chain_getBlockHash",[item.block]);
+  const suffix = Buffer.alloc(2);
+  suffix.writeUInt16LE(netuid);
+  const key = "0x"+Buffer.concat([storageMapPrefix("SubtensorModule","NetworkRegisteredAt"),suffix]).toString("hex");
+  const raw = await rpc("state_getStorage",[key,hash]);
+  assert.equal(Number(Buffer.from(raw.slice(2),"hex").readBigUInt64LE()),block);
+  console.log(JSON.stringify({netuid,block,name,hash,directory_count:directory.subnets.length,publication:directory.generated_at,
+    snapshot_block:item.block,rest:true,graphql:true,mcp:true,search:true,website:html.status}));
+}
+
 await prepareMcpProbe(endpoint);
-if (phase === "economics") {
+if (phase === "new-subnet") {
+  await newSubnet();
+} else if (phase === "economics") {
   await economics();
 } else if (phase === "ranks") {
   await ranks();
