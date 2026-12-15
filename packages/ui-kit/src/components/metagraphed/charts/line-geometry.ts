@@ -62,6 +62,23 @@ export function placePoints(
   }));
 }
 
+/** Hold a value until the next observation, then change at its timestamp.
+ * The table, tooltip and CSV keep only the original points. */
+export function stepPath(
+  points: readonly PlacedPoint[],
+  maxGapMs?: number,
+): string {
+  return points
+    .map((point, index) => {
+      const previous = points[index - 1];
+      if (!previous || point.t - previous.t > (maxGapMs ?? Infinity)) {
+        return `M${point.x} ${point.y} h0`;
+      }
+      return `H${point.x} V${point.y}`;
+    })
+    .join(" ");
+}
+
 /**
  * A smooth path through the points (Catmull-Rom → cubic Bézier, tension
  * 0.2). When the source has a fixed sampling interval, start a new subpath

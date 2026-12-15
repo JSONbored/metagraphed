@@ -453,6 +453,11 @@ describe("basketClaimsNote", () => {
 describe("balance history", () => {
   const day = (d: string, total: number, carried = false): AccountBalanceDay => ({
     day: d,
+    source_day: carried ? "2026-09-01" : d,
+    free_rao: String(total * 1e9),
+    reserved_rao: "0",
+    frozen_rao: "0",
+    total_rao: String(total * 1e9),
     free_tao: total,
     reserved_tao: 0,
     frozen_tao: 0,
@@ -462,26 +467,38 @@ describe("balance history", () => {
   });
   const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
 
-  it("holds each balance until the next change", () => {
+  it("keeps the original sparse points in chronological order", () => {
     expect(
       balanceStepPoints([day("2026-10-05", 7), day("2026-10-01", 5, true), day("2026-10-06", 9)]),
     ).toEqual([
       { t: ms("2026-10-01"), v: 5 },
-      { t: ms("2026-10-04"), v: 5 },
       { t: ms("2026-10-05"), v: 7 },
       { t: ms("2026-10-06"), v: 9 },
     ]);
     expect(balanceStepPoints([])).toEqual([]);
+    const quarter = balanceStepPoints([day("2026-09-01", 5, true), day("2026-11-30", 0)]);
+    expect(quarter).toHaveLength(2);
+    expect(quarter.at(-1)).toEqual({ t: ms("2026-11-30"), v: 0 });
   });
 
   it("says unavailable on a decline and where history begins when empty", () => {
-    const base = { window: "90d", captured_from: "2026-08-01", degraded: false };
+    const base = {
+      window: "90d",
+      captured_from: "2026-08-01",
+      degraded: false,
+      since: "2026-09-05",
+      through: "2026-12-04",
+      next_before: null,
+      account_first_day: null,
+      account_last_day: null,
+      window_truncated: null,
+    };
     expect(balanceHistoryNote(undefined)).toBe("Balance history unavailable");
     expect(balanceHistoryNote({ ...base, degraded: true, points: [] })).toBe(
       "Balance history unavailable",
     );
     expect(balanceHistoryNote({ ...base, points: [] })).toBe(
-      "90d · no balance recorded · history begins 2026-08-01",
+      "90d · no balance recorded · archive starts 2026-08-01",
     );
     expect(balanceHistoryNote({ ...base, captured_from: null, points: [] })).toBe(
       "90d · no balance history captured yet",
@@ -491,6 +508,6 @@ describe("balance history", () => {
         ...base,
         points: [day("2026-09-05", 5, true), day("2026-10-01", 6)],
       }),
-    ).toBe("90d · 1 change · history begins 2026-08-01");
+    ).toBe("90d · 1 change · archive starts 2026-08-01");
   });
 });

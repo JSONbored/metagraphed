@@ -418,6 +418,7 @@ import type {
   ValidatorBasketTargets,
   AccountBalanceDay,
   AccountBalanceHistory,
+  BalancePeriod,
   AccountGamma,
   AccountGammaDeposit,
   AccountGammaSpend,
@@ -11502,46 +11503,90 @@ export const accountGammaQuery = (ss58: string) =>
     staleTime: STALE_MED,
   });
 
-/** An account's balance by UTC day, one point per day it changed, the
- * balance from before the window carried in at its first day. */
-export const accountBalanceHistoryQuery = (ss58: string) =>
+function balanceDate(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.valueOf())) return null;
+  return date.toISOString().slice(0, 10) === value ? value : null;
+}
+
+function balanceObservation(raw: unknown): raw is AccountBalanceDay {
+  if (!isRecord(raw) || !balanceDate(raw.day) || !balanceDate(raw.source_day)) return false;
+  if (typeof raw.carried !== "boolean" || !Number.isSafeInteger(raw.block_number)) return false;
+  for (const name of ["free", "reserved", "frozen", "total"]) {
+    const rao = raw[`${name}_rao`];
+    const tao = raw[`${name}_tao`];
+    if (typeof rao !== "string" || !/^\d{1,40}$/.test(rao)) return false;
+    if (typeof tao !== "number" || !Number.isFinite(tao) || tao < 0) return false;
+  }
+  const total = BigInt(String(raw.free_rao)) + BigInt(String(raw.reserved_rao));
+  return Number(raw.block_number) >= 0 && total === BigInt(String(raw.total_rao));
+}
+
+/** A bad row leaves an unknown interval. Dropping it would connect two
+ * unrelated balances in the step chart. */
+export function normalizeBalancePage(
+  input: unknown,
+  ss58: string,
+  window: BalancePeriod,
+  before?: string,
+): AccountBalanceHistory {
+  const d = isRecord(input) ? input : {};
+  const since = balanceDate(d.since);
+  const through = balanceDate(d.through);
+  const next = balanceDate(d.next_before);
+  const first = balanceDate(d.account_first_day);
+  const last = balanceDate(d.account_last_day);
+  const start = balanceDate(d.captured_from);
+  const rows = Array.isArray(d.points) ? d.points : [];
+  const points = rows.filter(balanceObservation);
+  const valid =
+    !d.degraded &&
+    d.ss58 === ss58 &&
+    d.window === window &&
+    since &&
+    through &&
+    since <= through &&
+    Date.parse(through) - Date.parse(since) <= Number.parseInt(window, 10) * 86_400_000 &&
+    (!before || Date.parse(through) + 86_400_000 === Date.parse(before)) &&
+    (d.next_before === null || (next && next <= since && (!before || next < before))) &&
+    (first && first < since ? next && next > first : !next) &&
+    Array.isArray(d.points) &&
+    points.length === rows.length &&
+    d.point_count === points.length &&
+    points.every(
+      (row, index) =>
+        row.day >= since &&
+        row.day <= through &&
+        (index === 0 || row.day > points[index - 1].day) &&
+        (row.carried
+          ? index === 0 && row.day === since && row.source_day < since
+          : row.day === row.source_day),
+    );
+  return {
+    window,
+    since,
+    through,
+    next_before: valid ? next : null,
+    account_first_day: first,
+    account_last_day: last,
+    captured_from: start,
+    window_truncated: typeof d.window_truncated === "boolean" ? d.window_truncated : null,
+    degraded: !valid,
+    points: valid ? points : [],
+  };
+}
+
+export const accountBalanceHistoryQuery = (ss58: string, window: BalancePeriod, before?: string) =>
   queryOptions({
-    queryKey: k("account-balance-history", ss58),
+    queryKey: k("account-balance-history", ss58, window, before ?? null),
     queryFn: async ({ signal }) => {
       const res = await apiFetch<Record<string, unknown>>(
         `/api/v1/accounts/${encodeURIComponent(ss58)}/balance/history`,
-        { signal },
+        { signal, params: { window: window === "90d" ? undefined : window, before } },
       );
-      const d = isRecord(res.data) ? res.data : {};
-      const points = (Array.isArray(d.points) ? d.points : [])
-        .map((raw): AccountBalanceDay | null => {
-          if (!isRecord(raw)) return null;
-          const day = coerceString(raw.day);
-          const free = firstFiniteNumber(raw.free_tao);
-          const reserved = firstFiniteNumber(raw.reserved_tao);
-          const frozen = firstFiniteNumber(raw.frozen_tao);
-          const total = firstFiniteNumber(raw.total_tao);
-          const block = nonNegativeInteger(raw.block_number);
-          if (!day || free === undefined || reserved === undefined) return null;
-          if (frozen === undefined || total === undefined || block === null) return null;
-          return {
-            day,
-            free_tao: free,
-            reserved_tao: reserved,
-            frozen_tao: frozen,
-            total_tao: total,
-            block_number: block,
-            carried: raw.carried === true,
-          };
-        })
-        .filter((point): point is AccountBalanceDay => point !== null);
       return {
-        data: {
-          window: coerceString(d.window) ?? null,
-          captured_from: coerceString(d.captured_from) ?? null,
-          degraded: isRecord(d.degraded),
-          points,
-        },
+        data: normalizeBalancePage(res.data, ss58, window, before),
         meta: res.meta,
         url: res.url,
       } as ApiResult<AccountBalanceHistory>;

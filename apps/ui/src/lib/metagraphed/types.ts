@@ -5965,22 +5965,21 @@ export interface InsiderScoreStanding {
 
 /** One day an account's balance changed, in TAO. `carried` marks the
  * balance carried in from before the window, placed at its first day. */
-export interface AccountBalanceDay {
-  day: string;
-  free_tao: number;
-  reserved_tao: number;
-  frozen_tao: number;
-  total_tao: number;
-  block_number: number;
-  carried: boolean;
-}
+export type AccountBalanceDay = ApiSchema<"AccountBalanceHistoryArtifact">["points"][number];
+export type BalancePeriod = "30d" | "90d" | "180d" | "365d";
 
 /** An account's balance by UTC day. `degraded` is the decline: the read
  * could not be made, so no points is not an empty series. `captured_from`
  * is the earliest day the balance table holds for any account. */
 export interface AccountBalanceHistory {
   window: string | null;
+  since: string | null;
+  through: string | null;
+  next_before: string | null;
+  account_first_day: string | null;
+  account_last_day: string | null;
   captured_from: string | null;
+  window_truncated: boolean | null;
   degraded: boolean;
   points: AccountBalanceDay[];
 }

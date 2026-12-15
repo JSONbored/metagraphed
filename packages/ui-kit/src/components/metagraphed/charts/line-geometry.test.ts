@@ -3,6 +3,7 @@ import {
   monthTicks,
   placePoints,
   smoothPath,
+  stepPath,
   windowDelta,
   windowPoints,
   LINE_VIEWBOX,
@@ -51,6 +52,17 @@ describe("placePoints", () => {
     expect(Math.abs(placed[0]!.y - placed[1]!.y)).toBeLessThan(1);
     expect(placed[1]!.y).toBe(20);
   });
+});
+
+it("holds each level until the change without smoothing across it", () => {
+  const points = [
+    { t: 1, v: 5, x: 0, y: 20 },
+    { t: 8, v: 0, x: 70, y: 50 },
+    { t: 9, v: 8, x: 80, y: 10 },
+  ];
+  expect(stepPath([])).toBe("");
+  expect(stepPath(points)).toBe("M0 20 h0 H70 V50 H80 V10");
+  expect(stepPath(points, 1)).toBe("M0 20 h0 M70 50 h0 H80 V10");
 });
 
 describe("smoothPath", () => {
