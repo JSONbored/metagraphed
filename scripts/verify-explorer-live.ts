@@ -218,10 +218,11 @@ async function action(netuid: number, block: number, index: number, kind: string
   }
   if (kind === "PerpetualLockUpdated") assert.equal(args.enabled,false);
   const filter = { kind, block_start:block, block_end:block, limit:5 };
-  const details = await check("subnets/" + netuid + "/events?" + params(filter), "subnet_events",
-    { netuid, ...filter }, `schema_version netuid event_count limit offset next_cursor
+  const rows = `schema_version event_count limit offset next_cursor
     events { block_number event_index event_kind hotkey coldkey netuid uid amount_tao alpha_amount
-       observed_at extrinsic_index price_at_tx price_basis usd_at_tx usd_basis }`);
+       observed_at extrinsic_index price_at_tx price_basis usd_at_tx usd_basis }`;
+  const details = await check("subnets/" + netuid + "/events?" + params(filter), "subnet_events",
+    { netuid, ...filter }, "netuid degraded { reason } " + rows);
   const item = details.events.find((e: any) => e.event_index === index);
   console.log(JSON.stringify({netuid,block,index,kind,raw:true,indexed:Boolean(item)}));
   if (!requireIndex && item == null) return;
@@ -232,6 +233,12 @@ async function action(netuid: number, block: number, index: number, kind: string
   assert.equal(item.alpha_amount,args.amount ? args.amount[0]/1e9 : null);
   assert.equal(item.amount_tao,null);
   for (const k of ["price_at_tx","price_basis","usd_at_tx","usd_basis"]) assert.equal(item[k] ?? null,null);
+  const byAccount = await check("accounts/" + args.coldkey + "/events?" + params({netuid,...filter}),
+    "account_events", {ss58:args.coldkey,netuid,...filter}, "ss58 " + rows);
+  const matching = byAccount.events.filter((e:any)=>e.event_index === index && e.block_number === block);
+  assert.equal(matching.length,1);
+  compare(item,matching[0],"subnet and supporter index");
+  console.log(JSON.stringify({netuid,block,index,kind,account_index:true}));
 }
 
 async function cursors() {
@@ -241,7 +248,7 @@ async function cursors() {
     { path:"events", field:"subnet_events", key:"events", count:"event_count",
       args:{kind:"StakeLocked", limit:3, block_start:9568319, block_end:9635632},
       cursor:"1796223012000.9634912.157",
-      fields:"events { block_number event_index event_kind netuid hotkey coldkey alpha_amount observed_at }",
+      fields:"degraded { reason } events { block_number event_index event_kind netuid hotkey coldkey alpha_amount observed_at }",
       blocks:[9634552,9634192,9633832,9633472,9633112,9632752,9632392,9632032,9631672] },
     { path:"identity-history", field:"subnet_identity_history", key:"entries", count:"entry_count",
       args:{limit:2}, cursor:"9588596.7",
