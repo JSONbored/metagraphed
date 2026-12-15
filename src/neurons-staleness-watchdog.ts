@@ -14,44 +14,17 @@
 //
 // ## COVERAGE IS COUNTED IN NETUIDS HERE, NOT ROWS
 //
-// The native neuron state is what is read now: the live store's newest capture
-// stamp, and the netuids of the summary store's newest COMPLETE pass (a pass
-// counts only once every chunk of it has landed). The history below is why the
-// unit is netuids.
-//
-// #9530 established that `MAX(captured_at)` cannot distinguish a complete pass
-// from a truncated one, after 147,000 account_balances rows -- 48% of the
-// network -- reported `ok | age=0.6h` in production. This lane has the same
-// blind spot by a DIFFERENT mechanism, and the mechanism is what picks the
-// unit.
-//
-// There is no chunked upload to truncate: NEURONS_SYNC_MAX_ROWS is 50,000 and
-// the whole metagraph is at most 129 subnets x 256 UIDs = 33,024 rows (30,103
-// measured 2026-08-05), so a pass is always ONE request. The hazard is upstream
-// of that -- the producer scans netuid by netuid over RPC, and this lane's
-// writer (src/neurons-d1-write.ts) prunes PER NETUID: it deletes the UIDs its
-// batch did not refresh, but only within the netuids the batch contains. A
-// netuid absent from the payload is left completely untouched, still carrying
-// its previous stamp. So a scan that dies at netuid 40 posts a well-formed
-// request, restamps 40 subnets, and leaves 89 serving data a pass old behind a
-// `MAX(captured_at)` that just advanced.
-//
-// ROWS WOULD BE THE WRONG UNIT for that. Subnets vary from 64 to 256 UIDs, so a
-// scan that died after the largest 60 could show high row coverage while having
-// missed more than half the network. Netuids covered is what the producer
-// actually iterates, so it is what a partial pass is partial IN. Measured
-// 2026-08-05: 129 of 129 netuids at the newest stamp, a single vintage across
-// the whole table -- the prune keeps it that way when a pass completes, which
-// is also why any vintage spread at all is a signal here.
-//
-// COST: two native reads on a 15-minute lane, one row per netuid for the
-// complete pass and one for the newest stamp.
+// Measure a complete pass in distinct active IDs. A large subnet can have
+// hundreds of UIDs, so a row count can hide missing small subnets. Compare
+// with current subnet registrations from the independent ownership capture.
+// Retained metagraph rows for a retired ID cannot replace a missing active ID.
 
 import { laneHealthStore } from "./lane-health-store.ts";
 import { laneVerdictDetail } from "./lane-verdict-detail.ts";
 import { missedTicksMs, passWindowMs } from "./producer-cadence.ts";
 import { recordExceptionEvent } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 import { selectedNeuronLiveStore } from "./neuron-live-store.ts";
 import { selectedNeuronSummaryStore } from "./neuron-summary-store.ts";
 import type { NeonWriteEnv } from "./neon-write.ts";
@@ -99,55 +72,12 @@ export function neuronsStalenessThresholdMs(
   return declared;
 }
 
-/**
- * How many netuids a COMPLETE pass is expected to cover.
- *
- * 129, and NETUIDS rather than subnets: that is 128 subnets plus root
- * (netuid 0), max netuid 128. The distinction matters when re-measuring,
- * because a source that counts "subnets" returns 128 and would look like an
- * off-by-one against this.
- *
- * THREE independent counts now agree, one of them the chain itself:
- *
- *   production   COUNT(DISTINCT netuid) at the newest stamp   (2026-08-05)
- *   registry     native subnets reported by `npm run validate`
- *   CHAIN        SubtensorModule::TotalNetworks = 129, and
- *                NetworksAdded walked to exhaustion = 129 entries (2026-08-14)
- *
- * The third is the one that matters and the one its siblings lacked. #11166 and
- * #11167 both re-anchored constants that had been read off our own tables and
- * had no chain check behind them; each was correct when written and became
- * false without anything failing. Audited under #11185 and found CORRECT --
- * recorded here so the next audit does not have to re-derive it.
- *
- * To re-measure:
- *   key = twox128("SubtensorModule") ++ twox128("TotalNetworks")
- *   state_getStorage(key, finalizedHead) -> u16 little-endian
- */
+// Keep the previous absolute threshold while the independent subnet store
+// has no observation. A partial metagraph must never set its own threshold.
 export const NEURONS_EXPECTED_NETUIDS = 129;
-
-/**
- * How much of that a single pass must cover before it counts as complete.
- *
- * EIGHTY PERCENT (~103 subnets), the same ratio the sibling lanes use, and the
- * slack here is doing real work rather than being copied: the subnet count is
- * not fixed. New subnets register, and a floor sized exactly to today's 129
- * would be a floor that has to be edited every time the network grows. Sized
- * this way it only ever gets SLACKER as subnets are added, never tighter, which
- * is the safe direction -- the #9301 rule that an alarm firing on a working
- * lane stops being read.
- *
- * The cost of that slack is the honest one: a scan that dies in its last 20% of
- * subnets is not caught. It is bounded, visible, and far better than the
- * present state of not catching a scan that dies at 30%.
- *
- * Overridable via NEURONS_COVERAGE_FLOOR_NETUIDS -- and note this is the number
- * to LOWER if the network ever contracts below it, not a number to chase upward
- * as subnets are added.
- */
 export const NEURONS_COVERAGE_FLOOR_RATIO = 0.8;
 
-/** The floor the rule compares against, ~103 subnets. */
+/** Fallback floor of 103 netuids until current membership is available. */
 export const NEURONS_COVERAGE_FLOOR_NETUIDS = Math.round(
   NEURONS_EXPECTED_NETUIDS * NEURONS_COVERAGE_FLOOR_RATIO,
 );
@@ -179,7 +109,7 @@ export interface NeuronsStalenessVerdict {
   threshold_ms: number;
   /** Subnets the newest pass covered. The coverage signal itself. */
   covered_netuids: number;
-  /** Subnets present in the table across all vintages. Context, never the rule. */
+  /** Active population, or the observed count without a membership source. */
   total_netuids: number;
   coverage_floor_netuids: number;
 }
@@ -256,18 +186,22 @@ export async function runNeuronsStalenessWatchdog(
   if (!live || !summary) return { ok: false, reason: "no store bound" };
 
   const thresholdMs = neuronsStalenessThresholdMs(env);
-  const coverageFloorNetuids =
-    Number(env?.NEURONS_COVERAGE_FLOOR_NETUIDS) ||
-    NEURONS_COVERAGE_FLOOR_NETUIDS;
 
   try {
-    const [newest, complete] = await Promise.all([
+    const [newest, complete, membership] = await Promise.all([
       live.newestCapture(),
       summary.completeRows(),
+      selectedSubnetStateStore(env)
+        ?.owners()
+        .catch(() => null),
     ]);
-    // The native state keeps one current row per netuid, so there are no older
-    // vintages beneath the newest pass: what it covered is the whole of what
-    // the store holds, and `total` is that same count.
+    const active = new Set(membership?.rows.map((row) => row.netuid));
+    const known = active.has(0) && active.size > 1;
+    const coverageFloorNetuids =
+      Number(env?.NEURONS_COVERAGE_FLOOR_NETUIDS) ||
+      (known
+        ? Math.round(active.size * NEURONS_COVERAGE_FLOOR_RATIO)
+        : NEURONS_COVERAGE_FLOOR_NETUIDS);
     // A netuid that is not a whole number is not counted: counted, it would
     // lift a half-scanned network over the floor. `Number(null)` is 0, so the
     // cell's type is checked before it is converted.
@@ -280,12 +214,13 @@ export async function runNeuronsStalenessWatchdog(
               (typeof cell === "string" && cell.trim() !== "")) &&
             Number.isInteger(Number(cell)),
         )
-        .map(Number),
+        .map(Number)
+        .filter((id) => !known || active.has(id)),
     ).size;
     const verdict = evaluateNeuronsStaleness({
       latestCapturedAtMs: Number.isFinite(newest) && newest > 0 ? newest : null,
       coveredNetuids: covered,
-      totalNetuids: covered,
+      totalNetuids: known ? active.size : covered,
       nowMs: now(),
       thresholdMs,
       coverageFloorNetuids,
@@ -307,9 +242,12 @@ export async function runNeuronsStalenessWatchdog(
       // and an alert that asserts a cause sends its reader to the wrong place
       // before they have read the second line.
       const suspects = "the poller Container has stopped capturing";
+      const population = known
+        ? `of ${verdict.total_netuids} active networks`
+        : "networks (active population unavailable)";
       const message =
         verdict.reason === "partial"
-          ? `neurons lane truncated: the newest pass covered only ${verdict.covered_netuids} of ${verdict.total_netuids} subnets against a floor of ${verdict.coverage_floor_netuids} (newest stamp ${age}) -- the capture is RECENT and PARTIAL, so every route over a subnet the scan never reached is serving a pass-old metagraph behind a MAX(captured_at) that just advanced`
+          ? `neurons lane truncated: the newest pass covered only ${verdict.covered_netuids} ${population} against a floor of ${verdict.coverage_floor_netuids} (newest stamp ${age}) -- the capture is RECENT and PARTIAL, so every route over a subnet the scan never reached is serving a pass-old metagraph behind a MAX(captured_at) that just advanced`
           : `neurons lane stalled: the newest READABLE snapshot is ${age} (threshold ${thresholdMs / 60_000} min) -- ${suspects}`;
       await record(env, {
         error: new Error(message),
@@ -334,7 +272,12 @@ export async function runNeuronsStalenessWatchdog(
       checked_at: now(),
     });
     // `ok` describes whether the TICK ran, not whether the lane is fresh.
-    return { ok: true, alerted: verdict.stale, ...verdict };
+    return {
+      ok: true,
+      alerted: verdict.stale,
+      membership_known: known,
+      ...verdict,
+    };
   } catch (err) {
     return {
       ok: false,

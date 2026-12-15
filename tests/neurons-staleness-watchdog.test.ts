@@ -33,6 +33,7 @@ import {
   runNeuronsStalenessWatchdog,
 } from "../src/neurons-staleness-watchdog.ts";
 import { handleScheduled } from "../workers/api.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import { runStalenessLane } from "./helpers/staleness-lane.ts";
 
 const NOW = 1_785_800_000_000;
@@ -194,11 +195,7 @@ describe("evaluateNeuronsStaleness", () => {
     assert.equal(under.reason, "partial");
   });
 
-  test("the floor only loosens as the network grows, never tightens", () => {
-    // Sized as a RATIO of a measured count rather than pinned to it, so new
-    // subnets registering can never turn a working lane into an alerting one.
-    // At 129 subnets the floor is ~80%; at 200 it is the same absolute number,
-    // which is slacker still.
+  test("the fallback tolerates growth without a registration observation", () => {
     assert.ok(NEURONS_COVERAGE_FLOOR_NETUIDS < NEURONS_EXPECTED_NETUIDS);
     const grown = evaluateNeuronsStaleness(
       inputs({ coveredNetuids: 200, totalNetuids: 200 }),
@@ -283,6 +280,64 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.equal(result.reason, "partial");
   });
 
+  test("the population and floor follow active registrations, excluding retired IDs", async () => {
+    const { env } = fakeDb(NOW, 112);
+    const alerts: string[] = [];
+    const deps = {
+      now: () => NOW,
+      recordException: (async (_env: unknown, event: { error: Error }) => {
+        alerts.push(event.error.message);
+        return true;
+      }) as never,
+    };
+    const rows = Array.from({ length: 140 }, (_, i) => ({
+      netuid: i === 7 ? 256 : i,
+      owner_coldkey: "",
+    }));
+    const current = {
+      ...env,
+      SUBNET_STATE_STORE: subnetStateStub({
+        owners: async () => ({ rows, captured_at: new Date(NOW).toISOString() }),
+      }),
+    };
+    const result = await runNeuronsStalenessWatchdog(current, deps);
+    assert.equal(result.membership_known, true);
+    assert.equal(result.total_netuids, 140);
+    assert.equal(result.covered_netuids, 111);
+    assert.equal(result.coverage_floor_netuids, 112);
+    assert.equal(result.reason, "partial");
+    assert.match(alerts[0], /111 of 140 active networks/);
+    const override = await runNeuronsStalenessWatchdog(
+      { ...current, NEURONS_COVERAGE_FLOOR_NETUIDS: "111" },
+      deps,
+    );
+    assert.equal(override.alerted, false);
+    assert.equal(alerts.length, 1);
+  });
+
+  test("empty or failed registration reads keep the independent fallback", async () => {
+    const { env } = fakeDb(NOW, 40);
+    for (const owners of [
+      async () => ({ rows: [], captured_at: new Date(NOW).toISOString() }),
+      async () => ({
+        rows: [{ netuid: 0, owner_coldkey: "" }],
+        captured_at: new Date(NOW).toISOString(),
+      }),
+      async () => {
+        throw new Error("unavailable");
+      },
+    ]) {
+      const bound = { ...env, SUBNET_STATE_STORE: subnetStateStub({ owners }) };
+      const result = await runNeuronsStalenessWatchdog(bound, {
+        now: () => NOW,
+        recordException: (async () => true) as never,
+      });
+      assert.equal(result.membership_known, false);
+      assert.equal(result.reason, "partial");
+      assert.equal(result.coverage_floor_netuids, 103);
+    }
+  });
+
   test("a recent but half-scanned network alerts, naming both counts", async () => {
     const { env } = fakeDb(NOW - 5 * 60_000, 64);
     const recorded: { error?: Error; route?: string; errorCode?: string }[] =
@@ -302,7 +357,7 @@ describe("runNeuronsStalenessWatchdog", () => {
     const message = String(recorded[0].error?.message);
     // Distinct wording from the stalled case -- different place to go looking.
     assert.match(message, /truncated/);
-    assert.match(message, /64 of 64 subnets/);
+    assert.match(message, /64 networks \(active population unavailable\)/);
     assert.match(message, /RECENT and PARTIAL/);
     assert.doesNotMatch(message, /missed at least three ticks/);
   });
