@@ -297,7 +297,10 @@ describe("runNeuronsStalenessWatchdog", () => {
     const current = {
       ...env,
       SUBNET_STATE_STORE: subnetStateStub({
-        owners: async () => ({ rows, captured_at: new Date(NOW).toISOString() }),
+        owners: async () => ({
+          rows,
+          captured_at: new Date(NOW).toISOString(),
+        }),
       }),
     };
     const result = await runNeuronsStalenessWatchdog(current, deps);
