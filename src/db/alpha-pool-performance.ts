@@ -1,8 +1,5 @@
 import { TAO_USD_MAX_AGE_MS } from "../alpha-usd.ts";
-import type {
-  PerformanceRead,
-  PoolSample,
-} from "../alpha-pool-performance.ts";
+import type { PerformanceRead, PoolSample } from "../alpha-pool-performance.ts";
 
 interface Reader {
   query<T>(text: string, values: unknown[]): Promise<T[]>;

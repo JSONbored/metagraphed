@@ -604,6 +604,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         .describe(
           "Measure constant-share returns as of this page's first observation.",
         )
+        .meta({ examples: [true] })
         .optional(),
       before: z
         .int()
