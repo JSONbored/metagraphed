@@ -882,7 +882,7 @@ async function activeIds() {
     chain_state { block block_hash active_subnets subnet_limit available_slots pruning_required emission_bar_rank }
     verification { verified checks { name ok } }
     subnets { netuid emission_enabled ineligible_reason emission_share miner_burned weighted_share final_share tao_total }`);
-  assert.ok(emission.chain_state.block >= 9729426);
+  await liveRuntime(emission.chain_state.block,emission.chain_state.block_hash);
   assert.ok(emission.verification.checks.some((v:any)=>v.name==="individual_shares_match_tao_channels" && v.ok));
   assert.ok(emission.subnets.some((r:any)=>r.miner_burned>0 && r.emission_share>0));
   const total = emission.subnets.reduce((sum:number,r:any)=>sum+(r.tao_total??0),0);
@@ -921,6 +921,11 @@ async function activeIds() {
   };
   same(emission.subnets);
   same((await read("subnets")).subnets);
+  if(phase==="emission-507") {
+    console.log(JSON.stringify({emission_block:emission.chain_state.block,hash,active:ids.length,
+      emission_checks:emission.verification.checks.length,verified:true}));
+    return;
+  }
   const burn = await check("chain/burn","chain_burn",{},`
     schema_version queried_at block_number block_hash subnet_count read_count subnets { netuid burn_tao }`);
   same(burn.subnets);
@@ -1093,7 +1098,7 @@ if (phase === "decode-507") {
     "Registration price history","Older prices","Timed samples have no verified block"]);
 } else if (phase === "lending") {
   await lending();
-} else if (phase === "active-ids") {
+} else if (phase === "active-ids" || phase === "emission-507") {
   await activeIds();
   await surface("/chain","chain.index-",["No verified emission shares to display",
     "Rankings are withheld","Gate rank ","Cumulative share "]);
