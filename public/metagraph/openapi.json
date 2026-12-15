@@ -12149,14 +12149,19 @@
             "change_tao": null,
             "current_burn_tao": 0.5,
             "netuid": 7,
+            "next_before": "2026-06-01T00:00:00.000Z",
             "point_count": 1,
             "points": [
               {
+                "block_number": 5000000,
                 "burn_tao": 0.5,
-                "observed_at": "2026-06-01T00:00:00.000Z"
+                "epoch_block": 5000000,
+                "observed_at": "2026-06-01T00:00:00.000Z",
+                "registered_at_block": 5000000
               }
             ],
             "schema_version": 1,
+            "series": "timed",
             "window": "30d",
             "window_truncated": null
           },
@@ -58954,6 +58959,19 @@
             "minimum": 0,
             "type": "integer"
           },
+          "next_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC cursor for older observations. Use window=all and the same series to traverse retained history."
+          },
           "point_count": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -58968,6 +58986,21 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "series": {
+            "anyOf": [
+              {
+                "enum": [
+                  "timed",
+                  "metagraph"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Timed registration samples or finalized metagraph observations. Null on a failed or unavailable read."
+          },
           "window": {
             "type": [
               "string",
@@ -58975,7 +59008,7 @@
             ]
           },
           "window_truncated": {
-            "description": "True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.",
+            "description": "True when the page limit omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.",
             "type": [
               "boolean",
               "null"
@@ -58987,6 +59020,8 @@
           "netuid",
           "window",
           "point_count",
+          "series",
+          "next_before",
           "current_burn_tao",
           "change_tao",
           "change_pct",
@@ -58997,18 +59032,60 @@
       "SubnetBurnHistoryPoint": {
         "additionalProperties": false,
         "properties": {
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Finalized observation block. Timed price samples have no block pin."
+          },
           "burn_tao": {
             "minimum": 0,
             "type": "number"
+          },
+          "epoch_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last epoch at observation. Daily and current passes can share an epoch."
           },
           "observed_at": {
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
+          },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registration active at the observation block, when independently known."
           }
         },
         "required": [
           "observed_at",
+          "block_number",
+          "epoch_block",
+          "registered_at_block",
           "burn_tao"
         ],
         "type": "object"
@@ -111551,7 +111628,7 @@
     },
     "/api/v1/subnets/{netuid}/burn/history": {
       "get": {
-        "description": "Fetch one subnet's registration-cost series. One subnet's registration-cost series (#9402) — how SubtensorModule.Burn has moved, captured every 15 minutes into the store from the same single-call chain read /chain/burn uses. The live routes answer 'what does it cost'; this answers 'is it getting more expensive', which is the question an operator deciding where and WHEN to register actually has. ?window=24h|7d|30d|90d (default 7d), newest first, bounded. change_tao/change_pct describe the movement across the RETURNED window and are null when there is nothing to compare against — a single point has no change, and a change from a zero base has no percentage. A subnet with no recorded prices returns an empty series, never a 404.",
+        "description": "Fetch one subnet's registration-cost series. Registration cost in TAO, newest first. Choose series=metagraph for finalized epoch, daily and latest passes or series=timed for independently sampled prices without a block pin. The default prefers metagraph while available. Use window=all and pass next_before as before with the same series to read older pages. A null series signals unavailable storage. Changes compare returned prices only and are suppressed across distinct or unknown metagraph registrations.",
         "operationId": "subnetBurnHistory",
         "parameters": [
           {
@@ -111567,7 +111644,7 @@
             }
           },
           {
-            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `24h`, `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `24h`, `7d`, `30d`, `90d`, `all`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
             "in": "query",
             "name": "window",
             "required": false,
@@ -111577,9 +111654,47 @@
                 "24h",
                 "7d",
                 "30d",
-                "90d"
+                "90d",
+                "all"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Choose timed samples or finalized metagraph observations. Omit to prefer the metagraph, falling back only before its first capture.",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "enum": [
+                "timed",
+                "metagraph"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive UTC timestamp with milliseconds. For all older prices pass next_before, window=all and the same series.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 2000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 2000.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
             }
           }
         ],

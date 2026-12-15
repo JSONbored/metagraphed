@@ -5037,7 +5037,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's registration-cost series
-         * @description Fetch one subnet's registration-cost series. One subnet's registration-cost series (#9402) — how SubtensorModule.Burn has moved, captured every 15 minutes into the store from the same single-call chain read /chain/burn uses. The live routes answer 'what does it cost'; this answers 'is it getting more expensive', which is the question an operator deciding where and WHEN to register actually has. ?window=24h|7d|30d|90d (default 7d), newest first, bounded. change_tao/change_pct describe the movement across the RETURNED window and are null when there is nothing to compare against — a single point has no change, and a change from a zero base has no percentage. A subnet with no recorded prices returns an empty series, never a 404.
+         * @description Fetch one subnet's registration-cost series. Registration cost in TAO, newest first. Choose series=metagraph for finalized epoch, daily and latest passes or series=timed for independently sampled prices without a block pin. The default prefers metagraph while available. Use window=all and pass next_before as before with the same series to read older pages. A null series signals unavailable storage. Changes compare returned prices only and are suppressed across distinct or unknown metagraph registrations.
          */
         get: operations["subnetBurnHistory"];
         put?: never;
@@ -15069,17 +15069,27 @@ export interface components {
             change_tao: number | null;
             current_burn_tao: number | null;
             netuid: number;
+            /** @description Exclusive UTC cursor for older observations. Use window=all and the same series to traverse retained history. */
+            next_before: string | null;
             point_count: number;
             points: components["schemas"]["SubnetBurnHistoryPoint"][];
             schema_version: number;
+            /** @description Timed registration samples or finalized metagraph observations. Null on a failed or unavailable read. */
+            series: ("timed" | "metagraph") | null;
             window: string | null;
-            /** @description True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed. */
+            /** @description True when the page limit omits older records in the requested window. Null when this read cannot determine whether the whole window was observed. */
             window_truncated?: boolean | null;
         };
         SubnetBurnHistoryPoint: {
+            /** @description Finalized observation block. Timed price samples have no block pin. */
+            block_number: number | null;
             burn_tao: number;
+            /** @description Last epoch at observation. Daily and current passes can share an epoch. */
+            epoch_block: number | null;
             /** Format: date-time */
             observed_at: string;
+            /** @description Registration active at the observation block, when independently known. */
+            registered_at_block: number | null;
         };
         SubnetCandidatesArtifact: {
             candidates: components["schemas"]["CandidateSurface"][];
@@ -53559,8 +53569,14 @@ export interface operations {
     subnetBurnHistory: {
         parameters: {
             query?: {
-                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `24h`, `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
-                window?: "24h" | "7d" | "30d" | "90d";
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `24h`, `7d`, `30d`, `90d`, `all`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "24h" | "7d" | "30d" | "90d" | "all";
+                /** @description Choose timed samples or finalized metagraph observations. Omit to prefer the metagraph, falling back only before its first capture. */
+                series?: "timed" | "metagraph";
+                /** @description Exclusive UTC timestamp with milliseconds. For all older prices pass next_before, window=all and the same series. */
+                before?: string;
+                /** @description Maximum number of rows to return in one page (at most 2000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 2000. */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -53592,14 +53608,19 @@ export interface operations {
                      *         "change_tao": null,
                      *         "current_burn_tao": 0.5,
                      *         "netuid": 7,
+                     *         "next_before": "2026-06-01T00:00:00.000Z",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
+                     *             "block_number": 5000000,
                      *             "burn_tao": 0.5,
-                     *             "observed_at": "2026-06-01T00:00:00.000Z"
+                     *             "epoch_block": 5000000,
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "registered_at_block": 5000000
                      *           }
                      *         ],
                      *         "schema_version": 1,
+                     *         "series": "timed",
                      *         "window": "30d",
                      *         "window_truncated": null
                      *       },
