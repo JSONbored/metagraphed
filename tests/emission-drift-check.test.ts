@@ -22,6 +22,7 @@ import {
   fixtureFetch,
   FIXTURE_PARENT_HASH,
   MEMBERSHIP_ITEM,
+  unsetEmissionMaps,
 } from "./helpers/emission-fixture-rpc.ts";
 
 const maps = fixture.maps as unknown as Record<string, Record<string, string>>;
@@ -232,14 +233,7 @@ describe("checkEmissionDrift", () => {
   test("valid unset storage still summarizes instead of dividing by zero", async () => {
     // A node answering no map entries at all: nothing eligible, nothing
     // observed -- the mean/max error paths must degrade to zero, not NaN.
-    const { impl } = fixtureFetch((m, params) => {
-      if (
-        m === "state_queryStorageAt" &&
-        !(params[0] as string[])[0].includes(MEMBERSHIP_ITEM)
-      )
-        return [{ changes: [] }];
-      return undefined;
-    });
+    const { impl } = fixtureFetch(unsetEmissionMaps);
     const { summary } = await checkEmissionDrift({
       rpcUrl: "https://rpc.test",
       fetchImpl: impl,

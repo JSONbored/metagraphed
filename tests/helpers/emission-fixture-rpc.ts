@@ -89,3 +89,14 @@ export function fixtureFetch(
   }) as unknown as typeof fetch;
   return { impl, calls };
 }
+
+// An empty set of emission values with a fully readable membership is a
+// measured divergence. Missing membership is a transport failure instead.
+export function unsetEmissionMaps(method: string, params: unknown[]) {
+  if (
+    method === "state_queryStorageAt" &&
+    !(params[0] as string[])[0].includes(MEMBERSHIP_ITEM)
+  )
+    return [{ changes: [] }];
+  return undefined;
+}
