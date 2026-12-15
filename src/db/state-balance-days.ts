@@ -44,7 +44,15 @@ const COLUMNS =
 export function createStateBalanceDaysStore(
   state: Query,
   { now = Date.now }: { now?: () => number } = {},
-): BalanceHistoryStore {
+): BalanceHistoryStore & { noteClose: (time: number) => void } {
+  // A committed close or indexed account read may predate a cached global
+  // scan. Keep this evidence separate so a slower scan cannot undo it or
+  // postpone the next full read. A cold store must still learn the global
+  // minimum, which may be earlier than any close seen by this process.
+  let observed: string | null = null;
+  function observe(day: string | null | undefined) {
+    if (day && (observed === null || day < observed)) observed = day;
+  }
   let earliest: { day: string; readAt: number } | null = null;
   let reading: Promise<string | null> | null = null;
 
@@ -72,6 +80,9 @@ export function createStateBalanceDaysStore(
   }
 
   return Object.freeze({
+    noteClose(time: number) {
+      observe(new Date(time).toISOString().slice(0, 10));
+    },
     async read(account: string, since: string, through: string) {
       const hex = finneyKeyHex(account);
       if (hex === null)
@@ -107,9 +118,12 @@ export function createStateBalanceDaysStore(
           Number(b.carried === true) - Number(a.carried === true) ||
           (a.day < b.day ? -1 : a.day > b.day ? 1 : 0),
       );
+      observe(from);
+      observe(bounds.account_first_day);
+      observe(ordered[0]?.day);
       return {
         rows: ordered,
-        captured_from: from,
+        captured_from: observed,
         account_first_day: bounds.account_first_day,
         account_last_day: bounds.account_last_day,
       };

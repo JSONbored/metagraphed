@@ -1285,6 +1285,44 @@ describe("the writer lands passes in the state schema", () => {
     assert.equal(done.complete, true);
   });
 
+  test("balance coverage learns committed history, including retries", async () => {
+    const closes: number[] = [];
+    let abort = false;
+    const writer = createPgStateSyncStore(
+      {
+        read: { query: run(db) },
+        transaction: (callback) =>
+          db.transaction(async (tx) => {
+            const query = run(tx as unknown as PGlite);
+            const result = await callback({ query });
+            if (abort) throw new Error("rollback after writing");
+            return result;
+          }),
+      },
+      chain,
+      (time) => closes.push(time),
+    );
+    const batch = {
+      family: "balances",
+      range: whole,
+      rows: [{ account: k(1), free: "11", reserved: "0", frozen: "0" }],
+    };
+    await writer.write(parse({ ...batch, ...read(500, T0 + DAY) }));
+    const end = T0 + 3_600_000 - 12_000;
+    const close = parse({ ...batch, ...read(200, end), historical: true });
+    await assert.rejects(writer.write(close), /block time is unverified/);
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end) }];
+    nextBlock = { block: 201, time: end + 12_000 };
+    abort = true;
+    await assert.rejects(writer.write(close), /rollback after writing/);
+    assert.deepEqual(closes, []);
+    abort = false;
+    assert.equal((await writer.write(close)).written, 1);
+    assert.deepEqual(closes, [end]);
+    assert.equal((await writer.write(close)).applied, false);
+    assert.deepEqual(closes, [end, end]);
+  });
+
   test("only finalized UTC closes can fill older balance changes", async () => {
     const balance = (id: number, free: string) => ({
       account: k(id),

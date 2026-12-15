@@ -226,6 +226,61 @@ describe("the state store", () => {
     assert.equal(minReads, 2);
   });
 
+  test("a committed close wins a race with the global minimum", async () => {
+    await insert(OTHER_HEX, "2026-10-26", 1n);
+    let release!: () => void;
+    let scanned!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      scanned = resolve;
+    });
+    let scans = 0;
+    const store = createStateBalanceDaysStore({
+      query: async <T>(text: string, values: unknown[] = []) => {
+        const result = await run(db)<T>(text, values);
+        if (text.includes("AS day FROM balance_days")) {
+          scans++;
+          scanned();
+          await pending;
+        }
+        return result;
+      },
+    });
+    const first = store.read(EMPTY, "2026-10-01", "2026-11-01");
+    await started;
+    await insert(ACCOUNT_HEX, "2026-09-27", 42n);
+    store.noteClose(Date.parse("2026-09-27T23:59:48.000Z"));
+    store.noteClose(Date.parse("2026-10-01T23:59:48.000Z"));
+    release();
+    assert.equal((await first).captured_from, "2026-09-27");
+    const page = await store.read(ACCOUNT, "2026-10-01", "2026-11-01");
+    assert.equal(page.captured_from, "2026-09-27");
+    assert.equal(page.account_first_day, "2026-09-27");
+    const card = buildAccountBalanceHistory(
+      { ...page, since: "2026-10-01", through: "2026-11-01" },
+      ACCOUNT,
+    );
+    assert.equal(card.window_truncated, null);
+    assert.equal(card.points[0]?.source_day, "2026-09-27");
+    assert.equal(scans, 1);
+  });
+
+  test("a cold scan and an earlier account row each extend known coverage", async () => {
+    await insert(OTHER_HEX, "2026-08-01", 1n);
+    const store = createStateBalanceDaysStore({ query: run(db) });
+    store.noteClose(Date.parse("2026-09-27T23:59:48Z"));
+    const page = () => store.read(EMPTY, "2026-07-01", "2026-12-01");
+    assert.equal((await page()).captured_from, "2026-08-01");
+    // Another writer may have landed a close without notifying this store.
+    await insert(ACCOUNT_HEX, "2026-07-25", 0n);
+    const earlier = await store.read(ACCOUNT, "2026-07-01", "2026-07-03");
+    assert.equal(earlier.rows.length, 0);
+    assert.equal(earlier.captured_from, "2026-07-25");
+    assert.equal((await page()).captured_from, "2026-07-25");
+  });
+
   test("requests at an expiry share one read of the start, and a failed one is asked again", async () => {
     await insert(OTHER_HEX, "2026-10-15", 1n);
     let minReads = 0;

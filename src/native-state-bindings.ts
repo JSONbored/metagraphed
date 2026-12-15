@@ -151,6 +151,7 @@ export function createNativeStateBindings(
   // observed stake, the top holders pricing it at the market schema's daily
   // price (src/db/state-stake-reads.ts).
   const stake = createStateStakeReads(state.read, market.read);
+  const balanceDays = createStateBalanceDaysStore(state.read);
   const bindings = Object.freeze({
     ACCOUNT_STATE_STORE: createNativeAccountState(app),
     // The metagraph's neurons read the state schema once the producer has
@@ -221,7 +222,7 @@ export function createNativeStateBindings(
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
     AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
     // One account's balance by UTC day (src/db/state-balance-days.ts).
-    BALANCE_HISTORY_STORE: createStateBalanceDaysStore(state.read),
+    BALANCE_HISTORY_STORE: Object.freeze({ read: balanceDays.read }),
     // One account's current balance (state.balances), what
     // /accounts/{ss58}/balance serves on mainnet.
     BALANCE_STORE: createStateBalancesStore(state.read),
@@ -268,7 +269,11 @@ export function createNativeStateBindings(
       state.read,
       chain.read,
     ),
-    STATE_SYNC_STORE: createPgStateSyncStore(state, chain.read),
+    STATE_SYNC_STORE: createPgStateSyncStore(
+      state,
+      chain.read,
+      balanceDays.noteClose,
+    ),
     STAKE_STATE_STORE: stake,
     SUBNET_STATE_STORE: subnets,
     SUBNET_SWAP_STORE: economics.swap,
