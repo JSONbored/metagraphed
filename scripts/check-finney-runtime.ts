@@ -29,10 +29,25 @@ export async function checkFinneyRuntime(
   assert(response.ok, `${pin} HTTP ${response.status}`);
   const body = await response.json();
   assert(
-    body?.jsonrpc === "2.0" && body.id === 1 && !body.error,
+    body &&
+      typeof body === "object" &&
+      "jsonrpc" in body &&
+      body.jsonrpc === "2.0" &&
+      "id" in body &&
+      body.id === 1 &&
+      !("error" in body) &&
+      "result" in body,
     `${pin} invalid runtime RPC response`,
   );
-  const { specVersion, transactionVersion } = body.result ?? {};
+  const result = body.result;
+  assert(
+    result &&
+      typeof result === "object" &&
+      "specVersion" in result &&
+      "transactionVersion" in result,
+    `${pin} unreadable runtime versions`,
+  );
+  const { specVersion, transactionVersion } = result;
   assert(
     Number.isSafeInteger(specVersion) &&
       Number.isSafeInteger(transactionVersion),
