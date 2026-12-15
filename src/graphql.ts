@@ -3092,27 +3092,10 @@ const rootValue = {
     assertNetuidArgument(netuid);
     const safeLimit = clampLimit(limit, FEED_PAGINATION);
     const safeOffset = clampOffset(offset);
-    const params = new URLSearchParams();
-    params.set("limit", String(safeLimit));
-    params.set("offset", String(safeOffset));
-    if (cursor) params.set("cursor", cursor);
-    // Same tryDataApiTier(METAGRAPH_SUBNET_IDENTITY_SOURCE) ->
-    // D1 retirement: subnet_identity_history's D1 write/read path is fully
-    // retired (2026-07-16), so a Postgres miss/outage degrades straight to
-    // the schema-stable empty timeline (entry_count 0), never a GraphQL
-    // error and never a live store read.
-    // NO TIER READ (#10190). METAGRAPH_SUBNET_IDENTITY_SOURCE reads "retired" in every deployed
-    // config and is absent from FORWARDABLE_TIER_FLAGS, so this resolved to
-    // null on every request. The composer's lakehouse leg
-    // is what answers, and it is now asked with no tier result rather than one
-    // that never arrives.
-    // Through the composer (src/identity-history-answer.ts) -- the lakehouse leg
-    // it owns is why this resolver no longer answers entry_count 0 while REST
-    // serves the timeline.
     const data = await answerSubnetIdentityHistory(context.env, netuid, null, {
       limit: safeLimit,
       offset: safeOffset,
-      cursor: null,
+      cursor: cursor ?? null,
     });
     return {
       schema_version: data.schema_version ?? 1,
@@ -4427,37 +4410,10 @@ const rootValue = {
     // re-parse, matching account_events and the sibling feeds.
     const safeLimit = clampLimit(limit, FEED_PAGINATION);
     const safeOffset = clampOffset(offset);
-    const params = new URLSearchParams();
-    params.set("limit", String(safeLimit));
-    params.set("offset", String(safeOffset));
-    if (kind != null) params.set("kind", kind);
-    if (block_start != null) params.set("block_start", String(block_start));
-    if (block_end != null) params.set("block_end", String(block_end));
-    // #10065: the keyset cursor the route has always accepted, forwarded the
-    // same way the sibling account_events field forwards its own -- an opaque
-    // token handed back verbatim, not a number to construct.
-    if (cursor != null && cursor !== "") params.set("cursor", cursor);
-    // Same tryDataApiTier(METAGRAPH_ACCOUNT_EVENTS_SOURCE) handleSubnetEvents and
-    // the get_subnet_events MCP tool use. The events list passes through whole;
-    // graphql's default resolver reads each AccountEvent field, matching
-    // account_events' shaped rows.
-    //
-    // The cold-tier leg below is what makes that sentence true again. #9212 added
-    // it to the REST handler only, and account_events' D1 write path is retired
-    // (#4772) so the tier above always declines -- which left this resolver
-    // falling straight to an empty buildSubnetEvents while REST served real rows
-    // from chain.account_events for the same netuid. A schema-stable empty feed
-    // is the right shape for "no events"; it is the wrong answer for "441M rows
-    // exist and nobody asked the table that holds them".
-    const tierResult =
-      // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
-      // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
-      // resolved to null before it could touch DATA_API.
-      null;
-    const data = await answerSubnetEvents(context.env, netuid, tierResult, {
+    const data = await answerSubnetEvents(context.env, netuid, null, {
       limit: safeLimit,
       offset: safeOffset,
-      cursor: null,
+      cursor: cursor ?? null,
       kind: kind ?? null,
       blockStart: block_start ?? null,
       blockEnd: block_end ?? null,
