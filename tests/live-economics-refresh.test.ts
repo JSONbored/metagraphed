@@ -647,7 +647,10 @@ describe("finalized registration capacity", () => {
     // Two entries, the first with an identity and the second without.
     const identity = "010461" + "00".repeat(7);
     const both = "0x08" + keys + identity + tail + keys + "00" + tail;
-    assert.equal(registrationCapacity(160, cap, null, both).queued_registrations, 2);
+    assert.equal(
+      registrationCapacity(160, cap, null, both).queued_registrations,
+      2,
+    );
   });
 
   test("never infers a limit or accepts broken queues", () => {
@@ -681,13 +684,20 @@ describe("refreshLiveEconomics", () => {
     };
     const { env, readArtifact, puts } = harness();
     const { impl } = chainFetch(chain);
-    await refreshLiveEconomics(env, { readArtifact, fetchImpl: impl, now: NOW });
+    await refreshLiveEconomics(env, {
+      readArtifact,
+      fetchImpl: impl,
+      now: NOW,
+    });
     const blob = JSON.parse(puts[0]!.value);
     assert.equal(blob.chain_state.active_subnets, 2);
     const rows = new Map<number, Row>(
       blob.subnets.map((row: Row) => [row.netuid, row]),
     );
-    assert.deepEqual([...rows.keys()].sort((a, b) => a - b), [0, 64, 301]);
+    assert.deepEqual(
+      [...rows.keys()].sort((a, b) => a - b),
+      [0, 64, 301],
+    );
     assert.equal(rows.get(0)!.name, "Root");
     assert.equal(rows.get(301)!.slug, "sn-301");
     assert.equal(rows.get(301)!.registered_at_block, 8_755_518);
@@ -706,7 +716,11 @@ describe("refreshLiveEconomics", () => {
     chain.values.subnet_limit = u16(256);
     const { env, readArtifact, puts } = harness();
     const { impl, calls } = chainFetch(chain);
-    await refreshLiveEconomics(env, { readArtifact, fetchImpl: impl, now: NOW });
+    await refreshLiveEconomics(env, {
+      readArtifact,
+      fetchImpl: impl,
+      now: NOW,
+    });
     const blob = JSON.parse(puts[0]!.value);
     assert.equal(blob.subnets.length, 257);
     assert.equal(blob.chain_state.active_subnets, 256);

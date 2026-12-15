@@ -164,10 +164,7 @@ describe("pinned NetworksAdded membership", () => {
   const root = prefix + "0000";
   const other = prefix + "2c01";
 
-  function membership(
-    pages: string[][],
-    changes?: [string, string | null][],
-  ) {
+  function membership(pages: string[][], changes?: [string, string | null][]) {
     const storage = createSubtensorPinnedStorage({
       rpcUrl: "https://rpc.test",
       fetchImpl: (async (_url, init) => {
@@ -219,8 +216,9 @@ describe("pinned NetworksAdded membership", () => {
 
   test("a full page needs exhaustion, even after enough active keys", async () => {
     const pages = Array.from({ length: 5 }, (_, page) =>
-      Array.from({ length: 256 }, (_, i) =>
-        prefix + (page * 256 + i).toString(16).padStart(4, "0"),
+      Array.from(
+        { length: 256 },
+        (_, i) => prefix + (page * 256 + i).toString(16).padStart(4, "0"),
       ),
     );
     assert.deepEqual(await membership([pages[0]!, []]), [0]);

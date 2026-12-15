@@ -122,7 +122,9 @@ export function createSubtensorPinnedStorage(
 
   return {
     async pinHead(finalized = false): Promise<PinnedBlock> {
-      const method = finalized ? "chain_getFinalizedHead" : "chain_getBlockHash";
+      const method = finalized
+        ? "chain_getFinalizedHead"
+        : "chain_getBlockHash";
       const blockHash = chainBlockHash(await call<unknown>(method, []), method);
       const header = await call<{ number: string; parentHash: string }>(
         "chain_getHeader",
@@ -167,7 +169,10 @@ export function createSubtensorPinnedStorage(
         if (keys.length) {
           const result = await call("state_queryStorageAt", [keys, blockHash]);
           for (const [key, value] of chainStorageChanges(result, blockHash)) {
-            if (!pending.delete(key) || (value !== "0x00" && value !== "0x01")) {
+            if (
+              !pending.delete(key) ||
+              (value !== "0x00" && value !== "0x01")
+            ) {
               throw new Error("Invalid NetworksAdded response");
             }
             if (value === "0x01") active.add(netuidFromStorageKey(key));

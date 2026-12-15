@@ -602,24 +602,47 @@ export const ChainStateSchema = z
         "h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet.",
       ),
     // Older published captures predate finalized membership reads.
-    active_subnets: z.int().nonnegative().optional().describe(
-      "Active NetworksAdded entries excluding root at this finalized block.",
-    ),
-    subnet_limit: z.int().nonnegative().nullish().describe(
-      "Stored SubnetLimit for non-root registrations. Null when unset.",
-    ),
-    subnets_in_cleanup: z.int().nonnegative().optional().describe(
-      "Dissolved registrations whose slots remain occupied during cleanup.",
-    ),
-    queued_registrations: z.int().nonnegative().optional().describe(
-      "Registrations waiting in NetworkRegistrationQueue at this block.",
-    ),
-    available_slots: z.int().nonnegative().nullish().describe(
-      "Unused capacity before pending registrations. Excludes slots in cleanup.",
-    ),
-    pruning_required: z.boolean().nullish().describe(
-      "Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal.",
-    ),
+    active_subnets: z
+      .int()
+      .nonnegative()
+      .optional()
+      .describe(
+        "Active NetworksAdded entries excluding root at this finalized block.",
+      ),
+    subnet_limit: z
+      .int()
+      .nonnegative()
+      .nullish()
+      .describe(
+        "Stored SubnetLimit for non-root registrations. Null when unset.",
+      ),
+    subnets_in_cleanup: z
+      .int()
+      .nonnegative()
+      .optional()
+      .describe(
+        "Dissolved registrations whose slots remain occupied during cleanup.",
+      ),
+    queued_registrations: z
+      .int()
+      .nonnegative()
+      .optional()
+      .describe(
+        "Registrations waiting in NetworkRegistrationQueue at this block.",
+      ),
+    available_slots: z
+      .int()
+      .nonnegative()
+      .nullish()
+      .describe(
+        "Unused capacity before pending registrations. Excludes slots in cleanup.",
+      ),
+    pruning_required: z
+      .boolean()
+      .nullish()
+      .describe(
+        "Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal.",
+      ),
     // How long after registration a subnet cannot be deregistered, in blocks
     // (#10285). Network-wide, so it sits with the other chain scalars rather
     // than on each subnet row.
