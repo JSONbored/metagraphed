@@ -208,7 +208,8 @@ export default defineConfig({
       name: "metagraphed-og-initialization",
       enforce: "pre",
       apply: "build",
-      resolveId: (id: string) => (id === "workers-og" ? renderer : null),
+      // Leave SSR's external import intact. Only Nitro owns the WASM loader.
+      applyToEnvironment: (environment: { name: string }) => environment.name === "nitro",
       load: (id: string) => (id === renderer ? loadRenderer() : null),
     },
     // PostHog error tracking (metagraphed#7759) source-map upload, wrapped
