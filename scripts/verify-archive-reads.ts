@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { storageMapPrefix } from "../src/twox-storage-key.ts";
 import { blake2b } from "@noble/hashes/blake2.js";
-import { accountIdFromSs58 } from "../src/finney-ss58.ts";
 
 const url = "https://archive.chain.opentensor.ai";
 const prefix = (pallet: string, item: string) =>
@@ -165,26 +164,20 @@ async function stateOrigins() {
 }
 
 async function closes() {
+  const anchor = process.env.CLOSE_ANCHOR || "2026-02-14/7545610/0xe5c3e4a1519d341826fa8443817adef53333678c56ab9d8f1ff3a780eaa389e1";
+  assert.match(anchor,/^\d{4}-\d{2}-\d{2}\/\d{1,9}\/0x[0-9a-f]{64}$/);
+  const [date,number,expected] = anchor.split("/");
+  const latest = Number(number);
+  const end = Date.parse(date+"T00:00:00Z");
+  assert.equal(new Date(end).toISOString().slice(0,10),date);
+  const dayMs = 86400000;
+  assert.ok(end-32*dayMs >= Date.UTC(2023,2,20));
   const head = await get("chain_getFinalizedHead", []);
   const finalized = Number((await get("chain_getHeader", [head])).number);
-  // A signer can be unfunded after the extrinsic. Check the post-state
-  // independently at each first close before using it as a balance witness.
-  for (const [height,expectedHash,ss58] of [
-    [7552809,"0x6f27d25514f4be6a6c999e2809cf7ca8709f2487cf34ac75ed879b1911a73226","5FjNkuM5XEumd2rrzGBJpUJ2hv6dyqtNJ2jj3y5JtDvZoaZx"],
-  ] as const) {
-    assert.ok(height<finalized);
-    const account=accountIdFromSs58(ss58)!;
-    const key=prefix("System","Account")+Buffer.concat([blake2b(account,{dkLen:16}),account]).toString("hex");
-    const hash=await get("chain_getBlockHash",[height]);
-    assert.equal(hash,expectedHash);
-    const value=await get("state_getStorage",[key,hash]);
-    if(value!==null) assert.match(value,/^0x[0-9a-f]{112}$/);
-    const funded=value!==null && [16,24,32].some(i=>Buffer.from(value.slice(2),"hex").readBigUInt64LE(i)>0n);
-    console.log(JSON.stringify({height,hash,funded}));
-  }
+  assert.ok(latest > 0 && latest < finalized);
   const timestamps = new Map<number, {hash: string; ms: number}>();
   async function timestamp(block: number) {
-    assert.ok(block >= 7290000 && block <= 7545611 && block <= finalized);
+    assert.ok(block >= Math.max(1,latest-256000) && block <= latest+1 && block <= finalized);
     const cached = timestamps.get(block);
     if (cached) return cached;
     const hash = await get("chain_getBlockHash", [block]);
@@ -197,10 +190,13 @@ async function closes() {
     return {hash, ms};
   }
   const plan: number[] = [];
-  let guess = 7545610;
+  let guess = latest;
   for (let day = 0; day < 33; day++) {
-    const midnight = Date.UTC(2026, 1, 16) - (day + 1) * 86400000;
-    let lo = guess - 1500, hi = Math.min(guess + 1500, 7545611);
+    const midnight = end + (1-day)*dayMs;
+    // Keep each search inside its proven upper bound. Even a day with a
+    // long pause in production can have many fewer than 7,200 blocks.
+    let lo = Math.max(1,guess-1500), hi = plan[0] ?? latest+1;
+    guess = Math.max(lo,guess);
     let found = false;
     for (let i = 0; i < 16; i++) {
       const current = await timestamp(guess);
@@ -210,8 +206,8 @@ async function closes() {
         const next = await timestamp(guess + 1);
         if (next.ms >= midnight) {
           assert.ok(current.ms >= midnight - 86400000 && next.ms < midnight + 86400000);
-          assert.ok(!day ? guess === 7545610 : guess < plan[0]!);
-          if (!day) assert.equal(current.hash,"0xe5c3e4a1519d341826fa8443817adef53333678c56ab9d8f1ff3a780eaa389e1");
+          assert.ok(!day ? guess === latest : guess < plan[0]!);
+          if (!day) assert.equal(current.hash,expected);
           console.log(JSON.stringify({block: guess, hash: current.hash,
             close: new Date(current.ms).toISOString(), next: new Date(next.ms).toISOString(), next_hash: next.hash}));
           plan.unshift(guess);
@@ -228,6 +224,28 @@ async function closes() {
     assert.ok(found, "no consecutive blocks proved for " + new Date(midnight).toISOString());
   }
   assert.equal(new Set(plan).size,33);
+  // A signer can be unfunded. Choose a witness directly from the seed
+  // post-state, and leave the public key out of the report.
+  const seed = plan[1]!;
+  const {hash} = await timestamp(seed);
+  const accountPrefix=prefix("System","Account");
+  const keys:string[]=await get("state_getKeysPaged",[accountPrefix,16,null,hash]);
+  assert.ok(keys.length>0 && keys.length<=16 && keys.every(k=>k.startsWith(accountPrefix)));
+  const [page]=await get("state_queryStorageAt",[keys,hash]);
+  assert.equal(page.block,hash);
+  const values = new Map<string,string>(page.changes);
+  const width = seed<3014340?48:56;
+  const witness = keys.findIndex(k=>{
+    const raw=values.get(k);
+    assert.ok(raw && raw.length===2+width*2 && /^0x[0-9a-f]+$/.test(raw));
+    const buf=Buffer.from(raw.slice(2),"hex");
+    return [16,24].some(i=>buf.readBigUInt64LE(i)>0n);
+  });
+  assert.ok(witness>=0,"no funded witness among sampled accounts");
+  const key=keys[witness]!;
+  const account=Buffer.from(key.slice(-64),"hex");
+  assert.equal(key,accountPrefix+Buffer.concat([blake2b(account,{dkLen:16}),account]).toString("hex"));
+  console.log(JSON.stringify({seed,hash,width,witness,funded:true}));
   console.log(JSON.stringify({finalized, closes: plan, first_live: []}));
 }
 

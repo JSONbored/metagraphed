@@ -35,6 +35,10 @@ on:
         description: Merged public revision for native source qualification
         type: string
         required: false
+      close_anchor:
+        description: Prior comparison close for balance-closes (UTC date/block/hash)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -87,6 +91,7 @@ jobs:
           MCP_PROBE_CLIENT_SECRET: ${{ secrets.MCP_PROBE_CLIENT_SECRET }}
           HISTORY_PHASE: ${{ inputs.history_phase }}
           SOURCE_REVISION: ${{ inputs.source_revision }}
+          CLOSE_ANCHOR: ${{ inputs.close_anchor }}
         run: |
           if [[ "$HISTORY_PHASE" =~ ^(balance-closes|rank-samples|state-origins)$ ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
