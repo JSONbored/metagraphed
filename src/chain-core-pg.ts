@@ -582,7 +582,12 @@ async function completePartEconomics(
      WHERE network_id = ? AND block_number = ? AND economics_complete IS FALSE
      RETURNING extrinsic_count AS calls,
        event_count <= ? AND account_event_count + extrinsic_count::bigint <= ? AS bounded`,
-    [network, block, 2 * CHAIN_DETAIL_SYNC_MAX_ROWS, CHAIN_DETAIL_SYNC_MAX_ROWS],
+    [
+      network,
+      block,
+      2 * CHAIN_DETAIL_SYNC_MAX_ROWS,
+      CHAIN_DETAIL_SYNC_MAX_ROWS,
+    ],
   );
   if (!attempt) return true;
   if (!attempt.bounded) return false;
