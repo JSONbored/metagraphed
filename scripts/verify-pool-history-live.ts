@@ -219,9 +219,8 @@ async function walk(netuid: number, hotkey: string, before: number, limit: numbe
 // A subnet can have run epochs without holding any positive hotkey pool.
 // Both maps are keyed by hotkey first. Walk through an empty page at one
 // finalized hash before treating a subnet suffix as absent.
-async function poolSources() {
-  const block=9732067;
-  const ids=[7,74,109,134,138,139];
+async function poolSources(block:number,expectedRegistration:number) {
+  const ids=block===9732067?[7,74,109,134,138,139]:[7,74,109];
   const hash=await rpc("chain_getBlockHash",[block]);
   assert.match(hash,/^0x[0-9a-f]{64}$/);
   const finalized=await rpc("chain_getFinalizedHead",[]);
@@ -240,9 +239,20 @@ async function poolSources() {
   const fields=["NetworksAdded","NetworkRegisteredAt","LastMechansimStepBlock","SubnetAlphaOut"];
   const key=(item:string,id:number)=>prefix(item)+Buffer.from([id&255,id>>8]).toString("hex");
   const info=await read(ids.flatMap(i=>fields.map(k=>key(k,i))));
+  const registered=info.get(key("NetworkRegisteredAt",109));
+  assert.ok(registered);
+  assert.equal(Number(Buffer.from(registered.slice(2),"hex").readBigUInt64LE()),expectedRegistration);
+  const { Metadata, TypeRegistry }=await import("@polkadot/types");
+  const registry=new TypeRegistry();
+  const metadata=new Metadata(registry,await rpc("state_getMetadata",[hash]));
+  registry.setMetadata(metadata);
+  const items=metadata.asLatest.pallets.find(p=>p.name.toString()==="SubtensorModule")!.storage.unwrap().items;
+  const names=new Set(items.map(item=>item.name.toString()));
+  const shares=names.has("TotalHotkeySharesV2")?"TotalHotkeySharesV2":"TotalHotkeyShares";
+  assert.ok(names.has(shares) && names.has("TotalHotkeyAlpha"));
   const pools=new Map(ids.map(i=>[i,new Set<string>()]));
   const counts=new Map<number,Record<string,number>>(ids.map(i=>[i,{}]));
-  for (const item of ["TotalHotkeyAlpha","TotalHotkeySharesV2"]) {
+  for (const item of ["TotalHotkeyAlpha",shares]) {
     const base=prefix(item);
     let after:string|null=null, pages=0, scanned=0;
     for(;;) {
@@ -267,8 +277,8 @@ async function poolSources() {
           assert.equal(k,base+Buffer.concat([blake2b(address,{dkLen:16}),address]).toString("hex")+k.slice(-4));
           assert.ok(v && /^0x[0-9a-f]+$/.test(v));
           const raw=Buffer.from(v.slice(2),"hex");
-          assert.equal(raw.length,item==="TotalHotkeyAlpha"?8:24);
-          const positive=raw.readBigUInt64LE()>0n || (raw.length===24 && raw.readBigUInt64LE(8)>0n);
+          assert.equal(raw.length,item==="TotalHotkeyAlpha"?8:item==="TotalHotkeyShares"?16:24);
+          const positive=raw.readBigUInt64LE()>0n || (raw.length>=16 && raw.readBigUInt64LE(8)>0n);
           const c=counts.get(netuid)!;
           c[item]=(c[item]??0)+1;
           if (positive) pools.get(netuid)!.add(address.toString("hex"));
@@ -294,7 +304,11 @@ async function poolSources() {
 }
 
 if (phase === "pool-sources") {
-  await poolSources();
+  await poolSources(9732067,9535926);
+} else if (phase === "pool-former") {
+  // The final block before deregistration for each previous SN109 capture.
+  await poolSources(9535897,7257480);
+  await poolSources(7257479,5598862);
 } else if (phase === "pool-inventory") {
   const list = (await request("subnets")).data.subnets.map((s: { netuid: number }) => s.netuid);
   const netuids = [...new Set<number>([...list, ...Array.from({ length: 139 }, (_, n) => n)])].sort((a,b) => a-b);
