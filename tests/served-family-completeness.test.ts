@@ -1412,6 +1412,13 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
     tables: [],
     anchors: [],
   },
+  "0136_state_balance_close_parts.sql": {
+    tables: ["state.balance_close_parts"],
+    anchors: [
+      { file: "schemas-src/state-sync.ts", symbol: "close_kind" },
+      { file: "src/db/state-sync.ts", symbol: "recordBalancePart" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

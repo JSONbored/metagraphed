@@ -401,6 +401,8 @@ export const BalancesSyncSchema = z.strictObject({
   family: z.literal("balances"),
   /** Independent daily changes. Missing accounts never imply deletion. */
   historical: z.literal(true).optional(),
+  /** Ordered historical ranges. A seed includes every funded account. */
+  close_kind: z.enum(["seed", "changes"]).optional(),
   ...Read,
   range: KeyRange,
   rows: list(

@@ -225,6 +225,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0089_state_param_scopes.sql"));
     await db.exec(migration("0117_mechanism_neurons.sql"));
     await db.exec(migration("0122_metagraph_day_passes.sql"));
+    await db.exec(migration("0136_state_balance_close_parts.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     nextBlock = undefined;
@@ -1506,6 +1507,111 @@ describe("the writer lands passes in the state schema", () => {
         { b: "100", free: "4" },
         { b: "200", free: "0" },
       ],
+    );
+  });
+
+  test("only adjacent committed ranges complete a historical balance day", async () => {
+    const balance = (id: number, free: string) => ({
+      account: k(id),
+      free,
+      reserved: "0",
+      frozen: "0",
+    });
+    const live = {
+      family: "balances",
+      ...read(500, T0 + DAY),
+      range: whole,
+      rows: [balance(1, "11"), balance(3, "33")],
+    };
+    await assert.rejects(
+      write({ ...live, close_kind: "seed" }),
+      /must be historical/,
+    );
+    await write(live);
+    const end = T0 + 3_600_000 - 12_000;
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end) }];
+    nextBlock = { block: 201, time: end + 12_000 };
+    const seed = {
+      family: "balances",
+      ...read(200, end),
+      historical: true,
+      close_kind: "seed",
+      range: whole,
+      rows: [],
+    };
+    const first = {
+      ...seed,
+      chunk: { index: 0, count: 2 },
+      range: { from: null, to: k(2) },
+      rows: [balance(1, "5")],
+    };
+    const last = {
+      ...seed,
+      chunk: { index: 1, count: 2 },
+      range: { from: k(3), to: null },
+      rows: [balance(3, "7")],
+    };
+    const parts = () =>
+      sql(
+        "SELECT part, parts, seed, entries FROM balance_close_parts ORDER BY part",
+      );
+    await assert.rejects(write(seed), /invalid balance close range/);
+    await assert.rejects(
+      write({ ...first, rows: [] }),
+      /invalid balance close range/,
+    );
+    await assert.rejects(
+      write({ ...last, range: whole }),
+      /invalid balance close range/,
+    );
+    await assert.rejects(
+      write({ ...first, range: whole }),
+      /invalid balance close range/,
+    );
+    await assert.rejects(write(last), /incomplete balance close/);
+    // A group with a missing later anchor rolls back its receipt as well.
+    await assert.rejects(
+      write({ ...first, rows: [balance(2, "2")] }),
+      /unbounded balance/,
+    );
+    assert.deepEqual(await parts(), []);
+    assert.equal((await write(first)).complete, false);
+    assert.equal((await write(first)).written, 0);
+    await assert.rejects(
+      write({ ...first, rows: [balance(1, "6")] }),
+      /inconsistent/,
+    );
+    await assert.rejects(
+      write({ ...seed, close_kind: undefined, rows: first.rows }),
+      /ordered balance close/,
+    );
+    for (const changed of [
+      { close_kind: "changes" },
+      { range: { from: k(2), to: null } },
+      { range: { from: k(4), to: null } },
+    ])
+      await assert.rejects(
+        write({ ...last, ...changed }),
+        /incomplete balance close/,
+      );
+    const start = { part: 0, parts: 2, seed: true, entries: 1 };
+    assert.deepEqual(await parts(), [start]);
+    assert.equal((await write(last)).complete, true);
+    assert.equal((await write(last)).written, 0);
+    assert.deepEqual(await parts(), [start, { ...start, part: 1 }]);
+    // A no-change day is still a close. It creates no synthetic balances.
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end - DAY) }];
+    nextBlock = { block: 101, time: end - DAY + 12_000 };
+    const empty = { ...seed, ...read(100, end - DAY), close_kind: "changes" };
+    assert.equal((await write(empty)).complete, true);
+    assert.equal((await write(empty)).written, 0);
+    assert.deepEqual(
+      await sql("SELECT count(*)::int AS n FROM balance_days"),
+      [{ n: 4 }],
+    );
+    assert.deepEqual(
+      await sql("SELECT block_number::text AS b FROM observations"),
+      [{ b: "500" }],
     );
   });
 

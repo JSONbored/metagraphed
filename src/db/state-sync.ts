@@ -609,6 +609,61 @@ async function writeHotkeyAlpha(
   return add(NONE, { written: countOf(written) });
 }
 
+// A close part and its balance rows share one transaction and the balances
+// advisory lock. The chain core has already verified the block and the UTC
+// boundary. The fingerprint covers the complete parsed envelope, including
+// the keys, amounts and range. Exact retries are safe after a restart.
+async function recordBalancePart(
+  tx: StateSyncQuery,
+  body: z.infer<typeof BalancesSyncSchema>,
+  day: string,
+) {
+  const { index, count } = body.chunk;
+  const { from, to } = body.range;
+  if (
+    (index === 0) !== (from === null) ||
+    (index + 1 === count) !== (to === null) ||
+    (!body.rows.length && (count !== 1 || body.close_kind === "seed"))
+  )
+    fail(STATE_SYNC_INVALID, "invalid balance close range");
+  const [result] = await tx.query<{ ok: boolean }>(
+    `WITH incoming AS (
+       SELECT ?::date AS day, ?::bigint AS block_number, decode(?, 'hex') AS block_hash,
+         ?::boolean AS seed, ?::integer AS part, ?::integer AS parts,
+         ?::numeric AS first_key, ?::numeric AS last_key, ?::integer AS entries,
+         sha256(convert_to(?::jsonb::text, 'UTF8')) AS payload_hash
+     ), written AS (
+       INSERT INTO balance_close_parts
+         (day, block_number, block_hash, seed, part, parts, last_key, entries, payload_hash)
+       SELECT day, block_number, block_hash, seed, part, parts, last_key, entries, payload_hash
+       FROM incoming i
+       WHERE EXISTS (SELECT FROM observations o WHERE o.family = 'balances'
+         AND o.block_number > i.block_number AND (o.observed_at AT TIME ZONE 'UTC')::date > i.day)
+       AND (i.part = 0 OR EXISTS (
+         SELECT FROM balance_close_parts p WHERE p.day = i.day AND p.part = i.part - 1
+           AND p.block_number = i.block_number AND p.block_hash = i.block_hash
+           AND p.seed = i.seed AND p.parts = i.parts AND p.last_key + 1 = i.first_key))
+       ON CONFLICT DO NOTHING RETURNING 1
+     )
+     SELECT EXISTS (SELECT FROM written) OR EXISTS (
+       SELECT FROM balance_close_parts p JOIN incoming i USING (day, part, payload_hash)) AS ok`,
+    [
+      day,
+      body.block_number,
+      body.block_hash.slice(2),
+      body.close_kind === "seed",
+      index,
+      count,
+      from === null ? null : BigInt(from).toString(),
+      to === null ? null : BigInt(to).toString(),
+      body.rows.length,
+      JSON.stringify(body),
+    ],
+  );
+  if (!result.ok)
+    fail(STATE_SYNC_CONFLICT, "inconsistent or incomplete balance close");
+}
+
 // A historical batch is a set of explicit daily changes, never an account
 // census. Restore newest to oldest. A positive point needs a later anchor so
 // it cannot make a reaped account appear funded forever. Only an explicit
@@ -617,8 +672,19 @@ async function writeBalanceClose(
   tx: StateSyncQuery,
   body: z.infer<typeof BalancesSyncSchema>,
 ): Promise<Applied> {
-  if (body.chunk.count !== 1 || !body.rows.length)
-    fail(STATE_SYNC_INVALID, "expected one nonempty balance history batch");
+  const day = new Date(body.block_time).toISOString().slice(0, 10);
+  if (body.close_kind) {
+    await recordBalancePart(tx, body, day);
+  } else {
+    if (body.chunk.count !== 1 || !body.rows.length)
+      fail(STATE_SYNC_INVALID, "expected one nonempty balance history batch");
+    const [tracked] = await tx.query(
+      "SELECT 1 FROM balance_close_parts WHERE day = ?::date LIMIT 1",
+      [day],
+    );
+    if (tracked)
+      fail(STATE_SYNC_CONFLICT, "expected an ordered balance close");
+  }
   const inRange = keyIn(body.range);
   distinct(
     body.family,
@@ -629,11 +695,7 @@ async function writeBalanceClose(
     `SELECT ${key("account")} AS account, ?::date AS day, ` +
     "r.free::bigint, r.reserved::bigint, r.frozen::bigint, ?::bigint AS block_number " +
     "FROM jsonb_to_recordset(?::jsonb) AS r(account text, free text, reserved text, frozen text)";
-  const values = [
-    new Date(body.block_time).toISOString().slice(0, 10),
-    body.block_number,
-    JSON.stringify(body.rows),
-  ];
+  const values = [day, body.block_number, JSON.stringify(body.rows)];
   // The balances lock covers this check and the insert. An exact retry is
   // safe even after older days have arrived. Never replace a live sample
   // or put a new point inside an existing account's recorded interval.
@@ -905,9 +967,15 @@ async function writeChunk(
     ...applied,
   });
   await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [family.lock]);
+  if (body.family === "balances" && body.close_kind && !body.historical)
+    fail(STATE_SYNC_INVALID, "balance closes must be historical");
   if (body.family === "balances" && body.historical) {
     const applied = await writeBalanceClose(tx, body);
-    return receipt(applied, true, applied.written > 0);
+    return receipt(
+      applied,
+      body.chunk.index + 1 === body.chunk.count,
+      applied.written > 0,
+    );
   }
   // A replay contains whole per-subnet arrays. Serialize with the live
   // writer but never create, complete or rewind its walk or watermark.
@@ -1078,7 +1146,7 @@ export function createPgStateSyncStore(
       const receipt = await database.transaction((tx) => writeChunk(tx, body));
       // Exact retries also prove the day exists. A refused batch or failed
       // commit must never advance the coverage visible to readers.
-      if (body.family === "balances" && body.historical)
+      if (body.family === "balances" && body.historical && body.rows.length)
         noteBalanceClose?.(body.block_time);
       return receipt;
     },
