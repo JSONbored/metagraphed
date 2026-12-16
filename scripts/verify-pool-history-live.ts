@@ -316,12 +316,12 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
   for (const item of ["TotalHotkeyAlpha",shares]) {
     const base=prefix(item);
     let after:string|null=null, pages=0, scanned=0;
+    const selected=new Map<string,number>();
     for(;;) {
       assert.ok(++pages<=300,"bounded storage walk");
       const keys:string[]=await rpc("state_getKeysPaged",[base,1000,after,hash]);
       assert.ok(Array.isArray(keys) && keys.length<=1000);
       if (!keys.length) break;
-      const selected=new Map<string,number>();
       for (const k of keys) {
         assert.ok(k.startsWith(base) && k.length===base.length+100 && (!after || after<k));
         after=k;
@@ -329,22 +329,26 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
         if (pools.has(netuid)) selected.set(k,netuid);
       }
       scanned+=keys.length;
-      const wanted=[...selected.keys()];
-      for(let i=0;i<wanted.length;i+=120) {
-        const values=await read(wanted.slice(i,i+120));
-        for(const [k,v] of values) {
-          const netuid=selected.get(k)!;
-          const address=Buffer.from(k.slice(-68,-4),"hex");
-          assert.equal(k,base+Buffer.concat([blake2b(address,{dkLen:16}),address]).toString("hex")+k.slice(-4));
-          assert.ok(v && /^0x[0-9a-f]+$/.test(v));
-          if (netuid===109) rawRows.set(k, v);
-          const raw=Buffer.from(v.slice(2),"hex");
-          assert.equal(raw.length,item==="TotalHotkeyAlpha"?8:item==="TotalHotkeyShares"?16:24);
-          const positive=raw.readBigUInt64LE()>0n || (raw.length>=16 && raw.readBigUInt64LE(8)>0n);
-          const c=counts.get(netuid)!;
-          c[item]=(c[item]??0)+1;
-          if (positive) pools.get(netuid)!.add(address.toString("hex"));
-        }
+      assert.ok(selected.size<=8192);
+      if (pages%16===0) console.log(JSON.stringify({block,item,pages,scanned,selected:selected.size}));
+    }
+    // Preserve all explicit zero rows but request values only for matching keys,
+    // grouped across pages at the same hash. Never infer absence on timeout.
+    const wanted=[...selected.keys()];
+    for(let i=0;i<wanted.length;i+=120) {
+      const values=await read(wanted.slice(i,i+120));
+      for(const [k,v] of values) {
+        const netuid=selected.get(k)!;
+        const address=Buffer.from(k.slice(-68,-4),"hex");
+        assert.equal(k,base+Buffer.concat([blake2b(address,{dkLen:16}),address]).toString("hex")+k.slice(-4));
+        assert.ok(v && /^0x[0-9a-f]+$/.test(v));
+        if (netuid===109) rawRows.set(k, v);
+        const raw=Buffer.from(v.slice(2),"hex");
+        assert.equal(raw.length,item==="TotalHotkeyAlpha"?8:item==="TotalHotkeyShares"?16:24);
+        const positive=raw.readBigUInt64LE()>0n || (raw.length>=16 && raw.readBigUInt64LE(8)>0n);
+        const c=counts.get(netuid)!;
+        c[item]=(c[item]??0)+1;
+        if (positive) pools.get(netuid)!.add(address.toString("hex"));
       }
     }
     assert.ok(scanned>10000);

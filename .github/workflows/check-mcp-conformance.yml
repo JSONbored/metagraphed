@@ -58,7 +58,8 @@ jobs:
     # ~225 tools plus ~32 projection calls at the endpoint's measured ~1.6s
     # floor is ~8 minutes; the ceiling leaves room for rate-limit backoff
     # without letting a hung fetch hold a runner all day.
-    timeout-minutes: 25
+    # Allow bounded waits for historical read credits during exhaustive map walks.
+    timeout-minutes: ${{ (inputs.history_phase == 'pool-first-census' || inputs.history_phase == 'pool-former-census') && 50 || 25 }}
     permissions:
       contents: read
     steps:
