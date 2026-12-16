@@ -184,6 +184,9 @@ export type AccountChildren = {
   child_key_detail?: Maybe<ChildKeyDetail>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
+  observation?: Maybe<AccountDelegationObservation>;
+  /** PendingChildKeys at the finalized observation. An empty entries list means a scheduled clear. Omission of a checked subnet means an absent key. Null means missing or unsupported evidence. */
+  pending_updates?: Maybe<Array<AccountPendingChildUpdate>>;
   queried_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   subnets?: Maybe<Array<AccountChildSubnet>>;
@@ -269,6 +272,15 @@ export type AccountDay = {
   first_block?: Maybe<Scalars['Int']['output']>;
   last_block?: Maybe<Scalars['Int']['output']>;
   netuid?: Maybe<Scalars['Int']['output']>;
+};
+
+/** Finalized block and complete active non-root membership for this graph. Independent of stored child_key_detail captures. */
+export type AccountDelegationObservation = {
+  __typename?: 'AccountDelegationObservation';
+  block_hash: Scalars['String']['output'];
+  block_number: Scalars['Int']['output'];
+  checked_netuids: Array<Scalars['Int']['output']>;
+  spec_version: Scalars['Int']['output'];
 };
 
 /** One subnet's slice of an account's deregistration footprint over the window. */
@@ -705,9 +717,19 @@ export type AccountParents = {
   child_key_detail?: Maybe<ParentKeyDetail>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
+  observation?: Maybe<AccountDelegationObservation>;
   queried_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   subnets?: Maybe<Array<AccountParentSubnet>>;
+};
+
+export type AccountPendingChildUpdate = {
+  __typename?: 'AccountPendingChildUpdate';
+  /** Earliest cooldown height. Only SetChildren confirms application. */
+  cool_down_block: Scalars['Int']['output'];
+  entries: Array<AccountChildEntry>;
+  kind: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
 };
 
 /** One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
@@ -3045,7 +3067,7 @@ export type ChildKeyDetail = {
   /** The account's parent-keyed relation history, newest capture first, store-capped. */
   history: Array<ChildKeysHistoryEntry>;
   history_count?: Maybe<Scalars['Int']['output']>;
-  /** The account's scheduled child relations, ordered by (netuid, child). */
+  /** Stored, nonempty pending relations ordered by (netuid, child). Use pending_updates for live clear requests. */
   pending: Array<PendingChildKeyEntry>;
   pending_count?: Maybe<Scalars['Int']['output']>;
   take_count?: Maybe<Scalars['Int']['output']>;
@@ -5155,7 +5177,7 @@ export type PendingChildKeyEntry = {
   __typename?: 'PendingChildKeyEntry';
   captured_at?: Maybe<Scalars['String']['output']>;
   child: Scalars['String']['output'];
-  /** The block the pending relations apply at (SubtensorModule.PendingChildKeys' cool-down). Null when the capture did not carry it. */
+  /** Earliest cooldown height. Application requires separate evidence. Null if unavailable. */
   cool_down_block?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
   /** The scheduled stake-weight proportion -- the raw stringified u64 (0..u64::MAX represents 0..100%). */
@@ -5417,7 +5439,7 @@ export type Query = {
   account_balance_history: AccountBalanceHistory;
   /** One account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets. */
   account_baskets: AccountBaskets;
-  /** Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children. */
+  /** Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). pending_updates lists scheduled changes at the same finalized hash, including empty clears. Null indicates unavailable evidence. Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children. */
   account_children?: Maybe<AccountChildren>;
   /** One account's v2 coldkey-swap state and key successor lineage (#13166): its in-flight announcement, the global coldkey-swap successor/root lineage and the per-subnet hotkey-swap successor/root lineage, with capture stamps. An account the swap capture read and holds nothing for resolves to null blocks with hotkey_count 0, dated by that read; hotkey_count is NULL only when no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap. */
   account_coldkey_swap: AccountColdkeySwap;
@@ -11876,6 +11898,7 @@ export type ResolversTypes = ResolversObject<{
   AccountCounterpartyRelationship: ResolverTypeWrapper<AccountCounterpartyRelationship>;
   AccountCounterpartyTransfer: ResolverTypeWrapper<AccountCounterpartyTransfer>;
   AccountDay: ResolverTypeWrapper<AccountDay>;
+  AccountDelegationObservation: ResolverTypeWrapper<AccountDelegationObservation>;
   AccountDeregistrationSubnet: ResolverTypeWrapper<AccountDeregistrationSubnet>;
   AccountDeregistrations: ResolverTypeWrapper<AccountDeregistrations>;
   AccountEntities: ResolverTypeWrapper<AccountEntities>;
@@ -11908,6 +11931,7 @@ export type ResolversTypes = ResolversObject<{
   AccountParentEntry: ResolverTypeWrapper<AccountParentEntry>;
   AccountParentSubnet: ResolverTypeWrapper<AccountParentSubnet>;
   AccountParents: ResolverTypeWrapper<AccountParents>;
+  AccountPendingChildUpdate: ResolverTypeWrapper<AccountPendingChildUpdate>;
   AccountPortfolio: ResolverTypeWrapper<AccountPortfolio>;
   AccountPortfolioPosition: ResolverTypeWrapper<AccountPortfolioPosition>;
   AccountPositionHistory: ResolverTypeWrapper<AccountPositionHistory>;
@@ -12514,6 +12538,7 @@ export type ResolversParentTypes = ResolversObject<{
   AccountCounterpartyRelationship: AccountCounterpartyRelationship;
   AccountCounterpartyTransfer: AccountCounterpartyTransfer;
   AccountDay: AccountDay;
+  AccountDelegationObservation: AccountDelegationObservation;
   AccountDeregistrationSubnet: AccountDeregistrationSubnet;
   AccountDeregistrations: AccountDeregistrations;
   AccountEntities: AccountEntities;
@@ -12546,6 +12571,7 @@ export type ResolversParentTypes = ResolversObject<{
   AccountParentEntry: AccountParentEntry;
   AccountParentSubnet: AccountParentSubnet;
   AccountParents: AccountParents;
+  AccountPendingChildUpdate: AccountPendingChildUpdate;
   AccountPortfolio: AccountPortfolio;
   AccountPortfolioPosition: AccountPortfolioPosition;
   AccountPositionHistory: AccountPositionHistory;
@@ -13246,6 +13272,8 @@ export type AccountChildrenResolvers<ContextType = GqlContext, ParentType extend
   account?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   child_key_detail?: Resolver<Maybe<ResolversTypes['ChildKeyDetail']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
+  observation?: Resolver<Maybe<ResolversTypes['AccountDelegationObservation']>, ParentType, ContextType>;
+  pending_updates?: Resolver<Maybe<Array<ResolversTypes['AccountPendingChildUpdate']>>, ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   subnets?: Resolver<Maybe<Array<ResolversTypes['AccountChildSubnet']>>, ParentType, ContextType>;
@@ -13316,6 +13344,13 @@ export type AccountDayResolvers<ContextType = GqlContext, ParentType extends Res
   first_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   last_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type AccountDelegationObservationResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountDelegationObservation'] = ResolversParentTypes['AccountDelegationObservation']> = ResolversObject<{
+  block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  checked_netuids?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountDeregistrationSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountDeregistrationSubnet'] = ResolversParentTypes['AccountDeregistrationSubnet']> = ResolversObject<{
@@ -13625,9 +13660,17 @@ export type AccountParentsResolvers<ContextType = GqlContext, ParentType extends
   account?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   child_key_detail?: Resolver<Maybe<ResolversTypes['ParentKeyDetail']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
+  observation?: Resolver<Maybe<ResolversTypes['AccountDelegationObservation']>, ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   subnets?: Resolver<Maybe<Array<ResolversTypes['AccountParentSubnet']>>, ParentType, ContextType>;
+}>;
+
+export type AccountPendingChildUpdateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPendingChildUpdate'] = ResolversParentTypes['AccountPendingChildUpdate']> = ResolversObject<{
+  cool_down_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  entries?: Resolver<Array<ResolversTypes['AccountChildEntry']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPortfolio'] = ResolversParentTypes['AccountPortfolio']> = ResolversObject<{
@@ -20318,6 +20361,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountCounterpartyRelationship?: AccountCounterpartyRelationshipResolvers<ContextType>;
   AccountCounterpartyTransfer?: AccountCounterpartyTransferResolvers<ContextType>;
   AccountDay?: AccountDayResolvers<ContextType>;
+  AccountDelegationObservation?: AccountDelegationObservationResolvers<ContextType>;
   AccountDeregistrationSubnet?: AccountDeregistrationSubnetResolvers<ContextType>;
   AccountDeregistrations?: AccountDeregistrationsResolvers<ContextType>;
   AccountEntities?: AccountEntitiesResolvers<ContextType>;
@@ -20350,6 +20394,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountParentEntry?: AccountParentEntryResolvers<ContextType>;
   AccountParentSubnet?: AccountParentSubnetResolvers<ContextType>;
   AccountParents?: AccountParentsResolvers<ContextType>;
+  AccountPendingChildUpdate?: AccountPendingChildUpdateResolvers<ContextType>;
   AccountPortfolio?: AccountPortfolioResolvers<ContextType>;
   AccountPortfolioPosition?: AccountPortfolioPositionResolvers<ContextType>;
   AccountPositionHistory?: AccountPositionHistoryResolvers<ContextType>;

@@ -1,3 +1,4 @@
+import { delegationRpc, PENDING_PREFIX } from "./helpers/delegation-rpc.ts";
 import { installNativeSurfaceFixtures } from "./helpers/native-surface-fixtures.ts";
 installNativeSurfaceFixtures();
 import { changeEnv } from "./helpers/subnet-changes.ts";
@@ -16115,13 +16116,7 @@ describe("graphql — account_children / account_parents (#6976, live chain RPC 
     });
 
     test(`${field}: subnets:[] when the account genuinely has none, schema-stable`, async () => {
-      const restore = stubFetch(async (_url: unknown, init: RequestInit) => {
-        const parsedBody = JSON.parse(init.body as string);
-        if (parsedBody.method === "state_getKeysPaged") {
-          return { ok: true, json: async () => ({ result: [] }) };
-        }
-        throw new Error("should not reach state_getStorage");
-      });
+      const restore = stubFetch(delegationRpc());
       try {
         const { status, body } = await gql(query(`(ss58: "${SS58}")`));
         assert.equal(status, 200);
@@ -16155,7 +16150,7 @@ describe("graphql — account_children / account_parents (#6976, live chain RPC 
       };
       const env = fixtureEnv(
         {},
-        { kv: { [`${cacheKeyPrefix}:${SS58}`]: cached } },
+        { kv: { [`${cacheKeyPrefix}:finalized:${SS58}`]: cached } },
       );
       let fetchCalled = false;
       const restore = stubFetch(async () => {
@@ -16173,6 +16168,29 @@ describe("graphql — account_children / account_parents (#6976, live chain RPC 
       }
     });
   }
+
+  test("account_children exposes a pending clear independently of the live graph", async () => {
+    const restore = stubFetch(
+      delegationRpc([0, 7], (key) =>
+        key.startsWith(PENDING_PREFIX) ? "0x000700000000000000" : null,
+      ),
+    );
+    try {
+      const { body } = await gql(`{ account_children(ss58: "${SS58}") {
+        observation { spec_version checked_netuids }
+        pending_updates { netuid cool_down_block entries { child } }
+        subnets { netuid }
+      } }`);
+      assert.equal(body.errors, undefined);
+      assert.deepEqual(body.data.account_children, {
+        observation: { spec_version: 507, checked_netuids: [7] },
+        pending_updates: [{ netuid: 7, cool_down_block: 7, entries: [] }],
+        subnets: [],
+      });
+    } finally {
+      restore();
+    }
+  });
 
   test("account_children/account_parents are weighted at the live-RPC complexity", () => {
     assert.equal(FIELD_COMPLEXITY.account_children, 10);

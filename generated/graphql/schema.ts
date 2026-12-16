@@ -1236,7 +1236,7 @@ type Query {
   admin_actions(netuid: Int, cursor: String, limit: Int): AdminActions!
 
   """
-  Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children.
+  Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). pending_updates lists scheduled changes at the same finalized hash, including empty clears. Null indicates unavailable evidence. Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children.
   """
   account_children(ss58: String!, network: Network): AccountChildren
 
@@ -13716,6 +13716,12 @@ type AccountChildren {
   schema_version: Int!
   account: String!
   subnets: [AccountChildSubnet!]
+  observation: AccountDelegationObservation
+
+  """
+  PendingChildKeys at the finalized observation. An empty entries list means a scheduled clear. Omission of a checked subnet means an absent key. Null means missing or unsupported evidence.
+  """
+  pending_updates: [AccountPendingChildUpdate!]
   queried_at: String
   child_key_detail: ChildKeyDetail
 
@@ -13743,6 +13749,25 @@ type AccountChildEntry {
 }
 
 """
+Finalized block and complete active non-root membership for this graph. Independent of stored child_key_detail captures.
+"""
+type AccountDelegationObservation {
+  block_number: Int!
+  block_hash: String!
+  spec_version: Int!
+  checked_netuids: [Int!]!
+}
+
+type AccountPendingChildUpdate {
+  netuid: Int!
+  kind: String!
+
+  """Earliest cooldown height. Only SetChildren confirms application."""
+  cool_down_block: Int!
+  entries: [AccountChildEntry!]!
+}
+
+"""
 The stored child-key detail beside the live children graph (#13166): takes, the pending queue, threshold bookkeeping and capture history, from the child-keys store. Every count is NULL over an empty list until the engine's child-key capture lands.
 """
 type ChildKeyDetail {
@@ -13750,7 +13775,9 @@ type ChildKeyDetail {
   takes: [ChildkeyTakeEntry!]!
   take_count: Int
 
-  """The account's scheduled child relations, ordered by (netuid, child)."""
+  """
+  Stored, nonempty pending relations ordered by (netuid, child). Use pending_updates for live clear requests.
+  """
   pending: [PendingChildKeyEntry!]!
   pending_count: Int
 
@@ -13794,7 +13821,7 @@ type PendingChildKeyEntry {
   proportion_fraction: Float!
 
   """
-  The block the pending relations apply at (SubtensorModule.PendingChildKeys' cool-down). Null when the capture did not carry it.
+  Earliest cooldown height. Application requires separate evidence. Null if unavailable.
   """
   cool_down_block: Int
   captured_at: String
@@ -13837,6 +13864,7 @@ type AccountParents {
   schema_version: Int!
   account: String!
   subnets: [AccountParentSubnet!]
+  observation: AccountDelegationObservation
   queried_at: String
   child_key_detail: ParentKeyDetail
 

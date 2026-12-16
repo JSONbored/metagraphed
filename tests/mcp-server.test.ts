@@ -1,3 +1,4 @@
+import { delegationRpc } from "./helpers/delegation-rpc.ts";
 import {
   mcpAccountContext,
   withMcpAccount,
@@ -16180,18 +16181,13 @@ describe("MCP account tools (get_account + events + subnets)", () => {
 
   test("get_account_children returns subnets:[] when the account has no children", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
-      const body = JSON.parse(init.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    }) as unknown as typeof globalThis.fetch;
+    globalThis.fetch = delegationRpc();
     try {
       const res = await callTool("get_account_children", { ss58: SS58 }, {});
       const out = res.body.result.structuredContent;
       assert.equal(out.account, SS58);
       assert.deepEqual(out.subnets, []);
+      assert.deepEqual(out.pending_updates, []);
       assert.ok(out.queried_at);
     } finally {
       globalThis.fetch = orig;
@@ -16259,13 +16255,7 @@ describe("MCP account tools (get_account + events + subnets)", () => {
 
   test("get_account_parents returns subnets:[] when the account has no parents", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
-      const body = JSON.parse(init.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    }) as unknown as typeof globalThis.fetch;
+    globalThis.fetch = delegationRpc();
     try {
       const res = await callTool("get_account_parents", { ss58: SS58 }, {});
       const out = res.body.result.structuredContent;
@@ -16333,13 +16323,7 @@ describe("MCP account tools (get_account + events + subnets)", () => {
 
   test("get_account_children proceeds to the live RPC when the rate limiter allows the request", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
-      const body = JSON.parse(init.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    }) as unknown as typeof globalThis.fetch;
+    globalThis.fetch = delegationRpc();
     const env = {
       RPC_RATE_LIMITER: {
         async limit() {
@@ -16361,13 +16345,7 @@ describe("MCP account tools (get_account + events + subnets)", () => {
 
   test("get_account_parents proceeds to the live RPC when the rate limiter allows the request", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
-      const body = JSON.parse(init.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    }) as unknown as typeof globalThis.fetch;
+    globalThis.fetch = delegationRpc();
     const env = {
       RPC_RATE_LIMITER: {
         async limit() {

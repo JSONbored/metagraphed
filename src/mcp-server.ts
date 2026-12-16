@@ -13436,6 +13436,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "to get_account_parents (that's who delegates TO this account; this " +
       "is who it delegates to). subnets is null on an RPC failure, distinct " +
       "from a confirmed empty graph (the common case for most accounts). " +
+      "pending_updates lists scheduled changes at the same finalized hash. " +
+      "Empty entries mean a pending clear. Null means unavailable evidence. " +
       "Mirrors GET /api/v1/accounts/{ss58}/children.",
     inputSchema: inputJsonSchema(GetAccountChildrenInputSchema),
     async handler(
