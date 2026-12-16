@@ -1978,6 +1978,20 @@ if (["account-transition","summary-boundaries","summary-source","summary-recover
   await action(74,9665407,216,"PerpetualLockUpdated",true);
   await action(74,9433907,199,"LockMoved",true);
 } else if (phase === "links") {
+  // Check every ID with an observed empty alpha pool. Retired
+  // registrations need their own archive comparisons.
+  for (const [netuid,expected] of [
+    [109,[5598862,7257480,9535926]], [134,[9660010]], [138,[9714795]], [139,[9728335]],
+  ] as const) {
+    const t=await check("subnets/"+netuid+"/timeline","subnet_timeline",{netuid},
+      "walked complete_from exact_from entry_count entries { kind block_number block_exact }");
+    assert.deepEqual([t.walked,t.complete_from,t.exact_from,t.entry_count],[true,0,0,t.entries.length]);
+    const registrations=t.entries.filter((e:any)=>e.kind==="registered");
+    assert.ok(registrations.every((e:any)=>e.block_exact===true));
+    const heights=registrations.map((e:any)=>e.block_number).sort((a:number,b:number)=>a-b);
+    console.log(JSON.stringify({netuid,heights,retired:heights.length-1,exact_from:t.exact_from}));
+    assert.deepEqual(heights,expected);
+  }
   await changes(139,"registered",[9728335]);
   await changes(7,"registered",[1470064,2627691,9568319]);
   await changes(18,"owner_changed",[8724813]);
