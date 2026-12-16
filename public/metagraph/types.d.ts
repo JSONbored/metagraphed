@@ -7055,6 +7055,19 @@ export interface components {
             /** @description The earliest UTC day stored for any account. Earlier days are unmeasured. This does not certify continuous coverage. Null if empty or unavailable. */
             captured_from: string | null;
             degraded?: components["schemas"]["UnavailableDegraded"];
+            /** @description Finney block zero, independent of this UTC page. Omitted until the full untimed ledger is verified. Total is free plus reserved. */
+            genesis?: {
+                /** @description Null when System.Account had no entry for this key. */
+                balance: {
+                    fee_frozen_rao: string;
+                    free_rao: string;
+                    misc_frozen_rao: string;
+                    reserved_rao: string;
+                    total_rao: string;
+                } | null;
+                block_hash: string;
+                block_number: number;
+            };
             newest_day: string | null;
             /** @description Pass as before for earlier records. Skips days with no changes. Null at the oldest page or on a declined read. */
             next_before: string | null;
@@ -26124,6 +26137,17 @@ export interface operations {
                      *         "account_first_day": "example",
                      *         "account_last_day": "example",
                      *         "captured_from": "2026-06-01",
+                     *         "genesis": {
+                     *           "balance": {
+                     *             "fee_frozen_rao": "1000",
+                     *             "free_rao": "1000",
+                     *             "misc_frozen_rao": "1000",
+                     *             "reserved_rao": "1000",
+                     *             "total_rao": "1000"
+                     *           },
+                     *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "block_number": 0
+                     *         },
                      *         "newest_day": "2026-06-01",
                      *         "next_before": "example",
                      *         "oldest_day": "2026-06-01",
