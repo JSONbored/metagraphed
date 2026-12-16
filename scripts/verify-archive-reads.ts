@@ -90,18 +90,25 @@ async function rankSamples() {
 async function closes() {
   const head = await get("chain_getFinalizedHead", []);
   const finalized = Number((await get("chain_getHeader", [head])).number);
-  const account=accountIdFromSs58("5Fjn67RPHY1XEP3G5GpkvoDm9rdDg7YUcXEAZQioA99Dr4TD")!;
-  const key=prefix("System","Account")+Buffer.concat([blake2b(account,{dkLen:16}),account]).toString("hex");
-  for (const height of [8473263,8243011]) {
+  // A signer can be unfunded after the extrinsic. Check the post-state
+  // independently at each first close before using it as a balance witness.
+  for (const [height,expectedHash,ss58] of [
+    [8243011,"0xd69e0361ba4cec2d1bb12e61ad0eb85dda287954e731f90c8376f565c508eaa3","5D5dh62LVrVDWKVkLVg5DpHnnkkwDHUSVP8pPvEt68fTWeJS"],
+    [8013179,"0x1fe980e68966e8a79c7aa356edc349ff132d1d6ff3ad4ba281d483b5bf1a4781","5ELawaebd8udManREFQMdyUqnst7sR8DFtTQHrEMKcr6cHeG"],
+  ] as const) {
+    assert.ok(height<finalized);
+    const account=accountIdFromSs58(ss58)!;
+    const key=prefix("System","Account")+Buffer.concat([blake2b(account,{dkLen:16}),account]).toString("hex");
     const hash=await get("chain_getBlockHash",[height]);
+    assert.equal(hash,expectedHash);
     const value=await get("state_getStorage",[key,hash]);
     if(value!==null) assert.match(value,/^0x[0-9a-f]{112}$/);
     const funded=value!==null && [16,24,32].some(i=>Buffer.from(value.slice(2),"hex").readBigUInt64LE(i)>0n);
-    console.log(JSON.stringify({height,hash,august_signer_funded:funded}));
+    console.log(JSON.stringify({height,hash,funded}));
   }
   const timestamps = new Map<number, {hash: string; ms: number}>();
   async function timestamp(block: number) {
-    assert.ok(block >= 7980000 && block <= 8235815 && block <= finalized);
+    assert.ok(block >= 7750000 && block <= 8005980 && block <= finalized);
     const cached = timestamps.get(block);
     if (cached) return cached;
     const hash = await get("chain_getBlockHash", [block]);
@@ -114,10 +121,10 @@ async function closes() {
     return {hash, ms};
   }
   const plan: number[] = [];
-  let guess = 8235814;
+  let guess = 8005979;
   for (let day = 0; day < 33; day++) {
-    const midnight = Date.UTC(2026, 4, 23) - (day + 1) * 86400000;
-    let lo = guess - 1500, hi = Math.min(guess + 1500, 8235815);
+    const midnight = Date.UTC(2026, 3, 21) - (day + 1) * 86400000;
+    let lo = guess - 1500, hi = Math.min(guess + 1500, 8005980);
     let found = false;
     for (let i = 0; i < 16; i++) {
       const current = await timestamp(guess);
@@ -127,8 +134,8 @@ async function closes() {
         const next = await timestamp(guess + 1);
         if (next.ms >= midnight) {
           assert.ok(current.ms >= midnight - 86400000 && next.ms < midnight + 86400000);
-          assert.ok(!day ? guess === 8235814 : guess < plan[0]!);
-          if (!day) assert.equal(current.hash,"0xbf0bfae2beaf7453df21d6e19dd9e546b39f80dc24c30fdb3a3974809150dea6");
+          assert.ok(!day ? guess === 8005979 : guess < plan[0]!);
+          if (!day) assert.equal(current.hash,"0x3a7f4c2c2ee039d2976b2ddc60b0bc5c3fdaff3907c280433487cf74a0af222b");
           console.log(JSON.stringify({block: guess, hash: current.hash,
             close: new Date(current.ms).toISOString(), next: new Date(next.ms).toISOString(), next_hash: next.hash}));
           plan.unshift(guess);
