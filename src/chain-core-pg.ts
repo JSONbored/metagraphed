@@ -1,5 +1,10 @@
 import { decodeSs58 } from "./ss58.ts";
 import { summarizeBlockEconomics } from "./block-economics.ts";
+import {
+  CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
+  CHAIN_DETAIL_SYNC_MAX_ROWS,
+} from "./sync-batch-limits.ts";
+import { weightSetNetuidSql } from "./weight-set-netuid.ts";
 import type { ChainDetailSyncRows } from "./chain-detail-sync-payload.ts";
 import {
   CHAIN_CORE_HEADER_BATCH,
@@ -554,7 +559,139 @@ function partOf(
   return part ? (part as { index: number; count: number }) : null;
 }
 
-/** Write one batch. Throws on any refusal, leaving nothing written. */
+/**
+ * A part cannot carry the whole decode. Once all the raw rows are present,
+ * account for each decoded input exactly once. The account index omits
+ * pallet bookkeeping and keyless events. Deposit and Withdraw do not
+ * contribute to a category. Issued and WeightsSet do, so recover those
+ * fields from their raw arguments. Never treat an unexplained difference
+ * from the producer's account count as an empty category.
+ */
+async function completePartEconomics(
+  tx: ChainCoreTransaction,
+  network: string,
+  block: string,
+) {
+  // The parser sets false on part zero. Claim that pending attempt once,
+  // under the block lock, in this transaction. NULL remains unavailable on
+  // every reader. A late index row cannot reopen a failed proof. Recovery
+  // then requires the separately checked whole decode in repairEconomics.
+  // A transaction error rolls back the claim along with the last part.
+  const [attempt] = await tx.query<{ calls: number; bounded: boolean }>(
+    `UPDATE chain.blocks SET economics_complete = NULL
+     WHERE network_id = ? AND block_number = ? AND economics_complete IS FALSE
+     RETURNING extrinsic_count AS calls,
+       event_count <= ? AND account_event_count + extrinsic_count::bigint <= ? AS bounded`,
+    [
+      network,
+      block,
+      2 * CHAIN_DETAIL_SYNC_MAX_ROWS,
+      CHAIN_DETAIL_SYNC_MAX_ROWS,
+    ],
+  );
+  if (!attempt) return true;
+  if (!attempt.bounded) return false;
+
+  // The final count already proved the exact number of raw events and
+  // calls. Take at most one surplus account row so overflow fails the proof.
+  const [proof] = await tx.query<{ ok: boolean }>(
+    `WITH raw AS (
+       SELECT e.event_index, e.extrinsic_index, e.kind, k.pallet, k.name
+       FROM chain.events e JOIN chain.event_kinds k ON k.kind = e.kind
+       WHERE e.network_id = ? AND e.block_number = ? LIMIT ?
+     ), indexed AS (
+       SELECT event_index, extrinsic_index, kind FROM chain.account_events
+       WHERE network_id = ? AND block_number = ? LIMIT ?
+     ), reconciled AS (
+       SELECT count(*) FILTER (WHERE a.kind IS NOT NULL OR
+         (e.pallet = 'Balances' AND e.name IN ('Deposit','Withdraw','Issued')) OR
+         (e.pallet = 'SubtensorModule' AND e.name = 'WeightsSet')) AS inputs,
+         count(*) FILTER (WHERE e.kind IS NULL OR
+           (a.kind IS NOT NULL AND (a.kind <> e.kind OR
+             a.extrinsic_index IS DISTINCT FROM e.extrinsic_index)) OR
+           (a.kind IS NULL AND ((e.pallet = 'Balances' AND e.name = 'Transfer') OR
+             (e.pallet = 'SubtensorModule' AND e.name IN ('StakeAdded','StakeRemoved'))))) AS missing
+       FROM raw e FULL JOIN indexed a USING (event_index)
+     )
+     SELECT missing = 0 AND inputs = b.account_event_count AS ok
+     FROM reconciled, chain.blocks b WHERE b.network_id = ? AND b.block_number = ?`,
+    [
+      network,
+      block,
+      2 * CHAIN_DETAIL_SYNC_MAX_ROWS,
+      network,
+      block,
+      CHAIN_DETAIL_SYNC_MAX_ROWS + 1,
+      network,
+      block,
+    ],
+  );
+  if (!proof.ok) return false;
+
+  // Skip the potentially very large tail of non-contributing raw events.
+  // Cast in PostgreSQL so large rao never pass through a JS number.
+  const contributions = await tx.query<Row>(
+    `SELECT k.name AS event_kind, a.netuid, chain.tao_text(a.amount_rao) AS amount_tao
+     FROM chain.account_events a JOIN chain.event_kinds k ON k.kind = a.kind
+     WHERE a.network_id = ? AND a.block_number = ?
+       AND (a.netuid IS NOT NULL OR k.name IN ('Transfer','StakeAdded','StakeRemoved','Issued'))
+     UNION ALL
+     SELECT k.name, CASE WHEN k.name = 'WeightsSet' AND arg ~ '^[0-9]{1,5}$'
+              THEN CASE WHEN arg::int <= 65535 THEN ${weightSetNetuidSql("arg::int")} END END,
+            CASE WHEN k.name = 'Issued' AND arg ~ '^[0-9]{1,19}$'
+              THEN CASE WHEN arg::numeric <= 9223372036854775807 THEN chain.tao_text(arg::bigint) END END
+     FROM chain.events e JOIN chain.event_kinds k ON k.kind = e.kind
+     CROSS JOIN LATERAL (SELECT COALESCE(e.args->'amount', e.args->'netuid', e.args->0) AS v) field
+     CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(v) = 'array' THEN v->>0 ELSE v #>> '{}' END AS arg) value
+     WHERE e.network_id = ? AND e.block_number = ?
+       AND ((k.pallet = 'Balances' AND k.name = 'Issued') OR
+            (k.pallet = 'SubtensorModule' AND k.name = 'WeightsSet'))
+       AND NOT EXISTS (SELECT FROM chain.account_events a
+         WHERE a.network_id = e.network_id AND a.block_number = ? AND a.event_index = e.event_index)
+     LIMIT ?`,
+    [network, block, network, block, block, CHAIN_DETAIL_SYNC_MAX_ROWS],
+  );
+  // Fees and tips use the existing SQL aggregate. Only return call arguments
+  // when their combined wire size fits a single request.
+  const calls = await tx.query<Row>(
+    `SELECT args::text AS call_args FROM chain.extrinsics
+     WHERE network_id = ? AND block_number = ?
+       AND (SELECT COALESCE(sum(octet_length(args::text)), 0)
+            FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) <= ?
+     LIMIT ?`,
+    [
+      network,
+      block,
+      network,
+      block,
+      CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
+      attempt.calls,
+    ],
+  );
+  if (calls.length !== Number(attempt.calls)) return false;
+  const summary = summarizeBlockEconomics(calls, contributions);
+  const repaired = await tx.query(
+    `UPDATE chain.blocks b SET economics_complete = true,
+       native_transfer_rao = v.nt, stake_flow_rao = v.sf, issuance_rao = v.iss, subnet_ids = v.ids
+     FROM (SELECT ?::bigint AS nt, ?::bigint AS sf, ?::bigint AS iss, ?::integer[] AS ids) v
+     WHERE b.network_id = ? AND b.block_number = ? AND b.economics_complete IS NULL
+       AND (b.native_transfer_rao IS NULL OR b.native_transfer_rao = v.nt)
+       AND (b.stake_flow_rao IS NULL OR b.stake_flow_rao = v.sf)
+       AND (b.issuance_rao IS NULL OR b.issuance_rao = v.iss)
+       AND (b.subnet_ids IS NULL OR b.subnet_ids = v.ids)
+     RETURNING b.block_number`,
+    [
+      decimalToRao(summary.native_transfer_tao),
+      decimalToRao(summary.stake_flow_tao),
+      decimalToRao(summary.issuance_tao),
+      summary.subnet_ids.map(String),
+      network,
+      block,
+    ],
+  );
+  return repaired.length === 1;
+}
+
 /**
  * The EVM receipts of one batch into chain.evm_transactions (migration 0118):
  * each transaction's gas_used and logs_bloom, by its hash. The row is the
@@ -644,15 +781,26 @@ export async function writeChainCoreBatch(
   // A block in parts lands its row with part 0 (extrinsic 0 among its rows,
   // so the block's time); a later part adds rows to a block already held.
   const part = partOf(blocks);
-  if (part && part.index > 0) {
-    const [held] = await tx.query(
-      "SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?",
-      [network, String(first)],
+  if (part) {
+    const [held] = await tx.query<{ same: boolean }>(
+      `SELECT extrinsic_count = ? AND event_count = ? AND account_event_count = ?
+         AND spec_version = ? AS same
+       FROM chain.blocks WHERE network_id = ? AND block_number = ?`,
+      [
+        blocks[0].extrinsic_count,
+        blocks[0].chain_event_count,
+        blocks[0].account_event_count,
+        blocks[0].spec_version,
+        network,
+        String(first),
+      ],
     );
-    if (!held)
+    if (!held && part.index > 0)
       throw new Error(
         `block ${first}'s part ${part.index} arrived before its part 0`,
       );
+    if (held && !held.same)
+      throw new Error(`block ${first}'s part declarations disagree`);
   }
 
   // Accounts, each first seen at the lowest block that names it.
@@ -1127,18 +1275,40 @@ export async function writeChainCoreBatch(
       events: string | number;
       x: string | number;
       e: string | number;
+      complete: boolean;
+      dense: boolean;
     }>(
-      `SELECT (SELECT count(*) FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) AS extrinsics,
-         (SELECT count(*) FROM chain.events WHERE network_id = ? AND block_number = ?) AS events,
-         b.extrinsic_count AS x, b.event_count AS e
-       FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = ?`,
+      `SELECT x.n AS extrinsics, e.n AS events,
+         x.n = x.last_index + 1 AND e.n = e.last_index + 1 AS dense,
+         b.extrinsic_count AS x, b.event_count AS e, b.economics_complete IS TRUE AS complete
+       FROM chain.blocks b
+       CROSS JOIN (SELECT count(*) AS n, COALESCE(max(extrinsic_index), -1) AS last_index
+         FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) x
+       CROSS JOIN (SELECT count(*) AS n, COALESCE(max(event_index), -1) AS last_index
+         FROM chain.events WHERE network_id = ? AND block_number = ?) e
+       WHERE b.network_id = ? AND b.block_number = ?`,
       [network, String(first), network, String(first), network, String(first)],
     );
     // The block's row is held: this batch upserted it above.
     const { extrinsics, events, x, e } = held!;
-    if (Number(extrinsics) !== Number(x) || Number(events) !== Number(e))
+    if (
+      Number(extrinsics) !== Number(x) ||
+      Number(events) !== Number(e) ||
+      !held.dense
+    )
       throw new Error(
         `block ${first} holds ${extrinsics} of ${x} extrinsics and ${events} of ${e} events: its parts are sent again from part 0`,
+      );
+    if (
+      !held.complete &&
+      !(await completePartEconomics(tx, network, String(first)))
+    )
+      log(
+        JSON.stringify({
+          event: "chain-core-incomplete-part-economics",
+          network,
+          block: first,
+        }),
       );
     // Its fees and tips, totalled as a whole batch's are, from every part.
     await tx.query(

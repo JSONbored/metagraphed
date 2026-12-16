@@ -515,8 +515,8 @@ export function parseChainDetailSync(
     // alongside the rows so a later short read is detectable against them.
     // A part declares the whole block's. Its rows are a share of the
     // block's, so the totals they feed (transfers, stake flow, issuance,
-    // subnets) are unknown and stored as such; the chain core totals fees and
-    // tips from the stored extrinsics once the last part lands.
+    // subnets) stay unknown until the chain core reconciles every input
+    // on receipt of the last part.
     blockRows.push({
       block_number: blockNumber,
       block_hash: block.block_hash,

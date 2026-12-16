@@ -16,6 +16,10 @@ import {
   type ChainDetailSyncRows,
 } from "../src/chain-detail-sync-payload.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
+import {
+  CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
+  CHAIN_DETAIL_SYNC_MAX_ROWS,
+} from "../src/sync-batch-limits.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
 const migration = readFileSync(
@@ -906,7 +910,7 @@ test("a block too large for one request lands in parts, and only its last part c
      FROM chain.blocks WHERE block_number = 99`,
   );
   // The declared counts, the fees of every part's extrinsics, the time from
-  // part 0's timestamp, and the economics a share could not total.
+  // part 0's timestamp and the economics of all reconciled parts.
   assert.deepEqual(
     { ...block, produced_at: block.produced_at.getTime() },
     {
@@ -914,8 +918,8 @@ test("a block too large for one request lands in parts, and only its last part c
       event_count: 3,
       fee_rao: "104320",
       produced_at: MS + 99 * 12_000,
-      economics_complete: false,
-      native_transfer_rao: null,
+      economics_complete: true,
+      native_transfer_rao: 0,
     },
   );
   assert.equal(
@@ -936,6 +940,168 @@ test("a block too large for one request lands in parts, and only its last part c
     await core.write("finney", partRows(index, [...xs], [...es]));
   assert.deepEqual(await heldOf99(), { b: 1, x: 2, e: 3 });
   assert.deepEqual((await window())[1], [99, 101]);
+});
+
+function splitRows(whole: ChainDetailSyncRows, cut: number) {
+  const part = (index: number) => ({
+    blockRows: whole.blockRows.map((row) => ({
+      block_number: row.block_number,
+      block_hash: row.block_hash,
+      spec_version: row.spec_version,
+      observed_at: row.observed_at,
+      extrinsic_count: whole.extrinsicRows.length,
+      chain_event_count: whole.chainEventRows.length,
+      account_event_count: whole.accountEventRows.length,
+      economics_complete: 0,
+      part: { index, count: 2 },
+    })),
+    extrinsicRows: whole.extrinsicRows.filter(
+      (r) => (r.extrinsic_index === 0) === (index === 0),
+    ),
+    chainEventRows: whole.chainEventRows.filter(
+      (r) => Number(r.event_index) < cut === (index === 0),
+    ),
+    accountEventRows: whole.accountEventRows.filter(
+      (r) => Number(r.event_index) < cut === (index === 0),
+    ),
+  });
+  return [part(0), part(1)];
+}
+
+test("parts match the single decode across retries and unindexed inputs", async () => {
+  const whole = economicsReplay(100);
+  whole.chainEventRows[3].args = '{"amount":[1]}';
+  whole.chainEventRows[4].args = "[[4115],42]";
+  whole.accountEventRows[6].coldkey = ALICE;
+  const [first, last] = splitRows(whole, 5);
+  const result = () =>
+    one(`SELECT native_transfer_tao, stake_flow_tao, issuance_tao, subnet_ids,
+      fee_tao, tip_tao, economics_complete FROM chain.block_rows
+      WHERE block_number = 100`);
+  await core.write("finney", first);
+  await core.write("finney", first);
+  assert.deepEqual(await coverageRows(), []);
+  const wrong = structuredClone(last);
+  wrong.blockRows[0].account_event_count++;
+  await assert.rejects(core.write("finney", wrong), /declarations disagree/);
+  const sparse = structuredClone(last);
+  sparse.chainEventRows.at(-1)!.event_index = 100;
+  await assert.rejects(core.write("finney", sparse), /sent again/);
+  await core.write("finney", last);
+  const { native_transfer_tao, stake_flow_tao, issuance_tao, subnet_ids } =
+    whole.blockRows[0];
+  const expected = {
+    native_transfer_tao,
+    stake_flow_tao,
+    issuance_tao,
+    subnet_ids,
+    fee_tao: "0.00010432",
+    tip_tao: "0",
+    economics_complete: true,
+  };
+  assert.deepEqual(await result(), expected);
+  await core.write("finney", last);
+  assert.deepEqual(await result(), expected);
+  // An old, already-covered block can be recovered by re-sending the parts.
+  await db.exec(`UPDATE chain.blocks SET economics_complete = false,
+    native_transfer_rao = NULL, stake_flow_rao = NULL, issuance_rao = NULL, subnet_ids = NULL`);
+  await core.write("finney", first);
+  await core.write("finney", last);
+  assert.deepEqual(await result(), expected);
+});
+
+test("missing account inputs require a whole verified replay after the final part", async () => {
+  const whole = economicsReplay(100);
+  whole.accountEventRows[6].coldkey = ALICE;
+  const [first, last] = splitRows(whole, 2);
+  const held = () =>
+    one("SELECT economics_complete, stake_flow_rao::text FROM chain.blocks");
+  await core.write("finney", { ...first, accountEventRows: [] });
+  await core.write("finney", last);
+  assert.deepEqual(await held(), {
+    economics_complete: null,
+    stake_flow_rao: null,
+  });
+  // Neither duplicate typed rows nor an empty final part can retry the proof.
+  await core.write("finney", last);
+  await core.write("finney", {
+    ...last,
+    extrinsicRows: [],
+    accountEventRows: [],
+    chainEventRows: [],
+  });
+  // Even a new typed row does not trigger a repeat scan of the block.
+  await core.write("finney", first);
+  await core.write("finney", last);
+  assert.deepEqual(await held(), {
+    economics_complete: null,
+    stake_flow_rao: null,
+  });
+  assert.equal(
+    logged.filter((s) => s.includes("chain-core-incomplete-part-economics"))
+      .length,
+    1,
+  );
+  await core.write("finney", whole);
+  assert.deepEqual(await held(), {
+    economics_complete: true,
+    stake_flow_rao: "21000000623456789",
+  });
+});
+
+test("multipart row and byte ceilings leave the totals unavailable", async () => {
+  const parts = splitRows(batch([100]), 2);
+  for (const part of parts) {
+    part.blockRows[0].account_event_count = CHAIN_DETAIL_SYNC_MAX_ROWS;
+    await core.write("finney", part);
+  }
+  const [first, last] = splitRows(batch([101]), 2);
+  await core.write("finney", first);
+  // Keep the large value inside Postgres. The combined arguments exceed the
+  // read budget even though each part fits individually.
+  last.extrinsicRows[0].call_args = JSON.stringify("y".repeat(4096));
+  await db.query(
+    `UPDATE chain.extrinsics SET args = to_jsonb(repeat('x', $1))
+     WHERE block_number = 101`,
+    [CHAIN_DETAIL_SYNC_MAX_BODY_BYTES - 4096],
+  );
+  await core.write("finney", last);
+  assert.deepEqual(
+    await one(`SELECT count(*)::int AS unknown FROM chain.blocks
+      WHERE economics_complete IS NULL AND stake_flow_rao IS NULL`),
+    { unknown: 2 },
+  );
+});
+
+test("an upgrade and unindexed pallet deposits have measured zero economic activity", async () => {
+  const rows = batch([100]);
+  rows.extrinsicRows = rows.extrinsicRows.slice(0, 1);
+  const deposit = rows.chainEventRows[0];
+  rows.chainEventRows = [
+    { ...deposit, method: "Upgraded" },
+    { ...deposit, event_index: 1 },
+    {
+      ...deposit,
+      event_index: 2,
+      pallet: "System",
+      method: "ExtrinsicSuccess",
+      phase: "ApplyExtrinsic",
+      extrinsic_index: 0,
+    },
+  ];
+  rows.accountEventRows = [{ ...rows.accountEventRows[0], event_index: 1 }];
+  for (const part of splitRows(rows, 1)) await core.write("finney", part);
+  assert.deepEqual(
+    await one(`SELECT native_transfer_tao, stake_flow_tao, issuance_tao, subnet_ids,
+      economics_complete FROM chain.block_rows`),
+    {
+      native_transfer_tao: "0",
+      stake_flow_tao: "0",
+      issuance_tao: "0",
+      subnet_ids: "[]",
+      economics_complete: true,
+    },
+  );
 });
 
 test("partitions are created per network and range, and retention drops whole ones", async () => {
