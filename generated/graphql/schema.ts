@@ -12984,7 +12984,15 @@ type AccountBalanceHistoryPoint {
   source_day: String!
   free_rao: String!
   reserved_rao: String!
-  frozen_rao: String!
+
+  """Null before the single-lock layout."""
+  frozen_rao: String
+
+  """Legacy miscellaneous lock in rao, when present on chain."""
+  misc_frozen_rao: String
+
+  """Legacy fee lock in rao, when present on chain."""
+  fee_frozen_rao: String
 
   """Exact free plus reserved balance in rao."""
   total_rao: String!
@@ -12994,9 +13002,7 @@ type AccountBalanceHistoryPoint {
 
   """Reserved balance in TAO. Use the rao string for exact amounts."""
   reserved_tao: Float!
-
-  """Frozen balance in TAO. Use the rao string for exact amounts."""
-  frozen_tao: Float!
+  frozen_tao: Float
 
   """
   free_tao plus reserved_tao, summed in rao: the figure GET /api/v1/accounts/{ss58}/balance reports as balance_tao.
