@@ -39,6 +39,10 @@ on:
         description: Prior comparison close for balance-closes (UTC date/block/hash)
         type: string
         required: false
+      pool_start:
+        description: First finalized height of a 3000-block SN1 pool clock check
+        type: string
+        required: false
       layout_start:
         description: First transition index for stake layout verification
         type: string
@@ -102,6 +106,7 @@ jobs:
           SOURCE_REVISION: ${{ inputs.source_revision }}
           CLOSE_ANCHOR: ${{ inputs.close_anchor }}
           BALANCE_START: ${{ inputs.balance_start }}
+          POOL_START: ${{ inputs.pool_start }}
           LAYOUT_START: ${{ inputs.layout_start }}
         run: |
           if [[ "$HISTORY_PHASE" =~ ^(balance-closes|rank-samples|state-origins|genesis-balances)$ ]]; then

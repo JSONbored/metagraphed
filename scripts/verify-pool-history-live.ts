@@ -560,8 +560,8 @@ if (phase === "pool-retired") {
   const netuid=1;
   const hotkey="5HbNZ77cXQXbUjXG3YLVBGk6N4WbtKtGQYAWLXd2aWa8fqGe";
   const id=accountIdFromSs58(hotkey)!;
-  // Follow the stored clock backwards from the last block before the live
-  // follower seed. Never infer an epoch by subtracting an assumed tempo.
+  // Follow the stored clock backwards in a bounded finalized interval.
+  // Never infer an epoch by subtracting an assumed tempo.
   const key=(name:string,pool=false)=>"0x"+Buffer.concat([
     storageMapPrefix("SubtensorModule",name),
     ...(pool?[blake2b(id,{dkLen:16}),id]:[]),Buffer.from([1,0])
@@ -586,7 +586,10 @@ if (phase === "pool-retired") {
     assert.ok(start>0 && start<=epoch && epoch<=n);
     return {epoch,hash};
   };
-  const top=9727499,low=9724500;
+  const start = process.env.POOL_START || "9724500";
+  assert.match(start,/^[1-9][0-9]{6,7}$/);
+  const low=Number(start),top=low+2999;
+  assert.ok(low>=9620100,"choose a range inside the stored observations");
   const finalized=await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])]);
   assert.ok(Number(finalized.number)>top);
   const {history}=await page({netuid,hotkey,before:top+301,limit:64},true);
