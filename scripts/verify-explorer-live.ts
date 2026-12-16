@@ -615,6 +615,45 @@ async function pricePages() {
   }
 }
 
+// A migration can generate enough events to split a block across ingestion
+// requests. Check the original vector count without fetching an unbounded
+// event list from each of the public readers.
+async function accountTransition() {
+  const { compactFromU8a, hexToU8a } = await import("@polkadot/util");
+  const eventKey="0x"+Buffer.from(storageMapPrefix("System","Events")).toString("hex");
+  const finalized=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
+  assert.ok(finalized>3014341);
+  let previous: string | undefined;
+  for (const height of [3014338,3014339,3014340,3014341]) {
+    const ref=String(height);
+    const hash=await rpc("chain_getBlockHash",[height]);
+    const {block}=await rpc("chain_getBlock",[hash]);
+    assert.equal(Number(block.header.number),height);
+    if(previous) assert.equal(block.header.parentHash,previous);
+    previous=hash;
+    const raw=await rpc("state_getStorage",[eventKey,hash]);
+    assert.ok(typeof raw==="string" && raw.startsWith("0x") && raw.length>=4);
+    const count=compactFromU8a(hexToU8a(raw.slice(0,12)))[1].toNumber();
+    const {block:b}=await check("blocks/"+ref,"block",{ref},
+      "block { block_number block_hash parent_hash spec_version observed_at decode_status extrinsic_count event_count native_transfer_tao stake_flow_tao issuance_tao fee_tao tip_tao }");
+    assert.deepEqual([b.block_number,b.block_hash,b.parent_hash,b.spec_version,b.extrinsic_count,b.event_count],
+      [height,hash,block.header.parentHash,height<3014339?148:149,block.extrinsics.length,count]);
+    const missing=["native_transfer_tao","stake_flow_tao","issuance_tao","fee_tao","tip_tao"].filter(k=>b[k]===null);
+    console.log(JSON.stringify({height,hash,finalized,extrinsics:b.extrinsic_count,events:count,
+      bytes:(raw.length-2)/2,decode:b.decode_status,missing,parity:true}));
+    if (height!==3014340) continue;
+    const args={block:height,limit:5};
+    const page=await check("chain-events?"+params(args),"chain_events",args,
+      "count next_cursor events { block_number event_index pallet method phase extrinsic_index }","list_chain_events");
+    assert.equal(page.events.length,Math.min(count,args.limit));
+    for (const event of page.events) {
+      assert.equal(event.block_number,height);
+      assert.ok(event.event_index>=0 && event.event_index<count && event.pallet && event.method);
+    }
+    console.log(JSON.stringify({height,sample:page.events.map((e:any)=>[e.event_index,e.pallet,e.method])}));
+  }
+}
+
 async function genesisTime() {
   const genesis="0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03";
   const first="0xa97f42f48fddd14f4c7443b46f9961a227c9a699e60f74dd08346713ba5dcd4c";
@@ -1378,7 +1417,9 @@ async function surface(path: string, prefix: string, markers: string[]) {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "genesis-time") {
+if (phase === "account-transition") {
+  await accountTransition();
+} else if (phase === "genesis-time") {
   await genesisTime();
 } else if (phase === "owner-projection") {
   await ownerProjection(7,9568319);

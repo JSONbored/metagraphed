@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, rank-samples, balance-closes, state-origins, genesis-time, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, post-release-507, release-507, core-507, emission-507, decode-507, lending-terms, runtime-health, owner-projection, childkeys]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, rank-samples, balance-closes, state-origins, account-transition, genesis-time, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, post-release-507, release-507, core-507, emission-507, decode-507, lending-terms, runtime-health, owner-projection, childkeys]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -172,7 +172,7 @@ jobs:
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "account-latency" ]]; then
             node scripts/verify-account-latency-live.ts | tee mcp-conformance.log
-          elif [[ "$HISTORY_PHASE" =~ ^(genesis-time|owner-projection|childkeys|emission-507|decode-507|lending-terms|runtime-health|price-pages|lending|control|links|balance-pages|balance-recovery|lock-recovery|cursor|economics|ranks|new-subnet|active-ids|funding)$ ]]; then
+          elif [[ "$HISTORY_PHASE" =~ ^(account-transition|genesis-time|owner-projection|childkeys|emission-507|decode-507|lending-terms|runtime-health|price-pages|lending|control|links|balance-pages|balance-recovery|lock-recovery|cursor|economics|ranks|new-subnet|active-ids|funding)$ ]]; then
             node scripts/verify-explorer-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "pool-inventory" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
