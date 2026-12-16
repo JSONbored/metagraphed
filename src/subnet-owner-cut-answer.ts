@@ -1,5 +1,8 @@
 import { loadAccountStakeFlowColdTier } from "./account-feeds-cold-tier.ts";
-import { ownerCutFlowLegs, ownerCutFlowQuery } from "./owner-cut-disposition.ts";
+import {
+  ownerCutFlowLegs,
+  ownerCutFlowQuery,
+} from "./owner-cut-disposition.ts";
 import { loadOwnerShare } from "./owner-share.ts";
 import { readStore } from "./read-store.ts";
 import { TAO_USD_TABLES } from "./read-store-tables.ts";

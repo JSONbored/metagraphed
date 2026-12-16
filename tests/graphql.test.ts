@@ -25651,9 +25651,10 @@ describe("revenue coverage over GraphQL (#10476)", () => {
   });
 
   test("owner projections distinguish current rates, movements and unknown credits", async () => {
+    const store = emissionStore({ 64: DECLARED_OWNER_PARTS });
     const env = {
       ...(revenueEnv() as Row),
-      SUBNET_EMISSION_STORE: emissionStore({ 64: DECLARED_OWNER_PARTS }),
+      SUBNET_EMISSION_STORE: store,
     };
     const { body } = await gql(
       `{ subnet_owner_cut(netuid: 64) {
@@ -25664,12 +25665,16 @@ describe("revenue coverage over GraphQL (#10476)", () => {
           accrued_alpha residual_alpha reconciles
           buckets { held_as_stake transferred_out unstaked burned unresolved }
         }
-      } }`,
+      }
+      again: subnet_owner_cut(netuid: 64) { netuid }
+      }`,
       env,
     );
     assert.equal(body.errors, undefined);
     const card = body.data.subnet_owner_cut;
     assert.equal(card.netuid, 64);
+    assert.equal(body.data.again.netuid, 64);
+    assert.deepEqual(store.calls.subnet, [64]);
     assert.equal(card.registered_at_block, null);
     assert.equal(card.owner_activity, null);
     assert.equal(card.accrual.basis, "current_rate_projection");

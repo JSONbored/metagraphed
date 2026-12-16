@@ -58,6 +58,13 @@ describe("a document's cost", () => {
   });
 
   test("each selection of a priced root field is charged, aliases included", () => {
+    assert.equal(
+      cost(
+        "{ a: subnet_owner_cut(netuid: 7) { netuid } " +
+          "b: subnet_owner_cut(netuid: 74) { netuid } }",
+      ),
+      2 * DEEP,
+    );
     assert.equal(cost("{ chain_stake_flow { window } }"), DEEP);
     assert.equal(
       cost(

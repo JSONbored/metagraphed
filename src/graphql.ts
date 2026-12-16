@@ -8060,10 +8060,12 @@ const rootValue = {
         extensions: { code: "BAD_USER_INPUT" },
       });
     }
-    const answer = await answerSubnetOwnerCut(
-      context.env,
-      netuid,
-      loadEconomics(context).then((blob) => subnetEconomicsRow(blob, netuid)),
+    const answer = await once(context, `owner-cut:${netuid}`, () =>
+      answerSubnetOwnerCut(
+        context.env,
+        netuid,
+        loadEconomics(context).then((blob) => subnetEconomicsRow(blob, netuid)),
+      ),
     );
     const { disposition } = answer;
     const { buckets } = disposition;

@@ -43,6 +43,8 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   extrinsics: "/api/v1/extrinsics",
   subnet_conviction: "/api/v1/subnets/1/conviction",
   subnet_lease: "/api/v1/subnets/1/lease",
+  // The uncached owner projection reads the registration's stake flow.
+  subnet_owner_cut: "/api/v1/subnets/1/stake-flow",
   subnet_ownership_history: "/api/v1/subnets/1/ownership-history",
   subnet_stake_flow: "/api/v1/subnets/1/stake-flow",
 };
