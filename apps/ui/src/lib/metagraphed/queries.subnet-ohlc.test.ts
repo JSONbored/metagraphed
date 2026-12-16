@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "./client";
 import { apiFetch } from "./client";
-import { normalizeSubnetOhlc, normalizeSubnetOhlcCandle, subnetOhlcQuery } from "./queries";
+import {
+  normalizeSubnetOhlc,
+  normalizeSubnetOhlcCandle,
+  subnetOhlcQuery,
+} from "./subnet-ohlc-query";
 import { runQuery } from "./run-query";
 
 vi.mock("./client", async (importOriginal) => {

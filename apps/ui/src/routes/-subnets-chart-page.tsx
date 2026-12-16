@@ -34,7 +34,8 @@ import {
   resolveRange,
 } from "@/components/metagraphed/subnet-chart/chart-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
-import { subnetOhlcQuery } from "@/lib/metagraphed/queries";
+import { historyCursor } from "@/lib/metagraphed/history-cursor";
+import { subnetOhlcQuery } from "@/lib/metagraphed/subnet-ohlc-query";
 import {
   formatAmount,
   formatCompactUsd,
@@ -176,7 +177,7 @@ export function SubnetChartPage() {
   const unit = search.unit;
   const range = resolveRange(interval, search.range);
   const days = rangeDays(range);
-  const before = search.before;
+  const before = historyCursor.parse(search.before);
   const ohlc = useQuery({
     ...subnetOhlcQuery(netuid, { interval, days, before: before || undefined }),
     retry: 0,

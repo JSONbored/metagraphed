@@ -9,7 +9,8 @@ import {
   type FactCells,
 } from "@jsonbored/ui-kit";
 import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
-import { subnetHistoryQuery, subnetOhlcQuery } from "@/lib/metagraphed/queries";
+import { subnetHistoryQuery } from "@/lib/metagraphed/queries";
+import { subnetOhlcQuery } from "@/lib/metagraphed/subnet-ohlc-query";
 import { deltaCell, formatNumber, formatTao } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { ErrorState } from "@/components/metagraphed/states";
