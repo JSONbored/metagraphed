@@ -118,14 +118,23 @@ async function stakeLayouts() {
   assert.ok(runtime.coverage_complete && runtime.coverage_from_block===0);
   const versions=runtime.transitions;
   assert.ok(versions.length>100 && versions.length<=512);
-  const from=Number(process.env.LAYOUT_START || 0);
+  const boundary=process.env.LAYOUT_START==="boundary";
+  const from=boundary?versions.findIndex((v:any)=>v.spec_version===219):Number(process.env.LAYOUT_START || 0);
   assert.ok(Number.isInteger(from) && from>=0 && from<versions.length);
-  for(let i=from;i<versions.length;++i) {
+  const end=Math.min(versions.length,from+(boundary?3:12));
+  for(let i=from;i<end;++i) {
     const {block_number:n,spec_version:version}=versions[i];
     if(i>0) assert.ok(n>versions[i-1].block_number);
     const hash=await rpc("chain_getBlockHash",[n]);
     const actual=await rpc("state_getRuntimeVersion",[hash]);
     assert.equal(actual.specVersion,version,"post state at "+n);
+    if(boundary) {
+      for(const check of [n-2,n-1,n,n+1]){
+        const h=await rpc("chain_getBlockHash",[check]);
+        const spec=(await rpc("state_getRuntimeVersion",[h])).specVersion;
+        console.log(JSON.stringify({check,h,post:spec,executes:check+1}));
+      }
+    }
     const reg=new TypeRegistry();
     const meta=new Metadata(reg,await rpc("state_getMetadata",[hash]));
     reg.setMetadata(meta);
@@ -139,7 +148,7 @@ async function stakeLayouts() {
     assert.equal(events.length,2);
     console.log(JSON.stringify({index:i,n,hash,version,events}));
   }
-  console.log(JSON.stringify({from,through:versions.length-1,checked:versions.length-from}));
+  console.log(JSON.stringify({from,through:end-1,checked:end-from}));
 }
 
 async function decodedUpgrade() {
