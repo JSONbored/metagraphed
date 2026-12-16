@@ -76,7 +76,7 @@ export function formatRuntimeTransition(
   return {
     spec_version: specVersion,
     block_number: blockNumber,
-    observed_at: toIso(row?.observed_at),
+    observed_at: blockNumber === 0 ? null : toIso(row?.observed_at),
   };
 }
 
