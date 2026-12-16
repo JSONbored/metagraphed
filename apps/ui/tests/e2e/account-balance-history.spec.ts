@@ -83,6 +83,7 @@ test.describe("account balance pages", () => {
       await gotoThroughRestart(page, route);
       const chart = page.getByRole("region", { name: "Balance by day", exact: true });
       await expect(chart).toContainText("Opening balance carried from 2026-08-15");
+      await expect(chart).not.toContainText("balance unknown");
       await expect(chart).toContainText("the chart carries forward the last known balance");
       await expect(chart.locator(".mg-line-active")).toHaveAttribute(
         "d",
@@ -113,7 +114,8 @@ test.describe("account balance pages", () => {
       const older = chart.getByRole("button", { name: "Older balances" });
       await older.tap();
       await expect(chart).toContainText("2026-05-17 to 2026-08-15 UTC");
-      await expect(chart).toContainText("Days before the first stored record are unknown");
+      await expect(chart).toContainText("Earliest record across all accounts · 2026-07-01");
+      await expect(chart).toContainText("balance unknown before 2026-08-15");
       await expect(chart).not.toContainText("the chart carries forward");
       await expect(chart).not.toContainText("carried from");
       await expect(older).toBeDisabled();
@@ -126,6 +128,24 @@ test.describe("account balance pages", () => {
       await expect(chart.getByRole("button", { name: "Newer balances" })).toHaveCount(0);
     });
   }
+
+  test("a later first point leaves the opening unknown within the stored range", async ({
+    page,
+  }) => {
+    const data = {
+      ...pageData,
+      account_first_day: zero.day,
+      next_before: null,
+      points: [zero],
+      point_count: 1,
+    };
+    await page.route(history, (request) => request.fulfill({ json: { ok: true, data } }));
+    await gotoThroughRestart(page, route);
+    const chart = page.getByRole("region", { name: "Balance by day", exact: true });
+    await expect(chart).toContainText("balance unknown before 2026-11-30");
+    await expect(chart).toContainText("0 TAO · Free plus reserved at 2026-11-30");
+    await expect(chart.locator(".mg-line-active")).toHaveCount(0);
+  });
 
   for (const invalid of [true, false]) {
     test(`distinguishes an empty observation from missing evidence (${invalid})`, async ({
