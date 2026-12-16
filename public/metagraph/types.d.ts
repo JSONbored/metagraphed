@@ -7069,7 +7069,7 @@ export interface components {
             /** @description Inclusive UTC page end. */
             through: string | null;
             window: string | null;
-            /** @description True when the balance table's earliest day is later than the requested window start. Null when this read cannot determine whether the whole window was observed. */
+            /** @description True when the earliest stored day is later than the window start. False only with a full historical account snapshot at or before the start and a verified close for every day from that snapshot through the window end. Null when complete coverage is unknown. */
             window_truncated?: boolean | null;
         };
         AccountBalanceHistoryPoint: {
