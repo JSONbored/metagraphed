@@ -174,6 +174,17 @@
             "account_first_day": "example",
             "account_last_day": "example",
             "captured_from": "2026-06-01",
+            "genesis": {
+              "balance": {
+                "fee_frozen_rao": "1000",
+                "free_rao": "1000",
+                "misc_frozen_rao": "1000",
+                "reserved_rao": "1000",
+                "total_rao": "1000"
+              },
+              "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "block_number": 0
+            },
             "newest_day": "2026-06-01",
             "next_before": "example",
             "oldest_day": "2026-06-01",
@@ -19712,6 +19723,68 @@
             ]
           },
           "degraded": { "$ref": "#/components/schemas/UnavailableDegraded" },
+          "genesis": {
+            "additionalProperties": false,
+            "description": "Finney block zero, independent of this UTC page. Omitted until the full untimed ledger is verified. Total is free plus reserved.",
+            "properties": {
+              "balance": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "fee_frozen_rao": {
+                        "pattern": "^\\d+$",
+                        "type": "string"
+                      },
+                      "free_rao": {
+                        "pattern": "^\\d+$",
+                        "type": "string"
+                      },
+                      "misc_frozen_rao": {
+                        "pattern": "^\\d+$",
+                        "type": "string"
+                      },
+                      "reserved_rao": {
+                        "pattern": "^\\d+$",
+                        "type": "string"
+                      },
+                      "total_rao": {
+                        "pattern": "^\\d+$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "free_rao",
+                      "reserved_rao",
+                      "misc_frozen_rao",
+                      "fee_frozen_rao",
+                      "total_rao"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Null when System.Account had no entry for this key."
+              },
+              "block_hash": {
+                "pattern": "^0x[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "block_number": {
+                "maximum": 0,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "block_number",
+              "block_hash",
+              "balance"
+            ],
+            "type": "object"
+          },
           "newest_day": {
             "type": [
               "string",

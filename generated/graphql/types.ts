@@ -94,6 +94,8 @@ export type AccountBalanceHistory = {
   /** The earliest UTC day stored for any account. Earlier days are unmeasured. This does not certify continuous coverage. Null if empty or unavailable. */
   captured_from?: Maybe<Scalars['String']['output']>;
   degraded?: Maybe<UnavailableDegraded>;
+  /** Finney block zero, independent of this UTC page. Omitted until the full untimed ledger is verified. Total is free plus reserved. */
+  genesis?: Maybe<AccountBalanceHistoryArtifactGenesis>;
   newest_day?: Maybe<Scalars['String']['output']>;
   /** Pass as before for earlier records. Skips days with no changes. Null at the oldest page or on a declined read. */
   next_before?: Maybe<Scalars['String']['output']>;
@@ -110,6 +112,24 @@ export type AccountBalanceHistory = {
   window?: Maybe<Scalars['String']['output']>;
   /** True when the earliest stored day is later than the window start. False only with a full historical account snapshot at or before the start and a verified close for every day from that snapshot through the window end. Null when complete coverage is unknown. */
   window_truncated?: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** Finney block zero, independent of this UTC page. Omitted until the full untimed ledger is verified. Total is free plus reserved. */
+export type AccountBalanceHistoryArtifactGenesis = {
+  __typename?: 'AccountBalanceHistoryArtifactGenesis';
+  /** Null when System.Account had no entry for this key. */
+  balance?: Maybe<AccountBalanceHistoryArtifactGenesisBalance>;
+  block_hash: Scalars['String']['output'];
+  block_number: Scalars['Int']['output'];
+};
+
+export type AccountBalanceHistoryArtifactGenesisBalance = {
+  __typename?: 'AccountBalanceHistoryArtifactGenesisBalance';
+  fee_frozen_rao: Scalars['String']['output'];
+  free_rao: Scalars['String']['output'];
+  misc_frozen_rao: Scalars['String']['output'];
+  reserved_rao: Scalars['String']['output'];
+  total_rao: Scalars['String']['output'];
 };
 
 export type AccountBalanceHistoryPoint = {
@@ -11968,6 +11988,8 @@ export type ResolversTypes = ResolversObject<{
   AccountAxonRemovals: ResolverTypeWrapper<AccountAxonRemovals>;
   AccountBalance: ResolverTypeWrapper<AccountBalance>;
   AccountBalanceHistory: ResolverTypeWrapper<AccountBalanceHistory>;
+  AccountBalanceHistoryArtifactGenesis: ResolverTypeWrapper<AccountBalanceHistoryArtifactGenesis>;
+  AccountBalanceHistoryArtifactGenesisBalance: ResolverTypeWrapper<AccountBalanceHistoryArtifactGenesisBalance>;
   AccountBalanceHistoryPoint: ResolverTypeWrapper<AccountBalanceHistoryPoint>;
   AccountBaskets: ResolverTypeWrapper<AccountBaskets>;
   AccountChildEntry: ResolverTypeWrapper<AccountChildEntry>;
@@ -12613,6 +12635,8 @@ export type ResolversParentTypes = ResolversObject<{
   AccountAxonRemovals: AccountAxonRemovals;
   AccountBalance: AccountBalance;
   AccountBalanceHistory: AccountBalanceHistory;
+  AccountBalanceHistoryArtifactGenesis: AccountBalanceHistoryArtifactGenesis;
+  AccountBalanceHistoryArtifactGenesisBalance: AccountBalanceHistoryArtifactGenesisBalance;
   AccountBalanceHistoryPoint: AccountBalanceHistoryPoint;
   AccountBaskets: AccountBaskets;
   AccountChildEntry: AccountChildEntry;
@@ -13306,6 +13330,7 @@ export type AccountBalanceHistoryResolvers<ContextType = GqlContext, ParentType 
   account_last_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
+  genesis?: Resolver<Maybe<ResolversTypes['AccountBalanceHistoryArtifactGenesis']>, ParentType, ContextType>;
   newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   next_before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -13317,6 +13342,20 @@ export type AccountBalanceHistoryResolvers<ContextType = GqlContext, ParentType 
   through?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+}>;
+
+export type AccountBalanceHistoryArtifactGenesisResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBalanceHistoryArtifactGenesis'] = ResolversParentTypes['AccountBalanceHistoryArtifactGenesis']> = ResolversObject<{
+  balance?: Resolver<Maybe<ResolversTypes['AccountBalanceHistoryArtifactGenesisBalance']>, ParentType, ContextType>;
+  block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountBalanceHistoryArtifactGenesisBalanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBalanceHistoryArtifactGenesisBalance'] = ResolversParentTypes['AccountBalanceHistoryArtifactGenesisBalance']> = ResolversObject<{
+  fee_frozen_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  free_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  misc_frozen_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  reserved_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  total_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type AccountBalanceHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBalanceHistoryPoint'] = ResolversParentTypes['AccountBalanceHistoryPoint']> = ResolversObject<{
@@ -20495,6 +20534,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountAxonRemovals?: AccountAxonRemovalsResolvers<ContextType>;
   AccountBalance?: AccountBalanceResolvers<ContextType>;
   AccountBalanceHistory?: AccountBalanceHistoryResolvers<ContextType>;
+  AccountBalanceHistoryArtifactGenesis?: AccountBalanceHistoryArtifactGenesisResolvers<ContextType>;
+  AccountBalanceHistoryArtifactGenesisBalance?: AccountBalanceHistoryArtifactGenesisBalanceResolvers<ContextType>;
   AccountBalanceHistoryPoint?: AccountBalanceHistoryPointResolvers<ContextType>;
   AccountBaskets?: AccountBasketsResolvers<ContextType>;
   AccountChildEntry?: AccountChildEntryResolvers<ContextType>;

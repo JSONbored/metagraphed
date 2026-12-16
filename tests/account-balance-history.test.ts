@@ -25,6 +25,7 @@ import {
   createStateBalanceDaysStore,
   createStateBalancesStore,
 } from "../src/db/state-balance-days.ts";
+import { FINNEY_GENESIS_HASH } from "../src/health-probe-core.ts";
 import { raoBigToTao } from "../src/lib/rao.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -80,6 +81,7 @@ beforeEach(async () => {
     "0070_state_subnets_and_stake.sql",
     "0136_state_balance_close_parts.sql",
     "0137_state_balance_day_locks.sql",
+    "0138_state_genesis_balances.sql",
   ])
     await db.exec(
       readFileSync(
@@ -183,6 +185,7 @@ describe("the state store", () => {
       "2026-12-04",
       "2026-09-05",
       "2026-12-04",
+      ACCOUNT_HEX,
       ACCOUNT_HEX,
     ]);
     assert.ok(asked.indexOf(bounds) < asked.indexOf(window));
@@ -805,7 +808,52 @@ describe("the route and MCP tool", () => {
       assert.equal((await get(path(ACCOUNT, `?before=${before}`))).status, 400);
   });
 
+  async function insertGenesis() {
+    const data = Buffer.alloc(32);
+    data.writeBigUInt64LE(9_007_199_254_740_993n, 0);
+    data.writeBigUInt64LE(2n, 8);
+    data.writeBigUInt64LE(18_446_744_073_709_551_615n, 16);
+    data.writeBigUInt64LE(9n, 24);
+    await db.query(
+      "INSERT INTO genesis_balances VALUES (decode($1, 'hex'), decode($2, 'hex')), " +
+        "(decode($3, 'hex'), decode(repeat('00', 32), 'hex'))",
+      [ACCOUNT_HEX, data.toString("hex"), OTHER_HEX],
+    );
+  }
+
+  test("block zero is independent of every UTC page, including empty days", async () => {
+    const history = async (account: string) => {
+      const response = await get(path(account));
+      return AccountBalanceHistoryArtifactSchema.parse(
+        ((await response.json()) as Row).data,
+      );
+    };
+    assert.equal((await history(ACCOUNT)).genesis, undefined);
+    await insertGenesis();
+    const card = await history(ACCOUNT);
+    assert.deepEqual(card.genesis, {
+      block_number: 0,
+      block_hash: FINNEY_GENESIS_HASH,
+      balance: {
+        free_rao: "9007199254740993",
+        reserved_rao: "2",
+        total_rao: "9007199254740995",
+        misc_frozen_rao: "18446744073709551615",
+        fee_frozen_rao: "9",
+      },
+    });
+    assert.equal(card.captured_from, null);
+    assert.equal(card.next_before, null);
+    assert.deepEqual(card.points, []);
+    assert.equal((await history(EMPTY)).genesis?.balance, null);
+    assert.equal(
+      (await history(ss58(OTHER_HEX))).genesis?.balance?.total_rao,
+      "0",
+    );
+  });
+
   test("GraphQL mirrors recorded days, empty pages and failures", async () => {
+    await insertGenesis();
     await db.query(
       "INSERT INTO balance_days (account, day, free, reserved, frozen, " +
         "misc_frozen, fee_frozen, block_number) VALUES " +
@@ -824,6 +872,10 @@ describe("the route and MCP tool", () => {
               schema_version ss58 window since through next_before
               account_first_day account_last_day captured_from window_truncated
               point_count oldest_day newest_day degraded { reason }
+              genesis {
+                block_number block_hash
+                balance { free_rao reserved_rao total_rao misc_frozen_rao fee_frozen_rao }
+              }
               points {
                 day source_day free_rao reserved_rao frozen_rao total_rao
                 misc_frozen_rao fee_frozen_rao
@@ -850,10 +902,10 @@ describe("the route and MCP tool", () => {
     }
     const decline = await query(address, {});
     assert.deepEqual(await query(`${address}, window: null`, {}), decline);
-    assert.deepEqual(
-      (decline.data as Row).account_balance_history,
-      declineAccountBalanceHistory(ACCOUNT, { window: "90d" }),
-    );
+    assert.deepEqual((decline.data as Row).account_balance_history, {
+      ...declineAccountBalanceHistory(ACCOUNT, { window: "90d" }),
+      genesis: null,
+    });
     for (const args of [
       `ss58: "${BAD}"`,
       `${address}, window: "7d"`,
@@ -1010,6 +1062,7 @@ describe("the route and MCP tool", () => {
     const served = (await call({ ss58: ACCOUNT, window: "30d" }, boundEnv()))
       .structuredContent as Row;
     assert.equal(served.window, "30d");
+    await insertGenesis();
     await insert(ACCOUNT_HEX, "2024-02-29", 3n);
     const older = await call(
       { ss58: ACCOUNT, before: "2024-03-01", window: "30d" },

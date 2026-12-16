@@ -12972,8 +12972,32 @@ type AccountBalanceHistory {
   point_count: Int
   oldest_day: String
   newest_day: String
+
+  """
+  Finney block zero, independent of this UTC page. Omitted until the full untimed ledger is verified. Total is free plus reserved.
+  """
+  genesis: AccountBalanceHistoryArtifactGenesis
   points: [AccountBalanceHistoryPoint!]!
   degraded: UnavailableDegraded
+}
+
+"""
+Finney block zero, independent of this UTC page. Omitted until the full untimed ledger is verified. Total is free plus reserved.
+"""
+type AccountBalanceHistoryArtifactGenesis {
+  block_number: Int!
+  block_hash: String!
+
+  """Null when System.Account had no entry for this key."""
+  balance: AccountBalanceHistoryArtifactGenesisBalance
+}
+
+type AccountBalanceHistoryArtifactGenesisBalance {
+  free_rao: String!
+  reserved_rao: String!
+  misc_frozen_rao: String!
+  fee_frozen_rao: String!
+  total_rao: String!
 }
 
 type AccountBalanceHistoryPoint {

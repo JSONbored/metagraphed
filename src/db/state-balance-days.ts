@@ -98,6 +98,8 @@ export function createStateBalanceDaysStore(
           account_first_day: string | null;
           account_last_day: string | null;
           verified: boolean | null;
+          genesis_available: boolean;
+          genesis_data: string | null;
         }>(
           // A complete seed at or before the opening plus an unbroken run
           // of final receipts proves every close. The unique partial index
@@ -109,10 +111,13 @@ export function createStateBalanceDaysStore(
                    ORDER BY day DESC LIMIT 1) s
              JOIN balance_close_parts p ON p.day BETWEEN s.day AND ?::date
              WHERE p.part + 1 = p.parts GROUP BY s.day
-           ) AS verified, min(day)::text AS account_first_day, ` +
+           ) AS verified, EXISTS (SELECT FROM genesis_balances) AS genesis_available,
+           (SELECT encode(balance_data, 'hex') FROM genesis_balances
+            WHERE account = decode(?, 'hex')) AS genesis_data,
+           min(day)::text AS account_first_day, ` +
             "max(day)::text AS account_last_day FROM balance_days " +
             "WHERE account = decode(?, 'hex')",
-          [through, since, through, hex],
+          [through, since, through, hex, hex],
         ),
       ]);
       // Read the points after the receipts. A newly committed final part
@@ -140,6 +145,9 @@ export function createStateBalanceDaysStore(
         captured_from: observed,
         account_first_day: bounds.account_first_day,
         account_last_day: bounds.account_last_day,
+        ...(bounds.genesis_available
+          ? { genesis_data: bounds.genesis_data }
+          : {}),
         ...(bounds.verified === true ? { verified_closes: true as const } : {}),
       };
     },

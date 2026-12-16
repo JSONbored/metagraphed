@@ -3,7 +3,9 @@
 // validity ranges, per-epoch rows and balance days, plus the route
 // (src/state-sync-route.ts) and the contract (schemas-src/state-sync.ts).
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { FINNEY_GENESIS_HASH } from "../src/health-probe-core.ts";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test } from "vitest";
 import { StateSyncSchema, type StateSync } from "../schemas-src/state-sync.ts";
@@ -56,6 +58,32 @@ describe("the state-sync contract", () => {
       { family: "takes", ...read(1), delegates: [], childkeys: [] },
     ])
       assert.equal(StateSyncSchema.safeParse(body).success, true, body.family);
+  });
+
+  test("only the pinned unsplit block zero envelope reaches the digest check", () => {
+    const body = {
+      family: "genesis-balances",
+      block_number: 0,
+      block_hash: FINNEY_GENESIS_HASH,
+      block_time: null,
+      chunk: { index: 0, count: 1 },
+      ledger_sha256:
+        "29ec80f6a7e03d020300c9be6a28e2984eaa9b49d373385f9223863431aaf63c",
+      records: Array<string>(18_619).fill("00".repeat(64)),
+    };
+    assert.equal(StateSyncSchema.safeParse(body).success, true);
+    for (const change of [
+      { block_number: 1 },
+      { block_hash: HASH },
+      { block_time: T0 },
+      { chunk: { index: 0, count: 2 } },
+      { ledger_sha256: HASH.slice(2) },
+      { records: body.records.slice(1) },
+    ])
+      assert.equal(
+        StateSyncSchema.safeParse({ ...body, ...change }).success,
+        false,
+      );
   });
 
   test("a body that contradicts itself is refused", () => {
@@ -227,6 +255,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0122_metagraph_day_passes.sql"));
     await db.exec(migration("0136_state_balance_close_parts.sql"));
     await db.exec(migration("0137_state_balance_day_locks.sql"));
+    await db.exec(migration("0138_state_genesis_balances.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     nextBlock = undefined;
@@ -243,6 +272,72 @@ describe("the writer lands passes in the state schema", () => {
   });
 
   const write = (body: unknown) => store.write(parse(body));
+
+  test("the untimed ledger is atomic, retryable and separate from live and daily balances", async () => {
+    const records = ["01".repeat(32) + "00".repeat(32), "02".repeat(64)];
+    // Use a tiny ledger in place of the complete pinned Finney payload.
+    // The wire schema refuses callers substituting this fixture digest.
+    const ledger = createHash("sha256")
+      .update(Buffer.from(records.join(""), "hex"))
+      .digest("hex");
+    const body = {
+      family: "genesis-balances",
+      block_number: 0,
+      block_hash: FINNEY_GENESIS_HASH,
+      block_time: null,
+      chunk: { index: 0, count: 1 },
+      ledger_sha256: ledger,
+      records,
+    } as Extract<StateSync, { family: "genesis-balances" }>;
+    assert.equal(StateSyncSchema.safeParse(body).success, false);
+    await assert.rejects(store.write(body), /untimed/);
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: null }];
+    await assert.rejects(store.write(body), /chain core/);
+    const block_hash = FINNEY_GENESIS_HASH.slice(2);
+    chainRows = [{ block_hash, produced_ms: String(T0) }];
+    await assert.rejects(store.write(body), /untimed/);
+    chainRows = [{ block_hash, produced_ms: null }];
+    await assert.rejects(
+      store.write({ ...body, records: records.slice(1) }),
+      /incomplete or changed/,
+    );
+    await sql(
+      "INSERT INTO genesis_balances VALUES (decode(repeat('01', 32), 'hex'), " +
+        "decode(repeat('ff', 32), 'hex'))",
+    );
+    await assert.rejects(store.write(body), /stored genesis ledger/);
+    assert.deepEqual(await sql("SELECT 1 AS n FROM genesis_balances"), [
+      { n: 1 },
+    ]);
+    await sql("DELETE FROM genesis_balances");
+    const first = await store.write(body);
+    assert.equal(first.applied, true);
+    assert.equal(first.complete, true);
+    assert.equal(first.written, 2);
+    assert.deepEqual(await store.write(body), {
+      ...first,
+      written: 0,
+      applied: false,
+    });
+    await assert.rejects(
+      store.write({ ...body, records: [...records].reverse() }),
+      /incomplete or changed/,
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT encode(account || balance_data, 'hex') AS row FROM genesis_balances ORDER BY account",
+      ),
+      records.map((row) => ({ row })),
+    );
+    for (const table of [
+      "balances",
+      "balance_days",
+      "balance_close_parts",
+      "walks",
+      "observations",
+    ])
+      assert.deepEqual(await sql(`SELECT * FROM ${table}`), []);
+  });
 
   test("subnets open, hold, change and close as validity ranges", async () => {
     const row = (netuid: number, owner = 1) => ({

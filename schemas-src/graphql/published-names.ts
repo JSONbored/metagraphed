@@ -122,6 +122,9 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   AccountAxonRemovalsArtifactSubnets: "AccountAxonRemovalSubnet",
   AccountBalanceArtifact: "AccountBalance",
   AccountBalanceHistoryArtifact: "AccountBalanceHistory",
+  AccountBalanceHistoryArtifactGenesis: "AccountBalanceHistoryArtifactGenesis",
+  AccountBalanceHistoryArtifactGenesisBalance:
+    "AccountBalanceHistoryArtifactGenesisBalance",
   AccountBalanceHistoryPoint: "AccountBalanceHistoryPoint",
   AccountFirstFunder: "AccountFirstFunder",
   AccountFundingArtifact: "AccountFunding",
