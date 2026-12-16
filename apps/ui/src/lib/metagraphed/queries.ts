@@ -65,6 +65,8 @@ import type {
   AccountFunding,
   AccountDelegationGraph,
   AccountDelegationSubnet,
+  PendingChildObservation,
+  PendingChildUpdate,
   AccountEntities,
   AccountEntityLabel,
   AccountOwnershipTie,
@@ -3502,8 +3504,7 @@ function normalizeDelegationSubnets(
   raw: unknown,
   counterpartKey: "child" | "parent",
 ): AccountDelegationSubnet[] | null {
-  if (raw === null) return null;
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw)) return null;
   return raw.flatMap((subnet) => {
     if (!isRecord(subnet)) return [];
     const netuid = firstFiniteNumber(subnet.netuid);
@@ -3529,6 +3530,50 @@ function normalizeDelegationSubnets(
   });
 }
 
+// A clear is an explicitly encoded empty vector. Never derive it by dropping
+// malformed children or by counting the entries in the active graph.
+function pendingChildObservation(data: Record<string, unknown>): PendingChildObservation | null {
+  const { observation, pending_updates: updates } = data;
+  if (!isRecord(observation) || !Array.isArray(updates)) return null;
+  const { block_number, block_hash, spec_version, checked_netuids } = observation;
+  const height = (n: unknown): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (
+    !height(block_number) ||
+    typeof block_hash !== "string" ||
+    !/^0x[0-9a-f]{64}$/i.test(block_hash) ||
+    (spec_version !== 506 && spec_version !== 507) ||
+    !Array.isArray(checked_netuids) ||
+    !checked_netuids.every((n) => height(n) && n > 0 && n <= 65535)
+  )
+    return null;
+  const remaining = new Set(checked_netuids);
+  if (remaining.size !== checked_netuids.length) return null;
+  const rows: PendingChildUpdate[] = [];
+  for (const update of updates) {
+    if (!isRecord(update)) return null;
+    const { netuid, kind, cool_down_block, entries } = update;
+    if (
+      !height(netuid) ||
+      !remaining.delete(netuid) ||
+      !height(cool_down_block) ||
+      !Array.isArray(entries) ||
+      entries.length > 5 ||
+      (kind !== "clear" && kind !== "replace") ||
+      (kind === "clear") !== (entries.length === 0)
+    )
+      return null;
+    const children = normalizeDelegationSubnets([update], "child")?.[0]?.entries ?? [];
+    if (
+      children.length !== entries.length ||
+      children.some((child) => !isValidSs58(child.counterpart))
+    )
+      return null;
+    rows.push({ netuid, kind, cool_down_block, entries: children });
+  }
+  return { block_number, block_hash, spec_version, updates: rows };
+}
+
 function delegationGraphQuery(
   ss58: string,
   route: "children" | "parents",
@@ -3545,6 +3590,7 @@ function delegationGraphQuery(
         data: {
           account: firstString(d.account) ?? ss58,
           subnets: normalizeDelegationSubnets(d.subnets, counterpartKey),
+          ...(route === "children" ? { pending: pendingChildObservation(d) } : {}),
           queried_at: firstString(d.queried_at) ?? null,
         } as AccountDelegationGraph,
         meta: res.meta,

@@ -149,6 +149,73 @@ test.describe("account detail query states", () => {
 
   for (const width of [375, 768, 1280]) {
     for (const theme of ["light", "dark"]) {
+      test(`separates pending childkeys from active ties at ${width}px in ${theme}`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize({ width, height: 812 });
+        await page.addInitScript((value) => localStorage.setItem("mg-theme", value), theme);
+        const child = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+        const entry = { child, proportion: "0", proportion_fraction: 0 };
+        await page.route(`**/api/v1/accounts/${SS58}/children`, (route) =>
+          route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              ok: true,
+              data: {
+                account: SS58,
+                subnets: null,
+                observation: {
+                  block_number: 9730748,
+                  block_hash: "0x" + "ef".repeat(32),
+                  spec_version: 507,
+                  checked_netuids: [137, 513],
+                },
+                pending_updates: [
+                  { netuid: 137, kind: "clear", cool_down_block: 9734997, entries: [] },
+                  { netuid: 513, kind: "replace", cool_down_block: 9735559, entries: [entry] },
+                ],
+              },
+              meta: {},
+            },
+          }),
+        );
+        await gotoThroughRestart(page, ROUTE);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const keys = page.locator("#keys");
+        await keys.scrollIntoViewIfNeeded();
+        const table = keys.getByRole("table", { name: "Pending childkey changes" });
+        await expect(table).toBeVisible();
+        await expect(keys).not.toContainText("No hotkey, child, or parent tie recorded");
+        await expect(keys.getByRole("link", { name: "block 9,730,748" })).toHaveAttribute(
+          "href",
+          "/blocks/9730748",
+        );
+        const clear = table.getByRole("row").filter({ hasText: "Clear children" });
+        await expect(clear).toContainText("9,734,997");
+        await expect(clear.getByRole("link", { name: "SN137" })).toHaveAttribute(
+          "href",
+          "/subnets/137",
+        );
+        const toggle = clear.getByRole("button", { name: "Expand row" });
+        await toggle.focus();
+        await page.keyboard.press("Enter");
+        await expect(table).toContainText("An empty pending entry counts");
+        await expect(table).toContainText("Only a SetChildren event confirms application");
+        await table.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await testInfo.attach(`pending-childkeys-${width}-${theme}`, {
+          body: await page.screenshot(),
+          contentType: "image/png",
+        });
+        await clear.getByRole("button", { name: "Collapse row" }).click();
+        const replace = table.getByRole("row").filter({ hasText: "Replace children" });
+        await replace.getByRole("button", { name: "Expand row" }).click();
+        await expect(table).toContainText("0% of stake weight");
+        await expect(table.locator(`a[href="/accounts/${child}"]`)).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+      });
+
       test(`marks partial Root claim previews at ${width}px in ${theme}`, async ({ page }) => {
         await page.setViewportSize({ width, height: 812 });
         await page.addInitScript((value) => localStorage.setItem("mg-theme", value), theme);
