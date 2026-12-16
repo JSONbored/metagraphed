@@ -1422,7 +1422,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0138_state_genesis_balances.sql": {
     tables: ["state.genesis_balances"],
     anchors: [
-      { file: "schemas-src/state-sync.ts", symbol: "GenesisBalancesSyncSchema" },
+      {
+        file: "schemas-src/state-sync.ts",
+        symbol: "GenesisBalancesSyncSchema",
+      },
       { file: "src/db/state-sync.ts", symbol: "writeGenesisBalances" },
     ],
   },

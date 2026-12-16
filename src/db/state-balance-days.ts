@@ -145,7 +145,9 @@ export function createStateBalanceDaysStore(
         captured_from: observed,
         account_first_day: bounds.account_first_day,
         account_last_day: bounds.account_last_day,
-        ...(bounds.genesis_available ? { genesis_data: bounds.genesis_data } : {}),
+        ...(bounds.genesis_available
+          ? { genesis_data: bounds.genesis_data }
+          : {}),
         ...(bounds.verified === true ? { verified_closes: true as const } : {}),
       };
     },

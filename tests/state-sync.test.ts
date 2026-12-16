@@ -80,7 +80,10 @@ describe("the state-sync contract", () => {
       { ledger_sha256: HASH.slice(2) },
       { records: body.records.slice(1) },
     ])
-      assert.equal(StateSyncSchema.safeParse({ ...body, ...change }).success, false);
+      assert.equal(
+        StateSyncSchema.safeParse({ ...body, ...change }).success,
+        false,
+      );
   });
 
   test("a body that contradicts itself is refused", () => {
@@ -321,10 +324,18 @@ describe("the writer lands passes in the state schema", () => {
       /incomplete or changed/,
     );
     assert.deepEqual(
-      await sql("SELECT encode(account || balance_data, 'hex') AS row FROM genesis_balances ORDER BY account"),
+      await sql(
+        "SELECT encode(account || balance_data, 'hex') AS row FROM genesis_balances ORDER BY account",
+      ),
       records.map((row) => ({ row })),
     );
-    for (const table of ["balances", "balance_days", "balance_close_parts", "walks", "observations"])
+    for (const table of [
+      "balances",
+      "balance_days",
+      "balance_close_parts",
+      "walks",
+      "observations",
+    ])
       assert.deepEqual(await sql(`SELECT * FROM ${table}`), []);
   });
 
