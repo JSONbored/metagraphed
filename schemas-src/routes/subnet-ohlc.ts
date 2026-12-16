@@ -54,15 +54,27 @@ export const SubnetOhlcArtifactSchema = z
         "The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
       ),
     candles: z.array(SubnetOhlcCandleSchema),
-    next_before: z.iso.datetime().nullable().optional().describe(
-      "Exclusive bound for the next older page. Keep interval and days unchanged. An empty window can have a continuation. Null ends the available range.",
-    ),
-    coverage_from: z.iso.datetime().nullable().optional().describe(
-      "Inclusive start of the source coverage in UTC, independent of this subnet's first trade. Null if unknown.",
-    ),
-    coverage_until: z.iso.datetime().nullable().optional().describe(
-      "Exclusive end of source coverage in UTC. The latest rollup can still be in progress. Null if unknown.",
-    ),
+    next_before: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe(
+        "Exclusive bound for the next older page. Keep interval and days unchanged. An empty window can have a continuation. Null ends the available range.",
+      ),
+    coverage_from: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe(
+        "Inclusive start of the source coverage in UTC, independent of this subnet's first trade. Null if unknown.",
+      ),
+    coverage_until: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe(
+        "Exclusive end of source coverage in UTC. The latest rollup can still be in progress. Null if unknown.",
+      ),
     candle_count: z
       .int()
       .min(0)

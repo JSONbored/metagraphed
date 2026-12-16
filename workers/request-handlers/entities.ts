@@ -6042,7 +6042,9 @@ export async function handleSubnetOhlc(
       ? []
       : await loadTaoUsdBuckets(readStore(env, TAO_USD_TABLES), {
           sinceMs,
-          untilMs: (data.candles as { bucket_start: number }[]).at(-1)!.bucket_start + bucketMs,
+          untilMs:
+            (data.candles as { bucket_start: number }[]).at(-1)!.bucket_start +
+            bucketMs,
           bucketMs,
         });
   return envelopeResponse(

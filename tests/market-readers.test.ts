@@ -109,11 +109,15 @@ describe("OHLC from market.candles", () => {
     const trades = [edge - quarter, edge - 3 * quarter, edge - 3 * DAY];
     const { store } = market(covered(lower));
     store.candles = async (_netuid, q) =>
-      trades.filter((ms) => ms >= Number(q.sinceMs) && ms < Number(q.untilMs))
+      trades
+        .filter((ms) => ms >= Number(q.sinceMs) && ms < Number(q.untilMs))
         .map((ms) => candle(ms));
     const read = async (before: string, limit = 1) => {
       const result = await loadSubnetOhlcFromMarket(
-        store, 7, { before, days: 1, interval: "15m", limit }, () => NOW,
+        store,
+        7,
+        { before, days: 1, interval: "15m", limit },
+        () => NOW,
       );
       assert.equal(result.kind, "answer");
       if (result.kind !== "answer") throw new Error("missing market page");
@@ -142,7 +146,8 @@ describe("OHLC from market.candles", () => {
     // A user-supplied time inside a candle includes the whole bucket.
     const overlap = await read(iso(edge - quarter + 1), 2);
     assert.deepEqual(overlap.candles, [
-      ...(second.candles as Row[]), ...(first.candles as Row[]),
+      ...(second.candles as Row[]),
+      ...(first.candles as Row[]),
     ]);
   });
 
@@ -170,7 +175,10 @@ describe("OHLC from market.candles", () => {
     if (cut.kind !== "answer") return;
     assert.equal(cut.data.window_truncated, true);
     assert.equal(cut.data.candle_count, MAX_CANDLES);
-    assert.equal(cut.data.next_before, new Date(UNTIL - MAX_CANDLES * HOUR).toISOString());
+    assert.equal(
+      cut.data.next_before,
+      new Date(UNTIL - MAX_CANDLES * HOUR).toISOString(),
+    );
   });
 
   test("a width under an hour reads the five-minute table's coverage", async () => {

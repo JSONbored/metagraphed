@@ -111,11 +111,16 @@ describe("loadSubnetOhlcColdTier", () => {
     const q = nativeRows([]);
     const end = Date.UTC(2024, 8, 1);
     const result = await loadSubnetOhlcColdTier(TOKEN, 12, {
-      interval: "1d", days: 7, before: new Date(end).toISOString(),
+      interval: "1d",
+      days: 7,
+      before: new Date(end).toISOString(),
     });
     assert.equal(q[0][2], end - 7 * DAY_MS);
     assert.equal(q[0][4], end);
-    assert.equal(answerOf(result).data.next_before, new Date(end - 7 * DAY_MS).toISOString());
+    assert.equal(
+      answerOf(result).data.next_before,
+      new Date(end - 7 * DAY_MS).toISOString(),
+    );
     assert.equal(q[0][1], 12);
     assert.equal(q[0][3], DAY_MS);
   });

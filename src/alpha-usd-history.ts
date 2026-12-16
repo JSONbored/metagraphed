@@ -151,7 +151,11 @@ export function taoUsdBucketSql(bucketMs: number, bounded = false): string {
  */
 export async function loadTaoUsdBuckets(
   db: TaoUsdBucketDb | null | undefined,
-  { sinceMs, bucketMs, untilMs }: { sinceMs: number; bucketMs: number; untilMs?: number },
+  {
+    sinceMs,
+    bucketMs,
+    untilMs,
+  }: { sinceMs: number; bucketMs: number; untilMs?: number },
 ): Promise<Row[] | null> {
   if (!db?.query) return null;
   try {
