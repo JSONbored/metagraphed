@@ -3738,14 +3738,16 @@ function mcpAccountIdentityHistoryRequest(
   );
 }
 
-/** The economics blob, or null. Never throws: a harness or a cold cache with
- * no economics is "no denominator", not a tool failure. */
+/** Use the live registration and owner together. The published artifact
+ * can predate a new registration, or omit its block entirely. */
 async function mcpEconomicsBlob(ctx: McpCtx): Promise<Row | null> {
-  try {
-    return (await loadArtifactData(ctx, "/metagraph/economics.json")) ?? null;
-  } catch {
-    return null;
-  }
+  return resolveEconomicsBlob(ctx.env, async () => {
+    try {
+      return rowOf(await loadArtifactData(ctx, "/metagraph/economics.json"));
+    } catch {
+      return null;
+    }
+  });
 }
 
 /** One subnet's economics row, or null. Typed to the contract through
@@ -6199,13 +6201,7 @@ function mcpEconomicsRowReader(ctx: McpCtx, netuid: number) {
     // floors in units are still true without the reserves. loadArtifactData
     // raises not_found for a missing artifact, which would otherwise turn a
     // partial answer into no answer at all.
-    const blob = await resolveEconomicsBlob(ctx.env, async () => {
-      try {
-        return rowOf(await loadArtifactData(ctx, "/metagraph/economics.json"));
-      } catch {
-        return null;
-      }
-    });
+    const blob = await mcpEconomicsBlob(ctx);
     // Through the same `subnetEconomicsRow` the REST default reader
     // uses, so the two ladders cannot disagree about what a row IS on
     // top of already agreeing about where it comes from (#10782).

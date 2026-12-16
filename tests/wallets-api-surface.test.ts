@@ -21,6 +21,7 @@ import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { handleSubnetOwnerCut } from "../workers/request-handlers/entities.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
+import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import { jsonBody, mockEnv, type Row } from "./row-type.ts";
 import {
@@ -435,6 +436,38 @@ describe("MCP get_subnet_wallets", () => {
 });
 
 describe("MCP get_subnet_owner_cut", () => {
+  test("uses the current registration for the owner and the flow query", async () => {
+    const live = {
+      captured_at: new Date().toISOString(),
+      subnets: [{ ...SN64_ECONOMICS, emission_share: 1 }],
+    };
+    const old = { ...SN64_ECONOMICS, owner_coldkey: TREASURY };
+    const calls: unknown[] = [];
+    const out = (await tool("get_subnet_owner_cut").handler({ netuid: 64 }, {
+      ...(mcpCtx({
+        [ECONOMICS_PATH]: { subnets: [{ ...old, registered_at_block: null }] },
+      }) as object),
+      env: mockEnv({
+        ...share(DEFAULT_OWNER_PARTS),
+        METAGRAPH_CONTROL: {
+          get: async (key: string) =>
+            key === KV_ECONOMICS_CURRENT ? live : null,
+        },
+      }),
+      loadStakeFlow: async (
+        _env: unknown,
+        owner: string,
+        query: { ownerRegistration: unknown },
+      ) => {
+        calls.push([owner, query.ownerRegistration]);
+        return { data: null, generatedAt: null, rows: [] };
+      },
+    } as never)) as Row;
+    assert.equal(out.owner_coldkey, OWNER_COLD);
+    assert.equal(out.registered_at_block, 12345);
+    assert.deepEqual(calls, [[OWNER_COLD, { netuid: 64, blockStart: 12345 }]]);
+  });
+
   test("rejects a netuid outside the u16 range", async () => {
     await assert.rejects(
       () => tool("get_subnet_owner_cut").handler({ netuid: 70000 }, mcpCtx({})),
