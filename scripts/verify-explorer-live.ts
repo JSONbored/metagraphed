@@ -838,6 +838,41 @@ async function balances() {
   const current = await days({});
   assert.ok(current.point_count && current.captured_from);
   const checks = [current.points[0],current.points.at(-1)].map(p => ({ p, ss58:owner }));
+  if (phase === "balance-progress") {
+    const seed = "5G9Ke7iXnauGb7xfvhvxgcCGVeJSc93Crw6MfUsmXiVDHR1m";
+    const close = await days({window:"30d",before:"2026-03-20"},seed);
+    const wider = await days({window:"90d",before:"2026-04-21"},seed);
+    const p = close.points.at(-1);
+    assert.ok(p && !p.carried && p.source_day === "2026-03-19" && p.block_number === 7783014);
+    assert.deepEqual(wider.points.filter((q:any)=>q.day===p.day),[p]);
+    assert.equal(await rpc("chain_getBlockHash",[p.block_number]),"0xa6d299ec44d9804b828e4866a98d0ce31c1a556345ae78c0049ab3da28f4b700");
+    checks.push({p,ss58:seed});
+    const hash="0x8a492c6dc3091f322625934224632fe2901108e06ab76060bddaeafb65e2d7c9";
+    assert.equal(await rpc("chain_getBlockHash",[7567208]),hash);
+    const prefix="0x"+Buffer.from(storageMapPrefix("System","Account")).toString("hex");
+    const keys:string[]=await rpc("state_getKeysPaged",[prefix,16,null,hash]);
+    assert.ok(keys.length>0 && keys.length<=16);
+    const [page]=await rpc("state_queryStorageAt",[keys,hash]);
+    assert.equal(page.block,hash);
+    const values=new Map<string,string>(page.changes);
+    let funded=0;
+    for (const key of keys) {
+      const id=Buffer.from(key.slice(-64),"hex");
+      assert.equal(key,prefix+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
+      const v=values.get(key);
+      assert.ok(v && v.length===114);
+      const raw=Buffer.from(v.slice(2),"hex");
+      if (![16,24].some(i=>raw.readBigUInt64LE(i)>0n)) continue;
+      const result=await days({window:"30d",before:"2026-03-20"},encodeAccountId32(id)!);
+      assert.equal(result.since,"2026-02-17");
+      const held=result.points.find((q:any)=>q.day===result.since);
+      if (held) assert.deepEqual([16,24,32].map(i=>String(raw.readBigUInt64LE(i))),[held.free_rao,held.reserved_rao,held.frozen_rao]);
+      console.log(JSON.stringify({block:7567208,archive_funded:true,point_present:!!held,
+        captured_from:result.captured_from,truncated:result.window_truncated,first:result.points[0]?.day}));
+      if (++funded===2) break;
+    }
+    assert.ok(funded);
+  }
   if (phase === "balance-recovery") {
     const expected = process.env.BALANCE_START ?? "";
     assert.match(expected,/^\d{4}-\d{2}-\d{2}$/,"expected earliest UTC day required");
@@ -1612,7 +1647,7 @@ if (["account-transition","summary-boundaries","summary-source","summary-recover
   await economics();
 } else if (phase === "ranks") {
   await ranks();
-} else if (phase === "balance-pages" || phase === "balance-recovery") {
+} else if (["balance-pages","balance-recovery","balance-progress"].includes(phase)) {
   await balances();
 } else if (phase === "cursor") {
   await cursors();
