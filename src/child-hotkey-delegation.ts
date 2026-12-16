@@ -280,10 +280,7 @@ async function loadChildHotkeyGraph(
 
   // Delegation graphs are per-chain: the same hotkey can hold entirely
   // different child/parent sets on testnet.
-  const cacheKey = networkKvKey(
-    `${cacheKeyPrefix}:finalized:${ss58}`,
-    network,
-  );
+  const cacheKey = networkKvKey(`${cacheKeyPrefix}:finalized:${ss58}`, network);
   const kv = env?.METAGRAPH_CONTROL;
   if (typeof kv?.get === "function") {
     try {
