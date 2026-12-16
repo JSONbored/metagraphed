@@ -1,45 +1,16 @@
-// Live child-hotkey delegation graph (#6723, part of epic #6721): who a
-// hotkey has delegated stake-weight to (as children) and who has delegated
-// to it (as parents), per subnet, with the take rate charged. We already
-// serve the BOUNDS (take-ratio limits, cooldown periods as hyperparameters)
-// but not this live graph itself. Directly analogous to
-// src/validator-nominators.ts's already-shipped shape, just reading a
-// different pair of storage maps.
-//
-// Storage (pallets/subtensor/src/lib.rs, fetched from opentensor/subtensor's
-// own GitHub source 2026-07-18 for the authoritative hasher/type layout):
-//   ChildKeys:  StorageDoubleMap<_, Blake2_128Concat, AccountId (parent),
-//               Identity, NetUid, Vec<(u64 proportion, AccountId child)>, ValueQuery>
-//   ParentKeys: StorageDoubleMap<_, Blake2_128Concat, AccountId (child),
-//               Identity, NetUid, Vec<(u64 proportion, AccountId parent)>, ValueQuery>
-//   ChildkeyTake: StorageDoubleMap<_, Blake2_128Concat, AccountId (hotkey),
-//               Identity, NetUid, PerU16, ValueQuery>
-//
-// Both ChildKeys and ParentKeys are keyed by (account, netuid) but this
-// route is account-scoped only (not also netuid-scoped) -- callers want
-// "everywhere this hotkey has children/parents", not one subnet at a time.
-// That means enumerating every netuid under the account's Blake2_128Concat-
-// hashed first-key prefix via state_getKeysPaged (the RPC proxy's own
-// SAFE_RPC_STATE_QUERY_METHODS allowlist already documents this as the
-// bounded way to enumerate a prefix -- state_getPairs is deliberately
-// excluded there for having no caller-side pagination at all), then reading
-// each matching key's value. In practice this returns a handful of rows
-// (a hotkey rarely has children/parents on more than a few subnets), so a
-// single state_getKeysPaged page (well above any realistic count) plus one
-// state_getStorage per returned key (in parallel) is simpler and safer than
-// introducing a batched state_queryStorageAt shape this codebase has never
-// used before.
-//
-// blake2_128Concat(x) = blake2b-128(x) ++ x, reusing src/account-balance.ts's
-// own already-live-verified pattern (System::Account's storage key) rather
-// than a new primitive -- @noble/hashes' blake2b already covers this, unlike
-// twox64/twox128 (src/twox-storage-key.ts), which needed a hand-rolled
-// implementation because no XXHash64 dependency exists in this repo.
+// ChildKeys and ParentKeys are keyed by (account, netuid). PendingChildKeys
+// reverses them and carries a cooldown even when its vector is empty. Query
+// each map at the same finalized hash across the actual network membership.
+// The stored detail has its own capture times and never fills in a failed RPC.
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { encodeAccountId32 } from "./ss58.ts";
-import { isFinneySs58Address } from "./finney-ss58.ts";
+import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
+import {
+  createSubtensorPinnedStorage,
+  type SubtensorPinnedStorage,
+} from "./subtensor-pinned-storage.ts";
 import { storageMapPrefix, bytesToHex } from "./twox-storage-key.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import {
@@ -57,42 +28,6 @@ export const CHILD_HOTKEY_KV_TTL = 120; // seconds -- live chain state, same pro
 // Logical retry seconds; physical KV expiration is at least 60 seconds.
 export const CHILD_HOTKEY_NEGATIVE_KV_TTL = 10;
 export const CHILD_HOTKEY_RPC_TIMEOUT_MS = 5000;
-// A hotkey having children/parents on more than a handful of subnets would
-// be extraordinary; this stays a single state_getKeysPaged page in every
-// realistic case while still bounding a pathological account.
-const MAX_NETUID_KEYS = 250;
-
-// Only ever called after isFinneySs58Address(ss58) has already proved `ss58`
-// is a valid base58 string decoding to exactly 35 bytes (prefix + AccountId32
-// + checksum) with the finney prefix and a matching checksum -- so every
-// character is known-valid, decoded.length is always 35 (no truncated/
-// malformed input reaches here), and byte[0] (the prefix, 42) is never zero,
-// meaning there's no leading-zero-byte case to reconstruct via a leading '1'
-// character either. No defensive re-checks here: trusting a precondition
-// the caller already verified, matching this codebase's "don't validate
-// twice" convention. Duplicates account-balance.ts's base58 decode rather
-// than importing it (self-contained-module convention already established
-// by subnet-burn.ts/sudo-key.ts for small codec helpers).
-function accountIdFromSs58(ss58: string): Uint8Array {
-  const BASE58_ALPHABET =
-    "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const INDEX = new Map([...BASE58_ALPHABET].map((c, i) => [c, i]));
-  const bytes = [0];
-  for (const char of ss58) {
-    let carry = INDEX.get(char) as number;
-    for (let i = 0; i < bytes.length; i += 1) {
-      carry += bytes[i] * 58;
-      bytes[i] = carry & 0xff;
-      carry >>= 8;
-    }
-    while (carry > 0) {
-      bytes.push(carry & 0xff);
-      carry >>= 8;
-    }
-  }
-  const decoded = Uint8Array.from(bytes.reverse());
-  return decoded.subarray(1, 33);
-}
 
 function blake2_128Concat(bytes: Uint8Array): Uint8Array {
   const hash = blake2b(bytes, { dkLen: 16 });
@@ -100,47 +35,6 @@ function blake2_128Concat(bytes: Uint8Array): Uint8Array {
   out.set(hash, 0);
   out.set(bytes, hash.length);
   return out;
-}
-
-// The fixed prefix ++ Blake2_128Concat(accountId) -- everything up to (but
-// not including) the trailing Identity-hashed netuid suffix, which varies
-// per returned key and is read back from state_getKeysPaged's own results.
-function accountScopedStoragePrefix(
-  itemName: string,
-  accountId: Uint8Array,
-): string {
-  const prefix = storageMapPrefix("SubtensorModule", itemName);
-  const hashed = blake2_128Concat(accountId);
-  const out = new Uint8Array(prefix.length + hashed.length);
-  out.set(prefix, 0);
-  out.set(hashed, prefix.length);
-  return bytesToHex(out);
-}
-
-interface RpcCallResult {
-  ok: boolean;
-  result: unknown;
-}
-
-async function rpcCall(
-  method: string,
-  params: unknown[],
-  timeoutMs: number,
-  network?: ChainNetworkId,
-): Promise<RpcCallResult> {
-  try {
-    const resp = await fetch(rpcUrlForNetwork(network), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-    if (!resp.ok) return { ok: false, result: undefined };
-    const body: { result?: unknown } = await resp.json();
-    return { ok: true, result: body?.result };
-  } catch {
-    return { ok: false, result: undefined };
-  }
 }
 
 function hexToBytes(hex: unknown): Uint8Array | null {
@@ -153,10 +47,6 @@ function hexToBytes(hex: unknown): Uint8Array | null {
     bytes[i] = parseInt(body.slice(i * 2, i * 2 + 2), 16);
   }
   return bytes;
-}
-
-function readU16LE(bytes: Uint8Array, offset: number): number {
-  return bytes[offset] | (bytes[offset + 1] << 8);
 }
 
 function readU64LEBigInt(bytes: Uint8Array, offset: number): bigint {
@@ -254,58 +144,112 @@ interface DelegationRow {
   entries: Array<Record<string, unknown>>;
 }
 
-// Enumerate every (netuid, Vec<(proportion, counterpart)>) entry for one
-// hotkey under `itemName` ("ChildKeys" or "ParentKeys"). Returns null on RPC
-// failure (schema-stable null propagates to the caller); [] when the hotkey
-// genuinely has none (the common case).
-async function loadDelegationEntries(
+interface PendingUpdate extends DelegationRow {
+  kind: "clear" | "replace";
+  cool_down_block: number;
+}
+
+interface DelegationObservation {
+  block_number: number;
+  block_hash: string;
+  spec_version: number;
+  checked_netuids: number[];
+}
+
+function decodePending(netuid: number, raw: string): PendingUpdate {
+  const bytes = hexToBytes(raw);
+  if (!bytes || bytes.length < 9) throw new Error("Missing childkey cooldown");
+  const height = Number(readU64LEBigInt(bytes, bytes.length - 8));
+  const entries = decodeProportionAccountList(raw.slice(0, -16), "child");
+  if (!entries || !Number.isSafeInteger(height))
+    throw new Error("Invalid pending childkeys");
+  // SCALE vectors use the shortest length encoding. In particular a
+  // non-canonical or incomplete prefix must never look like a clear.
+  if (entries.length > 5 || bytes[0] !== entries.length << 2)
+    throw new Error("Invalid childkey length");
+  return {
+    netuid,
+    kind: entries.length === 0 ? "clear" : "replace",
+    cool_down_block: height,
+    entries,
+  };
+}
+
+// A readKeys batch requires an explicit answer for every key, including
+// absent storage. Never publish a partial page as a complete observation.
+async function readDelegations<T>(
+  reader: SubtensorPinnedStorage,
+  observation: DelegationObservation,
+  key: (suffix: string) => string,
+  decode: (netuid: number, raw: string) => T,
+): Promise<T[] | null> {
+  const rows: T[] = [];
+  const { checked_netuids: ids, block_hash: hash } = observation;
+  try {
+    for (let i = 0; i < ids.length; i += 128) {
+      const page = ids.slice(i, i + 128);
+      const keys = page.map((id) =>
+        key(bytesToHex(new Uint8Array([id & 255, id >> 8])).slice(2)),
+      );
+      const values = await reader.readKeys(keys, hash);
+      for (const [j, name] of keys.entries()) {
+        const raw = values.get(name)!;
+        if (raw !== null) rows.push(decode(page[j], raw));
+      }
+    }
+    return rows;
+  } catch {
+    return null;
+  }
+}
+
+async function observeDelegations(
   accountId: Uint8Array,
   itemName: string,
   counterpartKey: string,
-  timeoutMs: number,
   network?: ChainNetworkId,
-): Promise<DelegationRow[] | null> {
-  const prefix = accountScopedStoragePrefix(itemName, accountId);
-  const keysResult = await rpcCall(
-    "state_getKeysPaged",
-    [prefix, MAX_NETUID_KEYS, prefix],
-    timeoutMs,
-    network,
+) {
+  const reader = createSubtensorPinnedStorage({
+    rpcUrl: rpcUrlForNetwork(network),
+    timeoutMs: CHILD_HOTKEY_RPC_TIMEOUT_MS,
+  });
+  const { blockHash, blockNumber } = await reader.pinHead(true);
+  const [ids, spec] = await Promise.all([
+    reader.activeNetuids(blockHash),
+    reader.runtimeSpec(blockHash),
+  ]);
+  const observation = {
+    block_number: blockNumber,
+    block_hash: blockHash,
+    spec_version: spec,
+    checked_netuids: ids.filter((id) => id !== 0),
+  };
+  const account = bytesToHex(blake2_128Concat(accountId)).slice(2);
+  const prefix = bytesToHex(storageMapPrefix("SubtensorModule", itemName));
+  const queue = bytesToHex(
+    storageMapPrefix("SubtensorModule", "PendingChildKeys"),
   );
-  if (!keysResult.ok) return null;
-  const keys = Array.isArray(keysResult.result)
-    ? (keysResult.result as string[])
-    : [];
-  if (keys.length === 0) return [];
-
-  const valueResults = await Promise.all(
-    keys.map((key) => rpcCall("state_getStorage", [key], timeoutMs, network)),
-  );
-
-  const rows: DelegationRow[] = [];
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i];
-    const keyBytes = hexToBytes(key);
-    if (!keyBytes || keyBytes.length < 2) return null;
-    const netuid = readU16LE(keyBytes, keyBytes.length - 2);
-
-    const valueResult = valueResults[i];
-    if (!valueResult.ok) return null;
-    // A genuinely-unset entry reads back the ValueQuery default (empty
-    // list), not a failure -- state_getKeysPaged only returned this key
-    // because SOME value exists there, but decode defensively anyway.
-    if (valueResult.result === null) {
-      rows.push({ netuid, entries: [] });
-      continue;
-    }
-    const entries = decodeProportionAccountList(
-      valueResult.result,
-      counterpartKey,
-    );
-    if (entries === null) return null;
-    rows.push({ netuid, entries });
-  }
-  return rows;
+  const [rows, pending] = await Promise.all([
+    readDelegations(
+      reader,
+      observation,
+      (suffix) => prefix + account + suffix,
+      (netuid, raw) => {
+        const entries = decodeProportionAccountList(raw, counterpartKey);
+        if (!entries) throw new Error("Invalid delegation");
+        return { netuid, entries };
+      },
+    ),
+    itemName === "ChildKeys" && (spec === 506 || spec === 507)
+      ? readDelegations(
+          reader,
+          observation,
+          (suffix) => queue + suffix + account,
+          decodePending,
+        )
+      : null,
+  ]);
+  return { observation, rows, pending };
 }
 
 /**
@@ -316,6 +260,8 @@ export interface ChildHotkeyGraphSnapshot {
   schema_version: 1;
   account: string;
   subnets: DelegationRow[] | null;
+  observation: DelegationObservation | null;
+  pending_updates?: PendingUpdate[] | null;
   queried_at: string;
 }
 
@@ -330,11 +276,14 @@ async function loadChildHotkeyGraph(
   if (!isFinneySs58Address(ss58)) {
     throw new RangeError("ss58 must be a valid finney SS58 account address");
   }
-  const accountId = accountIdFromSs58(ss58);
+  const accountId = accountIdFromSs58(ss58)!;
 
   // Delegation graphs are per-chain: the same hotkey can hold entirely
   // different child/parent sets on testnet.
-  const cacheKey = networkKvKey(`${cacheKeyPrefix}:${ss58}`, network);
+  const cacheKey = networkKvKey(
+    `${cacheKeyPrefix}:finalized:${ss58}`,
+    network,
+  );
   const kv = env?.METAGRAPH_CONTROL;
   if (typeof kv?.get === "function") {
     try {
@@ -346,23 +295,21 @@ async function loadChildHotkeyGraph(
   }
 
   const queriedAt = new Date().toISOString();
-  const rows = await loadDelegationEntries(
+  const { observation, rows, pending } = await observeDelegations(
     accountId,
     itemName,
     counterpartKey,
-    CHILD_HOTKEY_RPC_TIMEOUT_MS,
     network,
-  );
-  const ok = rows !== null;
+  ).catch(() => ({ observation: null, rows: null, pending: null }));
+  const children = itemName === "ChildKeys";
+  const ok = rows !== null && (!children || pending !== null);
 
   const payload: ChildHotkeyGraphSnapshot = {
     schema_version: 1,
     account: ss58,
-    subnets: ok
-      ? (rows as DelegationRow[])
-          .filter((row) => row.entries.length > 0)
-          .sort((a, b) => a.netuid - b.netuid)
-      : null,
+    observation,
+    subnets: rows && rows.filter((row) => row.entries.length > 0),
+    ...(children ? { pending_updates: pending } : {}),
     queried_at: queriedAt,
   };
 
@@ -400,6 +347,8 @@ export interface ChildHotkeyGraphResult extends ChildHotkeyGraphSnapshot {
 }
 
 export const ACCOUNT_CHILDREN_FIELD_SOURCES = {
+  pending_updates: { kind: "reconstructed", storage: null },
+  observation: { kind: "reconstructed", storage: null },
   subnets: { kind: "reconstructed", storage: null },
   // #13166: assembled from four stored child-key maps (ChildkeyTake,
   // PendingChildKeys, the two threshold maps, and the ChildKeys history) --
@@ -436,6 +385,7 @@ async function loadAccountChildrenSnapshot(
  * than naming one item and implying a single lookup produced it.
  */
 export const ACCOUNT_PARENTS_FIELD_SOURCES = {
+  observation: { kind: "reconstructed", storage: null },
   subnets: { kind: "reconstructed", storage: null },
   // #13166: same honest label as the children map's entry above -- the
   // parents view's block is the account's takes plus its child-keyed

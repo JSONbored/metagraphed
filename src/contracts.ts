@@ -2183,7 +2183,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-children",
     "/metagraph/accounts/{ss58}/children.json",
-    "Live child-hotkey delegation graph for one account (#6723, part of the child-hotkey delegation epic #6721) — every child hotkey this account currently delegates stake-weight to, per subnet, queried from the chain's own ChildKeys storage map at request time with 120s KV cache. subnets is null on RPC failure, distinct from a confirmed empty graph. The child_key_detail block beside the graph carries the STORED per-hotkey detail (#13166): the account's ChildkeyTake rows, its PendingChildKeys queue, its threshold bookkeeping and the ChildKeys capture history, read from the child-keys store — null until the engine's child-key capture lands, and on any testnet-addressed read.",
+    "Live child-hotkey delegation graph for one account (#6723, part of the child-hotkey delegation epic #6721) — every child hotkey this account currently delegates stake-weight to, per subnet, read at the finalized observation with a 120s cache. subnets is null on RPC failure. pending_updates lists PendingChildKeys including scheduled clears with no child entries. An omitted checked subnet has no pending entry. Null means unavailable evidence. The child_key_detail block beside the graph carries the STORED per-hotkey detail (#13166): the account's ChildkeyTake rows, its nonempty pending relations, its threshold bookkeeping and the ChildKeys capture history, read from the child-keys store — null until the engine's child-key capture lands, and on any testnet-addressed read.",
     "AccountChildrenArtifact",
     COMPUTED_LIVE,
   ),
@@ -4914,7 +4914,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/children",
     "/metagraph/accounts/{ss58}/children.json",
-    "Fetch the live child-hotkey delegation graph for one account (#6723, part of the child-hotkey delegation epic #6721) — every child hotkey this account currently delegates stake-weight to, per subnet, queried from the chain's own ChildKeys storage map at request time with 120s KV cache. subnets is null on RPC failure, distinct from a confirmed empty graph. The child_key_detail block beside the graph carries the STORED per-hotkey detail (#13166): the account's ChildkeyTake rows, its PendingChildKeys queue, its threshold bookkeeping and the ChildKeys capture history, read from the child-keys store — null until the engine's child-key capture lands, and on any testnet-addressed read.",
+    "Fetch the live child-hotkey delegation graph for one account (#6723, part of the child-hotkey delegation epic #6721) — every child hotkey this account currently delegates stake-weight to, per subnet, read at the finalized observation with a 120s cache. subnets is null on RPC failure. pending_updates lists PendingChildKeys including scheduled clears with no child entries. An omitted checked subnet has no pending entry. Null means unavailable evidence. The child_key_detail block beside the graph carries the STORED per-hotkey detail (#13166): the account's ChildkeyTake rows, its nonempty pending relations, its threshold bookkeeping and the ChildKeys capture history, read from the child-keys store — null until the engine's child-key capture lands, and on any testnet-addressed read.",
     "short",
     ["accounts"],
     [],

@@ -9,6 +9,11 @@ import {
   loadAccountParents,
   ACCOUNT_CHILDREN_FIELD_SOURCES,
 } from "../src/child-hotkey-delegation.ts";
+import {
+  DELEGATION_HASH,
+  delegationRpc,
+  PENDING_PREFIX,
+} from "./helpers/delegation-rpc.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { handleRequest } from "../workers/api.ts";
 import {
@@ -19,7 +24,7 @@ import {
   AccountChildrenArtifactSchema,
   AccountParentsArtifactSchema,
 } from "../schemas-src/routes/account-child-delegation.ts";
-import type { Row } from "./row-type.ts";
+import type { AnyFn, Row } from "./row-type.ts";
 import { mockEnv, parseJsonBody } from "./row-type.ts";
 
 function req(path: string) {
@@ -178,9 +183,7 @@ describe("decodeProportionAccountList", () => {
   });
 });
 
-function stubFetch(
-  handler: (url: unknown, init?: RequestInit) => Promise<Row>,
-) {
+function stubFetch(handler: AnyFn) {
   const orig = globalThis.fetch;
   globalThis.fetch = handler as unknown as typeof fetch;
   return () => {
@@ -205,191 +208,137 @@ describe("loadAccountChildren", () => {
     }
   });
 
-  test("computes the correct Blake2_128Concat storage-key prefix for the account", async () => {
-    let seenPrefix: string | undefined;
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        seenPrefix = body.params[0];
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
+  test("pins both key orders across sparse and paged membership", async () => {
+    const ids = [...Array.from({ length: 256 }, (_, i) => i), 513];
+    const account = KNOWN_CHILD_KEYS_PREFIX.slice(66);
+    const vector = concatBytes(compactU8(1), u64le(0n), CHILD_ACCOUNT_BYTES);
+    const rpc = delegationRpc(ids, (key) => {
+      if (key === KNOWN_CHILD_KEYS_PREFIX + "0102") return hex(vector);
+      if (key === KNOWN_CHILD_KEYS_PREFIX + "0300") return "0x00";
+      if (key === KNOWN_CHILD_KEYS_PREFIX + "0900") return hex(vector);
+      if (key === PENDING_PREFIX + "0102" + account)
+        return hex(concatBytes(compactU8(0), u64le(9734997)));
+      if (key === PENDING_PREFIX + "0900" + account)
+        return hex(concatBytes(vector, u64le(9731502)));
+      return null;
     });
+    const restore = stubFetch(rpc);
     try {
-      await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.equal(seenPrefix, KNOWN_CHILD_KEYS_PREFIX);
-    } finally {
-      restore();
-    }
-  });
-
-  test("subnets:[] when the hotkey has no children anywhere", async () => {
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      throw new Error("should not reach state_getStorage");
-    });
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.equal(data.schema_version, 1);
+      const result = await loadAccountChildren(mockEnv(), KNOWN_SS58);
+      const data = AccountChildrenArtifactSchema.parse(result);
       assert.equal(data.account, KNOWN_SS58);
-      assert.deepEqual(data.subnets, []);
+      assert.equal(data.schema_version, 1);
       assert.ok(data.queried_at);
+      assert.deepEqual(data.observation, {
+        block_hash: DELEGATION_HASH,
+        block_number: 0x94814c,
+        spec_version: 507,
+        checked_netuids: ids.slice(1),
+      });
+      const entries = [
+        { child: CHILD_ACCOUNT_SS58, proportion: "0", proportion_fraction: 0 },
+      ];
+      assert.deepEqual(data.subnets, [
+        { netuid: 9, entries },
+        { netuid: 513, entries },
+      ]);
+      assert.deepEqual(data.pending_updates, [
+        { netuid: 9, kind: "replace", cool_down_block: 9731502, entries },
+        { netuid: 513, kind: "clear", cool_down_block: 9734997, entries: [] },
+      ]);
     } finally {
       restore();
     }
   });
 
-  test("decodes children across multiple subnets, sorted by netuid", async () => {
-    // Two returned keys: prefix + netuid=9 (Identity: 0900) and netuid=1 (0100).
-    const keyNetuid9 = KNOWN_CHILD_KEYS_PREFIX + "0900";
-    const keyNetuid1 = KNOWN_CHILD_KEYS_PREFIX + "0100";
-    const valueForNetuid9 = hex(
-      concatBytes(
-        compactU8(1),
-        u64le(9_223_372_036_854_775_808n),
-        CHILD_ACCOUNT_BYTES,
-      ),
-    );
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return {
-          ok: true,
-          json: async () => ({ result: [keyNetuid9, keyNetuid1] }),
-        };
-      }
-      const key = body.params[0];
-      if (key === keyNetuid9) {
-        return { ok: true, json: async () => ({ result: valueForNetuid9 }) };
-      }
-      if (key === keyNetuid1) {
-        return { ok: true, json: async () => ({ result: null }) }; // ValueQuery default -> []
-      }
-      throw new Error(`unexpected key ${key}`);
-    });
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      // netuid=1 has an empty entries list, so it's filtered out of the
-      // response entirely (only subnets with actual children are shown).
-      assert.equal(data.subnets!.length, 1);
-      assert.equal(data.subnets![0].netuid, 9);
-      assert.equal(data.subnets![0].entries[0].child, CHILD_ACCOUNT_SS58);
-    } finally {
-      restore();
-    }
-  });
-
-  test("sorts multiple non-empty subnets ascending by netuid, not RPC return order", async () => {
-    const keyNetuid9 = KNOWN_CHILD_KEYS_PREFIX + "0900";
-    const keyNetuid3 = KNOWN_CHILD_KEYS_PREFIX + "0300";
-    const entryValue = hex(
-      concatBytes(compactU8(1), u64le(0n), CHILD_ACCOUNT_BYTES),
-    );
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        // Returned in descending order to prove the response is actually
-        // re-sorted, not just passed through.
-        return {
-          ok: true,
-          json: async () => ({ result: [keyNetuid9, keyNetuid3] }),
-        };
-      }
-      return { ok: true, json: async () => ({ result: entryValue }) };
-    });
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.deepEqual(
-        data.subnets!.map((s) => s.netuid),
-        [3, 9],
+  test("an empty pending key is different from no pending key", async () => {
+    for (const spec of [506, 507, 508]) {
+      const rpc = delegationRpc(
+        [0, 3, 7],
+        (key) => {
+          if (key.startsWith(PENDING_PREFIX + "0700"))
+            return hex(concatBytes(compactU8(0), u64le(0)));
+          return null;
+        },
+        spec,
       );
-    } finally {
-      restore();
-    }
-  });
-
-  test("subnets:null on state_getKeysPaged RPC failure", async () => {
-    const restore = stubFetch(async () => ({ ok: false }));
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.equal(data.subnets, null);
-    } finally {
-      restore();
-    }
-  });
-
-  test("subnets:null when a returned key's state_getStorage fetch fails", async () => {
-    const key = KNOWN_CHILD_KEYS_PREFIX + "0900";
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [key] }) };
+      const restore = stubFetch(rpc);
+      try {
+        const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
+        assert.deepEqual(data.subnets, []);
+        assert.deepEqual(
+          data.pending_updates,
+          spec === 508
+            ? null
+            : [{ netuid: 7, kind: "clear", cool_down_block: 0, entries: [] }],
+        );
+      } finally {
+        restore();
       }
-      return { ok: false };
-    });
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.equal(data.subnets, null);
-    } finally {
-      restore();
     }
   });
 
-  test("subnets:null when a returned value fails to decode", async () => {
-    const key = KNOWN_CHILD_KEYS_PREFIX + "0900";
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [key] }) };
+  test("a malformed pending observation cannot erase live relations or imply a clear", async () => {
+    const one = concatBytes(compactU8(1), u64le(1), CHILD_ACCOUNT_BYTES);
+    const six = concatBytes(compactU8(6), ...Array(6).fill(one.slice(1)));
+    for (const raw of [
+      "0xno",
+      "0x00",
+      hex(concatBytes(compactU8(1), u64le(1))),
+      hex(concatBytes(compactU8(0), u64le(2n ** 63n))),
+      hex(concatBytes(Uint8Array.of(1, 0), u64le(0))),
+      hex(concatBytes(six, u64le(0))),
+    ]) {
+      const restore = stubFetch(
+        delegationRpc([0, 7], (key) =>
+          key.startsWith(PENDING_PREFIX) ? raw : hex(one),
+        ),
+      );
+      try {
+        const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
+        assert.equal(data.pending_updates, null);
+        assert.equal(data.subnets?.[0].entries[0].child, CHILD_ACCOUNT_SS58);
+      } finally {
+        restore();
       }
-      return { ok: true, json: async () => ({ result: "0xnotvalid" }) };
-    });
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.equal(data.subnets, null);
-    } finally {
-      restore();
     }
   });
 
-  test("subnets:[] when state_getKeysPaged returns a non-array result", async () => {
-    // A malformed/unexpected RPC result shape (e.g. null instead of []) is
-    // treated the same as "no keys", not a decode failure -- state_getStorage
-    // is never called since there's nothing to look up.
-    let stateGetStorageCalled = false;
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: null }) };
+  test("a failed or malformed active read preserves a complete pending observation", async () => {
+    for (const bad of [true, false]) {
+      const restore = stubFetch(
+        delegationRpc([0, 7], (key) => {
+          if (key.startsWith(PENDING_PREFIX)) return null;
+          if (bad) throw new Error("offline");
+          return "0x04";
+        }),
+      );
+      try {
+        const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
+        assert.equal(data.subnets, null);
+        assert.deepEqual(data.pending_updates, []);
+      } finally {
+        restore();
       }
-      stateGetStorageCalled = true;
-      return { ok: true, json: async () => ({ result: null }) };
-    });
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.deepEqual(data.subnets, []);
-      assert.equal(stateGetStorageCalled, false);
-    } finally {
-      restore();
     }
   });
 
-  test("subnets:null when a returned key is malformed (too short to carry a netuid suffix)", async () => {
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: ["0x00"] }) };
+  test("a missing page or mismatched membership leaves both graphs unknown", async () => {
+    for (const result of [null, ["0x00"], []]) {
+      const rpc = delegationRpc();
+      const restore = stubFetch(async (url, init) => {
+        if (JSON.parse(String(init?.body)).method === "state_getKeysPaged")
+          return Response.json({ result });
+        return rpc(String(url), init);
+      });
+      try {
+        const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
+        assert.equal(data.subnets, null);
+        assert.equal(data.pending_updates, null);
+        assert.equal(data.observation, null);
+      } finally {
+        restore();
       }
-      throw new Error("should not reach state_getStorage");
-    });
-    try {
-      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
-      assert.equal(data.subnets, null);
-    } finally {
-      restore();
     }
   });
 
@@ -399,6 +348,8 @@ describe("loadAccountChildren", () => {
       account: KNOWN_SS58,
       subnets: [],
       queried_at: "2026-01-01T00:00:00.000Z",
+      observation: null,
+      pending_updates: null,
     };
     const env = {
       METAGRAPH_CONTROL: {
@@ -441,13 +392,7 @@ describe("loadAccountChildren", () => {
         },
       },
     };
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
+    const restore = stubFetch(delegationRpc());
     try {
       await loadAccountChildren(env as unknown as Env, KNOWN_SS58);
       assert.equal(putOptions!.expirationTtl, CHILD_HOTKEY_KV_TTL);
@@ -522,13 +467,7 @@ describe("loadAccountChildren", () => {
         },
       },
     };
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
+    const restore = stubFetch(delegationRpc());
     try {
       const data = await loadAccountChildren(env as unknown as Env, KNOWN_SS58);
       assert.deepEqual(data.subnets, []);
@@ -546,13 +485,7 @@ describe("loadAccountChildren", () => {
         async put() {},
       },
     };
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
+    const restore = stubFetch(delegationRpc());
     try {
       const data = await loadAccountChildren(env as unknown as Env, KNOWN_SS58);
       assert.deepEqual(data.subnets, []);
@@ -563,72 +496,32 @@ describe("loadAccountChildren", () => {
 });
 
 describe("loadAccountParents", () => {
-  test("reads ParentKeys, not ChildKeys — a different pallet-item prefix", async () => {
-    let seenPrefix;
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        seenPrefix = body.params[0];
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
-    try {
-      await loadAccountParents(mockEnv(), KNOWN_SS58);
-      assert.notEqual(seenPrefix, KNOWN_CHILD_KEYS_PREFIX);
-      // Same twox128("SubtensorModule") pallet prefix, different item hash.
-      assert.ok(seenPrefix!.startsWith("0x658faa385070e074c85bf6b568cf0555"));
-    } finally {
-      restore();
-    }
-  });
-
-  test("decodes a parent entry using the 'parent' field name", async () => {
-    // Discover the real ParentKeys prefix from a live call rather than
-    // hardcoding a second golden value (storageMapPrefix is already
-    // independently verified via twox-storage-key.test.ts).
-    let seenPrefix;
-    const restore1 = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        seenPrefix = body.params[0];
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
-    await loadAccountParents(mockEnv(), KNOWN_SS58);
-    restore1();
-
-    const key = seenPrefix! + "0500";
-    const value = hex(
-      concatBytes(compactU8(1), u64le(0n), CHILD_ACCOUNT_BYTES),
+  test("reads only ParentKeys and uses the parent field", async () => {
+    const seen: string[] = [];
+    const restore = stubFetch(
+      delegationRpc([0, 5], (key) => {
+        seen.push(key);
+        return hex(concatBytes(compactU8(1), u64le(0n), CHILD_ACCOUNT_BYTES));
+      }),
     );
-    const restore2 = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [key] }) };
-      }
-      return { ok: true, json: async () => ({ result: value }) };
-    });
     try {
       const data = await loadAccountParents(mockEnv(), KNOWN_SS58);
+      assert.equal(seen.length, 1);
+      assert.equal(seen[0].slice(0, 34), KNOWN_CHILD_KEYS_PREFIX.slice(0, 34));
+      assert.ok(!seen[0].startsWith(KNOWN_CHILD_KEYS_PREFIX));
+      assert.ok(!seen[0].startsWith(PENDING_PREFIX));
       assert.equal(data.subnets![0].netuid, 5);
       assert.equal(data.subnets![0].entries[0].parent, CHILD_ACCOUNT_SS58);
+      assert.equal("pending_updates" in data, false);
     } finally {
-      restore2();
+      restore();
     }
   });
 });
 
 describe("GET /api/v1/accounts/{ss58}/children and /parents via the Worker", () => {
   test("children route returns 200 with an empty subnets list for a hotkey with none", async () => {
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
+    const restore = stubFetch(delegationRpc());
     try {
       const res = await handleRequest(
         req(`/api/v1/accounts/${KNOWN_SS58}/children`),
@@ -651,13 +544,7 @@ describe("GET /api/v1/accounts/{ss58}/children and /parents via the Worker", () 
   });
 
   test("parents route returns 200 with an empty subnets list", async () => {
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
+    const restore = stubFetch(delegationRpc());
     try {
       const res = await handleRequest(
         req(`/api/v1/accounts/${KNOWN_SS58}/parents`),
@@ -842,13 +729,7 @@ describe("GET /api/v1/accounts/{ss58}/children and /parents via the Worker", () 
     const env = {
       RPC_RATE_LIMITER: { limit: async () => ({ success: true }) },
     };
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
+    const restore = stubFetch(delegationRpc());
     try {
       const res = await handleRequest(
         req(`/api/v1/accounts/${KNOWN_SS58}/children`),
@@ -870,13 +751,7 @@ describe("GET /api/v1/accounts/{ss58}/children and /parents via the Worker", () 
     const env = {
       RPC_RATE_LIMITER: { limit: async () => ({ success: true }) },
     };
-    const restore = stubFetch(async (_url, init) => {
-      const body = JSON.parse(init!.body as string);
-      if (body.method === "state_getKeysPaged") {
-        return { ok: true, json: async () => ({ result: [] }) };
-      }
-      return { ok: true, json: async () => ({ result: null }) };
-    });
+    const restore = stubFetch(delegationRpc());
     try {
       const res = await handleRequest(
         req(`/api/v1/accounts/${KNOWN_SS58}/parents`),

@@ -60,7 +60,7 @@ export const PendingChildKeyEntrySchema = z
       .min(0)
       .nullable()
       .describe(
-        "The block the pending relations apply at (SubtensorModule.PendingChildKeys' cool-down). Null when the capture did not carry it.",
+        "Earliest cooldown height. Application requires separate evidence. Null if unavailable.",
       ),
     captured_at: z.string().nullable(),
   })
@@ -115,7 +115,7 @@ export const ChildKeyDetailSchema = z
     pending: z
       .array(PendingChildKeyEntrySchema)
       .describe(
-        "The account's scheduled child relations, ordered by (netuid, child).",
+        "Stored, nonempty pending relations ordered by (netuid, child). Use pending_updates for live clear requests.",
       ),
     pending_count: z.int().min(1).nullable(),
     threshold: ChildkeyThresholdSchema.nullable().describe(
@@ -172,11 +172,45 @@ const ChildDelegationSubnetSchema = z
     "One subnet's child-hotkey delegation entries in an account's live children graph.",
   );
 
+const DelegationObservationSchema = z
+  .object({
+    block_number: z.int().nonnegative(),
+    block_hash: z.string(),
+    spec_version: z.int().nonnegative(),
+    checked_netuids: z.array(z.int().min(1).max(65535)),
+  })
+  .strict()
+  .describe(
+    "Finalized block and complete active non-root membership for this graph. Independent of stored child_key_detail captures.",
+  );
+
+const PendingUpdateSchema = z
+  .object({
+    netuid: z.int().min(1).max(65535),
+    kind: z.enum(["clear", "replace"]),
+    cool_down_block: z
+      .int()
+      .nonnegative()
+      .describe(
+        "Earliest cooldown height. Only SetChildren confirms application.",
+      ),
+    entries: z.array(ChildDelegationEntrySchema),
+  })
+  .strict();
+
 export const AccountChildrenArtifactSchema = z
   .object({
     schema_version: z.int(),
     account: z.string(),
     subnets: z.array(ChildDelegationSubnetSchema).nullable().optional(),
+    observation: DelegationObservationSchema.nullable().optional(),
+    pending_updates: z
+      .array(PendingUpdateSchema)
+      .nullable()
+      .optional()
+      .describe(
+        "PendingChildKeys at the finalized observation. An empty entries list means a scheduled clear. Omission of a checked subnet means an absent key. Null means missing or unsupported evidence.",
+      ),
     queried_at: z.string().nullable().optional(),
     // #13166: the stored detail beside the live graph -- additive and
     // optional, null until the engine's child-key capture lands (and on any
@@ -220,6 +254,7 @@ export const AccountParentsArtifactSchema = z
     schema_version: z.int(),
     account: z.string(),
     subnets: z.array(ParentDelegationSubnetSchema).nullable().optional(),
+    observation: DelegationObservationSchema.nullable().optional(),
     queried_at: z.string().nullable().optional(),
     // #13166: the stored detail beside the live graph -- additive and
     // optional, null until the engine's child-key capture lands (and on any
