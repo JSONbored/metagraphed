@@ -1,4 +1,5 @@
 import { decodeSs58 } from "./ss58.ts";
+import { summarizeBlockEconomics } from "./block-economics.ts";
 import type { ChainDetailSyncRows } from "./chain-detail-sync-payload.ts";
 import {
   CHAIN_CORE_HEADER_BATCH,
@@ -275,6 +276,7 @@ async function brokenLink(
  * declares, and those the core holds of it. */
 interface HeldCounts {
   block: number;
+  complete: boolean;
   declared: { extrinsics: number; events: number };
   stored: { extrinsics: number; events: number };
 }
@@ -299,11 +301,12 @@ async function heldCounts(
     block_number: string | number;
     dx: string | number;
     de: string | number;
+    complete: boolean;
     x: string | number;
     e: string | number;
   }>(
     `SELECT b.block_number, b.extrinsic_count AS dx, b.event_count AS de,
-       COALESCE(x.c, 0) AS x, COALESCE(e.c, 0) AS e
+       b.economics_complete IS TRUE AS complete, COALESCE(x.c, 0) AS x, COALESCE(e.c, 0) AS e
      FROM chain.blocks b
      LEFT JOIN (SELECT block_number, count(*) AS c FROM chain.extrinsics
        WHERE network_id = ? AND block_number BETWEEN ? AND ? AND block_number = ANY(?::bigint[])
@@ -317,9 +320,121 @@ async function heldCounts(
   );
   return rows.map((row) => ({
     block: Number(row.block_number),
+    complete: row.complete,
     declared: { extrinsics: Number(row.dx), events: Number(row.de) },
     stored: { extrinsics: Number(row.x), events: Number(row.e) },
   }));
+}
+
+// Only a whole replay of an incomplete block takes this path. The account
+// index deliberately omits keyless events (including Issued) and pallet
+// bookkeeping. Reconcile the full decode before projecting that index.
+async function repairEconomics(
+  tx: ChainCoreTransaction,
+  network: string,
+  header: Row,
+  extrinsics: Row[],
+  events: Row[],
+  accounts: Row[],
+) {
+  const block = String(header.block_number);
+  const raw = new Map(events.map((e) => [e.event_index, e]));
+  const decoded = new Map(accounts.map((a) => [a.event_index, a]));
+  const xs = new Set(extrinsics.map((x) => x.extrinsic_index));
+  if (
+    header.extrinsic_count !== extrinsics.length ||
+    header.chain_event_count !== events.length ||
+    header.account_event_count !== accounts.length ||
+    xs.size !== extrinsics.length ||
+    raw.size !== events.length ||
+    decoded.size !== accounts.length ||
+    extrinsics.some((_, i) => !xs.has(i)) ||
+    events.some((_, i) => !raw.has(i)) ||
+    accounts.some(
+      (a) =>
+        raw.get(a.event_index)?.method !== a.event_kind ||
+        raw.get(a.event_index)!.extrinsic_index !== a.extrinsic_index,
+    ) ||
+    events.some(
+      (e) =>
+        !decoded.has(e.event_index) &&
+        ((e.pallet === "Balances" &&
+          (e.method === "Transfer" || e.method === "Issued")) ||
+          (e.pallet === "SubtensorModule" &&
+            (e.method === "StakeAdded" || e.method === "StakeRemoved"))),
+    )
+  )
+    throw new Error(`block ${block} has an incomplete economics replay`);
+
+  const summary = summarizeBlockEconomics(extrinsics, accounts);
+  // Match identities and arguments at every index, plus any indexed
+  // contributions already held. Never replace a measured category, a
+  // completed summary, fees, tips or the original observation timestamps.
+  const repaired = await tx.query(
+    `WITH replay AS (
+       SELECT ?::text AS network, ?::bigint AS n, ?::integer AS spec, ?::integer AS ac,
+         ?::bigint AS nt, ?::bigint AS sf, ?::bigint AS iss, ?::integer[] AS ids
+     ), calls AS (
+       SELECT * FROM unnest(?::integer[], ?::text[], ?::text[]) AS t(i, h, args)
+     ), events AS (
+       SELECT * FROM unnest(?::integer[], ?::text[], ?::text[], ?::text[], ?::integer[]) AS t(i, p, m, args, x)
+     ), decoded AS (
+       SELECT * FROM unnest(?::integer[], ?::integer[], ?::bigint[]) AS t(i, netuid, amount)
+     )
+     UPDATE chain.blocks b SET economics_complete = true,
+       account_event_count = r.ac, native_transfer_rao = r.nt, stake_flow_rao = r.sf,
+       issuance_rao = r.iss, subnet_ids = r.ids
+     FROM replay r
+     WHERE b.network_id = r.network AND b.block_number = r.n AND b.spec_version = r.spec
+       AND b.economics_complete IS NOT TRUE
+       AND (b.account_event_count IS NULL OR b.account_event_count = r.ac)
+       AND (b.native_transfer_rao IS NULL OR b.native_transfer_rao = r.nt)
+       AND (b.stake_flow_rao IS NULL OR b.stake_flow_rao = r.sf)
+       AND (b.issuance_rao IS NULL OR b.issuance_rao = r.iss)
+       AND (b.subnet_ids IS NULL OR b.subnet_ids = r.ids)
+       AND NOT EXISTS (
+         SELECT FROM calls c LEFT JOIN chain.extrinsics x
+           ON x.network_id = r.network AND x.block_number = ? AND x.extrinsic_index = c.i
+         WHERE x.extrinsic_index IS NULL OR x.extrinsic_hash IS DISTINCT FROM decode(c.h, 'hex')
+           OR x.args IS DISTINCT FROM c.args::jsonb)
+       AND NOT EXISTS (
+         SELECT FROM events t LEFT JOIN chain.events e
+           ON e.network_id = r.network AND e.block_number = ? AND e.event_index = t.i
+         LEFT JOIN chain.event_kinds k ON k.kind = e.kind
+         WHERE k.pallet IS DISTINCT FROM t.p OR k.name IS DISTINCT FROM t.m
+           OR e.args IS DISTINCT FROM t.args::jsonb OR e.extrinsic_index IS DISTINCT FROM t.x)
+       AND NOT EXISTS (
+         SELECT FROM chain.account_events a LEFT JOIN decoded d ON d.i = a.event_index
+         WHERE a.network_id = r.network AND a.block_number = ?
+           AND (d.i IS NULL OR a.netuid IS DISTINCT FROM d.netuid OR a.amount_rao IS DISTINCT FROM d.amount))
+     RETURNING b.block_number`,
+    [
+      network,
+      block,
+      String(header.spec_version),
+      String(accounts.length),
+      decimalToRao(summary.native_transfer_tao),
+      decimalToRao(summary.stake_flow_tao),
+      decimalToRao(summary.issuance_tao),
+      summary.subnet_ids.map(String),
+      extrinsics.map((x) => String(x.extrinsic_index)),
+      extrinsics.map((x) => hexBytes(x.extrinsic_hash)),
+      extrinsics.map((x) => jsonText(x.call_args)),
+      events.map((e) => String(e.event_index)),
+      events.map((e) => String(e.pallet)),
+      events.map((e) => String(e.method)),
+      events.map((e) => jsonText(e.args)),
+      events.map((e) => text(e.extrinsic_index)),
+      accounts.map((a) => String(a.event_index)),
+      accounts.map((a) => text(a.netuid)),
+      accounts.map((a) => decimalToRao(a.amount_tao)),
+      block,
+      block,
+      block,
+    ],
+  );
+  if (!repaired.length)
+    throw new Error(`block ${block} economics replay disagrees with held data`);
 }
 
 function pairs(rows: readonly Row[], pallet: string, name: string) {
@@ -595,8 +710,8 @@ export async function writeChainCoreBatch(
   const blockHashes = blocks.map((row) => hexBytes(row.block_hash));
   const of = (row: Row) =>
     extrinsicsByBlock.get(Number(row.block_number)) ?? [];
-  // A re-sent block keeps its row and only fills a header field it lacks
-  // (migration 0067, below); a block held under another hash keeps its row,
+  // A re-sent block keeps its row and can fill missing header fields or a
+  // missing summary below. A block held under another hash keeps its row,
   // and the check below refuses the batch. DO NOTHING names no constraint, so
   // every unique key is its arbiter: a block two batches insert at once (its
   // number and its hash both unique) is a wait on the first, never a
@@ -716,9 +831,22 @@ export async function writeChainCoreBatch(
       };
       const same = (a: typeof incoming, b: typeof incoming) =>
         a.extrinsics === b.extrinsics && a.events === b.events;
-      if (same(held.stored, held.declared) && same(incoming, held.stored))
+      if (same(held.stored, held.declared) && same(incoming, held.stored)) {
         whole.add(held.block);
-      else
+        if (!held.complete) {
+          const matches = (r: Row) => r.block_number === held.block;
+          const header = blocks.find(matches)!;
+          if (header.economics_complete === 1)
+            await repairEconomics(
+              tx,
+              network,
+              header,
+              of(header),
+              rows.chainEventRows.filter(matches),
+              rows.accountEventRows.filter(matches),
+            );
+        }
+      } else
         log(
           JSON.stringify({
             event: "chain-core-held-block-mismatch",
