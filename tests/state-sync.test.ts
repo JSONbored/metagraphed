@@ -7,7 +7,11 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test } from "vitest";
 import { StateSyncSchema, type StateSync } from "../schemas-src/state-sync.ts";
+import { createStateAlphaPoolsStore } from "../src/db/state-alpha-pools.ts";
+import { NEWEST_POOLS } from "../src/db/state-stake-capital.ts";
+import { createStateStakeReads } from "../src/db/state-stake-reads.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
 import {
   selectedStateSyncStore,
   type StateSyncQuery,
@@ -1129,6 +1133,77 @@ describe("the writer lands passes in the state schema", () => {
         },
       ],
     );
+  });
+
+  test("a completed empty epoch keeps former pools out of current stake", async () => {
+    const netuid = 109;
+    const key = k(1);
+    const hotkey = encodeAccountId32(Buffer.from(key.slice(2), "hex"))!;
+    const state = { query: run(db) };
+    const pools = createStateAlphaPoolsStore(state);
+    const stake = createStateStakeReads(state);
+    const pass = (block: number, amount?: string) => ({
+      family: "hotkey-alpha",
+      ...read(block),
+      range: whole,
+      subnets: [
+        {
+          netuid,
+          epoch_block: block - 1,
+          hotkeys: amount ? [key] : [],
+          total_alpha: amount ? [amount] : [],
+          total_shares: amount ? ["1.25"] : [],
+        },
+      ],
+    });
+    const prior = { ...pass(200, "9007199254740993"), historical: true };
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(T0) }];
+    await write({
+      family: "stake-shares",
+      ...read(300),
+      range: whole,
+      rows: [],
+    });
+    await write({ ...pass(250), subnets: [] });
+    assert.equal(await pools.pools(netuid), null);
+    await assert.rejects(write(prior), /unbounded historical epoch/);
+    await write({ ...pass(300), chunk: { count: 2, index: 0 } });
+    await assert.rejects(write(prior), /unbounded historical epoch/);
+    await write({
+      ...pass(300),
+      chunk: { count: 2, index: 1 },
+      subnets: [],
+    });
+    assert.equal((await write(prior)).written, 1);
+    assert.equal((await write(prior)).written, 0);
+    await assert.rejects(
+      write({ ...pass(300, "5"), historical: true }),
+      /inconsistent/,
+    );
+    await write({ ...pass(100, "7"), historical: true });
+    const latest = (await pools.history(netuid, hotkey, { limit: 1 }))!;
+    assert.equal(latest.observed_block, 300);
+    assert.equal(latest.oldest_block, 100);
+    assert.equal(latest.points[0]!.alpha, null);
+    assert.equal(latest.points[0]!.shares, null);
+    const earlier = (await pools.history(netuid, hotkey, { before: 300 }))!;
+    assert.deepEqual(
+      earlier.points.map((p) => [p.epoch_block, p.alpha]),
+      [
+        [199, "9007199254740993"],
+        [99, "7"],
+      ],
+    );
+    const current = (await pools.pools(netuid))!;
+    assert.equal(current.block_number, 300);
+    assert.equal(current.pool_count, 0);
+    assert.equal(current.subnet_alpha, "0");
+    assert.equal((await pools.holders(netuid, hotkey))!.pool, null);
+    assert.deepEqual((await stake.chainHolders())!.rows, []);
+    assert.equal((await stake.subnetHolders(netuid, 10))!.block, 300);
+    assert.deepEqual(await sql(`${NEWEST_POOLS} SELECT * FROM pool`), []);
+    await write(pass(400, "9"));
+    assert.equal((await pools.pools(netuid))!.subnet_alpha, "9");
   });
 
   test("a held long epoch does not block a different subnet's missing epoch", async () => {
