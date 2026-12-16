@@ -913,7 +913,7 @@ export interface paths {
         };
         /**
          * Fetch one account's child-hotkey delegations
-         * @description Fetch the live child-hotkey delegation graph for one account (#6723, part of the child-hotkey delegation epic #6721) — every child hotkey this account currently delegates stake-weight to, per subnet, queried from the chain's own ChildKeys storage map at request time with 120s KV cache. subnets is null on RPC failure, distinct from a confirmed empty graph. The child_key_detail block beside the graph carries the STORED per-hotkey detail (#13166): the account's ChildkeyTake rows, its PendingChildKeys queue, its threshold bookkeeping and the ChildKeys capture history, read from the child-keys store — null until the engine's child-key capture lands, and on any testnet-addressed read.
+         * @description Fetch the live child-hotkey delegation graph for one account (#6723, part of the child-hotkey delegation epic #6721) — every child hotkey this account currently delegates stake-weight to, per subnet, read at the finalized observation with a 120s cache. subnets is null on RPC failure. pending_updates lists PendingChildKeys including scheduled clears with no child entries. An omitted checked subnet has no pending entry. Null means unavailable evidence. The child_key_detail block beside the graph carries the STORED per-hotkey detail (#13166): the account's ChildkeyTake rows, its nonempty pending relations, its threshold bookkeeping and the ChildKeys capture history, read from the child-keys store — null until the engine's child-key capture lands, and on any testnet-addressed read.
          */
         get: operations["accountChildren"];
         put?: never;
@@ -7133,6 +7133,25 @@ export interface components {
                     storage: string | null;
                 };
             };
+            observation?: {
+                block_hash: string;
+                block_number: number;
+                checked_netuids: number[];
+                spec_version: number;
+            } | null;
+            /** @description PendingChildKeys at the finalized observation. An empty entries list means a scheduled clear. Omission of a checked subnet means an absent key. Null means missing or unsupported evidence. */
+            pending_updates?: {
+                /** @description Earliest cooldown height. Only SetChildren confirms application. */
+                cool_down_block: number;
+                entries: {
+                    child: string | null;
+                    proportion: string;
+                    proportion_fraction: number;
+                }[];
+                /** @enum {string} */
+                kind: "clear" | "replace";
+                netuid: number;
+            }[] | null;
             queried_at?: string | null;
             schema_version: number;
             subnets?: {
@@ -7590,6 +7609,12 @@ export interface components {
                     storage: string | null;
                 };
             };
+            observation?: {
+                block_hash: string;
+                block_number: number;
+                checked_netuids: number[];
+                spec_version: number;
+            } | null;
             queried_at?: string | null;
             schema_version: number;
             subnets?: {
@@ -10707,7 +10732,7 @@ export interface components {
             /** @description The account's parent-keyed relation history, newest capture first, store-capped. */
             history: components["schemas"]["ChildKeysHistoryEntry"][];
             history_count: number | null;
-            /** @description The account's scheduled child relations, ordered by (netuid, child). */
+            /** @description Stored, nonempty pending relations ordered by (netuid, child). Use pending_updates for live clear requests. */
             pending: components["schemas"]["PendingChildKeyEntry"][];
             pending_count: number | null;
             take_count: number | null;
@@ -13457,7 +13482,7 @@ export interface components {
         PendingChildKeyEntry: {
             captured_at: string | null;
             child: string;
-            /** @description The block the pending relations apply at (SubtensorModule.PendingChildKeys' cool-down). Null when the capture did not carry it. */
+            /** @description Earliest cooldown height. Application requires separate evidence. Null if unavailable. */
             cool_down_block: number | null;
             netuid: number;
             /** @description The scheduled stake-weight proportion -- the raw stringified u64 (0..u64::MAX represents 0..100%). */
@@ -19786,6 +19811,28 @@ export interface operations {
                      *             "storage": "example"
                      *           }
                      *         },
+                     *         "observation": {
+                     *           "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "block_number": 5000000,
+                     *           "checked_netuids": [
+                     *             7
+                     *           ],
+                     *           "spec_version": 1
+                     *         },
+                     *         "pending_updates": [
+                     *           {
+                     *             "cool_down_block": 5000000,
+                     *             "entries": [
+                     *               {
+                     *                 "child": "example",
+                     *                 "proportion": "example",
+                     *                 "proportion_fraction": 0.5
+                     *               }
+                     *             ],
+                     *             "kind": "clear",
+                     *             "netuid": 7
+                     *           }
+                     *         ],
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1,
                      *         "subnets": [
@@ -19939,6 +19986,14 @@ export interface operations {
                      *             "kind": "measured",
                      *             "storage": "example"
                      *           }
+                     *         },
+                     *         "observation": {
+                     *           "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "block_number": 5000000,
+                     *           "checked_netuids": [
+                     *             7
+                     *           ],
+                     *           "spec_version": 1
                      *         },
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1,
@@ -26382,6 +26437,28 @@ export interface operations {
                      *             "storage": "example"
                      *           }
                      *         },
+                     *         "observation": {
+                     *           "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "block_number": 5000000,
+                     *           "checked_netuids": [
+                     *             7
+                     *           ],
+                     *           "spec_version": 1
+                     *         },
+                     *         "pending_updates": [
+                     *           {
+                     *             "cool_down_block": 5000000,
+                     *             "entries": [
+                     *               {
+                     *                 "child": "example",
+                     *                 "proportion": "example",
+                     *                 "proportion_fraction": 0.5
+                     *               }
+                     *             ],
+                     *             "kind": "clear",
+                     *             "netuid": 7
+                     *           }
+                     *         ],
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1,
                      *         "subnets": [
@@ -28408,6 +28485,14 @@ export interface operations {
                      *             "kind": "measured",
                      *             "storage": "example"
                      *           }
+                     *         },
+                     *         "observation": {
+                     *           "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "block_number": 5000000,
+                     *           "checked_netuids": [
+                     *             7
+                     *           ],
+                     *           "spec_version": 1
                      *         },
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1,
