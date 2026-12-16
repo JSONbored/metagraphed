@@ -666,17 +666,30 @@ async function balances() {
     assert.ok(augustSeed && !augustSeed.carried && augustSeed.source_day==="2026-08-26");
     assert.equal(augustSeed.block_number,8932668);
     checks.push({p:augustSeed, ss58:augustSigner});
-    // July 25 close, successful extrinsic 7. Check the same lower bound
-    // through earlier and later account pages after a committed recovery.
-    const julySigner = "5FLoWCDovMPeH3Gv4syQSZ8TuKcMv6N27g8diDU8zJSeRv8m";
-    const july = await days({window:"30d",before:"2026-07-26"},julySigner);
+    // A weights signer may have a nonce with no native balance. Verify
+    // extrinsic 7's signer against the archive before accepting an empty
+    // result, and require a funded account at the very same UTC close.
+    const weightsSigner = "5FLoWCDovMPeH3Gv4syQSZ8TuKcMv6N27g8diDU8zJSeRv8m";
+    const signerPage = await days({window:"30d",before:"2026-07-26"},weightsSigner);
+    const id = accountIdFromSs58(weightsSigner)!;
+    const key = "0x"+Buffer.concat([storageMapPrefix("System","Account"),blake2b(id,{dkLen:16}),id]).toString("hex");
+    const julyHash = await rpc("chain_getBlockHash",[8702316]);
+    const account = await rpc("state_getStorage",[key,julyHash]);
+    if (account !== null) {
+      assert.match(account,/^0x[0-9a-f]{112}$/);
+      const raw = Buffer.from(account.slice(2),"hex");
+      assert.deepEqual([16,24,32].map(i=>raw.readBigUInt64LE(i)),[0n,0n,0n]);
+    }
+    assert.equal(signerPage.point_count,0);
+    console.log(JSON.stringify({block:8702316,julyHash,signer_unfunded:true,account_present:account!==null}));
+    const july = await days({window:"30d",before:"2026-07-26"},augustSigner);
     const julySeed = july.points.at(-1);
     assert.ok(julySeed && !julySeed.carried && julySeed.source_day==="2026-07-25");
     assert.equal(julySeed.block_number,8702316);
-    checks.push({p:julySeed,ss58:julySigner});
-    const julyRange = await days({window:"90d",before:"2026-09-28"},julySigner);
+    checks.push({p:julySeed,ss58:augustSigner});
+    const julyRange = await days({window:"90d",before:"2026-09-28"},augustSigner);
     assert.deepEqual(julyRange.points.filter((v:any)=>v.day==="2026-07-25"),[julySeed]);
-    for (const page of [absent,current,older,seedPage,september,august,july,julyRange]) {
+    for (const page of [absent,current,older,seedPage,september,august,signerPage,july,julyRange]) {
       assert.equal(page.captured_from,current.captured_from);
       assert.ok(page.captured_from <= "2026-07-25");
       if (page.account_first_day) assert.ok(page.account_first_day >= page.captured_from);
