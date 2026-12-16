@@ -892,6 +892,44 @@ async function candleCoverage() {
   await surface("/subnets/7/chart","subnets._netuid_.chart-",["Older candles","Source coverage from"]);
 }
 
+async function genesisRecovery() {
+  const genesis = "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03";
+  assert.equal(await rpc("chain_getBlockHash",[0]),genesis);
+  assert.equal(await rpc("state_getStorage",["0x"+Buffer.from(storageMapPrefix("Timestamp","Now")).toString("hex"),genesis]),null);
+  const base = "0x"+Buffer.from(storageMapPrefix("System","Account")).toString("hex");
+  const keys:string[] = await rpc("state_getKeysPaged",[base,2,null,genesis]);
+  assert.equal(new Set(keys).size,2);
+  const missing = Buffer.alloc(32);
+  keys.push(base+Buffer.concat([blake2b(missing,{dkLen:16}),missing]).toString("hex"));
+  for (const [index,key] of keys.entries()) {
+    const id=Buffer.from(key.slice(-64),"hex");
+    assert.equal(key,base+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
+    const ss58=encodeAccountId32(id)!;
+    const raw=await rpc("state_getStorage",[key,genesis]);
+    let balance=null;
+    if(index===2) assert.equal(raw,null);
+    else {
+      assert.match(raw,/^0x[0-9a-f]{96}$/);
+      const data=Buffer.from(raw.slice(2),"hex");
+      const [free,reserved,misc,fee]=[16,24,32,40].map(n=>data.readBigUInt64LE(n));
+      assert.ok(free+reserved>0n);
+      balance={free_rao:String(free),reserved_rao:String(reserved),misc_frozen_rao:String(misc),
+        fee_frozen_rao:String(fee),total_rao:String(free+reserved)};
+    }
+    for (const before of ["2023-03-20","2026-12-01"]) {
+      const args={ss58,window:"30d",before};
+      const response=await check("accounts/"+ss58+"/balance/history?window=30d&before="+before,
+        "account_balance_history",args,`ss58 through captured_from point_count next_before
+        genesis { block_number block_hash balance { free_rao reserved_rao total_rao misc_frozen_rao fee_frozen_rao } }`);
+      assert.deepEqual(response.genesis,{block_number:0,block_hash:genesis,balance});
+      assert.ok(response.points.every((p:any)=>p.block_number>0));
+      if(before==="2023-03-20") assert.deepEqual([response.point_count,response.next_before],[0,null]);
+    }
+    if(!index) await surface("/accounts/"+ss58,"accounts._ss58-",["Balance at genesis","has no timestamp","This account had no entry at genesis."]);
+    console.log(JSON.stringify({genesis,index,entry:raw!==null,pages:2,matched:true}));
+  }
+}
+
 async function genesisTime() {
   const genesis="0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03";
   const first="0xa97f42f48fddd14f4c7443b46f9961a227c9a699e60f74dd08346713ba5dcd4c";
@@ -1803,6 +1841,8 @@ async function surface(path: string, prefix: string, markers: string[]) {
 await prepareMcpProbe(endpoint);
 if (["account-transition","summary-boundaries","summary-source","summary-recovery","migration-recovery"].includes(phase)) {
   await accountTransition();
+} else if (phase === "genesis-recovery") {
+  await genesisRecovery();
 } else if (phase === "genesis-time") {
   await genesisTime();
 } else if (phase === "candle-source") {
