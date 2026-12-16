@@ -975,7 +975,7 @@ async function writeChunk(
     const legacy = body.historical && body.block_number < 3_014_340;
     if (
       (legacy && (!body.close_kind || body.block_number === 0)) ||
-      body.rows.some((row) => ("misc_frozen" in row) !== Boolean(legacy))
+      body.rows.some((row) => "misc_frozen" in row !== Boolean(legacy))
     )
       fail(STATE_SYNC_INVALID, "unexpected balance lock layout");
   }
