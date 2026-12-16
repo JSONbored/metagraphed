@@ -8,15 +8,12 @@ import {
   MAX_CANDLES,
   MAX_OHLC_WINDOW_DAYS,
   OHLC_INTERVALS,
+  ohlcWindow,
   type OhlcBucket,
 } from "./subnet-ohlc.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadIndexedSubnetOhlcRows } from "./subnet-indexed-aggregates.ts";
-
-/** Same day length the REST/MCP callers and data-api use, so every tier
- * resolves the same ?days= to the same request-time cutoff. */
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A finite number from a cell the engine may hand back as a string. */
 function finite(value: unknown): number | null {
@@ -32,6 +29,8 @@ export interface SubnetOhlcQuery {
   interval?: unknown;
   /** 1..MAX_OHLC_WINDOW_DAYS. Same reasoning. */
   days?: unknown;
+  /** Exclusive UTC timestamp on bucket starts. */
+  before?: string | null;
   /** How many candles to return, newest-first, up to MAX_CANDLES (#10318).
    * The window is unchanged -- `candle_count` still reports what the window
    * holds, so a narrowed page keeps its denominator. */
@@ -91,10 +90,10 @@ export async function loadSubnetOhlcColdTier(
   if (days === null || days < 1 || days > MAX_OHLC_WINDOW_DAYS) {
     return { kind: "miss" };
   }
-  const cutoff = Date.now() - days * DAY_MS;
+  const { start, until } = ohlcWindow(query.before, days, intervalMs, Date.now);
 
   const indexed = await declineRetainedHistoryFailure(
-    loadIndexedSubnetOhlcRows(env, subnet, cutoff, intervalMs),
+    loadIndexedSubnetOhlcRows(env, subnet, start, intervalMs, until),
   );
   if (indexed === null) return { kind: "gap" };
   const rows = indexed;
@@ -165,6 +164,7 @@ export async function loadSubnetOhlcColdTier(
       interval,
       limit: query.limit,
       windowTruncated,
+      page: { start, from: null, until: null, cut: windowTruncated },
     }),
     // data-api derives generatedAt from the newest observed_at it read; the
     // capped window is the same set of rows the candles came from, so the

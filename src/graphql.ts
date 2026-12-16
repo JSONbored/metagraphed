@@ -5418,7 +5418,7 @@ const rootValue = {
   },
 
   async subnet_ohlc(
-    { netuid, interval, days, limit }: QuerySubnet_OhlcArgs,
+    { netuid, interval, days, limit, before }: QuerySubnet_OhlcArgs,
     context: GqlContext,
   ) {
     assertNetuidArgument(netuid);
@@ -5453,7 +5453,7 @@ const rootValue = {
     // cannot disagree with it. Only 8 of the 165 resolvers in this file do
     // that today and the other 250 checks are hand-written (#10313) -- adding
     // a 251st would have been the easy thing and the wrong one.
-    assertRouteArgs("/api/v1/subnets/{netuid}/ohlc", { limit });
+    assertRouteArgs("/api/v1/subnets/{netuid}/ohlc", { limit, before });
     // The published default, read back rather than restated -- the same rule
     // `pageLimit` follows for a URL, applied to a resolver's arguments.
     const limitParam =
@@ -5477,6 +5477,7 @@ const rootValue = {
       // subnet's candles -- nor about what a FAILED read publishes (#10312).
       await answerSubnetOhlc(context.env, netuid, {
         interval: intervalParam,
+        before,
         days: daysParam,
         limit: limitParam,
       });

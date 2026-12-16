@@ -12048,12 +12048,21 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "— each row is one executed trade, price = amount_tao / alpha_amount. " +
       "Empty buckets are gaps, never synthesized flat candles. days bounds " +
       `the lookback window (1-${MAX_OHLC_WINDOW_DAYS}, default ${DEFAULT_OHLC_WINDOW_DAYS}). ` +
+      "Pass next_before as before to continue into older windows, including across empty periods. " +
       "Root (netuid 0) has no AMM pool (1:1 TAO, no price impact) and " +
       "returns an empty, root_excluded series rather than a meaningless " +
       "flat line. Mirrors GET /api/v1/subnets/{netuid}/ohlc.",
     inputSchema: inputJsonSchema(GetSubnetOhlcInputSchema),
     async handler(args: z.infer<typeof GetSubnetOhlcInputSchema>, ctx: McpCtx) {
       const netuid = requireNetuid(args);
+      const before = GetSubnetOhlcInputSchema.shape.before.safeParse(
+        args.before,
+      );
+      if (!before.success)
+        throw toolError(
+          "invalid_params",
+          "Use a UTC before timestamp with milliseconds.",
+        );
       const interval =
         optionalString(args, "interval") ?? OHLC_INTERVAL_DEFAULT;
       if (!Object.hasOwn(OHLC_INTERVALS, interval)) {
@@ -12092,7 +12101,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // what a FAILED read publishes, which is what they used to disagree
       // about by each keeping their own fallback (#10312).
       return (
-        await answerSubnetOhlc(ctx.env, netuid, { interval, days, limit })
+        await answerSubnetOhlc(ctx.env, netuid, {
+          interval,
+          days,
+          limit,
+          before: before.data,
+        })
       ).data;
     },
   },

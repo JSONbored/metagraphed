@@ -18,6 +18,7 @@ export function loadIndexedSubnetOhlcRows(
   netuid: number,
   cutoff: number,
   intervalMs: number,
+  until: number,
 ): Promise<Row[] | null | undefined> {
   return loadIndexedAccountFeedAggregate(
     env,
@@ -27,6 +28,7 @@ export function loadIndexedSubnetOhlcRows(
       kind,
       netuid,
       observedStart: cutoff,
+      observedEnd: until - 1,
     })),
     (rows) => foldSubnetOhlcRows(rows, intervalMs),
   );

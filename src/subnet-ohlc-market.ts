@@ -16,12 +16,11 @@ import {
   MAX_OHLC_WINDOW_DAYS,
   OHLC_INTERVALS,
   ohlcBucketOrigin,
-  ohlcBucketStart,
+  ohlcWindow,
   type OhlcBucket,
 } from "./subnet-ohlc.ts";
 
 const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
 const RAO_PER_TAO = 1e9;
 
 /**
@@ -52,7 +51,7 @@ export async function loadSubnetOhlcFromMarket(
   if (!Number.isInteger(days) || days < 1 || days > MAX_OHLC_WINDOW_DAYS)
     return { kind: "miss" };
   const bucketMs = OHLC_INTERVALS[interval];
-  const sinceMs = now() - days * DAY_MS;
+  const { start, until } = ohlcWindow(query.before, days, bucketMs, now);
   try {
     // A width under an hour is built from the five-minute table (migration
     // 0125). Its historical build can be at a different point from the
@@ -65,7 +64,8 @@ export async function loadSubnetOhlcFromMarket(
     const rows = await market.candles(netuid, {
       bucketMs,
       originMs: ohlcBucketOrigin(bucketMs),
-      sinceMs,
+      sinceMs: start,
+      untilMs: Math.min(until, coverage.until_ms),
       limit: MAX_CANDLES + 1,
     });
     const cut = rows.length > MAX_CANDLES;
@@ -80,13 +80,18 @@ export async function loadSubnetOhlcFromMarket(
         volumeTao: Number(row.volume_tao) / RAO_PER_TAO,
         eventCount: row.event_count,
       });
-    const windowStart = ohlcBucketStart(sinceMs, bucketMs);
     return {
       kind: "answer",
       data: buildSubnetOhlcFromBuckets(buckets, netuid, {
         interval,
         limit: query.limit,
-        windowTruncated: cut || coverage.from_ms > windowStart,
+        windowTruncated: cut || coverage.from_ms > start,
+        page: {
+          start,
+          from: coverage.from_ms,
+          until: coverage.until_ms,
+          cut,
+        },
       }),
       generatedAt: new Date(coverage.until_ms).toISOString(),
     };

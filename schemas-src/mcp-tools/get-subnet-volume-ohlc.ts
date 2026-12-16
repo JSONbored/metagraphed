@@ -49,8 +49,9 @@ export const GetSubnetOhlcInputSchema = z
       .describe("Bucket size for the returned series.")
       .meta({ examples: [OHLC_INTERVAL_DEFAULT] }),
     days: RouteQuery_subnets_netuid_ohlc.shape.days
-      .describe("How many trailing days to cover, ending today (UTC).")
+      .describe("Days in one window ending at before or the current time.")
       .meta({ examples: [7, 30] }),
+    before: RouteQuery_subnets_netuid_ohlc.shape.before,
     // Defaults to a PAGE of candles, not the route's cap (#10318). Measured
     // live: the uncapped answer is 486 KB and 13.5 s, the largest and slowest
     // response this server produces, and 1h over the default 90 days is
@@ -61,7 +62,7 @@ export const GetSubnetOhlcInputSchema = z
     // page.
     limit: limitSchema(MAX_CANDLES, GET_SUBNET_OHLC_CANDLE_DEFAULT)
       .describe(
-        "How many candles to return, newest first. The window is unchanged -- `candle_count` reports what it holds.",
+        "Return the most recent candles in chronological order. candle_count describes the window.",
       )
       .meta({ examples: [168, 24] })
       .optional(),

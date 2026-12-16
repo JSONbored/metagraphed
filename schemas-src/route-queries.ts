@@ -959,6 +959,14 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     }),
   "/api/v1/subnets/{netuid}/ohlc": () =>
     z.object({
+      before: z.iso
+        .datetime({ precision: 3 })
+        .refine((value) => Date.parse(value) >= 0)
+        .describe(
+          "Exclusive UTC bound on candle start times, with milliseconds. Pass next_before with the same interval and days to read older windows.",
+        )
+        .meta({ examples: ["2025-09-10T00:00:00.000Z"] })
+        .optional(),
       interval: z
         .enum(OHLC_INTERVAL_NAMES)
         .meta({ default: OHLC_INTERVAL_DEFAULT })

@@ -6016,6 +6016,7 @@ export async function handleSubnetOhlc(
   // publishes (#10312).
   const { data, generatedAt } = await answerSubnetOhlc(env, Number(netuid), {
     interval,
+    before: routeText(url, "before"),
     days: daysResult,
     limit: candleLimit,
   });
@@ -6034,11 +6035,14 @@ export async function handleSubnetOhlc(
   // both yield empty candles, and querying the index for a window no point
   // falls in is a round trip whose rows nobody would read.
   const sinceMs = ohlcUsdWindowStart(data as Record<string, unknown>);
+  // The shared assembler orders the candles from oldest to newest. Bound
+  // the USD lookup to this page, even when it predates the head by years.
   const usdRows =
     sinceMs === null
       ? []
       : await loadTaoUsdBuckets(readStore(env, TAO_USD_TABLES), {
           sinceMs,
+          untilMs: (data.candles as { bucket_start: number }[]).at(-1)!.bucket_start + bucketMs,
           bucketMs,
         });
   return envelopeResponse(

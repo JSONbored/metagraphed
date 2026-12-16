@@ -22646,6 +22646,18 @@ describe("MCP subnet hyperparams/volume/recycled tools (#5225 parity)", () => {
     assert.equal(out.root_excluded, false);
   });
 
+  test("get_subnet_ohlc accepts only millisecond UTC cursors", async () => {
+    for (const before of ["2024-01-01", "1969-12-31T23:59:59.999Z", 123]) {
+      const res = await callTool("get_subnet_ohlc", { netuid: 7, before });
+      assert.equal(res.body.result.isError, true);
+    }
+    const res = await callTool("get_subnet_ohlc", {
+      netuid: 7,
+      before: "2024-01-01T00:00:00.000Z",
+    });
+    assert.equal(res.body.result.isError, false);
+  });
+
   test("get_subnet_ohlc rejects a missing netuid", async () => {
     const res = await callTool("get_subnet_ohlc", {});
     assert.equal(res.body.result.isError, true);

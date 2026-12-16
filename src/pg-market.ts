@@ -849,6 +849,7 @@ export interface MarketStore {
       /** Where the buckets count from (subnet-ohlc.ts ohlcBucketOrigin); the epoch by default. */
       originMs?: number;
       sinceMs: number;
+      untilMs?: number;
       limit?: number;
     },
   ): Promise<CandleRow[]>;
@@ -1480,11 +1481,13 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         bucketMs,
         originMs = 0,
         sinceMs,
+        untilMs,
         limit = MARKET_CANDLE_READ_LIMIT,
       }: {
         bucketMs: number;
         originMs?: number;
         sinceMs: number;
+        untilMs?: number;
         limit?: number;
       },
     ) {
@@ -1526,7 +1529,11 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
           "sum(buy_alpha + sell_alpha)::text AS volume_alpha, sum(buy_tao + sell_tao)::text AS volume_tao, " +
           `sum(buys + sells)::integer AS event_count FROM ${grain.table} WHERE netuid = ? ` +
           "AND bucket >= date_bin(make_interval(secs => ?), to_timestamp(?::double precision / 1000), " +
-          "to_timestamp(?::double precision / 1000)) GROUP BY 1 ORDER BY 1 DESC LIMIT ?",
+          "to_timestamp(?::double precision / 1000)) " +
+          (untilMs === undefined
+            ? ""
+            : "AND bucket < to_timestamp(?::double precision / 1000) ") +
+          "GROUP BY 1 ORDER BY 1 DESC LIMIT ?",
         [
           bucketMs / 1000,
           originMs,
@@ -1534,6 +1541,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
           bucketMs / 1000,
           sinceMs,
           originMs,
+          ...(untilMs === undefined ? [] : [untilMs]),
           limit,
         ],
       );

@@ -54,6 +54,15 @@ export const SubnetOhlcArtifactSchema = z
         "The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
       ),
     candles: z.array(SubnetOhlcCandleSchema),
+    next_before: z.iso.datetime().nullable().optional().describe(
+      "Exclusive bound for the next older page. Keep interval and days unchanged. An empty window can have a continuation. Null ends the available range.",
+    ),
+    coverage_from: z.iso.datetime().nullable().optional().describe(
+      "Inclusive start of the source coverage in UTC, independent of this subnet's first trade. Null if unknown.",
+    ),
+    coverage_until: z.iso.datetime().nullable().optional().describe(
+      "Exclusive end of source coverage in UTC. The latest rollup can still be in progress. Null if unknown.",
+    ),
     candle_count: z
       .int()
       .min(0)
@@ -64,7 +73,7 @@ export const SubnetOhlcArtifactSchema = z
     window_truncated: z
       .boolean()
       .describe(
-        "True when the window holds MORE candles than one read can carry, so `candle_count` is a floor rather than the total. The exact total is not published because it is not obtainable at this tier's cost: the aggregate that would count it is rejected as `scan budget exceeded` on any window wide enough to need it.",
+        "True when the window exceeds the read cap or extends before source coverage. candle_count is then a lower bound. Read next_before for the continuation.",
       ),
     root_excluded: z
       .boolean()
