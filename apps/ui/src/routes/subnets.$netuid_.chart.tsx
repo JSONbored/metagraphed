@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { historyCursor } from "@/lib/metagraphed/history-cursor";
 import {
   defineSearchSchema,
   enumSearch,
@@ -21,6 +22,7 @@ import { SubnetChartPage } from "./-subnets-chart-page";
  * chart.
  */
 export const subnetChartSearchSchema = defineSearchSchema({
+  before: historyCursor,
   interval: enumSearch(CHART_INTERVALS, "4h"),
   range: enumSearch(CHART_RANGES, "30d"),
   unit: enumSearch(CHART_UNITS, "tao"),

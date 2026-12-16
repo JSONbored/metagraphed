@@ -7,6 +7,7 @@ import { extrinsicHashPathSegment } from "./extrinsics";
 import { isValidSs58, ss58PathSegment } from "./accounts";
 import { isSchemaDrift, normalizeDriftStatus } from "./schema-drift";
 import { isUsableTimestamp } from "./format";
+import { historyCursor } from "./history-cursor";
 import {
   serializeOperatorRows,
   operatorNominatorCount,
@@ -5927,6 +5928,9 @@ export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unkn
     netuid: firstFiniteNumber(d.netuid) ?? netuid,
     interval: normalizedInterval,
     candles,
+    next_before: historyCursor.parse(d.next_before) || null,
+    coverage_from: historyCursor.parse(d.coverage_from) || null,
+    coverage_until: historyCursor.parse(d.coverage_until) || null,
     root_excluded: d.root_excluded === true || netuid === 0,
     candle_count: firstFiniteNumber(d.candle_count) ?? null,
     window_truncated: d.window_truncated === true,
@@ -5936,6 +5940,7 @@ export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unkn
 
 export interface SubnetOhlcParams {
   interval?: SubnetOhlc["interval"];
+  before?: string;
   /** Lookback window in days (server clamps to [1, 365], default 90). */
   days?: number;
 }
@@ -5947,10 +5952,10 @@ export interface SubnetOhlcParams {
 export const subnetOhlcQuery = (netuid: number, params: SubnetOhlcParams = {}) => {
   const interval = params.interval ?? "1h";
   return queryOptions({
-    queryKey: k("subnet-ohlc", netuid, interval, params.days ?? null),
+    queryKey: k("subnet-ohlc", netuid, interval, params.days ?? null, params.before ?? null),
     queryFn: async ({ signal }) => {
       const res = await apiFetch<Partial<SubnetOhlc>>(`/api/v1/subnets/${netuid}/ohlc`, {
-        params: { interval, days: params.days },
+        params: { interval, days: params.days, before: params.before },
         signal,
       });
       return {

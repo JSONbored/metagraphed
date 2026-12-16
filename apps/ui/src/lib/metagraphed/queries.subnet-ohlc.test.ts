@@ -108,6 +108,9 @@ describe("normalizeSubnetOhlc", () => {
       candles: [RAW_CANDLE],
       root_excluded: false,
       candle_count: 1,
+      next_before: "2025-01-03T00:00:00.000Z",
+      coverage_from: "2024-01-01T00:00:00.000Z",
+      coverage_until: "2026-01-01T00:00:00.000Z",
       window_truncated: false,
       declined: false,
     };
@@ -179,6 +182,20 @@ describe("normalizeSubnetOhlc", () => {
 describe("subnetOhlcQuery", () => {
   beforeEach(() => {
     mockedApiFetch.mockReset();
+  });
+
+  it("keeps historical pages separate and rejects malformed response cursors", async () => {
+    const before = "2024-07-14T00:00:00.000Z";
+    const params = { interval: "5m" as const, days: 3 };
+    const older = subnetOhlcQuery(7, { ...params, before });
+    expect(older.queryKey).not.toEqual(subnetOhlcQuery(7, params).queryKey);
+    resolveWith({ next_before: "2024-02-31T00:00:00.000Z", candles: [] });
+    const res = await runQuery(older);
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "/api/v1/subnets/7/ohlc",
+      expect.objectContaining({ params: { ...params, before } }),
+    );
+    expect(res.data.next_before).toBeNull();
   });
 
   it("hits its route with the interval and days params", async () => {

@@ -14,21 +14,10 @@ export function priceTrend(history: SubnetBurnHistory | undefined) {
   return end < 0 ? points : points.slice(0, end);
 }
 
-export const costCursor = {
-  defaultValue: "",
-  parse(value: unknown): string {
-    if (typeof value !== "string" || value.length !== 24) return "";
-    const ms = Date.parse(value);
-    return ms >= 0 && new Date(ms).toISOString() === value ? value : "";
-  },
-};
-
-/** The first instant of the following UTC day is an exclusive upper bound. */
-export function costThrough(day: string): string {
-  const start = costCursor.parse(`${day}T00:00:00.000Z`);
-  if (!start) return "";
-  return costCursor.parse(new Date(Date.parse(start) + 86_400_000).toISOString());
-}
+export {
+  historyCursor as costCursor,
+  throughUtcDay as costThrough,
+} from "@/lib/metagraphed/history-cursor";
 
 /** Subtensor's block time. A tenure in blocks reads as days at this rate. */
 export const BLOCK_SECONDS = 12;

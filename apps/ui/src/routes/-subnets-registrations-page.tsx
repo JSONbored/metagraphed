@@ -16,12 +16,12 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { HistoryPageControls } from "@/components/metagraphed/history-page-controls";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { WINDOW_OPTIONS } from "@/components/metagraphed/subnet-detail/subnet-detail-logic";
 import {
   costCursor,
-  costThrough,
   medianTenure,
   newestObservedAt,
   priceTrend,
@@ -197,41 +197,7 @@ export function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
 
   return (
     <div className="grid min-w-0 gap-3 text-13">
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const cursor = costThrough(String(new FormData(event.currentTarget).get("day")));
-          if (cursor) jump(cursor);
-        }}
-      >
-        <label className="grid min-w-0 gap-1">
-          Through date (UTC)
-          <input
-            key={before}
-            type="date"
-            name="day"
-            required
-            min="1970-01-01"
-            max="9999-12-30"
-            className="mg-focus-ring min-h-11 min-w-0 rounded border border-rule-strong px-2"
-          />
-        </label>
-        <button type="submit" className={PRICE_BUTTON}>
-          Go to date
-        </button>
-        {before ? (
-          <button type="button" className={PRICE_BUTTON} onClick={() => jump("")}>
-            Latest
-          </button>
-        ) : null}
-        {next ? (
-          <button type="button" className={PRICE_BUTTON} onClick={() => jump(next)}>
-            Older prices
-          </button>
-        ) : null}
-      </form>
-      {before ? <p className="break-all text-11 text-ink-muted">Before {before}</p> : null}
+      <HistoryPageControls before={before} next={next} older="Older prices" jump={jump} />
       {page.isPending ? (
         <p role="status">Loading recorded prices…</p>
       ) : page.isError ? (
