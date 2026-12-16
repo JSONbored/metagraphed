@@ -95,7 +95,35 @@ async function stateOrigins() {
   const finalized = Number((await get("chain_getHeader", [head])).number);
   const wanted = ["NetworksAdded","TotalHotkeyAlpha","TotalHotkeyShares","TotalHotkeySharesV2",
     "LastMechansimStepBlock","SubnetMovingPrice","NetworkRegisteredAt","SubnetTAO","SubnetOwner"];
-  for (const height of [3420472,3791350,3791351,3791352,3791644]) {
+  const accountPrefix=prefix("System","Account");
+  async function width(height:number) {
+    const hash=await get("chain_getBlockHash",[height]);
+    const keys=await get("state_getKeysPaged",[accountPrefix,4,null,hash]);
+    assert.ok(keys.length===4 && keys.every((k:string)=>k.startsWith(accountPrefix)));
+    const [page]=await get("state_queryStorageAt",[keys,hash]);
+    assert.equal(page.block,hash);
+    const records=new Map<string,string>(page.changes);
+    const widths=keys.map((k:string)=>{
+      const v=records.get(k);
+      assert.ok(v && /^0x(?:[a-f0-9]{2})+$/.test(v));
+      return (v.length-2)/2;
+    });
+    console.log(JSON.stringify({height,hash,sample_widths:widths}));
+    assert.ok(widths.every((n:number)=>n===widths[0] && (n===48||n===56)));
+    return widths[0];
+  }
+  // Runtime changes can appear one block before their migration executes.
+  // Narrow the observed encoding boundary, then inspect metadata on both
+  // sides and the preceding block. This does not certify every account.
+  let lo=3000000,hi=3420472;
+  assert.equal(await width(lo),48);
+  assert.equal(await width(hi),56);
+  while (hi-lo>1) {
+    const mid=Math.floor((hi+lo)/2);
+    if(await width(mid)===48) lo=mid;
+    else hi=mid;
+  }
+  for (const height of [lo-1,lo,hi,hi+1]) {
     assert.ok(height<finalized);
     const hash=await get("chain_getBlockHash",[height]);
     assert.match(hash,/^0x[0-9a-f]{64}$/);
