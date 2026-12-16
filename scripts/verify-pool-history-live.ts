@@ -226,7 +226,7 @@ async function walk(netuid: number, hotkey: string, before: number, limit: numbe
 // finalized hash before treating a subnet suffix as absent.
 async function poolSources(block:number,expectedRegistration:number,witnessOnly=false) {
   const live=phase==="pool-live-empty";
-  const ids=witnessOnly?[109]:block===9732067||live?[7,74,109,134,138,139]:[7,74,109];
+  const ids=witnessOnly||phase.endsWith("-census")?[109]:block===9732067||live?[7,74,109,134,138,139]:[7,74,109];
   const hash=await rpc("chain_getBlockHash",[block]);
   assert.match(hash,/^0x[0-9a-f]{64}$/);
   const finalized=await rpc("chain_getFinalizedHead",[]);
@@ -248,6 +248,25 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
   const registered=info.get(key("NetworkRegisteredAt",109));
   assert.ok(registered);
   assert.equal(Number(Buffer.from(registered.slice(2),"hex").readBigUInt64LE()),expectedRegistration);
+  if (phase==="pool-first-census" || phase==="pool-former-census") {
+    const expected=block===7257479 ? 7257433 : 9535678;
+    const step = async (n:number) => {
+      const pin=await rpc("chain_getBlockHash",[n]);
+      const asked=["NetworksAdded","NetworkRegisteredAt","LastMechansimStepBlock"].map(item=>key(item,109));
+      const [response]=await rpc("state_queryStorageAt",[asked,pin]);
+      assert.equal(response.block,pin);
+      const values=new Map<string,string>(response.changes);
+      assert.equal(values.get(asked[0]!),"0x01");
+      const number=(k:string)=>Number(Buffer.from(values.get(k)!.slice(2),"hex").readBigUInt64LE());
+      assert.equal(number(asked[1]!),expectedRegistration);
+      return number(asked[2]!);
+    };
+    assert.equal(await step(block),expected);
+    assert.equal(await step(expected),expected);
+    const prev=await step(expected-1);
+    assert.ok(prev>=expectedRegistration && prev<expected);
+    console.log(JSON.stringify({block,hash,netuid:109,registered:expectedRegistration,epoch:expected,previous_epoch:prev}));
+  }
   if (witnessOnly) {
     // One positive entry at a known active block proves an observation
     // should exist. An inconclusive sample can never establish absence.
@@ -292,6 +311,7 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
   const shares=names.has("TotalHotkeySharesV2")?"TotalHotkeySharesV2":"TotalHotkeyShares";
   assert.ok(names.has(shares) && names.has("TotalHotkeyAlpha"));
   const pools=new Map(ids.map(i=>[i,new Set<string>()]));
+  const rawRows=new Map<string,string>();
   const counts=new Map<number,Record<string,number>>(ids.map(i=>[i,{}]));
   for (const item of ["TotalHotkeyAlpha",shares]) {
     const base=prefix(item);
@@ -317,6 +337,7 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
           const address=Buffer.from(k.slice(-68,-4),"hex");
           assert.equal(k,base+Buffer.concat([blake2b(address,{dkLen:16}),address]).toString("hex")+k.slice(-4));
           assert.ok(v && /^0x[0-9a-f]+$/.test(v));
+          if (netuid===109) rawRows.set(k, v);
           const raw=Buffer.from(v.slice(2),"hex");
           assert.equal(raw.length,item==="TotalHotkeyAlpha"?8:item==="TotalHotkeyShares"?16:24);
           const positive=raw.readBigUInt64LE()>0n || (raw.length>=16 && raw.readBigUInt64LE(8)>0n);
@@ -335,6 +356,16 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
       return value ? Number(BigInt("0x"+Buffer.from(value.slice(2),"hex").reverse().toString("hex"))) : null;
     };
     const present=pools.get(netuid)!.size;
+    if (phase.endsWith("-census")) {
+      assert.ok(present>0);
+      assert.ok(counts.get(109)!.TotalHotkeyAlpha>0 && counts.get(109)![shares]>0);
+      const digest=createHash("sha256");
+      for(const k of [...rawRows.keys()].sort()) {
+        digest.update(Buffer.from(k.slice(2),"hex"));
+        digest.update(Buffer.from(rawRows.get(k)!.slice(2),"hex"));
+      }
+      console.log(JSON.stringify({block,hash,netuid,shares,raw_rows:rawRows.size,raw_sha256:digest.digest("hex")}));
+    }
     if(netuid===7 || netuid===74) assert.ok(present>0);
     const data=await page({netuid,hotkey:empty,before:block+1,limit:1},live);
     if(live && netuid===109){
@@ -366,7 +397,9 @@ if (phase === "pool-live-empty") {
   await poolSources(point.block_number,9535926);
 } else if (phase === "pool-sources") {
   await poolSources(9732067,9535926);
-} else if (phase === "pool-former") {
+} else if (phase === "pool-first-census") {
+  await poolSources(7257479,5598862);
+} else if (phase === "pool-former" || phase === "pool-former-census") {
   // Give each registration its own bounded archive walk and receipt.
   await poolSources(9535897,7257480);
 } else if (phase === "pool-first") {
