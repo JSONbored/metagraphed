@@ -1345,6 +1345,23 @@ async function balances() {
       ["2024-09-21",3879254,0,"0x88a7cd20482c95ac44ca83df4f04b41fb5c383b055e938f5d8ee7fe1ebe90cdb"],
       ["2024-08-20",3650536,0,"0x9262e14fec7861ce17e4b195afc6678d6b87fdfabc6fadd8ab3ce8d9f6e37f53"],
       ["2024-07-19",3422802,0,"0x016f5ef3643e7cf0e58a867c60ae48171fce03b7bb0e1290e6da6d603931d6ef"],
+      ["2024-06-17",3201704,0,"0xd55b725aa4010e55e74f69fdf461491b9a1f6fad4b91a0b27cf7057026b5b7d8"],
+      ["2024-05-16",2972856,0,"0x6a6d2b35815bc2ae0c5dd7af6b9d5b0a6e79fea958f6d13e559b28f15a53ae1e"],
+      ["2024-04-14",2762719,0,"0xea31bc074ead20e1a579ad62ea1e8da10b517fc42398b2824869e591d5e240fc"],
+      ["2024-03-13",2559541,0,"0x779bad35a1bf8e44e9e2a8ead852cc3dac38e8e06e1f24d198362da47918da0b"],
+      ["2024-02-10",2336627,0,"0x1be35ecdb755432f54bb517569f63ca1053acd2a98f8601716a1e72ade8a48ce"],
+      ["2024-01-09",2112555,0,"0x40e16d16b91c694f30b4c3b621b4b57bce8c503739d1829dabd7ad13be0381a6"],
+      ["2023-12-08",1887430,0,"0x3fab18a799a845c025a1381908aead5aac8ae2a2497cfd6d31b6f663cf881935"],
+      ["2023-11-06",1657996,0,"0x07a1cb96d9bebffb1a37b0ae885a645ebfd8f2cb14adca9f717b8f9b5cdb1994"],
+      ["2023-10-05",1427668,0,"0xf6bb7c7fb0f3ac952a836d8627e6c062684aed6b43c8d3e62dafc0669daa023b"],
+      ["2023-09-03",1203886,0,"0xa37577633ee7f9018334a3466da0c65a371d7549c04750b1ce8fc87ae6173824"],
+      ["2023-08-02",973520,0,"0xdb6696016f2a716242dc5fb8c55303e1c271fcbc8d606967e4d4c2af63eb3a76"],
+      ["2023-07-01",743138,0,"0xb17e3ff405d06a8d0606bd6ca8c5bd5129a95e9d71eeec07b39537855b7d1b26"],
+      ["2023-05-30",512753,0,"0x9c5aa10d8cc250c9e16e2ecbc5bbcee6329e1b392759ae2bffb0b704f19c944a"],
+      ["2023-04-28",282354,0,"0x9df31b1d3a849c5b69966fcdc221e2cab8cdc06d87a91f4a1b69743ad0af2de7"],
+      ["2023-03-27",51954,0,"0x2e5b908dea083a125883298627592784aa06d1c15fd58b135a44e4b5def9a5e8"],
+      ["2023-03-21",8754,0,"0xcece9f40fa23bf3428b71b9353ae4aaed9b4f085ee250de00886f31dadfa6acd"],
+      ["2023-03-20",1554,0,"0xc955dc3c820e18f0eef4801e6655798c7563a62de60dd5deef6794054bebdd73"],
     ] as const;
     assert.ok(seeds.some(([day])=>day===expected),"missing first-day witness");
     for (const [day,n,witness,hash] of seeds) {
@@ -1374,7 +1391,8 @@ async function balances() {
       const p = narrow.points.at(-1);
       assert.ok(p && !p.carried && p.day===day && p.source_day===day);
       assert.equal(p.block_number,n);
-      assert.ok([p.free_rao,p.reserved_rao,p.frozen_rao].some(v=>BigInt(v)>0n));
+      const locks = n<3014340 ? [p.misc_frozen_rao,p.fee_frozen_rao] : [p.frozen_rao];
+      assert.ok([p.free_rao,p.reserved_rao,...locks].some(v=>BigInt(v)>0n));
       assert.deepEqual(across.points.filter((v:any)=>v.day===day),[p]);
       checks.push({p,ss58});
     }
@@ -1410,6 +1428,23 @@ async function balances() {
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
     for (const [n,day] of [
+        [1554,"2023-03-20"],
+        [8754,"2023-03-21"],[44754,"2023-03-26"],
+        [51954,"2023-03-27"],[275154,"2023-04-27"],
+        [282354,"2023-04-28"],[505553,"2023-05-29"],
+        [512753,"2023-05-30"],[735939,"2023-06-30"],
+        [743138,"2023-07-01"],[966320,"2023-08-01"],
+        [973520,"2023-08-02"],[1196690,"2023-09-02"],
+        [1203886,"2023-09-03"],[1420469,"2023-10-04"],
+        [1427668,"2023-10-05"],[1650831,"2023-11-05"],
+        [1657996,"2023-11-06"],[1880236,"2023-12-07"],
+        [1887430,"2023-12-08"],[2105729,"2024-01-08"],
+        [2112555,"2024-01-09"],[2329547,"2024-02-09"],
+        [2336627,"2024-02-10"],[2552691,"2024-03-12"],
+        [2559541,"2024-03-13"],[2756743,"2024-04-13"],
+        [2762719,"2024-04-14"],[2965667,"2024-05-15"],
+        [2972856,"2024-05-16"],[3194525,"2024-06-16"],
+        [3201704,"2024-06-17"],[3415744,"2024-07-18"],
         [3422802,"2024-07-19"],[3643382,"2024-08-19"],[3650536,"2024-08-20"],[3872054,"2024-09-20"],
         [3879254,"2024-09-21"],[4102273,"2024-10-22"],[4109471,"2024-10-23"],[4331877,"2024-11-23"],
         [4339077,"2024-11-24"],[4562228,"2024-12-25"],[4569428,"2024-12-26"],[4792622,"2025-01-26"],
@@ -1447,9 +1482,12 @@ async function balances() {
     const storage = "0x"+Buffer.concat([storageMapPrefix("System","Account"),blake2b(id,{dkLen:16}),id]).toString("hex");
     const hash = await rpc("chain_getBlockHash",[p.block_number]);
     const v = await rpc("state_getStorage",[storage,hash]);
-    assert.ok(v && v.length === 114);
+    const legacy = p.block_number < 3014340;
+    assert.match(v,legacy ? /^0x[0-9a-f]{96}$/ : /^0x[0-9a-f]{112}$/);
     const raw = Buffer.from(v.slice(2),"hex");
-    assert.deepEqual([16,24,32].map(i => String(raw.readBigUInt64LE(i))), [p.free_rao,p.reserved_rao,p.frozen_rao]);
+    const locks = legacy ? [p.misc_frozen_rao,p.fee_frozen_rao] : [p.frozen_rao];
+    assert.deepEqual((legacy?[16,24,32,40]:[16,24,32]).map(i => String(raw.readBigUInt64LE(i))),
+      [p.free_rao,p.reserved_rao,...locks]);
     console.log(JSON.stringify({block:p.block_number,hash,day:p.source_day,account_balance_verified:true}));
   }
   const page = await days({window:"30d"});
