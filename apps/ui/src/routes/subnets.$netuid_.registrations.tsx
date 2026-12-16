@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import {
   TRAILING_WINDOWS,
   defineSearchSchema,
@@ -9,7 +9,11 @@ import {
 } from "@/lib/metagraphed/url-state";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { EmptyState, PageHeading } from "@/components/metagraphed/states";
-import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-not-found-meta";
+import {
+  parseSubnetParams,
+  stringifySubnetParams,
+  subnetPageMeta,
+} from "@/lib/metagraphed/subnet-page";
 import { SubnetRegistrationsPage } from "./-subnets-registrations-page";
 
 /** Historical prices have their own source and cursor, independent of the recent totals. */
@@ -24,26 +28,12 @@ export type SubnetRegistrationsSearch = SearchOutput<typeof subnetRegistrationsS
 export const Route = createFileRoute("/subnets/$netuid_/registrations")({
   validateSearch: subnetRegistrationsSearchSchema,
   search: { middlewares: [stripDefaultSearchParams(subnetRegistrationsSearchSchema)] },
-  parseParams: ({ netuid }) => {
-    const n = Number(netuid);
-    if (!Number.isInteger(n) || n < 0) throw notFound();
-    return { netuid: n };
-  },
-  stringifyParams: ({ netuid }) => ({ netuid: String(netuid) }),
+  parseParams: parseSubnetParams,
+  stringifyParams: stringifySubnetParams,
   head: ({ params, match }) => {
-    if (isNotFoundMatch(match) || !Number.isInteger(Number(params.netuid))) {
-      return entityNotFoundMeta("Subnet", "This subnet identifier is not a valid netuid.");
-    }
     const title = `SN${params.netuid} registrations — cost, arrivals and evictions | Metagraphed`;
     const description = `What it costs to register on Bittensor subnet ${params.netuid}, every recent registration, and the UIDs each one displaced with how long they held their slot.`;
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-      ],
-    };
+    return subnetPageMeta(params.netuid, match, title, description);
   },
   component: SubnetRegistrationsPage,
   notFoundComponent: () => (

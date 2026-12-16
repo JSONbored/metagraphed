@@ -1,30 +1,20 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { EmptyState, PageHeading } from "@/components/metagraphed/states";
-import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-not-found-meta";
+import {
+  parseSubnetParams,
+  stringifySubnetParams,
+  subnetPageMeta,
+} from "@/lib/metagraphed/subnet-page";
 import { SubnetHoldersPage } from "./-subnets-holders-page";
 
 export const Route = createFileRoute("/subnets/$netuid_/holders")({
-  parseParams: ({ netuid }) => {
-    const n = Number(netuid);
-    if (!Number.isInteger(n) || n < 0) throw notFound();
-    return { netuid: n };
-  },
-  stringifyParams: ({ netuid }) => ({ netuid: String(netuid) }),
+  parseParams: parseSubnetParams,
+  stringifyParams: stringifySubnetParams,
   head: ({ params, match }) => {
-    if (isNotFoundMatch(match) || !Number.isInteger(Number(params.netuid))) {
-      return entityNotFoundMeta("Subnet", "This subnet identifier is not a valid netuid.");
-    }
     const title = `SN${params.netuid} holders — who owns the subnet's alpha | Metagraphed`;
     const description = `The coldkeys holding Bittensor subnet ${params.netuid}'s alpha, each one's share, and how concentrated its stake and emission are by UID, by owner and among validators.`;
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-      ],
-    };
+    return subnetPageMeta(params.netuid, match, title, description);
   },
   component: SubnetHoldersPage,
   notFoundComponent: () => (

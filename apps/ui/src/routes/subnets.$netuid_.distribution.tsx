@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import {
   defineSearchSchema,
   enumSearch,
@@ -7,7 +7,11 @@ import {
 } from "@/lib/metagraphed/url-state";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { EmptyState, PageHeading } from "@/components/metagraphed/states";
-import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-not-found-meta";
+import {
+  parseSubnetParams,
+  stringifySubnetParams,
+  subnetPageMeta,
+} from "@/lib/metagraphed/subnet-page";
 import { DISTRIBUTION_METRICS } from "@/components/metagraphed/subnet-metagraph/distribution-metrics";
 import { SubnetDistributionPage } from "./-subnets-distribution-page";
 
@@ -21,26 +25,12 @@ export type SubnetDistributionSearch = SearchOutput<typeof subnetDistributionSea
 export const Route = createFileRoute("/subnets/$netuid_/distribution")({
   validateSearch: subnetDistributionSearchSchema,
   search: { middlewares: [stripDefaultSearchParams(subnetDistributionSearchSchema)] },
-  parseParams: ({ netuid }) => {
-    const n = Number(netuid);
-    if (!Number.isInteger(n) || n < 0) throw notFound();
-    return { netuid: n };
-  },
-  stringifyParams: ({ netuid }) => ({ netuid: String(netuid) }),
+  parseParams: parseSubnetParams,
+  stringifyParams: stringifySubnetParams,
   head: ({ params, match }) => {
-    if (isNotFoundMatch(match) || !Number.isInteger(Number(params.netuid))) {
-      return entityNotFoundMeta("Subnet", "This subnet identifier is not a valid netuid.");
-    }
     const title = `SN${params.netuid} distribution — how stake, emission and rewards spread | Metagraphed`;
     const description = `How Bittensor subnet ${params.netuid}'s stake weight, emission, incentive, dividends, trust and consensus spread across its UIDs and coldkeys: histograms, the top holders' share and the Gini of each.`;
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-      ],
-    };
+    return subnetPageMeta(params.netuid, match, title, description);
   },
   component: SubnetDistributionPage,
   notFoundComponent: () => (
