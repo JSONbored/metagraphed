@@ -623,14 +623,18 @@ async function accountTransition() {
   const eventKey="0x"+Buffer.from(storageMapPrefix("System","Events")).toString("hex");
   const finalized=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
   assert.ok(finalized>3014341);
-  let previous: string | undefined;
-  for (const height of [3014338,3014339,3014340,3014341]) {
+  const migration = phase === "account-transition";
+  const heights = migration ? [3014338,3014339,3014340,3014341] :
+    [9601446,9601447,9601448,9601880,9602313,9602314,9602315];
+  assert.ok(finalized > heights.at(-1)!);
+  let previous: { hash: string; height: number } | undefined;
+  for (const height of heights) {
     const ref=String(height);
     const hash=await rpc("chain_getBlockHash",[height]);
     const {block}=await rpc("chain_getBlock",[hash]);
     assert.equal(Number(block.header.number),height);
-    if(previous) assert.equal(block.header.parentHash,previous);
-    previous=hash;
+    if(previous && previous.height + 1 === height) assert.equal(block.header.parentHash,previous.hash);
+    previous={ hash, height };
     const raw=await rpc("state_getStorage",[eventKey,hash]);
     assert.ok(typeof raw==="string" && raw.startsWith("0x") && raw.length>=4);
     const count=compactFromU8a(hexToU8a(raw.slice(0,12)))[1].toNumber();
@@ -640,13 +644,13 @@ async function accountTransition() {
     // Keep both versions explicit to expose differing head conventions.
     const [executed,post] = [await rpc("state_getRuntimeVersion",[block.header.parentHash]),
       await rpc("state_getRuntimeVersion",[hash])].map(v=>v.specVersion);
-    assert.deepEqual([executed,post],[height<3014340?148:149,height<3014339?148:149]);
+    if (migration) assert.deepEqual([executed,post],[height<3014340?148:149,height<3014339?148:149]);
     assert.deepEqual([b.block_number,b.block_hash,b.parent_hash,b.spec_version,b.extrinsic_count,b.event_count],
       [height,hash,block.header.parentHash,executed,block.extrinsics.length,count]);
     const missing=["native_transfer_tao","stake_flow_tao","issuance_tao","fee_tao","tip_tao"].filter(k=>b[k]===null);
     console.log(JSON.stringify({height,hash,finalized,extrinsics:b.extrinsic_count,events:count,
       bytes:(raw.length-2)/2,executed,post,stored:b.spec_version,decode:b.decode_status,missing,parity:true}));
-    if (height!==3014340) continue;
+    if (height!==3014340 && height!==9601447 && height!==9602314) continue;
     const args={block:height,limit:5};
     const page=await check("chain-events?"+params(args),"chain_events",args,
       "count next_cursor events { block_number event_index pallet method phase extrinsic_index }","list_chain_events");
@@ -1447,7 +1451,7 @@ async function surface(path: string, prefix: string, markers: string[]) {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "account-transition") {
+if (phase === "account-transition" || phase === "summary-boundaries") {
   await accountTransition();
 } else if (phase === "genesis-time") {
   await genesisTime();
