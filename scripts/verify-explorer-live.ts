@@ -670,7 +670,9 @@ async function accountTransition() {
   const finalized=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
   assert.ok(finalized>3014341);
   const migration = ["account-transition","summary-source","migration-recovery"].includes(phase);
-  const heights = phase==="stake-recovery" ? [3014339,3014341,4920346,4920348,4920399] :
+  // 336 and 347 carry stake in the final 0..350 transaction of the
+  // descending historical repair. Both execute the genesis runtime.
+  const heights = phase==="stake-recovery" ? [336,347,3014339,3014341,4920346,4920348,4920399] :
     phase === "summary-source" ? [3014340] : migration ? [3014338,3014339,3014340,3014341] :
     [9601446,9601447,9601448,9601880,9602313,9602314,9602315];
   assert.ok(finalized > heights.at(-1)!);
