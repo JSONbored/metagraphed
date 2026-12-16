@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-sources, pool-former, pool-first, pool-first-census, pool-former-census, pool-performance, pool-live-empty, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, rank-samples, balance-closes, state-origins, genesis-balances, account-transition, summary-boundaries, genesis-time, genesis-recovery, legacy-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, post-release-507, release-507, core-507, emission-507, decode-507, lending-terms, runtime-health, owner-projection, childkeys, balance-progress, balance-receipts, summary-source, summary-recovery, migration-recovery, candle-coverage, candle-pages, candle-source]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-sources, pool-former, pool-first, pool-first-census, pool-former-census, pool-performance, pool-live-empty, pool-retired, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, rank-samples, balance-closes, state-origins, genesis-balances, account-transition, summary-boundaries, genesis-time, genesis-recovery, legacy-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, post-release-507, release-507, core-507, emission-507, decode-507, lending-terms, runtime-health, owner-projection, childkeys, balance-progress, balance-receipts, summary-source, summary-recovery, migration-recovery, candle-coverage, candle-pages, candle-source]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -187,7 +187,7 @@ jobs:
           elif [[ "$HISTORY_PHASE" =~ ^(pool-inventory|pool-sources|pool-former|pool-first|pool-first-census|pool-former-census)$ ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-pool-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
-          elif [[ "$HISTORY_PHASE" =~ ^(pool-pages|pool-recovery|pool-performance|pool-live-empty|short-epochs)$ ]]; then
+          elif [[ "$HISTORY_PHASE" =~ ^(pool-pages|pool-recovery|pool-performance|pool-live-empty|pool-retired|short-epochs)$ ]]; then
             node scripts/verify-pool-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "transfer-baseline" || "$HISTORY_PHASE" == "transfer-pages" ]]; then
             node scripts/verify-transfer-pages-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log

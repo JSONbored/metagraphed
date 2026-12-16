@@ -388,7 +388,119 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
   }
 }
 
-if (phase === "pool-live-empty") {
+async function retiredPool(block:number, registered:number, epoch:number) {
+  const netuid=109;
+  const hash=await rpc("chain_getBlockHash",[block]);
+  assert.equal((await request("blocks/"+block)).data.block.block_hash,hash);
+  const base=(name:string)=>"0x"+Buffer.from(storageMapPrefix("SubtensorModule",name)).toString("hex");
+  const suffix="6d00";
+  const values=async(keys:string[])=>{
+    const [page]=await rpc("state_queryStorageAt",[keys,hash]);
+    assert.equal(page.block,hash);
+    const map=new Map<string,string|null>(page.changes);
+    assert.ok(map.size===keys.length && keys.every(k=>map.has(k)));
+    return keys.map(k=>map.get(k));
+  };
+  const [active,start,step]=await values(["NetworksAdded","NetworkRegisteredAt","LastMechansimStepBlock"]
+    .map(name=>base(name)+suffix));
+  const uint=(raw:string)=>Buffer.from(raw.slice(2),"hex").readBigUInt64LE();
+  assert.equal(active,"0x01");
+  assert.equal(uint(start!),BigInt(registered));
+  assert.equal(uint(step!),BigInt(epoch));
+  const alpha=base("TotalHotkeyAlpha");
+  let after:string|null=null;
+  for(let i=0;i<50;i++) {
+    const keys:string[]=await rpc("state_getKeysPaged",[alpha,1000,after,hash]);
+    assert.ok(keys.length && keys.length<=1000);
+    for(const k of keys) {
+      assert.ok(k.startsWith(alpha) && k.length===alpha.length+100 && (!after || after<k));
+      after=k;
+    }
+    const selected=keys.filter(k=>k.endsWith(suffix));
+    if(!selected.length) continue;
+    const amounts=await values(selected);
+    for(const [j,key] of selected.entries()) {
+      const amount=uint(amounts[j]!);
+      if(!amount) continue;
+      const id=Buffer.from(key.slice(-68,-4),"hex");
+      const tail=Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex")+suffix;
+      assert.equal(alpha+tail,key);
+      const hotkey=encodeAccountId32(id)!;
+      const rows=await page({netuid,hotkey,before:block+1,limit:1},true);
+      const point=rows.history[0];
+      assert.deepEqual([point.block_number,point.epoch_block,point.alpha],[block,epoch,amount.toString()]);
+      const { Metadata, TypeRegistry }=await import("@polkadot/types");
+      const registry=new TypeRegistry();
+      const metadata=new Metadata(registry,await rpc("state_getMetadata",[hash]));
+      registry.setMetadata(metadata);
+      const items=metadata.asLatest.pallets.find(p=>p.name.toString()==="SubtensorModule")!.storage.unwrap().items;
+      const v2=items.some(item=>item.name.toString()==="TotalHotkeySharesV2");
+      const [shares]=await values([base(v2?"TotalHotkeySharesV2":"TotalHotkeyShares")+tail]);
+      const raw=shares ? Buffer.from(shares.slice(2),"hex") : Buffer.alloc(v2?24:16);
+      assert.equal(raw.length,v2?24:16);
+      const bits=raw.readBigUInt64LE()+(raw.readBigUInt64LE(8)<<64n);
+      const [whole,fraction=""]=point.shares.split(".");
+      const scale=10n**BigInt(fraction.length);
+      const coefficient=BigInt(whole+fraction);
+      if(v2) {
+        const exp=raw.readBigInt64LE(16);
+        assert.ok(exp>=-1024n && exp<=1024n);
+        assert.equal(coefficient*10n**(exp<0n?-exp:0n),bits*scale*10n**(exp>0n?exp:0n));
+      } else assert.equal(coefficient*(1n<<64n),bits*scale);
+      const current=await page({netuid,hotkey,before:9733660,limit:1},true);
+      const emptyPoint=current.history[0];
+      assert.deepEqual([emptyPoint.block_number,emptyPoint.epoch_block,emptyPoint.alpha,
+        emptyPoint.shares,emptyPoint.alpha_per_share],[9733659,9733457,null,null,null]);
+      console.log(JSON.stringify({netuid,registered,epoch,block,hash,v2,positive_match:true,
+        later_empty:emptyPoint.block_number,key_sha256:createHash("sha256").update(key).digest("hex")}));
+      return;
+    }
+  }
+  throw Error("No positive pool witness in bounded search");
+}
+
+async function currentPools() {
+  const args={netuid:109};
+  const {data}=await request("subnets/109/alpha-pools");
+  assert.ok(data.observed_block>=9733659 && data.epoch_block>=9733457);
+  assert.deepEqual([data.pool_count,data.subnet_alpha,data.pools],[0,"0",[]]);
+  const gql=await request("graphql",`{subnet_alpha_pools(netuid:109) {
+    schema_version netuid observed_block epoch_block captured_at pool_count subnet_alpha
+    pools { hotkey alpha shares alpha_per_share share_of_subnet holder_count }
+  }}`);
+  assert.deepEqual(gql.data.subnet_alpha_pools,data);
+  await delay(1650);
+  const reply=await mcpRpc(mcp,"mcp-conformance","tools/call",{
+    name:"invoke_read_tool",arguments:{name:"get_subnet_alpha_pools",arguments:args,
+    context:"Verify current stake remains scoped to the latest registration after historical recovery"}
+  });
+  assert.ok(!reply.error && !reply.result?.isError);
+  assert.deepEqual(reply.result.structuredContent,data);
+  console.log(JSON.stringify({netuid:109,observed:data.observed_block,epoch:data.epoch_block,pool_count:data.pool_count}));
+  const route=await fetch("https://metagraph.sh/subnets/109",{redirect:"error",signal:AbortSignal.timeout(15000)});
+  assert.equal(route.status,200);
+  const html=await route.text();
+  assert.ok(html.includes('id="alpha-pools"'));
+  const scripts=[...new Set([...html.matchAll(/href="(\/assets\/subnets\._netuid-[a-zA-Z0-9._-]+\.js)"/g)].map(m=>m[1]))];
+  assert.ok(scripts.length>0 && scripts.length<=4);
+  let body="";
+  for(const path of scripts) {
+    const file=await fetch("https://metagraph.sh"+path,{redirect:"error",signal:AbortSignal.timeout(15000)});
+    assert.equal(file.status,200);
+    body+=await file.text();
+  }
+  for(const marker of ["Look up history by hotkey","Older epochs","No pool at this epoch","Gaps may exist"]) {
+    assert.ok(body.includes(marker),marker);
+  }
+  console.log(JSON.stringify({scripts,history_lookup:true}));
+}
+
+if (phase === "pool-retired") {
+  await prepareMcpProbe(mcp);
+  await currentPools();
+  await retiredPool(7257479,5598862,7257433);
+  await retiredPool(9535897,7257480,9535678);
+} else if (phase === "pool-live-empty") {
   await prepareMcpProbe(mcp);
   const current=await page({netuid:109,hotkey:empty,limit:1});
   const point=current.history[0];
