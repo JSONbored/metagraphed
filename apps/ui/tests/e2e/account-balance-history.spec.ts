@@ -33,6 +33,17 @@ const zero = {
   total_tao: 0,
 };
 const source = { ...opening, day: opening.source_day, carried: false };
+const genesis = {
+  block_number: 0,
+  block_hash: "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03",
+  balance: {
+    free_rao: "9007199254740999",
+    reserved_rao: "3",
+    total_rao: "9007199254741002",
+    misc_frozen_rao: "41",
+    fee_frozen_rao: "17",
+  },
+};
 const pageData = {
   ss58,
   window: "90d",
@@ -78,7 +89,7 @@ test.describe("account balance pages", () => {
                 points: [source, zero],
               }
             : pageData;
-        return request.fulfill({ json: { ok: true, data } });
+        return request.fulfill({ json: { ok: true, data: { ...data, genesis } } });
       });
       await gotoThroughRestart(page, route);
       const chart = page.getByRole("region", { name: "Balance by day", exact: true });
@@ -90,7 +101,12 @@ test.describe("account balance pages", () => {
         /^M[\d.]+ [\d.]+ h0 H[\d.]+ V[\d.]+$/,
       );
       await expect(chart).toContainText("0 TAO · Free plus reserved at 2026-11-30");
-      await chart.locator("summary").press("Enter");
+      await chart.getByText("Balance at genesis", { exact: true }).press("Enter");
+      await expect(chart.locator('a[href="/blocks/0"]')).toBeVisible();
+      await expect(chart.getByText("9007199254741002 rao")).toBeVisible();
+      await expect(chart.getByText("41 rao", { exact: true })).toBeVisible();
+      await expect(chart.getByText("17 rao", { exact: true })).toBeVisible();
+      await chart.getByText("Exact balances and source blocks", { exact: true }).tap();
       await expect(chart.getByText("9007199254740993 rao")).toBeVisible();
       await expect(chart.getByText("9007199254741000 rao")).toBeVisible();
       await expect(chart.locator('a[href="/blocks/9200000"]')).toBeVisible();
@@ -114,7 +130,7 @@ test.describe("account balance pages", () => {
       const older = chart.getByRole("button", { name: "Older balances" });
       await older.tap();
       await expect(chart).toContainText("2026-05-17 to 2026-08-15 UTC");
-      await expect(chart).toContainText("Earliest record across all accounts · 2026-07-01");
+      await expect(chart).toContainText("Earliest daily record across all accounts · 2026-07-01");
       await expect(chart).toContainText("balance unknown before 2026-08-15");
       await expect(chart).not.toContainText("the chart carries forward");
       await expect(chart).not.toContainText("carried from");
@@ -192,6 +208,7 @@ test.describe("account balance pages", () => {
         next_before: null,
         points: [],
         point_count: invalid ? 1 : 0,
+        genesis: { ...genesis, balance: null },
       };
       await page.route(history, (request) => request.fulfill({ json: { ok: true, data } }));
       await gotoThroughRestart(page, route);
@@ -199,6 +216,12 @@ test.describe("account balance pages", () => {
       const notice = invalid ? "Balance history unavailable" : "no balance recorded";
       await expect(chart).toContainText(notice);
       await expect(chart).not.toContainText("0 TAO");
+      if (invalid) {
+        await expect(chart.getByText("Balance at genesis")).toHaveCount(0);
+      } else {
+        await chart.getByText("Balance at genesis").tap();
+        await expect(chart.getByText("This account had no entry at genesis.")).toBeVisible();
+      }
     });
   }
 });
