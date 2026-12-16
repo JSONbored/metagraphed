@@ -91,7 +91,7 @@ async function check(path: string, field: string, args: Params, fields: string, 
 
 async function rpc(method: string, params: unknown[]) {
   for (let i = 1; i <= 3; i++) {
-    await delay((phase==="candle-source"?1550:450) * i);
+    await delay((phase==="candle-source"?1550:phase==="stake-layouts"?1100:450) * i);
     const res = await fetch("https://archive.chain.opentensor.ai", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -100,7 +100,7 @@ async function rpc(method: string, params: unknown[]) {
     if ([429,502,503,504].includes(res.status)) continue;
     assert.ok(res.ok, method + " HTTP " + res.status);
     const j = await res.json();
-    if (phase==="candle-source" && j.error?.code===-32004 &&
+    if (["candle-source","stake-layouts"].includes(phase) && j.error?.code===-32004 &&
         j.error.data?.policy==="historical_work" && i<3) {
       console.log("Historical read budget exhausted, pausing for one minute");
       await delay(61000);
@@ -110,6 +110,36 @@ async function rpc(method: string, params: unknown[]) {
     return j.result;
   }
   throw Error("No archive answer for " + method);
+}
+
+async function stakeLayouts() {
+  const { Metadata, TypeRegistry } = await import("@polkadot/types");
+  const runtime=await read("runtime");
+  assert.ok(runtime.coverage_complete && runtime.coverage_from_block===0);
+  const versions=runtime.transitions;
+  assert.ok(versions.length>100 && versions.length<=512);
+  const from=Number(process.env.LAYOUT_START || 0);
+  assert.ok(Number.isInteger(from) && from>=0 && from<versions.length);
+  for(let i=from;i<versions.length;++i) {
+    const {block_number:n,spec_version:version}=versions[i];
+    if(i>0) assert.ok(n>versions[i-1].block_number);
+    const hash=await rpc("chain_getBlockHash",[n]);
+    const actual=await rpc("state_getRuntimeVersion",[hash]);
+    assert.equal(actual.specVersion,version,"post state at "+n);
+    const reg=new TypeRegistry();
+    const meta=new Metadata(reg,await rpc("state_getMetadata",[hash]));
+    reg.setMetadata(meta);
+    const pallet=meta.asLatest.pallets.find(p=>p.name.toString()==="SubtensorModule");
+    assert.ok(pallet?.events.isSome,"subtensor events at "+n);
+    const variants=reg.lookup.getSiType(pallet.events.unwrap().type).def.asVariant.variants;
+    const events=variants.filter(v=>["StakeAdded","StakeRemoved"].includes(v.name.toString())).map(v=>({
+      name:v.name.toString(),fields:v.fields.map(f=>[f.name.toString(),f.typeName.toString(),
+        reg.lookup.getTypeDef(f.type).type]),docs:v.docs.join(" ").slice(0,240)
+    }));
+    assert.equal(events.length,2);
+    console.log(JSON.stringify({index:i,n,hash,version,events}));
+  }
+  console.log(JSON.stringify({from,through:versions.length-1,checked:versions.length-from}));
 }
 
 async function decodedUpgrade() {
@@ -1941,7 +1971,9 @@ async function surface(path: string, prefix: string, markers: string[]) {
   console.log(JSON.stringify({path:path.startsWith("/accounts/")?"/accounts/{ss58}":path,scripts,markers}));
 }
 
-if (phase==="preview-cards") {
+if (phase==="stake-layouts") {
+  await stakeLayouts();
+} else if (phase==="preview-cards") {
   const {createHash}=await import("node:crypto");
   const card=async(title:string)=>{
     const url=new URL("https://metagraph.sh/og");

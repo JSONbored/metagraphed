@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-sources, pool-former, pool-first, pool-first-census, pool-former-census, pool-performance, pool-live-empty, pool-retired, preview-cards, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, pool-clock, pool-clock-recovery, runtime-506, registration-watch, active-ids, funding, rank-samples, balance-closes, state-origins, genesis-balances, account-transition, summary-boundaries, genesis-time, genesis-recovery, legacy-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, post-release-507, release-507, core-507, emission-507, decode-507, lending-terms, runtime-health, owner-projection, childkeys, balance-progress, balance-receipts, summary-source, summary-recovery, migration-recovery, candle-coverage, candle-pages, candle-source]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-sources, pool-former, pool-first, pool-first-census, pool-former-census, pool-performance, pool-live-empty, pool-retired, preview-cards, stake-layouts, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, pool-clock, pool-clock-recovery, runtime-506, registration-watch, active-ids, funding, rank-samples, balance-closes, state-origins, genesis-balances, account-transition, summary-boundaries, genesis-time, genesis-recovery, legacy-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, post-release-507, release-507, core-507, emission-507, decode-507, lending-terms, runtime-health, owner-projection, childkeys, balance-progress, balance-receipts, summary-source, summary-recovery, migration-recovery, candle-coverage, candle-pages, candle-source]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -37,6 +37,10 @@ on:
         required: false
       close_anchor:
         description: Prior comparison close for balance-closes (UTC date/block/hash)
+        type: string
+        required: false
+      layout_start:
+        description: First transition index for stake layout verification
         type: string
         required: false
       balance_start:
@@ -98,11 +102,12 @@ jobs:
           SOURCE_REVISION: ${{ inputs.source_revision }}
           CLOSE_ANCHOR: ${{ inputs.close_anchor }}
           BALANCE_START: ${{ inputs.balance_start }}
+          LAYOUT_START: ${{ inputs.layout_start }}
         run: |
           if [[ "$HISTORY_PHASE" =~ ^(balance-closes|rank-samples|state-origins|genesis-balances)$ ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
             node scripts/verify-archive-reads.ts "$HISTORY_PHASE" | tee mcp-conformance.log
-          elif [[ "$HISTORY_PHASE" == "preview-cards" ]]; then
+          elif [[ "$HISTORY_PHASE" == "preview-cards" || "$HISTORY_PHASE" == "stake-layouts" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
             node scripts/verify-explorer-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "market-inputs" ]]; then
