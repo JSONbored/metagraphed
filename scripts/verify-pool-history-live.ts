@@ -225,7 +225,8 @@ async function walk(netuid: number, hotkey: string, before: number, limit: numbe
 // Both maps are keyed by hotkey first. Walk through an empty page at one
 // finalized hash before treating a subnet suffix as absent.
 async function poolSources(block:number,expectedRegistration:number,witnessOnly=false) {
-  const ids=witnessOnly?[109]:block===9732067?[7,74,109,134,138,139]:[7,74,109];
+  const live=phase==="pool-live-empty";
+  const ids=witnessOnly?[109]:block===9732067||live?[7,74,109,134,138,139]:[7,74,109];
   const hash=await rpc("chain_getBlockHash",[block]);
   assert.match(hash,/^0x[0-9a-f]{64}$/);
   const finalized=await rpc("chain_getFinalizedHead",[]);
@@ -335,7 +336,20 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
     };
     const present=pools.get(netuid)!.size;
     if(netuid===7 || netuid===74) assert.ok(present>0);
-    const data=await page({netuid,hotkey:empty,before:block+1,limit:1});
+    const data=await page({netuid,hotkey:empty,before:block+1,limit:1},live);
+    if(live && netuid===109){
+      assert.equal(get("NetworksAdded"),1);
+      assert.equal(get("SubnetAlphaOut"),0);
+      assert.equal(present,0);
+      assert.deepEqual(counts.get(netuid),{});
+      const step=get("LastMechansimStepBlock");
+      assert.ok(step && step>=expectedRegistration && step<=block);
+      assert.equal(data.epoch_count,1);
+      const p=data.history[0];
+      assert.equal(p.block_number,block);
+      assert.equal(p.epoch_block,step);
+      assert.deepEqual([p.alpha,p.shares,p.alpha_per_share],[null,null,null]);
+    }
     console.log(JSON.stringify({netuid,block,hash,active:get("NetworksAdded"),registered:get("NetworkRegisteredAt"),
       epoch:get("LastMechansimStepBlock"),positive_supply:get("SubnetAlphaOut")===null?null:get("SubnetAlphaOut")!>0,
       keys:counts.get(netuid),positive_pools:present,earliest_held:data.oldest_block,
@@ -343,7 +357,14 @@ async function poolSources(block:number,expectedRegistration:number,witnessOnly=
   }
 }
 
-if (phase === "pool-sources") {
+if (phase === "pool-live-empty") {
+  await prepareMcpProbe(mcp);
+  const current=await page({netuid:109,hotkey:empty,limit:1});
+  const point=current.history[0];
+  assert.ok(point && point.block_number>9733502,"no new SN109 epoch has been stored");
+  assert.equal(current.newest_block,point.block_number);
+  await poolSources(point.block_number,9535926);
+} else if (phase === "pool-sources") {
   await poolSources(9732067,9535926);
 } else if (phase === "pool-former") {
   // Give each registration its own bounded archive walk and receipt.
