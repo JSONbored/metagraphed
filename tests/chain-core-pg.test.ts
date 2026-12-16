@@ -200,6 +200,95 @@ beforeEach(async () => {
   core = createPgChainCore(database, (line) => void logged.push(line));
 });
 
+test("early stake totals are recovered once from covered raw events", async () => {
+  await db.exec(`
+    SELECT chain.ensure_partitions('finney', 3014339, 3014341);
+    INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, extrinsic_count,
+      event_count, fee_rao, tip_rao, observed_at, native_transfer_rao, stake_flow_rao, economics_complete)
+    SELECT 'finney', n, sha256(n::text::bytea), CASE WHEN n = 3014339 THEN 148 ELSE 149 END,
+      1, CASE WHEN n = 3014341 THEN 2 ELSE 1 END, 0, 0, now(), 12, 0, true
+    FROM generate_series(3014339, 3014341) n;
+    INSERT INTO chain.event_kinds (pallet, name)
+    VALUES ('SubtensorModule', 'StakeRemoved'), ('SubtensorModule', 'StakeAdded'), ('Other', 'StakeAdded');
+    INSERT INTO chain.events (network_id, block_number, event_index, kind, phase, args)
+    SELECT 'finney', n, i, kind, 2, jsonb_build_array(jsonb_build_array(array_fill(1, ARRAY[32])), amount)
+    FROM (VALUES
+      (3014339, 0, 'SubtensorModule', 'StakeRemoved', 16477770),
+      (3014340, 0, 'Other', 'StakeAdded', 500000000),
+      (3014341, 0, 'SubtensorModule', 'StakeRemoved', 400000000),
+      (3014341, 1, 'SubtensorModule', 'StakeAdded', 9007199254740993)
+    ) t(n, i, pallet, name, amount) JOIN chain.event_kinds USING (pallet, name);
+  `);
+  await db.exec(
+    readFileSync(
+      new URL(
+        "../migrations/postgres/0139_chain_legacy_stake.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const step = async () =>
+    (await db.query("SELECT chain.fill_legacy_stake() AS advanced")).rows;
+  assert.deepEqual(await step(), [{ advanced: false }]);
+  await db.exec(`
+    INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+    VALUES ('finney', 'events', 3014339, 3014341), ('finney', 'blocks', 3014339, 3014341);
+    UPDATE chain.legacy_stake_fill SET first_block = 3014339, pending_through = 3014341;
+    UPDATE chain.blocks SET event_count = 3 WHERE block_number = 3014341;
+  `);
+  await assert.rejects(step(), /Incomplete Finney block or event vector/);
+  assert.deepEqual(
+    (
+      await db.query(
+        "SELECT sum(stake_flow_rao)::text AS total FROM chain.blocks",
+      )
+    ).rows,
+    [{ total: "0" }],
+  );
+  await db.exec(
+    "UPDATE chain.blocks SET event_count = 2 WHERE block_number = 3014341",
+  );
+  assert.deepEqual(await step(), [{ advanced: true }]);
+  assert.deepEqual(await step(), [{ advanced: false }]);
+  const rows = async () =>
+    (
+      await db.query(
+        "SELECT stake_flow_tao, economic_activity_tao FROM chain.block_rows ORDER BY block_number",
+      )
+    ).rows;
+  const expected = [
+    { stake_flow_tao: "0.01647777", economic_activity_tao: "0.016477782" },
+    { stake_flow_tao: "0", economic_activity_tao: "0.000000012" },
+    {
+      stake_flow_tao: "9007199.654740993",
+      economic_activity_tao: "9007199.654741005",
+    },
+  ];
+  assert.deepEqual(await rows(), expected);
+  await db.exec("UPDATE chain.legacy_stake_fill SET pending_through = 3014341");
+  assert.deepEqual(await step(), [{ advanced: true }]);
+  assert.deepEqual(await rows(), expected);
+  await db.exec(`
+    UPDATE chain.legacy_stake_fill SET pending_through = 3014341;
+    UPDATE chain.blocks SET stake_flow_rao = 0 WHERE block_number = 3014341;
+    UPDATE chain.events SET args = '[[],null]' WHERE block_number = 3014341 AND event_index = 1;
+  `);
+  assert.deepEqual(await step(), [{ advanced: true }]);
+  assert.deepEqual((await rows()).at(-1), {
+    stake_flow_tao: null,
+    economic_activity_tao: null,
+  });
+  assert.deepEqual(
+    (
+      await db.query(
+        "SELECT repaired::int, unknown::int FROM chain.legacy_stake_fill",
+      )
+    ).rows,
+    [{ repaired: 2, unknown: 1 }],
+  );
+});
+
 test("a write's statements are timed under the table they write or read", () => {
   assert.equal(
     statementLabel("INSERT INTO chain.events (network_id) SELECT 1"),

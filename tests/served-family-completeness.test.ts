@@ -1419,6 +1419,13 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync.ts", symbol: "recordBalancePart" },
     ],
   },
+  "0139_chain_legacy_stake.sql": {
+    tables: ["chain.legacy_stake_fill"],
+    anchors: [
+      { file: "src/chain-core-read.ts", symbol: "stake_flow_tao" },
+      { file: "src/blocks.ts", symbol: "economic_activity_tao" },
+    ],
+  },
   "0138_state_genesis_balances.sql": {
     tables: ["state.genesis_balances"],
     anchors: [
