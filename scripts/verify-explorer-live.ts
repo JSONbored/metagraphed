@@ -892,6 +892,55 @@ async function candleCoverage() {
   await surface("/subnets/7/chart","subnets._netuid_.chart-",["Older candles","Source coverage from"]);
 }
 
+async function legacyCloses() {
+  const base="0x"+Buffer.from(storageMapPrefix("System","Account")).toString("hex");
+  const stamp="0x"+Buffer.from(storageMapPrefix("Timestamp","Now")).toString("hex");
+  const first=process.env.BALANCE_START==="2023-03-20";
+  assert.ok(first || process.env.BALANCE_START==="2024-05-21");
+  const closes:[string,number][]=[["2024-05-21",3008749],["2024-05-22",3015236]];
+  if(first) closes.unshift(["2023-03-20",1554]);
+  for(const [day,n] of closes){
+    const shift=(i:number)=>new Date(Date.parse(day)+i*86400000).toISOString().slice(0,10);
+    const hash=await rpc("chain_getBlockHash",[n]);
+    for(const i of [0,1]){
+      const raw=await rpc("state_getStorage",[stamp,i?await rpc("chain_getBlockHash",[n+1]):hash]);
+      assert.equal(new Date(Number(Buffer.from(raw.slice(2),"hex").readBigUInt64LE())).toISOString().slice(0,10),shift(i));
+    }
+    const keys:string[]=await rpc("state_getKeysPaged",[base,16,null,hash]);
+    const [page]=await rpc("state_queryStorageAt",[keys,hash]);
+    assert.equal(page.block,hash);
+    assert.equal(new Set(keys).size,keys.length);
+    const values=new Map<string,string>(page.changes);
+    const legacy=n<3014340;
+    const key=keys.find(k=>{
+      const v=values.get(k);
+      assert.ok(v && v.length===(legacy?98:114));
+      return [16,24].some(i=>Buffer.from(v.slice(2),"hex").readBigUInt64LE(i)>0n);
+    });
+    assert.ok(key);
+    const id=Buffer.from(key.slice(-64),"hex");
+    assert.equal(key,base+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
+    const ss58=encodeAccountId32(id)!;
+    const raw=Buffer.from(values.get(key)!.slice(2),"hex");
+    const amount=(i:number)=>String(raw.readBigUInt64LE(i));
+    for (const offset of [1,31]){
+      const before=shift(offset);
+      const data=await check("accounts/"+ss58+"/balance/history?window=30d&before="+before,
+        "account_balance_history",{ss58,window:"30d",before},
+        `captured_from since through window_truncated point_count next_before points { day source_day
+        block_number carried free_rao reserved_rao total_rao frozen_rao misc_frozen_rao fee_frozen_rao }`);
+      if(first) assert.equal(data.captured_from,"2023-03-20");
+      if(offset===31) assert.equal(data.window_truncated,false);
+      const p=data.points.filter((p:any)=>p.day<=day).at(-1);
+      assert.ok(p && p.block_number>0 && p.block_number<=n);
+      assert.deepEqual([p.free_rao,p.reserved_rao,p.frozen_rao,p.misc_frozen_rao??null,p.fee_frozen_rao??null],
+        [amount(16),amount(24),legacy?null:amount(32),legacy?amount(32):null,legacy?amount(40):null]);
+      if(n===1554) assert.deepEqual([p.block_number,p.day,p.carried],[1554,day,false]);
+    }
+    console.log(JSON.stringify({n,day,hash,legacy,matching_closes:true}));
+  }
+}
+
 async function genesisRecovery() {
   const genesis = "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03";
   assert.equal(await rpc("chain_getBlockHash",[0]),genesis);
@@ -1011,6 +1060,10 @@ async function balances() {
       ["2025-10-10",6632184],
       ["2025-09-08",6401795],
       ["2025-08-07",6171395],
+      ["2025-07-06",5941006],
+      ["2025-06-04",5710616],
+      ["2025-05-03",5489831],
+      ["2025-04-01",5259431],
     ] as const;
     assert.ok(from && windows.some(([day])=>day===from));
     for (const [day,n] of windows) {
@@ -1841,6 +1894,8 @@ async function surface(path: string, prefix: string, markers: string[]) {
 await prepareMcpProbe(endpoint);
 if (["account-transition","summary-boundaries","summary-source","summary-recovery","migration-recovery"].includes(phase)) {
   await accountTransition();
+} else if (phase === "legacy-closes") {
+  await legacyCloses();
 } else if (phase === "genesis-recovery") {
   await genesisRecovery();
 } else if (phase === "genesis-time") {
