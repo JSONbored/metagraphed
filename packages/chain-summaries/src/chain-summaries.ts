@@ -192,17 +192,33 @@ function describeInner(call: DecodedCall | null, ctx: SummaryContext): string {
 // Describe the request separately from its outcome. A signed call may fail.
 function lendingRequest(action: string): CallTemplate {
   return (args, ctx) => {
-    const subnet = lendingSubnet(callArgValue(args, "netuid"));
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     return subnet ? `${addressLabel(ctx.signer)} requested to ${action} on ${subnet}.` : null;
   };
 }
 
-function lendingSubnet(value: unknown): string | null {
+function nonRootSubnet(value: unknown): string | null {
   const id = unwrapScalar(value);
   return typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 65535 ? `SN${id}` : null;
 }
 
+// An empty vector requests a clear. Only SetChildren confirms application.
+// Keep the request neutral even when the call is wrapped or fails.
+function childkeyCount(children: unknown): number | null {
+  if (!Array.isArray(children)) return null;
+  if (!children.every((entry) => Array.isArray(entry) && entry.length === 2)) return null;
+  return children.length;
+}
+
 const CALL_TEMPLATES: Record<string, CallTemplate> = {
+  "SubtensorModule.set_children": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const count = childkeyCount(callArgValue(args, "children"));
+    if (!subnet || count === null) return null;
+    return count === 0
+      ? `Requested a childkey clear on ${subnet}.`
+      : `Requested a childkey update on ${subnet}.`;
+  },
   "Lending.open_short": lendingRequest("open a short"),
   "Lending.close_short": lendingRequest("close a short"),
   "Lending.open_long": lendingRequest("open a long"),
@@ -421,7 +437,7 @@ function positionalStakeEvent(verb: string): EventTemplate {
 // principal, collateral, refund, interest and their respective units.
 function lendingEvent(action: string): EventTemplate {
   return (args) => {
-    const subnet = lendingSubnet((args as { netuid?: unknown } | null)?.netuid);
+    const subnet = nonRootSubnet((args as { netuid?: unknown } | null)?.netuid);
     return subnet ? `${action} on ${subnet}.` : null;
   };
 }
@@ -435,6 +451,26 @@ function lendingSwitch(mode: string): EventTemplate {
 }
 
 const EVENT_TEMPLATES: Record<string, EventTemplate> = {
+  "SubtensorModule.SetChildrenScheduled": (args) => {
+    const values = asPositionalArgs(args);
+    if (values?.length !== 4) return null;
+    const subnet = nonRootSubnet(values[1]);
+    const height = unwrapScalar(values[2]);
+    const count = childkeyCount(values[3]);
+    if (!subnet || count === null || typeof height !== "number") return null;
+    if (!Number.isSafeInteger(height) || height < 0) return null;
+    const action = count === 0 ? "clear" : "update";
+    const end = fmtNumber(height);
+    return `Childkey ${action} scheduled on ${subnet}. Cooldown ends at block ${end}.`;
+  },
+  "SubtensorModule.SetChildren": (args) => {
+    const values = asPositionalArgs(args);
+    if (values?.length !== 3) return null;
+    const subnet = nonRootSubnet(values[1]);
+    const count = childkeyCount(values[2]);
+    if (!subnet || count === null) return null;
+    return count === 0 ? `Childkeys cleared on ${subnet}.` : `Childkeys updated on ${subnet}.`;
+  },
   "Lending.IsShortingEnabledSet": lendingSwitch("Shorts"),
   "Lending.IsLongingEnabledSet": lendingSwitch("Longs"),
   "Lending.IsBuyLongingEnabledSet": lendingSwitch("Buy longs"),
