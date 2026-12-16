@@ -34,6 +34,66 @@ async function get(method: string, params: unknown[]) {
   throw Error("No archive answer for " + method);
 }
 
+async function genesisBalances() {
+  const genesis = await get("chain_getBlockHash", [0]);
+  assert.equal(genesis, "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03");
+  assert.equal(await get("state_getStorage", [prefix("Timestamp","Now"), genesis]), null);
+  const base = prefix("System", "Account");
+  const { createHash } = await import("node:crypto");
+  async function enumerate(size: number) {
+    const keys: string[] = [];
+    for (;;) {
+      const page: string[] = await get("state_getKeysPaged", [base, size, keys.at(-1) ?? null, genesis]);
+      assert.ok(page.length <= size);
+      if (!page.length) return keys;
+      for (const k of page) {
+        const id = Buffer.from(k.slice(-64), "hex");
+        assert.equal(k, base + Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
+        assert.ok(!keys.length || keys.at(-1)! < k);
+        keys.push(k);
+      }
+      assert.ok(keys.length <= 64000, "exceeded hosted census bound");
+    }
+  }
+  const keys = await enumerate(768);
+  assert.ok(keys.length > 0);
+  console.log(JSON.stringify({genesis, accounts:keys.length}));
+  const again = await enumerate(512);
+  assert.ok(again.length===keys.length && again.every((k,i)=>keys[i]===k));
+  const rows = new Map<string,Buffer>();
+  let funded=0, locked=0, reserved=0;
+  let supply = 0n;
+  for (let i=0; i<keys.length; i+=256) {
+    const batch = keys.slice(i,i+256);
+    const pages = await get("state_queryStorageAt",[batch,genesis]);
+    assert.equal(pages.length,1);
+    assert.equal(pages[0].block,genesis);
+    assert.equal(pages[0].changes.length,batch.length);
+    const values = new Map<string,string>(pages[0].changes);
+    for (const k of batch) {
+      const v = values.get(k);
+      assert.ok(v && /^0x[0-9a-f]{96}$/.test(v));
+      const data = Buffer.from(v.slice(2),"hex").subarray(16);
+      const total = data.readBigUInt64LE(0)+data.readBigUInt64LE(8);
+      supply+=total;
+      if (total) funded++;
+      if (data.readBigUInt64LE(8)) reserved++;
+      if (data.readBigUInt64LE(16) || data.readBigUInt64LE(24)) locked++;
+      rows.set(k.slice(-64),data);
+    }
+  }
+  assert.equal(rows.size,keys.length);
+  const digest = createHash("sha256");
+  for (const account of [...rows.keys()].sort()) {
+    digest.update(Buffer.from(account,"hex"));
+    digest.update(rows.get(account)!);
+  }
+  const issued = await get("state_getStorage",[prefix("Balances","TotalIssuance"),genesis]);
+  assert.match(issued,/^0x[0-9a-f]{16}$/);
+  console.log(JSON.stringify({genesis,accounts:rows.size,funded,reserved,locked,
+    same_keys:true,sha256:digest.digest("hex"),issuance_matches:supply===Buffer.from(issued.slice(2),"hex").readBigUInt64LE()}));
+}
+
 async function rankSamples() {
   const sub = (name:string) => prefix("SubtensorModule",name);
   const added=sub("NetworksAdded");
@@ -391,6 +451,7 @@ async function markets() {
 if (process.argv[2] === "market-inputs") await markets();
 else if (process.argv[2] === "rank-samples") await rankSamples();
 else if (process.argv[2] === "balance-closes") await closes();
+else if (process.argv[2] === "genesis-balances") await genesisBalances();
 else if (process.argv[2] === "state-origins") await stateOrigins();
 else if (process.argv[2] === "emission-inputs") {
   for (const block of [9729425,9729426,9729612,9729720,9730746,9730747,9730748,undefined]) await emission(block);
