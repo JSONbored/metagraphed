@@ -5937,7 +5937,7 @@ export interface paths {
         };
         /**
          * Fetch owner cut estimates and observed stake activity
-         * @description Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements of the current coldkey on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.
+         * @description Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.
          */
         get: operations["subnetOwnerCut"];
         put?: never;
@@ -17024,7 +17024,7 @@ export interface components {
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
         };
-        /** @description Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements of the current coldkey on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut. */
+        /** @description Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut. */
         SubnetOwnerCutArtifact: {
             accrual: {
                 accrues: boolean;
@@ -17070,7 +17070,7 @@ export interface components {
             netuid: number;
             /** @description Public-safe notes; may be a string or a string list depending on the adapter. */
             notes?: string | string[];
-            /** @description StakeAdded and StakeRemoved amounts in alpha for the current coldkey and netuid since the later of registration and the window start. The address can also move principal. Null means activity could not be established. */
+            /** @description StakeAdded and StakeRemoved amounts in alpha for the current owner address and netuid since the later of registration and the window start. The address can also move principal. Null means activity could not be established. */
             owner_activity: {
                 staked_alpha: number;
                 unstaked_alpha: number;
