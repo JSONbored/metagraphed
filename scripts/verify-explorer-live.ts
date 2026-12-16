@@ -623,11 +623,13 @@ async function accountTransition() {
   const eventKey="0x"+Buffer.from(storageMapPrefix("System","Events")).toString("hex");
   const finalized=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
   assert.ok(finalized>3014341);
-  const migration = phase === "account-transition";
-  const heights = migration ? [3014338,3014339,3014340,3014341] :
+  const migration = ["account-transition","summary-source","migration-recovery"].includes(phase);
+  const heights = phase === "summary-source" ? [3014340] : migration ? [3014338,3014339,3014340,3014341] :
     [9601446,9601447,9601448,9601880,9602313,9602314,9602315];
   assert.ok(finalized > heights.at(-1)!);
   let previous: { hash: string; height: number } | undefined;
+  const { Metadata, TypeRegistry } = await import("@polkadot/types");
+  const registries = new Map<number,InstanceType<typeof TypeRegistry>>();
   for (const height of heights) {
     const ref=String(height);
     const hash=await rpc("chain_getBlockHash",[height]);
@@ -650,6 +652,45 @@ async function accountTransition() {
     const missing=["native_transfer_tao","stake_flow_tao","issuance_tao","fee_tao","tip_tao"].filter(k=>b[k]===null);
     console.log(JSON.stringify({height,hash,finalized,extrinsics:b.extrinsic_count,events:count,
       bytes:(raw.length-2)/2,executed,post,stored:b.spec_version,decode:b.decode_status,missing,parity:true}));
+    if (phase==="summary-source" || phase.endsWith("-recovery")) {
+      if (!registries.has(executed)) {
+        const reg=new TypeRegistry();
+        reg.setMetadata(new Metadata(reg,await rpc("state_getMetadata",[block.header.parentHash])));
+        registries.set(executed,reg);
+      }
+      const reg=registries.get(executed)!;
+      const bytes=hexToU8a(raw);
+      let [offset]=compactFromU8a(bytes);
+      const totals: Record<string,bigint> = {native_transfer_tao:0n,stake_flow_tao:0n,issuance_tao:0n};
+      const counts:Record<string,number>={};
+      assert.ok(count<=144163 && bytes.length<6000000);
+      for (let i=0;i<count;++i) {
+        // A 144k-entry Vec would retain every decoded event. Decode one
+        // SCALE record at a time and require an exact byte-for-byte match.
+        const record=reg.createType("EventRecord",bytes.subarray(offset,offset+65536));
+        const encoded=record.toU8a();
+        assert.ok(encoded.length && Buffer.from(encoded).equals(bytes.subarray(offset,offset+encoded.length)));
+        offset+=encoded.length;
+        const {section,method,data}=record.event;
+        const name=section+"."+method;
+        counts[name]=(counts[name]??0)+1;
+        if (name==="balances.Transfer") totals.native_transfer_tao+=BigInt(data[2].toString());
+        if (name==="balances.Issued") totals.issuance_tao+=BigInt(data[0].toString());
+        if (name==="subtensorModule.StakeAdded" || name==="subtensorModule.StakeRemoved")
+          totals.stake_flow_tao+=BigInt(data[2].toString());
+      }
+      assert.equal(offset,bytes.length);
+      console.log(JSON.stringify({height,counts,decoded:count,exact_bytes:offset}));
+      if (phase!=="summary-source") {
+        assert.equal(b.decode_status,"complete");
+        for(const [key,rao] of Object.entries(totals)) {
+          assert.match(b[key],/^\d+(?:\.\d{1,9})?$/);
+          const [whole,fraction=""]=b[key].split(".");
+          assert.equal(BigInt(whole)*1000000000n+BigInt(fraction.padEnd(9,"0")),rao,key);
+        }
+        console.log(JSON.stringify({height,totals_match:true}));
+      }
+    }
     if (height!==3014340 && height!==9601447 && height!==9602314) continue;
     const args={block:height,limit:5};
     const page=await check("chain-events?"+params(args),"chain_events",args,
@@ -1536,7 +1577,7 @@ async function surface(path: string, prefix: string, markers: string[]) {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "account-transition" || phase === "summary-boundaries") {
+if (["account-transition","summary-boundaries","summary-source","summary-recovery","migration-recovery"].includes(phase)) {
   await accountTransition();
 } else if (phase === "genesis-time") {
   await genesisTime();
