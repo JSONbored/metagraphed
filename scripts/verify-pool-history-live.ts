@@ -511,7 +511,64 @@ async function currentPools() {
   console.log(JSON.stringify({scripts,history_lookup:true}));
 }
 
-if (phase === "pool-retired") {
+async function newPoolActivation() {
+  const netuid=139, registered=9728335, emission=9737244;
+  const before=9736965, observed=9737329;
+  const finalized=await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])]);
+  assert.ok(Number(finalized.number)>observed);
+  const detail=(await request("subnets/"+netuid)).data.economics;
+  assert.deepEqual([detail.registered_at_block,detail.first_emission_block],[registered,emission]);
+  const suffix=Buffer.alloc(2);
+  suffix.writeUInt16LE(netuid);
+  for (const [height,epoch] of [[before,9736837],[observed,9737197]] as const) {
+    const hash=await rpc("chain_getBlockHash",[height]);
+    assert.equal((await request("blocks/"+height)).data.block.block_hash,hash);
+    const keys=["NetworkRegisteredAt","LastMechansimStepBlock","FirstEmissionBlockNumber","SubnetAlphaOut"]
+      .map(name=>"0x"+Buffer.concat([storageMapPrefix("SubtensorModule",name),suffix]).toString("hex"));
+    const [frame]=await rpc("state_queryStorageAt",[keys,hash]);
+    assert.equal(frame.block,hash);
+    const values=new Map<string,string|null>(frame.changes);
+    assert.ok(keys.every(k=>values.has(k)));
+    const number=(i:number)=>{
+      const raw=values.get(keys[i]!);
+      if(raw===null)return null;
+      assert.match(raw!,/^0x[0-9a-f]{16}$/);
+      return Buffer.from(raw!.slice(2),"hex").readBigUInt64LE();
+    };
+    assert.equal(number(0),BigInt(registered));
+    assert.equal(number(1),BigInt(epoch));
+    if(height===observed){
+      assert.equal(number(2),BigInt(emission));
+      assert.ok(number(3)!>0n);
+    }else assert.equal(number(3)??0n,0n);
+    console.log(JSON.stringify({netuid,registered,height,hash,epoch,emission,after:height>=emission}));
+  }
+  // These five keys were published together at the first positive live
+  // snapshot. Check the observed state, even when its epoch marker is older.
+  const hotkeys=[
+    "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+    "5EFjXPm6kJxUx5JB8jdsPGwk6EKP8gyBouMSFTyXrXtj7TrD",
+    "5DM7CPqPKtMSADhFKYsstsCS4Tm4Kd6PMXoh6DdqY4MtxmtX",
+    "5CszMVts9ueMUSKdAwLFSLT7u4oyxN7fUBpo8Z3ETw1ggMUV",
+    "5CAQAgXxoU3NPo1YG5VQKz4Ackh7goNx3TvPD9A6LoqA7FmJ",
+  ];
+  for (const hotkey of hotkeys) {
+    const rows=await page({netuid,hotkey,before:observed+1,limit:2},true);
+    const [now,prior]=rows.history;
+    assert.deepEqual([now.block_number,now.epoch_block,prior.block_number,prior.epoch_block],
+      [observed,9737197,before,9736837]);
+    assert.ok(BigInt(now.alpha)>0n && now.shares!==null);
+    assert.deepEqual([prior.alpha,prior.shares,prior.alpha_per_share],[null,null,null]);
+    await verify(netuid,hotkey,prior);
+    await verify(netuid,hotkey,now);
+  }
+  console.log(JSON.stringify({netuid,observed,before,verified_transitions:hotkeys.length}));
+}
+
+if (phase === "pool-activation") {
+  await prepareMcpProbe(mcp);
+  await newPoolActivation();
+} else if (phase === "pool-retired") {
   await prepareMcpProbe(mcp);
   await currentPools();
   await retiredPool(7257479,5598862,7257433);
