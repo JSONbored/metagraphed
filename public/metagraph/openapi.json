@@ -117637,7 +117637,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Estimate the owner cut and inspect stake activity",
+        "summary": "Fetch owner cut estimates and observed stake activity",
         "tags": [
           "subnets"
         ],

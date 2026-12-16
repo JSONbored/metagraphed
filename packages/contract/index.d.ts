@@ -5936,7 +5936,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Estimate the owner cut and inspect stake activity
+         * Fetch owner cut estimates and observed stake activity
          * @description Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements of the current coldkey on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.
          */
         get: operations["subnetOwnerCut"];
