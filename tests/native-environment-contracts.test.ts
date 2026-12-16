@@ -312,6 +312,9 @@ test("source ownership covers runtime DDL with separate read-only views", () => 
       }
     }
   }
+  // The 0139 repair runs only in the database scheduler. Require its
+  // cursor to exist and keep it out of every runtime grant below.
+  assert.equal(declarations.get("chain")?.delete("legacy_stake_fill"), true);
   const definitions = nativeSourceDefinitions(owners);
   assert.equal(definitions.length, declarations.size);
   for (const definition of definitions) {
