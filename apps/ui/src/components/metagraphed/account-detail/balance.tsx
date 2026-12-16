@@ -40,7 +40,12 @@ function BalanceRecord({ point }: { point: AccountBalanceDay }) {
         {[
           ["Free", point.free_rao],
           ["Reserved", point.reserved_rao],
-          ["Frozen", point.frozen_rao],
+          ...(point.frozen_rao === null
+            ? [
+                ["Miscellaneous lock", point.misc_frozen_rao],
+                ["Fee lock", point.fee_frozen_rao],
+              ]
+            : [["Frozen", point.frozen_rao]]),
           ["Total", point.total_rao],
         ].map(([label, amount]) => (
           <div className="flex flex-wrap justify-between gap-x-2" key={label}>

@@ -406,12 +406,21 @@ export const BalancesSyncSchema = z.strictObject({
   ...Read,
   range: KeyRange,
   rows: list(
-    z.strictObject({
-      account: key,
-      free: amount,
-      reserved: amount,
-      frozen: amount,
-    }),
+    z.union([
+      z.strictObject({
+        account: key,
+        free: amount,
+        reserved: amount,
+        frozen: amount,
+      }),
+      z.strictObject({
+        account: key,
+        free: amount,
+        reserved: amount,
+        misc_frozen: u64,
+        fee_frozen: u64,
+      }),
+    ]),
   ),
 });
 

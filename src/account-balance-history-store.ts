@@ -13,7 +13,9 @@ export interface BalanceDayRow {
   day: string;
   free: string;
   reserved: string;
-  frozen: string;
+  frozen: string | null;
+  misc_frozen?: string | null;
+  fee_frozen?: string | null;
   block_number: string;
   /** True for the newest row before the window, carried in. */
   carried: boolean;

@@ -1419,6 +1419,13 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync.ts", symbol: "recordBalancePart" },
     ],
   },
+  "0137_state_balance_day_locks.sql": {
+    tables: [],
+    anchors: [
+      { file: "schemas-src/state-sync.ts", symbol: "misc_frozen" },
+      { file: "src/account-balance-history.ts", symbol: "fee_frozen_rao" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

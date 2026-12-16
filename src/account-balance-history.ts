@@ -102,11 +102,15 @@ function point(row: BalanceDayRow, day: string, carried: boolean) {
   const free = rao(row.free);
   const reserved = rao(row.reserved);
   const frozen = rao(row.frozen);
+  const misc = rao(row.misc_frozen);
+  const fee = rao(row.fee_frozen);
   const block = Number(row.block_number);
   if (
     free === null ||
     reserved === null ||
-    frozen === null ||
+    (row.frozen === null
+      ? misc === null || fee === null || block < 1 || block >= 3_014_340
+      : frozen === null || row.misc_frozen != null || row.fee_frozen != null) ||
     !Number.isSafeInteger(block) ||
     block < 0
   )
@@ -116,11 +120,14 @@ function point(row: BalanceDayRow, day: string, carried: boolean) {
     source_day: row.day,
     free_rao: String(free),
     reserved_rao: String(reserved),
-    frozen_rao: String(frozen),
+    frozen_rao: frozen === null ? null : String(frozen),
+    ...(frozen === null
+      ? { misc_frozen_rao: String(misc), fee_frozen_rao: String(fee) }
+      : {}),
     total_rao: String(free + reserved),
     free_tao: raoBigToTao(free),
     reserved_tao: raoBigToTao(reserved),
-    frozen_tao: raoBigToTao(frozen),
+    frozen_tao: frozen === null ? null : raoBigToTao(frozen),
     // Summed in rao, then converted once, as the live balance route does.
     total_tao: raoBigToTao(free + reserved),
     block_number: block,

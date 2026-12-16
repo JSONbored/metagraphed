@@ -39,7 +39,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const COLUMNS =
   "day::text AS day, free::text AS free, reserved::text AS reserved, " +
-  "frozen::text AS frozen, block_number::text AS block_number";
+  "frozen::text AS frozen, misc_frozen::text AS misc_frozen, " +
+  "fee_frozen::text AS fee_frozen, block_number::text AS block_number";
 
 export function createStateBalanceDaysStore(
   state: Query,
