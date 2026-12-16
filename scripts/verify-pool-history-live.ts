@@ -587,9 +587,13 @@ if (phase === "pool-retired") {
     assert.ok(start>0 && start<=epoch && epoch<=n);
     return {epoch,hash};
   };
+  // Subdivide long clock walks at the last proven epoch. Never infer
+  // coverage from a partially completed job or consume its range twice.
   const start = process.env.POOL_START || "9724500";
-  assert.match(start,/^[1-9][0-9]{6,7}$/);
-  const low=Number(start),top=low+(census ? 16908 : 2999);
+  assert.match(start,census ? /^[1-9][0-9]{6,7}:[1-9][0-9]{6,7}$/ : /^[1-9][0-9]{6,7}$/);
+  const [first,last]=start.split(":");
+  const low=Number(first),top=census ? Number(last) : low+2999;
+  assert.ok(top>=low && top-low<7200,"use a bounded inclusive interval");
   // SN1's first observed block was 9,620,100. Its actual epoch began at
   // 9,620,049. Keep the lower bound in epoch units throughout the walk.
   assert.ok(low>=9620049,"choose a range inside the stored observations");
@@ -621,7 +625,7 @@ if (phase === "pool-retired") {
   const missing:number[]=[];
   let cursor=top,count=0;
   while (cursor>=low) {
-    assert.ok(count<(census?240:48));
+    assert.ok(count<(census?96:48));
     const {epoch,hash}=await readClock(cursor);
     if(epoch<low)break;
     // The census walks the finalized clock backwards from each prior

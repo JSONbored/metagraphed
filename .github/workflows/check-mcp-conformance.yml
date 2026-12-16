@@ -40,7 +40,7 @@ on:
         type: string
         required: false
       pool_start:
-        description: First SN1 height for a 3000-block clock check or 16909-block census
+        description: First SN1 height for a 3000-block check or inclusive low:high for a census of up to 7200 blocks
         type: string
         required: false
       layout_start:
