@@ -87,14 +87,63 @@ async function rankSamples() {
   }
 }
 
+// Read the actual runtime and an independent core header. Presence at a
+// sampled height is not a claim about when a storage item was introduced.
+async function stateOrigins() {
+  const { Metadata, TypeRegistry } = await import("@polkadot/types");
+  const head = await get("chain_getFinalizedHead", []);
+  const finalized = Number((await get("chain_getHeader", [head])).number);
+  const wanted = ["NetworksAdded","TotalHotkeyAlpha","TotalHotkeyShares","TotalHotkeySharesV2",
+    "LastMechansimStepBlock","SubnetMovingPrice","NetworkRegisteredAt","SubnetTAO","SubnetOwner"];
+  for (const height of [0,1,100000,1000000,2000000,3000000,4000000,4922000,5300000,6000000,
+      6800000,7300000,7775819,8013179,8243011,8473263,9730748]) {
+    assert.ok(height<finalized);
+    const hash=await get("chain_getBlockHash",[height]);
+    assert.match(hash,/^0x[0-9a-f]{64}$/);
+    if (!height) assert.equal(hash,"0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03");
+    const response=await fetch("https://api.metagraph.sh/api/v1/blocks/"+height,{signal:AbortSignal.timeout(20000)});
+    assert.equal(response.status,200);
+    const core=(await response.json()).data.block;
+    assert.equal(core.block_hash,hash);
+    const runtime=await get("state_getRuntimeVersion",[hash]);
+    const time=await get("state_getStorage",[prefix("Timestamp","Now"),hash]);
+    if (time!==null) assert.match(time,/^0x[0-9a-f]{16}$/);
+    const day=time===null?null:new Date(Number(Buffer.from(time.slice(2),"hex").readBigUInt64LE())).toISOString();
+    const registry=new TypeRegistry();
+    const meta=new Metadata(registry,await get("state_getMetadata",[hash]));
+    registry.setMetadata(meta);
+    const storage=(name:string)=>meta.asLatest.pallets.find(p=>p.name.toString()===name)?.storage;
+    const system=storage("System")!.unwrap();
+    const info=system.items.find(v=>v.name.toString()==="Account")!.type.asMap;
+    const fields=registry.lookup.getSiType(info.value).def.asComposite.fields;
+    const data=fields.find(f=>f.name.unwrapOrDefault().toString()==="data")!;
+    const balances=registry.lookup.getSiType(data.type).def.asComposite.fields.map(f=>{
+      const t=registry.lookup.getSiType(f.type);
+      return [f.name.unwrapOrDefault().toString(),t.def.isPrimitive?t.def.asPrimitive.toString():t.path.join("::")];
+    });
+    const subnet=storage("SubtensorModule");
+    const present=subnet?.isSome ? subnet.unwrap().items.map(i=>i.name.toString()).filter(n=>wanted.includes(n)) : [];
+    const account=prefix(system.prefix.toString(),"Account");
+    const keys=await get("state_getKeysPaged",[account,2,null,hash]);
+    assert.ok(keys.length<=2 && keys.every((k:string)=>k.startsWith(account)));
+    const widths=[];
+    for (const key of keys) {
+      const raw=await get("state_getStorage",[key,hash]);
+      assert.match(raw,/^0x(?:[a-f0-9]{2})+$/);
+      widths.push((raw.length-2)/2);
+    }
+    console.log(JSON.stringify({height,hash,day,core_timestamp:core.observed_at,decode:core.decode_status,
+      spec:runtime.specVersion,metadata:meta.version,hashers:info.hashers.map(String),balances,widths,present}));
+  }
+}
+
 async function closes() {
   const head = await get("chain_getFinalizedHead", []);
   const finalized = Number((await get("chain_getHeader", [head])).number);
   // A signer can be unfunded after the extrinsic. Check the post-state
   // independently at each first close before using it as a balance witness.
   for (const [height,expectedHash,ss58] of [
-    [8243011,"0xd69e0361ba4cec2d1bb12e61ad0eb85dda287954e731f90c8376f565c508eaa3","5D5dh62LVrVDWKVkLVg5DpHnnkkwDHUSVP8pPvEt68fTWeJS"],
-    [8013179,"0x1fe980e68966e8a79c7aa356edc349ff132d1d6ff3ad4ba281d483b5bf1a4781","5ELawaebd8udManREFQMdyUqnst7sR8DFtTQHrEMKcr6cHeG"],
+    [7783014,"0xa6d299ec44d9804b828e4866a98d0ce31c1a556345ae78c0049ab3da28f4b700","5G9Ke7iXnauGb7xfvhvxgcCGVeJSc93Crw6MfUsmXiVDHR1m"],
   ] as const) {
     assert.ok(height<finalized);
     const account=accountIdFromSs58(ss58)!;
@@ -108,7 +157,7 @@ async function closes() {
   }
   const timestamps = new Map<number, {hash: string; ms: number}>();
   async function timestamp(block: number) {
-    assert.ok(block >= 7750000 && block <= 8005980 && block <= finalized);
+    assert.ok(block >= 7520000 && block <= 7775820 && block <= finalized);
     const cached = timestamps.get(block);
     if (cached) return cached;
     const hash = await get("chain_getBlockHash", [block]);
@@ -121,10 +170,10 @@ async function closes() {
     return {hash, ms};
   }
   const plan: number[] = [];
-  let guess = 8005979;
+  let guess = 7775819;
   for (let day = 0; day < 33; day++) {
-    const midnight = Date.UTC(2026, 3, 21) - (day + 1) * 86400000;
-    let lo = guess - 1500, hi = Math.min(guess + 1500, 8005980);
+    const midnight = Date.UTC(2026, 2, 20) - (day + 1) * 86400000;
+    let lo = guess - 1500, hi = Math.min(guess + 1500, 7775820);
     let found = false;
     for (let i = 0; i < 16; i++) {
       const current = await timestamp(guess);
@@ -134,8 +183,8 @@ async function closes() {
         const next = await timestamp(guess + 1);
         if (next.ms >= midnight) {
           assert.ok(current.ms >= midnight - 86400000 && next.ms < midnight + 86400000);
-          assert.ok(!day ? guess === 8005979 : guess < plan[0]!);
-          if (!day) assert.equal(current.hash,"0x3a7f4c2c2ee039d2976b2ddc60b0bc5c3fdaff3907c280433487cf74a0af222b");
+          assert.ok(!day ? guess === 7775819 : guess < plan[0]!);
+          if (!day) assert.equal(current.hash,"0xcb2d9328fdd61f48835a7f13dcc3f8e4ef7ee350336b7d3a855356e685be55d7");
           console.log(JSON.stringify({block: guess, hash: current.hash,
             close: new Date(current.ms).toISOString(), next: new Date(next.ms).toISOString(), next_hash: next.hash}));
           plan.unshift(guess);
@@ -279,6 +328,7 @@ async function markets() {
 if (process.argv[2] === "market-inputs") await markets();
 else if (process.argv[2] === "rank-samples") await rankSamples();
 else if (process.argv[2] === "balance-closes") await closes();
+else if (process.argv[2] === "state-origins") await stateOrigins();
 else if (process.argv[2] === "emission-inputs") {
   for (const block of [9729425,9729426,9729612,9729720,9730746,9730747,9730748,undefined]) await emission(block);
 }

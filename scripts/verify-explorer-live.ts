@@ -719,6 +719,27 @@ async function balances() {
     const juneRange = await days({window:"90d",before:"2026-08-27"},augustSigner);
     assert.deepEqual(juneRange.points.filter((v:any)=>v.day==="2026-06-23"),[juneSeed]);
     assert.deepEqual(juneRange.points.filter((v:any)=>v.day==="2026-07-25"),[julySeed]);
+    // Both witnesses were independently funded at the pinned post-state.
+    // Compare overlapping pages across the seed and the following batch.
+    const seeds = [
+      ["2026-05-22",8243011,"5D5dh62LVrVDWKVkLVg5DpHnnkkwDHUSVP8pPvEt68fTWeJS"],
+      ["2026-04-20",8013179,"5ELawaebd8udManREFQMdyUqnst7sR8DFtTQHrEMKcr6cHeG"],
+    ] as const;
+    assert.ok(current.captured_from <= "2026-05-22");
+    for (const [day,n,ss58] of seeds) {
+      if (current.captured_from > day) continue;
+      const after = (offset: number) => new Date(Date.parse(day)+offset*86400000).toISOString().slice(0,10);
+      const narrow = await days({window:"30d",before:after(1)},ss58);
+      const across = await days({window:"90d",before:after(33)},ss58);
+      assert.equal(narrow.captured_from,current.captured_from);
+      assert.equal(across.captured_from,current.captured_from);
+      const p = narrow.points.at(-1);
+      assert.ok(p && !p.carried && p.day===day && p.source_day===day);
+      assert.equal(p.block_number,n);
+      assert.ok([p.free_rao,p.reserved_rao,p.frozen_rao].some(v=>BigInt(v)>0n));
+      assert.deepEqual(across.points.filter((v:any)=>v.day===day),[p]);
+      checks.push({p,ss58});
+    }
     const julyRange = await days({window:"90d",before:"2026-09-28"},augustSigner);
     assert.deepEqual(julyRange.points.filter((v:any)=>v.day==="2026-07-25"),[julySeed]);
     for (const page of [absent,current,older,seedPage,september,august,signerPage,july,julyRange,june,juneRange]) {
@@ -750,6 +771,12 @@ async function balances() {
     };
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
+    for (const [n,day] of [[8013179,"2026-04-20"],[8235814,"2026-05-21"],
+        [8243011,"2026-05-22"],[8466102,"2026-06-22"]] as const) {
+      if (day<current.captured_from) continue;
+      assert.equal(await readDay(n),day);
+      assert.equal(await readDay(n+1),new Date(Date.parse(day)+86400000).toISOString().slice(0,10));
+    }
     assert.equal(await readDay(8473263),"2026-06-23");
     assert.equal(await readDay(8473264),"2026-06-24");
     assert.equal(await readDay(8695117),"2026-07-24");
