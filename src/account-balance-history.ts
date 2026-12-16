@@ -175,7 +175,11 @@ export function buildAccountBalanceHistory(
       : null,
     captured_from: capturedFrom,
     window_truncated:
-      capturedFrom !== null && capturedFrom > read.since ? true : null,
+      capturedFrom !== null && capturedFrom > read.since
+        ? true
+        : read.verified_closes
+          ? false
+          : null,
     point_count: points.length,
     oldest_day: points[0]?.day ?? null,
     newest_day: points.at(-1)?.day ?? null,

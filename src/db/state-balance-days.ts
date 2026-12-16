@@ -89,29 +89,42 @@ export function createStateBalanceDaysStore(
         throw new TypeError("Invalid native balance history identity");
       if (!DATE.test(since) || !DATE.test(through) || since > through)
         throw new TypeError("Invalid native balance history window");
-      const [rows, from, [bounds]] = await Promise.all([
-        state.query<BalanceDayRow>(
-          `(SELECT ${COLUMNS}, true AS carried FROM balance_days ` +
-            "WHERE account = decode(?, 'hex') AND day < ?::date " +
-            "ORDER BY day DESC LIMIT 1) UNION ALL " +
-            `(SELECT ${COLUMNS}, false AS carried FROM balance_days ` +
-            "WHERE account = decode(?, 'hex') AND day >= ?::date AND day <= ?::date " +
-            "ORDER BY day LIMIT ?)",
-          [hex, since, hex, since, through, BALANCE_HISTORY_ROW_CAP],
-        ),
+      const [from, [bounds]] = await Promise.all([
         capturedFrom(),
         // The account equality lets both extremes use the (account, day)
         // primary key, including for a page with no changes.
         state.query<{
           account_first_day: string | null;
           account_last_day: string | null;
+          verified: boolean | null;
         }>(
-          "SELECT min(day)::text AS account_first_day, " +
+          // A complete seed at or before the opening plus an unbroken run
+          // of final receipts proves every close. The unique partial index
+          // supplies one row per completed day. No seed gives NULL.
+          `SELECT (
+             SELECT count(*) = ?::date - s.day + 1
+             FROM (SELECT day FROM balance_close_parts
+                   WHERE seed AND part + 1 = parts AND day <= ?::date
+                   ORDER BY day DESC LIMIT 1) s
+             JOIN balance_close_parts p ON p.day BETWEEN s.day AND ?::date
+             WHERE p.part + 1 = p.parts GROUP BY s.day
+           ) AS verified, min(day)::text AS account_first_day, ` +
             "max(day)::text AS account_last_day FROM balance_days " +
             "WHERE account = decode(?, 'hex')",
-          [hex],
+          [through, since, through, hex],
         ),
       ]);
+      // Read the points after the receipts. A newly committed final part
+      // must never certify a page read before its rows became visible.
+      const rows = await state.query<BalanceDayRow>(
+        `(SELECT ${COLUMNS}, true AS carried FROM balance_days ` +
+          "WHERE account = decode(?, 'hex') AND day < ?::date " +
+          "ORDER BY day DESC LIMIT 1) UNION ALL " +
+          `(SELECT ${COLUMNS}, false AS carried FROM balance_days ` +
+          "WHERE account = decode(?, 'hex') AND day >= ?::date AND day <= ?::date " +
+          "ORDER BY day LIMIT ?)",
+        [hex, since, hex, since, through, BALANCE_HISTORY_ROW_CAP],
+      );
       // UNION ALL promises no order: the carried row first, then by day.
       const ordered = [...rows].sort(
         (a, b) =>
@@ -126,6 +139,7 @@ export function createStateBalanceDaysStore(
         captured_from: observed,
         account_first_day: bounds.account_first_day,
         account_last_day: bounds.account_last_day,
+        ...(bounds.verified === true ? { verified_closes: true as const } : {}),
       };
     },
   });

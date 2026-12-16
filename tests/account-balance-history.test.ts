@@ -78,6 +78,7 @@ beforeEach(async () => {
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0070_state_subnets_and_stake.sql",
+    "0136_state_balance_close_parts.sql",
   ])
     await db.exec(
       readFileSync(
@@ -150,7 +151,13 @@ describe("the state store", () => {
     const bounds = asked.find(([sql]) => sql.includes("AS account_first_day"));
     assert.ok(bounds);
     assert.match(bounds[0], /max\(day\).*WHERE account = decode/);
-    assert.deepEqual(bounds[1], [ACCOUNT_HEX]);
+    assert.deepEqual(bounds[1], [
+      "2026-12-04",
+      "2026-09-05",
+      "2026-12-04",
+      ACCOUNT_HEX,
+    ]);
+    assert.ok(asked.indexOf(bounds) < asked.indexOf(window));
     assert.ok(
       asked.some(([sql]) =>
         /SELECT min\(day\)::text AS day FROM balance_days/.test(sql),
@@ -199,6 +206,45 @@ describe("the state store", () => {
       account_last_day: null,
       captured_from: "2026-10-15",
     });
+  });
+
+  test("only a seed and every intervening close certify the requested page", async () => {
+    const store = createStateBalanceDaysStore({ query: run(db) });
+    const since = "2026-02-17";
+    const through = "2026-02-19";
+    const page = async () =>
+      buildAccountBalanceHistory(
+        { ...(await store.read(EMPTY, since, through)), since, through },
+        EMPTY,
+      );
+    const part = (day: number, seed: boolean, index = 0, count = 1) =>
+      db.query(
+        `INSERT INTO balance_close_parts
+         VALUES ($1::date, $2, decode(repeat('ab', 32), 'hex'), $3, $4, $5, $6, 1,
+                 decode(repeat('cd', 32), 'hex'))`,
+        [
+          `2026-02-${day}`,
+          day,
+          seed,
+          index,
+          count,
+          index + 1 === count ? null : 1,
+        ],
+      );
+    await insert(OTHER_HEX, "2026-02-15", 10n);
+    await part(17, false);
+    await part(18, false);
+    await part(19, false);
+    assert.equal((await page()).window_truncated, null);
+    await part(15, true);
+    assert.equal((await page()).window_truncated, null);
+    await part(16, false, 0, 2);
+    assert.equal((await page()).window_truncated, null);
+    await part(16, false, 1, 2);
+    const verified = await page();
+    assert.equal(verified.window_truncated, false);
+    assert.deepEqual(verified.points, []);
+    assert.equal(verified.captured_from, "2026-02-15");
   });
 
   test("the start of the series is read at most once an hour", async () => {
