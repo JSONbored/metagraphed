@@ -224,8 +224,8 @@ async function walk(netuid: number, hotkey: string, before: number, limit: numbe
 // A subnet can have run epochs without holding any positive hotkey pool.
 // Both maps are keyed by hotkey first. Walk through an empty page at one
 // finalized hash before treating a subnet suffix as absent.
-async function poolSources(block:number,expectedRegistration:number) {
-  const ids=block===9732067?[7,74,109,134,138,139]:[7,74,109];
+async function poolSources(block:number,expectedRegistration:number,witnessOnly=false) {
+  const ids=witnessOnly?[109]:block===9732067?[7,74,109,134,138,139]:[7,74,109];
   const hash=await rpc("chain_getBlockHash",[block]);
   assert.match(hash,/^0x[0-9a-f]{64}$/);
   const finalized=await rpc("chain_getFinalizedHead",[]);
@@ -247,6 +247,41 @@ async function poolSources(block:number,expectedRegistration:number) {
   const registered=info.get(key("NetworkRegisteredAt",109));
   assert.ok(registered);
   assert.equal(Number(Buffer.from(registered.slice(2),"hex").readBigUInt64LE()),expectedRegistration);
+  if (witnessOnly) {
+    // One positive entry at a known active block proves an observation
+    // should exist. An inconclusive sample can never establish absence.
+    assert.equal(hash,"0xbec4a0514d395e9552e57ed4a8a6ff0d30324ce1fdcdf6520289489b5d9b04de");
+    assert.equal(info.get(key("NetworksAdded",109)),"0x01");
+    const clock=info.get(key("LastMechansimStepBlock",109));
+    assert.ok(clock);
+    const epoch=Number(Buffer.from(clock.slice(2),"hex").readBigUInt64LE());
+    assert.ok(epoch>=expectedRegistration && epoch<=block);
+    const base=prefix("TotalHotkeyAlpha");
+    let after:string|null=null;
+    for (let pages=1;pages<=12;pages++) {
+      const keys:string[]=await rpc("state_getKeysPaged",[base,1000,after,hash]);
+      assert.ok(keys.length>0 && keys.length<=1000);
+      for (const k of keys) {
+        assert.ok(k.startsWith(base) && k.length===base.length+100 && (!after || after<k));
+        after=k;
+      }
+      const matches=keys.filter(k=>k.endsWith("6d00")).slice(0,8);
+      if (!matches.length) continue;
+      const values=await read(matches);
+      for (const [k,v] of values) {
+        assert.ok(v && /^0x[0-9a-f]{16}$/.test(v));
+        if (!Buffer.from(v.slice(2),"hex").readBigUInt64LE()) continue;
+        const address=Buffer.from(k.slice(-68,-4),"hex");
+        assert.equal(k,base+Buffer.concat([blake2b(address,{dkLen:16}),address]).toString("hex")+"6d00");
+        const data=await page({netuid:109,hotkey:encodeAccountId32(address)!,before:block+1,limit:1});
+        console.log(JSON.stringify({block,hash,netuid:109,registered:expectedRegistration,epoch,
+          pages,positive_alpha_witness:true,key_sha256:createHash("sha256").update(k).digest("hex"),
+          earliest_held:data.oldest_block,latest_observation:data.history[0]?.block_number??null}));
+        return;
+      }
+    }
+    throw Error("No positive witness in sample. No absence conclusion.");
+  }
   const { Metadata, TypeRegistry }=await import("@polkadot/types");
   const registry=new TypeRegistry();
   const metadata=new Metadata(registry,await rpc("state_getMetadata",[hash]));
@@ -314,7 +349,7 @@ if (phase === "pool-sources") {
   // Give each registration its own bounded archive walk and receipt.
   await poolSources(9535897,7257480);
 } else if (phase === "pool-first") {
-  await poolSources(7257479,5598862);
+  await poolSources(7257479,5598862,true);
 } else if (phase === "pool-inventory") {
   const list = (await request("subnets")).data.subnets.map((s: { netuid: number }) => s.netuid);
   const netuids = [...new Set<number>([...list, ...Array.from({ length: 139 }, (_, n) => n)])].sort((a,b) => a-b);
