@@ -227,16 +227,16 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
       .finally(() => active.delete(task));
     return task;
   };
-  const turn = (loop: Loop) => {
+  const turn = (loop: Loop): Promise<void> | undefined => {
     if (state !== "running") return;
     loop.timer = undefined;
     const finished = () => {
       if (state === "running") {
-        loop.timer = setTimeout(() => turn(loop), loop.interval);
+        loop.timer = setTimeout(() => void turn(loop), loop.interval);
         loop.timer.unref();
       }
     };
-    void track(loop.name, loop.run).then(finished, finished);
+    return track(loop.name, loop.run).then(finished, finished);
   };
   return Object.freeze({
     get state() {
@@ -266,7 +266,12 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
         () => {
           if (state !== "starting") return;
           state = "running";
-          for (const loop of loops) turn(loop);
+          // Planning, cron and queues can occupy every connection on startup.
+          // Let one turn release its slot before the first hourly cleanup.
+          // Failed turns also settle, and turn checks for intervening shutdown.
+          const prune = loops.find((loop) => loop.name === "rpc-prune");
+          const firstTurns = loops.filter((loop) => loop !== prune).map(turn);
+          if (prune) void Promise.race(firstTurns).then(() => turn(prune));
         },
         (error) => {
           if (state === "starting") state = "stopped";

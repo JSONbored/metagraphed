@@ -283,6 +283,61 @@ test("registers one boundary then dispatches every owner, queue and maintenance 
   await assert.rejects(loops.start(123), /cannot start/);
 });
 
+test("the first released worker admits cleanup once, even after failure", async () => {
+  const { options, calls, errors } = fixture();
+  const plan = deferred();
+  const workers = deferred();
+  const failure = new Error("plan failed");
+  options.cron.plan = async () => {
+    await plan.promise;
+    throw failure;
+  };
+  const runCron = options.cron.run;
+  const runQueue = options.queues.run;
+  options.cron.run = async (...args) => {
+    await workers.promise;
+    return runCron(...args);
+  };
+  options.queues.run = async (...args) => {
+    await workers.promise;
+    return runQueue(...args);
+  };
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "producer",
+    cronRunners: 4,
+  });
+  await loops.start(1);
+  await settle();
+  assert.equal(loops.stats().active, 16);
+  assert.equal(calls.includes("prune"), false);
+  plan.resolve();
+  await settle();
+  assert.deepEqual(errors, [{ error: failure, loop: "cron-plan" }]);
+  assert.equal(loops.stats().active, 15);
+  const prunes = () => calls.filter((name) => name === "prune").length;
+  assert.equal(prunes(), 1);
+  workers.resolve();
+  await settle();
+  await vi.advanceTimersByTimeAsync(99);
+  assert.equal(prunes(), 1);
+  await vi.advanceTimersByTimeAsync(1);
+  assert.equal(prunes(), 2);
+  await loops.stop();
+  assert.equal(vi.getTimerCount(), 0);
+});
+
+test("shutdown before the first worker settles cancels initial cleanup", async () => {
+  const { options, calls } = fixture();
+  const loops = createNativeBackgroundLoops({ ...options, role: "producer" });
+  await loops.start(1);
+  await loops.stop();
+  await settle();
+  assert.ok(calls.includes("plan"));
+  assert.equal(calls.includes("prune"), false);
+  assert.equal(vi.getTimerCount(), 0);
+});
+
 test("each turn is background work named by its loop", async () => {
   const { options } = fixture();
   const seen: string[] = [];
