@@ -66,6 +66,7 @@ async function check(path: string, field: string, args: Params, fields: string, 
     const pin = (v: any) => v.observation?.block_hash ?? v.queried_at_block ?? v.observed_block ?? v.chain_state?.block ?? v.queried_at ?? (phase === "economics" ? v.block : undefined);
     const block = pin(rest);
     const changed = [...parts,mcp].some(d => pin(d) !== block ||
+      (field === "account_balance_history" && d.captured_from !== rest.captured_from) ||
       d.coverage?.relations_through !== rest.coverage?.relations_through ||
       d.coverage?.transfers_through !== rest.coverage?.transfers_through);
     if (changed) {
@@ -1185,7 +1186,13 @@ async function balances() {
     assert.ok(last && last.day === earlier.through && !last.carried);
     if (page.points[0]?.carried) assert.equal(last.total_rao,page.points[0].total_rao);
   }
-  const exhausted = await days({window:"30d",before:current.captured_from});
+  // The global minimum can move between requests during live recovery.
+  // Use the minimum from the same observation as the exhausted page.
+  let exhausted = await days({window:"30d",before:earlier.captured_from});
+  for (let i=0;i<2 && exhausted.through>=exhausted.captured_from;i++) {
+    exhausted = await days({window:"30d",before:exhausted.captured_from});
+  }
+  assert.ok(exhausted.captured_from && exhausted.through < exhausted.captured_from);
   assert.ok(!exhausted.points.length && exhausted.window_truncated && !exhausted.next_before);
 }
 
