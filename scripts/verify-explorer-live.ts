@@ -46,8 +46,8 @@ function compare(selected: unknown, wire: any, path: string) {
   } else assert.equal(selected, wire ?? null, path);
 }
 
-async function check(path: string, field: string, args: Params, fields: string, tool = "get_" + field) {
-  const values = Object.entries(args).map(([k,v]) => k + ": " + JSON.stringify(v)).join(", ");
+async function check(path: string, field: string, args: Params, fields: string, tool = "get_" + field, graphqlArgs = args) {
+  const values = Object.entries(graphqlArgs).map(([k,v]) => k + ": " + JSON.stringify(v)).join(", ");
   for (let attempt = 0; attempt < (field === "subnet_owner_links" ? 6 : 3); attempt++) {
     const rest = await read(path);
     const argumentsText = values ? "(" + values + ")" : "";
@@ -615,6 +615,38 @@ async function pricePages() {
   }
 }
 
+async function genesisTime() {
+  const genesis="0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03";
+  const first="0xa97f42f48fddd14f4c7443b46f9961a227c9a699e60f74dd08346713ba5dcd4c";
+  const stamp="0x"+Buffer.from(storageMapPrefix("Timestamp","Now")).toString("hex");
+  assert.equal(await rpc("chain_getBlockHash",[0]),genesis);
+  assert.equal(await rpc("state_getStorage",[stamp,genesis]),null);
+  const raw=await rpc("state_getStorage",[stamp,first]);
+  const time=Number(Buffer.from(raw.slice(2),"hex").readBigUInt64LE());
+  const iso=new Date(time).toISOString();
+  assert.equal(iso,"2023-03-20T18:48:00.009Z");
+  const fields="block_number block_hash spec_version observed_at extrinsic_count";
+  for (const ref of ["0",genesis,"1"]) {
+    const b=await check("blocks/"+ref,"block",{ref},"prev_block_number next_block_number block { "+fields+" }");
+    const n=ref==="1"?1:0;
+    assert.deepEqual([b.block.block_number,b.block.block_hash,b.block.spec_version,b.block.observed_at,
+      b.block.extrinsic_count,b.prev_block_number,b.next_block_number],[n,n?first:genesis,101,n?iso:null,n,n?0:null,n+1]);
+  }
+  for (const timed of [false,true]) {
+    const args:Params={block_start:0,block_end:1,limit:2};
+    if(timed) args.to=time+120000;
+    const p=await check("blocks?"+params(args),"blocks",args,
+      "block_count: total blocks: items { "+fields+" }","list_blocks",timed?{...args,to:String(args.to)}:args);
+    assert.deepEqual(p.blocks.map((r:any)=>[r.block_number,r.observed_at]),timed?[[1,iso]]:[[1,iso],[0,null]]);
+  }
+  const runtime=await check("runtime","runtime",{},
+    "coverage_from_block coverage_from_at coverage_complete transition_count transitions { block_number spec_version observed_at }");
+  assert.deepEqual([runtime.coverage_from_block,runtime.coverage_from_at,runtime.coverage_complete],[0,null,true]);
+  assert.deepEqual(runtime.transitions[0],{block_number:0,spec_version:101,observed_at:null});
+  assert.ok(runtime.transitions.length>100 && runtime.transitions[1].observed_at);
+  console.log(JSON.stringify({genesis,first,iso,genesis_timestamp:null,parity:true,transitions:runtime.transition_count}));
+}
+
 async function balances() {
   const owner = "5CzMcP1mkTSbQezt3XzWcqseWcyNCkXZNnchrTE2d72KviEX";
   const hotkey = "5D9jTyxtJNjKyNFfgaS5BRqQ4medQHA2F77merBjq82xX3Az";
@@ -719,11 +751,12 @@ async function balances() {
     const juneRange = await days({window:"90d",before:"2026-08-27"},augustSigner);
     assert.deepEqual(juneRange.points.filter((v:any)=>v.day==="2026-06-23"),[juneSeed]);
     assert.deepEqual(juneRange.points.filter((v:any)=>v.day==="2026-07-25"),[julySeed]);
-    // Both witnesses were independently funded at the pinned post-state.
+    // Each witness was independently funded at the pinned post-state.
     // Compare overlapping pages across the seed and the following batch.
     const seeds = [
       ["2026-05-22",8243011,"5D5dh62LVrVDWKVkLVg5DpHnnkkwDHUSVP8pPvEt68fTWeJS"],
       ["2026-04-20",8013179,"5ELawaebd8udManREFQMdyUqnst7sR8DFtTQHrEMKcr6cHeG"],
+      ["2026-03-19",7783014,"5G9Ke7iXnauGb7xfvhvxgcCGVeJSc93Crw6MfUsmXiVDHR1m"],
     ] as const;
     assert.ok(current.captured_from <= "2026-05-22");
     for (const [day,n,ss58] of seeds) {
@@ -771,7 +804,7 @@ async function balances() {
     };
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
-    for (const [n,day] of [[8013179,"2026-04-20"],[8235814,"2026-05-21"],
+    for (const [n,day] of [[7783014,"2026-03-19"],[8005979,"2026-04-19"],[8013179,"2026-04-20"],[8235814,"2026-05-21"],
         [8243011,"2026-05-22"],[8466102,"2026-06-22"]] as const) {
       if (day<current.captured_from) continue;
       assert.equal(await readDay(n),day);
@@ -1345,7 +1378,9 @@ async function surface(path: string, prefix: string, markers: string[]) {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "owner-projection") {
+if (phase === "genesis-time") {
+  await genesisTime();
+} else if (phase === "owner-projection") {
   await ownerProjection(7,9568319);
   await ownerProjection(74,5086205);
 } else if (phase === "childkeys") {

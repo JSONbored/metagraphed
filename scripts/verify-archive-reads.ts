@@ -95,8 +95,7 @@ async function stateOrigins() {
   const finalized = Number((await get("chain_getHeader", [head])).number);
   const wanted = ["NetworksAdded","TotalHotkeyAlpha","TotalHotkeyShares","TotalHotkeySharesV2",
     "LastMechansimStepBlock","SubnetMovingPrice","NetworkRegisteredAt","SubnetTAO","SubnetOwner"];
-  for (const height of [0,1,100000,1000000,2000000,3000000,4000000,4922000,5300000,6000000,
-      6800000,7300000,7775819,8013179,8243011,8473263,9730748]) {
+  for (const height of [3420472,3791350,3791351,3791352,3791644]) {
     assert.ok(height<finalized);
     const hash=await get("chain_getBlockHash",[height]);
     assert.match(hash,/^0x[0-9a-f]{64}$/);
@@ -143,7 +142,7 @@ async function closes() {
   // A signer can be unfunded after the extrinsic. Check the post-state
   // independently at each first close before using it as a balance witness.
   for (const [height,expectedHash,ss58] of [
-    [7783014,"0xa6d299ec44d9804b828e4866a98d0ce31c1a556345ae78c0049ab3da28f4b700","5G9Ke7iXnauGb7xfvhvxgcCGVeJSc93Crw6MfUsmXiVDHR1m"],
+    [7552809,"0x6f27d25514f4be6a6c999e2809cf7ca8709f2487cf34ac75ed879b1911a73226","5FjNkuM5XEumd2rrzGBJpUJ2hv6dyqtNJ2jj3y5JtDvZoaZx"],
   ] as const) {
     assert.ok(height<finalized);
     const account=accountIdFromSs58(ss58)!;
@@ -157,7 +156,7 @@ async function closes() {
   }
   const timestamps = new Map<number, {hash: string; ms: number}>();
   async function timestamp(block: number) {
-    assert.ok(block >= 7520000 && block <= 7775820 && block <= finalized);
+    assert.ok(block >= 7290000 && block <= 7545611 && block <= finalized);
     const cached = timestamps.get(block);
     if (cached) return cached;
     const hash = await get("chain_getBlockHash", [block]);
@@ -170,10 +169,10 @@ async function closes() {
     return {hash, ms};
   }
   const plan: number[] = [];
-  let guess = 7775819;
+  let guess = 7545610;
   for (let day = 0; day < 33; day++) {
-    const midnight = Date.UTC(2026, 2, 20) - (day + 1) * 86400000;
-    let lo = guess - 1500, hi = Math.min(guess + 1500, 7775820);
+    const midnight = Date.UTC(2026, 1, 16) - (day + 1) * 86400000;
+    let lo = guess - 1500, hi = Math.min(guess + 1500, 7545611);
     let found = false;
     for (let i = 0; i < 16; i++) {
       const current = await timestamp(guess);
@@ -183,8 +182,8 @@ async function closes() {
         const next = await timestamp(guess + 1);
         if (next.ms >= midnight) {
           assert.ok(current.ms >= midnight - 86400000 && next.ms < midnight + 86400000);
-          assert.ok(!day ? guess === 7775819 : guess < plan[0]!);
-          if (!day) assert.equal(current.hash,"0xcb2d9328fdd61f48835a7f13dcc3f8e4ef7ee350336b7d3a855356e685be55d7");
+          assert.ok(!day ? guess === 7545610 : guess < plan[0]!);
+          if (!day) assert.equal(current.hash,"0xe5c3e4a1519d341826fa8443817adef53333678c56ab9d8f1ff3a780eaa389e1");
           console.log(JSON.stringify({block: guess, hash: current.hash,
             close: new Date(current.ms).toISOString(), next: new Date(next.ms).toISOString(), next_hash: next.hash}));
           plan.unshift(guess);
