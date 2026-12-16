@@ -652,7 +652,9 @@ test("an incomplete or conflicting replay cannot supply a held summary", async (
   await db.exec("UPDATE chain.blocks SET issuance_rao = 2");
   await invalid(() => {});
   assert.deepEqual(
-    await one("SELECT economics_complete, issuance_rao::text FROM chain.blocks"),
+    await one(
+      "SELECT economics_complete, issuance_rao::text FROM chain.blocks",
+    ),
     { economics_complete: false, issuance_rao: "2" },
   );
   assert.deepEqual(await coverageRows(), before);
