@@ -72,6 +72,11 @@ async function request(path: string, query?: string) {
       ...(query ? { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ query }) } : {}),
     });
+    if (phase==="pool-inventory" && [500,502,504,530].includes(res.status)) {
+      console.log(JSON.stringify({phase,status:res.status,attempt,retry_seconds:40}));
+      await delay(40000);
+      continue;
+    }
     if (res.status === 429 || res.status === 503) {
       await delay(1000 * Math.min(Number(res.headers.get("retry-after")) || 30, 60));
       continue;
