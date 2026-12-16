@@ -637,6 +637,7 @@ async function accountTransition() {
   let previous: { hash: string; height: number } | undefined;
   const { Metadata, TypeRegistry } = await import("@polkadot/types");
   const registries = new Map<number,InstanceType<typeof TypeRegistry>>();
+  const mismatches: string[] = [];
   for (const height of heights) {
     const ref=String(height);
     const hash=await rpc("chain_getBlockHash",[height]);
@@ -683,8 +684,15 @@ async function accountTransition() {
         counts[name]=(counts[name]??0)+1;
         if (name==="balances.Transfer") totals.native_transfer_tao+=BigInt(data[2].toString());
         if (name==="balances.Issued") totals.issuance_tao+=BigInt(data[0].toString());
-        if (name==="subtensorModule.StakeAdded" || name==="subtensorModule.StakeRemoved")
-          totals.stake_flow_tao+=BigInt(data[2].toString());
+        if (name==="subtensorModule.StakeAdded" || name==="subtensorModule.StakeRemoved") {
+          const types=Array.from(data,(field:any)=>field.toRawType());
+          if (counts[name]===1) console.log(JSON.stringify({height,name,types}));
+          const idx=data.length===2 && executed<=149 ? 1 : 2;
+          assert.ok(idx<data.length && data[idx].toU8a().length===8,JSON.stringify({height,name,types}));
+          const amount=Buffer.from(data[idx].toU8a()).readBigUInt64LE();
+          assert.equal(BigInt(data[idx].toString()),amount);
+          totals.stake_flow_tao+=amount;
+        }
       }
       assert.equal(offset,bytes.length);
       console.log(JSON.stringify({height,counts,decoded:count,exact_bytes:offset}));
@@ -695,10 +703,10 @@ async function accountTransition() {
           // number. Reject null even when the expected category is zero.
           const whole=rao/1000000000n;
           const fraction=(rao%1000000000n).toString().padStart(9,"0");
-          assert.equal(typeof b[key],"number",key);
-          assert.equal(b[key],Number(String(whole)+"."+fraction),key);
+          if(typeof b[key]!=="number"||b[key]!==Number(String(whole)+"."+fraction))
+            mismatches.push(height+" "+key+" archive_rao="+rao+" served_tao="+b[key]);
         }
-        console.log(JSON.stringify({height,totals_match:true}));
+        console.log(JSON.stringify({height,totals_match:!mismatches.some(s=>s.startsWith(height+" "))}));
       }
     }
     if (height!==3014340 && height!==9601447 && height!==9602314) continue;
@@ -712,6 +720,7 @@ async function accountTransition() {
     }
     console.log(JSON.stringify({height,sample:page.events.map((e:any)=>[e.event_index,e.pallet,e.method])}));
   }
+  assert.deepEqual(mismatches,[]);
 }
 
 // Rebuild one historical quarter-hour from the archive, including its
