@@ -203,6 +203,24 @@ describe("native complete account aggregates", () => {
     groups.mockResolvedValue(null);
     assert.equal(await loadAccountStakeFlowColdTier({}, ADDR), null);
   });
+  test("owner flows select only the coldkey within its registration", async () => {
+    groups.mockResolvedValue([]);
+    await loadAccountStakeFlowColdTier({}, ADDR, {
+      ownerRegistration: { netuid: 7, blockStart: 9_568_319 },
+    });
+    assert.deepEqual(
+      groups.mock.lastCall?.[1],
+      ["StakeAdded", "StakeRemoved"].map((kind) => ({
+        side: "coldkey",
+        account: ADDR,
+        kind,
+        netuid: 7,
+        blockStart: 9_568_319,
+        observedStart: NOW - 30 * 86400000,
+      })),
+    );
+  });
+
   test("maps native event counts into every published account scorecard", async () => {
     const cases = [
       {

@@ -38,7 +38,7 @@ export type DispositionBucket = (typeof DISPOSITION_BUCKETS)[number];
 export interface DispositionInput {
   netuid: number;
   window_days?: number;
-  /** Alpha credited over the window, from src/owner-cut-accrual.ts. */
+  /** Only a measured credit can be attributed. */
   accrued_alpha: number | null | undefined;
   /**
    * Alpha currently staked on the owner's own hotkey. READ FROM THE
@@ -90,6 +90,19 @@ export interface DispositionResult {
  */
 export const OWNER_CUT_FLOW_WINDOW = "30d";
 
+export function ownerCutFlowQuery(
+  netuid: number,
+  blockStart: number | null | undefined,
+) {
+  if (blockStart == null || !Number.isSafeInteger(blockStart) || blockStart < 0) {
+    return null;
+  }
+  return {
+    window: OWNER_CUT_FLOW_WINDOW,
+    ownerRegistration: { netuid, blockStart },
+  };
+}
+
 /** Alpha is 9dp on chain; anything under this is rounding, not a gap. */
 export const DISPOSITION_TOLERANCE_ALPHA = 1e-6;
 
@@ -124,7 +137,7 @@ export function classifyOwnerCutDisposition(
   const buckets = emptyBuckets();
 
   if (accrued === null) {
-    notes.push("accrual not measured, so nothing can be attributed to it");
+    notes.push("No measured credit is available for attribution.");
     return {
       netuid: input.netuid,
       window_days,
@@ -261,10 +274,13 @@ export function ownerCutFlowLegs(
   let unstaked = 0;
   for (const row of rows) {
     if (Number(row?.netuid) !== netuid) continue;
-    const alpha = Number(row?.total_alpha);
-    if (!Number.isFinite(alpha) || alpha < 0) continue;
-    if (row?.event_kind === "StakeAdded") staked += alpha;
-    else if (row?.event_kind === "StakeRemoved") unstaked += alpha;
+    if (row.event_kind !== "StakeAdded" && row.event_kind !== "StakeRemoved")
+      continue;
+    const alpha = row.total_alpha;
+    if (typeof alpha !== "number" || !Number.isFinite(alpha) || alpha < 0)
+      return { observed: false, staked_alpha: 0, unstaked_alpha: 0 };
+    if (row.event_kind === "StakeAdded") staked += alpha;
+    else unstaked += alpha;
   }
   // The READ happened even when this subnet has no rows in it — an owner who
   // moved nothing is a measurement, and reporting it as unread would leave a

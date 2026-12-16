@@ -79,11 +79,14 @@ function indexedAccountWindow(
   account: string,
   kinds: string[],
   cutoff: number,
-  hotkeyOnly = false,
+  scope?: "hotkey" | { netuid: number; blockStart: number },
 ) {
-  const sides: AccountFeedSelector["side"][] = hotkeyOnly
-    ? ["hotkey"]
-    : ["hotkey", "coldkey"];
+  const registration = typeof scope === "object" ? scope : undefined;
+  const sides: AccountFeedSelector["side"][] = registration
+    ? ["coldkey"]
+    : scope === "hotkey"
+      ? ["hotkey"]
+      : ["hotkey", "coldkey"];
   return loadIndexedAccountFeedGroups(
     env,
     kinds.flatMap((kind) =>
@@ -92,6 +95,7 @@ function indexedAccountWindow(
         account,
         kind,
         observedStart: cutoff,
+        ...registration,
       })),
     ),
   );
@@ -235,7 +239,11 @@ export async function loadAccountTransfersColdTier(
 export async function loadAccountStakeFlowColdTier(
   env: HistoryReadEnv | null | undefined,
   ss58: string,
-  query: { window?: string | null; direction?: unknown } = {},
+  query: {
+    window?: string | null;
+    direction?: unknown;
+    ownerRegistration?: { netuid: number; blockStart: number };
+  } = {},
 ): Promise<{
   data: ReturnType<typeof buildAccountStakeFlow>;
   generatedAt: string | null;
@@ -277,6 +285,7 @@ export async function loadAccountStakeFlowColdTier(
         ? [STAKE_REMOVED_KIND]
         : [STAKE_ADDED_KIND, STAKE_REMOVED_KIND],
     cutoff,
+    query.ownerRegistration,
   );
   const rows = indexed;
   if (rows == null) return null;
@@ -428,7 +437,7 @@ export async function loadAccountRegistrationsColdTier(
     ss58,
     [REGISTRATION_EVENT_KIND],
     cutoff,
-    true,
+    "hotkey",
   );
   const rows = indexed;
   if (rows == null) return null;
@@ -468,7 +477,7 @@ export async function loadAccountServingColdTier(
     ss58,
     [SERVING_EVENT_KIND],
     cutoff,
-    true,
+    "hotkey",
   );
   const rows = indexed;
   if (rows == null) return null;
@@ -511,7 +520,7 @@ export async function loadAccountPrometheusColdTier(
     ss58,
     [PROMETHEUS_EVENT_KIND],
     cutoff,
-    true,
+    "hotkey",
   );
   const rows = indexed;
   if (rows == null) return null;

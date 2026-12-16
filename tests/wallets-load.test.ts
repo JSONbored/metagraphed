@@ -204,9 +204,31 @@ describe("the owner-cut view", () => {
       usd_per_tao: null,
     });
     assert.equal(v.disposition.buckets["held-as-stake"], null);
-    assert.ok((v.disposition.buckets.unresolved as number) > 0);
+    assert.equal(v.disposition.buckets.unresolved, null);
     assert.equal(v.disposition.reconciles, false);
-    assert.match(v.disposition.notes.join(" "), /unresolved, not held/);
+    assert.match(v.disposition.notes.join(" "), /unresolved/);
+    assert.equal(v.owner_activity, null);
+    assert.equal(v.registered_at_block, null);
+  });
+
+  test("a zero split and a measured withdrawal cannot prove earnings", () => {
+    const v = loadSubnetOwnerCut({
+      netuid: 74,
+      economics: { ...ECONOMICS, registered_at_block: 5_086_205 },
+      owner_cut: 0,
+      usd_per_tao: 204.03,
+      activity: { staked_alpha: 0, unstaked_alpha: 300 },
+    });
+    assert.equal(v.accrual.alpha, 0);
+    assert.equal(v.accrual.basis, "current_rate_projection");
+    assert.equal(v.accrual.nominal_blocks, 216000);
+    assert.equal(v.registered_at_block, 5_086_205);
+    assert.equal(v.owner_activity?.unstaked_alpha, 300);
+    assert.equal(v.disposition.accrued_alpha, null);
+    assert.equal(v.disposition.residual_alpha, null);
+    assert.equal(v.disposition.buckets["transferred-out"], null);
+    assert.equal(v.disposition.buckets.burned, null);
+    assert.equal(v.disposition.reconciles, false);
   });
 
   test("an unresolvable share nulls the accrual rather than assuming 18%", () => {
