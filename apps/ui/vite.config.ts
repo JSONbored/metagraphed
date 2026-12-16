@@ -21,9 +21,44 @@ import mdx from "fumadocs-mdx/vite";
 // `createRequire` rather than a top-level `await import`: this config is
 // loaded synchronously by Vite, and the resolution failure has to be caught
 // rather than becoming an unhandled rejection.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const requireOptional = createRequire(import.meta.url);
+
+// workers-og 0.0.27 calls both initializers on every card and discards
+// rejections via allSettled. Its bundled resvg accepts only one successful
+// initialization. Share each promise separately so a failure in one engine
+// never reinitializes its healthy peer or poisons the next request.
+const renderer = requireOptional.resolve("workers-og");
+const rendererDigest = "f34a7857be0f14c65ee0d45c8f0b3162a55fba21a1ce1fd60de47b0854b5326c";
+
+function loadRenderer() {
+  const source = readFileSync(renderer, "utf8");
+  const call = "await Promise.allSettled([By(),Gy()]);";
+  if (
+    createHash("sha256").update(source).digest("hex") !== rendererDigest ||
+    source.split(call).length !== 2
+  ) {
+    throw new Error("Review workers-og initialization for the new renderer version");
+  }
+  // The pinned bundle names resvg's initWasm and its module Xu and Wy.
+  // Skip the per-call wrapper that logs and swallows duplicate init errors.
+  return `
+    function initializeOnce(initialize) {
+      let ready;
+      return () => ready ??= initialize().catch(error => {
+        ready = undefined;
+        throw error;
+      });
+    }
+    const initializeResvg = initializeOnce(() => Xu(Wy));
+    const initializeYoga = initializeOnce(() => Gy());
+    ${source.replace(call, "await Promise.all([initializeResvg(),initializeYoga()]);")}
+  `;
+}
+
 // Returns a Vite/Rollup plugin -- typed as the plugin array's own element
 // so `withTolerantSourcemapUpload` still type-checks its argument.
 type PosthogRollupPlugin = (options: Record<string, unknown>) => Plugin;
@@ -169,6 +204,13 @@ export default defineConfig({
   // `@sentry/browser` sink, is also fully removed now -- #7766).
   plugins: [
     ...mdx(),
+    {
+      name: "metagraphed-og-initialization",
+      enforce: "pre",
+      apply: "build",
+      resolveId: (id: string) => (id === "workers-og" ? renderer : null),
+      load: (id: string) => (id === renderer ? loadRenderer() : null),
+    },
     // PostHog error tracking (metagraphed#7759) source-map upload, wrapped
     // for the two build-safety gaps documented above this file's
     // `posthogSourcemapsEnabled` const.

@@ -131,8 +131,17 @@ describe("built native UI", { concurrency: false }, () => {
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected);
   });
 
-  it("recovers to a rendered OG image with a verified local logo", async () => {
+  it("serves the retryable fallback when the renderer cannot initialize", async () => {
     const response = await get("/og?title=Native&logop=/logos/metagraphed.png");
+    const expected = readFileSync(
+      new URL("../../dist/native/public/og-fallback.png", import.meta.url),
+    );
+    assert.equal(response.headers.get("cache-control"), "public, max-age=60");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected);
+  });
+
+  async function render(title: string) {
+    const response = await get(`/og?title=${title}&logop=/logos/metagraphed.png`);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/png");
     assert.match(response.headers.get("cache-control") ?? "", /max-age=86400/);
@@ -140,5 +149,22 @@ describe("built native UI", { concurrency: false }, () => {
     assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
     assert.equal(png.readUInt32BE(16), 1200);
     assert.equal(png.readUInt32BE(20), 630);
+    return createHash("sha256").update(png).digest("hex");
+  }
+
+  it("recovers once and renders distinct cards on the same server", async () => {
+    const first = await render("Native");
+    const second = await render("Subnet");
+    assert.notEqual(first, second);
+    const [again, third, fourth] = await Promise.all([
+      render("Native"),
+      render("History"),
+      render("Epoch"),
+    ]);
+    assert.equal(again, first);
+    assert.equal(new Set([first, second, third, fourth]).size, 4);
+    assert.match(output, /fixture resvg outage/);
+    assert.equal(output.match(/fixture resvg attempt/g)?.length, 2, output);
+    assert.doesNotMatch(output, /Already initialized/);
   });
 });
