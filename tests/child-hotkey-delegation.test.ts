@@ -72,7 +72,7 @@ function compactU8(n: number) {
 }
 
 const CHILD_ACCOUNT_BYTES = repeatByte(0x44, 32);
-const CHILD_ACCOUNT_SS58 = encodeAccountId32(CHILD_ACCOUNT_BYTES);
+const CHILD_ACCOUNT_SS58 = encodeAccountId32(CHILD_ACCOUNT_BYTES)!;
 
 describe("decodeProportionAccountList", () => {
   test("decodes an empty list (Compact length 0)", () => {
