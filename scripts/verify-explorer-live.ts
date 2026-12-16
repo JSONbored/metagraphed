@@ -966,6 +966,49 @@ async function balances() {
   const current = await days({});
   assert.ok(current.point_count && current.captured_from);
   const checks = [current.points[0],current.points.at(-1)].map(p => ({ p, ss58:owner }));
+  if (phase === "balance-receipts") {
+    const from = process.env.BALANCE_START;
+    const windows = [
+      ["2025-11-11",6862527],
+      ["2025-10-10",6632184],
+      ["2025-09-08",6401795],
+      ["2025-08-07",6171395],
+    ] as const;
+    assert.ok(from && windows.some(([day])=>day===from));
+    for (const [day,n] of windows) {
+      if(day<from!) continue;
+      const hash=await rpc("chain_getBlockHash",[n]);
+      const prefix="0x"+Buffer.from(storageMapPrefix("System","Account")).toString("hex");
+      const [key]=await rpc("state_getKeysPaged",[prefix,1,null,hash]);
+      const id=Buffer.from(key.slice(-64),"hex");
+      assert.equal(key,prefix+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
+      const address=encodeAccountId32(id)!;
+      const raw=await rpc("state_getStorage",[key,hash]);
+      assert.match(raw,/^0x[0-9a-f]{112}$/);
+      const amounts=[16,24,32].map(i=>Buffer.from(raw.slice(2),"hex").readBigUInt64LE(i).toString());
+      assert.ok(amounts.some(a=>BigInt(a)>0n));
+      const after=(offset:number)=>new Date(Date.parse(day)+offset*86400000).toISOString().slice(0,10);
+      // The 30d preset includes both endpoints. These two pages taken
+      // together require the terminal receipt of every one of the 32 days.
+      const first=await days({window:"30d",before:after(31)},address);
+      const last=await days({window:"30d",before:after(32)},address);
+      assert.deepEqual([first.since,last.since],[day,after(1)]);
+      assert.equal(first.window_truncated,false);
+      assert.equal(last.window_truncated,false);
+      const opening=first.points[0];
+      assert.deepEqual([opening.day,opening.block_number,opening.carried],[day,n,false]);
+      assert.deepEqual([opening.free_rao,opening.reserved_rao,opening.frozen_rao],amounts);
+      assert.deepEqual(first.points.filter((p:any)=>p.day>day),
+        last.points.filter((p:any)=>!p.carried && p.day<=first.through));
+      if(day==="2025-11-11") {
+        const edge=await days({window:"30d",before:after(33)},address);
+        assert.equal(edge.through,"2025-12-13");
+        assert.equal(edge.window_truncated,null,"an untagged day cannot be certified");
+      }
+      console.log(JSON.stringify({seed:n,day,hash,complete_days:32,archive_match:true}));
+    }
+    return;
+  }
   if (phase === "balance-progress") {
     const seed = "5G9Ke7iXnauGb7xfvhvxgcCGVeJSc93Crw6MfUsmXiVDHR1m";
     const close = await days({window:"30d",before:"2026-03-20"},seed);
@@ -1007,6 +1050,8 @@ async function balances() {
       checks.push({p:held,ss58:encodeAccountId32(id)!});
       console.log(JSON.stringify({block:7567208,archive_funded:true,point_present:!!held,
         captured_from:result.captured_from,truncated:result.window_truncated,first:result.points[0]?.day}));
+      await surface("/accounts/"+encodeAccountId32(id),"accounts._ss58-",[
+        "Balance by day","Older balances","balance unknown before","Exact balances and source blocks"]);
       if (++funded===2) break;
     }
     assert.equal(funded,2);
@@ -1752,7 +1797,7 @@ async function surface(path: string, prefix: string, markers: string[]) {
   let body="";
   for (const asset of scripts) body+=await source(new URL(asset,document),/javascript/);
   for (const marker of markers) assert.ok(body.includes(marker),marker);
-  console.log(JSON.stringify({path,scripts,markers}));
+  console.log(JSON.stringify({path:path.startsWith("/accounts/")?"/accounts/{ss58}":path,scripts,markers}));
 }
 
 await prepareMcpProbe(endpoint);
@@ -1793,7 +1838,7 @@ if (["account-transition","summary-boundaries","summary-source","summary-recover
   await economics();
 } else if (phase === "ranks") {
   await ranks();
-} else if (["balance-pages","balance-recovery","balance-progress"].includes(phase)) {
+} else if (["balance-pages","balance-recovery","balance-progress","balance-receipts"].includes(phase)) {
   await balances();
 } else if (phase === "cursor") {
   await cursors();
