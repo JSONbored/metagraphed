@@ -719,7 +719,10 @@ async function accountTransition() {
 async function candleSource() {
   const { Metadata, TypeRegistry } = await import("@polkadot/types");
   const { hexToU8a } = await import("@polkadot/util");
-  const start = Date.parse("2025-11-19T21:15:00.000Z"), end=start+900000;
+  const sample=await read("subnets/7/ohlc?"+params({interval:"15m",days:7,limit:672,before:"2025-11-20T00:00:00.000Z"}));
+  const window=sample.candles.find((c:any)=>c.event_count>=3 && c.event_count<=6 && c.open!==c.close);
+  assert.ok(window,"no bounded multi-trade interval");
+  const start=window.bucket_start, end=start+900000;
   const [stamp,events]=[["Timestamp","Now"],["System","Events"]].map(([p,k])=>
     "0x"+Buffer.from(storageMapPrefix(p,k)).toString("hex"));
   const millis=(v:string)=>{
@@ -795,7 +798,8 @@ async function candleSource() {
     }
     assert.deepEqual(archiveIndexes,candidates);
   }
-  assert.ok(before && trades.length);
+  assert.ok(before && trades.length>=3);
+  assert.equal(trades.length,window.event_count);
   trades.sort((a,b)=>a.height-b.height||a.index-b.index);
   console.log(JSON.stringify({start,end,before,after,first_block:before+1,last_block:high-1,spec,
     trades:trades.map(t=>[t.height,t.index])}));
