@@ -7735,7 +7735,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "network-parameters": "Fetch live global Subtensor parameters",
   randomness: "Fetch the drand randomness-beacon status",
   "subnet-wallets": "Fetch one subnet's declared wallets",
-  "subnet-owner-cut": "Estimate the owner cut and inspect stake activity",
+  "subnet-owner-cut": "Fetch owner cut estimates and observed stake activity",
   "subnet-revenue": "Fetch one subnet's external revenue against its emission",
   "chain-revenue-coverage": "Fetch every subnet's revenue coverage",
   "subnet-recycled": "Fetch one subnet's cumulative recycled TAO",

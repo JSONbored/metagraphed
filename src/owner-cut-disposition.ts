@@ -94,7 +94,11 @@ export function ownerCutFlowQuery(
   netuid: number,
   blockStart: number | null | undefined,
 ) {
-  if (blockStart == null || !Number.isSafeInteger(blockStart) || blockStart < 0) {
+  if (
+    blockStart == null ||
+    !Number.isSafeInteger(blockStart) ||
+    blockStart < 0
+  ) {
     return null;
   }
   return {
