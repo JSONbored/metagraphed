@@ -186,11 +186,11 @@ export const SubnetOwnerCutArtifactSchema = ArtifactBaseSchema.extend({
     .strict()
     .nullable()
     .describe(
-      "StakeAdded and StakeRemoved amounts in alpha for the current coldkey and netuid since the later of registration and the window start. The address can also move principal. Null means activity could not be established.",
+      "StakeAdded and StakeRemoved amounts in alpha for the current owner address and netuid since the later of registration and the window start. The address can also move principal. Null means activity could not be established.",
     ),
   accrual: OwnerCutAccrualSchema,
   disposition: OwnerCutDispositionSchema,
   field_sources: FieldSourcesSchema,
 }).describe(
-  "Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements of the current coldkey on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
+  "Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
 );

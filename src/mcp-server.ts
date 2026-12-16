@@ -12204,7 +12204,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Estimate a subnet's current owner share over a nominal block count. " +
       "Use accrual.basis and nominal_blocks when reporting the projection. " +
       "It cannot establish past receipts or profit. Owner activity measures " +
-      "the current coldkey's stake movements within this registration and " +
+      "the current owner address's stake movements within this registration and " +
       "the trailing window. Withdrawals may include principal. " +
       "Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
     inputSchema: inputJsonSchema(GetSubnetOwnerCutInputSchema),

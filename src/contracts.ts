@@ -2253,7 +2253,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-owner-cut",
     "/metagraph/subnets/{netuid}/owner-cut.json",
-    "Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements of the current coldkey on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
+    "Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
     "SubnetOwnerCutArtifact",
     COMPUTED_LIVE,
   ),
@@ -5030,7 +5030,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/owner-cut",
     "/metagraph/subnets/{netuid}/owner-cut.json",
-    "Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements of the current coldkey on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
+    "Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
     "short",
     ["subnets"],
     [],
