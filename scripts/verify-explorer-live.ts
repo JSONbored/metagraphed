@@ -714,7 +714,7 @@ async function accountTransition() {
 }
 
 // Rebuild one historical quarter-hour from the archive, including its
-// empty five-minute bins. Walk parents from the first excluded block.
+// empty five-minute bins. Check the linked blocks and both time boundaries.
 async function candleSource() {
   const { Metadata, TypeRegistry } = await import("@polkadot/types");
   const { hexToU8a } = await import("@polkadot/util");
@@ -726,41 +726,40 @@ async function candleSource() {
     return Number(Buffer.from(v.slice(2),"hex").readBigUInt64LE());
   };
   const finalHeight=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
-  let low=6862527, high=7092717;
-  assert.ok(finalHeight>high);
-  while(low<high) {
-    const mid=Math.floor((low+high)/2);
-    const hash=await rpc("chain_getBlockHash",[mid]);
-    if(millis(await rpc("state_getStorage",[stamp,hash]))<end) low=mid+1;
-    else high=mid;
-  }
-  const after=await rpc("chain_getBlockHash",[high]);
-  let hash=after, next=Number.MAX_SAFE_INTEGER;
+  // Obtain contiguous public headers with both bounding blocks in one page.
+  // Check each timestamp and event vector directly at the corresponding hash.
+  const feed=await read("blocks?"+params({from:start-60000,to:end+60000,limit:100}));
+  const blocks=feed.blocks.reverse();
+  const first=blocks.findIndex((b:any)=>Date.parse(b.observed_at)>=start);
+  const last=blocks.findIndex((b:any)=>Date.parse(b.observed_at)>=end);
+  assert.ok(first>0 && last>first && last-first<=90);
+  const before=blocks[first-1].block_number, high=blocks[last].block_number;
+  const after=blocks[last].block_hash;
+  assert.ok(finalHeight>high && high===before+last-first+1);
+  assert.equal(await rpc("chain_getBlockHash",[high]),after);
   const trades:{time:number,height:number,index:number,tao:bigint,alpha:bigint}[]=[];
   const registry=new TypeRegistry();
-  let spec:number|undefined, before:number|undefined;
-  for(let height=high;height>=high-100;height--) {
-    const head=await rpc("chain_getHeader",[hash]);
-    assert.equal(Number(head.number),height);
+  const base=blocks[first-1].block_hash;
+  const spec=(await rpc("state_getRuntimeVersion",[base])).specVersion;
+  registry.setMetadata(new Metadata(registry,await rpc("state_getMetadata",[base])));
+  console.log(JSON.stringify({before,high,after,base,spec}));
+  for(let i=first-1;i<=last;i++) {
+    const {block_number:height,block_hash:hash,observed_at,spec_version,parent_hash}=blocks[i];
+    assert.equal(height,before+i-first+1);
+    assert.equal(spec_version,spec);
+    if(i>=first) assert.equal(parent_hash,blocks[i-1].block_hash);
     const [page]=await rpc("state_queryStorageAt",[[stamp,events],hash]);
     assert.equal(page.block,hash);
     const data=new Map<string,string>(page.changes);
     const time=millis(data.get(stamp)!);
-    assert.ok(time<next);
-    next=time;
-    hash=head.parentHash;
-    if(height===high){assert.ok(time>=end);continue;}
-    assert.ok(time<end);
-    if(time<start){before=height;break;}
-    const version=(await rpc("state_getRuntimeVersion",[hash])).specVersion;
-    if(spec===undefined) {
-      spec=version;
-      registry.setMetadata(new Metadata(registry,await rpc("state_getMetadata",[hash])));
-    }
-    assert.equal(version,spec);
+    assert.equal(time,Date.parse(observed_at));
+    if(i===first-1){assert.ok(time<start);continue;}
+    if(i===last){assert.ok(time>=end);continue;}
+    assert.ok(time>=start && time<end);
     const raw=hexToU8a(data.get(events)!);
     assert.ok(raw.length>0 && raw.length<2000000);
     const records=registry.createType("Vec<EventRecord>",raw);
+    assert.equal(records.length,blocks[i].event_count);
     assert.deepEqual(Buffer.from(records.toU8a()),Buffer.from(raw));
     for (const [index,record] of records.entries()) {
       const {section,method,data:args}=record.event;
