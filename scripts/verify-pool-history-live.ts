@@ -555,8 +555,9 @@ if (phase === "pool-retired") {
   }
   assert.ok(multiplePages>0);
   console.log(JSON.stringify({inventoried_subnets:140,through,hash:block.block_hash,observations,multiplePages}));
-} else if (phase==="pool-clock" || phase==="pool-clock-recovery") {
+} else if (["pool-clock","pool-clock-recovery","pool-clock-census"].includes(phase)) {
   await prepareMcpProbe(mcp);
+  const census = phase === "pool-clock-census";
   const netuid=1;
   const hotkey="5HbNZ77cXQXbUjXG3YLVBGk6N4WbtKtGQYAWLXd2aWa8fqGe";
   const id=accountIdFromSs58(hotkey)!;
@@ -588,28 +589,51 @@ if (phase === "pool-retired") {
   };
   const start = process.env.POOL_START || "9724500";
   assert.match(start,/^[1-9][0-9]{6,7}$/);
-  const low=Number(start),top=low+2999;
-  assert.ok(low>=9620100,"choose a range inside the stored observations");
+  const low=Number(start),top=low+(census ? 16908 : 2999);
+  // SN1's first observed block was 9,620,100. Its actual epoch began at
+  // 9,620,049. Keep the lower bound in epoch units throughout the walk.
+  assert.ok(low>=9620049,"choose a range inside the stored observations");
   const finalized=await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])]);
   assert.ok(Number(finalized.number)>top);
-  const {history}=await page({netuid,hotkey,before:top+301,limit:64},true);
-  assert.ok(history.at(-1).epoch_block<low && history[0].epoch_block>=top-300);
+  const history: Point[]=[];
+  let before=top+(census?901:301);
+  for(let pages=0; ; pages++){
+    assert.ok(pages<(census?5:1),"pool page bound reached");
+    const data=await page({netuid,hotkey,before,limit:64},true);
+    for (const point of data.history) {
+      assert.ok(point.block_number<before && point.epoch_block<=point.block_number);
+      if(history.length)assert.ok(history.at(-1)!.epoch_block>point.epoch_block);
+      before=point.block_number;
+      history.push(point);
+    }
+    if(history.at(-1)!.epoch_block<low)break;
+    if(data.next_before===null){
+      assert.equal(history.at(-1)!.epoch_block,9620049);
+      assert.equal(history.at(-1)!.block_number,9620100);
+      break;
+    }
+    assert.equal(data.next_before,before);
+  }
+  if(census)assert.ok(history[0]!.epoch_block>top,"need a newer epoch to bracket the census");
+  else assert.ok(history[0]!.epoch_block>=top-300);
   const held=new Map<number,Point>(history.map((p:Point)=>[p.epoch_block,p]));
   assert.equal(held.size,history.length);
   const missing:number[]=[];
   let cursor=top,count=0;
   while (cursor>=low) {
-    assert.ok(count<48);
+    assert.ok(count<(census?240:48));
     const {epoch,hash}=await readClock(cursor);
     if(epoch<low)break;
-    const at=await readClock(epoch);
-    assert.equal(at.epoch,epoch);
+    // The census walks the finalized clock backwards from each prior
+    // boundary. Recovery additionally checks every epoch hash and amount.
+    const at=census ? undefined : await readClock(epoch);
+    if(at)assert.equal(at.epoch,epoch);
     const point=held.get(epoch);
     if (point) {
       assert.ok(point.alpha && point.shares);
-      await verify(netuid,hotkey,point);
+      if (!census) await verify(netuid,hotkey,point);
     } else missing.push(epoch);
-    console.log(JSON.stringify({netuid,registration,epoch,epoch_hash:at.hash,through:cursor,hash,
+    console.log(JSON.stringify({netuid,registration,epoch,epoch_hash:at?.hash,through:cursor,hash,
       held:point?.block_number??null,positive:true}));
     count++;
     cursor=epoch-1;
