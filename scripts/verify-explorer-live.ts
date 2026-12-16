@@ -987,15 +987,18 @@ async function genesisRecovery() {
   const base = "0x"+Buffer.from(storageMapPrefix("System","Account")).toString("hex");
   const keys:string[] = await rpc("state_getKeysPaged",[base,2,null,genesis]);
   assert.equal(new Set(keys).size,2);
-  const missing = Buffer.alloc(32);
-  keys.push(base+Buffer.concat([blake2b(missing,{dkLen:16}),missing]).toString("hex"));
+  // The all-zero AccountId actually had a funded entry at genesis.
+  // Check that boundary and independently prove absence for another key.
+  for(const id of [Buffer.alloc(32),Buffer.from(blake2b(Buffer.from("Finney genesis absence witness"),{dkLen:32}))])
+    keys.push(base+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
+  assert.equal(new Set(keys).size,4);
   for (const [index,key] of keys.entries()) {
     const id=Buffer.from(key.slice(-64),"hex");
     assert.equal(key,base+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
     const ss58=encodeAccountId32(id)!;
     const raw=await rpc("state_getStorage",[key,genesis]);
     let balance=null;
-    if(index===2) assert.equal(raw,null);
+    if(index===3) assert.equal(raw,null);
     else {
       assert.match(raw,/^0x[0-9a-f]{96}$/);
       const data=Buffer.from(raw.slice(2),"hex");
