@@ -1085,6 +1085,23 @@ async function balances() {
       ["2024-09-21",3879254],
       ["2024-08-20",3650536],
       ["2024-07-19",3422802],
+      ["2024-06-17",3201704],
+      ["2024-05-16",2972856],
+      ["2024-04-14",2762719],
+      ["2024-03-13",2559541],
+      ["2024-02-10",2336627],
+      ["2024-01-09",2112555],
+      ["2023-12-08",1887430],
+      ["2023-11-06",1657996],
+      ["2023-10-05",1427668],
+      ["2023-09-03",1203886],
+      ["2023-08-02",973520],
+      ["2023-07-01",743138],
+      ["2023-05-30",512753],
+      ["2023-04-28",282354],
+      ["2023-03-27",51954],
+      ["2023-03-21",8754],
+      ["2023-03-20",1554],
     ] as const;
     assert.ok(from && windows.some(([day])=>day===from));
     for (const [day,n] of windows) {
@@ -1096,9 +1113,11 @@ async function balances() {
       assert.equal(key,prefix+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
       const address=encodeAccountId32(id)!;
       const raw=await rpc("state_getStorage",[key,hash]);
-      assert.match(raw,/^0x[0-9a-f]{112}$/);
-      const amounts=[16,24,32].map(i=>Buffer.from(raw.slice(2),"hex").readBigUInt64LE(i).toString());
-      assert.ok(amounts.some(a=>BigInt(a)>0n));
+      const legacy=n<3014340;
+      assert.match(raw,legacy?/^0x[0-9a-f]{96}$/:/^0x[0-9a-f]{112}$/);
+      const bytes=Buffer.from(raw.slice(2),"hex");
+      const amounts=(legacy?[16,24,32,40]:[16,24,32]).map(i=>String(bytes.readBigUInt64LE(i)));
+      assert.ok(amounts.slice(0,2).some(a=>BigInt(a)>0n));
       const after=(offset:number)=>new Date(Date.parse(day)+offset*86400000).toISOString().slice(0,10);
       // The 30d preset includes both endpoints. These two pages taken
       // together require the terminal receipt of every one of the 32 days.
@@ -1109,7 +1128,8 @@ async function balances() {
       assert.equal(last.window_truncated,false);
       const opening=first.points[0];
       assert.deepEqual([opening.day,opening.block_number,opening.carried],[day,n,false]);
-      assert.deepEqual([opening.free_rao,opening.reserved_rao,opening.frozen_rao],amounts);
+      const locks=legacy?[opening.misc_frozen_rao,opening.fee_frozen_rao]:[opening.frozen_rao];
+      assert.deepEqual([opening.free_rao,opening.reserved_rao,...locks],amounts);
       assert.deepEqual(first.points.filter((p:any)=>p.day>day),
         last.points.filter((p:any)=>!p.carried && p.day<=first.through));
       if(day==="2025-11-11") {
