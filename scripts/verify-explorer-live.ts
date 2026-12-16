@@ -734,6 +734,9 @@ async function balances() {
   assert.ok(current.point_count && current.captured_from);
   const checks = [current.points[0],current.points.at(-1)].map(p => ({ p, ss58:owner }));
   if (phase === "balance-recovery") {
+    const expected = process.env.BALANCE_START ?? "";
+    assert.match(expected,/^\d{4}-\d{2}-\d{2}$/,"expected earliest UTC day required");
+    assert.equal(current.captured_from,expected);
     const older = await days({window:"30d",before:"2026-12-01"});
     const close = older.points.at(-1);
     assert.ok(close && !close.carried && close.source_day === "2026-11-30");
@@ -801,10 +804,31 @@ async function balances() {
       ["2026-05-22",8243011,"5D5dh62LVrVDWKVkLVg5DpHnnkkwDHUSVP8pPvEt68fTWeJS"],
       ["2026-04-20",8013179,"5ELawaebd8udManREFQMdyUqnst7sR8DFtTQHrEMKcr6cHeG"],
       ["2026-03-19",7783014,"5G9Ke7iXnauGb7xfvhvxgcCGVeJSc93Crw6MfUsmXiVDHR1m"],
+      ["2026-02-15",7552809,"5FjNkuM5XEumd2rrzGBJpUJ2hv6dyqtNJ2jj3y5JtDvZoaZx",
+        "0x6f27d25514f4be6a6c999e2809cf7ca8709f2487cf34ac75ed879b1911a73226"],
+      ["2026-01-14",7323031,0,"0x4f421314fee164d2a3e3e20ca0ffc836dacb8d55fb8ef1ac81c9dd064ae96977"],
+      ["2025-12-13",7092717,0,"0x8f8bee8596470b093af822752508530aa8a85b5c337df1d9bb3f95250f7af90d"],
     ] as const;
-    assert.ok(current.captured_from <= "2026-05-22");
-    for (const [day,n,ss58] of seeds) {
+    assert.ok(seeds.some(([day])=>day===expected),"missing first-day witness");
+    for (const [day,n,witness,hash] of seeds) {
       if (current.captured_from > day) continue;
+      if (hash) assert.equal(await rpc("chain_getBlockHash",[n]),hash);
+      let ss58: string;
+      if (typeof witness==="string") {
+        ss58=witness;
+      } else {
+        // Use the same ordinal in the same finalized keyspace as the
+        // independent close qualification, including the complete map key.
+        const prefix="0x"+Buffer.from(storageMapPrefix("System","Account")).toString("hex");
+        const keys:string[]=await rpc("state_getKeysPaged",[prefix,16,null,hash]);
+        assert.ok(keys.length>witness && keys.length<=16);
+        const key=keys[witness]!;
+        const id=Buffer.from(key.slice(-64),"hex");
+        assert.equal(id.length,32);
+        assert.equal(key,prefix+Buffer.concat([blake2b(id,{dkLen:16}),id]).toString("hex"));
+        ss58=encodeAccountId32(id)!;
+        assert.ok(ss58);
+      }
       const after = (offset: number) => new Date(Date.parse(day)+offset*86400000).toISOString().slice(0,10);
       const narrow = await days({window:"30d",before:after(1)},ss58);
       const across = await days({window:"90d",before:after(33)},ss58);
@@ -848,7 +872,8 @@ async function balances() {
     };
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
-    for (const [n,day] of [[7783014,"2026-03-19"],[8005979,"2026-04-19"],[8013179,"2026-04-20"],[8235814,"2026-05-21"],
+    for (const [n,day] of [[7092717,"2025-12-13"],[7315831,"2026-01-13"],[7323031,"2026-01-14"],[7545610,"2026-02-14"],
+        [7552809,"2026-02-15"],[7775819,"2026-03-18"],[7783014,"2026-03-19"],[8005979,"2026-04-19"],[8013179,"2026-04-20"],[8235814,"2026-05-21"],
         [8243011,"2026-05-22"],[8466102,"2026-06-22"]] as const) {
       if (day<current.captured_from) continue;
       assert.equal(await readDay(n),day);
