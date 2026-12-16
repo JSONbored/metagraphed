@@ -1010,8 +1010,10 @@ test("parts match the single decode across retries and unindexed inputs", async 
   assert.deepEqual(await result(), expected);
 });
 
-test("missing account inputs leave economics unknown until the missing part is replayed", async () => {
-  const [first, last] = splitRows(batch([100]), 2);
+test("missing account inputs require a whole verified replay after the final part", async () => {
+  const whole = economicsReplay(100);
+  whole.accountEventRows[6].coldkey = ALICE;
+  const [first, last] = splitRows(whole, 2);
   const held = () =>
     one("SELECT economics_complete, stake_flow_rao::text FROM chain.blocks");
   await core.write("finney", { ...first, accountEventRows: [] });
@@ -1028,16 +1030,22 @@ test("missing account inputs leave economics unknown until the missing part is r
     accountEventRows: [],
     chainEventRows: [],
   });
+  // Even a new typed row does not trigger a repeat scan of the block.
+  await core.write("finney", first);
+  await core.write("finney", last);
+  assert.deepEqual(await held(), {
+    economics_complete: null,
+    stake_flow_rao: null,
+  });
   assert.equal(
     logged.filter((s) => s.includes("chain-core-incomplete-part-economics"))
       .length,
     1,
   );
-  await core.write("finney", first);
-  await core.write("finney", last);
+  await core.write("finney", whole);
   assert.deepEqual(await held(), {
     economics_complete: true,
-    stake_flow_rao: "21000000123456789",
+    stake_flow_rao: "21000000623456789",
   });
 });
 

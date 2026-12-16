@@ -574,9 +574,9 @@ async function completePartEconomics(
 ) {
   // The parser sets false on part zero. Claim that pending attempt once,
   // under the block lock, in this transaction. NULL remains unavailable on
-  // every reader. Only newly indexed account rows can reopen a failed proof
-  // once the block's raw rows are dense. A transaction error rolls back the
-  // claim along with the last part.
+  // every reader. A late index row cannot reopen a failed proof. Recovery
+  // then requires the separately checked whole decode in repairEconomics.
+  // A transaction error rolls back the claim along with the last part.
   const [attempt] = await tx.query<{ calls: number; bounded: boolean }>(
     `UPDATE chain.blocks SET economics_complete = NULL
      WHERE network_id = ? AND block_number = ? AND economics_complete IS FALSE
@@ -1224,15 +1224,15 @@ export async function writeChainCoreBatch(
     (row) =>
       !heldKeys.has(`${Number(row.block_number)}:${Number(row.event_index)}`),
   );
-  if (lacking.length > 0) {
-    const added = await tx.query(
+  if (lacking.length > 0)
+    await tx.query(
       `INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index, kind,
          coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
        SELECT ?, n, i, x, k, c, h, s, u, a, al
        FROM unnest(?::bigint[], ?::integer[], ?::integer[], ?::smallint[], ?::bigint[], ?::bigint[],
          ?::integer[], ?::integer[], ?::bigint[], ?::bigint[]) AS t(n, i, x, k, c, h, s, u, a, al)
        ORDER BY n, i
-       ON CONFLICT DO NOTHING${part ? " RETURNING 1" : ""}`,
+       ON CONFLICT DO NOTHING`,
       [
         network,
         lacking.map((row) => String(row.block_number)),
@@ -1255,13 +1255,6 @@ export async function writeChainCoreBatch(
         lacking.map((row) => decimalToRao(row.alpha_amount)),
       ],
     );
-    if (part && added.length)
-      await tx.query(
-        `UPDATE chain.blocks SET economics_complete = false
-         WHERE network_id = ? AND block_number = ? AND economics_complete IS NULL`,
-        [network, String(first)],
-      );
-  }
 
   // A block in parts is claimed by its last part, once every extrinsic and
   // event the parts declared is held; until then it stays below the window,
