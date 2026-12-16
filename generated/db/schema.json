@@ -1627,6 +1627,8 @@
   {"schema":"state","table":"gamma_spent","column":"service","udt":"bytea","nullable":false},
   {"schema":"state","table":"gamma_spent","column":"valid_from","udt":"int8","nullable":false},
   {"schema":"state","table":"gamma_spent","column":"valid_to","udt":"int8","nullable":true},
+  {"schema":"state","table":"genesis_balances","column":"account","udt":"bytea","nullable":false},
+  {"schema":"state","table":"genesis_balances","column":"balance_data","udt":"bytea","nullable":false},
   {"schema":"state","table":"hotkey_alpha_epochs","column":"block_number","udt":"int8","nullable":false},
   {"schema":"state","table":"hotkey_alpha_epochs","column":"block_time","udt":"timestamptz","nullable":false},
   {"schema":"state","table":"hotkey_alpha_epochs","column":"epoch_block","udt":"int8","nullable":false},
