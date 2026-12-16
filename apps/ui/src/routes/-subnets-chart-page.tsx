@@ -304,7 +304,9 @@ export function SubnetChartPage() {
                       ? `${formatNumber(candles.length)} ${interval} candles`
                       : chartEmpty}
                 </Fact>{" "}
-                {summary ? <Fact>{signedPct(summary.change)} over the displayed candles</Fact> : null}
+                {summary ? (
+                  <Fact>{signedPct(summary.change)} over the displayed candles</Fact>
+                ) : null}
               </FactSentence>
             }
             cells={cells}

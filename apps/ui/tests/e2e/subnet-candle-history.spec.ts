@@ -59,7 +59,9 @@ test.describe("Subnet candle history", () => {
         await expect(page.locator("#price")).toContainText("No stake or unstake traded");
         expect(requested).toContain(older);
         const price = page.locator("#price");
-        expect(await price.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await price.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+          1,
+        );
         await info.attach(`candle-page-${width}-${theme}`, {
           body: await price.screenshot({ animations: "disabled" }),
           contentType: "image/png",
