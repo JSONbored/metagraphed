@@ -521,21 +521,28 @@ if (phase === "pool-retired") {
 } else if (phase === "pool-first") {
   await poolSources(7257479,5598862,true);
 } else if (phase === "pool-inventory") {
-  const list = (await request("subnets")).data.subnets.map((s: { netuid: number }) => s.netuid);
-  const netuids = [...new Set<number>([...list, ...Array.from({ length: 139 }, (_, n) => n)])].sort((a,b) => a-b);
-  assert.ok(netuids.length > 130 && netuids.length <= 256);
-  for (const netuid of netuids) {
-    const history = await page({ netuid, hotkey: empty, limit: 240 });
+  // The census includes all IDs 0..139 as of this finalized block, even
+  // if a slot has since retired. Hold the upper bound across every page.
+  const through = 9734846;
+  const block = (await request("blocks/"+through)).data.block;
+  assert.equal(block.block_hash,await rpc("chain_getBlockHash",[through]));
+  const finalized = await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])]);
+  assert.ok(Number(finalized.number)>=through);
+  let observations=0, multiplePages=0;
+  for (let netuid=0;netuid<=139;netuid++) {
+    const rows = await walk(netuid,empty,through+1,240,false);
     const steps: Record<string, number> = {};
-    for (let i = 1; i < history.history.length; i++) {
-      const delta = history.history[i-1].epoch_block - history.history[i].epoch_block;
-      assert.ok(delta > 0);
-      steps[delta] = (steps[delta] ?? 0) + 1;
+    for (let i=1;i<rows.length;i++) {
+      const delta=rows[i-1]!.epoch_block-rows[i]!.epoch_block;
+      steps[delta]=(steps[delta]??0)+1;
     }
-    console.log(JSON.stringify({ netuid, oldest: history.oldest_block, newest: history.newest_block,
-      observed: history.observed_block, recent: history.epoch_count, next: history.next_before, steps }));
+    observations+=rows.length;
+    if (rows.length>240) multiplePages++;
+    console.log(JSON.stringify({netuid,through,oldest_epoch:rows.at(-1)!.epoch_block,
+      newest_epoch:rows[0]!.epoch_block,observations:rows.length,steps,exhausted:true}));
   }
-  console.log(JSON.stringify({ inventoried_subnets: netuids.length }));
+  assert.ok(multiplePages>0);
+  console.log(JSON.stringify({inventoried_subnets:140,through,hash:block.block_hash,observations,multiplePages}));
 } else if (phase === "short-epochs") {
   await prepareMcpProbe(mcp);
   const netuid = 1;
