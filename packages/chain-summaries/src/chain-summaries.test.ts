@@ -763,6 +763,40 @@ describe("summarizeEvent", () => {
     expect(summarizeEvent("Proxy", "ProxyExecuted", {})).toBe("A proxied call was executed.");
   });
 
+  it("separates childkey requests, scheduled clears and actual changes", () => {
+    // SN137 at 9,727,797/8 and SN72 at 9,731,142/4.
+    const pallet = "SubtensorModule";
+    const children = [["18446744073709551615", HOTKEY]];
+    const clear = [
+      { name: "netuid", value: 137 },
+      { name: "children", value: [] },
+    ];
+    expect(summarizeCall(pallet, "set_children", clear)).toBe(
+      "Requested a childkey clear on SN137.",
+    );
+    expect(summarizeCall(pallet, "set_children", { netuid: 72, children })).toBe(
+      "Requested a childkey update on SN72.",
+    );
+    const schedule = (args: unknown) => summarizeEvent(pallet, "SetChildrenScheduled", args);
+    const apply = (args: unknown) => summarizeEvent(pallet, "SetChildren", args);
+    expect(schedule([HOTKEY, [137], 9734997, []])).toBe(
+      "Childkey clear scheduled on SN137. Cooldown ends at block 9,734,997.",
+    );
+    expect(schedule([HOTKEY, [72], 9731502, children])).toBe(
+      "Childkey update scheduled on SN72. Cooldown ends at block 9,731,502.",
+    );
+    expect(apply([HOTKEY, [137], []])).toBe("Childkeys cleared on SN137.");
+    expect(apply([HOTKEY, [72], children])).toBe("Childkeys updated on SN72.");
+    expect(summarizeCall(pallet, "set_children", { netuid: 72 })).toBeNull();
+    expect(summarizeCall(pallet, "set_children", { netuid: 0, children })).toBeNull();
+    expect(schedule([HOTKEY, [72], 1])).toBeNull();
+    expect(schedule([HOTKEY, [72], null, []])).toBeNull();
+    expect(schedule([HOTKEY, [72], -1, []])).toBeNull();
+    expect(schedule([HOTKEY, [72], 1, [null]])).toBeNull();
+    expect(apply([HOTKEY, [72]])).toBeNull();
+    expect(apply([HOTKEY, [72], null])).toBeNull();
+  });
+
   it("labels the Lending call separately from the finalized outcome", () => {
     const calls = summarizableCallKeys().filter((key) => key.startsWith("Lending."));
     const events = summarizableEventKeys().filter((key) => key.startsWith("Lending."));
