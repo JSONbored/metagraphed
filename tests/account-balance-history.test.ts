@@ -79,6 +79,7 @@ beforeEach(async () => {
     "0061_subnet_commitments.sql",
     "0070_state_subnets_and_stake.sql",
     "0136_state_balance_close_parts.sql",
+    "0137_state_balance_day_locks.sql",
   ])
     await db.exec(
       readFileSync(
@@ -115,6 +116,33 @@ const row = (
 describe("the state store", () => {
   test("the table is a declared state relation", () => {
     assert.ok(NATIVE_SOURCE_RELATIONS.state.includes("balance_days"));
+  });
+
+  test("a historical page reads both lock layouts across the upgrade", async () => {
+    await db.query(
+      "INSERT INTO balance_days (account, day, free, reserved, frozen, " +
+        "misc_frozen, fee_frozen, block_number) VALUES " +
+        "(decode($1, 'hex'), '2024-05-21', 14, 3, NULL, 7, 9, 3008749)",
+      [ACCOUNT_HEX],
+    );
+    await insert(ACCOUNT_HEX, "2024-05-22", 14n, {
+      frozen: 9n,
+      block: 3015236,
+    });
+    const store = createStateBalanceDaysStore({ query: run(db) });
+    const since = "2024-05-21";
+    const through = "2024-05-22";
+    const data = buildAccountBalanceHistory(
+      { ...(await store.read(ACCOUNT, since, through)), since, through },
+      ACCOUNT,
+    );
+    AccountBalanceHistoryArtifactSchema.parse(data);
+    const [old, modern] = data.points;
+    assert.equal(old.frozen_rao, null);
+    assert.equal(old.misc_frozen_rao, "7");
+    assert.equal(old.fee_frozen_rao, "9");
+    assert.equal(modern.frozen_rao, "9");
+    assert.equal(modern.misc_frozen_rao, undefined);
   });
 
   test("the reads are keyed by the account and bounded", async () => {
@@ -525,6 +553,37 @@ describe("buildAccountBalanceHistory", () => {
     assert.ok(Math.abs(max.free_tao - 9_223_372_036.854776) < 1e-5);
   });
 
+  test("legacy locks remain independent, including a carried opening", () => {
+    const old = {
+      ...row("2026-08-31", "14", { carried: true }),
+      frozen: null,
+      misc_frozen: "18446744073709551615",
+      fee_frozen: "0",
+      block_number: "3014339",
+    };
+    const data = buildAccountBalanceHistory(read([old]), ACCOUNT);
+    AccountBalanceHistoryArtifactSchema.parse(data);
+    const [p] = data.points;
+    assert.equal(p.frozen_rao, null);
+    assert.equal(p.frozen_tao, null);
+    assert.equal(p.misc_frozen_rao, old.misc_frozen);
+    assert.equal(p.fee_frozen_rao, "0");
+    assert.equal(p.total_rao, "14");
+    assert.equal(p.carried, true);
+    for (const bad of [
+      { misc_frozen: null },
+      { fee_frozen: null },
+      { block_number: "0" },
+      { block_number: "3014340" },
+      { frozen: "0" },
+      { frozen: "0", misc_frozen: null },
+      { frozen: "unknown" },
+    ]) {
+      const input = read([{ ...old, ...bad }]);
+      assert.equal(buildAccountBalanceHistory(input, ACCOUNT).point_count, 0);
+    }
+  });
+
   test("a row that names no balance is dropped, not zeroed", () => {
     const data = buildAccountBalanceHistory(
       read([
@@ -747,8 +806,14 @@ describe("the route and MCP tool", () => {
   });
 
   test("GraphQL mirrors recorded days, empty pages and failures", async () => {
-    await insert(ACCOUNT_HEX, "2022-01-01", 5n);
-    await insert(ACCOUNT_HEX, "2024-02-29", 9_007_199_254_740_993n);
+    await db.query(
+      "INSERT INTO balance_days (account, day, free, reserved, frozen, " +
+        "misc_frozen, fee_frozen, block_number) VALUES " +
+        "(decode($1, 'hex'), '2023-03-20', 5, 0, NULL, 0, 0, 1554), " +
+        "(decode($1, 'hex'), '2024-05-21', 9007199254740993, 0, NULL, " +
+        "18446744073709551615, 11, 3008749)",
+      [ACCOUNT_HEX],
+    );
     const query = async (args: string, env: unknown = boundEnv()) => {
       const res = await handleGraphQLRequest(
         new Request("https://api.metagraph.sh/api/v1/graphql", {
@@ -761,6 +826,7 @@ describe("the route and MCP tool", () => {
               point_count oldest_day newest_day degraded { reason }
               points {
                 day source_day free_rao reserved_rao frozen_rao total_rao
+                misc_frozen_rao fee_frozen_rao
                 free_tao reserved_tao frozen_tao total_tao block_number carried
               }
             } }`,
@@ -771,7 +837,7 @@ describe("the route and MCP tool", () => {
       return (await res.json()) as Row;
     };
     const address = `ss58: "${ACCOUNT}"`;
-    for (const before of ["2024-03-01", "2022-01-01"]) {
+    for (const before of ["2024-05-22", "2023-03-20"]) {
       const answer = await query(
         `${address}, window: "30d", before: "${before}"`,
       );

@@ -129,6 +129,40 @@ test.describe("account balance pages", () => {
     });
   }
 
+  test("older accounts expose both historical locks separately", async ({ page }) => {
+    const old = {
+      ...source,
+      day: "2024-05-21",
+      source_day: "2024-05-21",
+      block_number: 3008749,
+      frozen_rao: null,
+      frozen_tao: null,
+      misc_frozen_rao: "18446744073709551615",
+      fee_frozen_rao: "101",
+    };
+    const data = {
+      ...pageData,
+      since: "2024-02-21",
+      through: old.day,
+      account_first_day: old.day,
+      account_last_day: old.day,
+      captured_from: old.day,
+      next_before: null,
+      window_truncated: true,
+      points: [old],
+      point_count: 1,
+    };
+    await page.route(history, (request) => request.fulfill({ json: { ok: true, data } }));
+    await gotoThroughRestart(page, route);
+    const chart = page.getByRole("region", { name: "Balance by day", exact: true });
+    await chart.locator("summary").press("Enter");
+    await expect(chart.getByText("Miscellaneous lock")).toBeVisible();
+    await expect(chart.getByText("18446744073709551615 rao")).toBeVisible();
+    await expect(chart.getByText("Fee lock")).toBeVisible();
+    await expect(chart.getByText("101 rao")).toBeVisible();
+    await expect(chart.getByText("Frozen", { exact: true })).toHaveCount(0);
+  });
+
   test("a later first point leaves the opening unknown within the stored range", async ({
     page,
   }) => {

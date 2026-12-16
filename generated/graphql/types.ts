@@ -120,12 +120,16 @@ export type AccountBalanceHistoryPoint = {
   carried: Scalars['Boolean']['output'];
   /** The UTC day, YYYY-MM-DD. */
   day: Scalars['String']['output'];
+  /** Legacy fee lock in rao, when present on chain. */
+  fee_frozen_rao?: Maybe<Scalars['String']['output']>;
   free_rao: Scalars['String']['output'];
   /** Free balance in TAO. Use the rao string for exact amounts. */
   free_tao: Scalars['Float']['output'];
-  frozen_rao: Scalars['String']['output'];
-  /** Frozen balance in TAO. Use the rao string for exact amounts. */
-  frozen_tao: Scalars['Float']['output'];
+  /** Null before the single-lock layout. */
+  frozen_rao?: Maybe<Scalars['String']['output']>;
+  frozen_tao?: Maybe<Scalars['Float']['output']>;
+  /** Legacy miscellaneous lock in rao, when present on chain. */
+  misc_frozen_rao?: Maybe<Scalars['String']['output']>;
   reserved_rao: Scalars['String']['output'];
   /** Reserved balance in TAO. Use the rao string for exact amounts. */
   reserved_tao: Scalars['Float']['output'];
@@ -13319,10 +13323,12 @@ export type AccountBalanceHistoryPointResolvers<ContextType = GqlContext, Parent
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   carried?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  fee_frozen_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   free_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   free_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  frozen_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  frozen_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  frozen_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  frozen_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  misc_frozen_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   reserved_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   reserved_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   source_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;

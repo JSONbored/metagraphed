@@ -11529,7 +11529,21 @@ function balanceDate(value: unknown): string | null {
 function balanceObservation(raw: unknown): raw is AccountBalanceDay {
   if (!isRecord(raw) || !balanceDate(raw.day) || !balanceDate(raw.source_day)) return false;
   if (typeof raw.carried !== "boolean" || !Number.isSafeInteger(raw.block_number)) return false;
+  const legacy = raw.frozen_rao === null;
+  if (legacy) {
+    if (
+      Number(raw.block_number) < 1 ||
+      Number(raw.block_number) >= 3_014_340 ||
+      raw.frozen_tao !== null ||
+      unsignedText(raw.misc_frozen_rao) === null ||
+      unsignedText(raw.fee_frozen_rao) === null
+    )
+      return false;
+  } else if (raw.misc_frozen_rao != null || raw.fee_frozen_rao != null) {
+    return false;
+  }
   for (const name of ["free", "reserved", "frozen", "total"]) {
+    if (legacy && name === "frozen") continue;
     const rao = raw[`${name}_rao`];
     const tao = raw[`${name}_tao`];
     if (typeof rao !== "string" || !/^\d{1,40}$/.test(rao)) return false;

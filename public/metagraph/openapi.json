@@ -19818,6 +19818,11 @@
             "description": "The UTC day, YYYY-MM-DD.",
             "type": "string"
           },
+          "fee_frozen_rao": {
+            "description": "Legacy fee lock in rao, when present on chain.",
+            "pattern": "^\\d+$",
+            "type": "string"
+          },
           "free_rao": {
             "pattern": "^\\d+$",
             "type": "string"
@@ -19828,13 +19833,33 @@
             "type": "number"
           },
           "frozen_rao": {
-            "pattern": "^\\d+$",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null before the single-lock layout."
           },
           "frozen_tao": {
-            "description": "Frozen balance in TAO. Use the rao string for exact amounts.",
-            "minimum": 0,
-            "type": "number"
+            "anyOf": [
+              {
+                "description": "Frozen balance in TAO. Use the rao string for exact amounts.",
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "misc_frozen_rao": {
+            "description": "Legacy miscellaneous lock in rao, when present on chain.",
+            "pattern": "^\\d+$",
+            "type": "string"
           },
           "reserved_rao": {
             "pattern": "^\\d+$",

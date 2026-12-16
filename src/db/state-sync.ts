@@ -692,8 +692,9 @@ async function writeBalanceClose(
   );
   const incoming =
     `SELECT ${key("account")} AS account, ?::date AS day, ` +
-    "r.free::bigint, r.reserved::bigint, r.frozen::bigint, ?::bigint AS block_number " +
-    "FROM jsonb_to_recordset(?::jsonb) AS r(account text, free text, reserved text, frozen text)";
+    "r.free::bigint, r.reserved::bigint, r.frozen::bigint, r.misc_frozen::numeric, " +
+    "r.fee_frozen::numeric, ?::bigint AS block_number FROM jsonb_to_recordset(?::jsonb) " +
+    "AS r(account text, free text, reserved text, frozen text, misc_frozen text, fee_frozen text)";
   const values = [day, body.block_number, JSON.stringify(body.rows)];
   // The balances lock covers this check and the insert. An exact retry is
   // safe even after older days have arrived. Never replace a live sample
@@ -704,10 +705,10 @@ async function writeBalanceClose(
       "WHERE NOT EXISTS (SELECT 1 FROM observations o WHERE o.family = 'balances' " +
       "AND o.block_number > i.block_number AND (o.observed_at AT TIME ZONE 'UTC')::date > i.day) " +
       "OR CASE WHEN d.account IS NOT NULL THEN " +
-      "ROW(d.free, d.reserved, d.frozen, d.block_number) IS DISTINCT FROM " +
-      "ROW(i.free, i.reserved, i.frozen, i.block_number) ELSE " +
+      "ROW(d.free, d.reserved, d.frozen, d.misc_frozen, d.fee_frozen, d.block_number) IS DISTINCT FROM " +
+      "ROW(i.free, i.reserved, i.frozen, i.misc_frozen, i.fee_frozen, i.block_number) ELSE " +
       "EXISTS (SELECT 1 FROM balance_days p WHERE p.account = i.account AND p.day < i.day) " +
-      "OR ((i.free <> 0 OR i.reserved <> 0 OR i.frozen <> 0) AND NOT EXISTS " +
+      "OR (greatest(i.free, i.reserved, i.frozen, i.misc_frozen, i.fee_frozen) > 0 AND NOT EXISTS " +
       "(SELECT 1 FROM balance_days n WHERE n.account = i.account AND n.day > i.day " +
       "AND n.block_number > i.block_number)) END LIMIT 1",
     values,
@@ -716,7 +717,7 @@ async function writeBalanceClose(
     fail(STATE_SYNC_CONFLICT, "inconsistent or unbounded balance close");
   const rows = await tx.query<Counted>(
     "WITH written AS (INSERT INTO balance_days " +
-      `(account, day, free, reserved, frozen, block_number) ${incoming} ` +
+      `(account, day, free, reserved, frozen, misc_frozen, fee_frozen, block_number) ${incoming} ` +
       "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
     values,
   );
@@ -968,6 +969,16 @@ async function writeChunk(
   await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [family.lock]);
   if (body.family === "balances" && body.close_kind && !body.historical)
     fail(STATE_SYNC_INVALID, "balance closes must be historical");
+  if (body.family === "balances") {
+    // The upgrade block still executed the previous runtime. Only its
+    // successor migrated System.Account to a single lock.
+    const legacy = body.historical && body.block_number < 3_014_340;
+    if (
+      (legacy && (!body.close_kind || body.block_number === 0)) ||
+      body.rows.some((row) => "misc_frozen" in row !== Boolean(legacy))
+    )
+      fail(STATE_SYNC_INVALID, "unexpected balance lock layout");
+  }
   if (body.family === "balances" && body.historical) {
     const applied = await writeBalanceClose(tx, body);
     return receipt(

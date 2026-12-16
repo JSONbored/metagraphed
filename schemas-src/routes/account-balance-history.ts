@@ -25,11 +25,17 @@ export const AccountBalanceHistoryPointSchema = z
       .describe("UTC day the balance was recorded, including for a carry."),
     free_rao: rao,
     reserved_rao: rao,
-    frozen_rao: rao,
+    frozen_rao: rao.nullable().describe("Null before the single-lock layout."),
+    misc_frozen_rao: rao
+      .optional()
+      .describe("Legacy miscellaneous lock in rao, when present on chain."),
+    fee_frozen_rao: rao
+      .optional()
+      .describe("Legacy fee lock in rao, when present on chain."),
     total_rao: rao.describe("Exact free plus reserved balance in rao."),
     free_tao: tao("Free"),
     reserved_tao: tao("Reserved"),
-    frozen_tao: tao("Frozen"),
+    frozen_tao: tao("Frozen").nullable(),
     total_tao: z
       .number()
       .min(0)

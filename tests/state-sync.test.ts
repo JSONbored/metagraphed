@@ -226,6 +226,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0117_mechanism_neurons.sql"));
     await db.exec(migration("0122_metagraph_day_passes.sql"));
     await db.exec(migration("0136_state_balance_close_parts.sql"));
+    await db.exec(migration("0137_state_balance_day_locks.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     nextBlock = undefined;
@@ -1383,12 +1384,12 @@ describe("the writer lands passes in the state schema", () => {
       range: whole,
       rows: [{ account: k(1), free: "11", reserved: "0", frozen: "0" }],
     };
-    await writer.write(parse({ ...batch, ...read(500, T0 + DAY) }));
+    await writer.write(parse({ ...batch, ...read(4000500, T0 + DAY) }));
     const end = T0 + 3_600_000 - 12_000;
-    const close = parse({ ...batch, ...read(200, end), historical: true });
+    const close = parse({ ...batch, ...read(4000200, end), historical: true });
     await assert.rejects(writer.write(close), /block time is unverified/);
     chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end) }];
-    nextBlock = { block: 201, time: end + 12_000 };
+    nextBlock = { block: 4000201, time: end + 12_000 };
     abort = true;
     await assert.rejects(writer.write(close), /rollback after writing/);
     assert.deepEqual(closes, []);
@@ -1419,11 +1420,11 @@ describe("the writer lands passes in the state schema", () => {
     };
     const end = T0 + 3_600_000 - 12_000;
     const change = balance(1, "9007199254740993");
-    const archived = close(200, end, [change]);
+    const archived = close(4000200, end, [change]);
     await assert.rejects(write(archived), /unbounded balance/);
-    await write(batch(500, T0 + 2 * DAY, [balance(1, "22")]));
+    await write(batch(4000500, T0 + 2 * DAY, [balance(1, "22")]));
     await write({
-      ...batch(600, T0 + 3 * DAY, [balance(1, "33")]),
+      ...batch(4000600, T0 + 3 * DAY, [balance(1, "33")]),
       chunk: { count: 2, index: 0 },
     });
     const progress = () =>
@@ -1434,7 +1435,7 @@ describe("the writer lands passes in the state schema", () => {
       );
     const before = await progress();
     assert.deepEqual(before, [
-      { pass: "600", received: [0], observed: "500", free: "33" },
+      { pass: "4000600", received: [0], observed: "4000500", free: "33" },
     ]);
     await assert.rejects(
       write({ ...archived, chunk: { count: 2, index: 0 } }),
@@ -1450,7 +1451,7 @@ describe("the writer lands passes in the state schema", () => {
     );
     await assert.rejects(
       write({ ...archived, block_hash: OTHER_HASH }),
-      /STATE_SYNC_CONFLICT: block 200/,
+      /STATE_SYNC_CONFLICT: block 4000200/,
     );
     await assert.rejects(
       write({ ...archived, block_time: end - 1 }),
@@ -1461,9 +1462,9 @@ describe("the writer lands passes in the state schema", () => {
     await assert.rejects(write(archived), /block time is unverified/);
     chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end) }];
     await assert.rejects(write(archived), /unverified UTC day close/);
-    nextBlock = { block: 201, time: end + 2 * DAY };
+    nextBlock = { block: 4000201, time: end + 2 * DAY };
     await assert.rejects(write(archived), /unverified UTC day close/);
-    nextBlock = { block: 201, time: end + 12_000 };
+    nextBlock = { block: 4000201, time: end + 12_000 };
     await assert.rejects(
       write({ ...archived, rows: [change, balance(2, "4")] }),
       /unbounded balance/,
@@ -1475,23 +1476,23 @@ describe("the writer lands passes in the state schema", () => {
       /inconsistent/,
     );
     await assert.rejects(
-      write(close(300, end + DAY, [balance(1, "99")])),
+      write(close(4000300, end + DAY, [balance(1, "99")])),
       /inconsistent/,
     );
     await assert.rejects(
-      write(close(510, end + 2 * DAY, [balance(1, "55")])),
+      write(close(4000510, end + 2 * DAY, [balance(1, "55")])),
       /unbounded balance/,
     );
     // Account 2 was reaped before live capture. A missing row on its own
     // cannot close it. Post the explicit zero first, then its prior value.
-    const reaped = close(200, end, [balance(2, "0")]);
+    const reaped = close(4000200, end, [balance(2, "0")]);
     assert.equal((await write(reaped)).written, 1);
     assert.equal(
-      (await write(close(100, end - DAY, [balance(2, "4")]))).written,
+      (await write(close(4000100, end - DAY, [balance(2, "4")]))).written,
       1,
     );
     assert.equal(
-      (await write(close(200, end, [balance(2, "0")]))).applied,
+      (await write(close(4000200, end, [balance(2, "0")]))).applied,
       false,
     );
     assert.deepEqual(await progress(), before);
@@ -1501,11 +1502,11 @@ describe("the writer lands passes in the state schema", () => {
           "ORDER BY account, day",
       ),
       [
-        { b: "200", free: "9007199254740993" },
-        { b: "500", free: "22" },
-        { b: "600", free: "33" },
-        { b: "100", free: "4" },
-        { b: "200", free: "0" },
+        { b: "4000200", free: "9007199254740993" },
+        { b: "4000500", free: "22" },
+        { b: "4000600", free: "33" },
+        { b: "4000100", free: "4" },
+        { b: "4000200", free: "0" },
       ],
     );
   });
@@ -1519,7 +1520,7 @@ describe("the writer lands passes in the state schema", () => {
     });
     const live = {
       family: "balances",
-      ...read(500, T0 + DAY),
+      ...read(4000500, T0 + DAY),
       range: whole,
       rows: [balance(1, "11"), balance(3, "33")],
     };
@@ -1530,10 +1531,10 @@ describe("the writer lands passes in the state schema", () => {
     await write(live);
     const end = T0 + 3_600_000 - 12_000;
     chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end) }];
-    nextBlock = { block: 201, time: end + 12_000 };
+    nextBlock = { block: 4000201, time: end + 12_000 };
     const seed = {
       family: "balances",
-      ...read(200, end),
+      ...read(4000200, end),
       historical: true,
       close_kind: "seed",
       range: whole,
@@ -1601,8 +1602,12 @@ describe("the writer lands passes in the state schema", () => {
     assert.deepEqual(await parts(), [start, { ...start, part: 1 }]);
     // A no-change day is still a close. It creates no synthetic balances.
     chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end - DAY) }];
-    nextBlock = { block: 101, time: end - DAY + 12_000 };
-    const empty = { ...seed, ...read(100, end - DAY), close_kind: "changes" };
+    nextBlock = { block: 4000101, time: end - DAY + 12_000 };
+    const empty = {
+      ...seed,
+      ...read(4000100, end - DAY),
+      close_kind: "changes",
+    };
     assert.equal((await write(empty)).complete, true);
     assert.equal((await write(empty)).written, 0);
     assert.deepEqual(await sql("SELECT count(*)::int AS n FROM balance_days"), [
@@ -1610,8 +1615,63 @@ describe("the writer lands passes in the state schema", () => {
     ]);
     assert.deepEqual(
       await sql("SELECT block_number::text AS b FROM observations"),
-      [{ b: "500" }],
+      [{ b: "4000500" }],
     );
+  });
+
+  test("pre-upgrade closes preserve two locks without changing live balances", async () => {
+    const identity = { account: k(1), free: "11", reserved: "3" };
+    const modern = { ...identity, frozen: "5" };
+    const legacy = {
+      ...identity,
+      misc_frozen: "18446744073709551615",
+      fee_frozen: "7",
+    };
+    const live = {
+      family: "balances",
+      ...read(3015236, T0 + DAY),
+      range: whole,
+      rows: [modern],
+    };
+    await assert.rejects(write({ ...live, rows: [legacy] }), /lock layout/);
+    await write(live);
+    const end = T0 + 3_600_000 - 12_000;
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end) }];
+    const snapshot = (block: number, rows: unknown[]) => {
+      nextBlock = { block: block + 1, time: end + 12_000 };
+      return {
+        ...live,
+        ...read(block, end),
+        historical: true,
+        close_kind: "seed",
+        rows,
+      };
+    };
+    await assert.rejects(write(snapshot(3014340, [legacy])), /lock layout/);
+    await assert.rejects(write(snapshot(3014339, [modern])), /lock layout/);
+    await assert.rejects(write(snapshot(0, [legacy])), /lock layout/);
+    const old = snapshot(3008749, [legacy]);
+    await assert.rejects(
+      write({ ...old, close_kind: undefined }),
+      /lock layout/,
+    );
+    assert.throws(() => parse({ ...old, rows: [{ ...legacy, ...modern }] }));
+    assert.equal((await write(old)).written, 1);
+    assert.equal((await write(old)).written, 0);
+    await assert.rejects(
+      write({ ...old, rows: [{ ...legacy, fee_frozen: "6" }] }),
+      /inconsistent/,
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT frozen, misc_frozen::text AS misc, fee_frozen::text AS fee " +
+          "FROM balance_days WHERE block_number = 3008749",
+      ),
+      [{ frozen: null, misc: legacy.misc_frozen, fee: "7" }],
+    );
+    assert.deepEqual(await sql("SELECT frozen::text AS f FROM balances"), [
+      { f: "5" },
+    ]);
   });
 
   test("balances update in place and close one row per changed day", async () => {

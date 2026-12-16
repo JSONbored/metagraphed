@@ -7079,12 +7079,16 @@ export interface components {
             carried: boolean;
             /** @description The UTC day, YYYY-MM-DD. */
             day: string;
+            /** @description Legacy fee lock in rao, when present on chain. */
+            fee_frozen_rao?: string;
             free_rao: string;
             /** @description Free balance in TAO. Use the rao string for exact amounts. */
             free_tao: number;
-            frozen_rao: string;
-            /** @description Frozen balance in TAO. Use the rao string for exact amounts. */
-            frozen_tao: number;
+            /** @description Null before the single-lock layout. */
+            frozen_rao: string | null;
+            frozen_tao: number | null;
+            /** @description Legacy miscellaneous lock in rao, when present on chain. */
+            misc_frozen_rao?: string;
             reserved_rao: string;
             /** @description Reserved balance in TAO. Use the rao string for exact amounts. */
             reserved_tao: number;
