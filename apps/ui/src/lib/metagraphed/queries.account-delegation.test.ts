@@ -115,12 +115,81 @@ describe("accountChildrenQuery", () => {
     ]);
   });
 
-  it("degrades a cold / unknown account to an empty subnet list (never throws)", async () => {
+  it("leaves missing account data unknown", async () => {
     for (const raw of [{}, null, { subnets: "not-an-array" }]) {
       resolveWith(raw, `/api/v1/accounts/${ALICE}/children`);
       const res = await runChildren(ALICE);
       expect(res.data.account).toBe(ALICE);
-      expect(res.data.subnets).toEqual([]);
+      expect(res.data.subnets).toBeNull();
+      expect(res.data.pending).toBeNull();
+    }
+  });
+
+  const observation = {
+    block_number: 9730748,
+    block_hash: "0x" + "ac".repeat(32),
+    spec_version: 507,
+    checked_netuids: [7, 137, 513],
+  };
+  const clear = { netuid: 137, kind: "clear", cool_down_block: 9734997, entries: [] };
+  const replace = {
+    netuid: 513,
+    kind: "replace",
+    cool_down_block: 0,
+    entries: [{ child: BOB, proportion: "0", proportion_fraction: 0 }],
+  };
+  async function pending(updates: unknown, pin: unknown = observation) {
+    resolveWith(
+      { account: ALICE, subnets: null, pending_updates: updates, observation: pin },
+      `/api/v1/accounts/${ALICE}/children`,
+    );
+    return (await runChildren(ALICE)).data.pending;
+  }
+
+  it("preserves clears, replacements, measured zeros and confirmed absence", async () => {
+    const data = await pending([clear, replace]);
+    expect(data?.block_number).toBe(9730748);
+    expect(data?.block_hash).toBe(observation.block_hash);
+    expect(data?.updates).toEqual([
+      clear,
+      {
+        ...replace,
+        entries: [{ counterpart: BOB, proportion: "0", proportion_fraction: 0 }],
+      },
+    ]);
+    expect((await pending([], { ...observation, spec_version: 506 }))?.updates).toEqual([]);
+  });
+
+  it("rejects malformed, ambiguous and unsupported evidence without inventing a clear", async () => {
+    for (const updates of [
+      null,
+      [null],
+      [clear, clear],
+      [{ ...clear, netuid: 74 }],
+      [{ ...clear, netuid: -1 }],
+      [{ ...clear, cool_down_block: 1.5 }],
+      [{ ...clear, entries: null }],
+      [{ ...clear, kind: "unknown" }],
+      [{ ...replace, entries: [] }],
+      [{ ...replace, entries: Array(6).fill(replace.entries[0]) }],
+      [{ ...replace, entries: [{}] }],
+      [{ ...replace, entries: [{ child: "broken" }] }],
+      [{ ...replace, kind: "clear" }],
+    ]) {
+      expect(await pending(updates)).toBeNull();
+    }
+    for (const pin of [
+      null,
+      { ...observation, block_number: -1 },
+      { ...observation, block_hash: null },
+      { ...observation, block_hash: "0xab" },
+      { ...observation, spec_version: 508 },
+      { ...observation, checked_netuids: null },
+      { ...observation, checked_netuids: [0] },
+      { ...observation, checked_netuids: [65536] },
+      { ...observation, checked_netuids: [137, 137] },
+    ]) {
+      expect(await pending([clear], pin)).toBeNull();
     }
   });
 });

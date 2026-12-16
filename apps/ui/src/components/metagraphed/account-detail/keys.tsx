@@ -1,15 +1,105 @@
 import { useQuery } from "@tanstack/react-query";
-import { AnalyticsSection, RankGrid, type RankGridItem } from "@jsonbored/ui-kit";
+import {
+  AnalyticsSection,
+  DataTable,
+  RankGrid,
+  type DataTableColumn,
+  type RankGridItem,
+} from "@jsonbored/ui-kit";
 import {
   accountChildrenQuery,
   accountParentsQuery,
   accountPositionsQuery,
 } from "@/lib/metagraphed/queries";
 import { formatNumber } from "@/lib/metagraphed/format";
+import type { PendingChildObservation, PendingChildUpdate } from "@/lib/metagraphed/types";
+import { shortHash } from "@/lib/metagraphed/blocks";
+import { RouterLink } from "@/components/metagraphed/router-link";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { ErrorState } from "@/components/metagraphed/states";
 import { relatedKeys } from "./account-detail-logic";
 import { AutostakeTable } from "./autostake";
+
+const pendingColumns: DataTableColumn<PendingChildUpdate>[] = [
+  {
+    key: "netuid",
+    label: "Subnet",
+    kind: "link",
+    value: (row) => row.netuid,
+    format: (_, row) => `SN${row.netuid}`,
+    href: (row) => `/subnets/${row.netuid}`,
+  },
+  {
+    key: "change",
+    label: "Scheduled change",
+    kind: "status",
+    value: (row) => (row.kind === "clear" ? "Clear children" : "Replace children"),
+  },
+  {
+    key: "cooldown",
+    label: "Cooldown ends at block",
+    kind: "number",
+    value: (row) => row.cool_down_block,
+    format: (_, row) => formatNumber(row.cool_down_block),
+    sortable: true,
+  },
+];
+
+function PendingChildren({ pending }: { pending: PendingChildObservation | null }) {
+  if (!pending) return <p className="mg-section-note">Pending childkey data unavailable.</p>;
+  const { updates, block_number, spec_version } = pending;
+  return (
+    <>
+      <p className="mg-section-note">
+        {updates.length ? "Pending childkey changes" : "No pending childkey changes"} at{" "}
+        <RouterLink href={`/blocks/${block_number}`}>block {formatNumber(block_number)}</RouterLink>
+        {" · "}runtime {spec_version}
+      </p>
+      {updates.length > 0 && (
+        <DataTable
+          caption="Pending childkey changes"
+          captionHidden
+          rows={updates}
+          rowKey={(row) => String(row.netuid)}
+          columns={pendingColumns}
+          source="account-pending-children"
+          link={RouterLink}
+          mobile="scroll"
+          pageSize={10}
+          dense
+          expand={(row) => (
+            <>
+              {row.kind === "clear" ? (
+                <p>This request would remove all child delegations on SN{row.netuid}.</p>
+              ) : (
+                <ul>
+                  {row.entries.map((entry, index) => (
+                    <li key={index}>
+                      <RouterLink href={`/accounts/${entry.counterpart}`}>
+                        {shortHash(entry.counterpart)}
+                      </RouterLink>
+                      {" · "}
+                      {entry.proportion_fraction === null
+                        ? "Share unavailable"
+                        : `${formatNumber(100 * entry.proportion_fraction)}% of stake weight`}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p>Only a SetChildren event confirms application after the cooldown.</p>
+              {row.kind === "clear" && spec_version === 507 && (
+                <p>
+                  From runtime 507, a key below the stake threshold needs active children or a
+                  pending entry to request a clear, unless exempt. An empty pending entry counts.
+                </p>
+              )}
+            </>
+          )}
+        />
+      )}
+    </>
+  );
+}
 
 /**
  * Section 5 — the keys the chain ties to this account.
@@ -26,7 +116,10 @@ export function KeysSection({ ss58 }: { ss58: string }) {
   const parents = useQuery({ ...accountParentsQuery(ss58), enabled: nearViewport, retry: 0 });
   const loading = nearViewport && (positions.isPending || children.isPending || parents.isPending);
   const unavailable = positions.isError || children.isError || parents.isError;
-  const incomplete = Boolean(positions.data?.data.degraded);
+  const incomplete =
+    Boolean(positions.data?.data.degraded) ||
+    children.data?.data.subnets === null ||
+    parents.data?.data.subnets === null;
 
   const rows =
     loading || unavailable
@@ -72,10 +165,19 @@ export function KeysSection({ ss58 }: { ss58: string }) {
         ) : items.length > 0 ? (
           <RankGrid items={items} cols={4} ariaLabel="Related keys" source="account-key" />
         ) : incomplete ? (
-          <p role="status">Position coverage is unavailable; hotkey ties remain unknown.</p>
+          <p role="status">Some key relationships could not be verified.</p>
         ) : null
       }
-      after={<AutostakeTable ss58={ss58} enabled={nearViewport} />}
+      after={
+        <>
+          {nearViewport && !children.isPending && (
+            <PendingChildren
+              pending={children.isError ? null : (children.data?.data.pending ?? null)}
+            />
+          )}
+          <AutostakeTable ss58={ss58} enabled={nearViewport} />
+        </>
+      }
       empty={
         !nearViewport || loading
           ? false
@@ -90,11 +192,13 @@ export function KeysSection({ ss58 }: { ss58: string }) {
             ? "Loading key relationships"
             : unavailable
               ? "Related keys unavailable"
-              : incomplete
+              : positions.data?.data.degraded
                 ? "Incomplete position coverage · returned relationships only"
-                : items.length > 0
-                  ? `${formatNumber(rows.length)} related keys · position snapshots + RPC relationships`
-                  : "No hotkey, child, or parent tie recorded for this account"
+                : incomplete
+                  ? "Incomplete delegation coverage · verified relationships only"
+                  : items.length > 0
+                    ? `${formatNumber(rows.length)} related keys · position snapshots + RPC relationships`
+                    : "No hotkey, child, or parent tie recorded for this account"
       }
     />
   );

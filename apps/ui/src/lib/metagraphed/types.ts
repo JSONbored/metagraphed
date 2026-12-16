@@ -1481,6 +1481,16 @@ export interface AccountDelegationSubnet {
   netuid: number;
   entries: AccountDelegationEdge[];
 }
+export interface PendingChildUpdate extends AccountDelegationSubnet {
+  kind: "clear" | "replace";
+  cool_down_block: number;
+}
+export interface PendingChildObservation {
+  block_number: number;
+  block_hash: string;
+  spec_version: number;
+  updates: PendingChildUpdate[];
+}
 /**
  * #6723: /accounts/{ss58}/children | /parents — this account's live stake-weight
  * delegation graph, per subnet. `subnets` is `null` (not `[]`) when the live RPC
@@ -1490,6 +1500,7 @@ export interface AccountDelegationSubnet {
 export interface AccountDelegationGraph {
   account: string;
   subnets: AccountDelegationSubnet[] | null;
+  pending?: PendingChildObservation | null;
   queried_at: string | null;
   [key: string]: unknown;
 }
