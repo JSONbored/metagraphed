@@ -140,13 +140,20 @@ async function page(args: Args, compare = false) {
 // every subnet runs the same clock, or every observed block is an epoch.
 async function rpc(method: string, params: unknown[]) {
   for (let attempt = 1; attempt <= 3; attempt++) {
-    await delay(300 * attempt);
+    await delay((phase.startsWith("pool-clock")?1100:300)*attempt);
     const res = await fetch("https://archive.chain.opentensor.ai", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       signal: AbortSignal.timeout(18000),
     });
-    if ([429, 502, 503, 504].includes(res.status)) continue;
+    if ([429, 502, 503, 504].includes(res.status)) {
+      if (phase.startsWith("pool-clock") && attempt < 3) {
+        const seconds=Math.min(90,Math.max(15,Number(res.headers.get("retry-after"))||30*attempt));
+        console.log(JSON.stringify({method,status:res.status,attempt,retry_seconds:seconds}));
+        await delay(seconds*1000);
+      }
+      continue;
+    }
     assert.ok(res.ok, method + " HTTP " + res.status);
     const json = await res.json();
     if (json.error?.code === -32004 && json.error.data?.reason === "budget_exhausted" && attempt < 3) {
