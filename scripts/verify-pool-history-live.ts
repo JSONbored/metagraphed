@@ -144,6 +144,11 @@ async function rpc(method: string, params: unknown[]) {
     if ([429, 502, 503, 504].includes(res.status)) continue;
     assert.ok(res.ok, method + " HTTP " + res.status);
     const json = await res.json();
+    if (json.error?.code === -32004 && json.error.data?.reason === "budget_exhausted" && attempt < 3) {
+      console.log("Historical read budget exhausted. Waiting before retrying the same page.");
+      await delay(65_000);
+      continue;
+    }
     assert.ok(!json.error, JSON.stringify(json.error));
     return json.result;
   }
@@ -306,8 +311,9 @@ async function poolSources(block:number,expectedRegistration:number) {
 if (phase === "pool-sources") {
   await poolSources(9732067,9535926);
 } else if (phase === "pool-former") {
-  // The final block before deregistration for each previous SN109 capture.
+  // Give each registration its own bounded archive walk and receipt.
   await poolSources(9535897,7257480);
+} else if (phase === "pool-first") {
   await poolSources(7257479,5598862);
 } else if (phase === "pool-inventory") {
   const list = (await request("subnets")).data.subnets.map((s: { netuid: number }) => s.netuid);
