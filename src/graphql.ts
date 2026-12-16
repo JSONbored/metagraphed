@@ -447,6 +447,7 @@ import {
   overlaySubnetHealth,
   overlayArtifactEndpoints,
   resolveLiveEconomics,
+  subnetEconomicsRow,
   resolveLiveHealth,
   subnetBadgeStatus,
   withSpotPricedEconomics,
@@ -619,6 +620,7 @@ import { loadSudoKey } from "./sudo-key.ts";
 // GET /api/v1/queries/{id} route and run_saved_query MCP tool already share.
 import { runSavedQuery } from "./saved-queries.ts";
 import { loadNetworkParameters } from "./network-parameters.ts";
+import { answerSubnetOwnerCut } from "./subnet-owner-cut-answer.ts";
 import { loadOwnerShare, loadOwnerShares } from "./owner-share.ts";
 import { loadRandomnessStatus } from "./randomness.ts";
 import { loadAddressMapping, H160_PATTERN } from "./address-mapping.ts";
@@ -8049,6 +8051,32 @@ const rootValue = {
       captured_from: data.captured_from,
       window_truncated: data.window_truncated,
       days: data.days || [],
+    };
+  },
+
+  async subnet_owner_cut({ netuid }: { netuid: number }, context: GqlContext) {
+    if (!isU16Netuid(netuid)) {
+      throw new GraphQLError("netuid must be a u16 subnet id (0-65535).", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    const answer = await answerSubnetOwnerCut(
+      context.env,
+      netuid,
+      loadEconomics(context).then((blob) => subnetEconomicsRow(blob, netuid)),
+    );
+    const { disposition } = answer;
+    const { buckets } = disposition;
+    return {
+      ...answer,
+      disposition: {
+        ...disposition,
+        buckets: {
+          ...buckets,
+          held_as_stake: buckets["held-as-stake"],
+          transferred_out: buckets["transferred-out"],
+        },
+      },
     };
   },
 

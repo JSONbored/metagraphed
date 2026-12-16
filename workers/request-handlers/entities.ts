@@ -309,10 +309,7 @@ import {
   buildSubnetCostToParticipate,
   entryCostFrom,
 } from "../../src/cost-to-participate.ts";
-import {
-  ownerCutFlowLegs,
-  ownerCutFlowQuery,
-} from "../../src/owner-cut-disposition.ts";
+import { answerSubnetOwnerCut } from "../../src/subnet-owner-cut-answer.ts";
 import { buildSubnetMinerFairness } from "../../src/miner-fairness.ts";
 import {
   DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
@@ -367,7 +364,6 @@ import { loadSudoKey } from "../../src/sudo-key.ts";
 import { H160_PATTERN, loadAddressMapping } from "../../src/address-mapping.ts";
 import { loadNetworkParameters } from "../../src/network-parameters.ts";
 import { loadOwnerShare, loadOwnerShares } from "../../src/owner-share.ts";
-import { declineRetainedHistoryFailure } from "../../src/retained-history-store.ts";
 import { loadRandomnessStatus } from "../../src/randomness.ts";
 import {
   ENTITY_LABELS_ARTIFACT,
@@ -647,9 +643,7 @@ import {
   type RevenueStoreDb,
 } from "../../src/revenue-observations.ts";
 import {
-  loadSubnetOwnerCut,
   subnetWalletRows,
-  SUBNET_OWNER_CUT_FIELD_SOURCES,
   SUBNET_WALLETS_FIELD_SOURCES,
 } from "../../src/wallets-load.ts";
 import { withAlphaVolumeUsd } from "../../src/alpha-usd-overlay.ts";
@@ -9416,13 +9410,6 @@ export async function handleSubnetWallets(
   );
 }
 
-// #10488: the accrual and what became of it.
-//
-// `flows_observed` is deliberately NOT set: the stake-move and transfer streams
-// are not read here yet, so the disposition resolves the whole accrual to
-// `unresolved` with a stated reason. That is the correct answer rather than a
-// placeholder -- claiming `held-as-stake` from the absence of a read is exactly
-// the false negative #10485 exists to prevent.
 export async function handleSubnetOwnerCut(
   request: Request,
   env: Env,
@@ -9440,68 +9427,16 @@ export async function handleSubnetOwnerCut(
       400,
     );
   }
-  // THE THREE INDEPENDENT READS RUN TOGETHER. Only the flow read depends on
-  // anything here (it needs the economics row's owner coldkey); the parameter
-  // and price reads were simply sequenced behind a ~175ms Neon call for no
-  // reason. Measured 2026-08-18 against production, the serial prefix was
-  // ~175ms of a ~2.9s response.
-  const [{ row }, ownerCut, usdPerTao] = await Promise.all([
-    resolveSubnetEconomicsRow(env, netuid),
-    // THE SUBNET'S OWN SHARE (MET-7385), not the network's SubnetOwnerCut:
-    // since runtime 497 that is only the default split's owner slot, and 22
-    // subnets declared another on 2026-11-28 (two of them none). Null when the
-    // split is not observed, which nulls the accrual rather than assume 18%.
-    loadOwnerShare(env, netuid),
-    usdPerTaoOrNull(env),
-  ]);
-  // #10930: THE FLOW STREAMS, FINALLY READ. The disposition classifier has been
-  // complete since #10485 and was handed nothing, so every subnet answered
-  // `unresolved` with a note saying the streams "were not read for this
-  // window" -- accurate about the handler and wrong about what was possible.
-  //
-  // Reuses the stake-flow cold-tier read rather than adding a second one, and
-  // takes its ALPHA leg: the buckets are alpha-denominated, and pricing the TAO
-  // column into them would make the residual an artefact of the price rather
-  // than a statement about the owner.
-  //
-  // ONE COLDKEY, the declared one. An owner operating several addresses is out
-  // of scope and the payload says so rather than quietly under-reporting.
-  const ownerColdkey =
-    typeof row?.owner_coldkey === "string" && row.owner_coldkey
-      ? row.owner_coldkey
-      : null;
-  // An unanswerable retained read leaves the streams unread, which the
-  // disposition already answers (`unresolved`), rather than failing the
-  // accrual the economics row and the split answer on their own.
-  const query = ownerCutFlowQuery(netuid, row?.registered_at_block);
-  const loadFlows = deps.loadFlows ?? loadAccountStakeFlowColdTier;
-  const flows =
-    ownerColdkey && query
-      ? await declineRetainedHistoryFailure(loadFlows(env, ownerColdkey, query))
-      : null;
-  const legs = ownerCutFlowLegs(flows?.rows ?? null, netuid);
-  const view = loadSubnetOwnerCut({
+  const data = await answerSubnetOwnerCut(
+    env,
     netuid,
-    window_days: ATTRIBUTION_WINDOW_DAYS,
-    economics: row,
-    owner_cut: ownerCut,
-    usd_per_tao: usdPerTao,
-    activity: legs.observed
-      ? {
-          staked_alpha: legs.staked_alpha,
-          unstaked_alpha: legs.unstaked_alpha,
-        }
-      : null,
-  });
+    resolveSubnetEconomicsRow(env, netuid).then(({ row }) => row),
+    deps.loadFlows,
+  );
   return envelopeResponse(
     request,
     {
-      data: {
-        schema_version: 1,
-        generated_at: new Date().toISOString(),
-        ...view,
-        field_sources: SUBNET_OWNER_CUT_FIELD_SOURCES,
-      },
+      data,
       meta: { contract_version: contractVersion(env) },
     },
     "short",
