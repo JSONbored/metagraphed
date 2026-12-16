@@ -1891,6 +1891,30 @@ async function surface(path: string, prefix: string, markers: string[]) {
   console.log(JSON.stringify({path:path.startsWith("/accounts/")?"/accounts/{ss58}":path,scripts,markers}));
 }
 
+if (phase==="preview-cards") {
+  const {createHash}=await import("node:crypto");
+  const card=async(title:string)=>{
+    const url=new URL("https://metagraph.sh/og");
+    url.searchParams.set("title",title);
+    const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(20000)});
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get("content-type")?.split(";")[0],"image/png");
+    const cache=res.headers.get("cache-control");
+    const bytes=Buffer.from(await res.arrayBuffer());
+    assert.ok(bytes.length>=24 && bytes.length<5_000_000);
+    assert.equal(bytes.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+    const digest=createHash("sha256").update(bytes).digest("hex");
+    console.log(JSON.stringify({title,cache,digest,bytes:bytes.length,edge:res.headers.get("cf-cache-status")}));
+    assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[1200,630]);
+    assert.match(cache??"",/\bmax-age=86400\b/);
+    return digest;
+  };
+  const a=await card("Subnet 7"), b=await card("Subnet 74");
+  const [repeat,c]=await Promise.all([card("Subnet 7"),card("Subnet 109")]);
+  assert.equal(repeat,a);
+  assert.equal(new Set([a,b,c]).size,3);
+  process.exitCode=0;
+} else {
 await prepareMcpProbe(endpoint);
 if (["account-transition","summary-boundaries","summary-source","summary-recovery","migration-recovery"].includes(phase)) {
   await accountTransition();
@@ -1955,3 +1979,5 @@ if (["account-transition","summary-boundaries","summary-source","summary-recover
   await action(74,9427464,146,"StakeLocked",true);
   await action(74,9433907,199,"LockMoved",true);
 } else throw Error("unknown verification phase");
+
+}
