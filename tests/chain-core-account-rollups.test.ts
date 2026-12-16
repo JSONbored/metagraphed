@@ -535,6 +535,39 @@ describe("the readers over the rollup", () => {
     assert.ok(answered >= 30, `${answered} of ${cases.length} non-empty`);
   });
 
+  test("owner totals respect both registration and time without reading full event history", async () => {
+    const selectors = windowed(
+      COLD,
+      ["StakeAdded", "StakeRemoved"],
+      ["coldkey"],
+      HEAD_MS - 30 * DAY,
+    );
+    const read = (blockStart: number) =>
+      loadChainCoreAccountGroups(env, selectors, "mainnet", {
+        netuid: 1,
+        blockStart,
+      });
+    for (const offset of [1, 601, 1198]) {
+      const blockStart = BASE + offset;
+      const rolled = await read(blockStart);
+      assert.ok(rolled && rolled.length > 0);
+      assert.ok(rolled.every((row) => row.netuid === 1));
+      assert.ok(rolled.every((row) => row.first_block >= blockStart));
+      const rows = await loadIndexedAccountFeedGroups(
+        env,
+        selectors.map((s) => ({ ...s, netuid: 1, blockStart })),
+      );
+      assert.deepEqual(normal(rolled), normal(rows));
+    }
+    assert.equal(await read(BASE + BLOCKS), undefined);
+    await db.exec(PENDING);
+    try {
+      assert.equal(await read(BASE + 1), undefined);
+    } finally {
+      await db.exec("DELETE FROM chain.account_event_rollup_fill");
+    }
+  });
+
   test("while the fill runs, a range wholly above what it has still to fold answers from the rollup, and one reaching into it declines", async () => {
     const STAKES = ["StakeAdded", "StakeRemoved"];
     // Seven days back starts near block BASE + 1030; thirty near BASE + 480.

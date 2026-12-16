@@ -374,6 +374,7 @@ export async function loadChainCoreAccountGroups(
   env: unknown,
   selectors: readonly AccountFeedSelector[],
   network: ChainNetworkId,
+  registration?: { netuid: number; blockStart: number },
 ): Promise<AccountFeedGroup[] | undefined> {
   const request = rollupRequest(selectors);
   if (!request) return undefined;
@@ -381,12 +382,22 @@ export async function loadChainCoreAccountGroups(
     const window = await accountWindow(env, network);
     if (!window) return undefined;
     const { store, core, floor, head } = window;
-    if (!(await insideWindow(store, core, selectors, floor))) return undefined;
-    return await readAccountRollupGroups(store, core, {
+    // The registration can start halfway through a UTC day. Let the
+    // existing edge-day query apply both the block and the time cutoff.
+    // A registration ahead of the indexed head has no measured window.
+    const start = registration?.blockStart ?? 0;
+    if (start > head) return undefined;
+    if (start < floor && !(await insideWindow(store, core, selectors, floor)))
+      return undefined;
+    const groups = await readAccountRollupGroups(store, core, {
       ...request,
-      low: floor,
+      low: Math.max(floor, start),
       head,
     });
+    // The rollup already groups each subnet separately.
+    return registration
+      ? groups?.filter((row) => row.netuid === registration.netuid)
+      : groups;
   } catch (error) {
     return rollupDeclined(error);
   }

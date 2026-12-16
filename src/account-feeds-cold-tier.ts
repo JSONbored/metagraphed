@@ -70,6 +70,8 @@ import {
   loadIndexedAccountFeedPage,
   loadIndexedAccountFeedGroups,
 } from "./indexed-account-feeds.ts";
+import { loadChainCoreAccountGroups } from "./chain-core-account-feed.ts";
+import { DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import type { AccountFeedSelector } from "./history-account-feed.ts";
 
 /** Equality views bound the physical reads; the timestamp range is inclusive,
@@ -87,18 +89,19 @@ function indexedAccountWindow(
     : scope === "hotkey"
       ? ["hotkey"]
       : ["hotkey", "coldkey"];
-  return loadIndexedAccountFeedGroups(
-    env,
-    kinds.flatMap((kind) =>
-      sides.map((side) => ({
-        side,
-        account,
-        kind,
-        observedStart: cutoff,
-        ...registration,
-      })),
-    ),
+  const selectors = kinds.flatMap((kind) =>
+    sides.map((side) => ({ side, account, kind, observedStart: cutoff })),
   );
+  // This optional observation can be unknown. Never fall back to scanning
+  // a busy owner's individual events while the day rollup is incomplete.
+  return registration
+    ? loadChainCoreAccountGroups(
+        env,
+        selectors,
+        DEFAULT_CHAIN_NETWORK,
+        registration,
+      )
+    : loadIndexedAccountFeedGroups(env, selectors);
 }
 
 /** The 3-part key the transfer feed pages on, mirroring data-api. */
