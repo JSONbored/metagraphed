@@ -171,7 +171,9 @@ async function closes() {
   const end = Date.parse(date+"T00:00:00Z");
   assert.equal(new Date(end).toISOString().slice(0,10),date);
   const dayMs = 86400000;
-  assert.ok(end-32*dayMs >= Date.UTC(2023,2,20));
+  const firstDay=Date.UTC(2023,2,20);
+  const count=Math.min(33,1+(end-firstDay)/dayMs);
+  assert.ok(Number.isInteger(count) && count>1);
   const head = await get("chain_getFinalizedHead", []);
   const finalized = Number((await get("chain_getHeader", [head])).number);
   assert.ok(latest > 0 && latest < finalized);
@@ -191,7 +193,7 @@ async function closes() {
   }
   const plan: number[] = [];
   let guess = latest;
-  for (let day = 0; day < 33; day++) {
+  for (let day = 0; day < count; day++) {
     const midnight = end + (1-day)*dayMs;
     // Keep each search inside its proven upper bound. Even a day with a
     // long pause in production can have many fewer than 7,200 blocks.
@@ -223,11 +225,28 @@ async function closes() {
     }
     assert.ok(found, "no consecutive blocks proved for " + new Date(midnight).toISOString());
   }
-  assert.equal(new Set(plan).size,33);
+  assert.equal(new Set(plan).size,count);
+  // Block zero has a post-state but no UTC close. Prove it independently
+  // of the first calendar day, which starts with the timestamp at block 1.
+  const atOrigin = end-(count-1)*dayMs===firstDay;
+  if (atOrigin) {
+    const genesis=await get("chain_getBlockHash",[0]);
+    assert.equal(genesis,"0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03");
+    assert.equal(await get("state_getStorage",[prefix("Timestamp","Now"),genesis]),null);
+    const first=await timestamp(1);
+    assert.equal(new Date(first.ms).toISOString(),"2023-03-20T18:48:00.009Z");
+    assert.ok(first.ms <= (await timestamp(plan[0]!)).ms);
+    console.log(JSON.stringify({genesis,genesis_time:null,first_hash:first.hash,first_time:new Date(first.ms).toISOString()}));
+    await fundedAt(0,genesis);
+    await fundedAt(plan[0]!, (await timestamp(plan[0]!)).hash);
+  }
+  await fundedAt(plan[1]!, (await timestamp(plan[1]!)).hash);
+  console.log(JSON.stringify({finalized, closes: plan, first_live: []}));
+}
+
+async function fundedAt(seed:number,hash:string) {
   // A signer can be unfunded. Choose a witness directly from the seed
   // post-state, and leave the public key out of the report.
-  const seed = plan[1]!;
-  const {hash} = await timestamp(seed);
   const accountPrefix=prefix("System","Account");
   const keys:string[]=await get("state_getKeysPaged",[accountPrefix,16,null,hash]);
   assert.ok(keys.length>0 && keys.length<=16 && keys.every(k=>k.startsWith(accountPrefix)));
@@ -246,7 +265,6 @@ async function closes() {
   const account=Buffer.from(key.slice(-64),"hex");
   assert.equal(key,accountPrefix+Buffer.concat([blake2b(account,{dkLen:16}),account]).toString("hex"));
   console.log(JSON.stringify({seed,hash,width,witness,funded:true}));
-  console.log(JSON.stringify({finalized, closes: plan, first_live: []}));
 }
 
 async function emission(height?: number) {
