@@ -1,6 +1,10 @@
 import { decodeSs58 } from "./ss58.ts";
 import { summarizeBlockEconomics } from "./block-economics.ts";
-import { CHAIN_DETAIL_SYNC_MAX_ROWS } from "./sync-batch-limits.ts";
+import {
+  CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
+  CHAIN_DETAIL_SYNC_MAX_ROWS,
+} from "./sync-batch-limits.ts";
+import { weightSetNetuidSql } from "./weight-set-netuid.ts";
 import type { ChainDetailSyncRows } from "./chain-detail-sync-payload.ts";
 import {
   CHAIN_CORE_HEADER_BATCH,
@@ -568,14 +572,31 @@ async function completePartEconomics(
   network: string,
   block: string,
 ) {
+  // The parser sets false on part zero. Claim that pending attempt once,
+  // under the block lock, in this transaction. NULL remains unavailable on
+  // every reader. Only newly indexed account rows can reopen a failed proof
+  // once the block's raw rows are dense. A transaction error rolls back the
+  // claim along with the last part.
+  const [attempt] = await tx.query<{ calls: number; bounded: boolean }>(
+    `UPDATE chain.blocks SET economics_complete = NULL
+     WHERE network_id = ? AND block_number = ? AND economics_complete IS FALSE
+     RETURNING extrinsic_count AS calls,
+       event_count <= ? AND account_event_count + extrinsic_count::bigint <= ? AS bounded`,
+    [network, block, 2 * CHAIN_DETAIL_SYNC_MAX_ROWS, CHAIN_DETAIL_SYNC_MAX_ROWS],
+  );
+  if (!attempt) return true;
+  if (!attempt.bounded) return false;
+
+  // The final count already proved the exact number of raw events and
+  // calls. Take at most one surplus account row so overflow fails the proof.
   const [proof] = await tx.query<{ ok: boolean }>(
     `WITH raw AS (
        SELECT e.event_index, e.extrinsic_index, e.kind, k.pallet, k.name
        FROM chain.events e JOIN chain.event_kinds k ON k.kind = e.kind
-       WHERE e.network_id = ? AND e.block_number = ?
+       WHERE e.network_id = ? AND e.block_number = ? LIMIT ?
      ), indexed AS (
        SELECT event_index, extrinsic_index, kind FROM chain.account_events
-       WHERE network_id = ? AND block_number = ?
+       WHERE network_id = ? AND block_number = ? LIMIT ?
      ), reconciled AS (
        SELECT count(*) FILTER (WHERE a.kind IS NOT NULL OR
          (e.pallet = 'Balances' AND e.name IN ('Deposit','Withdraw','Issued')) OR
@@ -589,7 +610,16 @@ async function completePartEconomics(
      )
      SELECT missing = 0 AND inputs = b.account_event_count AS ok
      FROM reconciled, chain.blocks b WHERE b.network_id = ? AND b.block_number = ?`,
-    [network, block, network, block, network, block],
+    [
+      network,
+      block,
+      2 * CHAIN_DETAIL_SYNC_MAX_ROWS,
+      network,
+      block,
+      CHAIN_DETAIL_SYNC_MAX_ROWS + 1,
+      network,
+      block,
+    ],
   );
   if (!proof.ok) return false;
 
@@ -601,10 +631,10 @@ async function completePartEconomics(
      WHERE a.network_id = ? AND a.block_number = ?
        AND (a.netuid IS NOT NULL OR k.name IN ('Transfer','StakeAdded','StakeRemoved','Issued'))
      UNION ALL
-     SELECT k.name, CASE WHEN k.name = 'WeightsSet' AND arg ~ '^[0-9]{1,4}$'
-              THEN CASE WHEN arg::int < 1024 THEN arg::int END END,
+     SELECT k.name, CASE WHEN k.name = 'WeightsSet' AND arg ~ '^[0-9]{1,5}$'
+              THEN CASE WHEN arg::int <= 65535 THEN ${weightSetNetuidSql("arg::int")} END END,
             CASE WHEN k.name = 'Issued' AND arg ~ '^[0-9]{1,19}$'
-              THEN chain.tao_text(arg::bigint) END
+              THEN CASE WHEN arg::numeric <= 9223372036854775807 THEN chain.tao_text(arg::bigint) END END
      FROM chain.events e JOIN chain.event_kinds k ON k.kind = e.kind
      CROSS JOIN LATERAL (SELECT COALESCE(e.args->'amount', e.args->'netuid', e.args->0) AS v) field
      CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(v) = 'array' THEN v->>0 ELSE v #>> '{}' END AS arg) value
@@ -614,22 +644,32 @@ async function completePartEconomics(
        AND NOT EXISTS (SELECT FROM chain.account_events a
          WHERE a.network_id = e.network_id AND a.block_number = ? AND a.event_index = e.event_index)
      LIMIT ?`,
-    [network, block, network, block, block, CHAIN_DETAIL_SYNC_MAX_ROWS + 1],
+    [network, block, network, block, block, CHAIN_DETAIL_SYNC_MAX_ROWS],
   );
+  // Fees and tips use the existing SQL aggregate. Only return call arguments
+  // when their combined wire size fits a single request.
   const calls = await tx.query<Row>(
-    `SELECT signer, chain.tao_text(fee_rao) AS fee_tao, chain.tao_text(tip_rao) AS tip_tao,
-       args::text AS call_args FROM chain.extrinsics
-     WHERE network_id = ? AND block_number = ? LIMIT ?`,
-    [network, block, CHAIN_DETAIL_SYNC_MAX_ROWS + 1],
+    `SELECT args::text AS call_args FROM chain.extrinsics
+     WHERE network_id = ? AND block_number = ?
+       AND (SELECT COALESCE(sum(octet_length(args::text)), 0)
+            FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) <= ?
+     LIMIT ?`,
+    [
+      network,
+      block,
+      network,
+      block,
+      CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
+      attempt.calls,
+    ],
   );
-  if (Math.max(calls.length, contributions.length) > CHAIN_DETAIL_SYNC_MAX_ROWS)
-    return false;
+  if (calls.length !== Number(attempt.calls)) return false;
   const summary = summarizeBlockEconomics(calls, contributions);
   const repaired = await tx.query(
     `UPDATE chain.blocks b SET economics_complete = true,
        native_transfer_rao = v.nt, stake_flow_rao = v.sf, issuance_rao = v.iss, subnet_ids = v.ids
      FROM (SELECT ?::bigint AS nt, ?::bigint AS sf, ?::bigint AS iss, ?::integer[] AS ids) v
-     WHERE b.network_id = ? AND b.block_number = ? AND b.economics_complete IS NOT TRUE
+     WHERE b.network_id = ? AND b.block_number = ? AND b.economics_complete IS NULL
        AND (b.native_transfer_rao IS NULL OR b.native_transfer_rao = v.nt)
        AND (b.stake_flow_rao IS NULL OR b.stake_flow_rao = v.sf)
        AND (b.issuance_rao IS NULL OR b.issuance_rao = v.iss)
@@ -1179,15 +1219,15 @@ export async function writeChainCoreBatch(
     (row) =>
       !heldKeys.has(`${Number(row.block_number)}:${Number(row.event_index)}`),
   );
-  if (lacking.length > 0)
-    await tx.query(
+  if (lacking.length > 0) {
+    const added = await tx.query(
       `INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index, kind,
          coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
        SELECT ?, n, i, x, k, c, h, s, u, a, al
        FROM unnest(?::bigint[], ?::integer[], ?::integer[], ?::smallint[], ?::bigint[], ?::bigint[],
          ?::integer[], ?::integer[], ?::bigint[], ?::bigint[]) AS t(n, i, x, k, c, h, s, u, a, al)
        ORDER BY n, i
-       ON CONFLICT DO NOTHING`,
+       ON CONFLICT DO NOTHING${part ? " RETURNING 1" : ""}`,
       [
         network,
         lacking.map((row) => String(row.block_number)),
@@ -1210,6 +1250,13 @@ export async function writeChainCoreBatch(
         lacking.map((row) => decimalToRao(row.alpha_amount)),
       ],
     );
+    if (part && added.length)
+      await tx.query(
+        `UPDATE chain.blocks SET economics_complete = false
+         WHERE network_id = ? AND block_number = ? AND economics_complete IS NULL`,
+        [network, String(first)],
+      );
+  }
 
   // A block in parts is claimed by its last part, once every extrinsic and
   // event the parts declared is held; until then it stays below the window,

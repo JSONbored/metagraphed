@@ -16,6 +16,10 @@ import {
   type ChainDetailSyncRows,
 } from "../src/chain-detail-sync-payload.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
+import {
+  CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
+  CHAIN_DETAIL_SYNC_MAX_ROWS,
+} from "../src/sync-batch-limits.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
 const migration = readFileSync(
@@ -955,10 +959,10 @@ function splitRows(whole: ChainDetailSyncRows, cut: number) {
       (r) => (r.extrinsic_index === 0) === (index === 0),
     ),
     chainEventRows: whole.chainEventRows.filter(
-      (r) => (Number(r.event_index) < cut) === (index === 0),
+      (r) => Number(r.event_index) < cut === (index === 0),
     ),
     accountEventRows: whole.accountEventRows.filter(
-      (r) => (Number(r.event_index) < cut) === (index === 0),
+      (r) => Number(r.event_index) < cut === (index === 0),
     ),
   });
   return [part(0), part(1)];
@@ -967,7 +971,7 @@ function splitRows(whole: ChainDetailSyncRows, cut: number) {
 test("parts match the single decode across retries and unindexed inputs", async () => {
   const whole = economicsReplay(100);
   whole.chainEventRows[3].args = '{"amount":[1]}';
-  whole.chainEventRows[4].args = "[[19],42]";
+  whole.chainEventRows[4].args = "[[4115],42]";
   whole.accountEventRows[6].coldkey = ALICE;
   const [first, last] = splitRows(whole, 5);
   const result = () =>
@@ -1013,11 +1017,21 @@ test("missing account inputs leave economics unknown until the missing part is r
   await core.write("finney", { ...first, accountEventRows: [] });
   await core.write("finney", last);
   assert.deepEqual(await held(), {
-    economics_complete: false,
+    economics_complete: null,
     stake_flow_rao: null,
   });
-  assert.ok(
-    logged.some((s) => s.includes("chain-core-incomplete-part-economics")),
+  // Neither duplicate typed rows nor an empty final part can retry the proof.
+  await core.write("finney", last);
+  await core.write("finney", {
+    ...last,
+    extrinsicRows: [],
+    accountEventRows: [],
+    chainEventRows: [],
+  });
+  assert.equal(
+    logged.filter((s) => s.includes("chain-core-incomplete-part-economics"))
+      .length,
+    1,
   );
   await core.write("finney", first);
   await core.write("finney", last);
@@ -1025,6 +1039,30 @@ test("missing account inputs leave economics unknown until the missing part is r
     economics_complete: true,
     stake_flow_rao: "21000000123456789",
   });
+});
+
+test("multipart row and byte ceilings leave the totals unavailable", async () => {
+  const parts = splitRows(batch([100]), 2);
+  for (const part of parts) {
+    part.blockRows[0].account_event_count = CHAIN_DETAIL_SYNC_MAX_ROWS;
+    await core.write("finney", part);
+  }
+  const [first, last] = splitRows(batch([101]), 2);
+  await core.write("finney", first);
+  // Keep the large value inside Postgres. The combined arguments exceed the
+  // read budget even though each part fits individually.
+  last.extrinsicRows[0].call_args = JSON.stringify("y".repeat(4096));
+  await db.query(
+    `UPDATE chain.extrinsics SET args = to_jsonb(repeat('x', $1))
+     WHERE block_number = 101`,
+    [CHAIN_DETAIL_SYNC_MAX_BODY_BYTES - 4096],
+  );
+  await core.write("finney", last);
+  assert.deepEqual(
+    await one(`SELECT count(*)::int AS unknown FROM chain.blocks
+      WHERE economics_complete IS NULL AND stake_flow_rao IS NULL`),
+    { unknown: 2 },
+  );
 });
 
 test("an upgrade and unindexed pallet deposits have measured zero economic activity", async () => {
