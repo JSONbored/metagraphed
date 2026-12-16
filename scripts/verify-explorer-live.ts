@@ -1019,7 +1019,7 @@ async function balances() {
     const data = await check(path + "?" + params(filter), "account_balance_history", { ss58, ...filter }, `
       schema_version ss58 window since through next_before account_first_day account_last_day captured_from
       window_truncated point_count oldest_day newest_day points { day source_day free_rao reserved_rao
-      frozen_rao total_rao free_tao reserved_tao frozen_tao total_tao block_number carried }`);
+      frozen_rao misc_frozen_rao fee_frozen_rao total_rao free_tao reserved_tao frozen_tao total_tao block_number carried }`);
     assert.equal(data.ss58,ss58);
     assert.equal(data.window,filter.window ?? "90d");
     assert.equal(data.point_count,data.points.length);
@@ -1030,7 +1030,19 @@ async function balances() {
       assert.ok(p.source_day >= data.captured_from);
       assert.ok(p.carried ? !last && p.day === data.since && p.source_day < p.day : p.day === p.source_day);
       assert.equal(BigInt(p.free_rao) + BigInt(p.reserved_rao),BigInt(p.total_rao));
-      for (const k of ["free","reserved","frozen","total"]) {
+      const legacy = p.block_number < 3014340;
+      assert.ok(p.block_number > 0);
+      if (legacy) {
+        assert.equal(p.frozen_rao,null);
+        assert.equal(p.frozen_tao,null);
+        for (const value of [p.misc_frozen_rao,p.fee_frozen_rao]) {
+          assert.match(value,/^[0-9]+$/);
+          assert.ok(BigInt(value) <= 18446744073709551615n);
+        }
+      } else {
+        assert.ok(p.misc_frozen_rao == null && p.fee_frozen_rao == null);
+      }
+      for (const k of legacy ? ["free","reserved","total"] : ["free","reserved","frozen","total"]) {
         assert.match(p[k+"_rao"],/^\d+$/);
         assert.ok(Math.abs(Number(p[k+"_rao"])/1e9 - p[k+"_tao"]) < 1e-8);
       }
@@ -1054,6 +1066,7 @@ async function balances() {
   assert.ok(current.point_count && current.captured_from);
   const checks = [current.points[0],current.points.at(-1)].map(p => ({ p, ss58:owner }));
   if (phase === "balance-receipts") {
+    await surface("/accounts/"+owner,"accounts._ss58-",["Miscellaneous lock","Fee lock","Older balances"]);
     const from = process.env.BALANCE_START;
     const windows = [
       ["2025-11-11",6862527],
