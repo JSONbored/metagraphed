@@ -829,8 +829,8 @@ describe("the store contracts answered from the typed tables", () => {
   });
 });
 
-describe("market.candles_5m, the recent five-minute candles (migration 0125)", () => {
-  test("built at five minutes from the same trades, rolled to 15 m, and kept to its window", async () => {
+describe("market.candles_5m, the five-minute candles (migration 0125)", () => {
+  test("retains five-minute trades and their 15-minute rollups as time advances", async () => {
     await chainCore(1650);
     await coverChain("blocks", FIRST, FIRST + 1649);
     await coverChain("account_events", FIRST, FIRST + 1349);
@@ -899,72 +899,70 @@ describe("market.candles_5m, the recent five-minute candles (migration 0125)", (
       /Invalid market candle origin/,
     );
 
-    // Thirty days on, the window starts at 02:00: what fell below it is
-    // dropped and the coverage starts there, with nothing rebuilt.
     const later = await market.buildCandles5m({
-      now: () => T0 + 30 * 24 * HOUR + 2 * HOUR,
+      now: () => T0 + 365 * 24 * HOUR,
     });
     assert.equal(later.built, 0);
-    const kept = await market.coverage("candles_5m");
-    assert.equal(kept?.from_ms, T0 + 2 * HOUR);
-    assert.equal(kept?.until_ms, T0 + 4 * HOUR + 25 * 60_000);
-    const left = await db.query<{ n: number }>(
-      "SELECT count(*)::integer AS n FROM market.candles_5m",
+    assert.deepEqual(await market.coverage("candles_5m"), coverage);
+    assert.deepEqual(
+      await market.candles(7, { bucketMs: 5 * 60_000, sinceMs: T0 }),
+      five,
     );
-    assert.equal(left.rows[0].n, 0);
+    assert.deepEqual(
+      await market.candles(7, { bucketMs: 15 * 60_000, sinceMs: T0 }),
+      fifteen,
+    );
   });
 
-  test("a floor past everything held starts the window again from the floor", async () => {
+  test("resumes a short history after catching the latest whole bins", async () => {
     await chainCore(1650);
     await coverChain("blocks", FIRST, FIRST + 1649);
     await coverChain("account_events", FIRST, FIRST + 1349);
     await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    await trade(FIRST + 1200, 0, "StakeRemoved", 7, 20e9, 50e9);
     const market = createPgMarketStore(source(db, "market"));
-    await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
-    assert.equal(
-      (await market.coverage("candles_5m"))?.until_ms,
-      T0 + 4 * HOUR + 25 * 60_000,
-    );
+    const now = () => T0 + 365 * 24 * HOUR;
+    const oneSlice = { sliceHours: 1, budgetMs: 0, now };
 
-    // The core reaches 05:29:48 and thirty days pass: the floor (05:00) is
-    // past the end of what was held (04:25), so nothing held is kept and the
-    // window starts again from the floor, to the newest whole five minutes.
+    // The first committed slice covers only 03:25 to 04:25.
+    const first = await market.buildCandles5m(oneSlice);
+    assert.equal(first.built, 12);
+    assert.equal(first.rows, 1);
+    const held = await market.coverage("candles_5m");
+    assert.equal(held?.from_ms, T0 + 3 * HOUR + 25 * 60_000);
+
+    // Advance the head, then resume with a new writer. The latest whole
+    // bins take priority even with older trades still to recover.
     await coverChain("account_events", FIRST, FIRST + 1649);
-    const later = await market.buildCandles5m({
-      now: () => T0 + 30 * 24 * HOUR + 5 * HOUR,
-    });
-    assert.equal(later.built, 5);
-    const restarted = await market.coverage("candles_5m");
-    assert.equal(restarted?.from_ms, T0 + 5 * HOUR);
-    assert.equal(restarted?.until_ms, T0 + 5 * HOUR + 25 * 60_000);
-    const left = await db.query<{ n: number }>(
-      "SELECT count(*)::integer AS n FROM market.candles_5m",
-    );
-    assert.equal(left.rows[0].n, 0);
-  });
+    await trade(FIRST + 1500, 0, "StakeAdded", 7, 30e9, 50e9);
+    const resumed = createPgMarketStore(source(db, "market"));
+    const live = await resumed.buildCandles5m(oneSlice);
+    assert.equal(live.built, 12);
+    assert.equal(live.rows, 1);
+    const extended = await resumed.coverage("candles_5m");
+    assert.equal(extended?.from_ms, held?.from_ms);
+    assert.equal(extended?.until_ms, T0 + 5 * HOUR + 25 * 60_000);
 
-  test("a kept window whose blocks the core no longer holds keeps its block bounds", async () => {
-    await chainCore(1650);
-    await coverChain("blocks", FIRST, FIRST + 1649);
-    await coverChain("account_events", FIRST, FIRST + 1349);
-    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
-    const market = createPgMarketStore(source(db, "market"));
-    await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
-    const before = await market.coverage("candles_5m");
-
-    // 02:00 to 04:25, the bins the retention keeps, hold no block now.
-    await db.query(
-      "DELETE FROM chain.blocks WHERE block_number BETWEEN $1 AND $2",
-      [FIRST + 600, FIRST + 1324],
-    );
-    await market.buildCandles5m({
-      now: () => T0 + 30 * 24 * HOUR + 2 * HOUR,
+    const earlier = await resumed.buildCandles5m({ sliceHours: 1, now });
+    assert.equal(earlier.built, 40);
+    assert.equal(earlier.rows, 1);
+    const whole = await resumed.coverage("candles_5m");
+    assert.equal(whole?.from_ms, T0 + 5 * 60_000);
+    assert.equal(whole?.until_ms, extended?.until_ms);
+    assert.equal((await resumed.buildCandles5m(oneSlice)).built, 0);
+    const rows = await resumed.candles(7, {
+      bucketMs: 5 * 60_000,
+      sinceMs: T0,
     });
-    const kept = await market.coverage("candles_5m");
-    assert.equal(kept?.from_ms, T0 + 2 * HOUR);
-    assert.equal(kept?.until_ms, T0 + 4 * HOUR + 25 * 60_000);
-    assert.equal(kept?.complete_from, before?.complete_from);
-    assert.equal(kept?.complete_through, before?.complete_through);
+    assert.deepEqual(
+      rows.map((row) => [row.bucket_start, row.event_count]),
+      [
+        [T0 + 5 * HOUR, 1],
+        [T0 + 4 * HOUR, 1],
+        [T0 + HOUR, 1],
+      ],
+    );
+    assert.equal(await resumed.coverage("candles"), null);
   });
 
   test("the newest whole five minutes is served, and each run adds only the bins the core finished", async () => {

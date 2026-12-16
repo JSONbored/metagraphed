@@ -55,8 +55,8 @@ export async function loadSubnetOhlcFromMarket(
   const sinceMs = now() - days * DAY_MS;
   try {
     // A width under an hour is built from the five-minute table (migration
-    // 0125), which keeps a recent window: a window reaching past its coverage
-    // is a floor, as for the hourly table's.
+    // 0125). Its historical build can be at a different point from the
+    // hourly build, so check coverage for the requested grain.
     const coverage = await market.coverage(
       bucketMs < HOUR_MS ? "candles_5m" : "candles",
     );
