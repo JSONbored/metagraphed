@@ -871,6 +871,11 @@ async function candleCoverage() {
   for (const width of ["5m","15m","1h","1d"]) {
     const end="2026-12-10T00:00:00.000Z";
     const recent=await page(7,width,24,4,end);
+    // Genesis is untimed. The first timestamp is 18:48 UTC. Both short
+    // charts use the five-minute source and both long charts use hours.
+    const short=width==="5m" || width==="15m";
+    assert.equal(recent.coverage_from,short?"2023-03-20T18:50:00.000Z":"2023-03-20T19:00:00.000Z");
+    if(short) assert.ok(Date.parse(recent.coverage_until)>=Date.parse("2026-12-16T09:00:00.000Z"));
     assert.equal(recent.candles.length,4);
     assert.equal(recent.next_before,recent.candles[0].bucket_start_iso);
     const previous=await page(7,width,24,4,recent.next_before);
@@ -881,6 +886,7 @@ async function candleCoverage() {
     if (recent.coverage_from < "2025-11-01") {
       const older=await page(7,width,15,4,"2025-11-20T00:00:00.000Z");
       assert.ok(older.candles.length>0);
+      if(short) assert.equal(older.candle_count,width==="5m"?911:603);
     }
   }
   await surface("/subnets/7/chart","subnets._netuid_.chart-",["Older candles","Source coverage from"]);
