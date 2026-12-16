@@ -548,6 +548,66 @@ if (phase === "pool-retired") {
   }
   assert.ok(multiplePages>0);
   console.log(JSON.stringify({inventoried_subnets:140,through,hash:block.block_hash,observations,multiplePages}));
+} else if (phase==="pool-clock" || phase==="pool-clock-recovery") {
+  await prepareMcpProbe(mcp);
+  const netuid=1;
+  const hotkey="5HbNZ77cXQXbUjXG3YLVBGk6N4WbtKtGQYAWLXd2aWa8fqGe";
+  const id=accountIdFromSs58(hotkey)!;
+  // Follow the stored clock backwards from the last block before the live
+  // follower seed. Never infer an epoch by subtracting an assumed tempo.
+  const key=(name:string,pool=false)=>"0x"+Buffer.concat([
+    storageMapPrefix("SubtensorModule",name),
+    ...(pool?[blake2b(id,{dkLen:16}),id]:[]),Buffer.from([1,0])
+  ]).toString("hex");
+  const keys=[key("NetworkRegisteredAt"),key("LastMechansimStepBlock"),key("TotalHotkeyAlpha",true)];
+  let registration: number|undefined;
+  const readClock=async(n:number)=>{
+    const hash=await rpc("chain_getBlockHash",[n]);
+    const [page]=await rpc("state_queryStorageAt",[keys,hash]);
+    assert.equal(page.block,hash);
+    const values=new Map<string,string>(page.changes);
+    const u64=(k:string)=>{
+      const v=values.get(k)!;
+      assert.match(v,/^0x[0-9a-f]{16}$/);
+      return Buffer.from(v.slice(2),"hex").readBigUInt64LE();
+    };
+    const start=Number(u64(keys[0]!));
+    registration??=start;
+    assert.equal(start,registration);
+    assert.ok(u64(keys[2]!)>0n);
+    const epoch=Number(u64(keys[1]!));
+    assert.ok(start>0 && start<=epoch && epoch<=n);
+    return {epoch,hash};
+  };
+  const top=9727499,low=9724500;
+  const finalized=await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])]);
+  assert.ok(Number(finalized.number)>top);
+  const {history}=await page({netuid,hotkey,before:top+301,limit:64},true);
+  assert.ok(history.at(-1).epoch_block<low && history[0].epoch_block>=top-300);
+  const held=new Map<number,Point>(history.map((p:Point)=>[p.epoch_block,p]));
+  assert.equal(held.size,history.length);
+  const missing:number[]=[];
+  let cursor=top,count=0;
+  while (cursor>=low) {
+    assert.ok(count<48);
+    const {epoch,hash}=await readClock(cursor);
+    if(epoch<low)break;
+    const at=await readClock(epoch);
+    assert.equal(at.epoch,epoch);
+    const point=held.get(epoch);
+    if (point) {
+      assert.ok(point.alpha && point.shares);
+      await verify(netuid,hotkey,point);
+    } else missing.push(epoch);
+    console.log(JSON.stringify({netuid,registration,epoch,epoch_hash:at.hash,through:cursor,hash,
+      held:point?.block_number??null,positive:true}));
+    count++;
+    cursor=epoch-1;
+  }
+  assert.ok(count>0);
+  assert.equal(history.filter((p:Point)=>p.epoch_block>=low && p.epoch_block<=top).length,count-missing.length);
+  console.log(JSON.stringify({netuid,low,top,registration,count,missing}));
+  if(phase==="pool-clock-recovery")assert.deepEqual(missing,[]);
 } else if (phase === "short-epochs") {
   await prepareMcpProbe(mcp);
   const netuid = 1;
