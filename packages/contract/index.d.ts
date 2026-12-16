@@ -5877,7 +5877,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's alpha price candles
-         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (5m, 15m, 1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
+         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (5m, 15m, 1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds one window (default 90, max 365). Pass next_before as ?before= with the same interval and days to page backward across older windows and gaps. Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
          */
         get: operations["subnetOhlc"];
         put?: never;
@@ -16837,6 +16837,10 @@ export interface components {
                 volume_tao: number;
                 volume_usd?: number | null;
             }[];
+            /** @description Inclusive start of the source coverage in UTC, independent of this subnet's first trade. Null if unknown. */
+            coverage_from?: string | null;
+            /** @description Exclusive end of source coverage in UTC. The latest rollup can still be in progress. Null if unknown. */
+            coverage_until?: string | null;
             /** @description Present ONLY on a decline. An empty `candles` WITHOUT this block is a measurement -- either a genuinely untraded window, or root. With it, `candle_count` is null and nothing about the series is known. */
             degraded?: components["schemas"]["UnavailableDegraded"];
             /** @description Every _usd field is RECONSTRUCTED -- the product of a measured alpha price and a measured TAO/USD index, which is our arithmetic and not a chain read. */
@@ -16851,6 +16855,8 @@ export interface components {
              */
             interval: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
             netuid: number;
+            /** @description Exclusive bound for the next older page. Keep interval and days unchanged. An empty window can have a continuation. Null ends the available range. */
+            next_before?: string | null;
             /** @description How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
             priced_candle_count?: number;
             /** @description True for root (netuid 0), whose 1:1 price makes candles meaningless, so none are emitted. */
@@ -16861,7 +16867,7 @@ export interface components {
             usd_available_from_iso?: string | null;
             /** @description Why NO candle could be priced, or null. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero; `read_failed` means the index could not be queried at all, which is not a claim about the index. A partially-priced series leaves this null and explains itself through usd_available_from. */
             usd_unavailable?: ("no_index_reading" | "index_unpriced" | "index_stale" | "no_alpha_price" | "read_failed") | null;
-            /** @description True when the window holds MORE candles than one read can carry, so `candle_count` is a floor rather than the total. The exact total is not published because it is not obtainable at this tier's cost: the aggregate that would count it is rejected as `scan budget exceeded` on any window wide enough to need it. */
+            /** @description True when the window exceeds the read cap or extends before source coverage. candle_count is then a lower bound. Read next_before for the continuation. */
             window_truncated: boolean;
         };
         SubnetOverviewArtifact: {
@@ -60020,6 +60026,8 @@ export interface operations {
     subnetOhlc: {
         parameters: {
             query?: {
+                /** @description Exclusive UTC bound on candle start times, with milliseconds. Pass next_before with the same interval and days to read older windows. */
+                before?: string;
                 interval?: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
                 /** @description How many days of history to return; defaults to 90. */
                 days?: number;
@@ -60064,6 +60072,8 @@ export interface operations {
                      *             "volume_tao": 0.5
                      *           }
                      *         ],
+                     *         "coverage_from": "2026-06-01T00:00:00.000Z",
+                     *         "coverage_until": "2026-06-01T00:00:00.000Z",
                      *         "degraded": {
                      *           "reason": "unavailable"
                      *         },
@@ -60073,6 +60083,7 @@ export interface operations {
                      *         },
                      *         "interval": "5m",
                      *         "netuid": 7,
+                     *         "next_before": "2026-06-01T00:00:00.000Z",
                      *         "priced_candle_count": 1,
                      *         "root_excluded": false,
                      *         "schema_version": 1,

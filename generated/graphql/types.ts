@@ -5865,7 +5865,7 @@ export type Query = {
   subnet_miner_fairness: SubnetMinerFairness;
   /** Cross-subnet momentum leaderboard: every subnet ranked by its stake/emission/validator change between a window's start and end snapshots; movers is empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/subnets/movers. */
   subnet_movers: SubnetMovers;
-  /** One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc. */
+  /** One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h) from the same executed-trade stream subnet_volume reads. Each days window (default 90, max 365) ends at before or the current time. Pass next_before as before to continue into older windows. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc. */
   subnet_ohlc: SubnetOhlc;
   /** One subnet's composed overview card: the baked static subnet record overlaid with live probe-derived health, exactly as the REST route composes it. Null when no overview has been baked for that netuid (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_subnet MCP/REST shape. Mirrors GET /api/v1/subnets/{netuid}/overview. */
   subnet_overview?: Maybe<Scalars['JSON']['output']>;
@@ -7363,6 +7363,7 @@ export type QuerySubnet_MoversArgs = {
 
 
 export type QuerySubnet_OhlcArgs = {
+  before?: InputMaybe<Scalars['String']['input']>;
   days?: InputMaybe<Scalars['Int']['input']>;
   interval?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -9896,6 +9897,10 @@ export type SubnetOhlc = {
   /** How many candles the WINDOW holds, not how many this page carries. A `limit` narrows `candles` from the recent end; this stays the denominator, the same convention /chain/deregistrations uses for its own page. A FLOOR rather than a total when `window_truncated` is true, and NULL when the series could not be read at all -- see `degraded`. */
   candle_count?: Maybe<Scalars['Int']['output']>;
   candles: Array<SubnetOhlcCandle>;
+  /** Inclusive start of the source coverage in UTC, independent of this subnet's first trade. Null if unknown. */
+  coverage_from?: Maybe<Scalars['String']['output']>;
+  /** Exclusive end of source coverage in UTC. The latest rollup can still be in progress. Null if unknown. */
+  coverage_until?: Maybe<Scalars['String']['output']>;
   /** Present ONLY on a decline. An empty `candles` WITHOUT this block is a measurement -- either a genuinely untraded window, or root. With it, `candle_count` is null and nothing about the series is known. */
   degraded?: Maybe<UnavailableDegraded>;
   /** Every _usd field is RECONSTRUCTED -- the product of a measured alpha price and a measured TAO/USD index, which is our arithmetic and not a chain read. */
@@ -9903,6 +9908,8 @@ export type SubnetOhlc = {
   /** The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch. */
   interval: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
+  /** Exclusive bound for the next older page. Keep interval and days unchanged. An empty window can have a continuation. Null ends the available range. */
+  next_before?: Maybe<Scalars['String']['output']>;
   /** How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
   priced_candle_count?: Maybe<Scalars['Int']['output']>;
   /** True for root (netuid 0), whose 1:1 price makes candles meaningless, so none are emitted. */
@@ -9913,7 +9920,7 @@ export type SubnetOhlc = {
   usd_available_from_iso?: Maybe<Scalars['String']['output']>;
   /** Why NO candle could be priced, or null. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero; `read_failed` means the index could not be queried at all, which is not a claim about the index. A partially-priced series leaves this null and explains itself through usd_available_from. */
   usd_unavailable?: Maybe<Scalars['String']['output']>;
-  /** True when the window holds MORE candles than one read can carry, so `candle_count` is a floor rather than the total. The exact total is not published because it is not obtainable at this tier's cost: the aggregate that would count it is rejected as `scan budget exceeded` on any window wide enough to need it. */
+  /** True when the window exceeds the read cap or extends before source coverage. candle_count is then a lower bound. Read next_before for the continuation. */
   window_truncated: Scalars['Boolean']['output'];
 };
 
@@ -19044,10 +19051,13 @@ export type SubnetMoversNetworkResolvers<ContextType = GqlContext, ParentType ex
 export type SubnetOhlcResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetOhlc'] = ResolversParentTypes['SubnetOhlc']> = ResolversObject<{
   candle_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   candles?: Resolver<Array<ResolversTypes['SubnetOhlcCandle']>, ParentType, ContextType>;
+  coverage_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  coverage_until?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
   field_sources_usd?: Resolver<Maybe<ResolversTypes['AlphaUsdFieldSource']>, ParentType, ContextType>;
   interval?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   priced_candle_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   root_excluded?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

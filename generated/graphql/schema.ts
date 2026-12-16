@@ -211,9 +211,9 @@ type Query {
   coverage_depth(netuid: Int, tier: String, agent_status: String, blocker_level: String, q: String, fields: String, limit: Int, cursor: Int, sort: String, order: String): JSON
 
   """
-  One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
+  One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h) from the same executed-trade stream subnet_volume reads. Each days window (default 90, max 365) ends at before or the current time. Pass next_before as before to continue into older windows. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
   """
-  subnet_ohlc(netuid: Int!, interval: String, days: Int, limit: Int): SubnetOhlc!
+  subnet_ohlc(netuid: Int!, before: String, interval: String, days: Int, limit: Int): SubnetOhlc!
 
   """
   A read-only quote for a hypothetical stake/unstake against one subnet's live AMM pool: expected amount out, spot vs effective price, and estimated price impact. Computes nothing on-chain and signs nothing. Mirrors GET /api/v1/subnets/{netuid}/stake-quote.
@@ -2599,12 +2599,27 @@ type SubnetOhlc {
   candles: [SubnetOhlcCandle!]!
 
   """
+  Exclusive bound for the next older page. Keep interval and days unchanged. An empty window can have a continuation. Null ends the available range.
+  """
+  next_before: String
+
+  """
+  Inclusive start of the source coverage in UTC, independent of this subnet's first trade. Null if unknown.
+  """
+  coverage_from: String
+
+  """
+  Exclusive end of source coverage in UTC. The latest rollup can still be in progress. Null if unknown.
+  """
+  coverage_until: String
+
+  """
   How many candles the WINDOW holds, not how many this page carries. A \`limit\` narrows \`candles\` from the recent end; this stays the denominator, the same convention /chain/deregistrations uses for its own page. A FLOOR rather than a total when \`window_truncated\` is true, and NULL when the series could not be read at all -- see \`degraded\`.
   """
   candle_count: Int
 
   """
-  True when the window holds MORE candles than one read can carry, so \`candle_count\` is a floor rather than the total. The exact total is not published because it is not obtainable at this tier's cost: the aggregate that would count it is rejected as \`scan budget exceeded\` on any window wide enough to need it.
+  True when the window exceeds the read cap or extends before source coverage. candle_count is then a lower bound. Read next_before for the continuation.
   """
   window_truncated: Boolean!
 
