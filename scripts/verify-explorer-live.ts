@@ -652,7 +652,7 @@ async function accountTransition() {
     const missing=["native_transfer_tao","stake_flow_tao","issuance_tao","fee_tao","tip_tao"].filter(k=>b[k]===null);
     console.log(JSON.stringify({height,hash,finalized,extrinsics:b.extrinsic_count,events:count,
       bytes:(raw.length-2)/2,executed,post,stored:b.spec_version,decode:b.decode_status,missing,parity:true}));
-    if (phase==="summary-source" || phase.endsWith("-recovery")) {
+    if (phase==="summary-source" || phase==="summary-boundaries" || phase.endsWith("-recovery")) {
       if (!registries.has(executed)) {
         const reg=new TypeRegistry();
         reg.setMetadata(new Metadata(reg,await rpc("state_getMetadata",[block.header.parentHash])));
@@ -681,12 +681,15 @@ async function accountTransition() {
       }
       assert.equal(offset,bytes.length);
       console.log(JSON.stringify({height,counts,decoded:count,exact_bytes:offset}));
-      if (phase!=="summary-source") {
+      if (phase.endsWith("-recovery") || b.decode_status==="complete") {
         assert.equal(b.decode_status,"complete");
         for(const [key,rao] of Object.entries(totals)) {
-          assert.match(b[key],/^\d+(?:\.\d{1,9})?$/);
-          const [whole,fraction=""]=b[key].split(".");
-          assert.equal(BigInt(whole)*1000000000n+BigInt(fraction.padEnd(9,"0")),rao,key);
+          // Sum exact rao before a single conversion to the published JSON
+          // number. Reject null even when the expected category is zero.
+          const whole=rao/1000000000n;
+          const fraction=(rao%1000000000n).toString().padStart(9,"0");
+          assert.equal(typeof b[key],"number",key);
+          assert.equal(b[key],Number(String(whole)+"."+fraction),key);
         }
         console.log(JSON.stringify({height,totals_match:true}));
       }
