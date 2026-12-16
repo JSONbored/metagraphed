@@ -806,8 +806,14 @@ describe("the route and MCP tool", () => {
   });
 
   test("GraphQL mirrors recorded days, empty pages and failures", async () => {
-    await insert(ACCOUNT_HEX, "2022-01-01", 5n);
-    await insert(ACCOUNT_HEX, "2024-02-29", 9_007_199_254_740_993n);
+    await db.query(
+      "INSERT INTO balance_days (account, day, free, reserved, frozen, " +
+        "misc_frozen, fee_frozen, block_number) VALUES " +
+        "(decode($1, 'hex'), '2023-03-20', 5, 0, NULL, 0, 0, 1554), " +
+        "(decode($1, 'hex'), '2024-05-21', 9007199254740993, 0, NULL, " +
+        "18446744073709551615, 11, 3008749)",
+      [ACCOUNT_HEX],
+    );
     const query = async (args: string, env: unknown = boundEnv()) => {
       const res = await handleGraphQLRequest(
         new Request("https://api.metagraph.sh/api/v1/graphql", {
@@ -820,6 +826,7 @@ describe("the route and MCP tool", () => {
               point_count oldest_day newest_day degraded { reason }
               points {
                 day source_day free_rao reserved_rao frozen_rao total_rao
+                misc_frozen_rao fee_frozen_rao
                 free_tao reserved_tao frozen_tao total_tao block_number carried
               }
             } }`,
@@ -830,7 +837,7 @@ describe("the route and MCP tool", () => {
       return (await res.json()) as Row;
     };
     const address = `ss58: "${ACCOUNT}"`;
-    for (const before of ["2024-03-01", "2022-01-01"]) {
+    for (const before of ["2024-05-22", "2023-03-20"]) {
       const answer = await query(
         `${address}, window: "30d", before: "${before}"`,
       );
