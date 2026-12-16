@@ -636,11 +636,16 @@ async function accountTransition() {
     const count=compactFromU8a(hexToU8a(raw.slice(0,12)))[1].toNumber();
     const {block:b}=await check("blocks/"+ref,"block",{ref},
       "block { block_number block_hash parent_hash spec_version observed_at decode_status extrinsic_count event_count native_transfer_tao stake_flow_tao issuance_tao fee_tao tip_tao }");
+    // The historical index labels this upgrade by its executing runtime.
+    // Keep both versions explicit to expose differing head conventions.
+    const [executed,post] = [await rpc("state_getRuntimeVersion",[block.header.parentHash]),
+      await rpc("state_getRuntimeVersion",[hash])].map(v=>v.specVersion);
+    assert.deepEqual([executed,post],[height<3014340?148:149,height<3014339?148:149]);
     assert.deepEqual([b.block_number,b.block_hash,b.parent_hash,b.spec_version,b.extrinsic_count,b.event_count],
-      [height,hash,block.header.parentHash,height<3014339?148:149,block.extrinsics.length,count]);
+      [height,hash,block.header.parentHash,executed,block.extrinsics.length,count]);
     const missing=["native_transfer_tao","stake_flow_tao","issuance_tao","fee_tao","tip_tao"].filter(k=>b[k]===null);
     console.log(JSON.stringify({height,hash,finalized,extrinsics:b.extrinsic_count,events:count,
-      bytes:(raw.length-2)/2,decode:b.decode_status,missing,parity:true}));
+      bytes:(raw.length-2)/2,executed,post,stored:b.spec_version,decode:b.decode_status,missing,parity:true}));
     if (height!==3014340) continue;
     const args={block:height,limit:5};
     const page=await check("chain-events?"+params(args),"chain_events",args,
