@@ -90,7 +90,7 @@ async function check(path: string, field: string, args: Params, fields: string, 
 
 async function rpc(method: string, params: unknown[]) {
   for (let i = 1; i <= 3; i++) {
-    await delay(450 * i);
+    await delay((phase==="candle-source"?1550:450) * i);
     const res = await fetch("https://archive.chain.opentensor.ai", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -99,6 +99,12 @@ async function rpc(method: string, params: unknown[]) {
     if ([429,502,503,504].includes(res.status)) continue;
     assert.ok(res.ok, method + " HTTP " + res.status);
     const j = await res.json();
+    if (phase==="candle-source" && j.error?.code===-32004 &&
+        j.error.data?.policy==="historical_work" && i<3) {
+      console.log("Historical read budget exhausted, pausing for one minute");
+      await delay(61000);
+      continue;
+    }
     assert.ok(!j.error, JSON.stringify(j.error));
     return j.result;
   }
