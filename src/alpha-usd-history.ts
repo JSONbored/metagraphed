@@ -114,7 +114,7 @@ export const TAO_USD_BUCKET_CAP = 2500;
  * declined to price this window" (a row with a null price) is one ADR 0025 went
  * to the trouble of recording, and it survives to the caller.
  */
-export function taoUsdBucketSql(bucketMs: number): string {
+export function taoUsdBucketSql(bucketMs: number, bounded = false): string {
   // Repeat the same validated internal interval in the bucket and partition
   // expressions. Integral by construction; reject fractional values rather
   // than silently misaligning buckets on either D1/SQLite or Postgres.
@@ -134,7 +134,9 @@ export function taoUsdBucketSql(bucketMs: number): string {
     ` observed_at, usd_per_tao, block_number, price_basis,` +
     ` ROW_NUMBER() OVER (PARTITION BY ${at} / ${bucketMs}` +
     ` ORDER BY (usd_per_tao IS NOT NULL) DESC, observed_at DESC) AS price_rank` +
-    ` FROM ${TAO_USD_TABLE} WHERE observed_at >= ?) AS ranked` +
+    ` FROM ${TAO_USD_TABLE} WHERE observed_at >= ?` +
+    (bounded ? " AND observed_at < ?" : "") +
+    ") AS ranked" +
     ` WHERE price_rank = 1 ORDER BY bucket_start` +
     ` LIMIT ${TAO_USD_BUCKET_CAP}`
   );
@@ -149,11 +151,18 @@ export function taoUsdBucketSql(bucketMs: number): string {
  */
 export async function loadTaoUsdBuckets(
   db: TaoUsdBucketDb | null | undefined,
-  { sinceMs, bucketMs }: { sinceMs: number; bucketMs: number },
+  {
+    sinceMs,
+    bucketMs,
+    untilMs,
+  }: { sinceMs: number; bucketMs: number; untilMs?: number },
 ): Promise<Row[] | null> {
   if (!db?.query) return null;
   try {
-    return await db.query<Row>(taoUsdBucketSql(bucketMs), [sinceMs]);
+    return await db.query<Row>(
+      taoUsdBucketSql(bucketMs, untilMs !== undefined),
+      untilMs === undefined ? [sinceMs] : [sinceMs, untilMs],
+    );
   } catch {
     return null;
   }

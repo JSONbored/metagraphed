@@ -11937,6 +11937,22 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
     assert.equal(body.data.subnet_ohlc.degraded, null);
   });
 
+  test("subnet_ohlc validates UTC pagination and exposes coverage", async () => {
+    const { body } = await gql(
+      '{ subnet_ohlc(netuid: 0, before: "2024-01-01T00:00:00.000Z") { next_before coverage_from coverage_until root_excluded } }',
+    );
+    assert.deepEqual(body.data.subnet_ohlc, {
+      next_before: null,
+      coverage_from: null,
+      coverage_until: null,
+      root_excluded: true,
+    });
+    const bad = await gql(
+      '{ subnet_ohlc(netuid: 5, before: "2024-01-01") { next_before } }',
+    );
+    assert.equal(bad.body.errors[0].extensions.code, "BAD_USER_INPUT");
+  });
+
   test("subnet_ohlc rejects an unsupported interval", async () => {
     const { body } = await gql(
       '{ subnet_ohlc(netuid: 5, interval: "2m") { interval } }',

@@ -168,14 +168,35 @@ it("native OHLC candles match SQLite at every supported window boundary", async 
     for (const interval of ["1h", "1d"])
       for (const days of [1, 7, 90, 365]) {
         const query = { interval, days, limit: netuid === 1 ? 2 : 2000 };
+        // Keep the frozen SQL aggregation intact. Feed it the complete
+        // first and last buckets selected by the paginated contract.
+        const width = interval === "1h" ? 3_600_000 : 86_400_000;
+        const since = NOW - days * 86_400_000;
+        const start = Math.floor(since / width) * width;
+        const until = Math.ceil(NOW / width) * width;
         const expected = await oracleOhlc(
           {
             NATIVE_PROJECTIONS: "enabled",
           },
           netuid,
           query,
-          sql,
+          (env, text) =>
+            sql(
+              env,
+              text.replace(
+                `observed_at >= ${since}`,
+                `observed_at >= ${start} AND observed_at < ${until}`,
+              ),
+            ),
         );
+        if (expected.kind !== "answer") throw new Error("Missing SQL oracle");
+        const { candles, candle_count, window_truncated } = expected.data;
+        const cut = window_truncated || Number(candle_count) > query.limit;
+        const oldest = (candles as { bucket_start: number }[])[0];
+        const edge = cut ? oldest.bucket_start : start;
+        expected.data.next_before = new Date(edge).toISOString();
+        expected.data.coverage_from = null;
+        expected.data.coverage_until = null;
         const count = fetch.mock.calls.length;
         const native = await loadSubnetOhlcColdTier(
           holding().env,

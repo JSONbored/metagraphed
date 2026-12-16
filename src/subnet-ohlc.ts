@@ -102,6 +102,22 @@ export const MAX_OHLC_WINDOW_DAYS = 365;
 // an unrelated ranking, not a chronological series).
 export const MAX_CANDLES = 2000;
 
+/** Before bounds bucket starts. Round the upper edge up so an arbitrary
+ * instant inside a rollup never cuts away its closing trades. A cursor we
+ * return is already aligned, including weeks that start on Monday. */
+export function ohlcWindow(
+  before: string | null | undefined,
+  days: number,
+  bucketMs: number,
+  now: () => number,
+) {
+  const end = before == null ? now() : Date.parse(before);
+  return {
+    start: Math.max(0, ohlcBucketStart(end - days * DAY_MS, bucketMs)),
+    until: Math.max(0, ohlcBucketStart(end - 1, bucketMs) + bucketMs),
+  };
+}
+
 // A finite, strictly positive number, or null otherwise. Guards alpha_amount:
 // it's the price denominator, so zero/negative/non-finite must never reach a
 // division (that path produces Infinity/NaN/a nonsensical negative price).
@@ -161,6 +177,7 @@ export function buildSubnetOhlcFromBuckets(
     interval = OHLC_INTERVAL_DEFAULT,
     limit,
     windowTruncated = false,
+    page,
   }: {
     interval?: unknown;
     limit?: number;
@@ -170,6 +187,12 @@ export function buildSubnetOhlcFromBuckets(
      * on the payload below.
      */
     windowTruncated?: boolean;
+    page?: {
+      start: number;
+      from: number | null;
+      until: number | null;
+      cut: boolean;
+    };
   } = {},
 ): Row {
   const normalizedInterval = normalizeInterval(interval);
@@ -216,11 +239,24 @@ export function buildSubnetOhlcFromBuckets(
     };
   });
 
+  // Continue at the oldest displayed candle when the response was capped.
+  // Otherwise cross the whole searched window, even if it held no trades.
+  const pagination: Row = {};
+  if (page) {
+    const iso = (ms: number | null) =>
+      ms === null ? null : new Date(ms).toISOString();
+    const more = bucketStarts.length > ceiling || page.cut;
+    const edge = more ? cappedStarts[0] : page.start;
+    pagination.next_before = edge > (page.from ?? 0) ? iso(edge) : null;
+    pagination.coverage_from = iso(page.from);
+    pagination.coverage_until = iso(page.until);
+  }
   return {
     schema_version: 1,
     netuid,
     interval: normalizedInterval,
     candles,
+    ...pagination,
     // The WINDOW's candle count, not the page's. A caller that narrowed with
     // `limit` still needs the denominator it narrowed against -- the same
     // reason #10249 made subnet_count stop tracking `?limit=`, and the same

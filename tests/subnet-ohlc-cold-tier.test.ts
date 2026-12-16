@@ -80,7 +80,8 @@ describe("loadSubnetOhlcColdTier", () => {
     assert.equal(q.length, 1);
     assert.equal(q[0][1], 7);
     assert.equal(q[0][3], HOUR_MS);
-    assert.ok(Math.abs(q[0][2] - (Date.now() - 90 * DAY_MS)) < 1000);
+    assert.equal(q[0][2] % HOUR_MS, 0);
+    assert.ok(Math.abs(q[0][2] - (Date.now() - 90 * DAY_MS)) <= HOUR_MS);
 
     const data = answerOf(result).data as Row;
     assert.equal(data.netuid, 7);
@@ -108,11 +109,17 @@ describe("loadSubnetOhlcColdTier", () => {
 
   test("?days= sets the cutoff and ?interval= sets the bucket width", async () => {
     const q = nativeRows([]);
-    const before = Date.now();
-    await loadSubnetOhlcColdTier(TOKEN, 12, { interval: "1d", days: 7 });
-    const cutoff = q[0][2];
-    assert.ok(
-      cutoff >= before - 7 * DAY_MS && cutoff <= Date.now() - 7 * DAY_MS,
+    const end = Date.UTC(2024, 8, 1);
+    const result = await loadSubnetOhlcColdTier(TOKEN, 12, {
+      interval: "1d",
+      days: 7,
+      before: new Date(end).toISOString(),
+    });
+    assert.equal(q[0][2], end - 7 * DAY_MS);
+    assert.equal(q[0][4], end);
+    assert.equal(
+      answerOf(result).data.next_before,
+      new Date(end - 7 * DAY_MS).toISOString(),
     );
     assert.equal(q[0][1], 12);
     assert.equal(q[0][3], DAY_MS);

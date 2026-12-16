@@ -86,6 +86,10 @@ describe("the bucketing SQL", () => {
       insert.run(T0 + 3 * HOUR + 1, 193, 7, "wrapped_onchain_median");
       const rows = db.prepare(taoUsdBucketSql(HOUR)).all(T0);
       assert.deepEqual(
+        db.prepare(taoUsdBucketSql(HOUR, true)).all(T0, T0 + HOUR),
+        rows.slice(0, 1),
+      );
+      assert.deepEqual(
         rows.map((row) => ({ ...row })),
         [
           {
@@ -181,6 +185,17 @@ describe("loading rates", () => {
   });
 
   test("rows come back as the reading shape alphaUsd expects", async () => {
+    const bounded = await loadTaoUsdBuckets(
+      {
+        query: async (sql, params) => {
+          assert.match(sql, /observed_at < \?/);
+          assert.deepEqual(params, [T0, T0 + HOUR]);
+          return [];
+        },
+      },
+      { sinceMs: T0, untilMs: T0 + HOUR, bucketMs: HOUR },
+    );
+    assert.deepEqual(bounded, []);
     const rows = await loadTaoUsdBuckets(db([reading(T0, 191.5)]), {
       sinceMs: T0,
       bucketMs: HOUR,

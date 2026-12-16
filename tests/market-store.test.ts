@@ -884,6 +884,12 @@ describe("market.candles_5m, the five-minute candles (migration 0125)", () => {
         [T0 + HOUR, 0.5, 0.5, 0.4, 0.4, 2],
       ],
     );
+    const older = await market.candles(7, {
+      bucketMs: 15 * 60_000,
+      sinceMs: T0,
+      untilMs: T0 + HOUR + 15 * 60_000,
+    });
+    assert.deepEqual(older, fifteen.slice(1));
     // A width that is not whole five-minute candles, or an origin off them,
     // is refused before any SQL.
     await assert.rejects(

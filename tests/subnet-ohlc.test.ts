@@ -859,6 +859,24 @@ describe("GET /api/v1/subnets/{netuid}/ohlc carries USD", () => {
     } as unknown as Env;
   };
 
+  test("a UTC cursor reaches an earlier week and declines invalid dates", async () => {
+    const url =
+      "https://api.metagraph.sh/api/v1/subnets/7/ohlc?interval=1w&days=7&before=";
+    const env = ohlcTierEnv();
+    const res = await handleRequest(
+      new Request(url + "2026-08-10T00:00:00.000Z"),
+      env,
+      ctx,
+    );
+    const body = await parseJsonBody(
+      res,
+      successEnvelopeSchema(SubnetOhlcArtifactSchema),
+    );
+    assert.equal(body.data.next_before, "2026-08-03T00:00:00.000Z");
+    const bad = await handleRequest(new Request(url + "tomorrow"), env, ctx);
+    assert.equal(bad.status, 400);
+  });
+
   test("every candle carries the USD keys, even with no index behind them", async () => {
     // The index is unreachable in this env, which is exactly the case that
     // must NOT change the shape: a caller mapping `c => c.close_usd` gets a
