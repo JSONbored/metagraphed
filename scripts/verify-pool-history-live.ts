@@ -216,7 +216,86 @@ async function walk(netuid: number, hotkey: string, before: number, limit: numbe
   return rows;
 }
 
-if (phase === "pool-inventory") {
+// A subnet can have run epochs without holding any positive hotkey pool.
+// Both maps are keyed by hotkey first. Walk through an empty page at one
+// finalized hash before treating a subnet suffix as absent.
+async function poolSources() {
+  const block=9732067;
+  const ids=[7,74,109,134,138,139];
+  const hash=await rpc("chain_getBlockHash",[block]);
+  assert.match(hash,/^0x[0-9a-f]{64}$/);
+  const finalized=await rpc("chain_getFinalizedHead",[]);
+  assert.ok(Number((await rpc("chain_getHeader",[finalized])).number)>block);
+  const stored=(await request("blocks/"+block)).data.block;
+  assert.equal(stored.block_hash,hash);
+  const prefix=(item:string)=>"0x"+Buffer.from(storageMapPrefix("SubtensorModule",item)).toString("hex");
+  const read=async(keys:string[])=>{
+    const [page]=await rpc("state_queryStorageAt",[keys,hash]);
+    assert.equal(page.block,hash);
+    const values=new Map<string,string|null>(page.changes);
+    assert.equal(values.size,keys.length);
+    assert.ok(keys.every(k=>values.has(k)));
+    return values;
+  };
+  const fields=["NetworksAdded","NetworkRegisteredAt","LastMechansimStepBlock","SubnetAlphaOut"];
+  const key=(item:string,id:number)=>prefix(item)+Buffer.from([id&255,id>>8]).toString("hex");
+  const info=await read(ids.flatMap(i=>fields.map(k=>key(k,i))));
+  const pools=new Map(ids.map(i=>[i,new Set<string>()]));
+  const counts=new Map<number,Record<string,number>>(ids.map(i=>[i,{}]));
+  for (const item of ["TotalHotkeyAlpha","TotalHotkeySharesV2"]) {
+    const base=prefix(item);
+    let after:string|null=null, pages=0, scanned=0;
+    for(;;) {
+      assert.ok(++pages<=300,"bounded storage walk");
+      const keys:string[]=await rpc("state_getKeysPaged",[base,1000,after,hash]);
+      assert.ok(Array.isArray(keys) && keys.length<=1000);
+      if (!keys.length) break;
+      const selected=new Map<string,number>();
+      for (const k of keys) {
+        assert.ok(k.startsWith(base) && k.length===base.length+100 && (!after || after<k));
+        after=k;
+        const netuid=Buffer.from(k.slice(-4),"hex").readUInt16LE();
+        if (pools.has(netuid)) selected.set(k,netuid);
+      }
+      scanned+=keys.length;
+      const wanted=[...selected.keys()];
+      for(let i=0;i<wanted.length;i+=120) {
+        const values=await read(wanted.slice(i,i+120));
+        for(const [k,v] of values) {
+          const netuid=selected.get(k)!;
+          const address=Buffer.from(k.slice(-68,-4),"hex");
+          assert.equal(k,base+Buffer.concat([blake2b(address,{dkLen:16}),address]).toString("hex")+k.slice(-4));
+          assert.ok(v && /^0x[0-9a-f]+$/.test(v));
+          const raw=Buffer.from(v.slice(2),"hex");
+          assert.equal(raw.length,item==="TotalHotkeyAlpha"?8:24);
+          const positive=raw.readBigUInt64LE()>0n || (raw.length===24 && raw.readBigUInt64LE(8)>0n);
+          const c=counts.get(netuid)!;
+          c[item]=(c[item]??0)+1;
+          if (positive) pools.get(netuid)!.add(address.toString("hex"));
+        }
+      }
+    }
+    assert.ok(scanned>10000);
+    console.log(JSON.stringify({block,hash,item,scanned,pages,exhausted:true}));
+  }
+  for(const netuid of ids) {
+    const get=(item:string)=>{
+      const value=info.get(key(item,netuid));
+      return value ? Number(BigInt("0x"+Buffer.from(value.slice(2),"hex").reverse().toString("hex"))) : null;
+    };
+    const present=pools.get(netuid)!.size;
+    if(netuid===7 || netuid===74) assert.ok(present>0);
+    const data=await page({netuid,hotkey:empty,before:block+1,limit:1});
+    console.log(JSON.stringify({netuid,block,hash,active:get("NetworksAdded"),registered:get("NetworkRegisteredAt"),
+      epoch:get("LastMechansimStepBlock"),positive_supply:get("SubnetAlphaOut")===null?null:get("SubnetAlphaOut")!>0,
+      keys:counts.get(netuid),positive_pools:present,earliest_held:data.oldest_block,
+      latest_observation:data.history[0]?.block_number??null,latest_epoch:data.history[0]?.epoch_block??null}));
+  }
+}
+
+if (phase === "pool-sources") {
+  await poolSources();
+} else if (phase === "pool-inventory") {
   const list = (await request("subnets")).data.subnets.map((s: { netuid: number }) => s.netuid);
   const netuids = [...new Set<number>([...list, ...Array.from({ length: 139 }, (_, n) => n)])].sort((a,b) => a-b);
   assert.ok(netuids.length > 130 && netuids.length <= 256);
