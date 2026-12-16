@@ -63,7 +63,7 @@ async function check(path: string, field: string, args: Params, fields: string, 
     assert.ok(!reply.error && !reply.result?.isError, tool);
     const mcp = reply.result.structuredContent;
     assert.ok(mcp && !mcp.degraded && parts.every(p => p && !p.degraded));
-    const pin = (v: any) => v.queried_at_block ?? v.observed_block ?? v.chain_state?.block ?? v.queried_at ?? (phase === "economics" ? v.block : undefined);
+    const pin = (v: any) => v.observation?.block_hash ?? v.queried_at_block ?? v.observed_block ?? v.chain_state?.block ?? v.queried_at ?? (phase === "economics" ? v.block : undefined);
     const block = pin(rest);
     const changed = [...parts,mcp].some(d => pin(d) !== block ||
       d.coverage?.relations_through !== rest.coverage?.relations_through ||
@@ -74,6 +74,11 @@ async function check(path: string, field: string, args: Params, fields: string, 
       continue;
     }
     for (const gql of parts) {
+      if (field === "subnet_owner_cut" && gql.disposition) {
+        const {held_as_stake,transferred_out,...other}=gql.disposition.buckets;
+        assert.ok(held_as_stake!==undefined && transferred_out!==undefined);
+        gql.disposition.buckets={...other,"held-as-stake":held_as_stake,"transferred-out":transferred_out};
+      }
       compare(gql, rest, field + ".rest");
       compare(gql, mcp, field + ".mcp");
     }
@@ -693,7 +698,13 @@ async function balances() {
       const raw = Buffer.from(account.slice(2),"hex");
       assert.deepEqual([16,24,32].map(i=>raw.readBigUInt64LE(i)),[0n,0n,0n]);
     }
-    assert.equal(signerPage.point_count,0);
+    // Older closes can add rows to this page. Only the balance at this
+    // close is constrained by the archive read above.
+    const atClose = signerPage.points.at(-1);
+    if (atClose) {
+      assert.ok(atClose.block_number <= 8702316);
+      assert.deepEqual([atClose.free_rao,atClose.reserved_rao,atClose.frozen_rao],["0","0","0"]);
+    }
     console.log(JSON.stringify({block:8702316,julyHash,signer_unfunded:true,account_present:account!==null}));
     const july = await days({window:"30d",before:"2026-07-26"},augustSigner);
     const julySeed = july.points.at(-1);
@@ -1125,6 +1136,165 @@ async function newSubnet() {
 
 // Check only the delivered documents and the route assets they actually
 // preload. Viewport activation and interactions belong to hosted UI tests.
+async function ownerProjection(netuid: number, registration: number) {
+  const card = await check("subnets/"+netuid+"/owner-cut","subnet_owner_cut",{netuid},`
+    schema_version netuid window_days owner_coldkey owner_hotkey registered_at_block field_sources
+    owner_activity { staked_alpha unstaked_alpha }
+    accrual { basis nominal_blocks owner_cut alpha tao usd accrues reason }
+    disposition { accrued_alpha residual_alpha reconciles notes
+      buckets { held_as_stake unstaked transferred_out burned unresolved } }`);
+  assert.equal(card.netuid,netuid);
+  assert.equal(card.registered_at_block,registration);
+  assert.ok(accountIdFromSs58(card.owner_coldkey));
+  assert.equal(card.window_days,30);
+  assert.equal(card.accrual.basis,"current_rate_projection");
+  assert.equal(card.accrual.nominal_blocks,7200*card.window_days);
+  assert.equal(card.field_sources["accrual.alpha"].kind,"reconstructed");
+  assert.equal(card.field_sources.registered_at_block.storage,"SubtensorModule.NetworkRegisteredAt");
+  const d=card.disposition;
+  assert.deepEqual([d.accrued_alpha,d.residual_alpha,d.reconciles],[null,null,false]);
+  for(const key of ["held-as-stake","transferred-out","burned","unresolved"]) assert.equal(d.buckets[key],null);
+  assert.equal(d.buckets.unstaked,card.owner_activity?.unstaked_alpha ?? null);
+  if(card.owner_activity!==null) {
+    for(const key of ["staked_alpha","unstaked_alpha"]) {
+      const n=card.owner_activity[key];
+      assert.ok(Number.isFinite(n) && n>=0);
+    }
+  }
+  const economics=await read("economics?netuid="+netuid);
+  const row=economics.subnets.find((s:any)=>s.netuid===netuid);
+  assert.equal(row.registered_at_block,registration);
+  assert.equal(row.owner_coldkey,card.owner_coldkey);
+  assert.equal(row.owner_hotkey,card.owner_hotkey);
+  console.log(JSON.stringify({netuid,registration,basis:card.accrual.basis,nominal_blocks:card.accrual.nominal_blocks,
+    activity_observed:card.owner_activity!==null,historical_receipts_known:false,parity:true}));
+}
+
+function childStorage(account: Uint8Array, netuid: number, pending: boolean) {
+  const prefix=storageMapPrefix("SubtensorModule",pending?"PendingChildKeys":"ChildKeys");
+  const id=Buffer.alloc(2);
+  id.writeUInt16LE(netuid);
+  const hotkey=Buffer.concat([blake2b(account,{dkLen:16}),account]);
+  return "0x"+Buffer.concat(pending?[prefix,id,hotkey]:[prefix,hotkey,id]).toString("hex");
+}
+
+function childVector(raw:string, pending:boolean) {
+  assert.match(raw,/^0x(?:[a-f0-9]{2})+$/);
+  const v=Buffer.from(raw.slice(2),"hex");
+  const count=v[0]/4;
+  assert.ok(Number.isInteger(count) && count<=5);
+  assert.equal(v.length,1+40*count+(pending?8:0));
+  return {
+    cooldown:pending?Number(v.readBigUInt64LE(v.length-8)):null,
+    children:Array.from({length:count},(_,i)=>[String(v.readBigUInt64LE(1+40*i)),
+      "0x"+v.subarray(9+40*i,41+40*i).toString("hex")]),
+  };
+}
+
+async function verifyChildGraph(account:Buffer) {
+  const ss58=encodeAccountId32(account)!;
+  const graph=await check("accounts/"+ss58+"/children","account_children",{ss58},`
+    schema_version account observation { block_number block_hash spec_version checked_netuids }
+    pending_updates { netuid kind cool_down_block entries { child proportion proportion_fraction } }
+    subnets { netuid entries { child proportion proportion_fraction } } field_sources`);
+  assert.equal(graph.account,ss58);
+  assert.ok(Array.isArray(graph.pending_updates) && Array.isArray(graph.subnets));
+  const {block_hash:hash,block_number:height,checked_netuids:ids,spec_version:version}=graph.observation;
+  assert.equal(await rpc("chain_getBlockHash",[height]),hash);
+  assert.equal((await liveRuntime(height,hash)).specVersion,version);
+  const storage=(item:string)=>"0x"+Buffer.from(storageMapPrefix("SubtensorModule",item)).toString("hex");
+  const total=await rpc("state_getStorage",[storage("TotalNetworks"),hash]);
+  assert.equal(Buffer.from(total.slice(2),"hex").readUInt16LE(),ids.length+1);
+  assert.ok(ids.includes(137) && ids.includes(43) && !ids.includes(0));
+  assert.equal(new Set(ids).size,ids.length);
+  const member=(id:number)=>storage("NetworksAdded")+Buffer.from([id&255,id>>8]).toString("hex");
+  const keys=[member(0),...ids.flatMap((id:number)=>[member(id),childStorage(account,id,true),childStorage(account,id,false)])];
+  const values=new Map<string,string|null>();
+  for(let i=0;i<keys.length;i+=120) {
+    const batch=keys.slice(i,i+120);
+    const [page]=await rpc("state_queryStorageAt",[batch,hash]);
+    assert.equal(page.block,hash);
+    assert.equal(page.changes.length,batch.length);
+    for(const [key,value] of page.changes) {
+      assert.ok(batch.includes(key) && !values.has(key));
+      values.set(key,value);
+    }
+  }
+  assert.equal(values.get(member(0)),"0x01");
+  const current=[],scheduled=[];
+  for(const netuid of ids) {
+    assert.equal(values.get(member(netuid)),"0x01");
+    for(const pending of [true,false]) {
+      const value=values.get(childStorage(account,netuid,pending));
+      if(value===null) continue;
+      assert.ok(value);
+      const {children,cooldown}=childVector(value,pending);
+      const entries=children.map(([proportion,child])=>({
+        child:encodeAccountId32(Buffer.from(child.slice(2),"hex")),proportion,
+        proportion_fraction:Number(BigInt(proportion))/2**64,
+      }));
+      if(pending) scheduled.push({netuid,kind:entries.length?"replace":"clear",cool_down_block:cooldown,entries});
+      else if(entries.length) current.push({netuid,entries});
+    }
+  }
+  assert.deepEqual(graph.subnets,current);
+  assert.deepEqual(graph.pending_updates,scheduled);
+  console.log(JSON.stringify({height,hash,checked:ids.length,active:current.length,pending:scheduled.length,
+    clears:scheduled.filter(e=>e.kind==="clear").length,archive:true,parity:true}));
+  return ss58;
+}
+
+async function childkeyEvidence() {
+  const observed:Buffer[]=[];
+  for(const [ref,index,netuid,cooldown,clear,method] of [
+    ["9727797-8",182,137,9734997,true,"set_children"],
+    ["9728359-25",259,43,9735559,true,"proxy"],
+    ["9731142-4",206,72,9731502,false,"force_batch"],
+  ] as const) {
+    const detail=await check("extrinsics/"+ref,"extrinsic",{ref},`
+      ref extrinsic { block_number call_function success summary } chain_events_truncated
+      chain_events { event_index pallet method args summary }`);
+    assert.equal(detail.extrinsic.call_function,method);
+    assert.equal(detail.chain_events_truncated,false);
+    if(method==="set_children") assert.equal(detail.extrinsic.summary,"Requested a childkey clear on SN137.");
+    const e=detail.chain_events.find((v:any)=>v.event_index===index);
+    assert.equal(e.method,"SetChildrenScheduled");
+    assert.equal(e.args[1][0],netuid);
+    assert.equal(e.args[2],cooldown);
+    assert.ok(e.summary.includes("Childkey "+(clear?"clear":"update")+" scheduled on SN"+netuid));
+    assert.ok(e.summary.replaceAll(",","").includes(String(cooldown)));
+    const hash=await rpc("chain_getBlockHash",[detail.extrinsic.block_number]);
+    const parent=Buffer.from(e.args[0].slice(2),"hex");
+    const raw=await rpc("state_getStorage",[childStorage(parent,netuid,true),hash]);
+    const decoded=childVector(raw,true);
+    assert.equal(decoded.cooldown,cooldown);
+    assert.equal(decoded.children.length===0,clear);
+    assert.deepEqual(decoded.children,e.args[3].map(([p,c]:any)=>[String(p),c]));
+    observed.push(parent);
+    console.log(JSON.stringify({ref,index,netuid,cooldown,clear,hash,scheduled:true}));
+  }
+  for(const [block,index,netuid,clear] of [[9697760,160,27,true],[9731555,183,72,false]] as const) {
+    const filter={pallet:"SubtensorModule",method:"SetChildren",block,limit:100};
+    const data=await check("chain-events?"+params(filter),"chain_events",filter,
+      "count events { block_number event_index method args summary }","list_chain_events");
+    const e=data.events.find((v:any)=>v.event_index===index);
+    assert.equal(e.args[1][0],netuid);
+    assert.equal(e.summary,"Childkeys "+(clear?"cleared":"updated")+" on SN"+netuid+".");
+    const hash=await rpc("chain_getBlockHash",[block]);
+    const parent=Buffer.from(e.args[0].slice(2),"hex");
+    const raw=await rpc("state_getStorage",[childStorage(parent,netuid,false),hash]);
+    const actual=raw===null?[]:childVector(raw,false).children;
+    assert.equal(actual.length===0,clear);
+    assert.deepEqual(actual,e.args[2].map(([p,c]:any)=>[String(p),c]));
+    console.log(JSON.stringify({block,index,netuid,clear,hash,applied:true}));
+  }
+  const address=await verifyChildGraph(observed[0]);
+  await verifyChildGraph(observed[1]);
+  await verifyChildGraph(observed[2]);
+  await surface("/accounts/"+address,"accounts._ss58-",[
+    "Pending childkey changes","Cooldown ends at block","An empty pending entry counts"]);
+}
+
 async function surface(path: string, prefix: string, markers: string[]) {
   const document = new URL(path,"https://metagraph.sh");
   const source = async (url:URL,content:RegExp) => {
@@ -1148,7 +1318,12 @@ async function surface(path: string, prefix: string, markers: string[]) {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "decode-507") {
+if (phase === "owner-projection") {
+  await ownerProjection(7,9568319);
+  await ownerProjection(74,5086205);
+} else if (phase === "childkeys") {
+  await childkeyEvidence();
+} else if (phase === "decode-507") {
   await decodedUpgrade();
 } else if (phase === "lending-terms") {
   await lendingTerms();
