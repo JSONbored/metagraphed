@@ -11,7 +11,10 @@ import {
   statementLabel,
   type ChainCoreDatabase,
 } from "../src/chain-core-pg.ts";
-import type { ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
+import {
+  parseChainDetailSync,
+  type ChainDetailSyncRows,
+} from "../src/chain-detail-sync-payload.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
@@ -488,6 +491,171 @@ test("a re-posted block held whole writes none of its extrinsics or events, only
       incoming: { extrinsics: 2, events: 4 },
     },
   ]);
+});
+
+function economicsReplay(n: number) {
+  const rows = batch([n]);
+  rows.extrinsicRows[0].call_args = '[{"name":"dest_netuid","value":74}]';
+  for (const [method, netuid, amount] of [
+    ["Issued", null, "0.000000001"],
+    ["WeightsSet", 19, null],
+    ["Transfer", null, null],
+    ["StakeRemoved", 7, "0.5"],
+  ] as const) {
+    const event_index = rows.chainEventRows.length;
+    rows.chainEventRows.push({
+      ...rows.chainEventRows[1],
+      event_index,
+      pallet: netuid === null ? "Balances" : "SubtensorModule",
+      method,
+    });
+    rows.accountEventRows.push({
+      ...rows.accountEventRows[1],
+      event_index,
+      event_kind: method,
+      hotkey: null,
+      coldkey: method === "Transfer" ? BOB : null,
+      netuid,
+      amount_tao: amount,
+    });
+  }
+  rows.chainEventRows.push({
+    ...rows.chainEventRows[1],
+    event_index: rows.chainEventRows.length,
+    pallet: "System",
+    method: "ExtrinsicSuccess",
+  });
+  const block = {
+    ...rows.blockRows[0],
+    extrinsics: rows.extrinsicRows.map((x) => ({ ...x, success: true })),
+    chain_events: rows.chainEventRows,
+    account_events: rows.accountEventRows,
+  };
+  const parsed = parseChainDetailSync({ blocks: [block] }, MS);
+  assert.ok(parsed.ok);
+  return parsed.rows;
+}
+
+test("a whole replay fills only missing economics, including keyless events", async () => {
+  const rows = economicsReplay(101);
+  const header = rows.blockRows[0];
+  await core.write("finney", batch([100, 102]));
+  await core.write("finney", {
+    ...rows,
+    blockRows: [
+      {
+        ...header,
+        account_event_count: null,
+        native_transfer_tao: null,
+        stake_flow_tao: null,
+        issuance_tao: null,
+        subnet_ids: null,
+        economics_complete: 0,
+      },
+    ],
+  });
+  const before = await coverageRows();
+  const held = async () =>
+    one(`SELECT account_event_count, native_transfer_rao, stake_flow_rao::text,
+           issuance_rao::text, subnet_ids, economics_complete, fee_rao::text, tip_rao::text,
+           chain.epoch_ms(synced_at)::text AS synced,
+           (SELECT count(*)::int FROM chain.account_events WHERE block_number = 101) AS indexed
+         FROM chain.blocks WHERE block_number = 101`);
+  const repaired = {
+    account_event_count: 7,
+    native_transfer_rao: null,
+    stake_flow_rao: "21000000623456789",
+    issuance_rao: "1",
+    subnet_ids: [7, 19, 74],
+    economics_complete: true,
+    fee_rao: "104320",
+    tip_rao: "0",
+    synced: String(MS),
+    indexed: 3,
+  };
+  header.synced_at = MS + 1;
+  await core.write("finney", rows);
+  assert.deepEqual(await held(), repaired);
+  await core.write("finney", rows);
+  rows.accountEventRows[3].amount_tao = "12";
+  await core.write("finney", rows);
+  assert.deepEqual(await held(), repaired);
+  assert.deepEqual(await coverageRows(), before);
+});
+
+test("replaying a block with no economic events records measured zeroes", async () => {
+  const parsed = parseChainDetailSync(
+    {
+      blocks: [
+        {
+          ...batch([100]).blockRows[0],
+          extrinsics: [],
+          chain_events: [],
+          account_events: [],
+        },
+      ],
+    },
+    MS,
+  );
+  assert.ok(parsed.ok);
+  await core.write("finney", {
+    ...parsed.rows,
+    blockRows: batch([100]).blockRows,
+  });
+  await core.write("finney", parsed.rows);
+  assert.deepEqual(
+    await one(`SELECT native_transfer_rao::int, stake_flow_rao::int,
+      issuance_rao::int, subnet_ids, economics_complete FROM chain.blocks`),
+    {
+      native_transfer_rao: 0,
+      stake_flow_rao: 0,
+      issuance_rao: 0,
+      subnet_ids: [],
+      economics_complete: true,
+    },
+  );
+});
+
+test("an incomplete or conflicting replay cannot supply a held summary", async () => {
+  const original = economicsReplay(100);
+  await core.write("finney", original);
+  await db.exec(`UPDATE chain.blocks SET economics_complete = false,
+    stake_flow_rao = NULL, issuance_rao = NULL, subnet_ids = NULL`);
+  const before = await coverageRows();
+  const invalid = async (change: (rows: ChainDetailSyncRows) => void) => {
+    const rows = economicsReplay(100);
+    change(rows);
+    await assert.rejects(core.write("finney", rows), /economics replay/);
+  };
+  for (const field of [
+    "extrinsic_count",
+    "chain_event_count",
+    "account_event_count",
+    "spec_version",
+  ])
+    await invalid((r) => (r.blockRows[0][field] = 0));
+  for (const i of [0, 3])
+    await invalid((r) => (r.extrinsicRows[1].extrinsic_index = i));
+  for (const i of [0, 8])
+    await invalid((r) => (r.chainEventRows[7].event_index = i));
+  for (const i of [0, 7, 8])
+    await invalid((r) => (r.accountEventRows[1].event_index = i));
+  await invalid((r) => (r.accountEventRows[1].extrinsic_index = 0));
+  await invalid((r) => (r.accountEventRows[1].amount_tao = "0"));
+  await invalid((r) => (r.chainEventRows[1].args = "[1]"));
+  await invalid((r) => (r.extrinsicRows[1].extrinsic_hash = hash(8)));
+  for (const i of [1, 3, 5, 6])
+    await invalid((r) => {
+      r.accountEventRows.splice(i, 1);
+      r.blockRows[0].account_event_count = r.accountEventRows.length;
+    });
+  await db.exec("UPDATE chain.blocks SET issuance_rao = 2");
+  await invalid(() => {});
+  assert.deepEqual(
+    await one("SELECT economics_complete, issuance_rao::text FROM chain.blocks"),
+    { economics_complete: false, issuance_rao: "2" },
+  );
+  assert.deepEqual(await coverageRows(), before);
 });
 
 test("pallet accounts' bookkeeping is kept out of the account index, not out of the events", async () => {
