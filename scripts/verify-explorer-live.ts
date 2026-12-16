@@ -663,6 +663,66 @@ async function accountTransition() {
   }
 }
 
+async function candleCoverage() {
+  const released = phase === "candle-pages";
+  const page = async (netuid:number,interval:string,days:number,limit:number,before?:string) => {
+    const query = {interval,days,limit,...(before?{before}:{})};
+    const fields = "netuid interval root_excluded window_truncated candle_count "+
+      (released?"coverage_from coverage_until next_before ":"")+
+      "candles { bucket_start bucket_start_iso open high low close event_count volume_tao volume_alpha }";
+    const data=await check("subnets/"+netuid+"/ohlc?"+params(query),"subnet_ohlc",{netuid,...query},fields);
+    assert.deepEqual([data.netuid,data.interval,data.root_excluded],[netuid,interval,false]);
+    assert.ok(Number.isInteger(data.candle_count) && data.candle_count>=data.candles.length);
+    assert.equal(data.candles.length,Math.min(limit,data.candle_count));
+    const width=({"5m":300,"15m":900,"1h":3600,"1d":86400} as Record<string,number>)[interval]!*1000;
+    for (const [i,c] of data.candles.entries()) {
+      assert.equal(c.bucket_start%width,0);
+      assert.equal(c.bucket_start_iso,new Date(c.bucket_start).toISOString());
+      assert.ok(!i || c.bucket_start > data.candles[i-1].bucket_start);
+      assert.ok(!before || c.bucket_start < Date.parse(before));
+      assert.ok(c.event_count>0 && c.volume_alpha>0 && c.volume_tao>=0);
+      assert.ok(c.high>=Math.max(c.open,c.close) && c.low<=Math.min(c.open,c.close));
+    }
+    console.log(JSON.stringify({netuid,...query,window_truncated:data.window_truncated,candles:data.candle_count,
+      oldest:data.candles[0]?.bucket_start_iso,latest:data.candles.at(-1)?.bucket_start_iso,
+      coverage_from:data.coverage_from,coverage_until:data.coverage_until,next:data.next_before}));
+    if(released){
+      assert.ok(Date.parse(data.coverage_from)<Date.parse(data.coverage_until));
+      assert.ok(Date.now()-Date.parse(data.coverage_until)<2*3600000);
+      if (data.next_before) assert.ok(!before || data.next_before<before);
+    }
+    return data;
+  };
+  if(!released){
+    // A lightly traded subnet avoids the 2,000-bucket cutoff. Turning
+    // off truncation here proves a lower bound, never a first trade.
+    for(const days of [30,31,32,45,90,365]) {
+      const d=await page(139,"5m",days,3);
+      if(d.window_truncated || d.candle_count>=2000) break;
+    }
+    await page(139,"15m",31,3);
+    await page(139,"1h",365,3);
+    await page(7,"5m",1,3);
+    return;
+  }
+  for (const width of ["5m","15m","1h","1d"]) {
+    const end="2026-12-10T00:00:00.000Z";
+    const recent=await page(7,width,24,4,end);
+    assert.equal(recent.candles.length,4);
+    assert.equal(recent.next_before,recent.candles[0].bucket_start_iso);
+    const previous=await page(7,width,24,4,recent.next_before);
+    const overlap=await page(7,width,24,8,end);
+    assert.deepEqual([...previous.candles,...recent.candles],overlap.candles);
+    const boundary=await page(139,width,1,2,recent.coverage_from);
+    assert.deepEqual([boundary.next_before,boundary.window_truncated,boundary.candles],[null,true,[]]);
+    if (recent.coverage_from < "2025-11-01") {
+      const older=await page(7,width,15,4,"2025-11-20T00:00:00.000Z");
+      assert.ok(older.candles.length>0);
+    }
+  }
+  await surface("/subnets/7/chart","subnets._netuid_.chart-",["Older candles","Source coverage from"]);
+}
+
 async function genesisTime() {
   const genesis="0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03";
   const first="0xa97f42f48fddd14f4c7443b46f9961a227c9a699e60f74dd08346713ba5dcd4c";
@@ -824,6 +884,10 @@ async function balances() {
       ["2025-01-27",4799822,0,"0xa695f0d3bbedf011d6b4bf145af8941506314d8fa5832c3d81e808e7536e0f92"],
       ["2024-12-26",4569428,0,"0xd223a6e4106d1ceae19db35a0423fa5ebfb354f67bb7de4fa9456ce9ff14ec9a"],
       ["2024-11-24",4339077,0,"0xc79a6ca1d0f6c65ae1fc8c453b1f6e3be0c0a7ec524db44dcfb40bb8f69db550"],
+      ["2024-10-23",4109471,0,"0x890e97aa5ba83eabb5ae3e3e76cabcd6a666b95a6f8d5fc0bcbadd29fe5c74ea"],
+      ["2024-09-21",3879254,0,"0x88a7cd20482c95ac44ca83df4f04b41fb5c383b055e938f5d8ee7fe1ebe90cdb"],
+      ["2024-08-20",3650536,0,"0x9262e14fec7861ce17e4b195afc6678d6b87fdfabc6fadd8ab3ce8d9f6e37f53"],
+      ["2024-07-19",3422802,0,"0x016f5ef3643e7cf0e58a867c60ae48171fce03b7bb0e1290e6da6d603931d6ef"],
     ] as const;
     assert.ok(seeds.some(([day])=>day===expected),"missing first-day witness");
     for (const [day,n,witness,hash] of seeds) {
@@ -889,6 +953,8 @@ async function balances() {
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
     for (const [n,day] of [
+        [3422802,"2024-07-19"],[3643382,"2024-08-19"],[3650536,"2024-08-20"],[3872054,"2024-09-20"],
+        [3879254,"2024-09-21"],[4102273,"2024-10-22"],[4109471,"2024-10-23"],[4331877,"2024-11-23"],
         [4339077,"2024-11-24"],[4562228,"2024-12-25"],[4569428,"2024-12-26"],[4792622,"2025-01-26"],
         [4799822,"2025-01-27"],[5021831,"2025-02-27"],[5029031,"2025-02-28"],[5252231,"2025-03-31"],
         [5259431,"2025-04-01"],[5482631,"2025-05-02"],[5489831,"2025-05-03"],[5703424,"2025-06-03"],
@@ -1474,6 +1540,8 @@ if (phase === "account-transition" || phase === "summary-boundaries") {
   await accountTransition();
 } else if (phase === "genesis-time") {
   await genesisTime();
+} else if (phase === "candle-coverage" || phase === "candle-pages") {
+  await candleCoverage();
 } else if (phase === "owner-projection") {
   await ownerProjection(7,9568319);
   await ownerProjection(74,5086205);
