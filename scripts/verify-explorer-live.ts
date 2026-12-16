@@ -728,7 +728,9 @@ async function candleSource() {
   };
   const finalHeight=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
   // Obtain contiguous public headers with both bounding blocks in one page.
-  // Check each timestamp and event vector directly at the corresponding hash.
+  // Reconcile every raw event index against the header, independently of
+  // the account events table that supplies candles. Check both boundaries
+  // and every SN7 trade block against the archive at its finalized hash.
   const feed=await read("blocks?"+params({from:start-60000,to:end+60000,limit:100}));
   const blocks=feed.blocks.reverse();
   const first=blocks.findIndex((b:any)=>Date.parse(b.observed_at)>=start);
@@ -749,6 +751,25 @@ async function candleSource() {
     assert.equal(height,before+i-first+1);
     assert.equal(spec_version,spec);
     if(i>=first) assert.equal(parent_hash,blocks[i-1].block_hash);
+    const candidates:number[]=[];
+    if(i>=first && i<last){
+      const observed=Date.parse(observed_at);
+      assert.ok(observed>=start && observed<end);
+      const stored=await read("blocks/"+height+"/chain-events");
+      assert.equal(stored.block_number,height);
+      assert.equal(stored.count,blocks[i].event_count);
+      assert.equal(stored.events.length,stored.count);
+      for (const [j,e] of stored.events.entries()) {
+        assert.equal(e.event_index,j);
+        assert.ok(e.pallet && e.method);
+        if(e.pallet!=="SubtensorModule" || !["StakeAdded","StakeRemoved"].includes(e.method)) continue;
+        assert.ok(Array.isArray(e.args) && e.args.length>=5);
+        const netuid=Number(e.args[4]);
+        assert.ok(e.args[4]!=null && Number.isSafeInteger(netuid));
+        if(netuid===7) candidates.push(j);
+      }
+      if(!candidates.length) continue;
+    }
     const [page]=await rpc("state_queryStorageAt",[[stamp,events],hash]);
     assert.equal(page.block,hash);
     const data=new Map<string,string>(page.changes);
@@ -762,14 +783,17 @@ async function candleSource() {
     const records=registry.createType("Vec<EventRecord>",raw);
     assert.equal(records.length,blocks[i].event_count);
     assert.deepEqual(Buffer.from(records.toU8a()),Buffer.from(raw));
+    const archiveIndexes:number[]=[];
     for (const [index,record] of records.entries()) {
       const {section,method,data:args}=record.event;
       if(section!=="subtensorModule" || !["StakeAdded","StakeRemoved"].includes(method)) continue;
       assert.ok(args.length>=5);
       if(Number(args[4].toString())!==7) continue;
+      archiveIndexes.push(index);
       const tao=BigInt(args[2].toString()),alpha=BigInt(args[3].toString());
       if(alpha>0n && tao>=0n) trades.push({time,height,index,tao,alpha});
     }
+    assert.deepEqual(archiveIndexes,candidates);
   }
   assert.ok(before && trades.length);
   trades.sort((a,b)=>a.height-b.height||a.index-b.index);
