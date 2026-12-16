@@ -1984,7 +1984,7 @@ if (["account-transition","summary-boundaries","summary-source","summary-recover
     [109,[5598862,7257480,9535926]], [134,[9660010]], [138,[9714795]], [139,[9728335]],
   ] as const) {
     const t=await check("subnets/"+netuid+"/timeline","subnet_timeline",{netuid},
-      "walked complete_from exact_from entry_count entries { kind block_number block_exact }");
+      "observed_block walked complete_from exact_from entry_count entries { kind block_number block_exact }");
     assert.deepEqual([t.walked,t.complete_from,t.exact_from,t.entry_count],[true,0,0,t.entries.length]);
     const registrations=t.entries.filter((e:any)=>e.kind==="registered");
     assert.ok(registrations.every((e:any)=>e.block_exact===true));
