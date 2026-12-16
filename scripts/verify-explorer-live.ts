@@ -476,8 +476,23 @@ async function lendingTerms() {
   const fields = ["short_cover_bps","max_short_share_bps","max_short_duration_blocks",
     "long_dump_cover_bps","max_long_share_bps","max_long_duration_blocks","long_apr_bps","long_rate_cap_bps",
     "min_notional_rao","short_apr_bps","deprecated_yield_margin_bps","short_rate_cap_bps","charge_interval_blocks"];
-  const data = await check("economics?netuid=77","economics",{netuid:77},
-    "chain_state { block block_hash lending { terms { "+fields.join(" ")+" } } }");
+  // These two independent responses can cross an economics refresh.
+  // Never compare terms across heights, or retry a mismatch at one height.
+  const pair = async () => {
+    for (let attempt=0;attempt<3;attempt++) {
+      const [data,feed] = await Promise.all([
+        check("economics?netuid=77","economics",{netuid:77},
+          "chain_state { block block_hash lending { terms { "+fields.join(" ")+" } } }"),
+        check("chain/emission-pipeline?limit=1","emission_pipeline",{limit:1},
+          "chain_state { block block_hash lending { shorting_enabled longing_enabled buy_longing_enabled short_funding total_positions terms { "+fields.join(" ")+" } } }"),
+      ]);
+      if (data.chain_state.block===feed.chain_state.block) return {data,feed};
+      console.log(JSON.stringify({attempt,economics:data.chain_state.block,emission:feed.chain_state.block}));
+      await delay(1500*(attempt+1));
+    }
+    throw new Error("No common finalized block for lending terms");
+  };
+  const {data,feed} = await pair();
   const {block, block_hash:hash, lending} = data.chain_state;
   assert.ok(lending?.terms);
   assert.equal(await rpc("chain_getBlockHash",[block]),hash);
@@ -507,8 +522,6 @@ async function lendingTerms() {
   assert.deepEqual(fields.map(k=>lending.terms[k]),sequence);
   console.log(JSON.stringify({block,hash,checked_terms:fields.length,
     metadata_defaults:names.filter((_,i)=>words.get(keys[i]!)===null)}));
-  const feed=await check("chain/emission-pipeline?limit=1","emission_pipeline",{limit:1},
-    "chain_state { block block_hash lending { shorting_enabled longing_enabled buy_longing_enabled short_funding total_positions terms { "+fields.join(" ")+" } } }");
   assert.ok(feed.verification.verified && feed.verification.checks.every((v:any)=>v.ok));
   assert.equal(feed.chain_state.block_hash,hash);
   assert.deepEqual(feed.chain_state.lending,lending);
@@ -687,11 +700,19 @@ async function balances() {
     assert.ok(julySeed && !julySeed.carried && julySeed.source_day==="2026-07-25");
     assert.equal(julySeed.block_number,8702316);
     checks.push({p:julySeed,ss58:augustSigner});
+    const june = await days({window:"30d",before:"2026-06-24"},augustSigner);
+    const juneSeed = june.points.at(-1);
+    assert.ok(juneSeed && !juneSeed.carried && juneSeed.source_day==="2026-06-23");
+    assert.equal(juneSeed.block_number,8473263);
+    checks.push({p:juneSeed,ss58:augustSigner});
+    const juneRange = await days({window:"90d",before:"2026-08-27"},augustSigner);
+    assert.deepEqual(juneRange.points.filter((v:any)=>v.day==="2026-06-23"),[juneSeed]);
+    assert.deepEqual(juneRange.points.filter((v:any)=>v.day==="2026-07-25"),[julySeed]);
     const julyRange = await days({window:"90d",before:"2026-09-28"},augustSigner);
     assert.deepEqual(julyRange.points.filter((v:any)=>v.day==="2026-07-25"),[julySeed]);
-    for (const page of [absent,current,older,seedPage,september,august,signerPage,july,julyRange]) {
+    for (const page of [absent,current,older,seedPage,september,august,signerPage,july,julyRange,june,juneRange]) {
       assert.equal(page.captured_from,current.captured_from);
-      assert.ok(page.captured_from <= "2026-07-25");
+      assert.ok(page.captured_from <= "2026-06-23");
       if (page.account_first_day) assert.ok(page.account_first_day >= page.captured_from);
     }
     const augustRange = await days({window:"90d",before:"2026-10-30"},augustSigner);
@@ -718,6 +739,10 @@ async function balances() {
     };
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
+    assert.equal(await readDay(8473263),"2026-06-23");
+    assert.equal(await readDay(8473264),"2026-06-24");
+    assert.equal(await readDay(8695117),"2026-07-24");
+    assert.equal(await readDay(8695118),"2026-07-25");
     assert.equal(await readDay(8702316),"2026-07-25");
     assert.equal(await readDay(8702317),"2026-07-26");
     assert.equal(await readDay(8925468),"2026-08-25");
