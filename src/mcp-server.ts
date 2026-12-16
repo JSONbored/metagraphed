@@ -2143,7 +2143,7 @@ import {
 } from "./wallets-load.ts";
 import {
   ownerCutFlowLegs,
-  OWNER_CUT_FLOW_WINDOW,
+  ownerCutFlowQuery,
 } from "./owner-cut-disposition.ts";
 import {
   GetSubnetOwnerCutInputSchema,
@@ -12199,19 +12199,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_subnet_owner_cut",
-    title: "Get a subnet's owner-cut accrual and where it went",
+    title: "Estimate the owner cut and check observed stake movements",
     description:
-      "Fetch one subnet's owner-cut accrual and its disposition. The share is the subnet's " +
-      "declared owner share -- its emission split's owner slot since runtime 497, 18% " +
-      "(11796/65535, NOT one sixth) for the default split -- and is echoed on the response " +
-      "so you never have to assume it. READ `disposition.buckets.unresolved` AND " +
-      "`disposition.reconciles` BEFORE CITING ANY OF THIS. The cut is paid as STAKE rather " +
-      "than as a liquid balance, so where it went is frequently not determinable from what " +
-      "we index, and `unresolved` is a first-class answer rather than a failure -- it may " +
-      "be the majority state. NULL IS NOT ZERO: 'we could not determine where this went' " +
-      "and 'this owner kept nothing' are different claims. The buckets are not balanced to " +
-      "tie; `residual_alpha` reports what is unaccounted for, and a negative residual means " +
-      "the parts exceed the whole. " +
+      "Estimate a subnet's current owner share over a nominal block count. " +
+      "Use accrual.basis and nominal_blocks when reporting the projection. " +
+      "It cannot establish past receipts or profit. Owner activity measures " +
+      "the current owner address's stake movements within this registration and " +
+      "the trailing window. Withdrawals may include principal. " +
       "Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
     inputSchema: inputJsonSchema(GetSubnetOwnerCutInputSchema),
     async handler(
@@ -12248,13 +12242,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           .loadStakeFlow ?? loadAccountStakeFlowColdTier;
       // An unanswerable retained read leaves the streams unread, as REST
       // does: the disposition answers `unresolved` and the accrual stands.
-      const flows = ownerColdkey
-        ? await declineRetainedHistoryFailure(
-            loadFlows(ctx.env, ownerColdkey, {
-              window: OWNER_CUT_FLOW_WINDOW,
-            }),
-          )
-        : null;
+      const query = ownerCutFlowQuery(netuid, economics?.registered_at_block);
+      const flows =
+        ownerColdkey && query
+          ? await declineRetainedHistoryFailure(
+              loadFlows(ctx.env, ownerColdkey, query),
+            )
+          : null;
       const legs = ownerCutFlowLegs(flows?.rows ?? null, netuid);
       const view = loadSubnetOwnerCut({
         netuid,
@@ -12264,8 +12258,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // #10926: the rate. Without it `accrual.usd` was null on every MCP
         // call while REST priced the same subnet from the same index.
         usd_per_tao: await mcpUsdPerTao(ctx),
-        unstaked_alpha: legs.observed ? legs.unstaked_alpha : null,
-        flows_observed: legs.observed,
+        activity: legs.observed
+          ? {
+              staked_alpha: legs.staked_alpha,
+              unstaked_alpha: legs.unstaked_alpha,
+            }
+          : null,
       });
       return {
         schema_version: 1,

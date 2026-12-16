@@ -5936,8 +5936,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch one subnet's owner-cut accrual and disposition
-         * @description Fetch one subnet's owner-cut accrual and its disposition. The share is the subnet's declared owner share (its emission split's owner slot since runtime 497; 18% for the default split, 11796/65535, not one sixth) and is echoed on the response so nobody has to assume it. READ disposition.buckets.unresolved AND disposition.reconciles BEFORE citing any of this: the cut is paid as stake rather than as a liquid balance, so where it went is frequently not determinable from what we index, and `unresolved` is a first-class answer rather than a failure. The buckets are not balanced to tie -- residual_alpha reports what is unaccounted for, and a negative residual means the parts exceed the whole. Never 404s.
+         * Fetch owner cut estimates and observed stake activity
+         * @description Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.
          */
         get: operations["subnetOwnerCut"];
         put?: never;
@@ -17049,11 +17049,14 @@ export interface components {
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
         };
-        /** @description One subnet's owner-cut accrual and what became of it. The cut is the subnet's declared owner share (since runtime 497 each subnet's own; 18% for the default split, 11796/65535, not one sixth) and is paid as STAKE rather than a liquid balance — so a disposition derived from transfers alone would report 'held' for every subnet, and absence of flow evidence resolves to `unresolved` instead. Mirrors GET /api/v1/subnets/{netuid}/owner-cut. */
+        /** @description Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut. */
         SubnetOwnerCutArtifact: {
             accrual: {
                 accrues: boolean;
                 alpha: number | null;
+                /** @constant */
+                basis: "current_rate_projection";
+                nominal_blocks: number;
                 /** @description The share applied, echoed so a reader never has to assume 18%: the subnet's declared owner share, its emission split's owner slot since runtime 497 (SubtensorModule.SubnetEmissionWeights). Null when the subnet's split is not observed, which nulls the accrual. */
                 owner_cut: number | null;
                 /** @description Why the figures are null or zero. A subnet with owner_cut_enabled false accrues a REAL zero with a stated reason; an unread price or emission is null instead. */
@@ -17063,9 +17066,9 @@ export interface components {
             };
             contract_version?: string;
             disposition: {
-                /** @description What the buckets are accounting for. Null when the accrual itself could not be measured, in which case nothing is attributed to it. */
+                /** @description Verified historical owner credits. This is null when only a rate estimate is available. */
                 accrued_alpha: number | null;
-                /** @description Five buckets, not six. On dTAO, StakeRemoved takes alpha out of the AMM pool and returns TAO, so removing stake IS the disposal — a separate `sold` bucket would be a distinction the chain cannot evidence. NULL is not 0: null means unresolved or unread, and may be the majority state. */
+                /** @description The unstaked field mirrors owner_activity.unstaked_alpha for compatibility. Its source may include principal. Unattributed fields remain null. */
                 buckets: {
                     burned: number | null;
                     "held-as-stake": number | null;
@@ -17075,7 +17078,7 @@ export interface components {
                 };
                 notes: string[];
                 reconciles: boolean;
-                /** @description accrued minus everything accounted for. Reported rather than balanced away: assigning the remainder so the totals tie would turn 'we cannot account for this' into a number that looks derived. A NEGATIVE residual means the parts exceed the whole and is reported, never clamped. */
+                /** @description Unknown without measured owner credits. Stake withdrawals cannot reconcile a rate estimate. */
                 residual_alpha: number | null;
             };
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
@@ -17092,8 +17095,14 @@ export interface components {
             netuid: number;
             /** @description Public-safe notes; may be a string or a string list depending on the adapter. */
             notes?: string | string[];
+            /** @description StakeAdded and StakeRemoved amounts in alpha for the current owner address and netuid since the later of registration and the window start. The address can also move principal. Null means activity could not be established. */
+            owner_activity: {
+                staked_alpha: number;
+                unstaked_alpha: number;
+            } | null;
             owner_coldkey: string | null;
             owner_hotkey: string | null;
+            registered_at_block: number | null;
             /** @constant */
             schema_version: 1;
             window_days: number;
@@ -60699,6 +60708,8 @@ export interface operations {
                      *         "accrual": {
                      *           "accrues": false,
                      *           "alpha": 0.5,
+                     *           "basis": "current_rate_projection",
+                     *           "nominal_blocks": 5000000,
                      *           "owner_cut": 0.5,
                      *           "reason": "example",
                      *           "tao": 0.5,
@@ -60729,8 +60740,13 @@ export interface operations {
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "netuid": 7,
                      *         "notes": "Example description.",
+                     *         "owner_activity": {
+                     *           "staked_alpha": 0.5,
+                     *           "unstaked_alpha": 0.5
+                     *         },
                      *         "owner_coldkey": "example",
                      *         "owner_hotkey": "example",
+                     *         "registered_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "window_days": 1
                      *       },

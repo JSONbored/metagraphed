@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test, vi } from "vitest";
+import * as core from "../src/chain-core-account-feed.ts";
 import * as feed from "../src/indexed-account-feeds.ts";
 import * as weights from "../src/account-weight-setters-native.ts";
 import * as nominators from "../src/validator-nominators-indexed.ts";
@@ -203,6 +204,34 @@ describe("native complete account aggregates", () => {
     groups.mockResolvedValue(null);
     assert.equal(await loadAccountStakeFlowColdTier({}, ADDR), null);
   });
+  test("owner flows select only the coldkey within its registration", async () => {
+    const rollup = vi
+      .spyOn(core, "loadChainCoreAccountGroups")
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(undefined);
+    try {
+      const ownerRegistration = { netuid: 7, blockStart: 9_568_319 };
+      const read = () =>
+        loadAccountStakeFlowColdTier({}, ADDR, { ownerRegistration });
+      assert.deepEqual((await read())?.rows, []);
+      assert.deepEqual(rollup.mock.lastCall, [
+        {},
+        ["StakeAdded", "StakeRemoved"].map((kind) => ({
+          side: "coldkey",
+          account: ADDR,
+          kind,
+          observedStart: NOW - 30 * 86400000,
+        })),
+        "mainnet",
+        ownerRegistration,
+      ]);
+      assert.equal(await read(), null);
+      assert.equal(groups.mock.calls.length, 0);
+    } finally {
+      rollup.mockRestore();
+    }
+  });
+
   test("maps native event counts into every published account scorecard", async () => {
     const cases = [
       {

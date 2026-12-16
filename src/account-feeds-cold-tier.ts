@@ -70,6 +70,8 @@ import {
   loadIndexedAccountFeedPage,
   loadIndexedAccountFeedGroups,
 } from "./indexed-account-feeds.ts";
+import { loadChainCoreAccountGroups } from "./chain-core-account-feed.ts";
+import { DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import type { AccountFeedSelector } from "./history-account-feed.ts";
 
 /** Equality views bound the physical reads; the timestamp range is inclusive,
@@ -79,22 +81,27 @@ function indexedAccountWindow(
   account: string,
   kinds: string[],
   cutoff: number,
-  hotkeyOnly = false,
+  scope?: "hotkey" | { netuid: number; blockStart: number },
 ) {
-  const sides: AccountFeedSelector["side"][] = hotkeyOnly
-    ? ["hotkey"]
-    : ["hotkey", "coldkey"];
-  return loadIndexedAccountFeedGroups(
-    env,
-    kinds.flatMap((kind) =>
-      sides.map((side) => ({
-        side,
-        account,
-        kind,
-        observedStart: cutoff,
-      })),
-    ),
+  const registration = typeof scope === "object" ? scope : undefined;
+  const sides: AccountFeedSelector["side"][] = registration
+    ? ["coldkey"]
+    : scope === "hotkey"
+      ? ["hotkey"]
+      : ["hotkey", "coldkey"];
+  const selectors = kinds.flatMap((kind) =>
+    sides.map((side) => ({ side, account, kind, observedStart: cutoff })),
   );
+  // This optional observation can be unknown. Never fall back to scanning
+  // a busy owner's individual events while the day rollup is incomplete.
+  return registration
+    ? loadChainCoreAccountGroups(
+        env,
+        selectors,
+        DEFAULT_CHAIN_NETWORK,
+        registration,
+      )
+    : loadIndexedAccountFeedGroups(env, selectors);
 }
 
 /** The 3-part key the transfer feed pages on, mirroring data-api. */
@@ -235,7 +242,11 @@ export async function loadAccountTransfersColdTier(
 export async function loadAccountStakeFlowColdTier(
   env: HistoryReadEnv | null | undefined,
   ss58: string,
-  query: { window?: string | null; direction?: unknown } = {},
+  query: {
+    window?: string | null;
+    direction?: unknown;
+    ownerRegistration?: { netuid: number; blockStart: number };
+  } = {},
 ): Promise<{
   data: ReturnType<typeof buildAccountStakeFlow>;
   generatedAt: string | null;
@@ -277,6 +288,7 @@ export async function loadAccountStakeFlowColdTier(
         ? [STAKE_REMOVED_KIND]
         : [STAKE_ADDED_KIND, STAKE_REMOVED_KIND],
     cutoff,
+    query.ownerRegistration,
   );
   const rows = indexed;
   if (rows == null) return null;
@@ -428,7 +440,7 @@ export async function loadAccountRegistrationsColdTier(
     ss58,
     [REGISTRATION_EVENT_KIND],
     cutoff,
-    true,
+    "hotkey",
   );
   const rows = indexed;
   if (rows == null) return null;
@@ -468,7 +480,7 @@ export async function loadAccountServingColdTier(
     ss58,
     [SERVING_EVENT_KIND],
     cutoff,
-    true,
+    "hotkey",
   );
   const rows = indexed;
   if (rows == null) return null;
@@ -511,7 +523,7 @@ export async function loadAccountPrometheusColdTier(
     ss58,
     [PROMETHEUS_EVENT_KIND],
     cutoff,
-    true,
+    "hotkey",
   );
   const rows = indexed;
   if (rows == null) return null;

@@ -311,7 +311,7 @@ import {
 } from "../../src/cost-to-participate.ts";
 import {
   ownerCutFlowLegs,
-  OWNER_CUT_FLOW_WINDOW,
+  ownerCutFlowQuery,
 } from "../../src/owner-cut-disposition.ts";
 import { buildSubnetMinerFairness } from "../../src/miner-fairness.ts";
 import {
@@ -9473,15 +9473,12 @@ export async function handleSubnetOwnerCut(
   // An unanswerable retained read leaves the streams unread, which the
   // disposition already answers (`unresolved`), rather than failing the
   // accrual the economics row and the split answer on their own.
-  const flows = ownerColdkey
-    ? await declineRetainedHistoryFailure(
-        (deps.loadFlows ?? loadAccountStakeFlowColdTier)(env, ownerColdkey, {
-          // The SAME window as the accrual. A 30-day accrual against a 7-day
-          // flow read is a reconciliation that cannot balance.
-          window: OWNER_CUT_FLOW_WINDOW,
-        }),
-      )
-    : null;
+  const query = ownerCutFlowQuery(netuid, row?.registered_at_block);
+  const loadFlows = deps.loadFlows ?? loadAccountStakeFlowColdTier;
+  const flows =
+    ownerColdkey && query
+      ? await declineRetainedHistoryFailure(loadFlows(env, ownerColdkey, query))
+      : null;
   const legs = ownerCutFlowLegs(flows?.rows ?? null, netuid);
   const view = loadSubnetOwnerCut({
     netuid,
@@ -9489,8 +9486,12 @@ export async function handleSubnetOwnerCut(
     economics: row,
     owner_cut: ownerCut,
     usd_per_tao: usdPerTao,
-    unstaked_alpha: legs.observed ? legs.unstaked_alpha : null,
-    flows_observed: legs.observed,
+    activity: legs.observed
+      ? {
+          staked_alpha: legs.staked_alpha,
+          unstaked_alpha: legs.unstaked_alpha,
+        }
+      : null,
   });
   return envelopeResponse(
     request,

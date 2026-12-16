@@ -127,6 +127,8 @@ export const SubnetWalletsArtifactSchema = ArtifactBaseSchema.extend({
 
 const OwnerCutAccrualSchema = z
   .object({
+    basis: z.literal("current_rate_projection"),
+    nominal_blocks: z.int().positive(),
     owner_cut: z.number().nullable().meta({
       description:
         "The share applied, echoed so a reader never has to assume 18%: the subnet's declared owner share, its emission split's owner slot since runtime 497 (SubtensorModule.SubnetEmissionWeights). Null when the subnet's split is not observed, which nulls the accrual.",
@@ -146,7 +148,7 @@ const OwnerCutDispositionSchema = z
   .object({
     accrued_alpha: z.number().nullable().meta({
       description:
-        "What the buckets are accounting for. Null when the accrual itself could not be measured, in which case nothing is attributed to it.",
+        "Verified historical owner credits. This is null when only a rate estimate is available.",
     }),
     buckets: z
       .object({
@@ -159,11 +161,11 @@ const OwnerCutDispositionSchema = z
       .strict()
       .meta({
         description:
-          "Five buckets, not six. On dTAO, StakeRemoved takes alpha out of the AMM pool and returns TAO, so removing stake IS the disposal — a separate `sold` bucket would be a distinction the chain cannot evidence. NULL is not 0: null means unresolved or unread, and may be the majority state.",
+          "The unstaked field mirrors owner_activity.unstaked_alpha for compatibility. Its source may include principal. Unattributed fields remain null.",
       }),
     residual_alpha: z.number().nullable().meta({
       description:
-        "accrued minus everything accounted for. Reported rather than balanced away: assigning the remainder so the totals tie would turn 'we cannot account for this' into a number that looks derived. A NEGATIVE residual means the parts exceed the whole and is reported, never clamped.",
+        "Unknown without measured owner credits. Stake withdrawals cannot reconcile a rate estimate.",
     }),
     reconciles: z.boolean(),
     notes: z.array(z.string()),
@@ -175,9 +177,20 @@ export const SubnetOwnerCutArtifactSchema = ArtifactBaseSchema.extend({
   window_days: z.int().min(1),
   owner_coldkey: z.string().nullable(),
   owner_hotkey: z.string().nullable(),
+  registered_at_block: z.int().nonnegative().nullable(),
+  owner_activity: z
+    .object({
+      staked_alpha: z.number().nonnegative(),
+      unstaked_alpha: z.number().nonnegative(),
+    })
+    .strict()
+    .nullable()
+    .describe(
+      "StakeAdded and StakeRemoved amounts in alpha for the current owner address and netuid since the later of registration and the window start. The address can also move principal. Null means activity could not be established.",
+    ),
   accrual: OwnerCutAccrualSchema,
   disposition: OwnerCutDispositionSchema,
   field_sources: FieldSourcesSchema,
 }).describe(
-  "One subnet's owner-cut accrual and what became of it. The cut is the subnet's declared owner share (since runtime 497 each subnet's own; 18% for the default split, 11796/65535, not one sixth) and is paid as STAKE rather than a liquid balance — so a disposition derived from transfers alone would report 'held' for every subnet, and absence of flow evidence resolves to `unresolved` instead. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
+  "Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
 );

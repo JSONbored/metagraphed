@@ -9,6 +9,7 @@
 // wallet list, which is a different fact from "this subnet does not exist" and
 // must not be served as an error.
 import {
+  BLOCKS_PER_DAY,
   computeOwnerCutAccrual,
   type OwnerCutAccrual,
 } from "./owner-cut-accrual.ts";
@@ -48,7 +49,15 @@ export const SUBNET_WALLETS_FIELD_SOURCES = {
 
 export const SUBNET_OWNER_CUT_FIELD_SOURCES = {
   owner_coldkey: { kind: "measured", storage: "SubtensorModule.SubnetOwner" },
-  owner_hotkey: { kind: "measured", storage: "SubtensorModule.SubnetOwner" },
+  owner_hotkey: {
+    kind: "measured",
+    storage: "SubtensorModule.SubnetOwnerHotkey",
+  },
+  registered_at_block: {
+    kind: "measured",
+    storage: "SubtensorModule.NetworkRegisteredAt",
+  },
+  owner_activity: { kind: "measured", storage: null },
   // The subnet's declared owner slot (MET-7385), read by the emission
   // capture: since runtime 497 the share is each subnet's own.
   "accrual.owner_cut": {
@@ -167,15 +176,8 @@ export interface LoadSubnetOwnerCutInput {
   usd_per_tao: number | null;
   /** The subnet's own hyperparameter. Null means unread, not false. */
   owner_cut_enabled?: boolean | null;
-  /** Standing stake on the owner hotkey, from the HOTKEY-SCOPED portfolio view
-   * -- /positions is the nominator side and reads zero for most owners. */
-  held_alpha?: number | null;
-  unstaked_alpha?: number | null;
-  transferred_alpha?: number | null;
-  burned_alpha?: number | null;
-  /** Did we actually read the flow streams? Absent means the disposition is
-   * unresolved rather than held. */
-  flows_observed?: boolean;
+  /** Current coldkey activity since the later of registration and cutoff. */
+  activity?: { staked_alpha: number; unstaked_alpha: number } | null;
 }
 
 export interface SubnetOwnerCutView {
@@ -183,7 +185,12 @@ export interface SubnetOwnerCutView {
   window_days: number;
   owner_coldkey: string | null;
   owner_hotkey: string | null;
-  accrual: Omit<OwnerCutAccrual, "netuid" | "window_days">;
+  registered_at_block: number | null;
+  owner_activity: { staked_alpha: number; unstaked_alpha: number } | null;
+  accrual: Omit<OwnerCutAccrual, "netuid" | "window_days"> & {
+    basis: "current_rate_projection";
+    nominal_blocks: number;
+  };
   disposition: Omit<DispositionResult, "netuid" | "window_days">;
 }
 
@@ -204,13 +211,19 @@ export function loadSubnetOwnerCut(
   const disposition = classifyOwnerCutDisposition({
     netuid: input.netuid,
     window_days,
-    accrued_alpha: accrual.alpha,
-    held_alpha: input.held_alpha ?? null,
-    unstaked_alpha: input.unstaked_alpha ?? null,
-    transferred_alpha: input.transferred_alpha ?? null,
-    burned_alpha: input.burned_alpha ?? null,
-    flows_observed: input.flows_observed,
+    // A snapshot estimates a rate. It does not measure historical credits.
+    accrued_alpha: null,
   });
+  const activity = input.activity ?? null;
+  // Retain the v1 alias for observed removals without subtracting unrelated
+  // principal from the projection or inventing zeros for other movements.
+  disposition.buckets.unstaked = activity?.unstaked_alpha ?? null;
+  disposition.notes.push(
+    "The projection holds current rates and prices constant for the nominal block count. Actual receipts and profit are unknown.",
+    activity
+      ? "Activity covers the current owner_coldkey only, within this registration and window. Unstaked alpha does not mean sold or establish its source."
+      : "Owner activity was not read for this window. The disposition remains unresolved.",
+  );
   const owner = (key: keyof SubnetEconomicsRow): string | null => {
     const value = input.economics?.[key];
     return typeof value === "string" && value ? value : null;
@@ -225,7 +238,13 @@ export function loadSubnetOwnerCut(
     window_days,
     owner_coldkey: owner("owner_coldkey"),
     owner_hotkey: owner("owner_hotkey"),
-    accrual: accrualBody,
+    registered_at_block: input.economics?.registered_at_block ?? null,
+    owner_activity: activity,
+    accrual: {
+      ...accrualBody,
+      basis: "current_rate_projection",
+      nominal_blocks: BLOCKS_PER_DAY * window_days,
+    },
     disposition: dispositionBody,
   };
 }

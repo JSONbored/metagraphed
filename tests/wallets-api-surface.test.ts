@@ -38,6 +38,7 @@ const TREASURY = "5EvYE2R9HhPpCk9M2hGgAy9HJ3seergi2cc14hqVkh3aeUy1";
 
 const SN64_ECONOMICS = {
   netuid: 64,
+  registered_at_block: 12345,
   owner_coldkey: OWNER_COLD,
   owner_hotkey: OWNER_HOT,
   alpha_out_emission: 1,
@@ -224,7 +225,7 @@ describe("GET /api/v1/subnets/{netuid}/owner-cut", () => {
     assert.ok((accrual.alpha as number) > 0);
     const disposition = data.disposition as Row;
     assert.equal((disposition.buckets as Row)["held-as-stake"], null);
-    assert.ok(((disposition.buckets as Row).unresolved as number) > 0);
+    assert.equal((disposition.buckets as Row).unresolved, null);
     assert.equal(disposition.reconciles, false);
   });
 
@@ -254,10 +255,11 @@ describe("GET /api/v1/subnets/{netuid}/owner-cut", () => {
     const disposition = ((await jsonBody(res)).data as Row).disposition as Row;
     const buckets = disposition.buckets as Row;
     assert.equal(buckets.unstaked, 250, "netuid 7's 5000 must not appear");
-    // Held is still unread on this surface, so the remainder is unresolved
-    // rather than assumed -- a partial attribution is a real answer.
     assert.equal(buckets["held-as-stake"], null);
-    assert.ok((buckets.unresolved as number) > 0);
+    assert.equal(buckets.unresolved, null);
+    assert.equal(buckets.burned, null);
+    assert.equal(buckets["transferred-out"], null);
+    assert.equal(disposition.residual_alpha, null);
     assert.equal(disposition.reconciles, false);
   });
 
@@ -374,7 +376,7 @@ describe("GET /api/v1/subnets/{netuid}/owner-cut", () => {
     );
     const disposition = data.disposition as Row;
     assert.equal((disposition.buckets as Row).unstaked, null);
-    assert.ok(((disposition.buckets as Row).unresolved as number) > 0);
+    assert.equal((disposition.buckets as Row).unresolved, null);
     assert.match((disposition.notes as string[]).join(" "), /not read/);
   });
 
@@ -473,6 +475,12 @@ describe("MCP get_subnet_owner_cut", () => {
         ],
       }),
     } as never)) as Row;
+    assert.equal(out.registered_at_block, 12345);
+    assert.deepEqual(out.owner_activity, {
+      staked_alpha: 0,
+      unstaked_alpha: 250,
+    });
+    assert.equal((out.accrual as Row).basis, "current_rate_projection");
     const disposition = out.disposition as Row;
     assert.equal(
       (disposition.buckets as Row).unstaked,
