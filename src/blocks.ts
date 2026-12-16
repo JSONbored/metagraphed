@@ -112,8 +112,9 @@ export function formatBlock(
   row: Record<string, unknown> | null | undefined,
 ): BlockApi | null {
   if (!row || typeof row !== "object") return null;
+  const blockNumber = toBlockNumber(row.block_number);
   return {
-    block_number: toBlockNumber(row.block_number),
+    block_number: blockNumber,
     block_hash: row.block_hash ?? null,
     parent_hash: row.parent_hash ?? null,
     author: toAuthorOrNull(row.author),
@@ -124,7 +125,8 @@ export function formatBlock(
     extrinsic_count: toBlockNumber(row.extrinsic_count),
     event_count: toBlockNumber(row.event_count),
     spec_version: toBlockNumber(row.spec_version),
-    observed_at: toIso(row.observed_at),
+    // Genesis has no Timestamp.set. The store's fallback is not a chain time.
+    observed_at: blockNumber === 0 ? null : toIso(row.observed_at),
     decode_status:
       row.decode_status === "pending" || row.decode_status === "complete"
         ? row.decode_status
@@ -302,6 +304,7 @@ export async function loadBlocks(
     conds.push("block_number <= ?");
     params.push(blockEnd);
   }
+  if (from != null || to != null) conds.push("block_number > 0");
   if (from != null) {
     conds.push("observed_at >= ?");
     params.push(from);

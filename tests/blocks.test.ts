@@ -77,6 +77,17 @@ test("formatBlock preserves a real decoded author string unchanged", () => {
   assert.equal(out.author, "5HjhkCMa89QJbFULs8WPZBgVg8kMq5qdX1nx7CnQpZgoyKAN");
 });
 
+test("a string genesis height keeps its header without the fallback time", () => {
+  const genesis = formatBlock({
+    block_number: "0",
+    block_hash: "0xgenesis",
+    observed_at: 1679338140005,
+  });
+  assert.equal(genesis?.block_number, 0);
+  assert.equal(genesis?.block_hash, "0xgenesis");
+  assert.equal(genesis?.observed_at, null);
+});
+
 test("formatBlock coerces string-typed observed_at cells to ISO timestamps", () => {
   const out = formatBlock({
     block_number: 1000,
@@ -790,12 +801,22 @@ test("loadBlocks applies the conjunctive filter set (#1991)", async () => {
   assert.ok(/block_number <= \?/.test(sql));
   assert.ok(/observed_at >= \?/.test(sql));
   assert.ok(/observed_at <= \?/.test(sql));
+  assert.match(sql, /block_number > 0/);
   assert.ok(/extrinsic_count >= \?/.test(sql));
   assert.ok(/event_count >= \?/.test(sql));
   assert.ok(params.includes("5Author"));
   assert.ok(params.includes(423));
   assert.equal(params.at(-2), 10);
   assert.equal(params.at(-1), 0);
+});
+
+test("only time-bounded reads exclude genesis", async () => {
+  const capture: Row[] = [];
+  const runner = recordingBlocksD1(capture);
+  await loadBlocks(runner, { to: 1679338140005 });
+  await loadBlocks(runner, { blockEnd: 0 });
+  assert.match(capture[0].sql, /block_number > 0/);
+  assert.doesNotMatch(capture[1].sql, /block_number > 0/);
 });
 
 test("loadBlocks short-circuits impossible ranges and count floors before the store", async () => {

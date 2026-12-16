@@ -80,6 +80,8 @@ function blockFeedFilters(
 ) {
   const where: string[] = [];
   const params: number[] = [];
+  // Exclude the untimed genesis block before applying the page limit.
+  if (query.from != null || query.to != null) where.push("block_number > 0");
   for (const [value, clause] of [
     [query.blockStart, "block_number >= ?"],
     [query.blockEnd, "block_number <= ?"],

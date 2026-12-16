@@ -277,7 +277,7 @@ test("the indexed author feed leaves filters outside its key order to the previo
   }
 });
 
-test("a held genesis header needs no author to complete a bounded author scan", async () => {
+test("genesis has no author or timestamp and stays reachable by height and hash", async () => {
   await db.query(
     `INSERT INTO chain.blocks
        (network_id, block_number, block_hash, spec_version, extrinsic_count,
@@ -286,6 +286,21 @@ test("a held genesis header needs no author to complete a bounded author scan", 
     [hash(0).slice(2), new Date(MS).toISOString()],
   );
   try {
+    const full = fromGenesis();
+    const query = { limit: 2, offset: 0, blockStart: 0, blockEnd: 0 };
+    const page = await loadBlockFeedColdTier(full, query);
+    assert.deepEqual(numbers(page), [0]);
+    assert.equal(page!.blocks[0]!.observed_at, null);
+    for (const ref of ["0", hash(0)]) {
+      const detail = await loadBlockColdTier(full, ref);
+      assert.deepEqual(detail?.block, page!.blocks[0]);
+      assert.equal(detail?.prev_block_number, null);
+    }
+    for (const bounds of [{ from: MS }, { to: MS }, { from: MS, to: MS }]) {
+      const timed = await loadBlockFeedColdTier(full, { ...query, ...bounds });
+      assert.ok(timed);
+      assert.deepEqual(numbers(timed), []);
+    }
     const empty = await loadBlockFeedColdTier(env, {
       limit: 1,
       offset: 0,
@@ -463,8 +478,8 @@ test("the chain core answers the heights it holds", async () => {
   );
 });
 
-test("a chain core holding every block from genesis leaves the archive nothing to read", async () => {
-  const genesis: Record<string, unknown> = {
+function fromGenesis(): Record<string, unknown> {
+  return {
     NATIVE_CHAIN_READ_STORE: {
       tables: [],
       store: {
@@ -475,6 +490,10 @@ test("a chain core holding every block from genesis leaves the archive nothing t
       },
     },
   };
+}
+
+test("a chain core holding every block from genesis leaves the archive nothing to read", async () => {
+  const genesis = fromGenesis();
   assert.deepEqual(
     numbers(await loadBlockFeedColdTier(genesis, { limit: 10, offset: 0 })),
     [BASE + 4, BASE + 3, BASE + 2, BASE + 1, BASE],

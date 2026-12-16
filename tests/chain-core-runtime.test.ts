@@ -98,6 +98,8 @@ describe("the runtime timeline from the chain core", () => {
     assert.equal(history.transition_count, UPGRADES.length);
     assert.equal(history.current_spec_version, 120);
     assert.equal(history.coverage_from_block, 0);
+    assert.equal(history.coverage_from_at, null);
+    assert.equal(history.transitions[0]!.observed_at, null);
     assert.equal(history.coverage_complete, true);
     assert.deepEqual(history.coverage_gaps, []);
   });
