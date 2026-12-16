@@ -2478,6 +2478,9 @@ export interface SubnetOhlc {
   netuid: number;
   interval: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
   candles: SubnetOhlcCandle[];
+  next_before?: string | null;
+  coverage_from?: string | null;
+  coverage_until?: string | null;
   root_excluded: boolean;
   /** Candles the window holds: a floor when `window_truncated`, null when unread. */
   candle_count?: number | null;

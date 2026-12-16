@@ -15,6 +15,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { HistoryPageControls } from "@/components/metagraphed/history-page-controls";
 import { ErrorState } from "@/components/metagraphed/states";
 import { CandleChart } from "@/components/metagraphed/subnet-chart/candle-chart";
 import { seriesChange } from "@/components/metagraphed/subnet-chart/candle-geometry";
@@ -33,7 +34,8 @@ import {
   resolveRange,
 } from "@/components/metagraphed/subnet-chart/chart-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
-import { subnetOhlcQuery } from "@/lib/metagraphed/queries";
+import { historyCursor } from "@/lib/metagraphed/history-cursor";
+import { subnetOhlcQuery } from "@/lib/metagraphed/subnet-ohlc-query";
 import {
   formatAmount,
   formatCompactUsd,
@@ -175,12 +177,17 @@ export function SubnetChartPage() {
   const unit = search.unit;
   const range = resolveRange(interval, search.range);
   const days = rangeDays(range);
-  const ohlc = useQuery({ ...subnetOhlcQuery(netuid, { interval, days }), retry: 0 });
+  const before = historyCursor.parse(search.before);
+  const ohlc = useQuery({
+    ...subnetOhlcQuery(netuid, { interval, days, before: before || undefined }),
+    retry: 0,
+  });
 
-  const paths = useMemo(
-    () => [`/api/v1/subnets/${netuid}/ohlc?interval=${interval}&days=${days}`],
-    [netuid, interval, days],
-  );
+  const paths = useMemo(() => {
+    const params = new URLSearchParams({ interval, days: String(days) });
+    if (before) params.set("before", before);
+    return [`/api/v1/subnets/${netuid}/ohlc?${params}`];
+  }, [netuid, interval, days, before]);
   const answer = ohlc.data?.data;
   const served = useMemo(() => answer?.candles ?? [], [answer]);
   const candles = useMemo(() => chartCandles(served, unit), [served, unit]);
@@ -195,27 +202,41 @@ export function SubnetChartPage() {
   const trades = useMemo(() => served.reduce((sum, c) => sum + c.event_count, 0), [served]);
   const loading = ohlc.isPending;
   const root = answer?.root_excluded === true;
+  const unavailable = ohlc.isError || answer?.declined;
+  const partial =
+    answer?.window_truncated ||
+    (before && answer?.coverage_until && before > answer.coverage_until);
+  const jump = (cursor: string) =>
+    void navigate({ search: (prev) => ({ ...prev, before: cursor }), resetScroll: false });
 
   const setInterval = (next: ChartInterval) =>
-    void navigate({ search: { interval: next, range: defaultRange(next), unit }, replace: true });
+    void navigate({
+      search: { interval: next, range: defaultRange(next), unit, before },
+      replace: true,
+    });
   const setRange = (next: ChartRange) =>
-    void navigate({ search: { interval, range: next, unit }, replace: true });
+    void navigate({ search: { interval, range: next, unit, before }, replace: true });
   const setUnit = (next: ChartUnit) =>
-    void navigate({ search: { interval, range, unit: next }, replace: true });
+    void navigate({ search: { interval, range, unit: next, before }, replace: true });
   const rangeOptions = RANGES_FOR[interval].map((value) => ({ value, label: value }));
 
   const last = candles.length > 0 ? candles[candles.length - 1]! : null;
+  const period = partial || unpriced ? "shown" : range;
   const cells: FactCells = [
     { label: "Last close", value: last ? price(last.close) : "—", loading },
-    { label: `Change (${range})`, value: signedPct(summary?.change), loading },
-    { label: `High (${range})`, value: summary ? price(summary.high) : "—", loading },
-    { label: `Low (${range})`, value: summary ? price(summary.low) : "—", loading },
+    { label: `Change (${period})`, value: signedPct(summary?.change), loading },
+    { label: `High (${period})`, value: summary ? price(summary.high) : "—", loading },
+    { label: `Low (${period})`, value: summary ? price(summary.low) : "—", loading },
     {
-      label: `Volume (${range})`,
+      label: `Volume (${period})`,
       value: summary ? formatVolumeIn(unit)(summary.volume) : "—",
       loading,
     },
-    { label: "Trades", value: formatNumber(trades), loading },
+    {
+      label: partial ? "Recorded trades" : "Trades",
+      value: unavailable || (partial && !served.length) ? "—" : formatNumber(trades),
+      loading,
+    },
   ];
 
   const rawRows: RawRow[] = paths.map((path) => ({
@@ -233,17 +254,26 @@ export function SubnetChartPage() {
   ) : null;
 
   const empty = root
-    ? "Root has no pool: its price is fixed at one, so it has no candles."
-    : answer?.declined
-      ? "The candle read was declined this time; nothing about the window is known. Refresh to read it again."
-      : "No stake or unstake traded on this subnet over the window.";
+    ? "Root has no pool. Its price is fixed at one."
+    : unavailable
+      ? "Candle history is unavailable. Refresh to try again."
+      : partial
+        ? "This window extends beyond recorded coverage. Trade activity is unknown."
+        : "No stake or unstake traded on this subnet over the window.";
+  const chartEmpty = unpriced
+    ? "These trades have no USD reading for their bucket. Select TAO to view the candles."
+    : empty;
 
   const footnote = [
     `${interval} candles over ${range}`,
-    answer?.window_truncated ? "the window reaches past what is held" : null,
-    unpriced > 0
-      ? `${formatNumber(unpriced)} older candles have no TAO/USD reading in their bucket and are not drawn`
+    partial ? "partial window, figures cover recorded candles only" : null,
+    answer?.coverage_from && answer.coverage_until
+      ? `Source coverage from ${answer.coverage_from.slice(0, 16).replace("T", " ")} until ${answer.coverage_until.slice(0, 16).replace("T", " ")} UTC`
       : null,
+    unpriced > 0
+      ? `Candles omitted from the chart for missing TAO/USD readings in their bucket — ${formatNumber(unpriced)}`
+      : null,
+    interval === "1w" ? "Dates select whole weeks by their Monday start" : null,
     "a bucket with no trade is no candle",
     "chain-direct stake events",
   ]
@@ -273,20 +303,24 @@ export function SubnetChartPage() {
                     ? "loading candles"
                     : last
                       ? `${formatNumber(candles.length)} ${interval} candles`
-                      : "no candles in the window"}
+                      : chartEmpty}
                 </Fact>{" "}
-                <Fact>
-                  {loading ? "loading change" : `${signedPct(summary?.change)} over ${range}`}
-                </Fact>
+                {summary ? (
+                  <Fact>{signedPct(summary.change)} over the displayed candles</Fact>
+                ) : null}
               </FactSentence>
             }
             cells={cells}
-            live={{
-              updatedAt: last ? new Date(last.t).toISOString() : null,
-              source: "chain-direct stake events",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
+            live={
+              before
+                ? undefined
+                : {
+                    updatedAt: last ? new Date(last.t).toISOString() : null,
+                    source: "chain-direct stake events",
+                    onRefresh: () =>
+                      void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+                  }
+            }
           />
         }
       >
@@ -312,21 +346,31 @@ export function SubnetChartPage() {
             </>
           }
           visual={
-            error ??
-            (loading || candles.length > 0 ? (
-              <CandleChart
-                id={`sn-${netuid}-candles`}
-                candles={candles}
-                formatPrice={(value) => price(value)}
-                formatVolume={(value) => formatVolumeIn(unit)(value)}
-                formatTime={(t) => candleTime(t, interval)}
-                ariaLabel={`Subnet ${netuid} alpha price in ${unit === "usd" ? "US dollars" : "TAO"}, ${interval} candles over ${range}`}
-                source={`sn-${netuid}-candle`}
-                loading={loading}
-              />
-            ) : (
-              <p className="mg-section-empty">{empty}</p>
-            ))
+            <div className="grid min-w-0 gap-3">
+              {netuid > 0 ? (
+                <HistoryPageControls
+                  before={before}
+                  next={unavailable ? null : answer?.next_before}
+                  older="Older candles"
+                  jump={jump}
+                />
+              ) : null}
+              {error ??
+                (loading || candles.length > 0 ? (
+                  <CandleChart
+                    id={`sn-${netuid}-candles`}
+                    candles={candles}
+                    formatPrice={(value) => price(value)}
+                    formatVolume={(value) => formatVolumeIn(unit)(value)}
+                    formatTime={(t) => candleTime(t, interval)}
+                    ariaLabel={`Subnet ${netuid} alpha price in ${unit === "usd" ? "US dollars" : "TAO"}, ${interval} candles over ${range}`}
+                    source={`sn-${netuid}-candle`}
+                    loading={loading}
+                  />
+                ) : (
+                  <p className="mg-section-empty">{chartEmpty}</p>
+                ))}
+            </div>
           }
           footnote={footnote}
         />

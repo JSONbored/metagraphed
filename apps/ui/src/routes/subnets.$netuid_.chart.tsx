@@ -1,13 +1,18 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import {
   defineSearchSchema,
   enumSearch,
+  stringSearch,
   stripDefaultSearchParams,
   type SearchOutput,
 } from "@/lib/metagraphed/url-state";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { EmptyState, PageHeading } from "@/components/metagraphed/states";
-import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-not-found-meta";
+import {
+  parseSubnetParams,
+  stringifySubnetParams,
+  subnetPageMeta,
+} from "@/lib/metagraphed/subnet-page";
 import {
   CHART_INTERVALS,
   CHART_RANGES,
@@ -21,6 +26,7 @@ import { SubnetChartPage } from "./-subnets-chart-page";
  * chart.
  */
 export const subnetChartSearchSchema = defineSearchSchema({
+  before: stringSearch(),
   interval: enumSearch(CHART_INTERVALS, "4h"),
   range: enumSearch(CHART_RANGES, "30d"),
   unit: enumSearch(CHART_UNITS, "tao"),
@@ -31,26 +37,12 @@ export type SubnetChartSearch = SearchOutput<typeof subnetChartSearchSchema>;
 export const Route = createFileRoute("/subnets/$netuid_/chart")({
   validateSearch: subnetChartSearchSchema,
   search: { middlewares: [stripDefaultSearchParams(subnetChartSearchSchema)] },
-  parseParams: ({ netuid }) => {
-    const n = Number(netuid);
-    if (!Number.isInteger(n) || n < 0) throw notFound();
-    return { netuid: n };
-  },
-  stringifyParams: ({ netuid }) => ({ netuid: String(netuid) }),
+  parseParams: parseSubnetParams,
+  stringifyParams: stringifySubnetParams,
   head: ({ params, match }) => {
-    if (isNotFoundMatch(match) || !Number.isInteger(Number(params.netuid))) {
-      return entityNotFoundMeta("Subnet", "This subnet identifier is not a valid netuid.");
-    }
     const title = `SN${params.netuid} price chart — alpha candles and volume | Metagraphed`;
     const description = `Open, high, low and close of Bittensor subnet ${params.netuid}'s alpha price in five-minute to weekly candles, in TAO or US dollars, with what traded in each, from the chain's stake events.`;
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-      ],
-    };
+    return subnetPageMeta(params.netuid, match, title, description);
   },
   component: SubnetChartPage,
   notFoundComponent: () => (
