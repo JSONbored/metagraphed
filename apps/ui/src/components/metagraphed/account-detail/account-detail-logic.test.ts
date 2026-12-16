@@ -481,7 +481,7 @@ describe("balance history", () => {
     expect(quarter.at(-1)).toEqual({ t: ms("2026-11-30"), v: 0 });
   });
 
-  it("says unavailable on a decline and where history begins when empty", () => {
+  it("separates the first account reading from the earliest stored day", () => {
     const base = {
       window: "90d",
       captured_from: "2026-08-01",
@@ -498,16 +498,25 @@ describe("balance history", () => {
       "Balance history unavailable",
     );
     expect(balanceHistoryNote({ ...base, points: [] })).toBe(
-      "90d · no balance recorded · archive starts 2026-08-01",
+      "90d · no balance recorded · balance unknown",
     );
     expect(balanceHistoryNote({ ...base, captured_from: null, points: [] })).toBe(
-      "90d · no balance history captured yet",
+      "90d · no balance recorded · balance unknown",
     );
     expect(
       balanceHistoryNote({
         ...base,
         points: [day("2026-09-05", 5, true), day("2026-10-01", 6)],
       }),
-    ).toBe("90d · 1 change · archive starts 2026-08-01");
+    ).toBe("90d · 1 daily record");
+    expect(balanceHistoryNote({ ...base, points: [day("2026-09-05", 0)] })).toBe(
+      "90d · 1 daily record",
+    );
+    expect(
+      balanceHistoryNote({
+        ...base,
+        points: [day("2026-10-01", 6), day("2026-10-02", 6)],
+      }),
+    ).toBe("90d · 2 daily records · balance unknown before 2026-10-01");
   });
 });

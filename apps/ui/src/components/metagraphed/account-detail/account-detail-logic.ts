@@ -387,17 +387,15 @@ export function balanceStepPoints(points: readonly AccountBalanceDay[]): LinePoi
     .sort((a, b) => a.t - b.t);
 }
 
-/** The balance section's footnote: unavailable, empty with where the record
- * begins, or the number of changes in the window. */
+/** A full census can record an unchanged balance. Its first stored day for
+ * any account cannot establish the opening balance of this account. */
 export function balanceHistoryNote(data: AccountBalanceHistory | undefined): string {
   if (!data || data.degraded) return "Balance history unavailable";
   const window = data.window ?? "window";
-  const changes = data.points.filter((point) => !point.carried).length;
-  if (data.points.length === 0) {
-    return data.captured_from
-      ? `${window} · no balance recorded · archive starts ${data.captured_from}`
-      : `${window} · no balance history captured yet`;
-  }
-  const begins = data.captured_from ? ` · archive starts ${data.captured_from}` : "";
-  return `${window} · ${formatNumber(changes)} ${changes === 1 ? "change" : "changes"}${begins}`;
+  const first = data.points[0];
+  if (!first) return `${window} · no balance recorded · balance unknown`;
+  const records = data.points.filter((point) => !point.carried).length;
+  const opening =
+    data.since && first.day > data.since ? ` · balance unknown before ${first.day}` : "";
+  return `${window} · ${formatNumber(records)} daily ${records === 1 ? "record" : "records"}${opening}`;
 }

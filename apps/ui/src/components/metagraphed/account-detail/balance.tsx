@@ -67,7 +67,9 @@ function BalancePage({ data }: { data: AccountBalanceHistory }) {
           Account records · {data.account_first_day} to {data.account_last_day}
         </p>
       ) : null}
-      {data.window_truncated ? <p>Days before the first stored record are unknown.</p> : null}
+      {data.window_truncated && data.captured_from ? (
+        <p>Earliest record across all accounts · {data.captured_from}</p>
+      ) : null}
       {line.length > 1 ? (
         <LineWithWindow
           points={line}
