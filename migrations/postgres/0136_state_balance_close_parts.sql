@@ -19,3 +19,7 @@ CREATE TABLE state.balance_close_parts (
     CHECK ((last_key IS NULL) = (part + 1 = parts)),
     CHECK (entries > 0 OR (NOT seed AND parts = 1))
 );
+
+-- A page proof reads just the last part of each day, at most one per day.
+CREATE UNIQUE INDEX balance_close_terminal ON state.balance_close_parts (day)
+    INCLUDE (seed) WHERE part + 1 = parts;

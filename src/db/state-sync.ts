@@ -682,8 +682,7 @@ async function writeBalanceClose(
       "SELECT 1 FROM balance_close_parts WHERE day = ?::date LIMIT 1",
       [day],
     );
-    if (tracked)
-      fail(STATE_SYNC_CONFLICT, "expected an ordered balance close");
+    if (tracked) fail(STATE_SYNC_CONFLICT, "expected an ordered balance close");
   }
   const inRange = keyIn(body.range);
   distinct(

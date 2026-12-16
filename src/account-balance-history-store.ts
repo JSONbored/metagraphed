@@ -29,6 +29,8 @@ export interface BalanceHistoryRead {
   /** Bounds of stored changes for this account, independent of the page. */
   account_first_day?: string | null;
   account_last_day?: string | null;
+  /** A full historical seed and every UTC close through this page. */
+  verified_closes?: true;
 }
 
 export interface BalanceHistoryStore {

@@ -1605,10 +1605,9 @@ describe("the writer lands passes in the state schema", () => {
     const empty = { ...seed, ...read(100, end - DAY), close_kind: "changes" };
     assert.equal((await write(empty)).complete, true);
     assert.equal((await write(empty)).written, 0);
-    assert.deepEqual(
-      await sql("SELECT count(*)::int AS n FROM balance_days"),
-      [{ n: 4 }],
-    );
+    assert.deepEqual(await sql("SELECT count(*)::int AS n FROM balance_days"), [
+      { n: 4 },
+    ]);
     assert.deepEqual(
       await sql("SELECT block_number::text AS b FROM observations"),
       [{ b: "500" }],
