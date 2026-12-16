@@ -12,8 +12,10 @@ import {
 import {
   DELEGATION_HASH,
   delegationRpc,
+  NETWORKS,
   PENDING_PREFIX,
 } from "./helpers/delegation-rpc.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { handleRequest } from "../workers/api.ts";
 import {
@@ -248,6 +250,113 @@ describe("loadAccountChildren", () => {
       ]);
     } finally {
       restore();
+    }
+  });
+
+  test("one snapshot and pending walk serve different accounts but stay network scoped", async () => {
+    let heads = 0;
+    let versions = 0;
+    let walks = 0;
+    const reads: string[] = [];
+    const rpc = delegationRpc();
+    const restore = stubFetch(async (url, init) => {
+      const { method, params } = JSON.parse(String(init?.body));
+      if (method === "chain_getFinalizedHead") heads++;
+      if (method === "state_getRuntimeVersion") versions++;
+      if (method === "state_getKeysPaged" && params[0] === PENDING_PREFIX)
+        walks++;
+      if (method === "state_queryStorageAt")
+        reads.push(...params[0].filter((k: string) => !k.startsWith(NETWORKS)));
+      return rpc(String(url), init);
+    });
+    try {
+      const [first, second, parents] = await Promise.all([
+        loadAccountChildren(mockEnv(), KNOWN_SS58),
+        loadAccountChildren(mockEnv(), CHILD_ACCOUNT_SS58),
+        loadAccountParents(mockEnv(), KNOWN_SS58),
+      ]);
+      assert.deepEqual(first.pending_updates, []);
+      assert.deepEqual(second.pending_updates, []);
+      assert.deepEqual(parents.subnets, []);
+      assert.deepEqual([heads, versions, walks], [1, 1, 1]);
+      await loadAccountChildren(mockEnv(), KNOWN_SS58, "testnet");
+      assert.deepEqual([heads, versions, walks], [2, 2, 2]);
+      resetModuleState();
+      await loadAccountChildren(mockEnv(), KNOWN_SS58);
+      assert.deepEqual([heads, versions, walks], [3, 3, 3]);
+      assert.deepEqual(reads, []);
+    } finally {
+      restore();
+    }
+  });
+
+  test("paged pending keys read only matching accounts in bounded batches", async () => {
+    const ids = Array.from({ length: 258 }, (_, i) => i);
+    const batches: number[] = [];
+    const clear = hex(concatBytes(compactU8(0), u64le(42)));
+    const rpc = delegationRpc(ids, (key) =>
+      key.startsWith(PENDING_PREFIX) ? clear : null,
+    );
+    const restore = stubFetch(async (url, init) => {
+      const { method, params } = JSON.parse(String(init?.body));
+      if (
+        method === "state_queryStorageAt" &&
+        params[0][0].startsWith(PENDING_PREFIX)
+      )
+        batches.push(params[0].length);
+      return rpc(String(url), init);
+    });
+    try {
+      const other = await loadAccountChildren(mockEnv(), CHILD_ACCOUNT_SS58);
+      assert.deepEqual(other.pending_updates, []);
+      const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
+      assert.deepEqual(
+        data.pending_updates?.map((row) => row.netuid),
+        ids.slice(1),
+      );
+      assert.deepEqual(batches, [128, 128, 1]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("incomplete or inconsistent key pages cannot imply no pending updates", async () => {
+    const listed = PENDING_PREFIX + "0700" + KNOWN_CHILD_KEYS_PREFIX.slice(66);
+    const rpc = delegationRpc();
+    for (const result of [
+      ["0x" + "0".repeat(164)],
+      [listed.slice(0, -2)],
+      [listed.slice(0, -1) + "z"],
+      [listed, listed],
+      Array(257).fill(listed),
+      [listed], // The value of the listed key is missing.
+      null, // A full page at every cursor, including the last allowed one.
+    ]) {
+      let pages = 0;
+      const restore = stubFetch(async (url, init) => {
+        const { method, params } = JSON.parse(String(init?.body));
+        if (method === "state_getKeysPaged" && params[0] === PENDING_PREFIX) {
+          const first = pages++ * 256;
+          return Response.json({
+            result:
+              result ??
+              Array.from(
+                { length: 256 },
+                (_, i) =>
+                  PENDING_PREFIX + (first + i).toString(16).padStart(100, "0"),
+              ),
+          });
+        }
+        return rpc(String(url), init);
+      });
+      try {
+        const data = await loadAccountChildren(mockEnv(), KNOWN_SS58);
+        assert.deepEqual(data.subnets, []);
+        assert.equal(data.pending_updates, null);
+        assert.equal(pages, result ? 1 : 16);
+      } finally {
+        restore();
+      }
     }
   });
 
@@ -498,12 +607,15 @@ describe("loadAccountChildren", () => {
 describe("loadAccountParents", () => {
   test("reads only ParentKeys and uses the parent field", async () => {
     const seen: string[] = [];
-    const restore = stubFetch(
-      delegationRpc([0, 5], (key) => {
-        seen.push(key);
-        return hex(concatBytes(compactU8(1), u64le(0n), CHILD_ACCOUNT_BYTES));
-      }),
+    const rpc = delegationRpc([0, 5], () =>
+      hex(concatBytes(compactU8(1), u64le(0n), CHILD_ACCOUNT_BYTES)),
     );
+    const restore = stubFetch(async (url, init) => {
+      const { method, params } = JSON.parse(String(init?.body));
+      if (method === "state_queryStorageAt")
+        seen.push(...params[0].filter((k: string) => !k.startsWith(NETWORKS)));
+      return rpc(String(url), init);
+    });
     try {
       const data = await loadAccountParents(mockEnv(), KNOWN_SS58);
       assert.equal(seen.length, 1);

@@ -7,10 +7,11 @@ import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { encodeAccountId32 } from "./ss58.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
-import {
-  createSubtensorPinnedStorage,
-  type SubtensorPinnedStorage,
-} from "./subtensor-pinned-storage.ts";
+import { createSubtensorPinnedStorage } from "./subtensor-pinned-storage.ts";
+import { chainRpc } from "./chain-rpc.ts";
+import { chainStorageKeys } from "./chain-rpc-read.ts";
+import { coalescedReadMemo } from "./coalesced-read-memo.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import { storageMapPrefix, bytesToHex } from "./twox-storage-key.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import {
@@ -175,81 +176,143 @@ function decodePending(netuid: number, raw: string): PendingUpdate {
   };
 }
 
-// A readKeys batch requires an explicit answer for every key, including
-// absent storage. Never publish a partial page as a complete observation.
-async function readDelegations<T>(
-  reader: SubtensorPinnedStorage,
-  observation: DelegationObservation,
-  key: (suffix: string) => string,
-  decode: (netuid: number, raw: string) => T,
-): Promise<T[] | null> {
-  const rows: T[] = [];
-  const { checked_netuids: ids, block_hash: hash } = observation;
-  try {
-    for (let i = 0; i < ids.length; i += 128) {
-      const page = ids.slice(i, i + 128);
-      const keys = page.map((id) =>
-        key(bytesToHex(new Uint8Array([id & 255, id >> 8])).slice(2)),
-      );
-      const values = await reader.readKeys(keys, hash);
-      for (const [j, name] of keys.entries()) {
-        const raw = values.get(name)!;
-        if (raw !== null) rows.push(decode(page[j], raw));
+const PENDING = bytesToHex(
+  storageMapPrefix("SubtensorModule", "PendingChildKeys"),
+);
+
+// One finalized observation per network and transport, shared even across
+// unrelated addresses. The pending map is subnet-first, so enumerate its
+// key names once per observation. Never read another account's values.
+function delegationSource(network: ChainNetworkId) {
+  const rpcUrl = rpcUrlForNetwork(network);
+  const timeoutMs = CHILD_HOTKEY_RPC_TIMEOUT_MS;
+  const snapshot = coalescedReadMemo(async (fetchImpl: typeof fetch) => {
+    const reader = createSubtensorPinnedStorage({
+      rpcUrl,
+      timeoutMs,
+      fetchImpl,
+    });
+    const { blockHash, blockNumber } = await reader.pinHead(true);
+    const [ids, spec] = await Promise.all([
+      reader.activeNetuids(blockHash),
+      reader.runtimeSpec(blockHash),
+    ]);
+    const observation: DelegationObservation = {
+      block_number: blockNumber,
+      block_hash: blockHash,
+      spec_version: spec,
+      checked_netuids: ids.filter((id) => id !== 0),
+    };
+
+    async function enumerate(prefix: string, width: number) {
+      const keys = new Set<string>();
+      let after: string | null = null;
+      for (let page = 0; page < 16; page++) {
+        const batch = chainStorageKeys(
+          await chainRpc(
+            rpcUrl,
+            "state_getKeysPaged",
+            [prefix, 256, after, blockHash],
+            { fetchImpl, timeoutMs },
+          ),
+        );
+        if (batch.length > 256) throw new Error("Oversized delegation page");
+        for (const key of batch) {
+          if (
+            !key.startsWith(prefix) ||
+            key.length !== prefix.length + width ||
+            !/^[0-9a-f]+$/.test(key.slice(prefix.length)) ||
+            keys.has(key)
+          )
+            throw new Error("Invalid delegation key");
+          keys.add(key);
+        }
+        if (batch.length < 256) return keys;
+        after = batch.at(-1)!;
       }
+      throw new Error("Incomplete delegation key walk");
     }
-    return rows;
-  } catch {
-    return null;
-  }
+
+    return { reader, observation, enumerate };
+  }, 12_000);
+  const pending = coalescedReadMemo(
+    (source: NonNullable<Awaited<ReturnType<typeof snapshot.read>>>) =>
+      source.enumerate(PENDING, 100),
+    12_000,
+  );
+  return { snapshot, pending };
 }
+
+const delegationSources = {
+  mainnet: delegationSource("mainnet"),
+  testnet: delegationSource("testnet"),
+};
+registerModuleStateReset("src/child-hotkey-delegation.ts", () => {
+  for (const source of Object.values(delegationSources)) {
+    source.snapshot.reset();
+    source.pending.reset();
+  }
+});
 
 async function observeDelegations(
   accountId: Uint8Array,
   itemName: string,
   counterpartKey: string,
-  network?: ChainNetworkId,
+  network: ChainNetworkId = "mainnet",
 ) {
-  const reader = createSubtensorPinnedStorage({
-    rpcUrl: rpcUrlForNetwork(network),
-    timeoutMs: CHILD_HOTKEY_RPC_TIMEOUT_MS,
-  });
-  const { blockHash, blockNumber } = await reader.pinHead(true);
-  const [ids, spec] = await Promise.all([
-    reader.activeNetuids(blockHash),
-    reader.runtimeSpec(blockHash),
-  ]);
-  const observation = {
-    block_number: blockNumber,
-    block_hash: blockHash,
-    spec_version: spec,
-    checked_netuids: ids.filter((id) => id !== 0),
-  };
+  const { snapshot, pending } = delegationSources[network];
+  const source = (await snapshot.read(globalThis.fetch))!;
+  const { observation, reader, enumerate } = source;
   const account = bytesToHex(blake2_128Concat(accountId)).slice(2);
   const prefix = bytesToHex(storageMapPrefix("SubtensorModule", itemName));
-  const queue = bytesToHex(
-    storageMapPrefix("SubtensorModule", "PendingChildKeys"),
-  );
-  const [rows, pending] = await Promise.all([
-    readDelegations(
-      reader,
-      observation,
+  const spec = observation.spec_version;
+
+  // Active keys use the account as their prefix. Intersect the checked IDs
+  // with the key set before reading any values, including the pending map.
+  async function selected<T>(
+    listed: Promise<Set<string> | null>,
+    name: (suffix: string) => string,
+    decode: (netuid: number, raw: string) => T,
+  ) {
+    const keys = (await listed)!;
+    const matches = new Map<string, number>();
+    for (const id of observation.checked_netuids) {
+      const key = name(bytesToHex(Uint8Array.of(id, id >> 8)).slice(2));
+      if (keys.has(key)) matches.set(key, id);
+    }
+    const rows: T[] = [];
+    const names = [...matches.keys()];
+    for (let i = 0; i < names.length; i += 128) {
+      const page = names.slice(i, i + 128);
+      const values = await reader.readKeys(page, observation.block_hash);
+      for (const key of page) {
+        const raw = values.get(key)!;
+        if (raw === null) throw new Error("Listed delegation missing");
+        rows.push(decode(matches.get(key)!, raw));
+      }
+    }
+    return rows;
+  }
+
+  const [rows, updates] = await Promise.all([
+    selected(
+      enumerate(prefix + account, 4),
       (suffix) => prefix + account + suffix,
       (netuid, raw) => {
         const entries = decodeProportionAccountList(raw, counterpartKey);
         if (!entries) throw new Error("Invalid delegation");
         return { netuid, entries };
       },
-    ),
+    ).catch(() => null),
     itemName === "ChildKeys" && (spec === 506 || spec === 507)
-      ? readDelegations(
-          reader,
-          observation,
-          (suffix) => queue + suffix + account,
+      ? selected(
+          pending.read(source),
+          (suffix) => PENDING + suffix + account,
           decodePending,
-        )
+        ).catch(() => null)
       : null,
   ]);
-  return { observation, rows, pending };
+  return { observation, rows, pending: updates };
 }
 
 /**
