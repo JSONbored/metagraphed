@@ -13,6 +13,7 @@ import {
   DISPOSITION_BUCKETS,
   DISPOSITION_TOLERANCE_ALPHA,
   ownerCutFlowLegs,
+  ownerCutFlowQuery,
 } from "../src/owner-cut-disposition.ts";
 
 const BASE = { netuid: 64, accrued_alpha: 1000, flows_observed: true };
@@ -202,18 +203,22 @@ describe("ownerCutFlowLegs", () => {
     assert.equal(ownerCutFlowLegs(undefined, 64).observed, false);
   });
 
-  test("unusable amounts are skipped rather than read as zero", () => {
-    const legs = ownerCutFlowLegs(
-      [
-        { netuid: 64, event_kind: "StakeRemoved", total_alpha: null },
-        { netuid: 64, event_kind: "StakeRemoved", total_alpha: -5 },
-        { netuid: 64, event_kind: "StakeRemoved", total_alpha: "nope" },
-        { netuid: 64, event_kind: "StakeRemoved", total_alpha: 10 },
-        { netuid: 64, event_kind: "SomethingElse", total_alpha: 500 },
-      ],
-      64,
-    );
-    assert.equal(legs.unstaked_alpha, 10);
+  test("a missing leg cannot establish an amount or a zero", () => {
+    for (const total_alpha of [null, -5, NaN, "nope"]) {
+      const bad = { netuid: 64, event_kind: "StakeRemoved", total_alpha };
+      assert.equal(ownerCutFlowLegs([...rows, bad], 64).observed, false);
+    }
+    const other = { netuid: 64, event_kind: "SomethingElse", total_alpha: 9 };
+    assert.deepEqual(ownerCutFlowLegs([other], 64), ownerCutFlowLegs([], 64));
+  });
+
+  test("scope stake activity to this registration", () => {
+    for (const block of [undefined, null, NaN, -1])
+      assert.equal(ownerCutFlowQuery(7, block), null);
+    assert.deepEqual(ownerCutFlowQuery(7, 9_568_319), {
+      window: "30d",
+      ownerRegistration: { netuid: 7, blockStart: 9_568_319 },
+    });
   });
 });
 

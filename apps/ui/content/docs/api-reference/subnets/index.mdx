@@ -122,7 +122,7 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Owner Capture](/docs/api-reference/subnets/subnet-owner-capture) — `GET /api/v1/subnets/{netuid}/owner-capture`\
   Measure how much of one subnet's emission reaches its owner, per day over a 7d/30d/90d window.
 - [Subnet Owner Cut](/docs/api-reference/subnets/subnet-owner-cut) — `GET /api/v1/subnets/{netuid}/owner-cut`\
-  Fetch one subnet's owner-cut accrual and its disposition.
+  Estimate the current owner share over a nominal block count using the latest available emission, split and prices.
 - [Subnet Owner Links](/docs/api-reference/subnets/subnet-owner-links) — `GET /api/v1/subnets/{netuid}/owner-links`\
   Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO or stake (StakeTransferred) from it and holds a UID or stake on the subnet.
 - [Subnet Ownership History](/docs/api-reference/subnets/subnet-ownership-history) — `GET /api/v1/subnets/{netuid}/ownership-history`\
