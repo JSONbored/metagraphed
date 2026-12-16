@@ -25668,6 +25668,57 @@ describe("revenue coverage over GraphQL (#10476)", () => {
     assert.match(String(subset.excluded_reason), /superseded/);
   });
 
+  test("owner projections distinguish current rates, movements and unknown credits", async () => {
+    const store = emissionStore({ 64: DECLARED_OWNER_PARTS });
+    const env = {
+      ...(revenueEnv() as Row),
+      SUBNET_EMISSION_STORE: store,
+    };
+    const { body } = await gql(
+      `{ subnet_owner_cut(netuid: 64) {
+        netuid window_days registered_at_block
+        owner_activity { staked_alpha unstaked_alpha }
+        accrual { basis nominal_blocks owner_cut alpha }
+        disposition {
+          accrued_alpha residual_alpha reconciles
+          buckets { held_as_stake transferred_out unstaked burned unresolved }
+        }
+      }
+      again: subnet_owner_cut(netuid: 64) { netuid }
+      }`,
+      env,
+    );
+    assert.equal(body.errors, undefined);
+    const card = body.data.subnet_owner_cut;
+    assert.equal(card.netuid, 64);
+    assert.equal(body.data.again.netuid, 64);
+    assert.deepEqual(store.calls.subnet, [64]);
+    assert.equal(card.registered_at_block, null);
+    assert.equal(card.owner_activity, null);
+    assert.equal(card.accrual.basis, "current_rate_projection");
+    assert.equal(card.accrual.nominal_blocks, 7200 * card.window_days);
+    assert.ok(Math.abs(card.accrual.owner_cut - 0.33) < 1e-6);
+    assert.ok(card.accrual.alpha > 0);
+    assert.deepEqual(card.disposition, {
+      accrued_alpha: null,
+      residual_alpha: null,
+      reconciles: false,
+      buckets: {
+        held_as_stake: null,
+        transferred_out: null,
+        unstaked: null,
+        burned: null,
+        unresolved: null,
+      },
+    });
+    const invalid = await gql("{ subnet_owner_cut(netuid: 65536) { netuid } }");
+    assert.equal(invalid.body.errors[0].extensions.code, "BAD_USER_INPUT");
+    assert.equal(
+      FIELD_COMPLEXITY.subnet_owner_cut,
+      FIELD_COMPLEXITY.subnet_revenue,
+    );
+  });
+
   test("the owner take is each subnet's declared share (MET-7385)", async () => {
     // SN64 declares 33% here. The store is read once per field: one subnet's
     // ranges for subnet_revenue, every current split for the sweep.

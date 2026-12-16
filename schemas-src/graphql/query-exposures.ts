@@ -1421,6 +1421,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       MEAN_LEGACY_EMISSION_SHARE_DESCRIPTION,
   },
   {
+    field: "subnet_owner_cut",
+    operation: "subnet-owner-cut",
+    returns: "SubnetOwnerCut!",
+    description:
+      "Estimate the current owner share over a nominal block count. Observed stake movements can include principal. Historical credits and profit remain unknown. The two hyphenated disposition buckets use underscores here. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.",
+  },
+  {
     field: "subnet_revenue",
     operation: "subnet-revenue",
     returns: "SubnetRevenueCard!",

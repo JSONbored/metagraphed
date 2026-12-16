@@ -956,6 +956,11 @@ type Query {
   economics_trends(window: String): EconomicsTrends!
 
   """
+  Estimate the current owner share over a nominal block count. Observed stake movements can include principal. Historical credits and profit remain unknown. The two hyphenated disposition buckets use underscores here. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.
+  """
+  subnet_owner_cut(netuid: Int!): SubnetOwnerCut!
+
+  """
   One subnet's external revenue against the TAO the network emits to it. ALWAYS read provenance and verification.verified: only chain-verified and probe-derived figures reach the headline, and revenue_usd/coverage_ratio/subsidy_multiple are NULL whenever revenue is unobserved -- the normal case, true of 127 of 129 subnets. NULL MEANS NOT OBSERVED, NEVER ZERO: rendering an unmeasured subnet as '0% covered' is a false claim about it. A declared surface that did not reach the headline is still reported in sources, with excluded_reason saying why. Never errors for a subnet with no revenue data. Mirrors GET /api/v1/subnets/{netuid}/revenue Takes ?window=1d|7d|30d (default 1d): a surface contributes only when the window is a whole number of its declared grain's periods, so a monthly figure needs 30d and is invisible at 1d.
   """
   subnet_revenue(netuid: Int!, window: String): SubnetRevenueCard!
@@ -10452,6 +10457,91 @@ type EconomicsTrendsDay {
   Arithmetic mean of available legacy emission_share values for the day. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified.
   """
   mean_emission_share: Float
+}
+
+"""
+Estimate the current owner share over a nominal block count using the latest available emission, split and prices. Historical credits and profit remain unknown. Owner activity measures stake movements by the current owner address on this registration within the trailing window. It can include principal. Mirrors GET /api/v1/subnets/{netuid}/owner-cut.
+"""
+type SubnetOwnerCut {
+  contract_version: String
+  generated_at: String!
+
+  """
+  Public-safe notes; may be a string or a string list depending on the adapter.
+  """
+  notes: JSON
+  schema_version: Int!
+  netuid: Int!
+  window_days: Int!
+  owner_coldkey: String
+  owner_hotkey: String
+  registered_at_block: Int
+
+  """
+  StakeAdded and StakeRemoved amounts in alpha for the current owner address and netuid since the later of registration and the window start. The address can also move principal. Null means activity could not be established.
+  """
+  owner_activity: OwnerStakeActivity
+  accrual: OwnerCutProjection!
+  disposition: OwnerCutDisposition!
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+type OwnerStakeActivity {
+  staked_alpha: Float!
+  unstaked_alpha: Float!
+}
+
+type OwnerCutProjection {
+  basis: String!
+  nominal_blocks: Int!
+
+  """
+  The share applied, echoed so a reader never has to assume 18%: the subnet's declared owner share, its emission split's owner slot since runtime 497 (SubtensorModule.SubnetEmissionWeights). Null when the subnet's split is not observed, which nulls the accrual.
+  """
+  owner_cut: Float
+  alpha: Float
+  tao: Float
+  usd: Float
+  accrues: Boolean!
+
+  """
+  Why the figures are null or zero. A subnet with owner_cut_enabled false accrues a REAL zero with a stated reason; an unread price or emission is null instead.
+  """
+  reason: String
+}
+
+type OwnerCutDisposition {
+  """
+  Verified historical owner credits. This is null when only a rate estimate is available.
+  """
+  accrued_alpha: Float
+
+  """
+  The unstaked field mirrors owner_activity.unstaked_alpha for compatibility. Its source may include principal. Unattributed fields remain null.
+  """
+  buckets: OwnerCutBuckets!
+
+  """
+  Unknown without measured owner credits. Stake withdrawals cannot reconcile a rate estimate.
+  """
+  residual_alpha: Float
+  reconciles: Boolean!
+  notes: [String!]!
+}
+
+"""
+The unstaked field mirrors owner_activity.unstaked_alpha for compatibility. Its source may include principal. Unattributed fields remain null.
+"""
+type OwnerCutBuckets {
+  unstaked: Float
+  burned: Float
+  unresolved: Float
+  held_as_stake: Float
+  transferred_out: Float
 }
 
 """

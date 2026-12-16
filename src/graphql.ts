@@ -447,6 +447,7 @@ import {
   overlaySubnetHealth,
   overlayArtifactEndpoints,
   resolveLiveEconomics,
+  subnetEconomicsRow,
   resolveLiveHealth,
   subnetBadgeStatus,
   withSpotPricedEconomics,
@@ -619,6 +620,7 @@ import { loadSudoKey } from "./sudo-key.ts";
 // GET /api/v1/queries/{id} route and run_saved_query MCP tool already share.
 import { runSavedQuery } from "./saved-queries.ts";
 import { loadNetworkParameters } from "./network-parameters.ts";
+import { answerSubnetOwnerCut } from "./subnet-owner-cut-answer.ts";
 import { loadOwnerShare, loadOwnerShares } from "./owner-share.ts";
 import { loadRandomnessStatus } from "./randomness.ts";
 import { loadAddressMapping, H160_PATTERN } from "./address-mapping.ts";
@@ -1096,6 +1098,7 @@ import type {
   QueryValidatorsArgs,
   QueryValidator_HistoryArgs,
   QueryValidator_NominatorsArgs,
+  SubnetOwnerCut,
 } from "../generated/graphql/types.ts";
 import { readStore } from "./read-store.ts";
 import {
@@ -8049,6 +8052,51 @@ const rootValue = {
       captured_from: data.captured_from,
       window_truncated: data.window_truncated,
       days: data.days || [],
+    };
+  },
+
+  async subnet_owner_cut(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ): Promise<SubnetOwnerCut> {
+    if (!isU16Netuid(netuid)) {
+      throw new GraphQLError("netuid must be a u16 subnet id (0-65535).", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    const answer = await once(context, `owner-cut:${netuid}`, () =>
+      answerSubnetOwnerCut(
+        context.env,
+        netuid,
+        loadEconomics(context).then((blob) => subnetEconomicsRow(blob, netuid)),
+      ),
+    );
+    const { disposition } = answer;
+    const { buckets } = disposition;
+    return {
+      schema_version: answer.schema_version,
+      generated_at: answer.generated_at,
+      netuid: answer.netuid,
+      window_days: answer.window_days,
+      owner_coldkey: answer.owner_coldkey,
+      owner_hotkey: answer.owner_hotkey,
+      registered_at_block: answer.registered_at_block,
+      owner_activity: answer.owner_activity,
+      accrual: answer.accrual,
+      field_sources: answer.field_sources,
+      disposition: {
+        accrued_alpha: disposition.accrued_alpha,
+        residual_alpha: disposition.residual_alpha,
+        reconciles: disposition.reconciles,
+        notes: disposition.notes,
+        buckets: {
+          unstaked: buckets.unstaked,
+          burned: buckets.burned,
+          unresolved: buckets.unresolved,
+          held_as_stake: buckets["held-as-stake"],
+          transferred_out: buckets["transferred-out"],
+        },
+      },
     };
   },
 

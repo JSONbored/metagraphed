@@ -110,6 +110,11 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   DeregistrationDerivation: "DeregistrationDerivation",
   DailyHistoryCoverage: "DailyHistoryCoverage",
   IntensityDistribution: "IntensityDistribution",
+  SubnetOwnerCutArtifact: "SubnetOwnerCut",
+  SubnetOwnerCutArtifactAccrual: "OwnerCutProjection",
+  SubnetOwnerCutArtifactOwnerActivity: "OwnerStakeActivity",
+  SubnetOwnerCutArtifactDisposition: "OwnerCutDisposition",
+  SubnetOwnerCutArtifactDispositionBuckets: "OwnerCutBuckets",
   SubnetBurnHistoryArtifact: "SubnetBurnHistory",
   SubnetBurnHistoryPoint: "SubnetBurnHistoryPoint",
   UnavailableDegraded: "UnavailableDegraded",
@@ -1668,6 +1673,10 @@ export const MIRROR_OVERLAYS: Readonly<Record<string, MirrorOverlay>> = {
   // is a record keyed by subnet slug, which is the same reason
   // `ChangelogArtifactSummary.coverage_delta` is JSON where it is nested.
   Changelog: { added: { coverage_delta: "JSON" } },
+  // GraphQL identifiers cannot contain the hyphens in two REST keys.
+  OwnerCutBuckets: {
+    added: { held_as_stake: "Float", transferred_out: "Float" },
+  },
 };
 
 /**

@@ -2136,15 +2136,10 @@ import {
   surfacesByNetuidMemoized,
 } from "./revenue-load.ts";
 import {
-  loadSubnetOwnerCut,
   subnetWalletRows,
-  SUBNET_OWNER_CUT_FIELD_SOURCES,
   SUBNET_WALLETS_FIELD_SOURCES,
 } from "./wallets-load.ts";
-import {
-  ownerCutFlowLegs,
-  ownerCutFlowQuery,
-} from "./owner-cut-disposition.ts";
+import { answerSubnetOwnerCut } from "./subnet-owner-cut-answer.ts";
 import {
   GetSubnetOwnerCutInputSchema,
   GetSubnetOwnerCutOutputSchema,
@@ -2187,7 +2182,6 @@ import {
   readCachedNetworkParametersSnapshot,
 } from "./network-parameters.ts";
 import { loadOwnerShare, loadOwnerShares } from "./owner-share.ts";
-import { declineRetainedHistoryFailure } from "./retained-history-store.ts";
 import { loadSweepRecord, type SweepStoreDb } from "./attribution-sweep.ts";
 import { loadUpgradeRadar } from "./upgrade-radar.ts";
 import { buildNetworksPayload } from "./network-capabilities.ts";
@@ -12219,58 +12213,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           "Argument `netuid` must be an integer in the u16 range 0..65535.",
         );
       }
-      const economics = await mcpEconomicsRow(ctx, netuid);
-      // The subnet's own declared share (MET-7385), the same read REST makes:
-      // since runtime 497 the network's SubnetOwnerCut is only the default
-      // split's owner slot. Null when the split is not observed.
-      const ownerCut = await loadOwnerShare(ctx.env, netuid);
-      // #10930: the same flow read REST does, from the same cold-tier
-      // function over the same window. Wiring this on one surface only would
-      // have left an agent and a browser disagreeing about whether a subnet's
-      // owner has moved anything -- the divergence class this repo keeps
-      // finding, and the issue names it as a deliverable.
-      const ownerColdkey =
-        typeof economics?.owner_coldkey === "string" && economics.owner_coldkey
-          ? economics.owner_coldkey
-          : null;
-      // Injected off ctx, so a test drives the flow read without a lakehouse
-      // binding -- the same seam REST
-      // gets through its `deps` argument. Without it this arm is unreachable
-      // in the suite, and an unreachable arm reads as a tested one.
-      const loadFlows =
-        (ctx as { loadStakeFlow?: typeof loadAccountStakeFlowColdTier })
-          .loadStakeFlow ?? loadAccountStakeFlowColdTier;
-      // An unanswerable retained read leaves the streams unread, as REST
-      // does: the disposition answers `unresolved` and the accrual stands.
-      const query = ownerCutFlowQuery(netuid, economics?.registered_at_block);
-      const flows =
-        ownerColdkey && query
-          ? await declineRetainedHistoryFailure(
-              loadFlows(ctx.env, ownerColdkey, query),
-            )
-          : null;
-      const legs = ownerCutFlowLegs(flows?.rows ?? null, netuid);
-      const view = loadSubnetOwnerCut({
+      return answerSubnetOwnerCut(
+        ctx.env,
         netuid,
-        window_days: ATTRIBUTION_WINDOW_DAYS,
-        economics,
-        owner_cut: ownerCut,
-        // #10926: the rate. Without it `accrual.usd` was null on every MCP
-        // call while REST priced the same subnet from the same index.
-        usd_per_tao: await mcpUsdPerTao(ctx),
-        activity: legs.observed
-          ? {
-              staked_alpha: legs.staked_alpha,
-              unstaked_alpha: legs.unstaked_alpha,
-            }
-          : null,
-      });
-      return {
-        schema_version: 1,
-        generated_at: new Date().toISOString(),
-        ...view,
-        field_sources: SUBNET_OWNER_CUT_FIELD_SOURCES,
-      };
+        mcpEconomicsRow(ctx, netuid),
+        (ctx as { loadStakeFlow?: typeof loadAccountStakeFlowColdTier })
+          .loadStakeFlow,
+      );
     },
   },
   {
