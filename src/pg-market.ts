@@ -117,9 +117,6 @@ const CANDLES_LOCK = 69_000_001;
 const FEEDS_LOCK = 69_000_002;
 const CANDLES_5M_LOCK = 69_000_003;
 const FIVE_MINUTES_MS = 300_000;
-/** How far back market.candles_5m holds (migration 0125): its build drops
- * what falls below, and a reader's window past it is a floor. */
-export const CANDLES_5M_RETENTION_DAYS = 30;
 
 /** One candle table: its coverage family, its bin and its build's lock. The
  * table and bin are constants of this module, never a caller's input. */
@@ -345,16 +342,14 @@ async function setCoverage(
 /**
  * One slice of a candle build: the newest whole bins past what the table
  * covers first (a slice spans `sliceHours`), then the bins before it, back
- * toward the chain core's first whole bin, or to `floorMs` for a table that keeps a recent window only
- * (whose rows below it are dropped, and its coverage starts there). Each slice
- * is one transaction under the family's lock, so a killed run leaves the
+ * toward the chain core's first whole bin. Each slice is one transaction
+ * under the family's lock, so a stopped run resumes from the committed
  * coverage it had.
  */
 async function buildCandleSlice(
   tx: Transaction,
   sliceHours: number,
   grain: CandleGrain = HOURLY,
-  floorMs: number | null = null,
 ): Promise<MarketBuildOutcome & { done: boolean }> {
   await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [grain.lock]);
   const source = await sourceRange(tx, "account_events");
@@ -367,11 +362,7 @@ async function buildCandleSlice(
       reason: "no_chain_coverage",
       done: true,
     };
-  const timed = await wholeBins(tx, source, grain.binMs);
-  const whole =
-    timed && floorMs !== null
-      ? { from: Math.max(timed.from, floorMs), until: timed.until }
-      : timed;
+  const whole = await wholeBins(tx, source, grain.binMs);
   if (!whole || whole.until <= whole.from)
     return {
       built: 0,
@@ -380,26 +371,7 @@ async function buildCandleSlice(
       reason: "no_whole_hour",
       done: true,
     };
-  let read = coverageOf(await tx.query(COVERAGE_SQL, [grain.family]));
-  // A recent window's retention: what fell below the floor is dropped, and
-  // the covered hours start at the floor.
-  let retained = false;
-  if (floorMs !== null) {
-    await tx.query(
-      `DELETE FROM ${grain.table} WHERE bucket < to_timestamp(?::double precision / 1000)`,
-      [floorMs],
-    );
-    if (
-      read !== null &&
-      read.from_ms !== null &&
-      read.until_ms !== null &&
-      read.from_ms < floorMs
-    ) {
-      retained = true;
-      read = read.until_ms > floorMs ? { ...read, from_ms: floorMs } : null;
-    }
-  }
-  const held = read;
+  const held = coverageOf(await tx.query(COVERAGE_SQL, [grain.family]));
   const span = sliceHours * HOUR_MS;
   // The covered bins stay one run: they grow from either end while they
   // touch the source's whole bins, and start again from the newest when the
@@ -427,16 +399,10 @@ async function buildCandleSlice(
       until: held.from_ms!,
     };
   } else {
-    let coverage = {
+    const coverage = {
       from: Number(held.complete_from),
       through: Number(held.complete_through),
     };
-    if (retained) {
-      const kept = { from: held.from_ms!, until: held.until_ms! };
-      const blocks = await blockSpan(tx, kept.from, kept.until);
-      if (blocks) coverage = { from: blocks.first, through: blocks.last };
-      await setCoverage(tx, grain.family, coverage, kept);
-    }
     return { built: 0, rows: 0, coverage, done: true };
   }
   const result = await buildHours(tx, slice.from, slice.until, grain);
@@ -861,8 +827,7 @@ export interface MarketStore {
     budgetMs?: number;
     now?: () => number;
   }): Promise<MarketBuildOutcome>;
-  /** market.candles_5m (migration 0125): the same build at five minutes,
-   * back to CANDLES_5M_RETENTION_DAYS before `now` and no further. */
+  /** Five-minute bins follow the same full source range as hourly bins. */
   buildCandles5m(options?: {
     sliceHours?: number;
     budgetMs?: number;
@@ -1482,13 +1447,9 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       });
     },
     buildCandles5m({ sliceHours = 6, budgetMs = 10_000, now = Date.now } = {}) {
-      const floorMs =
-        Math.floor(
-          (now() - CANDLES_5M_RETENTION_DAYS * 24 * HOUR_MS) / HOUR_MS,
-        ) * HOUR_MS;
       return runSlices(
         database,
-        (tx) => buildCandleSlice(tx, sliceHours, FIVE_MINUTE, floorMs),
+        (tx) => buildCandleSlice(tx, sliceHours, FIVE_MINUTE),
         { budgetMs, now },
       );
     },

@@ -3221,7 +3221,7 @@ export async function runChainGammaLane(
 /**
  * The market families built in the database from the chain core (migration
  * 0074): each subnet's hourly candles from the account index's trades, its
- * recent five-minute ones (migration 0125), and
+ * five-minute candles (migration 0125), and
  * the TAO/USD oracle's feeds from its events. Each runs bounded slices for at
  * most its budget, newest hours first and then back toward the core's first
  * whole hour, with its own verdict; it never rejects, so a failure is this
