@@ -707,6 +707,91 @@ async function accountTransition() {
   }
 }
 
+// Rebuild one historical quarter-hour from the archive, including its
+// empty five-minute bins. Walk parents from the first excluded block.
+async function candleSource() {
+  const { Metadata, TypeRegistry } = await import("@polkadot/types");
+  const { hexToU8a } = await import("@polkadot/util");
+  const start = Date.parse("2025-11-19T21:15:00.000Z"), end=start+900000;
+  const [stamp,events]=[["Timestamp","Now"],["System","Events"]].map(([p,k])=>
+    "0x"+Buffer.from(storageMapPrefix(p,k)).toString("hex"));
+  const millis=(v:string)=>{
+    assert.match(v,/^0x[0-9a-f]{16}$/);
+    return Number(Buffer.from(v.slice(2),"hex").readBigUInt64LE());
+  };
+  const finalHeight=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
+  let low=6862527, high=7092717;
+  assert.ok(finalHeight>high);
+  while(low<high) {
+    const mid=Math.floor((low+high)/2);
+    const hash=await rpc("chain_getBlockHash",[mid]);
+    if(millis(await rpc("state_getStorage",[stamp,hash]))<end) low=mid+1;
+    else high=mid;
+  }
+  const after=await rpc("chain_getBlockHash",[high]);
+  let hash=after, next=Number.MAX_SAFE_INTEGER;
+  const trades:{time:number,height:number,index:number,tao:bigint,alpha:bigint}[]=[];
+  const registry=new TypeRegistry();
+  let spec:number|undefined, before:number|undefined;
+  for(let height=high;height>=high-100;height--) {
+    const head=await rpc("chain_getHeader",[hash]);
+    assert.equal(Number(head.number),height);
+    const [page]=await rpc("state_queryStorageAt",[[stamp,events],hash]);
+    assert.equal(page.block,hash);
+    const data=new Map<string,string>(page.changes);
+    const time=millis(data.get(stamp)!);
+    assert.ok(time<next);
+    next=time;
+    hash=head.parentHash;
+    if(height===high){assert.ok(time>=end);continue;}
+    assert.ok(time<end);
+    if(time<start){before=height;break;}
+    const version=(await rpc("state_getRuntimeVersion",[hash])).specVersion;
+    if(spec===undefined) {
+      spec=version;
+      registry.setMetadata(new Metadata(registry,await rpc("state_getMetadata",[hash])));
+    }
+    assert.equal(version,spec);
+    const raw=hexToU8a(data.get(events)!);
+    assert.ok(raw.length>0 && raw.length<2000000);
+    const records=registry.createType("Vec<EventRecord>",raw);
+    assert.deepEqual(Buffer.from(records.toU8a()),Buffer.from(raw));
+    for (const [index,record] of records.entries()) {
+      const {section,method,data:args}=record.event;
+      if(section!=="subtensorModule" || !["StakeAdded","StakeRemoved"].includes(method)) continue;
+      assert.ok(args.length>=5);
+      if(Number(args[4].toString())!==7) continue;
+      const tao=BigInt(args[2].toString()),alpha=BigInt(args[3].toString());
+      if(alpha>0n && tao>=0n) trades.push({time,height,index,tao,alpha});
+    }
+  }
+  assert.ok(before && trades.length);
+  trades.sort((a,b)=>a.height-b.height||a.index-b.index);
+  console.log(JSON.stringify({start,end,before,after,first_block:before+1,last_block:high-1,spec,
+    trades:trades.map(t=>[t.height,t.index])}));
+  const round=(n:number)=>Math.round(n*1e9)/1e9;
+  for (const [interval,width] of [["5m",300000],["15m",900000]] as const) {
+    const q={interval,days:1,limit:4,before:new Date(end).toISOString()};
+    const data=await check("subnets/7/ohlc?"+params(q),"subnet_ohlc",{netuid:7,...q},
+      "window_truncated coverage_from coverage_until candles { bucket_start open high low close event_count volume_tao volume_alpha }");
+    assert.equal(data.window_truncated,false);
+    const rows=data.candles.filter((c:any)=>c.bucket_start>=start);
+    for(let t=start;t<end;t+=width) {
+      const source=trades.filter(r=>r.time>=t && r.time<t+width);
+      const matches=rows.filter((c:any)=>c.bucket_start===t);
+      assert.equal(matches.length,source.length?1:0);
+      if(!source.length) continue;
+      const prices=source.map(s=>Number(s.tao)/Number(s.alpha));
+      const sum=(k:"tao"|"alpha")=>Number(source.reduce((a,s)=>a+s[k],0n))/1e9;
+      const c=matches[0];
+      assert.deepEqual([c.open,c.high,c.low,c.close,c.volume_tao,c.volume_alpha,c.event_count],
+        [prices[0],Math.max(...prices),Math.min(...prices),prices.at(-1)!,sum("tao"),sum("alpha")].map(round).concat(source.length));
+    }
+    assert.equal(rows.reduce((a:number,c:any)=>a+c.event_count,0),trades.length);
+    console.log(JSON.stringify({interval,archive_events:trades.length,candles:rows.length,matched:true}));
+  }
+}
+
 async function candleCoverage() {
   const released = phase === "candle-pages";
   const page = async (netuid:number,interval:string,days:number,limit:number,before?:string) => {
@@ -1629,6 +1714,8 @@ if (["account-transition","summary-boundaries","summary-source","summary-recover
   await accountTransition();
 } else if (phase === "genesis-time") {
   await genesisTime();
+} else if (phase === "candle-source") {
+  await candleSource();
 } else if (phase === "candle-coverage" || phase === "candle-pages") {
   await candleCoverage();
 } else if (phase === "owner-projection") {
