@@ -27,6 +27,8 @@ import {
   type BalanceDayRow,
   type BalanceHistoryRead,
 } from "./account-balance-history-store.ts";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { FINNEY_GENESIS_HASH } from "./health-probe-core.ts";
 import { raoBigToTao } from "./lib/rao.ts";
 import { BALANCE_HISTORY_WINDOW_DAYS } from "./route-limits.ts";
 import type {
@@ -138,6 +140,21 @@ function point(row: BalanceDayRow, day: string, carried: boolean) {
 const isDay = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
+function genesisBalance(data: string | null) {
+  if (data === null) return null;
+  const bytes = hexToBytes(data);
+  const fields = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const free = fields.getBigUint64(0, true);
+  const reserved = fields.getBigUint64(8, true);
+  return {
+    free_rao: String(free),
+    reserved_rao: String(reserved),
+    misc_frozen_rao: String(fields.getBigUint64(16, true)),
+    fee_frozen_rao: String(fields.getBigUint64(24, true)),
+    total_rao: String(free + reserved),
+  };
+}
+
 /** The series. Pure: the same read gives the same payload. */
 export function buildAccountBalanceHistory(
   read: AccountBalanceHistoryRead,
@@ -180,6 +197,15 @@ export function buildAccountBalanceHistory(
     next_before: before
       ? new Date(Date.parse(before.day) + DAY_MS).toISOString().slice(0, 10)
       : null,
+    ...(read.genesis_data === undefined
+      ? {}
+      : {
+          genesis: {
+            block_number: 0,
+            block_hash: FINNEY_GENESIS_HASH,
+            balance: genesisBalance(read.genesis_data),
+          },
+        }),
     captured_from: capturedFrom,
     window_truncated:
       capturedFrom !== null && capturedFrom > read.since

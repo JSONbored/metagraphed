@@ -97,6 +97,27 @@ export const AccountBalanceHistoryArtifactSchema = z
       ),
     oldest_day: z.string().nullable(),
     newest_day: z.string().nullable(),
+    genesis: z
+      .object({
+        block_number: z.int().min(0).max(0),
+        block_hash: z.string().regex(/^0x[0-9a-f]{64}$/),
+        balance: z
+          .object({
+            free_rao: rao,
+            reserved_rao: rao,
+            misc_frozen_rao: rao,
+            fee_frozen_rao: rao,
+            total_rao: rao,
+          })
+          .strict()
+          .nullable()
+          .describe("Null when System.Account had no entry for this key."),
+      })
+      .strict()
+      .optional()
+      .describe(
+        "Finney block zero, independent of this UTC page. Omitted until the full untimed ledger is verified. Total is free plus reserved.",
+      ),
     points: z.array(AccountBalanceHistoryPointSchema),
     degraded: UnavailableDegradedSchema.optional(),
   })

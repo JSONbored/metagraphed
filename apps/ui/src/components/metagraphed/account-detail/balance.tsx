@@ -36,25 +36,38 @@ function BalanceRecord({ point }: { point: AccountBalanceDay }) {
         </Link>
       </div>
       {point.carried ? <p>Opening balance carried from {point.source_day}</p> : null}
-      <dl className="grid gap-1">
-        {[
-          ["Free", point.free_rao],
-          ["Reserved", point.reserved_rao],
-          ...(point.frozen_rao === null
-            ? [
-                ["Miscellaneous lock", point.misc_frozen_rao],
-                ["Fee lock", point.fee_frozen_rao],
-              ]
-            : [["Frozen", point.frozen_rao]]),
-          ["Total", point.total_rao],
-        ].map(([label, amount]) => (
-          <div className="flex flex-wrap justify-between gap-x-2" key={label}>
-            <dt className="text-ink-muted">{label}</dt>
-            <dd className="break-all tabular-nums">{amount} rao</dd>
-          </div>
-        ))}
-      </dl>
+      <BalanceAmounts point={point} />
     </li>
+  );
+}
+
+function BalanceAmounts({
+  point,
+}: {
+  point: Pick<
+    AccountBalanceDay,
+    "free_rao" | "reserved_rao" | "frozen_rao" | "misc_frozen_rao" | "fee_frozen_rao" | "total_rao"
+  >;
+}) {
+  return (
+    <dl className="grid gap-1">
+      {[
+        ["Free", point.free_rao],
+        ["Reserved", point.reserved_rao],
+        ...(point.frozen_rao === null
+          ? [
+              ["Miscellaneous lock", point.misc_frozen_rao],
+              ["Fee lock", point.fee_frozen_rao],
+            ]
+          : [["Frozen", point.frozen_rao]]),
+        ["Total", point.total_rao],
+      ].map(([label, amount]) => (
+        <div className="flex flex-wrap justify-between gap-x-2" key={label}>
+          <dt className="text-ink-muted">{label}</dt>
+          <dd className="break-all tabular-nums">{amount} rao</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -73,7 +86,7 @@ function BalancePage({ data }: { data: AccountBalanceHistory }) {
         </p>
       ) : null}
       {data.window_truncated && data.captured_from ? (
-        <p>Earliest record across all accounts · {data.captured_from}</p>
+        <p>Earliest daily record across all accounts · {data.captured_from}</p>
       ) : null}
       {line.length > 1 ? (
         <LineWithWindow
@@ -96,6 +109,28 @@ function BalancePage({ data }: { data: AccountBalanceHistory }) {
       {first?.carried ? <p>Opening balance carried from {first.source_day}</p> : null}
       {line.length > 1 ? (
         <p>Between recorded changes, the chart carries forward the last known balance.</p>
+      ) : null}
+      {data.genesis ? (
+        <details className="border-t border-rule">
+          <summary className="mg-focus-ring min-h-11 cursor-pointer py-2">
+            Balance at genesis
+          </summary>
+          <p>
+            <Link
+              to="/blocks/$ref"
+              params={{ ref: "0" }}
+              className="mg-focus-ring inline-flex min-h-11 items-center underline underline-offset-2"
+            >
+              Block 0
+            </Link>{" "}
+            has no timestamp and is separate from the first UTC daily close.
+          </p>
+          {data.genesis.balance ? (
+            <BalanceAmounts point={{ ...data.genesis.balance, frozen_rao: null }} />
+          ) : (
+            <p>This account had no entry at genesis.</p>
+          )}
+        </details>
       ) : null}
       {last ? (
         <details>

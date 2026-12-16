@@ -66,6 +66,7 @@ export const STATE_SYNC_FAMILIES = [
   "stake-shares",
   "hotkey-alpha",
   "balances",
+  "genesis-balances",
   "child-keys",
   "takes",
   "subnet-values",
@@ -395,6 +396,24 @@ export const HotkeyAlphaSyncSchema = z.strictObject({
         "every list holds one element per hotkey",
       ),
   ),
+});
+
+// Finney genesis has no Timestamp.Now. At this immutable hash two full
+// key walks agreed, and free plus reserved matched Balances.TotalIssuance.
+// Each record is AccountId32 followed by the four original little-endian
+// u64 fields. The writer checks SHA-256 over all records in AccountId order.
+export const GenesisBalancesSyncSchema = z.strictObject({
+  family: z.literal("genesis-balances"),
+  block_number: z.literal(0),
+  block_hash: z.literal(
+    "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03",
+  ),
+  block_time: z.null(),
+  chunk: z.strictObject({ index: z.literal(0), count: z.literal(1) }),
+  ledger_sha256: z.literal(
+    "29ec80f6a7e03d020300c9be6a28e2984eaa9b49d373385f9223863431aaf63c",
+  ),
+  records: z.array(z.string().regex(/^[0-9a-f]{128}$/)).length(18_619),
 });
 
 export const BalancesSyncSchema = z.strictObject({
@@ -868,6 +887,7 @@ export const StateSyncSchema = z.discriminatedUnion("family", [
   StakeSharesSyncSchema,
   HotkeyAlphaSyncSchema,
   BalancesSyncSchema,
+  GenesisBalancesSyncSchema,
   ChildKeysSyncSchema,
   TakesSyncSchema,
   SubnetValuesSyncSchema,

@@ -5988,6 +5988,7 @@ export type BalancePeriod = "30d" | "90d" | "180d" | "365d";
  * could not be made, so no points is not an empty series. `captured_from`
  * is the earliest day the balance table holds for any account. */
 export interface AccountBalanceHistory {
+  genesis?: ApiSchema<"AccountBalanceHistoryArtifact">["genesis"];
   window: string | null;
   since: string | null;
   through: string | null;

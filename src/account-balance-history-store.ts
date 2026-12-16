@@ -33,6 +33,9 @@ export interface BalanceHistoryRead {
   account_last_day?: string | null;
   /** A full historical seed and every UTC close through this page. */
   verified_closes?: true;
+  /** Raw block-zero balance fields. Null for an absent key in a verified
+   * ledger, omitted while that snapshot is unavailable. */
+  genesis_data?: string | null;
 }
 
 export interface BalanceHistoryStore {

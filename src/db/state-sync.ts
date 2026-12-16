@@ -97,6 +97,7 @@ const FAMILIES: Readonly<
   "stake-shares": { name: "stake_shares", lock: 74_660_695 },
   "hotkey-alpha": { name: "hotkey_alpha", lock: 74_660_696 },
   balances: { name: "balances", lock: 74_660_697 },
+  "genesis-balances": { name: "genesis_balances", lock: 74_660_697 },
   "child-keys": { name: "child_keys", lock: 74_660_698 },
   takes: { name: "takes", lock: 74_660_699 },
   "subnet-values": { name: "subnet_values", lock: 74_660_701 },
@@ -724,6 +725,37 @@ async function writeBalanceClose(
   return add(NONE, { written: countOf(rows) });
 }
 
+// The untimed ledger fits one transaction. Recompute the pinned fingerprint
+// from what PostgreSQL actually holds, including existing rows on retry.
+// Any changed account, missing row or extra key rolls back the entire write.
+async function writeGenesisBalances(
+  tx: StateSyncQuery,
+  body: Extract<StateSync, { family: "genesis-balances" }>,
+): Promise<Applied> {
+  const [submitted] = await tx.query<{ digest: string }>(
+    "SELECT encode(sha256(decode(?, 'hex')), 'hex') AS digest",
+    [body.records.join("")],
+  );
+  if (submitted.digest !== body.ledger_sha256)
+    fail(STATE_SYNC_INVALID, "incomplete or changed genesis ledger");
+  const inserted = await tx.query<Counted>(
+    `WITH written AS (
+       INSERT INTO genesis_balances (account, balance_data)
+       SELECT decode(left(record, 64), 'hex'), decode(right(record, 64), 'hex')
+       FROM jsonb_array_elements_text(?::jsonb) AS a(record)
+       ON CONFLICT DO NOTHING RETURNING 1
+     ) SELECT count(*)::integer AS n FROM written`,
+    [JSON.stringify(body.records)],
+  );
+  const [proof] = await tx.query<{ digest: string }>(
+    `SELECT encode(sha256(string_agg(account || balance_data, ''::bytea
+       ORDER BY account)), 'hex') AS digest FROM genesis_balances`,
+  );
+  if (proof.digest !== body.ledger_sha256)
+    fail(STATE_SYNC_CONFLICT, "stored genesis ledger disagrees with Finney");
+  return add(NONE, { written: countOf(inserted) });
+}
+
 async function writeBalances(
   tx: StateSyncQuery,
   body: z.infer<typeof BalancesSyncSchema>,
@@ -876,7 +908,7 @@ async function writeTakes(
 
 function apply(
   tx: StateSyncQuery,
-  body: StateSync,
+  body: Exclude<StateSync, { family: "genesis-balances" }>,
   previous: number | null,
 ): Promise<Applied> {
   switch (body.family) {
@@ -967,6 +999,10 @@ async function writeChunk(
     ...applied,
   });
   await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [family.lock]);
+  if (body.family === "genesis-balances") {
+    const applied = await writeGenesisBalances(tx, body);
+    return receipt(applied, true, applied.written > 0);
+  }
   if (body.family === "balances" && body.close_kind && !body.historical)
     fail(STATE_SYNC_INVALID, "balance closes must be historical");
   if (body.family === "balances") {
@@ -1072,6 +1108,8 @@ async function checkBlock(chain: StateSyncQuery, body: StateSync) {
       "WHERE network_id = 'finney' AND block_number = ?",
     [body.block_number],
   );
+  if (body.family === "genesis-balances" && row?.produced_ms !== null)
+    fail(STATE_SYNC_CONFLICT, "expected the untimed Finney genesis block");
   if (row && row.block_hash !== body.block_hash.slice(2))
     fail(
       STATE_SYNC_CONFLICT,

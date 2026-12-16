@@ -11526,6 +11526,28 @@ function balanceDate(value: unknown): string | null {
   return date.toISOString().slice(0, 10) === value ? value : null;
 }
 
+function genesisObservation(raw: unknown): raw is NonNullable<AccountBalanceHistory["genesis"]> {
+  if (
+    !isRecord(raw) ||
+    raw.block_number !== 0 ||
+    raw.block_hash !== "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03"
+  ) {
+    return false;
+  }
+  const b = raw.balance;
+  if (b === null) return true;
+  if (!isRecord(b)) return false;
+  const free = unsignedText(b.free_rao);
+  const reserved = unsignedText(b.reserved_rao);
+  return (
+    free !== null &&
+    reserved !== null &&
+    unsignedText(b.misc_frozen_rao) !== null &&
+    unsignedText(b.fee_frozen_rao) !== null &&
+    b.total_rao === String(BigInt(free) + BigInt(reserved))
+  );
+}
+
 function balanceObservation(raw: unknown): raw is AccountBalanceDay {
   if (!isRecord(raw) || !balanceDate(raw.day) || !balanceDate(raw.source_day)) return false;
   if (typeof raw.carried !== "boolean" || !Number.isSafeInteger(raw.block_number)) return false;
@@ -11601,6 +11623,7 @@ export function normalizeBalancePage(
     account_first_day: first,
     account_last_day: last,
     captured_from: start,
+    ...(valid && genesisObservation(d.genesis) ? { genesis: d.genesis } : {}),
     window_truncated: typeof d.window_truncated === "boolean" ? d.window_truncated : null,
     degraded: !valid,
     points: valid ? points : [],
