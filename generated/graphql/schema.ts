@@ -13716,12 +13716,12 @@ type AccountChildren {
   schema_version: Int!
   account: String!
   subnets: [AccountChildSubnet!]
-  observation: AccountChildrenArtifactObservation
+  observation: AccountDelegationObservation
 
   """
   PendingChildKeys at the finalized observation. An empty entries list means a scheduled clear. Omission of a checked subnet means an absent key. Null means missing or unsupported evidence.
   """
-  pending_updates: [AccountChildrenArtifactPendingUpdates!]
+  pending_updates: [AccountPendingChildUpdate!]
   queried_at: String
   child_key_detail: ChildKeyDetail
 
@@ -13751,29 +13751,20 @@ type AccountChildEntry {
 """
 Finalized block and complete active non-root membership for this graph. Independent of stored child_key_detail captures.
 """
-type AccountChildrenArtifactObservation {
+type AccountDelegationObservation {
   block_number: Int!
   block_hash: String!
   spec_version: Int!
   checked_netuids: [Int!]!
 }
 
-type AccountChildrenArtifactPendingUpdates {
+type AccountPendingChildUpdate {
   netuid: Int!
   kind: String!
 
   """Earliest cooldown height. Only SetChildren confirms application."""
   cool_down_block: Int!
-  entries: [AccountChildrenArtifactPendingUpdatesEntries!]!
-}
-
-"""
-One child hotkey's delegated-stake proportion on a subnet. proportion is the raw stringified u64 (0..u64::MAX represents 0..100%); proportion_fraction is the same value pre-divided to a 0..1 float.
-"""
-type AccountChildrenArtifactPendingUpdatesEntries {
-  child: String
-  proportion: String!
-  proportion_fraction: Float!
+  entries: [AccountChildEntry!]!
 }
 
 """
@@ -13873,7 +13864,7 @@ type AccountParents {
   schema_version: Int!
   account: String!
   subnets: [AccountParentSubnet!]
-  observation: AccountParentsArtifactObservation
+  observation: AccountDelegationObservation
   queried_at: String
   child_key_detail: ParentKeyDetail
 
@@ -13898,16 +13889,6 @@ type AccountParentEntry {
   parent: String
   proportion: String!
   proportion_fraction: Float!
-}
-
-"""
-Finalized block and complete active non-root membership for this graph. Independent of stored child_key_detail captures.
-"""
-type AccountParentsArtifactObservation {
-  block_number: Int!
-  block_hash: String!
-  spec_version: Int!
-  checked_netuids: [Int!]!
 }
 
 """
