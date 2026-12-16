@@ -858,6 +858,7 @@ async function balances() {
     const [page]=await rpc("state_queryStorageAt",[keys,hash]);
     assert.equal(page.block,hash);
     const values=new Map<string,string>(page.changes);
+    assert.equal(new Set(keys).size,keys.length);
     let funded=0;
     for (const key of keys) {
       const id=Buffer.from(key.slice(-64),"hex");
@@ -869,12 +870,21 @@ async function balances() {
       const result=await days({window:"30d",before:"2026-03-20"},encodeAccountId32(id)!);
       assert.equal(result.since,"2026-02-17");
       const held=result.points.find((q:any)=>q.day===result.since);
-      if (held) assert.deepEqual([16,24,32].map(i=>String(raw.readBigUInt64LE(i))),[held.free_rao,held.reserved_rao,held.frozen_rao]);
+      assert.ok(held,"funded February 17 opening balance still unavailable");
+      assert.deepEqual([16,24,32].map(i=>String(raw.readBigUInt64LE(i))),[held.free_rao,held.reserved_rao,held.frozen_rao]);
+      const overlap=await days({window:"90d",before:"2026-03-20"},encodeAccountId32(id)!);
+      const source=overlap.points.filter((q:any)=>q.day<=result.since).at(-1);
+      assert.ok(source,"missing source on overlapping account page");
+      assert.equal(source.source_day,held.source_day);
+      assert.equal(source.block_number,held.block_number);
+      assert.deepEqual([source.free_rao,source.reserved_rao,source.frozen_rao],
+        [held.free_rao,held.reserved_rao,held.frozen_rao]);
+      checks.push({p:held,ss58:encodeAccountId32(id)!});
       console.log(JSON.stringify({block:7567208,archive_funded:true,point_present:!!held,
         captured_from:result.captured_from,truncated:result.window_truncated,first:result.points[0]?.day}));
       if (++funded===2) break;
     }
-    assert.ok(funded);
+    assert.equal(funded,2);
   }
   if (phase === "balance-recovery") {
     const expected = process.env.BALANCE_START ?? "";
