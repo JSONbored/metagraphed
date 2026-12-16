@@ -670,7 +670,8 @@ async function accountTransition() {
   const finalized=Number((await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])])).number);
   assert.ok(finalized>3014341);
   const migration = ["account-transition","summary-source","migration-recovery"].includes(phase);
-  const heights = phase === "summary-source" ? [3014340] : migration ? [3014338,3014339,3014340,3014341] :
+  const heights = phase==="stake-recovery" ? [3014339,3014341,4920346,4920348,4920399] :
+    phase === "summary-source" ? [3014340] : migration ? [3014338,3014339,3014340,3014341] :
     [9601446,9601447,9601448,9601880,9602313,9602314,9602315];
   assert.ok(finalized > heights.at(-1)!);
   let previous: { hash: string; height: number } | undefined;
@@ -687,8 +688,19 @@ async function accountTransition() {
     const raw=await rpc("state_getStorage",[eventKey,hash]);
     assert.ok(typeof raw==="string" && raw.startsWith("0x") && raw.length>=4);
     const count=compactFromU8a(hexToU8a(raw.slice(0,12)))[1].toNumber();
-    const {block:b}=await check("blocks/"+ref,"block",{ref},
-      "block { block_number block_hash parent_hash spec_version observed_at decode_status extrinsic_count event_count native_transfer_tao stake_flow_tao issuance_tao fee_tao tip_tao }");
+    const blockFields="block_number block_hash parent_hash spec_version observed_at decode_status extrinsic_count event_count native_transfer_tao stake_flow_tao economic_activity_tao issuance_tao fee_tao tip_tao";
+    const {block:b}=await check("blocks/"+ref,"block",{ref},"block { "+blockFields+" }");
+    if(phase==="stake-recovery"){
+      const byHash=await check("blocks/"+hash,"block",{ref:hash},"block { "+blockFields+" }");
+      const args={block_start:height,block_end:height,limit:1};
+      const page=await check("blocks?"+params(args),"blocks",args,
+        "block_count: total blocks: items { "+blockFields+" }","list_blocks");
+      assert.equal(page.blocks.length,1);
+      for(const field of blockFields.split(" ")){
+        assert.deepEqual(byHash.block[field],b[field],field);
+        assert.deepEqual(page.blocks[0][field],b[field],field);
+      }
+    }
     // The historical index labels this upgrade by its executing runtime.
     // Keep both versions explicit to expose differing head conventions.
     const [executed,post] = [await rpc("state_getRuntimeVersion",[block.header.parentHash]),
@@ -726,7 +738,8 @@ async function accountTransition() {
         if (name==="subtensorModule.StakeAdded" || name==="subtensorModule.StakeRemoved") {
           const types=Array.from(data,(field:any)=>field.toRawType());
           if (counts[name]===1) console.log(JSON.stringify({height,name,types}));
-          const idx=data.length===2 && executed<=149 ? 1 : 2;
+          if(executed<=219) assert.deepEqual(types,["AccountId","u64"]);
+          const idx=executed<=219 ? 1 : 2;
           assert.ok(idx<data.length && data[idx].toU8a().length===8,JSON.stringify({height,name,types}));
           const amount=Buffer.from(data[idx].toU8a()).readBigUInt64LE();
           assert.equal(BigInt(data[idx].toString()),amount);
@@ -734,6 +747,8 @@ async function accountTransition() {
         }
       }
       assert.equal(offset,bytes.length);
+      totals.economic_activity_tao=totals.native_transfer_tao+totals.stake_flow_tao;
+      if(phase==="stake-recovery") assert.ok(totals.stake_flow_tao>0n);
       console.log(JSON.stringify({height,counts,decoded:count,exact_bytes:offset}));
       if (phase.endsWith("-recovery") || b.decode_status==="complete") {
         assert.equal(b.decode_status,"complete");
@@ -2010,7 +2025,7 @@ if (phase==="stake-layouts") {
   process.exitCode=0;
 } else {
 await prepareMcpProbe(endpoint);
-if (["account-transition","summary-boundaries","summary-source","summary-recovery","migration-recovery"].includes(phase)) {
+if (["account-transition","summary-boundaries","summary-source","summary-recovery","migration-recovery","stake-recovery"].includes(phase)) {
   await accountTransition();
 } else if (phase === "legacy-closes") {
   await legacyCloses();
