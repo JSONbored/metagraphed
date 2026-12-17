@@ -112,6 +112,11 @@ const COMPARISON_PARAMETERS = new Map([
 // The compatibility quote takes TAO. The runtime reads take decimal strings
 // in rao, and a fee needs a complete position (here, adding new stake).
 export const READ_QUERIES: Record<string, Record<string, string | number>> = {
+  // The tool defaults to a 168-candle page where the route defaults to its
+  // 2,000-candle cap (#10318, a deliberate split). Left to their own defaults
+  // the surfaces answer different pages and next_before diverges by design,
+  // so the shared question names one page size explicitly.
+  "/api/v1/subnets/{netuid}/ohlc": { limit: 168 },
   "/api/v1/subnets/{netuid}/stake-quote": { amount: 1 },
   "/api/v1/subnets/{netuid}/swap-quote": {
     direction: "tao_for_alpha",
