@@ -17,8 +17,22 @@ import {
   SUBJECTS,
   SWEEP_CONTEXT,
   argumentsForRequired,
+  concreteRoute,
   toolArguments,
 } from "../scripts/conformance-subjects.ts";
+
+describe("the shared OHLC page", () => {
+  test("REST and MCP are asked the same candle limit", () => {
+    // #10318 deliberately splits the defaults: the route serves its 2,000
+    // cap, the tool a 168-candle page. Left to their own defaults the
+    // surfaces answer different pages and next_before diverges by design.
+    assert.equal(toolArguments("/api/v1/subnets/{netuid}/ohlc").limit, 168);
+    assert.equal(
+      concreteRoute("/api/v1/subnets/{netuid}/ohlc"),
+      "/api/v1/subnets/64/ohlc?limit=168",
+    );
+  });
+});
 
 describe("the argument every MCP tool requires", () => {
   test("a tool requiring only `context` is askable", () => {
