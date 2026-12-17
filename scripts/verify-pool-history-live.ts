@@ -93,47 +93,66 @@ async function request(path: string, query?: string) {
 async function page(args: Args, compare = false) {
   const { netuid, hotkey, ...params } = args;
   const search = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
-  const { data, ms } = await request(`subnets/${netuid}/alpha-pools/${hotkey}/history?${search}`);
-  assert.equal(data.netuid, netuid);
-  assert.equal(data.hotkey, hotkey);
-  assert.equal(data.limit, args.limit);
-  assert.equal(data.epoch_count, data.history.length);
-  assert.ok(data.epoch_count <= args.limit);
-  const last = data.history.at(-1);
-  assert.equal(data.next_before, last && last.block_number > data.oldest_block ? last.block_number : null);
-  if (!compare) return data;
-  const gqlArgs = Object.entries(args).map(([key, value]) => key + ": " + JSON.stringify(value)).join(", ");
-  const gql = await request("graphql", `{ alpha_pool_history(${gqlArgs}) {
-    ${fields}
-  } }`);
-  if (args.include_performance) {
-    // Check both parts at the same observed block within the query budget.
-    const analytics = await request("graphql", `{ alpha_pool_history(${gqlArgs}) {
-      observed_block ${metrics}
+  const path = `subnets/${netuid}/alpha-pools/${hotkey}/history?${search}`;
+  for (let attempt = 1; ; attempt++) {
+    const { data, ms } = await request(path);
+    assert.equal(data.netuid, netuid);
+    assert.equal(data.hotkey, hotkey);
+    assert.equal(data.limit, args.limit);
+    assert.equal(data.epoch_count, data.history.length);
+    assert.ok(data.epoch_count <= args.limit);
+    const last = data.history.at(-1);
+    assert.equal(data.next_before, last && last.block_number > data.oldest_block ? last.block_number : null);
+    if (!compare) return data;
+    const gqlArgs = Object.entries(args).map(([key, value]) => key + ": " + JSON.stringify(value)).join(", ");
+    const gql = await request("graphql", `{ alpha_pool_history(${gqlArgs}) {
+      ${fields}
     } }`);
-    const extra = analytics.data.alpha_pool_history;
-    assert.equal(extra.observed_block, gql.data.alpha_pool_history.observed_block);
-    gql.data.alpha_pool_history.performance = extra.performance;
-    gql.ms += analytics.ms;
+    if (args.include_performance) {
+      // Check both parts at the same observed block within the query budget.
+      const analytics = await request("graphql", `{ alpha_pool_history(${gqlArgs}) {
+        observed_block ${metrics}
+      } }`);
+      const extra = analytics.data.alpha_pool_history;
+      assert.equal(extra.observed_block, gql.data.alpha_pool_history.observed_block);
+      gql.data.alpha_pool_history.performance = extra.performance;
+      gql.ms += analytics.ms;
+    }
+    await delay(1650);
+    const start = performance.now();
+    const reply = await mcpRpc(mcp, "mcp-conformance", "tools/call", {
+      name: "invoke_read_tool",
+      arguments: { name: "get_alpha_pool_history", arguments: args,
+        context: "Check pool history pagination, raw amounts and finalized coverage" },
+    });
+    assert.ok(!reply.error && !reply.result?.isError);
+    const elapsed = Math.round(performance.now() - start);
+    const selected = (row: Record<string, unknown>) => {
+      const { performance, ...history } = row;
+      return args.include_performance ? row : history;
+    };
+    let mismatch: unknown;
+    try {
+      assert.deepEqual(gql.data.alpha_pool_history, selected(data));
+      assert.deepEqual(selected(reply.result.structuredContent), selected(data));
+    } catch (error) {
+      mismatch = error;
+    }
+    if (!mismatch) {
+      console.log(JSON.stringify({ netuid, before: args.before, count: data.epoch_count,
+        next: data.next_before, rest_graphql_mcp_ms: [ms, gql.ms, elapsed] }));
+      return data;
+    }
+    // A backfill can rewrite stored rows between the three reads. Re-read the
+    // REST page to tell a moving store apart from a real surface disagreement.
+    const again = await request(path);
+    const moved = JSON.stringify(again.data) !== JSON.stringify(data);
+    console.log(JSON.stringify({ netuid, before: args.before, attempt, store_under_write: moved,
+      observed_block: [data.observed_block, gql.data.alpha_pool_history.observed_block,
+        reply.result.structuredContent.observed_block] }));
+    if (!moved || attempt >= 3) throw mismatch;
+    await delay(5000);
   }
-  await delay(1650);
-  const start = performance.now();
-  const reply = await mcpRpc(mcp, "mcp-conformance", "tools/call", {
-    name: "invoke_read_tool",
-    arguments: { name: "get_alpha_pool_history", arguments: args,
-      context: "Check pool history pagination, raw amounts and finalized coverage" },
-  });
-  assert.ok(!reply.error && !reply.result?.isError);
-  const elapsed = Math.round(performance.now() - start);
-  const selected = (row: Record<string, unknown>) => {
-    const { performance, ...history } = row;
-    return args.include_performance ? row : history;
-  };
-  assert.deepEqual(gql.data.alpha_pool_history, selected(data));
-  assert.deepEqual(selected(reply.result.structuredContent), selected(data));
-  console.log(JSON.stringify({ netuid, before: args.before, count: data.epoch_count,
-    next: data.next_before, rest_graphql_mcp_ms: [ms, gql.ms, elapsed] }));
-  return data;
 }
 
 // Inspect the exact public storage at the observation hash. Never assume
