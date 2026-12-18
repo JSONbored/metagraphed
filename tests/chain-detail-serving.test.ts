@@ -372,11 +372,3 @@ describe("the MCP tools decline the same gap", () => {
   });
 });
 
-describe("GraphQL runs the same cascade", () => {
-  // The third caller of `answerBlockDetail`, and the one #10394 changed: its
-  // resolvers now pass the network through, and the network is what decides
-  // whether the hot leg is consulted at all. REST and MCP pin the cascade
-  // above; the GraphQL half of it was reached by no test, so the hot callbacks
-  // its resolvers hand in could have been wired to the wrong loader and every
-  // suite would still have passed on the cold answer underneath.
-});

@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { buildSchema, parse, validate } from "graphql";
-import { SDL } from "../generated/graphql/schema.ts";
 import {
   projectionIssue,
   sharedEconomicsBlock,
@@ -31,19 +29,18 @@ describe("subnet detail and discovery comparisons", () => {
     };
     const other = { ...first, netuid: 8, slug: "eight" };
     const rest = { subnets: [first, other] };
-    const graphql = { subnets: [other, first] };
     const mcp = { count: 1, results: [first] };
     for (const tool of ["find_subnet_for_task", "find_subnets_by_capability"]) {
       const args = SUBNET_PROJECTIONS[tool].args({})!;
       assert.ok(args.task || args.capability);
-      assert.equal(projectionIssue(tool, args, rest, mcp, graphql), null);
-      assert.ok(projectionIssue(tool, args, rest, mcp, {}));
+      assert.equal(projectionIssue(tool, args, rest, mcp), null);
+      assert.ok(projectionIssue(tool, args, rest, mcp));
       const changed = { subnets: [{ ...first, callable_count: 1 }] };
-      assert.ok(projectionIssue(tool, args, changed, mcp, graphql));
+      assert.ok(projectionIssue(tool, args, changed, mcp));
       const empty = { count: 0, results: [] };
-      assert.ok(projectionIssue(tool, args, rest, empty, graphql));
+      assert.ok(projectionIssue(tool, args, rest, empty));
       const duplicate = { count: 2, results: [first, first] };
-      assert.ok(projectionIssue(tool, args, rest, duplicate, graphql));
+      assert.ok(projectionIssue(tool, args, rest, duplicate));
     }
   });
 

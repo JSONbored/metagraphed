@@ -61,11 +61,6 @@ import {
   schemaRefForArtifactPath,
   type RouteQuerySchemas,
 } from "./contracts.ts";
-import {
-  GRAPHQL_EXPOSURES,
-  SUBSCRIPTION_EXPOSURES,
-  type GraphqlExposure,
-} from "../schemas-src/graphql/query-exposures.ts";
 import { MCP_EXPOSURES, type McpExposure } from "./mcp-tool-exposures.ts";
 
 /** The REST route serving an operation: an API route or a feed route. */
@@ -88,8 +83,6 @@ export interface Operation {
    * conflating the two is what #10772 spent an issue undoing.
    */
   readonly rest: RestRoute | null;
-  /** Every GraphQL field exposing it. Empty where GraphQL does not. */
-  readonly graphql: readonly GraphqlExposure[];
   /** Every MCP tool exposing it. Empty where MCP does not. */
   readonly mcp: readonly McpToolExposure[];
 }
@@ -135,13 +128,12 @@ function buildOperations(): readonly Operation[] {
   interface Draft {
     id: string;
     rest: RestRoute | null;
-    graphql: GraphqlExposure[];
     mcp: McpToolExposure[];
   }
   const drafts = new Map<string, Draft>();
   const draft = (id: string, rest: RestRoute | null): Draft => {
     if (drafts.has(id)) throw new DuplicateOperationError(id);
-    const created: Draft = { id, rest, graphql: [], mcp: [] };
+    const created: Draft = { id, rest, mcp: [] };
     drafts.set(id, created);
     return created;
   };
@@ -162,13 +154,6 @@ function buildOperations(): readonly Operation[] {
     return found;
   };
 
-  for (const exposure of [...GRAPHQL_EXPOSURES, ...SUBSCRIPTION_EXPOSURES]) {
-    attach(
-      exposure.operation,
-      exposure.field,
-      `GraphQL field ${exposure.field}`,
-    ).graphql.push(exposure);
-  }
   for (const [tool, exposure] of Object.entries(MCP_EXPOSURES)) {
     attach(exposure.operation, tool, `MCP tool ${tool}`).mcp.push({
       ...exposure,

@@ -5,7 +5,6 @@ import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { API_ROUTES, PUBLIC_ARTIFACTS } from "../src/contracts.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { reconstructEmissionPipeline } from "../src/emission-pipeline.ts";
-import { GRAPHQL_EXPOSURES } from "../schemas-src/graphql/query-exposures.ts";
 import {
   LEGACY_EMISSION_SHARE_DESCRIPTION,
   PIPELINE_EMISSION_SHARE_DESCRIPTION,

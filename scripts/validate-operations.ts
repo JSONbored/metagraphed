@@ -27,10 +27,6 @@
 
 import { pathToFileURL } from "node:url";
 import { OPERATIONS, type Operation } from "../src/operations.ts";
-import {
-  GRAPHQL_EXPOSURES,
-  type GraphqlExposure,
-} from "../schemas-src/graphql/query-exposures.ts";
 import { MCP_EXPOSURES, type McpExposure } from "../src/mcp-tool-exposures.ts";
 
 /**
@@ -123,20 +119,11 @@ export interface OperationsReport {
  */
 export function checkOperations(
   operations: readonly Operation[] = OPERATIONS,
-  graphqlExposures: readonly GraphqlExposure[] = GRAPHQL_EXPOSURES,
   mcpExposures: Readonly<Record<string, McpExposure>> = MCP_EXPOSURES,
   declaredUnexposed: Readonly<Record<string, string>> = DECLARED_UNEXPOSED,
 ): OperationsReport {
   const known = new Set(operations.map((operation) => operation.id));
   const unresolved: string[] = [];
-  for (const exposure of graphqlExposures) {
-    if (exposure.operation === null) continue;
-    if (!known.has(exposure.operation)) {
-      unresolved.push(
-        `GraphQL field ${exposure.field} names operation "${exposure.operation}"`,
-      );
-    }
-  }
   for (const [tool, exposure] of Object.entries(mcpExposures)) {
     for (const id of [
       ...(exposure.operation === null ? [] : [exposure.operation]),
@@ -151,7 +138,7 @@ export function checkOperations(
   const unexposed: string[] = [];
   const usedDeclarations = new Set<string>();
   for (const operation of operations) {
-    if (operation.graphql.length > 0 || operation.mcp.length > 0) continue;
+    if (operation.mcp.length > 0) continue;
     if (operation.id in declaredUnexposed) {
       usedDeclarations.add(operation.id);
       continue;

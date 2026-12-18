@@ -322,4 +322,3 @@ describe("the DATA_API tier, when it is bound", () => {
   });
 });
 
-describe("subnet_emission_split_history over GraphQL", () => {});

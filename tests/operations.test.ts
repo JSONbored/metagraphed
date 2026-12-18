@@ -20,10 +20,8 @@ import {
   checkOperations,
   DECLARED_UNEXPOSED,
 } from "../scripts/validate-operations.ts";
-import { GRAPHQL_EXPOSURES } from "../schemas-src/graphql/query-exposures.ts";
 import { MCP_EXPOSURES } from "../src/mcp-tool-exposures.ts";
 import { API_ROUTES, FEED_ROUTES } from "../src/contracts.ts";
-import { QUERY_BINDINGS } from "../schemas-src/graphql/published-names.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
 
 describe("OPERATIONS", () => {
@@ -47,18 +45,8 @@ describe("OPERATIONS", () => {
   });
 
   test("a surface exposing an operation twice is representable", () => {
-    // Not a hypothetical: 4 operations carry more than one GraphQL field and 16
-    // carry more than one MCP tool. An optional `graphql?: Field` would have
-    // made the second one an exception to smuggle somewhere.
-    const multiGraphql = OPERATIONS.filter((o) => o.graphql.length > 1);
     const multiMcp = OPERATIONS.filter((o) => o.mcp.length > 1);
-    assert.ok(multiGraphql.length > 0, "expected a shared-route GraphQL pair");
     assert.ok(multiMcp.length > 0, "expected a shared-route MCP pair");
-    const boards = operationById("registry-leaderboards");
-    assert.deepEqual(boards.graphql.map((exposure) => exposure.field).sort(), [
-      "opportunity_boards",
-      "registry_leaderboards",
-    ]);
   });
 
   test("a surface-only operation is an operation, not an omission", () => {
@@ -69,10 +57,6 @@ describe("OPERATIONS", () => {
     // cannot tell "no route" from "a route I misspelled".
     const saved = operationById("saved_query");
     assert.equal(saved.rest, null);
-    assert.deepEqual(
-      saved.graphql.map((exposure) => exposure.field),
-      ["saved_query"],
-    );
   });
 
   test("a miss is a typed error, never null", () => {
@@ -123,26 +107,6 @@ describe("OPERATIONS", () => {
 });
 
 describe("the derived surface tables", () => {
-  test("QUERY_BINDINGS reproduces every declared GraphQL exposure", () => {
-    assert.equal(QUERY_BINDINGS.length, GRAPHQL_EXPOSURES.length);
-    const byField = new Map(
-      QUERY_BINDINGS.map((binding) => [binding.field, binding]),
-    );
-    for (const exposure of GRAPHQL_EXPOSURES) {
-      const binding = byField.get(exposure.field);
-      assert.ok(binding, `${exposure.field} missing from QUERY_BINDINGS`);
-      assert.equal(binding.returns, exposure.returns);
-      assert.equal(binding.description, exposure.description);
-      assert.equal(binding.reshapes, exposure.reshapes);
-      // The path is READ from the route table now, not restated beside it.
-      assert.equal(
-        binding.route,
-        exposure.operation === null
-          ? null
-          : (operationById(exposure.operation).rest?.path ?? null),
-      );
-    }
-  });
 
   test("MCP_TOOL_ROUTES reproduces every declared tool exposure", () => {
     assert.equal(
@@ -185,20 +149,6 @@ describe("validate:operations", () => {
     assert.equal(report.total, OPERATIONS.length);
   });
 
-  test("it FAILS on a GraphQL field naming an operation that does not exist", () => {
-    const report = checkOperations(OPERATIONS, [
-      ...GRAPHQL_EXPOSURES,
-      {
-        field: "invented_field",
-        operation: "no-such-operation",
-        returns: "JSON",
-        description: "under test",
-      },
-    ]);
-    assert.equal(report.unresolved.length, 1);
-    assert.match(report.unresolved[0]!, /invented_field/);
-    assert.match(report.unresolved[0]!, /no-such-operation/);
-  });
 
   test("it FAILS on an MCP tool naming an operation that does not exist", () => {
     const report = checkOperations(OPERATIONS, GRAPHQL_EXPOSURES, {
@@ -222,7 +172,6 @@ describe("validate:operations", () => {
     const orphan: Operation = {
       id: "orphan-operation",
       rest: null,
-      graphql: [],
       mcp: [],
     };
     const report = checkOperations([...OPERATIONS, orphan]);
@@ -233,7 +182,6 @@ describe("validate:operations", () => {
   test("a STALE declaration fails, so the list only shrinks", () => {
     const report = checkOperations(
       OPERATIONS,
-      GRAPHQL_EXPOSURES,
       MCP_EXPOSURES,
       {
         ...DECLARED_UNEXPOSED,
@@ -249,7 +197,7 @@ describe("validate:operations", () => {
     for (const id of Object.keys(DECLARED_UNEXPOSED)) {
       const operation = operationById(id);
       assert.equal(
-        operation.graphql.length + operation.mcp.length,
+        operation.mcp.length,
         0,
         `${id} is declared unexposed but has a surface`,
       );

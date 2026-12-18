@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { buildSchema, parse, validate } from "graphql";
-import { SDL } from "../generated/graphql/schema.ts";
 import {
   catalogIndex,
   catalogRead,
@@ -114,52 +112,31 @@ describe("the whole Finney directory", () => {
     assert.deepEqual(pauses, [60_000, 60_000]);
   });
 
-  test("each surface follows its own cursor and returns the same records", async () => {
-    const schema = buildSchema(SDL);
-    assert.deepEqual(validate(schema, parse(subnetPageQuery(null))), []);
-    assert.deepEqual(validate(schema, parse(subnetPageQuery("0"))), []);
-    const graphql = await compareDirectory(index, "graphql", async (cursor) => {
-      if (cursor === null) return { total: 2, items: [root], next_cursor: "0" };
-      assert.equal(cursor, "0");
-      return { total: 2, items: [other], next_cursor: null };
-    });
-    const mcp = await compareDirectory(index, "mcp", async (cursor) => {
-      const { name, ...row } = cursor === null ? root : other;
-      return {
-        total: 2,
-        returned: 1,
-        subnets: [{ ...row, title: name }],
-        next_cursor: cursor === null ? 1 : null,
-      };
-    });
-    assert.equal(graphql, 2);
-    assert.equal(mcp, 2);
-  });
 
   test("empty, repeated and missing records cannot pass a matching total", async () => {
     assert.throws(() => catalogIndex({ subnets: [] }), /Empty REST/);
     assert.throws(() => catalogIndex({ subnets: [root, root] }), /Duplicate/);
     const page = { total: 2, next_cursor: null };
     await assert.rejects(
-      compareDirectory(index, "graphql", async () => null),
+      compareDirectory(index, "mcp", async () => null),
       /declined/,
     );
     await assert.rejects(
-      compareDirectory(index, "graphql", async () => ({
+      compareDirectory(index, "mcp", async () => ({
         ...page,
         items: [root],
       })),
       /incomplete/,
     );
     await assert.rejects(
-      compareDirectory(index, "graphql", async () => ({
+      compareDirectory(index, "mcp", async () => ({
         ...page,
         items: [root, root],
       })),
       /duplicate SN0/,
     );
     await assert.rejects(
-      compareDirectory(index, "graphql", async (cursor) => ({
+      compareDirectory(index, "mcp", async (cursor) => ({
         total: 2,
         items: [cursor === null ? root : other],
         next_cursor: "0",
@@ -203,12 +180,12 @@ describe("the public surface audit trail", () => {
     assert.throws(() => compare({ ...trail, change_count: 1 }), /SN35.*count/);
     const reversed = { ...trail, changes: [...trail.changes].reverse() };
     assert.throws(
-      () => compareSurfaceHistory(35, trail, reversed, trail),
-      /SN35.*GraphQL/,
+      () => compareSurfaceHistory(35, trail, reversed),
+      /SN35.*MCP/,
     );
     const edited = { ...trail, changes: [change, change] };
     assert.throws(
-      () => compareSurfaceHistory(35, trail, trail, edited),
+      () => compareSurfaceHistory(35, trail, edited),
       /SN35.*MCP/,
     );
     const later = { ...change, recorded_at: "2026-12-15T00:00:00Z" };
@@ -229,19 +206,10 @@ describe("an exact timeline", () => {
     entries: [{ block_number: 2627691 }, { block_number: 9568319 }],
   };
 
-  const graphql = {
-    ...timeline,
-    entries: timeline.entries.map((entry) => ({
-      ...entry,
-      first_observed_block: null,
-      event_index: null,
-      event_method: null,
-    })),
-  };
 
   test("capture time can advance independently of the changes", () => {
     const later = { ...timeline, observed_block: 9717915 };
-    assert.equal(compareTimeline(7, timeline, graphql, later), 2);
+    assert.equal(compareTimeline(7, timeline, later), 2);
   });
 
   test("a sampled, incomplete or reordered answer fails with its netuid", () => {
@@ -249,18 +217,18 @@ describe("an exact timeline", () => {
     const short = { ...timeline, entries: [] };
     const reversed = { ...timeline, entries: [...timeline.entries].reverse() };
     const compare = (other: typeof timeline | null) =>
-      compareTimeline(7, timeline, graphql, other);
+      compareTimeline(7, timeline, other);
     assert.throws(
-      () => compareTimeline(7, sampled, graphql, sampled),
+      () => compareTimeline(7, sampled, sampled),
       /SN7 exact/,
     );
     assert.throws(
-      () => compareTimeline(7, timeline, null, timeline),
-      /GraphQL/,
+      () => compareTimeline(7, timeline, null),
+      /MCP/,
     );
     assert.throws(
-      () => compareTimeline(7, timeline, reversed, timeline),
-      /GraphQL event/,
+      () => compareTimeline(7, timeline, reversed),
+      /event payload/,
     );
     assert.throws(() => compare(null), /SN7.*MCP/);
     assert.throws(() => compare(short), /SN7.*length/);
