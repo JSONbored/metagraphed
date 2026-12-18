@@ -157,17 +157,6 @@ function liveWindow(window: string): Row {
 
 /** No HTTP at all: the live tier is the native store, and cold telemetry uses
  * real immutable objects. */
-async function withBothStores<T>(run: () => Promise<T>): Promise<T> {
-  const original = globalThis.fetch;
-  globalThis.fetch = (async (url: string) => {
-    throw Error(`Unexpected network request: ${url}`);
-  }) as unknown as typeof fetch;
-  try {
-    return await run();
-  } finally {
-    globalThis.fetch = original;
-  }
-}
 
 
 

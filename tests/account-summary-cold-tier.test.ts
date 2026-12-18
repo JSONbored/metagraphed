@@ -124,7 +124,6 @@ describe("all three account-summary surfaces go through the one composer", () =>
   const sources = {
     REST: "workers/request-handlers/entities.ts",
     MCP: "src/mcp-server.ts",
-    GraphQL: "src/graphql.ts",
   } as const;
 
   // #9263 tightened this from "every surface calls the loader" to "every

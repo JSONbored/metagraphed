@@ -176,6 +176,5 @@ describe("the runtime-API routes", () => {
   });
 });
 
-describe("the runtime-API GraphQL fields", () => {});
 
 describe("a failure that is not a refused argument", () => {});

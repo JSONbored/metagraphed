@@ -82,11 +82,6 @@ function fixture(amount: number | null, age: number | null = 1000) {
   });
   return { env, priceReads: () => priceReads };
 }
-function graphqlShape(block: Row) {
-  return Object.fromEntries(
-    blockFields.map((key) => [key, block[key] ?? null]),
-  );
-}
 
 for (const [label, amount, age, expectedUsd] of [
   ["measured activity", 2.5, 1000, 5],
@@ -95,7 +90,7 @@ for (const [label, amount, age, expectedUsd] of [
   ["stale price", 2.5, 3 * 3600_000, null],
   ["missing price", 2.5, null, null],
 ] as const) {
-  test(`REST, MCP and GraphQL block detail and feed preserve ${label}`, async () => {
+  test(`REST and MCP block detail and feed preserve ${label}`, async () => {
     const { env, priceReads } = fixture(amount, age);
     const restDetail = (
       await jsonBody(
@@ -125,18 +120,6 @@ for (const [label, amount, age, expectedUsd] of [
     )!.handler({ limit: 1, offset: 0 } as never, { env } as never);
     assert.deepEqual(mcpDetail, restDetail);
     assert.deepEqual(mcpFeed, restFeed);
-    const detail = await graphql(
-      env,
-      `{block(ref:"123"){block{${blockFields.join(" ")}}}}`,
-    );
-    const feed = await graphql(
-      env,
-      `{blocks(limit:1,offset:0){items{${blockFields.join(" ")}} total next_cursor}}`,
-    );
-    assert.deepEqual(detail.block.block, graphqlShape(restDetail.block));
-    assert.deepEqual(feed.blocks.items, restFeed.blocks.map(graphqlShape));
-    assert.equal(feed.blocks.total, restFeed.block_count);
-    assert.equal(feed.blocks.next_cursor, restFeed.next_cursor);
     if (age !== null)
       assert.equal(
         priceReads(),

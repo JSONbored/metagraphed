@@ -8,7 +8,6 @@ import {
   compareSurfaceHistory,
   compareTimeline,
   compareTurnoverPages,
-  subnetPageQuery,
   surfaceHistoryQuery,
   turnoverPageQuery,
 } from "../scripts/lib/finney-catalog.ts";

@@ -4304,7 +4304,6 @@ describe("inverse contract coverage (dispatched ⊆ contracted)", () => {
     "/api/v1/chain/stream", // realtime firehose (#4982): SSE or WS, not a JSON artifact (OpenAPI-documented as its own non-envelope path since #11045, still not an API_ROUTES entry)
     "/api/v1/events", // SSE change feed (text/event-stream)
     "/api/v1/feeds/", // SSE/webhook feed prefix
-    "/api/v1/graphql", // GraphQL POST layer over the same artifacts
     "/api/v1/icon", // image proxy (binary), not a JSON artifact
     "/api/v1/search/semantic", // AI-gated semantic search, mainnet-only special
     "/api/v1/testnet/subnets", // network-prefix rewrite, not its own route
@@ -4487,18 +4486,4 @@ describe("non-GET methods: 405 for a real route, 404 for a path that is not one"
     );
   });
 
-  test("a write route is unaffected — it returns before the gate", async () => {
-    // /api/v1/graphql takes POST; reaching the gate at all would break it.
-    const res = await handleRequest(
-      req("/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: "{ __typename }" }),
-      }),
-      createLocalArtifactEnv() as unknown as Env,
-      {},
-    );
-    assert.notEqual(res.status, 405);
-    assert.notEqual(res.status, 404);
-  });
 });
