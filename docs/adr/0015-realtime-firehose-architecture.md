@@ -70,9 +70,10 @@ firehose's two halves live.
    needs a `wrangler.jsonc` migration (one-way/versioned; get the class shape
    right the first time). It serves SSE and WS directly, using hibernatable
    WebSocket handling so idle subscribers don't pin DO compute.
-4. **GraphQL subscriptions and MCP resource subscriptions (#4983) are thin
-   protocol adapters over the same DO connection**, not a second event
-   pipeline — one hub, four transports, matching #2114's original framing.
+4. **MCP resource subscriptions (#4983) are a thin protocol adapter over the
+   same DO connection**, not a second event pipeline. GraphQL subscriptions,
+   added here as the fourth transport, were later removed with the GraphQL
+   surface.
 5. **The alerter (#4984) is a consumer of the hub, not a parallel path** —
    it subscribes like any other client, evaluates trigger definitions against
    the stream, and reuses the existing webhook delivery infrastructure

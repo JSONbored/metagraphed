@@ -47,7 +47,7 @@ The network-parameter freshness reader continues to read only the successful
 key without making an RPC call. A recent failed attempt cannot advance the
 freshness timestamp or mark unavailable data current. Request cache hits retain
 the original timestamps, nulls, empty results and status reasons; envelopes never
-enter REST, GraphQL or MCP response bodies.
+enter REST or MCP response bodies.
 
 Expired or malformed failure envelopes are misses. Read and write failures remain
 non-fatal through each reader's existing fallback. The crowdloan directory still

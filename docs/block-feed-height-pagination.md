@@ -3,7 +3,7 @@
 A head persistence retry observes older blocks after newer blocks. The recorded
 `observed_at` remains the actual observation time; it is not chain order.
 Fresh block-feed requests therefore order by descending block height. REST, MCP,
-GraphQL and the unique-height store reader use the same versioned cursor codec.
+The unique-height store reader uses the same versioned cursor codec.
 
 New opaque tokens start with `bh1.`. They include nullable height, observation,
 and retained source/ordinal identity. Retained rows order by height descending,

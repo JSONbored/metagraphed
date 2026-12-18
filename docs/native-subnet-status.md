@@ -1,7 +1,7 @@
 # Native subnet-status actor preparation
 
 The current realtime owners have different lifetimes. `ChainFirehoseHub` owns
-head cursors, polling alarms, live SSE and hibernatable WebSocket/GraphQL
+head cursors, polling alarms, live SSE and hibernatable WebSocket
 connections. `McpSessionHub` owns per-session state, replay/coalescing, one
 resident SSE stream, keepalives and idle/cleanup alarms. `SubnetStatusHub` owns
 only the persisted `byNetuid` membership index and pointer notification fanout.
@@ -46,5 +46,5 @@ no exactly-once delivery claim or durable notification outbox.
 No listener, recurring alarm, production binding, imported state or fleet job
 is installed by this preparation. Stop admission and await the service's
 `close()` before closing its shared PostgreSQL pool. The service never closes
-that pool. MCP resident SSE ownership, chain WebSocket/GraphQL transport and the
+that pool. MCP resident SSE ownership, chain WebSocket transport and the
 alarm-backed owners remain separate migration work.

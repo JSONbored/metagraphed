@@ -61,5 +61,5 @@ subscribe, unsubscribe, stream, termination and realtime notification callers.
 An absent capability retains the current Worker namespace path; a malformed
 selected one fails closed. `CHAIN_FIREHOSE_SERVICE` provides the existing
 reverse-subscription protocol without emulating a Durable Object namespace.
-The chain's native WebSocket/GraphQL transport and head-polling actor remain
+The chain's native WebSocket transport and head-polling actor remain
 separate work.

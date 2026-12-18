@@ -7,8 +7,8 @@ claims; RPC work and every connected SSE/WebSocket client remain outside them.
 
 The chain service requires explicit MCP-session, alerter and head-source
 capabilities. Missing or malformed native capabilities are a readiness failure.
-Native readiness loads the existing GraphQL schema before accepting a socket;
-the Worker retains its lazy startup behavior. Long-lived GraphQL subscription
+Native readiness validates the chain core before accepting a socket;
+the Worker retains its lazy startup behavior. Long-lived native subscription
 promises are tracked through close without blocking later protocol messages or
 unrelated ingestion calls.
 Completing a quiet subscription ends its source iterator immediately; it does
@@ -23,7 +23,7 @@ Native upgrades use the existing HTTP listener through an explicit upgrade
 handler. The listener remains opt-in, with an explicit origin, bind address and
 limits. Peer identity comes from its socket; incoming forwarding and Cloudflare
 identity headers are discarded. The public paths remain the chain stream and
-GraphQL paths. Socket admission, payloads, pending writes, subscriptions and
+WebSocket paths. Socket admission, payloads, pending writes, subscriptions and
 shutdown all have finite bounds.
 
 Constructing the chain service acquires its database lease and arms bounded

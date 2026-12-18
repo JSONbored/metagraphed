@@ -41,7 +41,7 @@ optional `page_snapshot` control and return `snapshot` beside `next_cursor`:
 `get_subnet_endpoints`, `list_subnet_endpoints`, `list_surfaces`,
 `get_subnet_surfaces` and `list_subnet_surfaces`. Their checked identity uses the
 canonical mainnet REST route and validated provider/netuid subject, including Root 0.
-Other MCP collections and GraphQL retain legacy offsets without this guarantee.
+Other MCP collections retain legacy offsets without this guarantee.
 
 REST failures retain `400 invalid_query` and `meta.parameter`; the additive
 `meta.catalog_paging.reason` distinguishes `catalog_changed`,
@@ -145,9 +145,7 @@ fixture, freshness, agent-catalog and coverage-depth views. These transports
 preserve legacy behavior. Only the eight explicitly classified endpoint/surface
 tools above offer checked walks; other tools make no such guarantee. The capped
 `list_enrichment_targets` recommendation is not a continuation feed; the
-separate `list_review_enrichment_targets` catalog is. GraphQL collection and
-nested-list offsets likewise do not advertise the REST snapshot control.
-
+separate `list_review_enrichment_targets` catalog is.
 `search_tools` already uses its own bounded deployment/query/offset cursor.
 Blocks, extrinsics, chain/account events, transfers, identity histories, sudo,
 governance and subnet hyperparameter histories retain their separate opaque or

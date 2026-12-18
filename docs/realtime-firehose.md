@@ -3,7 +3,7 @@
 > **Partly historical (2026-08-05).** The ingest half of this document — the Postgres
 > `AFTER INSERT` trigger, the `chain_firehose_outbox` table, and the box-side relay that
 > drained it — was retired with Postgres and the box (#9426). The Durable Object hub, the
-> SSE/GraphQL/MCP fan-out and the rate-limiting design below are all still live.
+> SSE/MCP fan-out and the rate-limiting design below are all still live.
 >
 > **The hub now polls the chain head itself** (#204, `src/head-poller.ts`): an alarm in the
 > Durable Object reads `CHAIN_HEAD_RPC_URL` every `CHAIN_HEAD_POLL_INTERVAL_MS` (default 6s),
@@ -34,7 +34,7 @@ TODAY (#204)
         │
         ├→ JSON-RPC to CHAIN_HEAD_RPC_URL (public archive) → new block?
         │
-        ├→ broadcast to subscribers        → SSE / WS (#4982) / GraphQL subs / MCP (#4983)
+        ├→ broadcast to subscribers        → SSE / WS (#4982) / MCP (#4983)
         └→ write blocks_head
 
   main Worker's 15-minute cron → POST /poll-start → re-arms the alarm if it ever stopped
@@ -172,56 +172,18 @@ are capped (`CHAIN_FIREHOSE_MAX_WS_CONNECTIONS`) and a dead socket is
 reconciled via try/catch around `send()` plus the hibernation runtime's own
 `state.getWebSockets()` pruning.
 
-**Hibernation survival (found by adversarial review, 2026-07-13):** a
-Durable Object is reconstructed from scratch (constructor runs again) on
-every hibernation wake, idle eviction, and Worker code deploy. The
-`WebSocket` objects themselves survive that cycle (`state.getWebSockets()`,
-tag included), but `graphqlWsSockets`/`graphqlWsServer` are fresh,
-in-memory-only state that does not -- an earlier version of this class let a
-graphql-ws socket that survived reconstruction but was no longer in the
-fresh `graphqlWsSockets` WeakMap silently fall through to the plain-firehose
-send path, corrupting the wire protocol for that client (raw JSON instead of
-a framed `graphql-transport-ws` message) on every redeploy a graphql-ws
-client happened to be connected across. Fixed: `broadcast()`/
-`webSocketMessage` now detect this case (tagged via
-`state.getWebSockets(GRAPHQL_WS_SOCKET_TAG)`, absent from `graphqlWsSockets`)
-and close the socket with `1012` ("Service Restart") instead, so the
-client's own reconnect logic re-establishes a fresh handshake -- graphql-ws
-has no session-resumption mechanism, so silently trying to "fix" the stale
-connection in place isn't an option.
-
-GraphQL `chainEvents` subscriptions are ALSO capped
-(`CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS`, also found by adversarial
-review): graphql-ws multiplexes many independent subscriptions over one
-WebSocket connection and only rejects a _duplicate_ operation id, never a
-total count, so the WS connection cap alone doesn't bound subscription count
--- a single connection could otherwise open unboundedly many subscriptions,
-each one costing a real `execute()`+`send()` on every future `broadcast()`.
-`subscribeChainEvents` returns `null` at the cap; `src/graphql.ts`'s
-resolver turns that into a clear `GraphQLError` rather than hanging the
-client on a stream that will never yield.
 
 **Per-IP sub-quotas (#5004):** every cap above is global, so one actor
 looping past it could otherwise lock out every other client of that
 transport. `CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP` (20, `resolveClientIp`)
-bounds SSE connections, plain-firehose WS connections, and graphql-ws
-socket upgrades per IP -- well under the global caps, tracked via
+bounds SSE and plain-firehose WS connections per IP -- well under the global caps, tracked via
 `sseClientsByIp`/`wsClientsByIp` and released on the same
 connect/disconnect lifecycle hooks the underlying `sseClients`/
 `state.getWebSockets()` bookkeeping already uses, so the two can never
 drift apart. Because hibernatable WebSockets survive Durable Object
 reconstruction while in-memory Maps do not, the WS per-IP count is rebuilt
 from each surviving socket's serialized `{ ip }` attachment before every WS
-admission check. A WS-connection cap alone doesn't bound how many `chainEvents`
-subscriptions get multiplexed onto one already-open graphql-ws socket
-(graphql-ws itself imposes no per-socket subscription limit), so
-`CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP` (20) is a second,
-independent sub-quota on subscription count, with the connecting IP
-threaded from the WS upgrade through graphql-ws's own `opened()`/`context()`
-extension point (`ctx.extra.ip` -> `context.clientIp`) into
-`subscribeChainEvents`. The SSE and GraphQL-subscription per-IP Maps remain
-in-memory only; unlike accepted WebSockets, those live stream/subscription
-objects do not survive Durable Object reconstruction.
+admission check. The SSE per-IP Map remains in-memory only, unlike accepted WebSockets.
 
 Testability: this repo has no Durable Object-capable test harness (no
 `@cloudflare/vitest-pool-workers`/Miniflare). Every actual decision the hub
@@ -236,59 +198,11 @@ equivalent) is `/* v8 ignore */`-marked, not the whole class.
 `tests/chain-firehose-routes.test.ts` covers the `workers/api.ts`
 routing/auth boundary (mirroring the existing `*-sync-proxy` test shape).
 
-## GraphQL subscriptions (#4983, live)
-
-`Subscription.chainEvents(tables: [ChainFirehoseTable!]): ChainEvent!`
-(`src/graphql.ts`) is a thin protocol adapter over this SAME hub, not a
-second event pipeline -- exactly like SSE/WS are. Reached over WebSocket at
-the SAME `/api/v1/graphql` path the existing POST query layer uses,
-negotiated via `Sec-WebSocket-Protocol: graphql-transport-ws`
-([graphql-ws](https://github.com/enisdenjo/graphql-ws)'s wire protocol);
-POSTing a subscription operation to the regular query endpoint returns a
-standard GraphQL error, same as any other GraphQL server.
-
-`ChainFirehoseHub` owns a `graphql-ws` `Server` instance (`makeServer`) and
-adapts it onto the hibernation API: a graphql-ws connection is tagged
-(`GRAPHQL_WS_SOCKET_TAG`) and tracked separately from plain firehose sockets
-(`graphqlWsSockets`, a `WeakMap` from socket to that connection's graphql-ws
-callbacks) so the two populations never cross-contaminate -- a raw firehose
-JSON payload landing on a graphql-ws socket would corrupt the wire protocol
-for any real client. Each active `chainEvents` subscription is backed by
-`createAsyncRepeater()`, a minimal push-based async iterator `broadcast()`
-feeds directly (`chainEventSubscribers`), which graphql-js's own `subscribe()`
-consumes to produce properly-framed `{type: "next", payload: {...}}` messages.
-
-**Security-reviewed and fixed before merge**: graphql-ws's wire protocol
-accepts query/mutation operations over the same `subscribe` message as
-subscriptions, not just subscriptions -- left unchecked, a WS client could
-execute the full read `Query` type over this transport, bypassing both the
-POST endpoint's rate limiter (`graphqlRateLimited`, never consulted for an
-upgraded connection) and its `maxDepthRule`/`maxComplexityRule` guards
-entirely (graphql-ws only applies bare `specifiedRules` by default).
-`makeServer`'s `onSubscribe` hook now runs `validateChainEventsSubscribePayload`
-(pure, unit-tested), which rejects any non-subscription operation outright
-and otherwise validates with the SAME rule set POST uses.
-
-Unit-tested against graphql-js's real `subscribe()` engine (not a hand-rolled
-simulation) and against a stubbed Durable Object `state`. Cloudflare has a
-[documented history](https://github.com/cloudflare/workers-sdk/issues/1767)
-of not always echoing `Sec-WebSocket-Protocol` on upgrade responses in some
-contexts, so this was checked for real rather than assumed from docs alone:
-a real `wss` client (Node's native `WebSocket`, requesting the
-`graphql-transport-ws` subprotocol) against the live deployment completed
-the full `connection_init` → `connection_ack` → `subscribe` → `next`
-handshake, `ws.protocol` correctly negotiated as `"graphql-transport-ws"`,
-and received a real chain event (block 8608447) as a properly-framed `next`
-message -- confirmed 2026-07-13. (The first few attempts immediately after
-merge failed with a generic connection error; that was Cloudflare's global
-edge propagation lag for the new Worker version, not a protocol bug --
-retrying a couple of minutes later succeeded cleanly.)
-
 ## MCP resource subscriptions (#4983, live)
 
 Exposes the firehose as an MCP resource (`metagraph://chain/stream`) an agent
 client can subscribe to per the MCP resource-subscription spec
-(`resources/subscribe` + `notifications/resources/updated`). Unlike GraphQL
+(`resources/subscribe` + `notifications/resources/updated`).
 subscriptions above, this is deliberately NOT another population on
 `ChainFirehoseHub` -- it is a separate Durable Object, `McpSessionHub`
 (`workers/mcp-session-hub.ts`), one instance per `Mcp-Session-Id`. See that
@@ -339,14 +253,14 @@ read` round trip through two real (in-memory-backed) Durable Object
 instances on every CI run.
 
 **Verified live against the deployed Worker** (same bar as #4982's SSE/WS and
-this issue's own GraphQL-subscriptions verification, both above): a real
+the subscription verification above): a real
 client completed the full `initialize` (session minted) -> `resources/
 subscribe` -> `GET` (SSE stream opens) -> `resources/read` -> `resources/
 unsubscribe` -> `DELETE` (terminate) -> `GET` (404, session gone) lifecycle
 against `https://api.metagraph.sh/mcp`, and the push itself carried a real
 chain event: block 8608870, a `Balances.Deposit` `chain_events` row --
 confirmed 2026-07-13, immediately after #5007 merged and propagated (no
-Cloudflare edge-propagation retry needed this time, unlike the graphql-ws
+Cloudflare edge-propagation retry needed this time, unlike the earlier
 verification above).
 
 ## The alerter (#4984, live)
@@ -377,7 +291,7 @@ exactly one evaluator. Caches active trigger definitions (refreshed from
 Postgres via `DATA_API`'s internal-only active-list route, TTL
 `ALERTER_HUB_TRIGGER_CACHE_TTL_MS` = 5 minutes) rather than a per-event
 Postgres round-trip, since evaluation shares the same `broadcast()` call
-every other consumer (SSE/WS/GraphQL/MCP) is waiting on.
+every other consumer (SSE/WS/MCP) is waiting on.
 
 **Part 3 (live): delivery.** `deliverAlertMatch` (`workers/alerter-hub.ts`)
 dispatches to all four channels via pure request builders in the new
@@ -446,7 +360,7 @@ Part 3's own history:
   (`ALERTER_HUB_EVALUATE_TIMEOUT_MS`, 15s, `workers/chain-firehose-hub.ts`)
   both had no independent ceiling -- a slow Postgres query or a slow
   delivery fan-out could stall `broadcast()` itself, delaying every OTHER
-  firehose consumer's (SSE/WS/GraphQL/MCP) response, not just the alerter's.
+  firehose consumer's (SSE/WS/MCP) response, not just the alerter's.
 - **Unbounded delivery-fan-out concurrency**: a single chain event can match
   many distinct triggers; `evaluate()`'s delivery loop now runs through
   `mapBounded` (exported from `src/webhooks.ts`, `ALERT_DELIVERY_CONCURRENCY`
