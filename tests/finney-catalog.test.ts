@@ -118,24 +118,27 @@ describe("the whole Finney directory", () => {
     await assert.rejects(
       compareDirectory(index, "mcp", async () => ({
         ...page,
-        items: [root],
+        returned: 1,
+        subnets: [root],
       })),
       /incomplete/,
     );
     await assert.rejects(
       compareDirectory(index, "mcp", async () => ({
         ...page,
-        items: [root, root],
+        returned: 2,
+        subnets: [root, root],
       })),
       /duplicate SN0/,
     );
     await assert.rejects(
-      compareDirectory(index, "mcp", async (cursor) => ({
+      compareDirectory(index, "mcp", async () => ({
         total: 2,
-        items: [cursor === null ? root : other],
+        returned: 1,
+        subnets: [root],
         next_cursor: "0",
       })),
-      /repeated cursor/,
+      /MCP offset/,
     );
     await assert.rejects(
       compareDirectory(index, "mcp", async () => ({

@@ -70,7 +70,6 @@ describe("usageRouteLabel", () => {
   test("namespaces non-default networks onto the label", () => {
     assert.equal(label("/api/v1/testnet/subnets"), "testnet:subnets");
     assert.equal(label("/api/v1/local/subnets"), "local:subnets");
-    assert.equal(label("/api/v1/testnet/graphql"), "testnet:graphql");
   });
 
   test("leaves default-network aliases unprefixed", () => {

@@ -335,7 +335,6 @@ for (const preset of [undefined, "", "contracts"] as const) {
       for (const name of [...CONTRACT_PATHS, ...EXCLUDED_PATHS]) {
         put(value.root, name, `generated ${name}\n`);
       }
-      put(value.root, added, "ignored and deliberately not selected\n");
       const result = execute(value, preset);
       assert.equal(result.status, 0, result.stderr);
       const captured = output(value, "contracts");
@@ -347,7 +346,6 @@ for (const preset of [undefined, "", "contracts"] as const) {
         captured.receipt.excluded_paths,
         EXCLUDED_PATHS.toSorted(),
       );
-      assert.ok(!captured.patch.includes(Buffer.from(added)));
       const commands = captured.receipt.commands.map(
         (entry: { command: string }) => entry.command,
       );

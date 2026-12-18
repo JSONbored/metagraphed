@@ -1440,8 +1440,6 @@ export class ChainFirehoseHub implements DurableObject {
       }
       this.removeSseClient(entry);
     }
-    for (const entry of [...this.chainEventSubscribers])
-      if (entry.repeater) this.unsubscribeChainEvents(entry.repeater);
   }
 
   recordNativeSocketClose() {

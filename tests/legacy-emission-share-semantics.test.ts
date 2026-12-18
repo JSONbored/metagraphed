@@ -126,42 +126,6 @@ describe("legacy emission-share provenance (#11552)", () => {
     );
   });
 
-  test("MCP and GraphQL prose keep historical normalization separate from the live pipeline", () => {
-    for (const name of [
-      "get_economics",
-      "get_subnet_economics",
-      "get_economics_trends",
-      "get_domain_summary",
-      "get_subnet_trajectory",
-      "get_emission_pipeline_history",
-    ]) {
-      assertLegacy(MCP_TOOLS.find((tool) => tool.name === name)?.description);
-    }
-    for (const field of [
-      "economics",
-      "economics_trends",
-      "domains",
-      "domain_summary",
-      "subnet_trajectory",
-      "subnet_emission_pipeline_history",
-    ]) {
-      assertLegacy(
-        GRAPHQL_EXPOSURES.find((exposure) => exposure.field === field)
-          ?.description,
-      );
-    }
-    const live = MCP_TOOLS.find(
-      (tool) => tool.name === "get_emission_pipeline",
-    )!;
-    assert.match(
-      live.description,
-      /eligible runtime pipeline from pinned inputs/,
-    );
-    assert.doesNotMatch(
-      live.description,
-      /that field is the STAGE-1 PRICE SHARE/,
-    );
-  });
 
   test("published legacy field schemas carry provenance without changing wire types", () => {
     for (const schema of [

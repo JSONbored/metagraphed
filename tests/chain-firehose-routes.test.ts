@@ -358,7 +358,7 @@ test("native chain service handles streams and authenticated ingestion without n
     ).status,
     202,
   );
-  assert.deepEqual(calls, ["/subscribe", "/subscribe", "/ingest"]);
+  assert.deepEqual(calls, ["/subscribe", "/ingest"]);
 });
 
 test("a lost native owner retains the established SSE reconnect response", async () => {
