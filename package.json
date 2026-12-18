@@ -121,7 +121,6 @@
     "report:fallback-census": "node scripts/report-fallback-census.ts",
     "report:shape-duplicates": "node scripts/report-shape-duplicate-drift.ts",
     "report:undeclared-fields": "node scripts/report-undeclared-fields.ts",
-    "validate:published-names": "node scripts/validate-published-names.ts",
     "build:openapi-zod": "node scripts/generate-openapi-zod-components.ts",
     "surface:add": "node scripts/surface-add.ts",
     "subnet:new": "node scripts/subnet-new.ts",

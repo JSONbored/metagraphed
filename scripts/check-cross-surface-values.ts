@@ -1,29 +1,27 @@
-// Do the three surfaces answer the same question with the same NUMBER? (#10217)
+// Do the two surfaces answer the same question with the same NUMBER? (#10217)
 //
-// Schema parity is proven three ways -- REST<->MCP inputs (#10064), SDL<->routes
-// (#10065), each response against its own schema (conformance:mcp,
-// conformance:graphql). Not one of them compares the VALUES. Every gate asks
-// "is this the right shape?"; none asks "is this the right number?"
+// Schema parity is proven two ways -- REST<->MCP inputs (#10064) and each
+// response against its own schema (conformance:mcp). Not one of them compares
+// the VALUES. Every gate asks "is this the right shape?"; none asks "is this
+// the right number?"
 //
-// An empty array is schema-valid on all three surfaces, which is why #10200
+// An empty array is schema-valid on both surfaces, which is why #10200
 // (`surfaces: []` on two of three) and #10246 (`chain_transfers` 0 against its
 // REST twin's 2,859,197 in the same second) both survived every static check
 // and were found by hand.
 //
-// WHAT IS COMPARED. For each triple that already DECLARES it mirrors the
-// others -- `MCP_TOOL_ROUTES` on one side, the SDL's `Mirrors GET` annotation
-// on the other -- the top-level scalars each surface publishes, plus whether an
-// array is empty on one surface and not another. Nested comparison is
-// deliberately out: the three surfaces legitimately shape their nesting
-// differently (GraphQL renames a page's rows to `items`), and a deep diff would
-// report that as a defect on every route. The finalized extrinsic witness below
-// also compares its ordered event payload, whose shape is shared.
+// WHAT IS COMPARED. For each pair that already DECLARES it mirrors the other
+// (`MCP_TOOL_ROUTES`), the top-level scalars each surface publishes, plus
+// whether an array is empty on one surface and not another. Nested comparison
+// is deliberately out: the two surfaces legitimately shape their nesting
+// differently, and a deep diff would report that as a defect on every route.
+// The finalized extrinsic witness below also compares its ordered event
+// payload, whose shape is shared.
 //
 // OUT OF BAND, like its three siblings, and for the same reason: it needs
 // production data, and a check that cannot run on a pull request should not
 // pretend to.
 import { isDeepStrictEqual } from "node:util";
-import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { mcpRpc } from "./mcp-catalog.ts";
 import { verifyActivity } from "./lib/finney-activity.ts";
@@ -37,9 +35,6 @@ import {
   compareTimeline,
   compareTurnoverPages,
   readWithRetry,
-  subnetPageQuery,
-  surfaceHistoryQuery,
-  turnoverPageQuery,
 } from "./lib/finney-catalog.ts";
 import { SURFACE_HISTORY_LIMIT_MAX } from "../src/route-limits.ts";
 import {
@@ -47,13 +42,7 @@ import {
   sharedEconomicsBlock,
   SUBNET_PROJECTIONS,
 } from "./lib/subnet-projections.ts";
-import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
-import {
-  isQueryComplexityError,
-  planAll,
-  type FieldPlan,
-} from "./check-graphql-conformance.ts";
 import { concreteRoute, toolArguments } from "./conformance-subjects.ts";
 
 type Row = Record<string, unknown>;
@@ -72,8 +61,6 @@ const at = (row: unknown, ...keys: string[]): unknown => {
 // `no route matched this path` and a 404 body has no `data`, so the first run
 // of this sweep reported all 191 triples as "graphql did not answer" -- a
 // harness bug that reads exactly like a dead surface.
-const GRAPHQL_ENDPOINT =
-  process.env.GRAPHQL_ENDPOINT ?? "https://api.metagraph.sh/api/v1/graphql";
 const MCP_ENDPOINT = process.env.MCP_ENDPOINT ?? "https://api.metagraph.sh/mcp";
 const REST_ORIGIN = process.env.REST_ORIGIN ?? "https://api.metagraph.sh";
 const CALL_SPACING_MS = Number(process.env.CROSS_SURFACE_SPACING_MS ?? 1600);
@@ -82,7 +69,7 @@ const REQUEST_TIMEOUT_MS = 30000;
 const EXTRINSIC_EVENT_TOOL = "get_extrinsic_chain_events";
 // Some mirrors nest the identifier or name it differently. Match the
 // requested subject even when every reader returns the same wrong answer.
-type Subjects = [rest: Row, mcp: Row, graphql: Row];
+type Subjects = [rest: Row, mcp: Row];
 type SubjectCheck = (args: Row, rows: Subjects) => boolean;
 const SUBJECT_CHECKS: Record<string, SubjectCheck> = {
   get_domain_summary: ({ domain }, rows) =>
@@ -90,14 +77,12 @@ const SUBJECT_CHECKS: Record<string, SubjectCheck> = {
   get_evm_address_mapping: ({ h160 }, rows) =>
     rows.every((row) => row.h160 === h160),
   get_adapter: ({ slug }, rows) => rows.every((row) => row.slug === slug),
-  get_provider_detail: ({ slug }, [rest, mcp, graphql]) =>
+  get_provider_detail: ({ slug }, [rest, mcp]) =>
     at(rest, "provider", "id") === slug &&
-    at(mcp, "provider", "id") === slug &&
-    graphql.id === slug,
-  list_provider_endpoints: ({ slug }, [rest, mcp, graphql]) =>
+    at(mcp, "provider", "id") === slug,
+  list_provider_endpoints: ({ slug }, [rest, mcp]) =>
     at(rest, "provider", "id") === slug &&
-    mcp.slug === slug &&
-    graphql.slug === slug,
+    mcp.slug === slug,
   get_extrinsic: ({ ref }, rows) =>
     rows.every((row) => at(row, "extrinsic", "extrinsic_hash") === ref),
 };
@@ -371,68 +356,7 @@ async function restBody(path: string): Promise<Row | null> {
   }
 }
 
-async function graphqlField(plan: FieldPlan): Promise<Row | null> {
-  try {
-    const read = (query: string) =>
-      withTimeout(async (signal) => {
-        const res = await fetch(GRAPHQL_ENDPOINT, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query }),
-          signal,
-        });
-        return {
-          degraded: degradedHeader(res),
-          body: (await res.json()) as Row,
-        };
-      });
-    let answer = await read(plan.query);
-    if (isQueryComplexityError(at(answer.body, "errors", "0", "message"))) {
-      await sleep(CALL_SPACING_MS);
-      answer = await read(plan.narrowQuery);
-    }
-    if (answer.degraded || at(answer.body, "errors", "0")) return null;
-    const value = at(answer.body, "data", plan.field);
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Row)
-      : null;
-  } catch {
-    return null;
-  }
-}
 
-/**
- * The first path-parameter value REST is asked about that the GraphQL query
- * does not mention, or null when they agree.
- *
- * Compares VALUES rather than names because that is what actually has to match:
- * the two sweeps fill their arguments from separate tables, and a comparison
- * across surfaces is only meaningful when both were handed the same subject.
- *
- * Only path parameters are checked. A query-string default that differs is a
- * real divergence to report -- two surfaces answering the same subject with
- * different defaults is exactly what this sweep exists to find.
- */
-function mismatchedSubject(
-  template: string,
-  path: string,
-  query: string,
-): string | null {
-  const names = [...template.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]!);
-  if (names.length === 0) return null;
-  const templateParts = template.split("/");
-  const pathParts = path.split("?")[0]!.split("/");
-  for (const [index, part] of templateParts.entries()) {
-    if (!part.startsWith("{") || !part.endsWith("}")) continue;
-    const value = pathParts[index];
-    if (!value) continue;
-    const decoded = decodeURIComponent(value);
-    if (!query.includes(decoded)) {
-      return `${part} rest=${decoded}`;
-    }
-  }
-  return null;
-}
 
 async function mcpTool(name: string, args: Row): Promise<Row | null> {
   try {
@@ -587,16 +511,6 @@ export async function withinMetagraphBlock<T>(
 export async function run(
   subnetReadsOnly = false,
 ): Promise<CrossSurfaceReport> {
-  const schema = buildSchema(SDL);
-  const { plans } = planAll(schema);
-  /** route template -> the GraphQL field that mirrors it. */
-  const graphqlByRoute = new Map<string, FieldPlan>();
-  for (const plan of plans) {
-    if (plan.mirrors && !graphqlByRoute.has(plan.mirrors)) {
-      graphqlByRoute.set(plan.mirrors, plan);
-    }
-  }
-
   const report: CrossSurfaceReport = {
     triples: 0,
     compared: 0,
@@ -618,55 +532,19 @@ export async function run(
   for (const { tool, binding, days } of comparisons) {
     const template = binding.route;
     if (!template) continue;
-    let plan = graphqlByRoute.get(template);
     const isExtrinsicEventFeed = tool === EXTRINSIC_EVENT_TOOL;
     let path = isExtrinsicEventFeed
       ? `${template}?block=${EXTRINSIC_EVENT_BLOCK}&extrinsic=${EXTRINSIC_EVENT_INDEX}`
       : concreteRoute(template);
-    if (!plan || !path) {
-      report.unpaired.push(
-        `${tool} (${template}) -- ${!plan ? "no GraphQL field mirrors it" : "a path parameter has no fixture"}`,
-      );
-      continue;
-    }
-    // The three surfaces must be asked the SAME question before their answers
-    // mean anything together. They are subjected independently -- REST from
-    // conformance-subjects.ts's SUBJECTS, GraphQL from
-    // check-graphql-conformance.ts's own ARGUMENT_FIXTURES -- and the two tables
-    // have drifted: `h160` is 0x1212..12 in one and 0xaaaa..aa in the other. The
-    // sweep duly reported that /evm/address/{h160} "diverges", when it had asked
-    // the two surfaces about two different addresses.
-    //
-    // The plan bakes its arguments into `query`, so the check is whether every
-    // subject value in the concrete REST path appears there. Cheap, and general
-    // over any future drift rather than over the one key that drifted.
-    const subject = mismatchedSubject(template, path, plan.query);
-    if (subject) {
-      report.unpaired.push(
-        `${tool} (${template}) -- surfaces asked different subjects (${subject})`,
-      );
+    if (!path) {
+      report.unpaired.push(`${tool} (${template}) -- a path parameter has no fixture`);
       continue;
     }
     report.triples += 1;
     const mcpArgs = toolArguments(template);
     const projection = SUBNET_PROJECTIONS[tool];
     if (projection?.search) path += `?${projection.search}`;
-    if (projection?.query) {
-      const { query } = projection;
-      plan = { ...plan, query, narrowQuery: query };
-    }
-    if (tool === "get_subnet_services") {
-      const query = `{ subnet_services(netuid: ${mcpArgs.netuid}) { netuid service_count services { hotkey service_url set_at } } }`;
-      plan = { ...plan, query, narrowQuery: query };
-    }
-    if (tool === "get_chain_turnover" && days === 30) {
-      const query = turnoverPageQuery();
-      plan = { ...plan, query, narrowQuery: query };
-    }
     if (days === 7) {
-      const args = mcpArgs.netuid == null ? "" : `netuid: ${mcpArgs.netuid}, `;
-      const query = `{ ${plan.field}(${args}window: "7d") { window start_date end_date covered_days requested_days window_truncated comparable } }`;
-      plan = { ...plan, query, narrowQuery: query };
       path += "?window=7d";
       mcpArgs.window = "7d";
     }
@@ -674,7 +552,6 @@ export async function run(
     if (feed) {
       path = `${path}?${feed.search}`;
       Object.assign(mcpArgs, feed.args);
-      plan = { ...plan, query: feed.query, narrowQuery: feed.query };
     }
     // PROGRESS ON STDERR, one line per triple. Three calls plus three sleeps
     // over ~150 triples is ten-plus minutes of nothing, and a run that hangs on
@@ -684,12 +561,6 @@ export async function run(
 
     const read = (surface: string, request: () => Promise<Row | null>) =>
       readWithRetry(`${tool} ${surface}`, request, sleep);
-    const requestPlan = isExtrinsicEventFeed
-      ? {
-          ...plan,
-          query: `{ chain_events(block: ${EXTRINSIC_EVENT_BLOCK}, extrinsic: ${EXTRINSIC_EVENT_INDEX}) { count events { ${EXTRINSIC_EVENT_FIELDS.join(" ")} } } }`,
-        }
-      : plan;
     const readAnswers = async () => {
       const rest = await read("REST", () => restBody(path));
       await sleep(CALL_SPACING_MS);
@@ -703,23 +574,15 @@ export async function run(
       }
       const mcp = await read("MCP", () => mcpTool(tool, mcpArgs));
       await sleep(CALL_SPACING_MS);
-      const graphql = await read("GraphQL", () => graphqlField(requestPlan));
-      await sleep(CALL_SPACING_MS);
-      return { rest, mcp, graphql };
+      return { rest, mcp };
     };
 
     let answers;
     if (tool === "get_subnet_validator_economics" || tool === "get_neuron") {
       const { netuid } = mcpArgs;
-      const query = `{ neuron(netuid: ${netuid}, uid: 0) { netuid block_number } }`;
       const observe = async () => {
         const row = await read("metagraph block", () =>
-          graphqlField({
-            field: "neuron",
-            query,
-            narrowQuery: query,
-            mirrors: null,
-          }),
+          restBody(`metagraph/${netuid}`),
         );
         await sleep(CALL_SPACING_MS);
         return row;
@@ -738,13 +601,13 @@ export async function run(
       report.declined.push(`${tool}: no REST subject to compare`);
       continue;
     }
-    let { rest, mcp, graphql } = answers;
+    let { rest, mcp } = answers;
 
     // A snapshot can change between the three serial requests. Repeat this
     // comparison once after a witnessed change and use a shared capture only.
     const rollingCapture = ROLLING_CAPTURE[tool];
-    if (rollingCapture && rest && mcp && graphql) {
-      const stamps = [rest, mcp, graphql].map((row) => row[rollingCapture]);
+    if (rollingCapture && rest && mcp) {
+      const stamps = [rest, mcp].map((row) => row[rollingCapture]);
       if (stamps.every(isCaptureStamp) && new Set(stamps).size > 1) {
         process.stderr.write(
           `  Rechecking ${tool} across captures ${stamps.join(", ")}\n`,
@@ -755,20 +618,15 @@ export async function run(
         await sleep(CALL_SPACING_MS);
         const freshMcp = await mcpTool(tool, mcpArgs);
         await sleep(CALL_SPACING_MS);
-        const freshGraphql = await graphqlField(plan);
-        await sleep(CALL_SPACING_MS);
         const stamp = freshRest?.[rollingCapture];
         if (
           freshRest &&
           freshMcp &&
-          freshGraphql &&
           isCaptureStamp(stamp) &&
-          freshMcp[rollingCapture] === stamp &&
-          freshGraphql[rollingCapture] === stamp
+          freshMcp[rollingCapture] === stamp
         ) {
           rest = freshRest;
           mcp = freshMcp;
-          graphql = freshGraphql;
         }
       }
     }
@@ -778,24 +636,21 @@ export async function run(
     if (
       (simulation || economics || tool === "get_tao_usd") &&
       rest &&
-      mcp &&
-      graphql
+      mcp
     ) {
       const aligned = economics
         ? sharedEconomicsBlock
         : simulation
           ? sharedQuoteBlock
           : sharedTaoWindow;
-      if (!aligned([rest, mcp, graphql])) {
+      if (!aligned([rest, mcp])) {
         const separator = path.includes("?") ? "&" : "?";
         rest = await restBody(`${path}${separator}format=json`);
         await sleep(CALL_SPACING_MS);
         mcp = await mcpTool(tool, mcpArgs);
         await sleep(CALL_SPACING_MS);
-        graphql = await graphqlField(plan);
-        await sleep(CALL_SPACING_MS);
       }
-      if (rest && mcp && graphql && !aligned([rest, mcp, graphql])) {
+      if (rest && mcp && !aligned([rest, mcp])) {
         const scope = tool === "get_tao_usd" ? "observation window" : "block";
         report.declined.push(`${tool}: no common ${scope}`);
         continue;
@@ -811,13 +666,11 @@ export async function run(
       captureFields &&
       cached &&
       mcp &&
-      graphql &&
       captureFields.some((key) => cached[key] !== mcp[key]) &&
       captureFields.every((key) => {
         const previous = cached[key];
         const newest = mcp[key];
         return (
-          newest === graphql[key] &&
           (previous === newest ||
             (typeof previous === "number" &&
               typeof newest === "number" &&
@@ -838,7 +691,6 @@ export async function run(
     const missing = [
       rest ? null : "rest",
       mcp ? null : "mcp",
-      graphql ? null : "graphql",
     ].filter(Boolean);
     if (missing.length > 0) {
       // A surface that declined is not a value disagreement, and its own
@@ -848,7 +700,7 @@ export async function run(
       continue;
     }
     report.compared += 1;
-    if (!matchesSubject(tool, mcpArgs, [rest!, mcp!, graphql!])) {
+    if (!matchesSubject(tool, mcpArgs, [rest!, mcp!])) {
       report.divergences.push({
         tool,
         route: template,
@@ -858,7 +710,7 @@ export async function run(
     }
 
     if (days !== null) {
-      if (sameTurnoverWindow(days, [rest!, mcp!, graphql!])) {
+      if (sameTurnoverWindow(days, [rest!, mcp!])) {
         console.log(
           `${tool} matched ${rest!.covered_days}/${days} days, truncated=${rest!.window_truncated}, ${rest!.start_date} to ${rest!.end_date}`,
         );
@@ -874,11 +726,9 @@ export async function run(
     if (tool === "get_chain_turnover" && days === 30) {
       try {
         const total = await compareTurnoverPages(
-          [rest!, mcp!, graphql!],
+          [rest!, mcp!],
           async (offset, limit) => {
             const page = `${template}?limit=${limit}&offset=${offset}`;
-            const query = turnoverPageQuery(offset);
-            const field = { ...requestPlan, query, narrowQuery: query };
             const args = { ...mcpArgs, limit, offset };
             const restPage = await catalogRead(
               page,
@@ -892,17 +742,11 @@ export async function run(
               sleep,
             );
             await sleep(CALL_SPACING_MS);
-            const graphqlPage = await catalogRead(
-              page,
-              () => graphqlField(field),
-              sleep,
-            );
-            await sleep(CALL_SPACING_MS);
-            return [restPage, mcpPage, graphqlPage];
+            return [restPage, mcpPage];
           },
         );
         console.log(
-          `Matched all ${total} ranked subnets across REST, MCP and GraphQL, including the default and empty final pages.`,
+          `Matched all ${total} ranked subnets across REST and MCP, including the default and empty final pages.`,
         );
       } catch (error) {
         report.divergences.push({
@@ -913,7 +757,7 @@ export async function run(
         });
       }
     }
-    const issue = projectionIssue(tool, mcpArgs, rest!, mcp!, graphql!);
+    const issue = projectionIssue(tool, mcpArgs, rest!, mcp!);
     if (issue) {
       report.divergences.push({
         tool,
@@ -924,7 +768,6 @@ export async function run(
     }
     const pairs: [Row, Row, string, string][] = [
       [rest!, mcp!, "rest", "mcp"],
-      [rest!, graphql!, "rest", "graphql"],
     ];
     if (isExtrinsicEventFeed) {
       const expectedEvents = extrinsicEvents(rest!);
@@ -1036,18 +879,10 @@ async function checkFinneyCatalog() {
         params.set(name, String(value));
       inputs.push(`${name}: ${JSON.stringify(value)}`);
     }
-    const query = `{ ${field}(${inputs.join(", ")}) { ${selection} } }`;
-    const plan = { field, query, narrowQuery: query, mirrors: path };
     await sleep(CALL_SPACING_MS);
     const rest = await catalogRead(
       `REST ${field}`,
       () => restBody(`${path}?${params}`),
-      sleep,
-    );
-    await sleep(CALL_SPACING_MS);
-    const graphql = await catalogRead(
-      `GraphQL ${field}`,
-      () => graphqlField(plan),
       sleep,
     );
     await sleep(CALL_SPACING_MS);
@@ -1056,7 +891,7 @@ async function checkFinneyCatalog() {
       () => mcpTool(`get_${field}`, args),
       sleep,
     );
-    return [rest, graphql, mcp];
+    return [rest, mcp];
   });
   const directory = await catalogRead(
     "REST directory",
@@ -1070,16 +905,6 @@ async function checkFinneyCatalog() {
     `Finalized Finney ${blockNumber} (${blockHash}) has ${active.length} active networks including root.`,
   );
   compareRegistrations(index, active, registrations);
-  const graphqlPages = await compareDirectory(index, "graphql", (cursor) => {
-    const query = subnetPageQuery(cursor === null ? null : String(cursor));
-    const plan = {
-      field: "subnets",
-      query,
-      narrowQuery: query,
-      mirrors: "/api/v1/subnets",
-    };
-    return catalogRead("GraphQL directory", () => graphqlField(plan), sleep);
-  });
   const mcpPages = await compareDirectory(index, "mcp", async (cursor) => {
     await sleep(CALL_SPACING_MS);
     return catalogRead(
@@ -1089,7 +914,7 @@ async function checkFinneyCatalog() {
     );
   });
   console.log(
-    `Matched ${index.size} Finney subnets across REST, ${graphqlPages} GraphQL pages and ${mcpPages} MCP pages.`,
+    `Matched ${index.size} Finney subnets across REST and ${mcpPages} MCP pages.`,
   );
   let entries = 0;
   for (const netuid of index.keys()) {
@@ -1100,38 +925,17 @@ async function checkFinneyCatalog() {
       sleep,
     );
     await sleep(CALL_SPACING_MS);
-    const query = `{ subnet_timeline(netuid: ${netuid}) {
-      netuid walked complete_from exact_from entry_count
-      entries {
-        kind first_observed_block event_method event_index block_number
-        observed_at block_exact predates_capture registered_at_block cause
-        owner_coldkey owner_hotkey previous_owner_coldkey previous_owner_hotkey
-        token_symbol previous_token_symbol changes { field from to }
-      }
-    } }`;
-    const plan = {
-      field: "subnet_timeline",
-      query,
-      narrowQuery: query,
-      mirrors: `/api/v1/subnets/${netuid}/timeline`,
-    };
-    const graphql = await catalogRead(
-      `SN${netuid} GraphQL timeline`,
-      () => graphqlField(plan),
-      sleep,
-    );
-    await sleep(CALL_SPACING_MS);
     const mcp = await catalogRead(
       `SN${netuid} MCP timeline`,
       () => mcpTool("get_subnet_timeline", { netuid }),
       sleep,
     );
-    const count = compareTimeline(netuid, rest, graphql, mcp);
+    const count = compareTimeline(netuid, rest, mcp);
     entries += count;
     process.stderr.write(`SN${netuid} matched ${count} timeline entries\n`);
   }
   console.log(
-    `Matched ${index.size} exact REST, GraphQL and MCP timelines from genesis with ${entries} ordered entries.`,
+    `Matched ${index.size} exact REST and MCP timelines from genesis with ${entries} ordered entries.`,
   );
 
   // #14025: former registrations and a handover within one registration.
@@ -1139,23 +943,10 @@ async function checkFinneyCatalog() {
   for (const netuid of [7, 35, 39, 90]) {
     const limit = SURFACE_HISTORY_LIMIT_MAX;
     const path = `/api/v1/subnets/${netuid}/surface-history?limit=${limit}`;
-    const query = surfaceHistoryQuery(netuid);
-    const plan = {
-      field: "subnet_surface_history",
-      query,
-      narrowQuery: query,
-      mirrors: "/api/v1/subnets/{netuid}/surface-history",
-    };
     await sleep(CALL_SPACING_MS);
     const rest = await catalogRead(
       `SN${netuid} REST surface history`,
       () => restBody(path),
-      sleep,
-    );
-    await sleep(CALL_SPACING_MS);
-    const graphql = await catalogRead(
-      `SN${netuid} GraphQL surface history`,
-      () => graphqlField(plan),
       sleep,
     );
     await sleep(CALL_SPACING_MS);
@@ -1164,9 +955,9 @@ async function checkFinneyCatalog() {
       () => mcpTool("get_subnet_surface_history", { netuid, limit }),
       sleep,
     );
-    const count = compareSurfaceHistory(netuid, rest, graphql, mcp);
+    const count = compareSurfaceHistory(netuid, rest, mcp);
     console.log(
-      `Matched SN${netuid} surface history across REST, GraphQL and MCP with ${count} changes through ${rest.latest_change_at}.`,
+      `Matched SN${netuid} surface history across REST and MCP with ${count} changes through ${rest.latest_change_at}.`,
     );
   }
 }

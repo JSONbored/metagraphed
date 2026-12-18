@@ -446,6 +446,3 @@ export const QuotaSpendResponseSchema = z
   })
   .catchall(z.unknown());
 export type QuotaSpendResponse = z.infer<typeof QuotaSpendResponseSchema>;
-
-
-  .catch({});

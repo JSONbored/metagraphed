@@ -40,7 +40,6 @@ const repoRoot = path.resolve(
 
 /** Where a generated type comes from. Each is a generator's output. */
 const GENERATED_SOURCES = [
-  "generated/graphql/types.ts",
   "generated/db/types.ts",
   "generated/lakehouse/types.ts",
   "schemas-src/",

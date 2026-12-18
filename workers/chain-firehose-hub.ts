@@ -1517,7 +1517,7 @@ export class ChainFirehoseHub implements DurableObject {
     this.emitTelemetry("ws-close", true);
   }
 
-  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+  async webSocketMessage(_ws: WebSocket, _message: string | ArrayBuffer) {
     // Plain firehose sockets never send meaningful messages (the topic filter
     // is fixed at subscribe time via the query string); webSocketMessage still
     // has to exist to satisfy the hibernation API contract even though that
@@ -1535,12 +1535,12 @@ export class ChainFirehoseHub implements DurableObject {
     }
   }
 
-  webSocketError(ws: WebSocket, error: unknown) {
+  webSocketError(ws: WebSocket, _error: unknown) {
     // #5004 item 1: same per-IP release as webSocketClose -- an error close
     // must free the slot too, or a flaky/dropped connection never gets its
     // budget back. See releaseWsIpSlot's comment.
     this.releaseWsIpSlot(ws);
-    }
+  }
 
   async broadcast(payload: ChainFirehoseIngestPayload) {
     this.native?.assertActive();

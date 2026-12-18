@@ -46,25 +46,12 @@
 // Out of band, like its siblings: it needs the deployed surface, and a check
 // that cannot run on a pull request should not pretend to.
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
-import {
-  buildSchema,
-  isObjectType,
-  parse,
-  print,
-  type GraphQLNamedType,
-  type GraphQLSchema,
-  type OperationDefinitionNode,
-} from "graphql";
 import { API_ROUTES } from "../src/contracts.ts";
-import { SDL } from "../generated/graphql/schema.ts";
-import { planAll } from "./check-graphql-conformance.ts";
 import { concreteRoute } from "./conformance-subjects.ts";
 
 type Row = Record<string, unknown>;
 
 const REST_ORIGIN = process.env.REST_ORIGIN ?? "https://api.metagraph.sh";
-const GRAPHQL_ENDPOINT =
-  process.env.GRAPHQL_ENDPOINT ?? "https://api.metagraph.sh/api/v1/graphql";
 const MCP_ENDPOINT = process.env.MCP_ENDPOINT ?? "https://api.metagraph.sh/mcp";
 const CALL_SPACING_MS = Number(process.env.ADVERSARIAL_SPACING_MS ?? 900);
 const REQUEST_TIMEOUT_MS = 30000;
@@ -232,49 +219,6 @@ export function stringParametersOf(route: {
 }
 
 /**
- * Object types the Query root can reach that reach themselves.
- *
- * WHY THIS IS COMPUTED rather than assumed: the SDL is acyclic today (348
- * object types, longest path Query -> SubnetUptime -> UptimeSurface ->
- * UptimeDay -> UptimeLatency), which is why depth amplification is not a class
- * this surface has -- a caller cannot write an arbitrarily deep query because
- * the schema does not let them. That is a fact about the schema, not a promise,
- * so the sweep re-derives it every run. The day a resolver introduces a cycle,
- * the bounded probes below stop covering the depth question and the report has
- * to say so rather than keep passing.
- */
-export function schemaCycles(schema: GraphQLSchema): string[] {
-  const named = (type: GraphQLNamedType | { ofType?: unknown }) => {
-    let current: unknown = type;
-    while (current && typeof current === "object" && "ofType" in current) {
-      const inner = (current as { ofType?: unknown }).ofType;
-      if (!inner) break;
-      current = inner;
-    }
-    return current as GraphQLNamedType;
-  };
-  const cycles: string[] = [];
-  const root = schema.getQueryType();
-  /* v8 ignore next -- the SDL always declares a Query root. */
-  if (!root) return cycles;
-
-  const walk = (type: GraphQLNamedType, path: string[]): void => {
-    if (!isObjectType(type)) return;
-    for (const field of Object.values(type.getFields())) {
-      const target = named(field.type);
-      if (!isObjectType(target)) continue;
-      if (path.includes(target.name)) {
-        cycles.push([...path, target.name].join(" -> "));
-        continue;
-      }
-      walk(target, [...path, target.name]);
-    }
-  };
-  walk(root, [root.name]);
-  return cycles;
-}
-
-/**
  * The same query with its single selection repeated under N aliases.
  *
  * Built by REWRITING THE AST rather than by string concatenation, so the
@@ -390,79 +334,6 @@ export async function run(): Promise<AdversarialReport> {
               `${JSON.stringify(probedCounts)}) -- the filter was escaped`,
           );
         }
-      }
-    }
-  }
-
-  // ── 2. GraphQL cost ────────────────────────────────────────────────────────
-  const schema = buildSchema(SDL);
-  for (const cycle of schemaCycles(schema)) {
-    note(
-      "complexity",
-      "sdl",
-      `the schema now has a cycle (${cycle}), so a caller can express unbounded ` +
-        `depth -- this sweep's bounded probes no longer cover the depth question`,
-    );
-  }
-
-  const { plans } = planAll(schema);
-  // The DEEPEST legal single query, which for an acyclic schema is the most a
-  // caller can ask for in one field: the conformance sweep already builds it.
-  const deepest = plans.reduce<(typeof plans)[number] | null>(
-    (widest, plan) =>
-      widest === null || plan.query.length > widest.query.length
-        ? plan
-        : widest,
-    null,
-  );
-  if (deepest) {
-    const probed = await fetchJson(GRAPHQL_ENDPOINT, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query: deepest.query }),
-    });
-    report.probes += 1;
-    await sleep(CALL_SPACING_MS);
-    checkLeak(`graphql deepest (${deepest.field})`, probed);
-    if (probed.status >= 500) {
-      note(
-        "complexity",
-        `graphql deepest (${deepest.field})`,
-        `${probed.status} -- the deepest selection the schema permits must be answered or refused, not crashed`,
-      );
-    }
-
-    for (const count of ALIAS_LADDER) {
-      const probedAlias = await fetchJson(GRAPHQL_ENDPOINT, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: aliasedQuery(deepest.query, count) }),
-      });
-      report.probes += 1;
-      await sleep(CALL_SPACING_MS);
-      checkLeak(`graphql ${count} aliases`, probedAlias);
-      if (probedAlias.status >= 500) {
-        note(
-          "complexity",
-          `graphql ${count} aliases`,
-          `${probedAlias.status} -- a refusal must be a 4xx or a GraphQL error, not a crash`,
-        );
-        report.complexityCeiling = `crashed at ${count} aliases`;
-        break;
-      }
-      if (refused(probedAlias)) {
-        report.complexityCeiling = `refused at ${count} aliases`;
-        break;
-      }
-      if (count === ALIAS_LADDER[ALIAS_LADDER.length - 1]) {
-        report.complexityCeiling = `answered ${count} aliases without refusing`;
-        note(
-          "complexity",
-          "graphql",
-          `answered ${count} aliases of the deepest field (${deepest.field}) without ` +
-            `refusing -- no observed cost ceiling. The ladder stops here rather ` +
-            `than escalating against our own production`,
-        );
       }
     }
   }

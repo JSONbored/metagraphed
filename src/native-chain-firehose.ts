@@ -249,11 +249,6 @@ export async function createNativeChainFirehose(
     background.add(observed);
     void observed.finally(() => background.delete(observed)).catch(() => {});
   };
-  const trackSocket = (promise: Promise<unknown>) => {
-    const observed = promise.catch(report);
-    socketWork.add(observed);
-    void observed.finally(() => socketWork.delete(observed)).catch(() => {});
-  };
   const arm = (
     start: number,
     finish: number,

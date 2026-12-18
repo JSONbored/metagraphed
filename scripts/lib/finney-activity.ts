@@ -64,8 +64,7 @@ export function compareChange(
     assert(Number.isFinite(Date.parse(String(entry.observed_at))), label);
     return { entry, cursor: page.next_cursor };
   });
-  const [rest, graphql, mcp] = result;
-  assert(isDeepStrictEqual(rest, graphql), `${label} GraphQL mismatch`);
+  const [rest, mcp] = result;
   assert(isDeepStrictEqual(rest, mcp), `${label} MCP mismatch`);
   return rest!;
 }
@@ -102,8 +101,7 @@ export function compareDays(pages: Triplet, days: number, metric: string) {
     );
   });
   // The partial UTC day can legitimately change between the three calls.
-  const [rest, graphql, mcp] = history.map((rows) => rows.slice(1));
-  assert(isDeepStrictEqual(rest, graphql), "GraphQL closed days differ");
+  const [rest, mcp] = history.map((rows) => rows.slice(1));
   assert(isDeepStrictEqual(rest, mcp), "MCP closed days differ");
   return `${rest!.length} closed days, first sample ${pages[0].captured_from}`;
 }

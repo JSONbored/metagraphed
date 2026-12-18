@@ -37,10 +37,10 @@ const catalog = {
 const netuid = Number(SUBJECTS.netuid);
 const q = String(SUBJECTS.q);
 
-export function sharedEconomicsBlock([rest, mcp, graphql]: Row[]): boolean {
+export function sharedEconomicsBlock([rest, mcp]: Row[]): boolean {
   const block = rows([mcp.economics])[0]?.block;
   if (!Number.isSafeInteger(block)) return false;
-  return [rest, graphql].every((index) => {
+  return [rest].every((index) => {
     const subnet = rows(index.subnets).find((row) => row.netuid === netuid);
     return subnet?.block === block;
   });
@@ -108,7 +108,6 @@ export function projectionIssue(
   args: Row,
   rest: Row,
   mcp: Row,
-  graphql: Row,
 ): string | null {
   const projection = SUBNET_PROJECTIONS[tool];
   if (!projection) return null;
@@ -138,7 +137,7 @@ export function projectionIssue(
     const id = result[key];
     if (id == null || seen.has(id)) return `missing or duplicate ${key}`;
     seen.add(id);
-    for (const [source, index] of Object.entries({ rest, graphql })) {
+    for (const [source, index] of Object.entries({ rest })) {
       const matches = rows(index[collection]).filter((row) => row[key] === id);
       if (matches.length !== 1)
         return `${source} has ${matches.length} rows for ${key} ${id}`;

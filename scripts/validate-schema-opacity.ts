@@ -150,8 +150,6 @@ const MCP_REASONED_OPEN_SITES: Record<string, string> = {
   "list_block_extrinsics.extrinsics[].call_args": DECODED_CHAIN_PAYLOAD,
   "list_chain_events.events[].args": DECODED_CHAIN_PAYLOAD,
   "list_extrinsics.extrinsics[].call_args": DECODED_CHAIN_PAYLOAD,
-  "query_graphql.data": CALLER_SHAPED_RESULT,
-  "query_graphql.errors[]": CALLER_SHAPED_RESULT,
   "run_saved_query.params": CALLER_SUPPLIED,
 };
 

@@ -2089,7 +2089,7 @@ assert.deepEqual(statusUnsubscribe.body.result, {});
 // Error codes that mean the ARGUMENTS were refused rather than the data being
 // unavailable. Deliberately narrow: everything else is treated as a real
 // environment limit and lands on the allowlist, where a reviewer can see it.
-const ARGUMENT_REJECTED = /^(invalid_params|invalid_graphql_query)\b/;
+const ARGUMENT_REJECTED = /^(invalid_params)\b/;
 
 // Tools the hermetic harness cannot answer, and why. This is the one place a
 // tool is allowed to go unchecked, and every entry is a standing admission that
@@ -2146,10 +2146,6 @@ const RESPONSE_UNVALIDATED_REASONS = new Map<string, string>([
     // check-mcp-conformance workflow once the capture lane has published a
     // blob carrying the field.
     "the committed economics artifact predates the NetworkImmunityPeriod capture, and the ordering declines rather than computing without it (deregistration_ranking_unavailable)",
-  ],
-  [
-    "query_graphql",
-    "executes against the live GraphQL schema, which the artifact harness does not serve",
   ],
   [
     "get_webhook_subscription",

@@ -9,7 +9,7 @@ import {
 } from "../../src/route-limits.ts";
 
 type Row = Record<string, unknown>;
-type Surface = "graphql" | "mcp";
+type Surface = "mcp";
 
 // A single missing response on a long serial walk gets one paced retry.
 // Never retry a value disagreement, partial page or incomplete history.
@@ -45,17 +45,7 @@ const fields = [
   "surface_count",
 ];
 
-export function subnetPageQuery(cursor: string | null): string {
-  const after = cursor === null ? "" : `, cursor: ${JSON.stringify(cursor)}`;
-  return `{ subnets(limit: 100${after}) { total next_cursor items { netuid ${fields.join(" ")} } } }`;
-}
 
-export function surfaceHistoryQuery(netuid: number): string {
-  return `{ subnet_surface_history(netuid: ${netuid}, limit: ${SURFACE_HISTORY_LIMIT_MAX}) {
-    schema_version netuid limit change_count surface_count latest_change_at
-    changes { surface_id action kind url name source_commit recorded_at }
-  } }`;
-}
 
 // Each of these reused slots has recorded changes. Three empty arrays can
 // agree after a failed store read. Require a real trail, including deletions
@@ -63,7 +53,6 @@ export function surfaceHistoryQuery(netuid: number): string {
 export function compareSurfaceHistory(
   netuid: number,
   rest: Row,
-  graphql: Row,
   mcp: Row,
 ): number {
   const label = `SN${netuid} surface history`;
@@ -81,25 +70,10 @@ export function compareSurfaceHistory(
     assert(time <= previous, `${label} timestamp order`);
     previous = time;
   }
-  assert(isDeepStrictEqual(graphql, rest), `${label} GraphQL mismatch`);
   assert(isDeepStrictEqual(mcp, rest), `${label} MCP mismatch`);
   return changes.length;
 }
 
-export function turnoverPageQuery(offset?: number): string {
-  const args =
-    offset === undefined
-      ? ""
-      : `(limit: ${CHAIN_TURNOVER_LIMIT_MAX}, offset: ${offset})`;
-  const counts =
-    "validators_start validators_end validators_entered validators_exited validator_retention stability_score";
-  return `{ chain_turnover${args} {
-    schema_version window start_date end_date covered_days requested_days window_truncated comparable subnet_count
-    network { ${counts} }
-    stability_distribution { count mean min p25 p50 p75 p90 max }
-    subnets { netuid ${counts} }
-  } }`;
-}
 
 // Check the default page against the full sorted result, including ties
 // across a page boundary. An empty final page must retain the same rollup.
@@ -107,9 +81,8 @@ export async function compareTurnoverPages(
   defaults: Row[],
   read: (offset: number, limit: number) => Promise<Row[]>,
 ): Promise<number> {
-  const [first, mcp, graphql] = defaults;
+  const [first, mcp] = defaults;
   assert(first && isDeepStrictEqual(first, mcp), "MCP default ranking");
-  assert(isDeepStrictEqual(first, graphql), "GraphQL default ranking");
   const { subnets, ...summary } = first;
   const count = summary.subnet_count;
   assert(
@@ -126,9 +99,8 @@ export async function compareTurnoverPages(
   let netuid = -1;
   for (;;) {
     const offset = ranking.length;
-    const [page, tool, field] = await read(offset, limit);
+    const [page, tool] = await read(offset, limit);
     assert(page && isDeepStrictEqual(page, tool), `MCP page at ${offset}`);
-    assert(isDeepStrictEqual(page, field), `GraphQL page at ${offset}`);
     const { subnets: rows, ...rollup } = page;
     assert(isDeepStrictEqual(rollup, summary), `Rollup changed at ${offset}`);
     assert(Array.isArray(rows), "Missing turnover rows");
@@ -212,7 +184,7 @@ export async function compareDirectory(
     const page = await read(cursor);
     assert(page, `${surface} directory declined on page ${pages + 1}`);
     assert.equal(page.total, index.size, `${surface} directory total`);
-    const rows = surface === "mcp" ? page.subnets : page.items;
+    const rows = page.subnets;
     assert(Array.isArray(rows) && rows.length, `${surface} empty page`);
     if (surface === "mcp") assert.equal(page.returned, rows.length);
     for (const row of rows) {
@@ -229,11 +201,7 @@ export async function compareDirectory(
     pages++;
     const next = page.next_cursor;
     if (next === null) break;
-    if (surface === "mcp") {
-      assert(typeof next === "number" && next === seen.size, "MCP offset");
-    } else {
-      assert(typeof next === "string" && next.length > 0, "GraphQL cursor");
-    }
+    assert(typeof next === "number" && next === seen.size, "MCP offset");
     assert(!cursors.has(next), `${surface} repeated cursor`);
     cursors.add(next);
     cursor = next;
@@ -247,13 +215,11 @@ export async function compareDirectory(
 export function compareTimeline(
   id: number,
   rest: Row | null,
-  graphql: Row | null,
   mcp: Row | null,
 ): number {
   assert(rest, `SN${id} timeline declined on REST`);
-  assert(graphql, `SN${id} timeline declined on GraphQL`);
   assert(mcp, `SN${id} timeline declined on MCP`);
-  for (const row of [rest, graphql, mcp]) {
+  for (const row of [rest, mcp]) {
     assert.equal(row.netuid, id, `SN${id} timeline netuid`);
     assert.equal(row.walked, true, `SN${id} walked`);
     assert.equal(row.complete_from, 0, `SN${id} complete_from`);
@@ -269,18 +235,5 @@ export function compareTimeline(
   }
   assert.equal(rest.entry_count, mcp.entry_count, `SN${id} event count`);
   assert(isDeepStrictEqual(rest.entries, mcp.entries), `SN${id} event payload`);
-  assert.equal(rest.entry_count, graphql.entry_count, `SN${id} GraphQL count`);
-  // GraphQL materializes the three optional event fields as null when an
-  // observation has no matching event. All other fields compare verbatim.
-  const selected = (rest.entries as Row[]).map((entry) => ({
-    first_observed_block: null,
-    event_method: null,
-    event_index: null,
-    ...entry,
-  }));
-  assert(
-    isDeepStrictEqual(selected, graphql.entries),
-    `SN${id} GraphQL event payload`,
-  );
   return (rest.entries as unknown[]).length;
 }
