@@ -291,11 +291,6 @@ import {
   SubnetTrajectoryDeltaSchema,
 } from "./routes/subnet-trajectory.ts";
 import {
-  ChainFirehoseEventSchema,
-  EmissionGateChangeSchema,
-  OpportunityBoardsSchema,
-} from "./graphql/graphql-only.ts";
-import {
   SubnetLeaseArtifactSchema,
   SubnetLeaseHistoryArtifactSchema,
 } from "./routes/subnet-lease.ts";
@@ -1025,9 +1020,6 @@ register(SubnetTrajectoryDeltaSchema, "SubnetTrajectoryDelta");
 // `OpportunityBoards` six board arrays each got their own anonymous copy of
 // the same 41 fields instead of the one published `OpportunityEntry` (#10409).
 register(SubnetEconomicsSchema, "SubnetEconomics");
-register(OpportunityBoardsSchema, "OpportunityBoards");
-register(EmissionGateChangeSchema, "EmissionGateChange");
-register(ChainFirehoseEventSchema, "ChainFirehoseEvent");
 register(SubnetLeaseArtifactSchema, "SubnetLeaseArtifact");
 register(SubnetLeaseHistoryArtifactSchema, "SubnetLeaseHistoryArtifact");
 register(CrowdloansArtifactSchema, "CrowdloansArtifact");

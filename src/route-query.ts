@@ -34,11 +34,9 @@
 import { z } from "zod";
 import {
   collectionQuerySchemas,
-  routeParameterKind,
   routeQuerySchemasForPathname,
   type RouteQuerySchemas,
 } from "./contracts.ts";
-import { SERVING_BOUND } from "../schemas-src/query-params.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import {
   ANALYTICS_WINDOW_DAYS,
