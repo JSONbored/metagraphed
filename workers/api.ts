@@ -1723,9 +1723,7 @@ export function usageRouteLabel(url: URL) {
     // artifacts. #9001: this used to say "badges" too, which was wrong --
     // badges are served at /api/v1/{subnets,providers}/{id}/badge.svg, so
     // they DO start with /api/v1/ and DO get a masked label here.
-    (pathname.startsWith("/api/v1/")
-      ? maskUsageRouteParams(pathname)
-      : null);
+    (pathname.startsWith("/api/v1/") ? maskUsageRouteParams(pathname) : null);
 
   if (route === null) {
     return null;

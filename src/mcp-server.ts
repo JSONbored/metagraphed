@@ -361,9 +361,7 @@ import { resolveMarketCapIndex } from "./market-cap-index.ts";
 import { loadChainStakeTransfersFromArtifact } from "./chain-stake-transfers-artifact.ts";
 import { loadChainTransferPairsFromArtifact } from "./chain-transfer-pairs-artifact.ts";
 import { loadChainStakeMovesFromArtifact } from "./chain-stake-moves-artifact.ts";
-import {
-  handleRpcProxyRequest,
-} from "../workers/request-handlers/rpc-proxy.ts";
+import { handleRpcProxyRequest } from "../workers/request-handlers/rpc-proxy.ts";
 import {
   isValidSubscriptionId,
   publicSubscriptionView,
@@ -4719,7 +4717,8 @@ function callerSuppliedArg(args: Row, name: string) {
   // `?window=` resolves to null and is not applied.
   if (args[name] === undefined || args[name] === null) return false;
   const defaulted = (args as Record<symbol, unknown>)[DEFAULTED_ARGS] as
-    Set<string> | undefined;
+    | Set<string>
+    | undefined;
   return !defaulted?.has(name);
 }
 
@@ -5183,7 +5182,6 @@ function requireString(args: Row, key: string) {
   }
   return value.trim();
 }
-
 
 // A trimmed optional string, or null when absent/blank — for free-form filters
 // like the account-events `kind`, where an enum would wrongly reject valid values.
@@ -12130,7 +12128,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       )) as { ok?: boolean; data?: Record<string, unknown> } | null;
       const entities = artifact?.ok
         ? (artifact.data?.entities as
-            Array<Record<string, unknown>> | undefined)
+            | Array<Record<string, unknown>>
+            | undefined)
         : undefined;
       const wallets = subnetWalletRows(
         netuid,
@@ -12151,7 +12150,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // one would be stating a finding nobody made.
         attribution_search: await loadSweepRecord(
           readStore(ctx.env, ATTRIBUTION_SWEEP_TABLES) as
-            SweepStoreDb | undefined,
+            | SweepStoreDb
+            | undefined,
           netuid,
         ),
         field_sources: SUBNET_WALLETS_FIELD_SOURCES,
@@ -12297,7 +12297,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
             ALL_SURFACES_ARTIFACT,
           );
           return allSurfaces?.surfaces as
-            Array<Record<string, unknown>> | undefined;
+            | Array<Record<string, unknown>>
+            | undefined;
         } catch {
           return null;
         }
@@ -19262,7 +19263,8 @@ export function completeDegradedBlock(
     return data;
   }
   const declared = (outputSchema?.properties as Row | undefined)?.degraded as
-    Row | undefined;
+    | Row
+    | undefined;
   // A nullable object is published as anyOf[{object}, {null}], so the required
   // list can sit on a branch rather than at the top.
   const branches = [
@@ -19598,7 +19600,8 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
   const startedAt = Date.now();
   let dispatchOk = true;
   let protocolTelemetry:
-    { record: (ctx: McpCtx, event: Row) => void; event: Row } | undefined;
+    | { record: (ctx: McpCtx, event: Row) => void; event: Row }
+    | undefined;
   let protocolErrorCode: string | undefined;
   let protocolErrorMessage: string | undefined;
 

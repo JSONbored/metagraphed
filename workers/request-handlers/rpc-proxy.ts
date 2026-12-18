@@ -1559,7 +1559,8 @@ function isValidBlockHashHex(value: unknown): boolean {
 }
 
 type StateQueryValidation =
-  { ok: true; params: unknown[] } | { ok: false; message: string };
+  | { ok: true; params: unknown[] }
+  | { ok: false; message: string };
 
 // Validates + (for state_getKeysPaged) clamps the caller-supplied params for
 // a state-query method (#4344/9.2). Returns {ok:true, params} -- `params` is

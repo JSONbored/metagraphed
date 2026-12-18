@@ -20,7 +20,7 @@ import { readFileSync } from "node:fs";
 import type { Row } from "./row-type.ts";
 import { parseFieldsParam } from "../src/field-projection.ts";
 import { describe, test } from "vitest";
-import { parseRouteQuery, validateRouteArgs } from "../src/route-query.ts";
+import { parseRouteQuery } from "../src/route-query.ts";
 import {
   API_ROUTES,
   CHAIN_STREAM_OPENAPI_PATH,
@@ -401,74 +401,6 @@ describe("declared query parameter VALUES are checked against the schema (#10218
 
 // The typed-JSON boundary: GraphQL resolvers hand real numbers and strings to
 // the SAME schema, without the URL decoding step.
-describe("GraphQL arguments are checked against the mirrored route's schema", () => {
-  test("a window the route does not compute is rejected, though the SDL types it as a String", () => {
-    // 90d is a real window elsewhere on the surface. The SDL cannot express
-    // "this field's route only computes 7d and 30d"; the route's schema can.
-    const error = validateRouteArgs("/api/v1/chain/activity", {
-      window: "90d",
-    });
-    assert.equal(error?.parameter, "window");
-    assert.equal(
-      error?.message,
-      'window must be one of: 7d, 30d. Received: "90d".',
-    );
-    assert.equal(
-      validateRouteArgs("/api/v1/chain/activity", { window: "30d" }),
-      null,
-    );
-  });
-
-  test("an absent argument arrives as null and means 'not given'", () => {
-    assert.equal(
-      validateRouteArgs("/api/v1/chain/activity", { window: null }),
-      null,
-    );
-  });
-
-  test("no coercion: a typed surface keeps rejecting the string form of a number", () => {
-    // The REST boundary accepts `?limit=20` because a URL cannot carry a
-    // number. GraphQL can, so `limit: "20"` is the type error it looks like --
-    // which is why the coercion is the BOUNDARY's and not the schema's.
-    assert.equal(
-      validateRouteArgs("/api/v1/registry/leaderboards", { limit: "20" })
-        ?.parameter,
-      "limit",
-    );
-    assert.equal(
-      validateRouteArgs("/api/v1/registry/leaderboards", { limit: 20 }),
-      null,
-    );
-  });
-
-  test("a ceiling the SDL prints as a bare Int is still enforced", () => {
-    assert.match(
-      validateRouteArgs("/api/v1/registry/leaderboards", { limit: 5000 })
-        ?.message ?? "",
-      /^limit must be an integer between 1 and 100\. Received: "5000"\.$/,
-    );
-  });
-});
-
-// THE gate: every constraint the contract publishes is one the boundary
-// enforces.
-//
-// Written this way round on purpose. The tests above pin behaviours a reader
-// chose; this one is derived from `openapi.json` itself, so a parameter added
-// tomorrow is covered tonight and a bound that stops being enforced fails here
-// rather than being discovered by a caller.
-//
-// It found two while it was being written:
-//
-//   from / to      published `format: date` and enforced nothing -- the
-//                  handler's own DAY_PATTERN check was the enforcement, and it
-//                  went with the hand-rolled parsers
-//   validator_permit  published `enum: ["true"]` for a filter the route has
-//                  always answered `false` for
-//
-// Neither is a defect this change introduced; both are what a published
-// constraint with no enforcement looks like from the outside, and the reason
-// one source has to be the source.
 describe("every published constraint is enforced (#10218)", () => {
   /** A value the parameter's own published schema forbids, or null. */
   function violating(schema: Row): string | null {

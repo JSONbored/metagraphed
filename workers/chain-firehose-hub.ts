@@ -167,7 +167,10 @@ export const CHAIN_FIREHOSE_SSE_HIGH_WATER_MARK = 64;
  * two it was.
  */
 export type ChainFirehoseCapKind =
-  "ws-global" | "ws-per-ip" | "sse-global" | "sse-per-ip";
+  | "ws-global"
+  | "ws-per-ip"
+  | "sse-global"
+  | "sse-per-ip";
 
 /**
  * Header carrying the cap kind back to the Worker. STRIPPED AT THE EDGE.
@@ -312,7 +315,6 @@ export const CHAIN_FIREHOSE_SSE_RETAIN_MAX_AGE_MS = 10 * 60 * 1000;
 // handleSubscribe's SSE branch and WS-upgrade branch below.
 export const CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP = 20;
 
-
 type ChainFirehoseFieldValue = string | number | boolean | null;
 
 // Loosely-shaped: the four source tables carry different columns beyond
@@ -325,7 +327,8 @@ export interface ChainFirehoseIngestPayload {
 }
 
 type ValidationResult<T> =
-  { ok: true; payload: T } | { ok: false; error: string };
+  | { ok: true; payload: T }
+  | { ok: false; error: string };
 
 function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).length;
@@ -610,7 +613,6 @@ function safeGetWebSockets(
   }
 }
 
-
 interface SseClientEntry {
   controller: ReadableStreamDefaultController;
   topics: Set<string> | null;
@@ -640,7 +642,6 @@ interface SseRetainedEvent {
   payload: ChainFirehoseIngestPayload;
 }
 
-
 export interface NativeChainHeadSource {
   head(): Promise<number>;
   block(height: number): Promise<HeadBlock>;
@@ -654,7 +655,9 @@ export interface NativeChainLifecycle {
 }
 
 export interface ChainFirehoseHubEnv
-  extends NeonWriteEnv, McpSessionServiceEnv, AlerterServiceEnv {
+  extends NeonWriteEnv,
+    McpSessionServiceEnv,
+    AlerterServiceEnv {
   CHAIN_HEAD_POLL_ENABLED?: string;
   CHAIN_HEAD_RPC_URL?: string;
   CHAIN_HEAD_POLL_INTERVAL_MS?: string;
@@ -735,7 +738,6 @@ export class ChainFirehoseHub implements DurableObject {
     this.mcpSubscribedSessions = new Set();
     this.sseEventLog = [];
     this.nextSseEventId = 1;
-
   }
 
   // Called by McpSessionHub (via its own /subscribe route) when a session
