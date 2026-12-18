@@ -119,7 +119,7 @@ describe("the whole Finney directory", () => {
       compareDirectory(index, "mcp", async () => ({
         ...page,
         returned: 1,
-        subnets: [root],
+        subnets: [{ ...root, title: root.name }],
       })),
       /incomplete/,
     );
@@ -127,7 +127,7 @@ describe("the whole Finney directory", () => {
       compareDirectory(index, "mcp", async () => ({
         ...page,
         returned: 2,
-        subnets: [root, root],
+        subnets: [{ ...root, title: root.name }, { ...root, title: root.name }],
       })),
       /duplicate SN0/,
     );
@@ -135,7 +135,7 @@ describe("the whole Finney directory", () => {
       compareDirectory(index, "mcp", async () => ({
         total: 2,
         returned: 1,
-        subnets: [root],
+        subnets: [{ ...root, title: root.name }],
         next_cursor: "0",
       })),
       /MCP offset/,

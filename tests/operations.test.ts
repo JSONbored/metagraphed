@@ -52,10 +52,7 @@ describe("OPERATIONS", () => {
   test("a surface-only operation is an operation, not an omission", () => {
     const surfaceOnly = OPERATIONS.filter((operation) => !operation.rest);
     assert.ok(surfaceOnly.length > 0);
-    // `saved_query` is served by GraphQL and no route. It spent months naming
-    // `/api/v1/queries/{id}`, which has never existed, because a path string
-    // cannot tell "no route" from "a route I misspelled".
-    const saved = operationById("saved_query");
+    const saved = operationById("run_saved_query");
     assert.equal(saved.rest, null);
   });
 
@@ -79,7 +76,7 @@ describe("OPERATIONS", () => {
 
   test("operationPath resolves the path the route owns", () => {
     assert.equal(operationPath("subnets"), "/api/v1/subnets");
-    assert.equal(operationPath("saved_query"), null);
+    assert.equal(operationPath("run_saved_query"), null);
   });
 
   test("an operation carries its response component and its input schema", () => {
@@ -95,8 +92,8 @@ describe("OPERATIONS", () => {
   });
 
   test("a surface-only operation has neither, and says so with null", () => {
-    assert.equal(operationComponent("saved_query"), null);
-    assert.equal(operationInput("saved_query"), null);
+    assert.equal(operationComponent("run_saved_query"), null);
+    assert.equal(operationInput("run_saved_query"), null);
   });
 
   test("asking about an unknown id throws from every accessor", () => {

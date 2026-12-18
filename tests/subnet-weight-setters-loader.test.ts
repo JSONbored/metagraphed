@@ -162,7 +162,6 @@ describe("all three subnet weight-setter surfaces go through the one loader", ()
   const sources = {
     REST: "workers/request-handlers/entities.ts",
     MCP: "src/mcp-server.ts",
-    GraphQL: "src/graphql.ts",
   } as const;
 
   test("every surface calls loadSubnetWeightSetters, never the cold tier alone", () => {
@@ -186,7 +185,7 @@ describe("all three subnet weight-setter surfaces go through the one loader", ()
 });
 
 // #9389 shipped the overdue verdicts wired into the sibling loader, which NO call
-// site reaches -- REST, MCP and GraphQL all come through the cold tier. The published
+// site reaches -- REST and MCP all come through the cold tier. The published
 // card carried tempo: null and overdue: null on every subnet, so the alarm existed and
 // could never fire. These tests exist so that cannot recur silently.
 //

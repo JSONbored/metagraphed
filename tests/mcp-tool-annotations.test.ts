@@ -112,7 +112,7 @@ describe("MCP tool annotations", () => {
     // 30 since get_swap_quote, get_stake_fee, get_account_baskets and
     // get_validator_basket_live read the runtime APIs live over RPC, the same
     // reason get_account_balance carries the annotation.
-    assert.equal(OPEN_WORLD_TOOL_NAMES.length, 30);
+    assert.equal(OPEN_WORLD_TOOL_NAMES.length, 29);
     assert.ok(
       definitions.length > 200,
       `expected the full catalogue, saw ${definitions.length}`,

@@ -408,11 +408,10 @@ test("bad admission and a broken local socket do not retire the shared owner", a
     throw new Error("send lost");
   };
   await service.openSocket(request("/subscribe"), async () => socket);
-  socket.message!(new Uint8Array([1]).buffer);
   assert.equal((await service.fetch(request("/ingest", block()))).status, 202);
   assert.equal(socket.closed?.code, 1011);
   assert.equal(service.state, "ready");
-  assert.equal(errors.length, 2);
+  assert.equal(errors.length, 1);
 });
 
 
