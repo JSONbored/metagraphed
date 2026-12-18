@@ -107,7 +107,6 @@ test("validateChainEventsSubscribePayload: rejects a missing/empty query", () =>
   );
 });
 
-
 test("validateChainEventsSubscribePayload: rejects an oversized query", () => {
   const errors = validatePayload({
     query: `subscription { chainEvents { table } } # ${"x".repeat(20_000)}`,
@@ -210,7 +209,6 @@ test("createAsyncRepeater: a real for-await loop consumes pushed values in order
   await consumer;
   assert.deepEqual(seen, [1, 2, 3]);
 });
-
 
 test("createAsyncRepeater: ends and calls onOverflow instead of buffering past a custom highWaterMark", async () => {
   let overflowed = false;
@@ -1367,9 +1365,6 @@ test("ChainFirehoseHub broadcast: state.getWebSockets() throwing doesn't crash t
   assert.equal(sseSent.length, 1);
 });
 
-
-
-
 test("ChainFirehoseHub.webSocketClose: closes the socket, swallowing an already-closed error", () => {
   const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
   let closedWith: [number | undefined, string | undefined] | undefined;
@@ -1394,15 +1389,12 @@ test("ChainFirehoseHub.webSocketClose: closes the socket, swallowing an already-
   );
 });
 
-
 test("ChainFirehoseHub.webSocketError: a no-op for a plain firehose socket", () => {
   const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
   assert.doesNotThrow(() =>
     hub.webSocketError({} as unknown as WebSocket, new Error("boom")),
   );
 });
-
-
 
 // --- releaseWsIpSlot / per-IP WS connection sub-quota (#5004 item 1) ------------
 //

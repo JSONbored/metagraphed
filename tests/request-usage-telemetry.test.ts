@@ -59,7 +59,6 @@ function fakeCtx() {
 }
 
 describe("usageRouteLabel", () => {
-
   test("collapses path parameters into the shared route id", () => {
     assert.equal(label("/api/v1/subnets"), "subnets");
     assert.equal(label("/api/v1/subnets/74"), "subnet-detail");
@@ -357,7 +356,6 @@ describe("withUsageTelemetry", () => {
     // The event is drained through waitUntil, not awaited in the request path.
     assert.equal(ctx.scheduled.length, 1);
   });
-
 
   test("does not record a route the chokepoint skips", async () => {
     const spy = recorder();
@@ -1284,8 +1282,9 @@ describe("withUsageTelemetry — the calling Worker", () => {
   test("a Worker is never a person", async () => {
     // It is software. High volume, tiny cardinality — exactly the shape that
     // must not mint profiles.
-    const { assignUsagePersonProcessing } =
-      await import("../src/usage-telemetry.ts");
+    const { assignUsagePersonProcessing } = await import(
+      "../src/usage-telemetry.ts"
+    );
     const properties: Record<string, unknown> = {};
     assignUsagePersonProcessing(properties, "worker:zeronode.workers.dev");
     assert.equal(properties.$process_person_profile, false);

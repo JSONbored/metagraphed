@@ -480,7 +480,6 @@ describe("GET /api/v1/chain/burn — through the Worker router", () => {
     assert.ok(data.field_sources);
   });
 
-
   test("the /{network}/ prefixed form reaches the same route", async () => {
     // The contract auto-publishes /api/v1/{network}/chain/burn alongside the bare
     // path, and resolveNetworkPrefix strips the segment before dispatch -- so an

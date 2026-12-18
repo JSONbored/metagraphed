@@ -228,8 +228,6 @@ describe("the DATA_API tier, when it is bound", () => {
     assert.equal((data.owner_uids as Row[])[0].nominator_share, 0.9977);
   });
 
-
-
   test("the MCP tool forwards the tier's card unchanged", async () => {
     const out = (await tool("get_subnet_owner_capture").handler(
       { netuid: NETUID, window: "7d" },
@@ -240,9 +238,4 @@ describe("the DATA_API tier, when it is bound", () => {
   });
 });
 
-describe("the GraphQL field", () => {
-
-
-
-
-});
+describe("the GraphQL field", () => {});

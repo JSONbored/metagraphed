@@ -119,7 +119,6 @@ describe("the gamma ledger REST routes", () => {
   });
 });
 
-
 describe("the gamma ledger MCP tools", () => {
   const call = async (name: string, args: Row, env: Row = {}) => {
     const response = await handleMcpRequest(

@@ -209,7 +209,6 @@ function req(path: string) {
   return new Request(`https://api.metagraph.sh${path}`);
 }
 
-
 describe("a block's header and its chain-event body agree", () => {
   test("a header with event_count 21 is not answered by an empty body", async () => {
     // #9260 exactly: /blocks/1000 advertised event_count 21 while
@@ -435,5 +434,4 @@ describe("an account's summary card and its event feed agree", () => {
     // entities artifact it is legitimately empty, on every surface.
     assert.deepEqual(card.labels, []);
   });
-
 });

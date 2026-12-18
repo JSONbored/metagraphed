@@ -657,8 +657,6 @@ describe("the GraphQL and MCP mirrors", () => {
     ALPHA_POOLS_STORE: store(),
   });
 
-
-
   test("get_alpha_pool_history answers the same reading", async () => {
     const res = await handleMcpRequest(
       new Request("https://api.metagraph.sh/mcp", {

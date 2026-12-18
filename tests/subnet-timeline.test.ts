@@ -30,7 +30,6 @@ import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
 
-
 const T = Date.UTC(2026, 11, 1, 0, 0, 0);
 const iso = (block: number) => new Date(T + block).toISOString();
 

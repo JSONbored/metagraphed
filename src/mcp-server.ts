@@ -2247,7 +2247,7 @@ type AnyFn = (...args: any[]) => any;
 // an `any` -- so `row.total + 1`, `row.items.map(...)` and `row.name.trim()`
 // all compiled against a value that is a JSON blob from an artifact, a KV
 // entry, or a database. These are the narrowings this file was doing in its
-// head. The same four exist in `workers/api.ts` and `src/graphql.ts`, each
+// head. The same four exist in `workers/api.ts`, each
 // close to the reads it serves rather than shared through a module none of the
 // three would otherwise import.
 
@@ -3196,7 +3196,7 @@ export const MAX_MCP_BODY_BYTES = 64 * 1024;
 export const MAX_MCP_BATCH_LENGTH = 10;
 // MCP_TIERED_RATE_LIMIT moved to src/api-tiers.ts (#10238). It lived here and
 // workers/data-api.ts imported it for ONE number -- which dragged this whole
-// module, and through it src/graphql.ts and workers/api.ts, into data-api's
+// module, and through it workers/api.ts, into data-api's
 // bundle and over the Worker startup CPU limit. Re-exported so every existing
 // importer is unaffected; data-api now takes it from the leaf directly.
 export { MCP_TIERED_RATE_LIMIT };
@@ -20423,7 +20423,7 @@ function bodyTooLargeResponse() {
 // `contentLength > MAX_MCP_BODY_BYTES` check entirely (rate limiting
 // throttles request COUNT, not a single authenticated request's body size), so the
 // declared length can only ever be a fast-path optimization, never the
-// actual enforcement. Mirrors src/graphql.ts's readLimitedJson (same
+// actual enforcement. Mirrors the retired GraphQL reader's readLimitedJson (same
 // vulnerability class, already fixed there) -- kept as its own copy rather
 // than a shared helper since the two files' error-response shapes
 // (JSON-RPC vs GraphQL) differ enough that a shared abstraction would need

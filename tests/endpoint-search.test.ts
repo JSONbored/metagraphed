@@ -443,5 +443,4 @@ describe("complete endpoint catalog search", () => {
       globalCache.caches = previous;
     }
   });
-
 });

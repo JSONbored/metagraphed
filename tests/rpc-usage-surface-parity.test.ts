@@ -185,12 +185,10 @@ async function mcpCard(): Promise<Row> {
   } as never)) as Row;
 }
 
-
 describe("all three surfaces publish the same card", () => {
   beforeEach(() => {
     configureRpcProxy({
       readHealthMetaKv: async () => ({ last_run_at: null }),
     });
   });
-
 });

@@ -401,8 +401,6 @@ describe("GET /api/v1/chain/governance/emission-changes", () => {
 });
 
 describe("emission_changes over GraphQL and MCP", () => {
-
-
   test("the MCP tool warns a model not to overcount", async () => {
     await param(T);
     const tool = MCP_TOOLS.find((t) => t.name === "get_emission_changes");

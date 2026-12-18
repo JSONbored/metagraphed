@@ -292,5 +292,5 @@ export function buildValidatorNominators(
 // account_events StakeAdded/StakeRemoved stream) was removed here -- that D1 write
 // path is retired and the `account_events` table is dropped in production, so a live
 // a store query would always miss. Serving now goes tryDataApiTier -> buildValidatorNominators([...
-// ], hotkey, {...}), never the store. See src/graphql.ts's validator_nominators resolver and
+// ], hotkey, {...}), never the store. See src/mcp-server.ts's validator_nominators resolver and
 // src/mcp-server.ts's get_validator_nominators tool for the call sites.

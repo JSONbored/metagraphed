@@ -281,7 +281,6 @@ describe("network isolation on the live routes", () => {
 // it is that two of the three surfaces silently ignore the argument and read
 // mainnet while reporting success, which no shape assertion would catch.
 describe("network selection is honoured on every surface", () => {
-
   async function callMcp(name: string, args: Row, env: Row) {
     const { handleMcpRequest } = await import("../src/mcp-server.ts");
     const res = await handleMcpRequest(
@@ -300,8 +299,6 @@ describe("network selection is honoured on every surface", () => {
     );
     return JSON.parse(await res.text()) as Row;
   }
-
-
 
   test("MCP get_subnet_burn honours network, and defaults to finney", async () => {
     for (const [args, expected] of [
@@ -326,7 +323,6 @@ describe("network selection is honoured on every surface", () => {
       }
     }
   });
-
 
   test("MCP get_chain_burn honours network, and defaults to finney (#9399)", async () => {
     for (const [args, expected] of [

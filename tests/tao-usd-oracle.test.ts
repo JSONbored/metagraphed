@@ -197,7 +197,6 @@ describe("the three /network/tao-usd surfaces carry the oracle", () => {
     assert.equal(oracle.fed_count, 1);
   });
 
-
   test("MCP: the same block through the same loader", async () => {
     const tool = MCP_TOOLS.find((t) => t.name === "get_tao_usd");
     assert.ok(tool, "get_tao_usd is not registered");

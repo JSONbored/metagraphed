@@ -85,7 +85,6 @@ test("a REST history_unavailable 503 leaves one log line naming its route and ca
   assert.match(String(logged[0]!.message), /historical data is unavailable/);
 });
 
-
 test("MCP reports an unavailable account feed as a tool error", async () => {
   const response = await handleMcpRequest(
     new Request("https://api.metagraph.sh/mcp", {

@@ -160,7 +160,6 @@ async function mcpOwnership(): Promise<Row> {
   )) as Row;
 }
 
-
 describe("all three surfaces publish the same ownership history", () => {
   test("the same store responses produce the same records everywhere", async () => {
     lakehouse();

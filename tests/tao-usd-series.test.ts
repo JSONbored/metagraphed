@@ -715,9 +715,6 @@ describe("GET /api/v1/network/tao-usd", () => {
 });
 
 describe("tao_usd over GraphQL and MCP", () => {
-
-
-
   test("the MCP tool serves it and warns about the null price", async () => {
     await reading(0, 196.17);
     await reading(60_000, 195, 99);

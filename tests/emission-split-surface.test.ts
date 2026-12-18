@@ -320,12 +320,6 @@ describe("the DATA_API tier, when it is bound", () => {
     assert.equal(data.point_count, 1);
     assert.equal((data.points as Row[])[0].validator_share_of_uid, 0.88);
   });
-
 });
 
-describe("subnet_emission_split_history over GraphQL", () => {
-
-
-
-
-});
+describe("subnet_emission_split_history over GraphQL", () => {});

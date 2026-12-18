@@ -434,7 +434,6 @@ describe("the GraphQL and MCP mirrors", () => {
     },
   });
 
-
   test("get_subnet_weight_similarity answers the same reading", async () => {
     const res = await handleMcpRequest(
       new Request("https://api.metagraph.sh/mcp", {

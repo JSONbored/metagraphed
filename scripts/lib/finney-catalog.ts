@@ -45,8 +45,6 @@ const fields = [
   "surface_count",
 ];
 
-
-
 // Each of these reused slots has recorded changes. Three empty arrays can
 // agree after a failed store read. Require a real trail, including deletions
 // when present, and keep the URLs out of error messages.
@@ -73,7 +71,6 @@ export function compareSurfaceHistory(
   assert(isDeepStrictEqual(mcp, rest), `${label} MCP mismatch`);
   return changes.length;
 }
-
 
 // Check the default page against the full sorted result, including ties
 // across a page boundary. An empty final page must retain the same rollup.

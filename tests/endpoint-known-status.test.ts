@@ -427,8 +427,6 @@ describe("catalog-wide known endpoint status", () => {
     assert.equal(unavailable.body.meta.pagination.total, 0);
   });
 
-
-
   test("RPC's existing overlay and static fallback are filtered without claiming freshness", async () => {
     const blob = artifact(rows.slice(275, 279));
     const result = await loadRpcEndpointsList(
@@ -457,9 +455,6 @@ describe("catalog-wide known endpoint status", () => {
     );
     assert.equal(result.endpoints.at(-1)?.health_stale, true);
   });
-
-
-
 
   test("overlay cache keeps known and unknown result pages isolated", async () => {
     const globalCache = globalThis as unknown as { caches: unknown };

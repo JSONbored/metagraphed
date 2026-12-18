@@ -144,5 +144,4 @@ describe("the sampled economics REST routes", () => {
   });
 });
 
-describe("the sampled economics GraphQL fields and MCP tools", () => {
-});
+describe("the sampled economics GraphQL fields and MCP tools", () => {});

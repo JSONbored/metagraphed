@@ -49,7 +49,6 @@ function env() {
   });
 }
 
-
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(nowMs);
   pg.control.queries.length = 0;
@@ -109,8 +108,6 @@ describe("price-share route and mirror parity", () => {
       }
     },
   );
-
-
 
   it("rejects a caller-controlled REST window before querying", async () => {
     const response = await handleRequest(

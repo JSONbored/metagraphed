@@ -118,7 +118,6 @@ const READ: OwnerLinksRead = {
   stake_transfers_capped: false,
 };
 
-
 function store(overrides: Partial<OwnerLinksStore> = {}): OwnerLinksStore {
   return { links: async () => READ, ...overrides };
 }

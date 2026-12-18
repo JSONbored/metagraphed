@@ -142,11 +142,7 @@ describe("the MCP tool", () => {
   });
 });
 
-describe("the GraphQL field", () => {
-
-
-
-});
+describe("the GraphQL field", () => {});
 
 describe("the DATA_API tier, when it is bound", () => {
   function tierEnv(body: unknown) {
@@ -195,8 +191,6 @@ describe("the DATA_API tier, when it is bound", () => {
     assert.equal((data.concentration as Row).entity !== null, true);
   });
 
-
-
   test("the MCP tool forwards the tier's card unchanged", async () => {
     const out = (await tool("get_subnet_miner_fairness").handler(
       { netuid: NETUID, window: "7d" },
@@ -204,5 +198,4 @@ describe("the DATA_API tier, when it is bound", () => {
     )) as Row;
     assert.equal(out.days_covered, 31);
   });
-
 });

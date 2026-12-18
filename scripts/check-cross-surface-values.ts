@@ -78,11 +78,9 @@ const SUBJECT_CHECKS: Record<string, SubjectCheck> = {
     rows.every((row) => row.h160 === h160),
   get_adapter: ({ slug }, rows) => rows.every((row) => row.slug === slug),
   get_provider_detail: ({ slug }, [rest, mcp]) =>
-    at(rest, "provider", "id") === slug &&
-    at(mcp, "provider", "id") === slug,
+    at(rest, "provider", "id") === slug && at(mcp, "provider", "id") === slug,
   list_provider_endpoints: ({ slug }, [rest, mcp]) =>
-    at(rest, "provider", "id") === slug &&
-    mcp.slug === slug,
+    at(rest, "provider", "id") === slug && mcp.slug === slug,
   get_extrinsic: ({ ref }, rows) =>
     rows.every((row) => at(row, "extrinsic", "extrinsic_hash") === ref),
 };
@@ -356,8 +354,6 @@ async function restBody(path: string): Promise<Row | null> {
   }
 }
 
-
-
 async function mcpTool(name: string, args: Row): Promise<Row | null> {
   try {
     // Use the same bounded rate-limit backoff as the MCP schema sweep.
@@ -537,7 +533,9 @@ export async function run(
       ? `${template}?block=${EXTRINSIC_EVENT_BLOCK}&extrinsic=${EXTRINSIC_EVENT_INDEX}`
       : concreteRoute(template);
     if (!path) {
-      report.unpaired.push(`${tool} (${template}) -- a path parameter has no fixture`);
+      report.unpaired.push(
+        `${tool} (${template}) -- a path parameter has no fixture`,
+      );
       continue;
     }
     report.triples += 1;
@@ -633,11 +631,7 @@ export async function run(
 
     const simulation = tool === "get_swap_quote" || tool === "get_stake_fee";
     const economics = tool === "get_subnet_economics";
-    if (
-      (simulation || economics || tool === "get_tao_usd") &&
-      rest &&
-      mcp
-    ) {
+    if ((simulation || economics || tool === "get_tao_usd") && rest && mcp) {
       const aligned = economics
         ? sharedEconomicsBlock
         : simulation
@@ -671,13 +665,13 @@ export async function run(
         const previous = cached[key];
         const newest = mcp[key];
         return (
-          (previous === newest ||
-            (typeof previous === "number" &&
-              typeof newest === "number" &&
-              previous < newest) ||
-            (typeof previous === "string" &&
-              typeof newest === "string" &&
-              Date.parse(previous) < Date.parse(newest)))
+          previous === newest ||
+          (typeof previous === "number" &&
+            typeof newest === "number" &&
+            previous < newest) ||
+          (typeof previous === "string" &&
+            typeof newest === "string" &&
+            Date.parse(previous) < Date.parse(newest))
         );
       })
     ) {
@@ -688,10 +682,7 @@ export async function run(
       }
     }
 
-    const missing = [
-      rest ? null : "rest",
-      mcp ? null : "mcp",
-    ].filter(Boolean);
+    const missing = [rest ? null : "rest", mcp ? null : "mcp"].filter(Boolean);
     if (missing.length > 0) {
       // A surface that declined is not a value disagreement, and its own
       // conformance sweep is what reports it. Saying so here keeps "we could
@@ -766,9 +757,7 @@ export async function run(
         detail: issue,
       });
     }
-    const pairs: [Row, Row, string, string][] = [
-      [rest!, mcp!, "rest", "mcp"],
-    ];
+    const pairs: [Row, Row, string, string][] = [[rest!, mcp!, "rest", "mcp"]];
     if (isExtrinsicEventFeed) {
       const expectedEvents = extrinsicEvents(rest!);
       const indices = expectedEvents.map((event) => event.event_index);

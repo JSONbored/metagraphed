@@ -382,7 +382,4 @@ describe("GraphQL runs the same cascade", () => {
   // above; the GraphQL half of it was reached by no test, so the hot callbacks
   // its resolvers hand in could have been wired to the wrong loader and every
   // suite would still have passed on the cold answer underneath.
-
-
-
 });

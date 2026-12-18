@@ -79,7 +79,9 @@ import {
 import type { TelemetryEnv } from "../src/usage-telemetry.ts";
 
 export interface McpSessionHubEnv
-  extends TelemetryEnv, SubnetStatusServiceEnv, ChainFirehoseServiceEnv {}
+  extends TelemetryEnv,
+    SubnetStatusServiceEnv,
+    ChainFirehoseServiceEnv {}
 export interface NativeMcpSessionLifecycle {
   canSend(): boolean;
   maxQueuedFrames: number;

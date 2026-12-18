@@ -851,7 +851,6 @@ describe("the route and MCP tool", () => {
     );
   });
 
-
   test("the route serves the days with the carried row first", async () => {
     await insert(ACCOUNT_HEX, daysAgo(200), 3n * RAO, { reserved: RAO });
     await insert(ACCOUNT_HEX, daysAgo(10), 5n * RAO, { block: 2_000 });

@@ -1093,5 +1093,4 @@ describe("the REST route, MCP tool and GraphQL field", () => {
     assert.equal(data.day_count, null);
     assert.deepEqual(data.rows, []);
   });
-
 });

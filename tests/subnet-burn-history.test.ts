@@ -488,7 +488,6 @@ describe("buildSubnetBurnHistory", () => {
   });
 });
 
-
 describe("loadSubnetBurnHistory", () => {
   test("reads newest-first, windowed, and bounded", async () => {
     const { db, calls } = fakeDb();

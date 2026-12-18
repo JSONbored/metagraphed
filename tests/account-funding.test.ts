@@ -551,7 +551,6 @@ describe("the REST handler, router and MCP mirror", () => {
     assert.equal(res.status, 400);
   });
 
-
   test("get_account_funding answers the same reading", async () => {
     const res = await handleMcpRequest(
       new Request("https://api.metagraph.sh/mcp", {

@@ -14,7 +14,7 @@ import { CONTRACT_VERSION, PRIMARY_DOMAIN } from "./contracts.ts";
 // NO import from mcp-server.ts (#10900). This module rides in
 // workers/request-handlers/discovery.ts's STATIC import graph, and one
 // static edge to the ~12.5k-line MCP server put the whole tool registry --
-// and, through it, src/graphql.ts -- back on Worker startup, defeating
+// -- back on Worker startup, defeating
 // #10424's lazy import and holding startup at the 400ms platform limit.
 // Callers pass the tool list (they already lazily import
 // listToolDefinitions at their request paths), and the index takes the

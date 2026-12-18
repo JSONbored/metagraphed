@@ -597,7 +597,6 @@ describe("GraphQL daily network ranking", () => {
       immune_count next_to_deregister next_to_deregister_comparison_price
     }`;
 
-
   test("aliases share network inputs across a re-registration and a repeated pin", async () => {
     const held = rows();
     for (const row of held) {

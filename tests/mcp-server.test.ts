@@ -22884,8 +22884,9 @@ describe("MCP get_subnet_lease", () => {
         0, // cost 500000000 rao
       ]),
     );
-    const { twox64ConcatU32StorageKey } =
-      await import("../src/twox-storage-key.ts");
+    const { twox64ConcatU32StorageKey } = await import(
+      "../src/twox-storage-key.ts"
+    );
     const leaseKey = twox64ConcatU32StorageKey(
       "SubtensorModule",
       "SubnetLeases",

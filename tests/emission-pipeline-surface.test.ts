@@ -397,7 +397,6 @@ function graphqlEnv(economics: Row | null): Row {
   };
 }
 
-
 // Split across two queries on purpose: selecting every field of this type at
 // once costs 51 against the schema's 50-point complexity budget, so a client
 // wanting the whole decomposition through GraphQL has to page it the same way.
@@ -429,11 +428,7 @@ const GQL_ROLLUP_QUERY = `{
   }
 }`;
 
-describe("emission-pipeline surface — GraphQL", () => {
-
-
-
-});
+describe("emission-pipeline surface — GraphQL", () => {});
 
 async function callTool(args: Row, economics: Row | null) {
   const response = await handleMcpRequest(
@@ -490,5 +485,4 @@ describe("emission-pipeline surface — MCP", () => {
   });
 });
 
-describe("emission-pipeline surface — tri-surface parity", () => {
-});
+describe("emission-pipeline surface — tri-surface parity", () => {});

@@ -237,7 +237,6 @@ export interface LatencyReport {
 export const key = (timing: Pick<Timing, "surface" | "operation">): string =>
   `${timing.surface}:${timing.operation}`;
 
-
 /**
  * The READ behind an operation -- what latency is actually a property of.
  *

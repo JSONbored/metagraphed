@@ -370,7 +370,6 @@ describe("GET /api/v1/subnets/{netuid}/surface-history", () => {
 });
 
 describe("subnet_surface_history over GraphQL and MCP", () => {
-
   // CLAMPS since #10316, matching the MCP tool below rather than diverging
   // from it -- the two now answer the same page for the same argument.
 

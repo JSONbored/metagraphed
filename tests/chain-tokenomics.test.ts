@@ -237,7 +237,6 @@ function envWithArtifact(economics: Row | null): Row {
 }
 
 describe("one GraphQL economics capture", () => {
-
   test("ranks only eligible registrations and preserves issuance units", async () => {
     const data = capture({
       chain_state: {

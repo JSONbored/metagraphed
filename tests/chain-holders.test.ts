@@ -540,9 +540,6 @@ describe("GET /api/v1/chain/holders", () => {
 });
 
 describe("chain_holders over GraphQL and MCP", () => {
-
-
-
   test("the MCP tool returns the same card and clamps its limit", async () => {
     threeSubnets();
     const tool = MCP_TOOLS.find((t) => t.name === "get_chain_holders");

@@ -445,7 +445,6 @@ describe("the /subnets/{netuid}/weight-matrix route through the router", () => {
 });
 
 describe("the GraphQL and MCP mirrors", () => {
-
   test("get_subnet_weight_matrix answers the same reading and refuses a bad setter", async () => {
     const call = async (args: Row) => {
       const res = await handleMcpRequest(

@@ -521,9 +521,6 @@ describe("the REST, GraphQL and MCP surfaces", () => {
     assert.deepEqual(core.seen, []);
   });
 
-
-
-
   test("get_evm_transaction answers the same transaction", async () => {
     const env = {
       ...createLocalArtifactEnv(),
@@ -692,7 +689,6 @@ describe("decoding edges and refusals on every surface", () => {
   const one = `{ evm_transaction(hash: "${HASH}") { hash } }`;
   const missing = { block_number: null, indexed: true };
 
-
   test("the loader: a lost event, an unbound coverage and no extrinsic", async () => {
     const lost = await loadEvmTransaction(
       chainCore({ key: FOUND, events: [] }).env,
@@ -721,7 +717,6 @@ describe("decoding edges and refusals on every surface", () => {
     assert.equal(bare.kind, "answer");
     assert.ok(!outside.seen.some((s) => s.text.includes("extrinsic_rows")));
   });
-
 
   test("the key read refuses a bad hash and a row it cannot place", async () => {
     const { env, seen } = chainCore({ key: FOUND });

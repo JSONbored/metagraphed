@@ -437,8 +437,6 @@ describe("the GraphQL and MCP mirrors", () => {
     AUTOSTAKE_STORE: store(),
   });
 
-
-
   test("get_account_autostake answers the same reading", async () => {
     const res = await handleMcpRequest(
       new Request("https://api.metagraph.sh/mcp", {

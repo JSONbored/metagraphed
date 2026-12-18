@@ -89,7 +89,6 @@ const rest = async (path: string, env: Record<string, unknown> = {}) => {
   };
 };
 
-
 describe("the runtime-API routes", () => {
   test("each route answers one block's read", async () => {
     chain(ANSWERS);
@@ -178,10 +177,6 @@ describe("the runtime-API routes", () => {
   });
 });
 
-describe("the runtime-API GraphQL fields", () => {
+describe("the runtime-API GraphQL fields", () => {});
 
-
-});
-
-describe("a failure that is not a refused argument", () => {
-});
+describe("a failure that is not a refused argument", () => {});

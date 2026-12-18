@@ -191,11 +191,7 @@ describe("the MCP tool", () => {
   });
 });
 
-describe("the GraphQL field", () => {
-
-
-
-});
+describe("the GraphQL field", () => {});
 
 describe("cost-to-participate structured failure", () => {
   test("a throwing entry-cost source fails structured, never a bare 500", async () => {
