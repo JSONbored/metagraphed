@@ -253,76 +253,6 @@ test("an unavailable older block does not prevent the newly live head from being
   assert.equal((await state())["head:write_next"], 3);
 });
 
-test("GraphQL sockets use the existing protocol and never receive plain event frames", async () => {
-  const service = await peer();
-  const socket = new Socket();
-  const input = new Request("https://chain.invalid/api/v1/graphql", {
-    headers: {
-      "cf-connecting-ip": "127.0.0.1",
-      "sec-websocket-protocol": "graphql-transport-ws",
-    },
-  });
-  await service.openSocket(input, async (protocol) => {
-    assert.equal(protocol, "graphql-transport-ws");
-    return socket;
-  });
-  socket.message!(JSON.stringify({ type: "connection_init" }));
-  await vi.waitFor(() =>
-    assert.ok(
-      socket.sent.some(
-        (message) => JSON.parse(message).type === "connection_ack",
-      ),
-    ),
-  );
-  socket.message!(
-    JSON.stringify({
-      id: "query-denied",
-      type: "subscribe",
-      payload: { query: "query { __typename }" },
-    }),
-  );
-  await vi.waitFor(() =>
-    assert.ok(
-      socket.sent.some((message) => {
-        const frame = JSON.parse(message);
-        return frame.type === "error" && frame.id === "query-denied";
-      }),
-    ),
-  );
-  socket.message!(
-    JSON.stringify({
-      id: "subscription-A",
-      type: "subscribe",
-      payload: { query: "subscription { chainEvents { table block_number } }" },
-    }),
-  );
-  socket.message!(JSON.stringify({ type: "ping" }));
-  await vi.waitFor(() =>
-    assert.ok(
-      socket.sent.some((message) => JSON.parse(message).type === "pong"),
-    ),
-  );
-  await vi.waitFor(() =>
-    assert.equal(
-      service.activeGraphqlSubscriptions,
-      1,
-      JSON.stringify(socket.sent),
-    ),
-  );
-  await service.fetch(request("/ingest", block()));
-  await vi.waitFor(() =>
-    assert.ok(
-      socket.sent.some((message) => JSON.parse(message).type === "next"),
-    ),
-  );
-  assert.ok(
-    socket.sent.every(
-      (message) => typeof JSON.parse(message).type === "string",
-    ),
-  );
-  socket.message!(JSON.stringify({ type: "complete", id: "subscription-A" }));
-  await vi.waitFor(() => assert.equal(service.activeGraphqlSubscriptions, 0));
-});
 
 test("slow socket buffers close locally and a disconnected upload leaves the owner ready", async () => {
   const service = await peer();
@@ -485,42 +415,6 @@ test("bad admission and a broken local socket do not retire the shared owner", a
   assert.equal(errors.length, 2);
 });
 
-test("protocol message bounds close only the offending GraphQL socket", async () => {
-  const service = await peer({ maxSocketMessageBytes: 64 });
-  const socket = new Socket();
-  await service.openSocket(
-    new Request("https://chain.invalid/subscribe", {
-      headers: { "sec-websocket-protocol": "graphql-transport-ws" },
-    }),
-    async () => socket,
-  );
-  socket.message!(
-    Uint8Array.from(new TextEncoder().encode("x".repeat(65))).buffer,
-  );
-  assert.equal(socket.closed?.code, 1009);
-  assert.equal(service.state, "ready");
-  const malformed = new Socket();
-  await service.openSocket(
-    new Request("https://chain.invalid/subscribe", {
-      headers: { "sec-websocket-protocol": "graphql-transport-ws" },
-    }),
-    async () => malformed,
-  );
-  malformed.message!("not JSON");
-  await vi.waitFor(() => assert.equal(malformed.closed?.code, 4400));
-  assert.equal(service.state, "ready");
-  const burst = new Socket();
-  await service.openSocket(
-    new Request("https://chain.invalid/subscribe", {
-      headers: { "sec-websocket-protocol": "graphql-transport-ws" },
-    }),
-    async () => burst,
-  );
-  for (let index = 0; index <= options.maxPendingSocketMessages; index++)
-    burst.message!(JSON.stringify({ type: "ping" }));
-  assert.equal(burst.closed?.code, 1009);
-  assert.equal(service.state, "ready");
-});
 
 test("an upgrade completing after ownership expires cannot admit a socket", async () => {
   let now = 0;
@@ -850,79 +744,7 @@ test("a renewal crossing the deadline after the storage guard cannot revive cust
   assert.equal(service.state, "closing");
 });
 
-test("queued renewal callbacks and late protocol work cannot reopen a retired owner", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const timers = vi.spyOn(globalThis, "setTimeout");
-  const errors: unknown[] = [];
-  const service = await peer({
-    onBackgroundError: (error) => errors.push(error),
-  });
-  const staleRenewal = timers.mock.calls.find(
-    (call) => call[1] === options.renewIntervalMillis,
-  )![0];
-  const captured: ChainFirehoseHub[] = [];
-  const original = ChainFirehoseHub.prototype.fetch;
-  vi.spyOn(ChainFirehoseHub.prototype, "fetch").mockImplementation(
-    async function (this: ChainFirehoseHub, request) {
-      captured.push(this);
-      return original.call(this, request);
-    },
-  );
-  await service.fetch(request("/latest"));
-  const hub = captured[0]!;
-  assert.equal(await hub.native!.head.head(), 3);
-  assert.throws(
-    () => hub.state.acceptWebSocket({} as WebSocket),
-    /explicit admission/,
-  );
-  let adapter!: Parameters<typeof hub.graphqlWsServer.opened>[0];
-  vi.spyOn(hub.graphqlWsServer, "opened").mockImplementation((socket) => {
-    adapter = socket;
-    socket.onMessage(async () => {
-      throw new Error("protocol callback failed");
-    });
-    return async () => {};
-  });
-  const socket = new Socket();
-  await service.openSocket(
-    new Request("https://chain.invalid/subscribe", {
-      headers: { "sec-websocket-protocol": "graphql-transport-ws" },
-    }),
-    async () => socket,
-  );
-  socket.message!("protocol frame");
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(socket.closed?.code, 1011);
-  assert.equal(errors.length, 1);
-  assert.doesNotThrow(() => adapter.send("late frame"));
-  const optionalClose = new Socket();
-  await service.openSocket(
-    new Request("https://chain.invalid/subscribe", {
-      headers: { "sec-websocket-protocol": "graphql-transport-ws" },
-    }),
-    async () => optionalClose,
-  );
-  adapter.close();
-  assert.deepEqual(optionalClose.closed, { code: 1000, reason: "" });
-  await service.close();
-  if (typeof staleRenewal === "function") staleRenewal();
-  assert.equal(service.state, "closed");
-});
 
-test("a queued socket frame is discarded when its connection closes first", async () => {
-  const service = await peer();
-  const socket = new Socket();
-  await service.openSocket(
-    new Request("https://chain.invalid/subscribe", {
-      headers: { "sec-websocket-protocol": "graphql-transport-ws" },
-    }),
-    async () => socket,
-  );
-  socket.message!(JSON.stringify({ type: "connection_init" }));
-  socket.ended!(1000, "peer finished");
-  await service.close();
-  assert.deepEqual(socket.sent, []);
-});
 
 test("a source read error already queued when a caller aborts does not error its closed bridge", async () => {
   const errors: unknown[] = [];

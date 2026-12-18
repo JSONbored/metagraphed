@@ -14,7 +14,6 @@ import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import {
   ALERTER_HUB_EVALUATE_TIMEOUT_MS,
-  CHAIN_FIREHOSE_INGEST_TOKEN_HEADER,
   CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP,
   CHAIN_FIREHOSE_MAX_INGEST_BATCH_SIZE,
   CHAIN_FIREHOSE_MAX_INGEST_BODY_BYTES,
@@ -24,7 +23,6 @@ import {
   CHAIN_FIREHOSE_SSE_MAX_CONNECTION_LIFETIME_MS,
   CHAIN_FIREHOSE_SSE_RETAIN_MAX_AGE_MS,
   CHAIN_FIREHOSE_SSE_RETAIN_MAX_EVENTS,
-  CHAIN_FIREHOSE_TABLES,
   ChainFirehoseHub,
   chainFirehoseMatchesNetuid,
   chainFirehoseMatchesTopics,
@@ -124,9 +122,7 @@ test("validateChainEventsSubscribePayload: runs full schema validation (specifie
 });
 
 // maxDepthRule/maxComplexityRule are ALSO passed to this validate() call
-// (imported from the same src/graphql.ts as the POST endpoint's
-// handleGraphQLRequest, same GRAPHQL_MAX_DEPTH/GRAPHQL_MAX_COMPLEXITY
-// thresholds) -- not separately exercised here because ChainEvent is a
+// -- not separately exercised here because ChainEvent is a
 // flat, scalar-only type with no relationship fields to nest into, and a
 // GraphQL subscription operation is restricted to exactly one root field
 // (graphql-js's own SingleFieldSubscriptionsRule, part of specifiedRules),

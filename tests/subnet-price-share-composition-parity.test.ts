@@ -64,7 +64,7 @@ afterEach(() => {
 
 describe("price-share route and mirror parity", () => {
   it.each(["populated", "empty", "unavailable"])(
-    "shares the full canonical %s payload across REST, GraphQL and MCP",
+    "shares the full canonical %s payload across REST and MCP",
     async (state) => {
       if (state === "empty") pg.control.rows = [];
       const source = state === "unavailable" ? mockEnv() : env();
@@ -73,17 +73,6 @@ describe("price-share route and mirror parity", () => {
       const rest = (await jsonBody(response)).data;
       const parsed = SubnetPriceShareCompositionArtifactSchema.parse(rest);
       expect(parsed).toEqual(rest);
-      const gqlResponse = await queryGraphQL(
-        `{ subnet_price_share_composition { ${selection} } }`,
-        source,
-      );
-      const gql = await jsonBody(gqlResponse);
-      expect(gql.errors).toBeUndefined();
-      // GraphQL includes null for an absent optional degraded field.
-      expect(gql.data.subnet_price_share_composition).toEqual({
-        ...rest,
-        degraded: rest.degraded ?? null,
-      });
       expect(tool).toBeDefined();
       expect(await tool!.handler({}, { env: source })).toEqual(rest);
       expect(GetSubnetPriceShareCompositionOutputSchema).toBe(

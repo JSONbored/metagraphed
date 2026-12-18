@@ -10,8 +10,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
-  EMISSION_PIPELINE_UNAVAILABLE_CODE,
-  EMISSION_PIPELINE_UNAVAILABLE_MESSAGE,
   EMISSION_PIPELINE_SORT_FIELDS,
   narrowEmissionPipeline,
   parseEmissionPipelineNarrowing,
@@ -381,52 +379,10 @@ describe("emission-pipeline surface — resolveEmissionPipelineEconomics", () =>
 
 // GraphQL reads its own live-preferring economics memo; with no KV tier the
 // R2 fixture is what it decomposes.
-function graphqlEnv(economics: Row | null): Row {
-  return {
-    METAGRAPH_R2_LATEST_PREFIX: "latest/",
-    METAGRAPH_ARCHIVE: {
-      async get(key: string) {
-        if (key !== "latest/economics.json" || !economics) return null;
-        return {
-          async json() {
-            return economics;
-          },
-        };
-      },
-    },
-  };
-}
 
 // Split across two queries on purpose: selecting every field of this type at
 // once costs 51 against the schema's 50-point complexity budget, so a client
 // wanting the whole decomposition through GraphQL has to page it the same way.
-const GQL_ROWS_QUERY = `{
-  emission_pipeline {
-    chain_state { block block_hash emission_gate_bar emission_gate_exponent }
-    block_emission_tao
-    block_emission_halvings
-    field_sources
-    subnets {
-      netuid ineligible_reason emission_share miner_burned weighted_share
-      gated_share emission_enabled final_share gate_delta distance_to_bar
-      tao_in_emission excess_tao tao_total liquidity_fraction
-      alpha_in_emission alpha_out_emission
-    }
-  }
-}`;
-
-const GQL_ROLLUP_QUERY = `{
-  emission_pipeline {
-    aggregate {
-      eligible_count disabled_count tao_in_emission excess_tao tao_total
-      liquidity_fraction total_final_share
-    }
-    verification {
-      verified subnet_share_tolerance aggregate_tolerance_rao
-      checks { name ok detail }
-    }
-  }
-}`;
 
 describe("emission-pipeline surface — GraphQL", () => {});
 

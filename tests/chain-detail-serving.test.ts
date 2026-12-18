@@ -9,10 +9,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "vitest";
 import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
-import {
-  parseChainDetailSync,
-  type ChainDetailSyncRows,
-} from "../src/chain-detail-sync-payload.ts";
+import { type ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
 
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";

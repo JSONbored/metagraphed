@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, test, vi } from "vitest";
 import { loadAccountHistoryColdTier } from "../src/account-history-cold-tier.ts";
 import * as indexed from "../src/account-history-indexed.ts";
