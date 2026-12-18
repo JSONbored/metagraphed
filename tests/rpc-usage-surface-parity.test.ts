@@ -23,7 +23,6 @@ import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import {
   configureRpcProxy,
 } from "../workers/request-handlers/rpc-proxy.ts";
-import type { Row } from "./row-type.ts";
 
 import { gunzipSync } from "node:zlib";
 const nativeFixture = JSON.parse(

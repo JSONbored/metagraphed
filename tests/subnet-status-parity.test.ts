@@ -14,7 +14,6 @@ const pg = new PGlite({
     },
   },
 });
-const createStore = () => pgliteRuntime(pg).store;
 const at = 1_790_000_000_000;
 beforeAll(async () => {
   await pg.exec(
