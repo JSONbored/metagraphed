@@ -9,7 +9,6 @@ import {
   handleSubnetWeightDelegates,
 } from "../workers/request-handlers/entities.ts";
 import { handleRequest, isMainnetOnlyApiPath } from "../workers/api.ts";
-import { handleMcpRequest } from "../src/mcp-server.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
 

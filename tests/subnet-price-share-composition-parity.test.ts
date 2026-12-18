@@ -19,9 +19,6 @@ import { jsonBody, mockEnv } from "./row-type.ts";
 const path = "/api/v1/chain/subnet-price-share-composition";
 const address = "https://api.metagraph.sh" + path;
 const nowMs = Date.UTC(2026, 9, 18, 12);
-const selection = `schema_version quality window_days cohort_limit row_limit other_label
-  point_count oldest_day newest_day series { netuid }
-  points { day captured_at shares other_share } degraded { reason }`;
 const rows = [
   {
     netuid: 0,
@@ -81,7 +78,7 @@ describe("price-share route and mirror parity", () => {
       const reads = pg.control.queries.filter((query) =>
         query.text.includes("FROM app.subnet_registry_days"),
       );
-      expect(reads.length).toBe(state === "unavailable" ? 0 : 3);
+      expect(reads.length).toBe(state === "unavailable" ? 0 : 2);
       for (const query of reads) {
         expect(query.values).toEqual([
           "2026-08-23",

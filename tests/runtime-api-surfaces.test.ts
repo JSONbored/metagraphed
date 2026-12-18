@@ -8,7 +8,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test, vi } from "vitest";
 import { handleRequest } from "../workers/api.ts";
-import { handleMcpRequest } from "../src/mcp-server.ts";
 import * as reads from "../src/runtime-api-reads.ts";
 
 vi.mock("../src/runtime-api-reads.ts", async (importOriginal) => {

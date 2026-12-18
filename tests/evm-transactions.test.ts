@@ -21,8 +21,6 @@ import {
 } from "../schemas-src/routes/evm-transactions.ts";
 import { handleRequest } from "../workers/api.ts";
 import {
-  EVM_TRANSACTIONS_LIMIT_DEFAULT,
-  EVM_TRANSACTIONS_LIMIT_MAX,
 } from "../src/route-limits.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
@@ -684,9 +682,6 @@ describe("decoding edges and refusals on every surface", () => {
     );
   });
 
-  const codes = (body: Row) =>
-    ((body.errors ?? []) as Row[]).map((e) => (e.extensions as Row).code);
-  const one = `{ evm_transaction(hash: "${HASH}") { hash } }`;
   const missing = { block_number: null, indexed: true };
 
   test("the loader: a lost event, an unbound coverage and no extrinsic", async () => {

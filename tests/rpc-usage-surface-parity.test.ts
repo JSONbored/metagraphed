@@ -169,21 +169,7 @@ async function withBothStores<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-async function restCard(): Promise<Row> {
-  const res = await handleRpcUsage(
-    new Request("https://api.metagraph.sh/api/v1/rpc/usage?window=7d"),
-    mockEnv(ENV),
-    new URL("https://api.metagraph.sh/api/v1/rpc/usage?window=7d"),
-  );
-  return ((await res.json()) as Row).data as Row;
-}
 
-async function mcpCard(): Promise<Row> {
-  const tool = MCP_TOOLS.find((entry) => entry.name === "get_rpc_usage")!;
-  return (await tool.handler({ window: "7d" }, {
-    env: mockEnv(ENV),
-  } as never)) as Row;
-}
 
 describe("all three surfaces publish the same card", () => {
   beforeEach(() => {
