@@ -20,7 +20,6 @@ import {
   EvmTransactionsArtifactSchema,
 } from "../schemas-src/routes/evm-transactions.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import {
   EVM_TRANSACTIONS_LIMIT_DEFAULT,
   EVM_TRANSACTIONS_LIMIT_MAX,
@@ -522,99 +521,8 @@ describe("the REST, GraphQL and MCP surfaces", () => {
     assert.deepEqual(core.seen, []);
   });
 
-  test("evm_transaction and evm_transactions preserve epoch milliseconds", async () => {
-    const events = eventRows();
-    const env = {
-      ...createLocalArtifactEnv(),
-      ...chainCore({
-        key: FOUND,
-        events,
-        feed: events.filter((row) => row.method === "Executed"),
-      }).env,
-    };
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{
-            evm_transaction(hash: "${HASH}") {
-              hash status log_count logs { index address } gas_used observed_at
-            }
-            evm_transactions(limit: 5) {
-              count next_cursor transactions { hash observed_at }
-            }
-          }`,
-        }),
-      }),
-      env as unknown as Env,
-    );
-    const body = (await res.json()) as Row;
-    assert.equal(body.errors, undefined);
-    assert.deepEqual((body.data as Row).evm_transaction, {
-      hash: HASH,
-      status: "success",
-      log_count: 2,
-      logs: [
-        { index: 0, address: TO },
-        { index: 1, address: TO },
-      ],
-      gas_used: 21000,
-      observed_at: 1_796_359_092_000,
-    });
-    assert.deepEqual((body.data as Row).evm_transactions, {
-      count: 1,
-      next_cursor: null,
-      transactions: [{ hash: HASH, observed_at: 1_796_359_092_000 }],
-    });
-  });
 
-  test("a cursor past the safe integers and a short hash are the caller's errors", async () => {
-    const bound = chainCore({ key: FOUND, events: eventRows(), feed: [] }).env;
-    // Matches the published block_number.event_index pattern, so it passes
-    // dispatch, but its block part cannot survive a Number round-trip.
-    const unsafe = "99999999999999999.1";
-    const rest = await get(`/api/v1/evm/transactions?cursor=${unsafe}`, bound);
-    assert.equal(rest.status, 400);
-    assert.equal(rest.headers.get("x-metagraph-error-code"), "invalid_cursor");
-    const env = { ...createLocalArtifactEnv(), ...bound };
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ a: evm_transactions(cursor: "${unsafe}") { count } b: evm_transaction(hash: "0x12") { hash } }`,
-        }),
-      }),
-      env as unknown as Env,
-    );
-    const errors = ((await res.json()) as Row).errors as Row[];
-    assert.ok(Array.isArray(errors) && errors.length >= 1);
-    for (const error of errors) {
-      assert.equal((error.extensions as Row).code, "BAD_USER_INPUT");
-    }
-  });
 
-  test("a GraphQL limit past the route's maximum never reaches the SQL", async () => {
-    const core = chainCore({ feed: [] });
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: "{ evm_transactions(limit: 100000) { count } }",
-        }),
-      }),
-      { ...createLocalArtifactEnv(), ...core.env } as unknown as Env,
-    );
-    const body = (await res.json()) as Row;
-    const reads = core.seen.filter((s) => s.text.includes("chain_event_rows"));
-    // Refused at dispatch, or read with the clamped limit: never 100000.
-    assert.ok(body.errors !== undefined || reads.length > 0);
-    for (const read of reads) {
-      assert.ok(Number(read.values.at(-1)) <= EVM_TRANSACTIONS_LIMIT_MAX);
-    }
-  });
 
   test("get_evm_transaction answers the same transaction", async () => {
     const env = {
@@ -779,35 +687,11 @@ describe("decoding edges and refusals on every surface", () => {
     );
   });
 
-  const gql = async (query: string, core: Row) => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      { ...createLocalArtifactEnv(), ...core } as unknown as Env,
-    );
-    return (await res.json()) as Row;
-  };
   const codes = (body: Row) =>
     ((body.errors ?? []) as Row[]).map((e) => (e.extensions as Row).code);
   const one = `{ evm_transaction(hash: "${HASH}") { hash } }`;
   const missing = { block_number: null, indexed: true };
 
-  test("GraphQL: a miss is null; pending and a failed read are errors", async () => {
-    const miss = await gql(one, chainCore({ key: missing }).env);
-    assert.equal((miss.data as Row).evm_transaction, null);
-    const pending = await gql(
-      one,
-      chainCore({ key: { ...missing, indexed: false } }).env,
-    );
-    assert.deepEqual(codes(pending), ["EVM_INDEX_PENDING"]);
-    const failed = await gql(one, chainCore({ key: "fail" }).env);
-    assert.deepEqual(codes(failed), ["EVM_TRANSACTIONS_UNAVAILABLE"]);
-    const feed = await gql("{ evm_transactions { count } }", {});
-    assert.deepEqual(codes(feed), ["EVM_TRANSACTIONS_UNAVAILABLE"]);
-  });
 
   test("the loader: a lost event, an unbound coverage and no extrinsic", async () => {
     const lost = await loadEvmTransaction(
@@ -838,27 +722,6 @@ describe("decoding edges and refusals on every surface", () => {
     assert.ok(!outside.seen.some((s) => s.text.includes("extrinsic_rows")));
   });
 
-  test("GraphQL: a null limit reads the route's default page", async () => {
-    const core = chainCore({ feed: [] });
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: "{ evm_transactions(limit: null) { count } }",
-        }),
-      }),
-      { ...createLocalArtifactEnv(), ...core.env } as unknown as Env,
-    );
-    const body = (await res.json()) as Row;
-    assert.equal(body.errors, undefined);
-    const reads = core.seen.filter((s) => s.text.includes("chain_event_rows"));
-    assert.equal(reads.length, 1);
-    assert.equal(
-      Number(reads[0]!.values.at(-1)),
-      EVM_TRANSACTIONS_LIMIT_DEFAULT,
-    );
-  });
 
   test("the key read refuses a bad hash and a row it cannot place", async () => {
     const { env, seen } = chainCore({ key: FOUND });

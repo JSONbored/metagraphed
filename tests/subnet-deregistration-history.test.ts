@@ -47,7 +47,6 @@ import { SUBNET_DEREGISTRATION_DAILY_TABLE } from "../src/subnet-deregistration-
 import { SUBNET_DEREGISTRATION_HISTORY_PATH_PATTERN } from "../workers/config.ts";
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
@@ -598,23 +597,6 @@ describe("GraphQL daily network ranking", () => {
       immune_count next_to_deregister next_to_deregister_comparison_price
     }`;
 
-  async function query(
-    fields: string,
-    deregistrationDays: () => Promise<Point[]>,
-  ) {
-    const response = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: `{ ${fields} }` }),
-      }),
-      { SUBNET_STATE_STORE: subnetStateStub({ deregistrationDays }) } as never,
-    );
-    return (await response.json()) as {
-      data?: Record<string, Point>;
-      errors?: { extensions: { code: string } }[];
-    };
-  }
 
   test("aliases share network inputs across a re-registration and a repeated pin", async () => {
     const held = rows();

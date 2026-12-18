@@ -8,8 +8,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test, vi } from "vitest";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
-import { FIELD_COMPLEXITY } from "../src/graphql-limits.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import * as reads from "../src/runtime-api-reads.ts";
 
@@ -91,20 +89,6 @@ const rest = async (path: string, env: Record<string, unknown> = {}) => {
   };
 };
 
-const gql = async (query: string) => {
-  const res = await handleGraphQLRequest(
-    new Request("https://api.metagraph.sh/api/v1/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query }),
-    }),
-    {} as unknown as Env,
-  );
-  return (await res.json()) as {
-    data?: Record<string, Record<string, unknown> | null>;
-    errors?: { extensions?: { code?: string } }[];
-  };
-};
 
 describe("the runtime-API routes", () => {
   test("each route answers one block's read", async () => {
@@ -195,97 +179,9 @@ describe("the runtime-API routes", () => {
 });
 
 describe("the runtime-API GraphQL fields", () => {
-  test("each field answers one block's read", async () => {
-    chain(ANSWERS);
-    const { data, errors } = await gql(`{
-      swap_quote(netuid: 1, direction: "tao_for_alpha", amount: "1000000000") { block_number spot_price }
-      stake_fee(amount: "5", origin_coldkey: "${COLDKEY}", destination_hotkey: "${HOTKEY}", destination_netuid: 1) { block_number fee }
-      account_baskets(ss58: "${COLDKEY}") { block_number owed_tao }
-      validator_basket_live(hotkey: "${HOTKEY}") { block_number }
-    }`);
-    assert.equal(errors, undefined);
-    assert.equal(data?.swap_quote?.spot_price, "5291014");
-    assert.equal(data?.stake_fee?.fee, "10000");
-    assert.equal(data?.account_baskets?.owed_tao, "0");
-    assert.equal(data?.validator_basket_live?.block_number, 9_631_906);
-  });
 
-  test("each field weighs what every live chain field does, so one document cannot fan out", async () => {
-    for (const field of [
-      "swap_quote",
-      "stake_fee",
-      "account_baskets",
-      "validator_basket_live",
-    ] as const)
-      assert.equal(
-        FIELD_COMPLEXITY[field],
-        FIELD_COMPLEXITY.account_balance,
-        field,
-      );
-    let asked = 0;
-    globalThis.fetch = (async () => {
-      asked += 1;
-      throw new Error("the chain was asked");
-    }) as unknown as typeof fetch;
-    const aliases = Array.from(
-      { length: 5 },
-      (_, i) =>
-        `q${i}: swap_quote(netuid: ${i}, direction: "tao_for_alpha", amount: "1") { block_number }`,
-    ).join(" ");
-    const { data, errors } = await gql(`{ ${aliases} }`);
-    assert.equal(data, undefined);
-    assert.ok(errors?.length);
-    assert.equal(asked, 0);
-  });
 
-  test("an argument the runtime cannot be asked about is BAD_USER_INPUT", async () => {
-    chain(ANSWERS);
-    const { errors } = await gql(
-      `{ stake_fee(amount: "5", origin_coldkey: "${COLDKEY}") { fee } }`,
-    );
-    assert.equal(errors?.[0]?.extensions?.code, "BAD_USER_INPUT");
-  });
 });
 
 describe("a failure that is not a refused argument", () => {
-  test("is never answered as the caller's mistake", async () => {
-    chain(ANSWERS);
-    const bug = () => {
-      throw new Error("parser bug");
-    };
-    vi.mocked(reads.swapQuoteRequest).mockImplementationOnce(bug);
-    // Thrown on to the worker's own error boundary, not answered as a 400.
-    await assert.rejects(
-      rest("/api/v1/subnets/1/swap-quote?direction=tao_for_alpha&amount=1"),
-      /parser bug/,
-    );
-
-    vi.mocked(reads.swapQuoteRequest).mockImplementationOnce(bug);
-    const { errors } = await gql(
-      `{ swap_quote(netuid: 1, direction: "tao_for_alpha", amount: "1") { block_number } }`,
-    );
-    assert.ok(errors?.length);
-    assert.notEqual(errors?.[0]?.extensions?.code, "BAD_USER_INPUT");
-
-    vi.mocked(reads.swapQuoteRequest).mockImplementationOnce(bug);
-    const mcp = await handleMcpRequest(
-      new Request("https://api.metagraph.sh/mcp?catalog=full", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: {
-            name: "get_swap_quote",
-            arguments: { netuid: 1, direction: "tao_for_alpha", amount: "1" },
-          },
-        }),
-      }),
-      {} as unknown as Env,
-    );
-    const text = JSON.stringify(await mcp.json());
-    assert.doesNotMatch(text, /invalid_params/);
-    assert.match(text, /error/i);
-  });
 });

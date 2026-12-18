@@ -26,7 +26,6 @@ import {
   handleSubnetAlphaPools,
 } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -658,87 +657,7 @@ describe("the GraphQL and MCP mirrors", () => {
     ALPHA_POOLS_STORE: store(),
   });
 
-  test("subnet_alpha_pools and alpha_pool_holders resolve the decline and a reading", async () => {
-    const query = `{ subnet_alpha_pools(netuid: 7) { pool_count pools { hotkey alpha_per_share } } alpha_pool_holders(netuid: 7, hotkey: "${HOTKEY}") { holder_count holders { coldkey shares } } }`;
-    const run = async (env: unknown) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query }),
-        }),
-        env as Env,
-      );
-      return (await res.json()) as Row;
-    };
-    const declined = await run({});
-    assert.equal(declined.errors, undefined);
-    assert.deepEqual(declined.data, {
-      subnet_alpha_pools: { pool_count: null, pools: [] },
-      alpha_pool_holders: { holder_count: null, holders: [] },
-    });
-    const served = (await run(boundEnv())).data as Row;
-    assert.deepEqual(served.subnet_alpha_pools, {
-      pool_count: 2,
-      pools: [
-        { hotkey: HOTKEY, alpha_per_share: 2 },
-        { hotkey: COLDKEY, alpha_per_share: null },
-      ],
-    });
-    assert.deepEqual(served.alpha_pool_holders, {
-      holder_count: 2,
-      holders: [{ coldkey: COLDKEY, shares: "1000.5" }],
-    });
-  });
 
-  test("alpha_pool_history resolves the reading, and a malformed hotkey is bad input", async () => {
-    const run = async (query: string) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query }),
-        }),
-        boundEnv() as unknown as Env,
-      );
-      return (await res.json()) as Row;
-    };
-    const served = await run(
-      `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}") { epoch_count history { epoch_block alpha_per_share } } }`,
-    );
-    assert.equal(served.errors, undefined);
-    assert.deepEqual((served.data as Row).alpha_pool_history, {
-      epoch_count: 2,
-      history: [
-        { epoch_block: 7_200_000, alpha_per_share: 2 },
-        { epoch_block: 7_199_640, alpha_per_share: null },
-      ],
-    });
-    const metrics = await run(
-      `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}", include_performance: true) { performance { windows { alpha_return } } } }`,
-    );
-    assert.equal(metrics.errors, undefined);
-    const result = (metrics.data as Row).alpha_pool_history as Row;
-    const windows = (result.performance as Row).windows as Row[];
-    assert.equal(windows[0]!.alpha_return, 0.1);
-    const paged = await run(
-      `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}", limit: 1, before: 7200100) { oldest_block newest_block observed_block next_before history { block_number } } }`,
-    );
-    assert.deepEqual((paged.data as Row).alpha_pool_history, {
-      oldest_block: 7_199_740,
-      newest_block: 7_200_100,
-      observed_block: 7_200_120,
-      next_before: null,
-      history: [{ block_number: 7_199_740 }],
-    });
-    for (const field of ["alpha_pool_holders", "alpha_pool_history"]) {
-      const refused = await run(
-        `{ ${field}(netuid: 7, hotkey: "not-an-address") { __typename } }`,
-      );
-      const [error] = refused.errors as Row[];
-      assert.equal((error!.extensions as Row).code, "BAD_USER_INPUT", field);
-    }
-  });
 
   test("get_alpha_pool_history answers the same reading", async () => {
     const res = await handleMcpRequest(

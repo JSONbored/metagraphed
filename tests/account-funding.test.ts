@@ -21,7 +21,6 @@ import { encodeAccountId32 } from "../src/ss58.ts";
 import { handleAccountFunding } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
 
@@ -552,41 +551,6 @@ describe("the REST handler, router and MCP mirror", () => {
     assert.equal(res.status, 400);
   });
 
-  test("GraphQL mirrors every funding field, including a declined read", async () => {
-    for (const env of [{ NATIVE_CHAIN_READ_STORE: { store: bound() } }, {}]) {
-      const rest = await handleAccountFunding(
-        new Request(
-          `https://api.metagraph.sh/api/v1/accounts/${ACCOUNT}/funding`,
-        ),
-        env as Env,
-        ACCOUNT,
-      );
-      const answer = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            query: `{ account_funding(ss58: "${ACCOUNT}") {
-              schema_version address first_seen_block coverage_limited
-              coverage { transfers_from transfers_through transfers_folded }
-              first_funders { address first_block event_index source_url observed_at
-                last_block transfers amount_rao }
-              window_blocks window_from_block recipient_count recipients_capped hub
-              recipients { address first_block last_block transfers amount_rao }
-              cannot_see
-            } }`,
-          }),
-        }),
-        env as Env,
-      );
-      const reply = (await answer.json()) as Row;
-      assert.equal(reply.errors, undefined);
-      assert.deepEqual(
-        (reply.data as Row).account_funding,
-        ((await rest.json()) as Row).data,
-      );
-    }
-  });
 
   test("get_account_funding answers the same reading", async () => {
     const res = await handleMcpRequest(

@@ -14,7 +14,6 @@ import {
   CHAIN_BURN_NEGATIVE_KV_TTL,
 } from "../src/chain-burn.ts";
 import { ChainBurnArtifactSchema } from "../schemas-src/routes/subnet-registration-cost.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleChainBurn } from "../workers/request-handlers/entities.ts";
@@ -481,34 +480,6 @@ describe("GET /api/v1/chain/burn — through the Worker router", () => {
     assert.ok(data.field_sources);
   });
 
-  test("GraphQL and MCP keep the finalized observation on a cached ranking", async () => {
-    const { body } = await get("/api/v1/chain/burn");
-    const env = {
-      ...createLocalArtifactEnv(),
-      METAGRAPH_CONTROL: { get: async () => body.data },
-    };
-    const tool = MCP_TOOLS.find((t) => t.name === "get_chain_burn")!;
-    assert.deepEqual(await tool.handler({}, { env } as never), body.data);
-    const response = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: "{ chain_burn { block_number block_hash queried_at } }",
-        }),
-      }),
-      env as never,
-    );
-    assert.deepEqual(await response.json(), {
-      data: {
-        chain_burn: {
-          block_number: 256,
-          block_hash: hash,
-          queried_at: body.data.queried_at,
-        },
-      },
-    });
-  });
 
   test("the /{network}/ prefixed form reaches the same route", async () => {
     // The contract auto-publishes /api/v1/{network}/chain/burn alongside the bare

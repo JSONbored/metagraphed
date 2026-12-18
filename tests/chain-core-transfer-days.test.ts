@@ -48,7 +48,6 @@ import { encodeAccountId32 } from "../src/ss58.ts";
 import { raoBigToTao } from "../src/lib/rao.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
 
@@ -1095,25 +1094,4 @@ describe("the REST route, MCP tool and GraphQL field", () => {
     assert.deepEqual(data.rows, []);
   });
 
-  test("chain_transfers_daily resolves the decline, never a GraphQL error", async () => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query:
-            "{ chain_transfers_daily(days: 7) { days day_count coverage_complete rows { date transfer_count } } }",
-        }),
-      }),
-      createLocalArtifactEnv() as unknown as Env,
-    );
-    const body = (await res.json()) as Row;
-    assert.equal(body.errors, undefined);
-    assert.deepEqual((body.data as Row).chain_transfers_daily, {
-      days: 7,
-      day_count: null,
-      coverage_complete: null,
-      rows: [],
-    });
-  });
 });

@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleSubnetTreasury } from "../workers/request-handlers/entities.ts";
 import { jsonBody, mockEnv, type Row } from "./row-type.ts";
 
@@ -146,68 +145,7 @@ describe("the MCP tool", () => {
 });
 
 describe("the GraphQL field", () => {
-  const gql = async (query: string, env: unknown = mockEnv()) => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      env as never,
-      undefined,
-    );
-    return { status: res.status, body: (await res.json()) as Row };
-  };
 
-  test("serves the empty card without erroring", async () => {
-    const { status, body } = await gql(
-      `query { subnet_treasury(netuid: ${NETUID}) {
-         netuid repos_read reviewed_count pending_review_count
-         declared_share observed_share declared_matches_observed
-       } }`,
-    );
-    assert.equal(status, 200);
-    assert.equal(body.errors, undefined);
-    const card = body.data.subnet_treasury as Row;
-    assert.equal(card.repos_read, 0);
-    assert.equal(card.declared_matches_observed, null);
-  });
 
-  test("AN UNREVIEWED FINDING DOES NOT LEAK THROUGH THE RESOLVER", async () => {
-    // The claim a builder test cannot make. A resolver naming declared_share
-    // off the raw row would publish exactly what the gate exists to hold.
-    const { body } = await gql(
-      `query { subnet_treasury(netuid: ${NETUID}) {
-         readings { review_state found declared_share treasury_address
-                    evidence { source_url read_at_sha observed_at } }
-       } }`,
-      tierEnv(WITH_CANDIDATE),
-    );
-    assert.equal(body.errors, undefined);
-    const readings = (body.data.subnet_treasury as Row).readings as Row[];
-    const candidate = readings.find(
-      (r) => r.review_state === "candidate",
-    ) as Row;
-    assert.equal(candidate.found, null);
-    assert.equal(candidate.declared_share, null);
-    assert.equal(candidate.treasury_address, null);
-    // ...while its read status survives, which is the half that must.
-    assert.equal((candidate.evidence as Row).read_at_sha, "def5678");
-  });
 
-  test("survives an upstream body missing every field", async () => {
-    const { body } = await gql(
-      `query { subnet_treasury(netuid: ${NETUID}) {
-         schema_version netuid repos_read reviewed_count pending_review_count
-         declared_share observed_share declared_matches_observed
-         readings { review_state }
-       } }`,
-      tierEnv({}),
-    );
-    assert.equal(body.errors, undefined, "an empty body must not error");
-    const card = body.data.subnet_treasury as Row;
-    assert.equal(card.repos_read, 0);
-    assert.equal(card.declared_matches_observed, null);
-    assert.deepEqual(card.readings, []);
-  });
 });

@@ -19,7 +19,6 @@ import { encodeAccountId32 } from "../src/ss58.ts";
 import { AccountAutostakeArtifactSchema } from "../schemas-src/routes/account-autostake.ts";
 import { handleAccountAutostake } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -438,50 +437,7 @@ describe("the GraphQL and MCP mirrors", () => {
     AUTOSTAKE_STORE: store(),
   });
 
-  test("account_autostake resolves the decline and a reading", async () => {
-    const query = `{ account_autostake(ss58: "${ACCOUNT}") { destination_count destinations { netuid hotkey } incoming { netuid coldkey_count } } }`;
-    const run = async (env: unknown) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query }),
-        }),
-        env as Env,
-      );
-      return (await res.json()) as Row;
-    };
-    const declined = await run({});
-    assert.equal(declined.errors, undefined);
-    assert.deepEqual((declined.data as Row).account_autostake, {
-      destination_count: null,
-      destinations: [],
-      incoming: [],
-    });
-    const served = (await run(boundEnv())).data as Row;
-    assert.deepEqual(served.account_autostake, {
-      destination_count: 1,
-      destinations: [{ netuid: 4, hotkey: HOTKEY }],
-      incoming: [{ netuid: 9, coldkey_count: 1 }],
-    });
-  });
 
-  test("account_autostake refuses a malformed address as bad input", async () => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ account_autostake(ss58: "not-an-address") { destination_count } }`,
-        }),
-      }),
-      boundEnv() as unknown as Env,
-    );
-    const body = (await res.json()) as Row;
-    const errors = body.errors as Row[];
-    assert.equal(errors.length, 1);
-    assert.equal((errors[0]!.extensions as Row).code, "BAD_USER_INPUT");
-  });
 
   test("get_account_autostake answers the same reading", async () => {
     const res = await handleMcpRequest(

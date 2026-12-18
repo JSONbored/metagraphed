@@ -6,7 +6,7 @@
 //
 // Deliberately a SEPARATE Durable Object from ChainFirehoseHub, not a fourth
 // connection population on that class. ChainFirehoseHub's existing
-// populations (sseClients, plain WS, graphql-ws sockets) are each keyed by a
+// populations (sseClients, plain WS sockets) are each keyed by a
 // live connection object the class already holds a handle to, and self-clean
 // off that object's own close/error callback. MCP's resources/subscribe
 // arrives on a POST that dispatches and returns in one shot, while the push
@@ -29,7 +29,7 @@
 // Streamable HTTP (POST + optional SSE-over-GET); there is no ratified
 // WebSocket transport (as of this writing an in-review SEP, not shipped in
 // any client library this server needs to serve). Reusing this repo's own
-// WS pattern here -- unlike the GraphQL half of #4983, where graphql-ws IS
+// WS pattern here.
 // the first-class ratified transport -- would silently break every real MCP
 // client. The underlying DO-hosted-connection mechanics are the same either
 // way; only spec conformance decided this.
@@ -907,7 +907,7 @@ export class McpSessionHub implements DurableObject {
       // no-throw (it swallows transport failures and returns
       // false), so a `.catch` here would be an unreachable
       // handler -- a branch no test can cover, which is worse
-      // than no branch. Same call shape as src/graphql.ts.
+
       await recordExceptionEvent(this.env, {
         error,
         route: "mcp-session-hub:alarm",

@@ -1,7 +1,6 @@
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { GRAPHQL_TRANSPORT_WS_PROTOCOL } from "graphql-ws";
 import { CHAIN_FIREHOSE_CAP_HEADER } from "../workers/chain-firehose-hub.ts";
 import type { NativeHttpUpgrade } from "./native-http-server.ts";
 import type {
@@ -49,10 +48,6 @@ export function createNativeChainWebSocketTransport(
     clientTracking: false,
     perMessageDeflate: false,
     maxPayload: chain.maxMessageBytes,
-    handleProtocols: (protocols) =>
-      protocols.has(GRAPHQL_TRANSPORT_WS_PROTOCOL)
-        ? GRAPHQL_TRANSPORT_WS_PROTOCOL
-        : false,
   });
   const connections = new Set<WebSocket>();
   let open = true;
@@ -173,7 +168,7 @@ export function createNativeChainWebSocketTransport(
         );
         return;
       }
-      if (path !== "/api/v1/chain/stream" && path !== "/api/v1/graphql") {
+      if (path !== "/api/v1/chain/stream") {
         await reject(socket, new Response("Not found", { status: 404 }));
         return;
       }

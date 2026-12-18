@@ -7,7 +7,6 @@ import { buildTaoUsdOracle, loadTaoUsdOracle } from "../src/tao-usd-oracle.ts";
 import { selectedTaoUsdOracleStore } from "../src/tao-usd-oracle-store.ts";
 import { buildTaoUsdSeries } from "../src/tao-usd-series.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
 
@@ -198,27 +197,6 @@ describe("the three /network/tao-usd surfaces carry the oracle", () => {
     assert.equal(oracle.fed_count, 1);
   });
 
-  test("GraphQL: the same block through the same loader", async () => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ tao_usd { source oracle {
-            source usd_per_tao price_raw oracle block_number fed_count
-            feeds { block_number usd_per_tao observed_at }
-          } } }`,
-        }),
-      }),
-      ORACLE_ENV,
-    );
-    const out = (await res.json()) as Row;
-    assert.equal(out.errors, undefined);
-    const card = (out.data as Row).tao_usd as Row;
-    assert.equal(card.source, "pool_composite");
-    assert.equal((card.oracle as Row).usd_per_tao, 212.5);
-    assert.equal(((card.oracle as Row).feeds as Row[]).length, 1);
-  });
 
   test("MCP: the same block through the same loader", async () => {
     const tool = MCP_TOOLS.find((t) => t.name === "get_tao_usd");

@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import {
   canonicalSubnetMinerFairnessCachePath,
   handleSubnetMinerFairness,
@@ -144,49 +143,9 @@ describe("the MCP tool", () => {
 });
 
 describe("the GraphQL field", () => {
-  const gql = async (query: string, env: unknown = mockEnv()) => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      env as never,
-      undefined,
-    );
-    return { status: res.status, body: (await res.json()) as Row };
-  };
 
-  test("serves the card with days_covered intact", async () => {
-    const { status, body } = await gql(
-      `query { subnet_miner_fairness(netuid: ${NETUID}) {
-         netuid window days_covered point_count miner_uid_count entity_count
-       } }`,
-    );
-    assert.equal(status, 200);
-    assert.equal(body.errors, undefined);
-    const card = body.data.subnet_miner_fairness as Row;
-    assert.equal(card.netuid, NETUID);
-    assert.equal(card.days_covered, 0);
-  });
 
-  test("an unsupported window is rejected, not silently defaulted", async () => {
-    const { body } = await gql(
-      `query { subnet_miner_fairness(netuid: ${NETUID}, window: "1d") { window } }`,
-    );
-    assert.ok(body.errors, "1d was accepted");
-    assert.equal((body.errors as Row[])[0].extensions?.code, "BAD_USER_INPUT");
-  });
 
-  test("each published window reaches the resolver", async () => {
-    for (const window of ["7d", "30d", "90d"]) {
-      const { body } = await gql(
-        `query { subnet_miner_fairness(netuid: ${NETUID}, window: "${window}") { window } }`,
-      );
-      assert.equal(body.errors, undefined, `errored on ${window}`);
-      assert.equal((body.data.subnet_miner_fairness as Row).window, window);
-    }
-  });
 });
 
 describe("the DATA_API tier, when it is bound", () => {
@@ -236,50 +195,7 @@ describe("the DATA_API tier, when it is bound", () => {
     assert.equal((data.concentration as Row).entity !== null, true);
   });
 
-  test("a forwarded card reaches GraphQL with every block intact", async () => {
-    const { body } = await gqlWith(
-      `query { subnet_miner_fairness(netuid: ${NETUID}) {
-         days_covered miner_uid_count entity_count uids_per_entity
-         points { snapshot_date miner_count earning_miner_count zero_emission_pct }
-         persistence { never_earned_count earned_every_day_count median_earning_days max_earning_days }
-         concentration { entity { gini nakamoto_coefficient holders } uid { gini holders } }
-       } }`,
-      tierEnv(FORWARDED),
-    );
-    assert.equal(body.errors, undefined);
-    const card = body.data.subnet_miner_fairness as Row;
-    assert.equal(card.days_covered, 31);
-    assert.equal(card.uids_per_entity, 3.08);
-    assert.equal((card.persistence as Row).never_earned_count, 200);
-    // The two lenses both survive. A resolver naming only one would still
-    // pass every other test here.
-    assert.equal(((card.concentration as Row).entity as Row).gini, 0.63);
-    assert.equal(((card.concentration as Row).uid as Row).gini, 0.41);
-  });
 
-  test("GRAPHQL SURVIVES AN UPSTREAM BODY MISSING EVERY FIELD", async () => {
-    // A cold data Worker answers `{}`. Each `??` arm in the resolver exists
-    // for this, and an untested one is how a null reaches a non-null GraphQL
-    // field and errors the whole query.
-    const { body } = await gqlWith(
-      `query { subnet_miner_fairness(netuid: ${NETUID}) {
-         schema_version netuid window days_covered point_count
-         miner_uid_count entity_count uids_per_entity
-         points { snapshot_date } persistence { never_earned_count }
-         concentration { entity { gini } }
-       } }`,
-      tierEnv({}),
-    );
-    assert.equal(body.errors, undefined, "an empty body must not error");
-    const card = body.data.subnet_miner_fairness as Row;
-    assert.equal(card.days_covered, 0);
-    assert.equal(card.miner_uid_count, 0);
-    assert.equal(card.entity_count, 0);
-    assert.equal(card.uids_per_entity, null);
-    assert.equal(card.persistence, null);
-    assert.equal(card.concentration, null);
-    assert.deepEqual(card.points, []);
-  });
 
   test("the MCP tool forwards the tier's card unchanged", async () => {
     const out = (await tool("get_subnet_miner_fairness").handler(
@@ -289,16 +205,4 @@ describe("the DATA_API tier, when it is bound", () => {
     assert.equal(out.days_covered, 31);
   });
 
-  async function gqlWith(query: string, env: unknown) {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      env as never,
-      undefined,
-    );
-    return { status: res.status, body: (await res.json()) as Row };
-  }
 });

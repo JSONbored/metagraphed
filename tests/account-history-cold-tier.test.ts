@@ -186,22 +186,4 @@ describe("the chain core's day rollup when the older days cannot be read", () =>
   });
 });
 describe("all three history surfaces reach the lakehouse", () => {
-  test("REST calls the reader and MCP/GraphQL go through the shared loader", () => {
-    assert.match(
-      readFileSync("workers/request-handlers/entities.ts", "utf8"),
-      /loadAccountHistoryColdTier\(/,
-      "REST would answer a zeroed series",
-    );
-    // MCP and GraphQL both call loadAccountHistory, which is now the thing that
-    // reaches the lakehouse -- so wiring it once covers both.
-    const shared = readFileSync("src/account-events.ts", "utf8");
-    assert.match(shared, /loadAccountHistoryColdTier\(/);
-    for (const path of ["src/mcp-server.ts", "src/graphql.ts"]) {
-      assert.match(
-        readFileSync(path, "utf8"),
-        /loadAccountHistory\(\s*(ctx|context)\.env,/,
-        `${path} must pass env, or the loader cannot reach the lakehouse`,
-      );
-    }
-  });
 });

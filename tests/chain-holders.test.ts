@@ -40,7 +40,6 @@ import {
 } from "../src/chain-holders.ts";
 import type { StakeStateRead } from "../src/stake-state-store.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { parseJsonBody, type Row } from "./row-type.ts";
 import { successEnvelopeSchema } from "../schemas-src/envelope.ts";
@@ -541,87 +540,8 @@ describe("GET /api/v1/chain/holders", () => {
 });
 
 describe("chain_holders over GraphQL and MCP", () => {
-  test("GraphQL returns the same card REST does", async () => {
-    threeSubnets();
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ chain_holders(limit: 2) { sort limit subnet_count
-            network { subnets_measured subnets_with_single_holder median_top1_share }
-            subnets { netuid holder_count total_alpha top1_share top_holder }
-            degraded { reason } } }`,
-        }),
-      }),
-      env(),
-    );
-    const card = (((await res.json()) as Row).data as Row).chain_holders as Row;
-    assert.equal(card.subnet_count, 3);
-    assert.equal((card.subnets as Row[]).length, 2);
-    assert.equal((card.network as Row).subnets_with_single_holder, 1);
-    assert.equal(card.degraded, null);
-  });
 
-  test("GraphQL rejects an unsupported sort and clamps an over-max limit", async () => {
-    const bad = async (q: string) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query: q }),
-        }),
-        env(),
-      );
-      return ((await res.json()) as Row).errors as Row[];
-    };
-    const answer = async (q: string) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query: q }),
-        }),
-        env(),
-      );
-      return (await res.json()) as Row;
-    };
-    const sortErr = await bad(`{ chain_holders(sort: "nope") { sort } }`);
-    assert.match(String(sortErr[0].message), /sort must be one of/);
-    assert.equal((sortErr[0].extensions as Row)?.code, "BAD_USER_INPUT");
-    // CLAMPS since #10316: GraphQL's page bounds were split -- twelve fields
-    // clamped and five rejected -- and the surface now clamps throughout,
-    // matching MCP. The VOCABULARY half is unchanged and still rejects,
-    // which is what this keeps checking.
-    const clamped = await answer(
-      `{ chain_holders(limit: ${CHAIN_HOLDERS_LIMIT_MAX + 1}) { limit } }`,
-    );
-    assert.equal(clamped.errors, undefined);
-    assert.equal(
-      (clamped.data as Row)?.chain_holders?.limit,
-      CHAIN_HOLDERS_LIMIT_MAX,
-    );
-  });
 
-  test("GraphQL declines as a card, not a query-killing error", async () => {
-    // The field is non-null, so a decline returning null would take the whole
-    // query down with it.
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ chain_holders { subnet_count degraded { reason } } }`,
-        }),
-      }),
-      env(),
-    );
-    const body_ = (await res.json()) as Row;
-    assert.equal(body_.errors, undefined);
-    const card = (body_.data as Row).chain_holders as Row;
-    assert.deepEqual(card.degraded, { reason: "pool_totals_unproven" });
-    assert.equal(card.subnet_count, null);
-  });
 
   test("the MCP tool returns the same card and clamps its limit", async () => {
     threeSubnets();

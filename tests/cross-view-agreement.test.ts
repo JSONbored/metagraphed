@@ -38,7 +38,6 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { DEFAULT_BLOCKS_SEAM } from "../src/blocks-cold-tier.ts";
 import { resetDecodeWatermarkCache } from "../src/decode-watermark.ts";
@@ -210,24 +209,6 @@ function req(path: string) {
   return new Request(`https://api.metagraph.sh${path}`);
 }
 
-/** One GraphQL POST against the same env the REST assertions use. */
-async function gql(query: string, environment: unknown) {
-  const res = await handleGraphQLRequest(
-    new Request("https://api.metagraph.sh/api/v1/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query }),
-    }),
-    environment as Env,
-  );
-  return {
-    status: res.status,
-    body: (await res.json()) as {
-      data: Record<string, unknown>;
-      errors?: { extensions?: { code?: string } }[];
-    },
-  };
-}
 
 describe("a block's header and its chain-event body agree", () => {
   test("a header with event_count 21 is not answered by an empty body", async () => {
@@ -455,40 +436,4 @@ describe("an account's summary card and its event feed agree", () => {
     assert.deepEqual(card.labels, []);
   });
 
-  test("GraphQL answers with the same card, and raises on the same failure", async () => {
-    lakehouse();
-    const query =
-      `{ account(ss58: "${SS58}") { ss58 event_count ` +
-      `event_kinds { kind count } recent_events { block_number } ` +
-      `activity { tx_count last_tx_block } ` +
-      `registrations { netuid uid validator_permit } } }`;
-    const ok = await gql(query, env(true));
-    assert.equal(ok.status, 200);
-    const card = ok.body.data.account as Record<string, unknown>;
-    assert.equal(card.event_count, 100);
-    assert.deepEqual(card.activity, {
-      tx_count: 2,
-      last_tx_block: SIGNING_WITNESS_BLOCK,
-    });
-    assert.equal((card.recent_events as unknown[]).length, 1);
-    assert.deepEqual(card.registrations, [
-      { netuid: 46, uid: 232, validator_permit: true },
-    ]);
-
-    globalThis.fetch = (async () =>
-      ({
-        ok: false,
-        status: 500,
-      }) as unknown as Response) as unknown as typeof fetch;
-    const failed = await gql(query, env(true));
-    // A nullable field, so the error nulls just this field -- but it IS an
-    // error, not a zeroed card presented as an answer.
-    assert.equal(failed.body.data.account, null);
-    assert.ok(
-      failed.body.errors?.find(
-        (e) => e.extensions?.code === "account_summary_unavailable",
-      ),
-      "GraphQL must raise rather than resolve an all-zero summary",
-    );
-  });
 });

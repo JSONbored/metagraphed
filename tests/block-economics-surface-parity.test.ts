@@ -3,7 +3,6 @@ import { afterEach, test, vi } from "vitest";
 import { buildBlock, buildBlockFeed } from "../src/blocks.ts";
 import { answerBlock, answerBlockFeed } from "../src/blocks-answer.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import {
   handleBlock,
   handleBlocks,
@@ -82,19 +81,6 @@ function fixture(amount: number | null, age: number | null = 1000) {
     },
   });
   return { env, priceReads: () => priceReads };
-}
-async function graphql(env: Env, query: string) {
-  const response = await handleGraphQLRequest(
-    new Request("https://api.test/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query }),
-    }),
-    env,
-  );
-  const result = await jsonBody(response);
-  assert.equal(result.errors, undefined, JSON.stringify(result.errors));
-  return result.data as Row;
 }
 function graphqlShape(block: Row) {
   return Object.fromEntries(

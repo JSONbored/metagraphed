@@ -31,7 +31,6 @@ import {
   loadEmissionChanges,
 } from "../src/emission-gate-changes.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
 
@@ -402,64 +401,7 @@ describe("GET /api/v1/chain/governance/emission-changes", () => {
 });
 
 describe("emission_changes over GraphQL and MCP", () => {
-  test("GraphQL serves the same feed", async () => {
-    await param(T, { predates: true, prev: null });
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ emission_changes { change_count predates_capture_count
-            changes { kind observed_at predates_capture param value previous_value source } } }`,
-        }),
-      }),
-      env(),
-    );
-    const card = (((await res.json()) as Row).data as Row)
-      .emission_changes as Row;
-    assert.equal(card.change_count, 1);
-    assert.equal(card.predates_capture_count, 1);
-    assert.equal((card.changes as Row[])[0].predates_capture, true);
-  });
 
-  test("GraphQL rejects an unsupported kind and clamps an over-max limit", async () => {
-    const bad = async (q: string) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query: q }),
-        }),
-        env(),
-      );
-      return ((await res.json()) as Row).errors as Row[];
-    };
-    assert.match(
-      String(
-        (await bad(`{ emission_changes(kind: "nope") { kind } }`))[0].message,
-      ),
-      /kind must be one of/,
-    );
-    // CLAMPS since #10316 -- the surface settled on clamping page bounds,
-    // matching MCP. The `kind` vocabulary above still rejects, which is the
-    // half the schema owns on every surface.
-    const clamped = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ emission_changes(limit: ${EMISSION_CHANGES_LIMIT_MAX + 1}) { limit } }`,
-        }),
-      }),
-      env(),
-    );
-    const body = (await clamped.json()) as Row;
-    assert.equal(body.errors, undefined);
-    assert.equal(
-      (body.data as Row)?.emission_changes?.limit,
-      EMISSION_CHANGES_LIMIT_MAX,
-    );
-  });
 
   test("the MCP tool warns a model not to overcount", async () => {
     await param(T);

@@ -11,7 +11,6 @@ import { StateSyncSchema } from "../schemas-src/state-sync.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { createPgSubnetStateStore } from "../src/db/subnet-state.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import type {
@@ -31,64 +30,6 @@ import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
 
-test("GraphQL preserves registration boundaries, exact blocks and identity changes", async () => {
-  const query = async (netuid: number, read: SubnetTimelineRead | null) => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ subnet_timeline(netuid: ${netuid}) {
-            schema_version netuid observed_block captured_at complete_from
-            exact_from walked entry_count entries {
-              kind first_observed_block event_method event_index block_number
-              observed_at block_exact predates_capture registered_at_block
-              cause owner_coldkey owner_hotkey previous_owner_coldkey
-              previous_owner_hotkey token_symbol previous_token_symbol
-              changes { field from to }
-            }
-          } }`,
-        }),
-      }),
-      {
-        ...createLocalArtifactEnv(),
-        SUBNET_STATE_STORE: subnetStateStub({ timeline: async () => read }),
-      } as unknown as Env,
-    );
-    return (await res.json()) as Row;
-  };
-  const confirmed = {
-    ...READ,
-    confirmations: new Map([
-      [
-        "owner_changed:300",
-        {
-          block_number: 299,
-          first_observed_block: 300,
-          event_method: "SubnetOwnerChanged",
-          event_index: 0,
-        },
-      ],
-    ]),
-  };
-  const empty = { ...READ, subnets: [], identities: [] };
-  for (const read of [confirmed, empty, null]) {
-    const answer = await query(7, read);
-    assert.equal(answer.errors, undefined);
-    const expected = buildSubnetTimeline(read, 7);
-    assert.deepEqual((answer.data as Row).subnet_timeline, {
-      ...expected,
-      entries: (expected.entries as Row[]).map((entry) => ({
-        first_observed_block: null,
-        event_method: null,
-        event_index: null,
-        ...entry,
-      })),
-    });
-  }
-  const [error] = (await query(-1, READ)).errors as Row[];
-  assert.equal((error!.extensions as Row).code, "BAD_USER_INPUT");
-});
 
 const T = Date.UTC(2026, 11, 1, 0, 0, 0);
 const iso = (block: number) => new Date(T + block).toISOString();

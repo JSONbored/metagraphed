@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import { handleMcpRequest, MAX_MCP_BODY_BYTES } from "../src/mcp-server.ts";
-import {
-  handleGraphQLRequest,
-  GRAPHQL_MAX_BODY_BYTES,
-} from "../src/graphql.ts";
 
 const endpoints = [
   {
@@ -13,13 +9,6 @@ const endpoints = [
     limit: MAX_MCP_BODY_BYTES,
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
     handle: (request: Request) => handleMcpRequest(request, {} as Env),
-  },
-  {
-    name: "GraphQL",
-    url: "https://metagraph.sh/api/v1/graphql",
-    limit: GRAPHQL_MAX_BODY_BYTES,
-    body: JSON.stringify({ query: "{ __typename }" }),
-    handle: (request: Request) => handleGraphQLRequest(request, {} as Env),
   },
 ];
 
@@ -181,17 +170,6 @@ describe("GraphQL interrupted request bodies", () => {
       false,
     ],
   ] as const) {
-    test(`${name} returns a client error and releases the body reader`, async () => {
-      const { request, stream } = interrupted(error, aborted);
-      const response = await handleGraphQLRequest(request, {} as Env);
-      assert.equal(response.status, 400);
-      assert.equal(
-        response.headers.get("x-metagraph-error-code"),
-        "graphql_invalid_json",
-      );
-      assert.match(await response.text(), /request body was interrupted/);
-      assert.equal(stream.locked, false);
-    });
   }
 
   for (const error of [
@@ -200,13 +178,5 @@ describe("GraphQL interrupted request bodies", () => {
     new DOMException("invalid stream", "InvalidStateError"),
     "unexpected non-error rejection",
   ]) {
-    test(`unexpected ${String(error)} still propagates for fault reporting`, async () => {
-      const { request, stream } = interrupted(error);
-      await assert.rejects(
-        handleGraphQLRequest(request, {} as Env),
-        (actual) => actual === error,
-      );
-      assert.equal(stream.locked, false);
-    });
   }
 });

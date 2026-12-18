@@ -59,9 +59,6 @@ function fakeCtx() {
 }
 
 describe("usageRouteLabel", () => {
-  test("labels every GraphQL operation with the transport, not the operation name", () => {
-    assert.equal(label("/api/v1/graphql"), "graphql");
-  });
 
   test("collapses path parameters into the shared route id", () => {
     assert.equal(label("/api/v1/subnets"), "subnets");
@@ -361,24 +358,6 @@ describe("withUsageTelemetry", () => {
     assert.equal(ctx.scheduled.length, 1);
   });
 
-  test("records GraphQL POSTs without reading the request body", async () => {
-    const spy = recorder();
-    const body = JSON.stringify({ query: "{ subnets { netuid } }" });
-    const request = req("/api/v1/graphql", { method: "POST", body });
-
-    await withUsageTelemetry(
-      request,
-      CONFIGURED_ENV as unknown as Env,
-      fakeCtx(),
-      async () => new Response("{}"),
-      spy,
-    );
-
-    assert.equal(spy.events[0].event.route, "graphql");
-    // The handler downstream still owns an unread body.
-    assert.equal(request.bodyUsed, false);
-    assert.equal(await request.text(), body);
-  });
 
   test("does not record a route the chokepoint skips", async () => {
     const spy = recorder();
@@ -484,53 +463,6 @@ describe("withUsageTelemetry", () => {
   // exception to the status<500 rule. Every other error code (including a
   // GraphQL transport-level one like graphql_bad_method) keeps the existing
   // status-based ok, proving the exception is scoped to exactly one code.
-  test("graphql_execution_error flips ok to false even at HTTP 200; no other code does", async () => {
-    const executionError = recorder();
-    await withUsageTelemetry(
-      req("/api/v1/graphql"),
-      CONFIGURED_ENV as unknown as Env,
-      fakeCtx(),
-      async () =>
-        new Response("{}", {
-          status: 200,
-          headers: { "x-metagraph-error-code": "graphql_execution_error" },
-        }),
-      executionError,
-    );
-    assert.equal(executionError.events[0].event.ok, false);
-    assert.equal(
-      executionError.events[0].event.errorCode,
-      "graphql_execution_error",
-    );
-
-    const fieldError = recorder();
-    await withUsageTelemetry(
-      req("/api/v1/graphql"),
-      CONFIGURED_ENV as unknown as Env,
-      fakeCtx(),
-      async () =>
-        new Response("{}", {
-          status: 200,
-          headers: { "x-metagraph-error-code": "graphql_field_error" },
-        }),
-      fieldError,
-    );
-    assert.equal(fieldError.events[0].event.ok, true);
-
-    const transportError = recorder();
-    await withUsageTelemetry(
-      req("/api/v1/graphql"),
-      CONFIGURED_ENV as unknown as Env,
-      fakeCtx(),
-      async () =>
-        new Response("nope", {
-          status: 405,
-          headers: { "x-metagraph-error-code": "graphql_bad_method" },
-        }),
-      transportError,
-    );
-    assert.equal(transportError.events[0].event.ok, true);
-  });
 
   test("does not record a subscription upgrade as a request", async () => {
     const spy = recorder();

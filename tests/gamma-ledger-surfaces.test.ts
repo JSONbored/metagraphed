@@ -9,7 +9,6 @@ import {
   handleGammaSpends,
 } from "../workers/request-handlers/entities.ts";
 import { handleRequest, isMainnetOnlyApiPath } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
@@ -120,49 +119,6 @@ describe("the gamma ledger REST routes", () => {
   });
 });
 
-describe("the gamma ledger GraphQL fields", () => {
-  const gql = async (query: string, env: Env = {} as unknown as Env) => {
-    const response = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      env,
-    );
-    return json(response);
-  };
-
-  test("gamma_spends and account_gamma resolve through the same builders", async () => {
-    const declined = await gql(
-      "{ gamma_spends { spend_count spends { amount } } }",
-    );
-    assert.deepEqual((declined.data as Row).gamma_spends, {
-      spend_count: null,
-      spends: [],
-    });
-    const served = await gql(
-      `{ gamma_spends { total_amount spends { service since_block } }
-         account_gamma(ss58: "${SS58}") { spent received spends { is_spender } } }`,
-      ledgerEnv(),
-    );
-    assert.equal(served.errors, undefined);
-    assert.deepEqual((served.data as Row).gamma_spends, {
-      total_amount: "6",
-      spends: [{ service: SERVICE, since_block: 102 }],
-    });
-    assert.deepEqual((served.data as Row).account_gamma, {
-      spent: "6",
-      received: "0",
-      spends: [{ is_spender: true }],
-    });
-    const invalid = await gql('{ account_gamma(ss58: "nope") { spent } }');
-    assert.equal(
-      ((invalid.errors as Row[])[0].extensions as Row).code,
-      "BAD_USER_INPUT",
-    );
-  });
-});
 
 describe("the gamma ledger MCP tools", () => {
   const call = async (name: string, args: Row, env: Row = {}) => {

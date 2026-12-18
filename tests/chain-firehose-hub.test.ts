@@ -14,12 +14,8 @@ import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import {
   ALERTER_HUB_EVALUATE_TIMEOUT_MS,
-  CHAIN_FIREHOSE_GRAPHQL_SUBSCRIPTION_HIGH_WATER_MARK,
   CHAIN_FIREHOSE_INGEST_TOKEN_HEADER,
   CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP,
-  CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS,
-  CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP,
-  CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET,
   CHAIN_FIREHOSE_MAX_INGEST_BATCH_SIZE,
   CHAIN_FIREHOSE_MAX_INGEST_BODY_BYTES,
   CHAIN_FIREHOSE_MAX_SSE_CONNECTIONS,
@@ -29,7 +25,6 @@ import {
   CHAIN_FIREHOSE_SSE_RETAIN_MAX_AGE_MS,
   CHAIN_FIREHOSE_SSE_RETAIN_MAX_EVENTS,
   CHAIN_FIREHOSE_TABLES,
-  GRAPHQL_WS_SOCKET_TAG,
   ChainFirehoseHub,
   chainFirehoseMatchesNetuid,
   chainFirehoseMatchesTopics,
@@ -55,7 +50,6 @@ import {
 import { ANONYMOUS_CLIENT_KEY } from "../workers/config.ts";
 import { MCP_CHAIN_STREAM_RESOURCE_URI } from "../workers/mcp-session-hub.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
-import { schema as chainEventsGraphqlSchema } from "../src/graphql.ts";
 import { mockEnv, type Row } from "./row-type.ts";
 
 // SseClientEntry/ChainEventSubscriberEntry aren't exported from the source
@@ -113,13 +107,6 @@ test("validateChainEventsSubscribePayload: rejects a missing/empty query", () =>
   );
 });
 
-test("validateChainEventsSubscribePayload: rejects invalid GraphQL syntax", () => {
-  const errors = validatePayload({
-    query: "subscription { not valid (",
-  });
-  assert.ok(errors?.length);
-  assert.match(errors[0].message, /Syntax Error/);
-});
 
 test("validateChainEventsSubscribePayload: rejects an oversized query", () => {
   const errors = validatePayload({
@@ -224,23 +211,6 @@ test("createAsyncRepeater: a real for-await loop consumes pushed values in order
   assert.deepEqual(seen, [1, 2, 3]);
 });
 
-test("createAsyncRepeater: defaults highWaterMark to CHAIN_FIREHOSE_GRAPHQL_SUBSCRIPTION_HIGH_WATER_MARK", async () => {
-  const repeater = createAsyncRepeater();
-  // Fills pending to exactly the default mark, none consumed yet -- not
-  // overflowed (the check is pending.length >= highWaterMark, so the LAST of
-  // these still finds room).
-  for (
-    let i = 0;
-    i < CHAIN_FIREHOSE_GRAPHQL_SUBSCRIPTION_HIGH_WATER_MARK;
-    i += 1
-  ) {
-    repeater.push(i);
-  }
-  // pending.length is now already at the mark -- this one overflows.
-  repeater.push("one-more");
-  const it = repeater![Symbol.asyncIterator]();
-  assert.deepEqual(await it.next(), { value: undefined, done: true });
-});
 
 test("createAsyncRepeater: ends and calls onOverflow instead of buffering past a custom highWaterMark", async () => {
   let overflowed = false;
@@ -647,15 +617,7 @@ test("formatChainFirehoseSseResetFrame: frames a bare reset event", () => {
 
 // --- ChainFirehoseHub: fetch/handleIngest/broadcast/SSE (Node-testable) ---------
 
-// `graphqlWsTaggedSockets` defaults to empty -- every existing plain-firehose
-// test's mock sockets are untagged, matching real state.getWebSockets(tag)
-// semantics where a tag-scoped query returns only sockets accepted with
-// that tag. Pass a non-empty list to simulate a socket that IS
-// graphql-ws-tagged (see the hibernation-staleness tests below).
-function stubState(
-  webSockets: Row[] = [],
-  graphqlWsTaggedSockets: Row[] = [],
-): DurableObjectState {
+function stubState(webSockets: Row[] = []): DurableObjectState {
   const data = new Map<string, unknown>();
   return {
     storage: {
@@ -666,11 +628,7 @@ function stubState(
       getAlarm: async () => null,
       setAlarm: async () => {},
     },
-    getWebSockets: (tag?: string) => {
-      if (tag === undefined) return webSockets;
-      if (tag === GRAPHQL_WS_SOCKET_TAG) return graphqlWsTaggedSockets;
-      return [];
-    },
+    getWebSockets: () => webSockets,
   } as unknown as DurableObjectState;
 }
 
@@ -1409,50 +1367,8 @@ test("ChainFirehoseHub broadcast: state.getWebSockets() throwing doesn't crash t
   assert.equal(sseSent.length, 1);
 });
 
-test("ChainFirehoseHub broadcast: state.getWebSockets(tag) throwing for the graphql-ws tag alone doesn't crash the broadcast", () => {
-  const sent: Row[] = [];
-  const ws = {
-    deserializeAttachment: () => null,
-    send: (message: Row) => sent.push(message),
-  } as unknown as WebSocket;
-  const partiallyThrowingState = {
-    getWebSockets: (tag: string | undefined) => {
-      if (tag === GRAPHQL_WS_SOCKET_TAG) {
-        throw new Error("internal error; reference = deadbeef");
-      }
-      return [ws];
-    },
-  } as unknown as DurableObjectState;
-  const hub = new ChainFirehoseHub(partiallyThrowingState, mockEnv({}));
-  assert.doesNotThrow(() =>
-    hub.broadcast({ table: "blocks", block_number: 1 }),
-  );
-  assert.equal(sent.length, 1);
-});
 
-test("ChainFirehoseHub.webSocketMessage: a no-op for a plain firehose socket (not registered in graphqlWsSockets)", async () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  await assert.doesNotReject(() =>
-    hub.webSocketMessage({} as unknown as WebSocket, "ignored"),
-  );
-});
 
-test("ChainFirehoseHub.webSocketMessage: routes to the graphql-ws onMessage callback registered for that socket, decoding a binary frame", async () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const ws = {} as unknown as WebSocket;
-  const received: string[] = [];
-  hub.graphqlWsSockets.set(ws, {
-    onMessageCb: async (text: string) => {
-      received.push(text);
-    },
-  });
-  await hub.webSocketMessage(ws, '{"type":"ping"}');
-  await hub.webSocketMessage(
-    ws,
-    new TextEncoder().encode('{"type":"pong"}').buffer as ArrayBuffer,
-  );
-  assert.deepEqual(received, ['{"type":"ping"}', '{"type":"pong"}']);
-});
 
 test("ChainFirehoseHub.webSocketClose: closes the socket, swallowing an already-closed error", () => {
   const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
@@ -1478,19 +1394,6 @@ test("ChainFirehoseHub.webSocketClose: closes the socket, swallowing an already-
   );
 });
 
-test("ChainFirehoseHub.webSocketClose: calls the graphql-ws closed() cleanup and removes the socket entry", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const ws = { close: () => {} } as unknown as WebSocket;
-  let closedWith: [number | undefined, string | undefined] | undefined;
-  hub.graphqlWsSockets.set(ws, {
-    closedCb: async (code?: number, reason?: string) => {
-      closedWith = [code, reason];
-    },
-  });
-  hub.webSocketClose(ws, 1000, "bye");
-  assert.deepEqual(closedWith, [1000, "bye"]);
-  assert.equal(hub.graphqlWsSockets.has(ws), false);
-});
 
 test("ChainFirehoseHub.webSocketError: a no-op for a plain firehose socket", () => {
   const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
@@ -1499,32 +1402,7 @@ test("ChainFirehoseHub.webSocketError: a no-op for a plain firehose socket", () 
   );
 });
 
-test("ChainFirehoseHub.webSocketError: calls the graphql-ws closed() cleanup with an internal-error close code", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const ws = {} as unknown as WebSocket;
-  let closedWith: [number | undefined, string | undefined] | undefined;
-  hub.graphqlWsSockets.set(ws, {
-    closedCb: async (code?: number, reason?: string) => {
-      closedWith = [code, reason];
-    },
-  });
-  hub.webSocketError(ws, new Error("boom"));
-  assert.deepEqual(closedWith, [1011, "boom"]);
-  assert.equal(hub.graphqlWsSockets.has(ws), false);
-});
 
-test("ChainFirehoseHub.webSocketError: falls back to a generic reason when no error/message is given", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const ws = {} as unknown as WebSocket;
-  let closedWith: [number | undefined, string | undefined] | undefined;
-  hub.graphqlWsSockets.set(ws, {
-    closedCb: async (code?: number, reason?: string) => {
-      closedWith = [code, reason];
-    },
-  });
-  hub.webSocketError(ws, undefined);
-  assert.deepEqual(closedWith, [1011, "internal error"]);
-});
 
 // --- releaseWsIpSlot / per-IP WS connection sub-quota (#5004 item 1) ------------
 //
@@ -1536,7 +1414,7 @@ test("ChainFirehoseHub.webSocketError: falls back to a generic reason when no er
 // already exercised under plain Node/vitest above via stubbed `ws` objects
 // -- so releaseWsIpSlot's branches are tested directly here the same way,
 // by seeding hub.wsClientsByIp directly (mirroring how other tests in this
-// file seed hub.sseClients/hub.graphqlWsSockets directly) rather than
+// file seed hub.sseClients directly) rather than
 // needing a real accept step.
 
 test("ChainFirehoseHub.webSocketClose: releases the per-IP WS slot recorded in the socket's attachment", () => {
@@ -1638,419 +1516,6 @@ test("ChainFirehoseHub.rebuildWsClientsByIp: ignores malformed attachments while
   assert.doesNotThrow(() => hub.rebuildWsClientsByIp());
   assert.equal(hub.wsClientsByIp.size, 1);
   assert.equal(hub.wsClientsByIp.get("203.0.113.9"), 1);
-});
-
-// --- subscribeChainEvents / unsubscribeChainEvents / broadcast (#4983) ----------
-
-test("ChainFirehoseHub.subscribeChainEvents: broadcast delivers matching payloads to the returned repeater", async () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const repeater = hub.subscribeChainEvents(
-    new Set(["blocks"]),
-    undefined,
-    undefined,
-  );
-  hub.broadcast({ table: "extrinsics", block_number: 1 }); // filtered out
-  hub.broadcast({ table: "blocks", block_number: 2 }); // matches
-  const it = repeater![Symbol.asyncIterator]();
-  assert.deepEqual(await it.next(), {
-    value: { table: "blocks", block_number: 2 },
-    done: false,
-  });
-});
-
-test("ChainFirehoseHub.subscribeChainEvents: null topics receives every table", async () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const repeater = hub.subscribeChainEvents(null, undefined, undefined);
-  hub.broadcast({ table: "chain_events", block_number: 1 });
-  const it = repeater![Symbol.asyncIterator]();
-  assert.deepEqual(await it.next(), {
-    value: { table: "chain_events", block_number: 1 },
-    done: false,
-  });
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: ends the repeater and stops further delivery", async () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const repeater = hub.subscribeChainEvents(null, undefined, undefined);
-  assert.equal(hub.chainEventSubscribers.size, 1);
-  hub.unsubscribeChainEvents(repeater!);
-  assert.equal(hub.chainEventSubscribers.size, 0);
-  const it = repeater![Symbol.asyncIterator]();
-  assert.deepEqual(await it.next(), { value: undefined, done: true });
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: a non-matching repeater in a NON-empty set leaves the real entry intact", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  hub.subscribeChainEvents(null, undefined, undefined); // one real entry, so the loop body actually runs
-  const foreign = {
-    end() {},
-  } as unknown as AsyncRepeater<ChainFirehoseIngestPayload>;
-  hub.unsubscribeChainEvents(foreign);
-  assert.equal(hub.chainEventSubscribers.size, 1);
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: unsubscribing a repeater not in the set is a no-op", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const foreign = {
-    end() {},
-  } as unknown as AsyncRepeater<ChainFirehoseIngestPayload>;
-  assert.doesNotThrow(() => hub.unsubscribeChainEvents(foreign));
-});
-
-test("ChainFirehoseHub.broadcast: a REGISTERED graphql-ws-tagged WebSocket is excluded from the plain firehose send() loop", () => {
-  const sent: Row[] = [];
-  const ws = { deserializeAttachment: () => null } as unknown as WebSocket;
-  const hub = new ChainFirehoseHub(stubState([ws], [ws]), mockEnv({}));
-  hub.graphqlWsSockets.set(ws, { onMessageCb: async () => {} });
-  ws.send = ((message: Row) => sent.push(message)) as unknown as typeof ws.send; // would fail the test if called
-  hub.broadcast({ table: "blocks", block_number: 1 });
-  assert.equal(sent.length, 0);
-});
-
-// --- Hibernation-survival staleness (Bug 1, found by adversarial review) --------
-//
-// A Durable Object is reconstructed from scratch (constructor runs again) on
-// every hibernation wake / idle eviction / Worker redeploy. The WebSocket
-// objects themselves survive (state.getWebSockets(), tag included), but
-// graphqlWsSockets/graphqlWsServer are fresh, in-memory-only state that does
-// NOT. A socket tagged graphql-ws at accept time but absent from the fresh
-// graphqlWsSockets WeakMap is exactly that scenario -- these tests assert it
-// gets closed (forcing a clean client reconnect) rather than silently
-// misrouted through the plain-firehose send path (wire-protocol corruption)
-// or having its messages silently dropped.
-
-test("ChainFirehoseHub.broadcast: a STALE graphql-ws-tagged WebSocket (tagged but unregistered) is closed, not sent to or silently skipped", () => {
-  const sent: Row[] = [];
-  let closedWith: [number | undefined, string | undefined] | undefined;
-  const ws = {
-    deserializeAttachment: () => null,
-    send: (message: Row) => sent.push(message),
-    close: (code: number, reason: string) => {
-      closedWith = [code, reason];
-    },
-  } as unknown as WebSocket;
-  const hub = new ChainFirehoseHub(stubState([ws], [ws]), mockEnv({}));
-  // Deliberately NOT registered in hub.graphqlWsSockets -- simulates a
-  // post-hibernation-reconstruction instance that never re-opened it.
-  hub.broadcast({ table: "blocks", block_number: 1 });
-  assert.equal(sent.length, 0);
-  assert.equal(closedWith![0], 1012);
-});
-
-test("ChainFirehoseHub.webSocketMessage: a STALE graphql-ws-tagged WebSocket is closed rather than silently dropping the message", async () => {
-  let closedWith: [number | undefined, string | undefined] | undefined;
-  const ws = {
-    close: (code: number, reason: string) => {
-      closedWith = [code, reason];
-    },
-  } as unknown as WebSocket;
-  const hub = new ChainFirehoseHub(stubState([ws], [ws]), mockEnv({}));
-  await hub.webSocketMessage(ws, "some graphql-ws protocol message");
-  assert.equal(closedWith![0], 1012);
-});
-
-test("ChainFirehoseHub.webSocketMessage: an untagged (genuinely plain) socket with no graphqlWsSockets entry stays a silent no-op", async () => {
-  const ws = {
-    close: () => assert.fail("should not be closed"),
-  } as unknown as WebSocket;
-  const hub = new ChainFirehoseHub(stubState([ws]), mockEnv({})); // not tagged
-  await assert.doesNotReject(() => hub.webSocketMessage(ws, "ignored"));
-});
-
-test("ChainFirehoseHub.isGraphqlWsTaggedSocket / closeStaleGraphqlWsSocket: direct unit coverage", () => {
-  const ws = { close: () => {} } as unknown as WebSocket;
-  const taggedHub = new ChainFirehoseHub(stubState([ws], [ws]), mockEnv({}));
-  assert.equal(taggedHub.isGraphqlWsTaggedSocket(ws), true);
-  const untaggedHub = new ChainFirehoseHub(stubState([ws]), mockEnv({}));
-  assert.equal(untaggedHub.isGraphqlWsTaggedSocket(ws), false);
-  assert.doesNotThrow(() => taggedHub.closeStaleGraphqlWsSocket(ws));
-  assert.doesNotThrow(() =>
-    taggedHub.closeStaleGraphqlWsSocket({
-      close: () => {
-        throw new Error("already closed");
-      },
-    } as unknown as WebSocket),
-  );
-});
-
-// --- CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS (Finding 1, found by adversarial review) --
-
-test("ChainFirehoseHub.subscribeChainEvents: returns null (not a repeater) once at CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  for (let i = 0; i < CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS; i += 1) {
-    assert.notEqual(hub.subscribeChainEvents(null, undefined, undefined), null);
-  }
-  assert.equal(
-    hub.chainEventSubscribers.size,
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS,
-  );
-  assert.equal(hub.subscribeChainEvents(null, undefined, undefined), null);
-  assert.equal(
-    hub.chainEventSubscribers.size,
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS,
-  );
-});
-
-// --- CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP (#5004 item 2) -------------
-//
-// The per-IP counterpart to the global cap above: CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP
-// bounds how many graphql-ws SOCKETS one IP can open, but graphql-ws itself
-// imposes no per-socket subscription-count limit -- so without this, a single
-// IP using just one of its (already capped) sockets could still multiplex its
-// way up to the ENTIRE global CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS budget.
-// clientIp is threaded from handleSubscribe's WS-upgrade branch through
-// graphql-ws's opened()/context() chain into src/graphql.ts's
-// chainEventsSubscribe resolver as context.clientIp, which passes it here as
-// subscribeChainEvents's second argument -- see that resolver and
-// graphqlWsServer's context callback in the source for the other half of the
-// wiring (not Node-testable; same v8-ignored reachability class as every
-// other WS-accept-path branch in this file). subscribeChainEvents/
-// unsubscribeChainEvents are plain methods, though, so the actual cap logic
-// under test here is called directly, the same way the global-cap test above
-// does.
-
-test("ChainFirehoseHub.subscribeChainEvents: rejects a new subscription from the SAME IP at the per-IP cap, well below the global cap", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  assert.ok(
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP <
-      CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS,
-  );
-  for (let i = 0; i < CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP; i += 1) {
-    assert.notEqual(
-      hub.subscribeChainEvents(null, "203.0.113.9", undefined),
-      null,
-    );
-  }
-  assert.equal(
-    hub.chainEventSubscribersByIp.get("203.0.113.9"),
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP,
-  );
-
-  const capped = hub.subscribeChainEvents(null, "203.0.113.9", undefined);
-  assert.equal(capped, null);
-  // The per-IP rejection didn't consume any of the global budget beyond this
-  // IP's own subscriptions -- proves the rejection came from the per-IP
-  // check, not CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS.
-  assert.equal(
-    hub.chainEventSubscribers.size,
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP,
-  );
-});
-
-test("ChainFirehoseHub.subscribeChainEvents: a DIFFERENT IP is unaffected by another IP's per-IP cap", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  for (let i = 0; i < CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP; i += 1) {
-    hub.subscribeChainEvents(null, "203.0.113.9", undefined);
-  }
-  const otherIpRepeater = hub.subscribeChainEvents(
-    null,
-    "198.51.100.4",
-    undefined,
-  );
-  assert.notEqual(otherIpRepeater, null);
-  assert.equal(hub.chainEventSubscribersByIp.get("198.51.100.4"), 1);
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: releases the subscribing IP's slot, freeing room for a new subscription from the same IP", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const repeaters: (AsyncRepeater<ChainFirehoseIngestPayload> | null)[] = [];
-  for (let i = 0; i < CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP; i += 1) {
-    repeaters.push(hub.subscribeChainEvents(null, "203.0.113.9", undefined));
-  }
-  assert.equal(hub.subscribeChainEvents(null, "203.0.113.9", undefined), null); // capped
-
-  hub.unsubscribeChainEvents(repeaters[0]!);
-  assert.equal(
-    hub.chainEventSubscribersByIp.get("203.0.113.9"),
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP - 1,
-  );
-
-  const reconnected = hub.subscribeChainEvents(null, "203.0.113.9", undefined);
-  assert.notEqual(reconnected, null);
-  assert.equal(
-    hub.chainEventSubscribersByIp.get("203.0.113.9"),
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP,
-  );
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: deletes (not zeroes) the IP's map entry once its last subscription ends", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const repeater = hub.subscribeChainEvents(null, "203.0.113.9", undefined);
-  assert.equal(hub.chainEventSubscribersByIp.get("203.0.113.9"), 1);
-  hub.unsubscribeChainEvents(repeater!);
-  assert.equal(hub.chainEventSubscribersByIp.has("203.0.113.9"), false);
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: a defensive no-op when the entry carries a clientIp that was never (or is no longer) tracked in chainEventSubscribersByIp", () => {
-  // Structurally shouldn't happen via the normal subscribeChainEvents path
-  // (which always pairs the entry's clientIp with an increment), but this
-  // mirrors the same defensive shape releaseWsIpSlot/removeSseClient already
-  // use elsewhere in this class for an untracked IP -- seeded directly here
-  // (like several other tests in this file seed hub.sseClients/
-  // hub.graphqlWsSockets directly) to exercise that guard as its own branch.
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const repeater = createAsyncRepeater<ChainFirehoseIngestPayload>();
-  const entry = { repeater, topics: null, clientIp: "203.0.113.9" };
-  hub.chainEventSubscribers.add(
-    entry as unknown as Parameters<typeof hub.chainEventSubscribers.add>[0],
-  );
-  assert.doesNotThrow(() => hub.unsubscribeChainEvents(repeater!));
-  assert.equal(hub.chainEventSubscribersByIp.has("203.0.113.9"), false);
-});
-
-test("ChainFirehoseHub.subscribeChainEvents: an undefined clientIp (e.g. a caller not going through the real WS/graphql-ws path) skips the per-IP check entirely, sharing no bucket and never getting capped by it", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  for (
-    let i = 0;
-    i < CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP + 5;
-    i += 1
-  ) {
-    assert.notEqual(hub.subscribeChainEvents(null, undefined, undefined), null);
-  }
-  assert.equal(
-    hub.chainEventSubscribers.size,
-    CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP + 5,
-  );
-  assert.equal(hub.chainEventSubscribersByIp.size, 0);
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: unsubscribing a repeater that was subscribed with no clientIp doesn't touch chainEventSubscribersByIp", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const repeater = hub.subscribeChainEvents(null, undefined, undefined);
-  assert.doesNotThrow(() => hub.unsubscribeChainEvents(repeater!));
-  assert.equal(hub.chainEventSubscribersByIp.size, 0);
-});
-
-// --- CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET -----------------------
-//
-// Defense-in-depth alongside the per-IP cap above: a hard, socket-scoped
-// invariant via the SAME connection object stamped on ctx.extra at opened()
-// time and threaded through context.graphqlWsConnection into
-// subscribeChainEvents's third argument.
-
-test("ChainFirehoseHub.subscribeChainEvents: enforces the per-socket active subscription cap independent of clientIp", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const connection = {
-    activeSubscriptions: CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET,
-  };
-  assert.equal(hub.subscribeChainEvents(null, "203.0.113.9", connection), null);
-  assert.equal(hub.chainEventSubscribers.size, 0);
-  assert.equal(hub.chainEventSubscribersByIp.has("203.0.113.9"), false);
-});
-
-test("ChainFirehoseHub.subscribeChainEvents: a DIFFERENT socket (same IP) is unaffected by another socket's per-socket cap", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const fullSocket = {
-    activeSubscriptions: CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET,
-  };
-  const freshSocket = { activeSubscriptions: 0 };
-  assert.equal(hub.subscribeChainEvents(null, "203.0.113.9", fullSocket), null);
-  const repeater = hub.subscribeChainEvents(null, "203.0.113.9", freshSocket);
-  assert.notEqual(repeater, null);
-  assert.equal(freshSocket.activeSubscriptions, 1);
-});
-
-test("ChainFirehoseHub.subscribeChainEvents: increments connection.activeSubscriptions on success", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const connection = { activeSubscriptions: 0 };
-  hub.subscribeChainEvents(null, undefined, connection);
-  hub.subscribeChainEvents(null, undefined, connection);
-  assert.equal(connection.activeSubscriptions, 2);
-});
-
-test("ChainFirehoseHub.unsubscribeChainEvents: decrements connection.activeSubscriptions, floored at 0", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const connection = { activeSubscriptions: 0 };
-  const repeater = hub.subscribeChainEvents(null, undefined, connection);
-  assert.equal(connection.activeSubscriptions, 1);
-  hub.unsubscribeChainEvents(repeater!);
-  assert.equal(connection.activeSubscriptions, 0);
-  assert.doesNotThrow(() => hub.unsubscribeChainEvents(repeater!)); // already removed, no-op
-});
-
-test("ChainFirehoseHub.subscribeChainEvents: an undefined connection skips the per-socket check entirely", () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  for (
-    let i = 0;
-    i < CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET + 5;
-    i += 1
-  ) {
-    assert.notEqual(hub.subscribeChainEvents(null, undefined, undefined), null);
-  }
-});
-
-test("ChainFirehoseHub.broadcast: a subscription that overflows its buffer is dropped and its counters released", async () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const connection = { activeSubscriptions: 0 };
-  const repeater = hub.subscribeChainEvents(null, "203.0.113.9", connection);
-  for (
-    let i = 0;
-    i < CHAIN_FIREHOSE_GRAPHQL_SUBSCRIPTION_HIGH_WATER_MARK + 1;
-    i += 1
-  ) {
-    hub.broadcast({ table: "blocks", block_number: i });
-  }
-  assert.equal(hub.chainEventSubscribers.size, 0);
-  assert.equal(hub.chainEventSubscribersByIp.has("203.0.113.9"), false);
-  assert.equal(connection.activeSubscriptions, 0);
-  assert.deepEqual(await repeater![Symbol.asyncIterator]().next(), {
-    value: undefined,
-    done: true,
-  });
-});
-
-test("GRAPHQL_WS_SOCKET_TAG is the documented tag string", () => {
-  assert.equal(GRAPHQL_WS_SOCKET_TAG, "graphql-ws");
-});
-
-test("the Worker protocol lazily loads its schema and disposes an active quiet subscription", async () => {
-  const hub = new ChainFirehoseHub(stubState(), mockEnv({}));
-  const frames: { type: string }[] = [];
-  let message!: (value: string) => Promise<void>;
-  const closed = hub.graphqlWsServer.opened(
-    {
-      protocol: "graphql-transport-ws",
-      send: (value) => {
-        frames.push(JSON.parse(value));
-      },
-      close: () => {},
-      onMessage: (callback) => {
-        message = callback;
-      },
-    },
-    { ip: "203.0.113.1", graphqlWsConnection: { activeSubscriptions: 0 } },
-  );
-  await message(JSON.stringify({ type: "connection_init" }));
-  const subscription = message(
-    JSON.stringify({
-      id: "worker",
-      type: "subscribe",
-      payload: { query: "subscription { chainEvents { table } }" },
-    }),
-  );
-  await vi.waitFor(() => assert.equal(hub.chainEventSubscribers.size, 1));
-  await hub.broadcast({ table: "blocks", block_number: 1 });
-  await vi.waitFor(() =>
-    assert.ok(frames.some((frame) => frame.type === "next")),
-  );
-  hub.disposeNativeConnections();
-  await subscription;
-  await closed(1000, "finished");
-  assert.equal(hub.chainEventSubscribers.size, 0);
-  assert.ok(frames.some((frame) => frame.type === "complete"));
-});
-
-test("CHAIN_FIREHOSE_INGEST_TOKEN_HEADER and CHAIN_FIREHOSE_TABLES are the documented constants", () => {
-  assert.equal(
-    CHAIN_FIREHOSE_INGEST_TOKEN_HEADER,
-    "x-chain-firehose-sync-token",
-  );
-  assert.deepEqual([...CHAIN_FIREHOSE_TABLES].sort(), [
-    "account_events",
-    "blocks",
-    "chain_events",
-    "extrinsics",
-  ]);
 });
 
 // --- MCP resource-subscription notify loop (#4983 MCP half) ---------------------

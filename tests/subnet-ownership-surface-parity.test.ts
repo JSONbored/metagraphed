@@ -24,7 +24,6 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, test } from "vitest";
 import { coldTierChainEventsPayload } from "../src/chain-events-degraded.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
 import { jsonBody, mockEnv } from "./row-type.ts";
 import type { Row } from "./row-type.ts";
@@ -161,19 +160,6 @@ async function mcpOwnership(): Promise<Row> {
   )) as Row;
 }
 
-async function graphqlOwnership(): Promise<Row> {
-  const res = await handleGraphQLRequest(
-    new Request("https://api.test/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `{ subnet_ownership_history(netuid: ${NETUID}) { schema_version netuid event_pallet event_method count observed_through ownership_changes { netuid old_coldkey new_coldkey block_number observed_at source } } }`,
-      }),
-    }),
-    mockEnv({ ...ENV, DATA_API: DEGRADED_DATA_API }),
-  );
-  return ((await jsonBody(res)).data as Row).subnet_ownership_history as Row;
-}
 
 describe("all three surfaces publish the same ownership history", () => {
   test("the same store responses produce the same records everywhere", async () => {

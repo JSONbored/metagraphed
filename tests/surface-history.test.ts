@@ -40,7 +40,6 @@ import {
 import { readStore } from "../src/read-store.ts";
 import { SURFACE_HISTORY_TABLES } from "../src/read-store-tables.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
@@ -371,43 +370,9 @@ describe("GET /api/v1/subnets/{netuid}/surface-history", () => {
 });
 
 describe("subnet_surface_history over GraphQL and MCP", () => {
-  test("GraphQL serves the same trail", async () => {
-    await change({ overlayId: "a", action: "delete" });
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ subnet_surface_history(netuid: ${NETUID}) {
-            netuid change_count surface_count
-            changes { surface_id action kind url source_commit recorded_at } } }`,
-        }),
-      }),
-      env(),
-    );
-    const card = (((await res.json()) as Row).data as Row)
-      .subnet_surface_history as Row;
-    assert.equal(card.change_count, 1);
-    assert.equal((card.changes as Row[])[0].action, "delete");
-  });
 
   // CLAMPS since #10316, matching the MCP tool below rather than diverging
   // from it -- the two now answer the same page for the same argument.
-  test("GraphQL clamps an over-max limit to the published ceiling", async () => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ subnet_surface_history(netuid: ${NETUID}, limit: ${SURFACE_HISTORY_LIMIT_MAX + 1}) { netuid } }`,
-        }),
-      }),
-      env(),
-    );
-    const body = (await res.json()) as Row;
-    assert.equal(body.errors, undefined);
-    assert.equal((body.data as Row)?.subnet_surface_history?.netuid, NETUID);
-  });
 
   test("the MCP tool serves it and clamps its limit", async () => {
     await change({ overlayId: "a" });

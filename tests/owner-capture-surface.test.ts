@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import {
   canonicalSubnetOwnerCaptureCachePath,
   handleSubnetOwnerCapture,
@@ -229,95 +228,7 @@ describe("the DATA_API tier, when it is bound", () => {
     assert.equal((data.owner_uids as Row[])[0].nominator_share, 0.9977);
   });
 
-  test("a forwarded card reaches GraphQL with every list intact", async () => {
-    // The resolver names each field explicitly, so a list it forgot would be
-    // dropped silently. Every one of them is asserted here.
-    //
-    // Note the `evidence { ... }` selection: it is a TYPED object list, not an
-    // opaque scalar, because the stakeholder shape extends the shared
-    // attributedColdkeySchema. GraphQL REQUIRING a subfield selection here is
-    // that reuse working — a locally re-declared `z.array(z.unknown())` would
-    // have published a scalar and accepted a bare field name.
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `query { subnet_owner_capture(netuid: ${NETUID}) {
-            netuid window owner_coldkey point_count owner_uid_count
-            points { snapshot_date owner_attributed_share }
-            owner_uids { uid take nominator_share }
-            attribution {
-              coldkey
-              stake_share
-              verdict
-              evidence { kind source_url extrinsic_hash observed_at }
-            }
-            attribution_vocabulary
-            blind_spots { layer summary }
-          } }`,
-        }),
-      }),
-      tierEnv(FORWARDED),
-      undefined,
-    );
-    const body = (await res.json()) as Row;
-    assert.equal(body.errors, undefined);
-    const card = body.data.subnet_owner_capture as Row;
-    assert.equal(card.owner_coldkey, "5OwnerCold");
-    assert.equal(card.owner_uid_count, 1);
-    assert.equal((card.points as Row[])[0].owner_attributed_share, 0.315);
-    // `take: null` survives the whole trip as null. This is the field most
-    // likely to be coalesced to 0 by a defensive resolver.
-    assert.equal((card.owner_uids as Row[])[0].take, null);
-    assert.equal((card.attribution as Row[])[0].verdict, "unresolved");
-    assert.deepEqual(card.attribution_vocabulary, [
-      "unresolved",
-      "third-party",
-      "affiliated",
-      "owner",
-    ]);
-    assert.equal((card.blind_spots as Row[]).length, 3);
-  });
 
-  test("GRAPHQL SURVIVES AN UPSTREAM BODY MISSING EVERY FIELD", () => {
-    // The tier answering `{}` is not hypothetical -- a cold data Worker does
-    // exactly that. Each `??` arm in the resolver exists for this, and an
-    // untested one is how a null reaches a non-null GraphQL field and turns
-    // the whole query into an error.
-    return handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `query { subnet_owner_capture(netuid: ${NETUID}) {
-            schema_version netuid window owner_coldkey point_count
-            owner_uid_count points { snapshot_date }
-            owner_uids { uid } attribution { coldkey }
-            attribution_vocabulary blind_spots { layer }
-          } }`,
-        }),
-      }),
-      tierEnv({}),
-      undefined,
-    )
-      .then((res) => res.json() as Promise<Row>)
-      .then((body) => {
-        assert.equal(body.errors, undefined, "an empty body must not error");
-        const card = body.data.subnet_owner_capture as Row;
-        assert.equal(card.schema_version, 1);
-        assert.equal(card.netuid, NETUID);
-        assert.equal(card.window, "30d");
-        assert.equal(card.owner_coldkey, null);
-        assert.equal(card.point_count, 0);
-        assert.equal(card.owner_uid_count, null);
-        assert.deepEqual(card.points, []);
-        assert.deepEqual(card.owner_uids, []);
-        assert.deepEqual(card.attribution, []);
-        assert.deepEqual(card.attribution_vocabulary, []);
-        assert.deepEqual(card.blind_spots, []);
-      });
-  });
 
   test("the MCP tool forwards the tier's card unchanged", async () => {
     const out = (await tool("get_subnet_owner_capture").handler(
@@ -330,73 +241,8 @@ describe("the DATA_API tier, when it is bound", () => {
 });
 
 describe("the GraphQL field", () => {
-  const gql = async (query: string) => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      mockEnv() as never,
-      undefined,
-    );
-    return { status: res.status, body: (await res.json()) as Row };
-  };
 
-  test("serves the card, blind spots included", async () => {
-    const { status, body } = await gql(
-      `query { subnet_owner_capture(netuid: ${NETUID}) {
-         netuid window owner_coldkey point_count
-         blind_spots { layer summary }
-       } }`,
-    );
-    assert.equal(status, 200);
-    assert.equal(body.errors, undefined);
-    const card = body.data.subnet_owner_capture as Row;
-    assert.equal(card.netuid, NETUID);
-    assert.equal(card.owner_coldkey, null);
-    assert.deepEqual(
-      (card.blind_spots as Row[]).map((s) => s.layer),
-      ["L3", "L4", "L5"],
-      "a resolver field list that dropped these would pass every other test",
-    );
-  });
 
-  test("an unsupported window is rejected, not silently defaulted", async () => {
-    const { body } = await gql(
-      `query { subnet_owner_capture(netuid: ${NETUID}, window: "1d") { window } }`,
-    );
-    assert.ok(body.errors, "1d was accepted");
-    assert.equal((body.errors as Row[])[0].extensions?.code, "BAD_USER_INPUT");
-  });
 
-  test("each published window reaches the resolver", async () => {
-    for (const window of ["7d", "30d", "90d"]) {
-      const { body } = await gql(
-        `query { subnet_owner_capture(netuid: ${NETUID}, window: "${window}") { window } }`,
-      );
-      assert.equal(body.errors, undefined, `errored on ${window}`);
-      assert.equal(
-        (body.data.subnet_owner_capture as Row).window,
-        window,
-        `on ${window}`,
-      );
-    }
-  });
 
-  test("the verdict enum cannot express more than the vocabulary", async () => {
-    // Schema-level: GraphQL types the verdict from the shared enum, so a
-    // surface inventing a fifth word would not even serialise.
-    const { body } = await gql(
-      `query { __type(name: "SubnetOwnerCaptureStakeholder") {
-         fields { name type { name kind ofType { name kind } } }
-       } }`,
-    );
-    const fields = (body.data.__type as Row)?.fields as Row[] | undefined;
-    assert.ok(fields, "the stakeholder type must be published");
-    assert.ok(
-      fields.some((f) => f.name === "verdict"),
-      "verdict must be part of the published type",
-    );
-  });
 });

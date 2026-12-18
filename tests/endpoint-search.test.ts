@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { API_QUERY_COLLECTIONS, listQuerySchema } from "../src/contracts.ts";
 import { ListEndpointsInputSchema } from "../schemas-src/mcp-tools/endpoints-catalog.ts";
 import { providerEndpointsQueryUrl } from "../src/provider-endpoints-mcp.ts";
@@ -445,25 +444,4 @@ describe("complete endpoint catalog search", () => {
     }
   });
 
-  test("existing GraphQL endpoint consumer preserves generated q parity", async () => {
-    const response = await handleGraphQLRequest(
-      new Request("https://metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query:
-            '{ endpoints(q: "needle", limit: 2) { total items { id } next_cursor } }',
-        }),
-      }),
-      envFor(),
-      {},
-    );
-    const body = (await response.json()) as Row;
-    assert.equal(body.errors, undefined, JSON.stringify(body));
-    assert.equal(body.data.endpoints.total, 3);
-    assert.deepEqual(body.data.endpoints.items, [
-      { id: "endpoint-275" },
-      { id: "endpoint-279" },
-    ]);
-  });
 });

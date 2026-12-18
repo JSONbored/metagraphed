@@ -25,7 +25,6 @@ import {
   usdPerTaoOrNull,
 } from "../src/tao-usd-series.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
 import { TAO_USD_MAX_AGE_MS, taoUsdUsable } from "../src/alpha-usd.ts";
@@ -716,42 +715,8 @@ describe("GET /api/v1/network/tao-usd", () => {
 });
 
 describe("tao_usd over GraphQL and MCP", () => {
-  const gql = async (query: string) => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      env(),
-    );
-    return (await res.json()) as Row;
-  };
 
-  test("GraphQL serves the same card", async () => {
-    await reading(0, 196.17);
-    await reading(60_000, 195, 99);
-    const out = await gql(
-      `{ tao_usd(window: "24h") { window point_count priced_point_count
-         point_limit_reached oldest_observed_at change_from_observed_at change_through_observed_at
-         latest { usd_per_tao price_basis eth_usd pool_count observed_at } } }`,
-    );
-    const card = (out.data as Row).tao_usd as Row;
-    assert.equal(card.point_count, 2);
-    assert.equal(card.point_limit_reached, false);
-    assert.equal(card.change_from_observed_at, card.oldest_observed_at);
-    assert.equal(
-      card.change_through_observed_at,
-      (card.latest as Row).observed_at,
-    );
-    assert.equal((card.latest as Row).price_basis, "wrapped_onchain_median");
-  });
 
-  test("GraphQL rejects an unsupported window", async () => {
-    const out = await gql(`{ tao_usd(window: "90d") { window } }`);
-    const errors = out.errors as Row[];
-    assert.equal((errors[0].extensions as Row)?.code, "BAD_USER_INPUT");
-  });
 
   test("the MCP tool serves it and warns about the null price", async () => {
     await reading(0, 196.17);

@@ -15,7 +15,6 @@ import {
 import { SubnetWeightMatrixArtifactSchema } from "../schemas-src/routes/subnet-weight-matrix.ts";
 import { handleSubnetWeightMatrix } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -446,61 +445,6 @@ describe("the /subnets/{netuid}/weight-matrix route through the router", () => {
 });
 
 describe("the GraphQL and MCP mirrors", () => {
-  test("subnet_weight_matrix resolves the decline and a reading", async () => {
-    const withSetter =
-      "{ subnet_weight_matrix(netuid: 7, setter: 1) { netuid setter_count target_count received { uid share_sum } vector { setter_uid targets { uid weight self } } } }";
-    const run = async (env: unknown, query = withSetter) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query }),
-        }),
-        env as Env,
-      );
-      return (await res.json()) as Row;
-    };
-    const declined = await run({});
-    assert.equal(declined.errors, undefined);
-    assert.deepEqual((declined.data as Row).subnet_weight_matrix, {
-      netuid: 7,
-      setter_count: null,
-      target_count: null,
-      received: [],
-      vector: null,
-    });
-    const served = (await run(boundEnv())).data as Row;
-    assert.deepEqual(served.subnet_weight_matrix, {
-      netuid: 7,
-      setter_count: 3,
-      target_count: 4,
-      received: [
-        { uid: 3, share_sum: 0.75 },
-        { uid: 5, share_sum: 0.5 },
-        { uid: 2, share_sum: 0.3 },
-        { uid: 4, share_sum: 0.25 },
-      ],
-      vector: {
-        setter_uid: 1,
-        targets: [
-          { uid: 1, weight: 2, self: true },
-          { uid: 2, weight: 3, self: false },
-          { uid: 3, weight: 5, self: false },
-        ],
-      },
-    });
-    // Without a setter the same reading carries no vector.
-    const bare = (
-      await run(
-        boundEnv(),
-        "{ subnet_weight_matrix(netuid: 7) { setter_count vector { setter_uid } } }",
-      )
-    ).data as Row;
-    assert.deepEqual(bare.subnet_weight_matrix, {
-      setter_count: 3,
-      vector: null,
-    });
-  });
 
   test("get_subnet_weight_matrix answers the same reading and refuses a bad setter", async () => {
     const call = async (args: Row) => {

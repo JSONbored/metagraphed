@@ -600,7 +600,7 @@ export function formatChainFirehoseTopicNoticeFrame(topics: string[]): string {
 // broadcast() call -- losing SSE/GraphQL/MCP/alerter delivery too, not just
 // the WS population -- and surfaced to the relay as a 500 requiring a full
 // retry. Failing open to an empty array skips only this cycle's plain/
-// graphql-ws fanout; every other broadcast population is unaffected, and the
+// fanout; every other broadcast population is unaffected, and the
 // next broadcast() retries getWebSockets() fresh.
 function safeGetWebSockets(
   state: ChainFirehoseHubState,
@@ -684,7 +684,7 @@ export class ChainFirehoseHub implements DurableObject {
   // #5004 item 1: live SSE/WS connection count per client IP, mirroring
   // sseClients/state.getWebSockets() but keyed by resolveClientIp(request)
   // instead of by connection -- the per-IP sub-quota above. Both WS "modes"
-  // (plain firehose and graphql-ws) share wsClientsByIp: they both accept a
+  // share wsClientsByIp: both accept a
   // WebSocketPair from the SAME handleSubscribe entry point and both count
   // against the same per-IP WS budget (see handleSubscribe's WS-upgrade
   // branch). WebSockets are hibernatable and survive fresh DO
@@ -1105,7 +1105,7 @@ export class ChainFirehoseHub implements DurableObject {
   handleSubscribe(request: Request, url: URL): Response {
     this.native?.assertActive();
     const topics = parseChainFirehoseTopics(url.searchParams);
-    // #8364: only meaningful for the SSE branch below (WS/graphql-ws have no
+    // #8364: only meaningful for the SSE branch below (WS has no
     // Last-Event-ID/netuid concept in this class) -- parsed up here anyway so
     // both branches see the same URL-parsing shape as `topics` above.
     const netuid = parseChainFirehoseNetuidFilter(url.searchParams);

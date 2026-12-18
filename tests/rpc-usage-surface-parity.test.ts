@@ -25,7 +25,6 @@ import {
   handleRpcUsage,
 } from "../workers/request-handlers/rpc-proxy.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { mockEnv } from "./row-type.ts";
 import { formatRpcUsage } from "../src/health-serving.ts";
 import { RPC_USAGE_BUCKETS } from "../workers/config.ts";
@@ -186,26 +185,6 @@ async function mcpCard(): Promise<Row> {
   } as never)) as Row;
 }
 
-async function graphqlCard(): Promise<Row> {
-  const res = await handleGraphQLRequest(
-    new Request("https://api.metagraph.sh/api/v1/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `{ rpc_usage(window: "7d") {
-          window
-          summary { total_requests ok_requests error_requests cache_hits latency_ms { p50 p95 avg } }
-          endpoints { endpoint_id requests }
-          coverage { start end segments { source start end } latency_percentiles { start end } }
-        } }`,
-      }),
-    }),
-    mockEnv(ENV),
-  );
-  const body = (await res.json()) as Row;
-  assert.equal(body.errors, undefined, JSON.stringify(body.errors));
-  return (body.data as Row).rpc_usage as Row;
-}
 
 describe("all three surfaces publish the same card", () => {
   beforeEach(() => {
@@ -214,76 +193,4 @@ describe("all three surfaces publish the same card", () => {
     });
   });
 
-  test("REST, MCP and GraphQL agree on totals, endpoints and coverage", async () => {
-    const rest = await withBothStores(restCard);
-    const mcp = await withBothStores(mcpCard);
-    const graphql = await withBothStores(graphqlCard);
-
-    // Independently count the physical weighted fixture rows before the live
-    // window's floor.
-    const rows: unknown[][] = nativeFixture.rows.filter(
-      (r: unknown[]) =>
-        Number(r[0]) >= NOW - 7 * 24 * HOUR &&
-        Number(r[0]) < Math.trunc((NOW - 2 * HOUR) / 1000) * 1000,
-    );
-    const count = (predicate: (r: unknown[]) => boolean) =>
-      rows.reduce((n, r) => n + (predicate(r) ? Number(r[8] ?? 1) : 0), 0);
-    const total = count(() => true),
-      ok = count((r) => r[4] === true),
-      hits = count((r) => r[7] === "hit");
-    assert.ok(total > 0);
-    for (const [surface, card] of [
-      ["REST", rest],
-      ["MCP", mcp],
-      ["GraphQL", graphql],
-    ] as const) {
-      const summary = card.summary as Row;
-      assert.equal(
-        summary.total_requests,
-        total + 100,
-        `${surface} total_requests`,
-      );
-      assert.equal(summary.ok_requests, ok + 98, `${surface} ok_requests`);
-      assert.equal(
-        summary.error_requests,
-        total - ok + 2,
-        `${surface} error_requests`,
-      );
-      assert.equal(summary.cache_hits, hits + 20, `${surface} cache_hits`);
-      assert.ok(
-        (card.endpoints as Row[]).length > 1,
-        `${surface} endpoint count`,
-      );
-      // Percentiles are the native store's, on every surface, scoped to the
-      // span it measured rather than to the whole 7d label.
-      assert.equal((summary.latency_ms as Row).p50, 41, `${surface} p50`);
-      const coverage = card.coverage as Row;
-      assert.equal(
-        (coverage.segments as Row[]).length,
-        2,
-        `${surface} coverage segments`,
-      );
-      assert.deepEqual(
-        (coverage.segments as Row[]).map((segment) => segment.source),
-        ["lakehouse", "postgresql"],
-        `${surface} coverage sources`,
-      );
-      assert.equal(
-        (coverage.latency_percentiles as Row).end,
-        Math.trunc(NOW / 1000) * 1000,
-        `${surface} percentile scope`,
-      );
-    }
-
-    // Not just "each is right" -- byte-identical where the surfaces share a
-    // field, which is the property that stops one leg drifting again.
-    assert.deepEqual(rest.summary, mcp.summary);
-    assert.deepEqual(rest.endpoints, mcp.endpoints);
-    assert.deepEqual(rest.coverage, mcp.coverage);
-    assert.deepEqual(graphql.coverage, rest.coverage);
-    assert.equal(
-      (graphql.summary as Row).total_requests,
-      (rest.summary as Row).total_requests,
-    );
-  });
 });

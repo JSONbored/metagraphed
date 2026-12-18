@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import {
   canonicalSubnetEmissionSplitHistoryCachePath,
   handleSubnetEmissionSplitHistory,
@@ -322,88 +321,11 @@ describe("the DATA_API tier, when it is bound", () => {
     assert.equal((data.points as Row[])[0].validator_share_of_uid, 0.88);
   });
 
-  test("GraphQL survives an upstream body missing every field", async () => {
-    // The non-null SDL fields (`point_count: Int!`, `points: [...]!`) must not
-    // come back undefined if the data Worker answers with something partial --
-    // that is a GraphQL execution error, not a degraded card. This is the only
-    // thing exercising the resolver's fallbacks.
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `query { subnet_emission_split_history(netuid: ${NETUID}) { schema_version netuid window point_count points { snapshot_date } } }`,
-        }),
-      }),
-      tierEnv({}),
-    );
-    const body = (await res.json()) as Row;
-    assert.equal(body.errors, undefined, JSON.stringify(body.errors));
-    const card = (body.data as Row).subnet_emission_split_history as Row;
-    assert.equal(card.schema_version, 1);
-    assert.equal(card.netuid, NETUID);
-    assert.equal(card.window, "30d");
-    assert.equal(card.point_count, 0);
-    assert.deepEqual(card.points, []);
-  });
 });
 
 describe("subnet_emission_split_history over GraphQL", () => {
-  async function gql(query: string) {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      mockEnv(),
-    );
-    return { status: res.status, body: (await res.json()) as Row };
-  }
 
-  test("resolves a schema-stable empty series, never null", async () => {
-    const { status, body } = await gql(
-      `query { subnet_emission_split_history(netuid: ${NETUID}) { netuid window point_count points { snapshot_date } } }`,
-    );
-    assert.equal(status, 200);
-    assert.equal(body.errors, undefined, JSON.stringify(body.errors));
-    const card = (body.data as Row).subnet_emission_split_history as Row;
-    assert.equal(card.netuid, NETUID);
-    assert.equal(card.point_count, 0);
-    assert.deepEqual(card.points, []);
-    assert.equal(card.window, "30d");
-  });
 
-  test("an unsupported window is a BAD_USER_INPUT error from dispatch", async () => {
-    // NOT hand-written in the resolver: the window is published in
-    // ROUTE_QUERY_SCHEMAS, so parseArgumentsAtDispatch rejects it before the
-    // resolver runs. This proves that path is actually wired.
-    const { body } = await gql(
-      `query { subnet_emission_split_history(netuid: ${NETUID}, window: "1y") { point_count } }`,
-    );
-    const errors = body.errors as Row[] | undefined;
-    assert.ok(errors?.length, "an unsupported window must error");
-    assert.equal(((errors[0].extensions as Row) ?? {}).code, "BAD_USER_INPUT");
-  });
 
-  test("a negative netuid is a BAD_USER_INPUT error from the resolver", async () => {
-    // netuid is a PATH parameter, so dispatch does not parse it — this is the
-    // one hand-written check, and the ceiling raise documents why.
-    const { body } = await gql(
-      `query { subnet_emission_split_history(netuid: -1) { point_count } }`,
-    );
-    const errors = body.errors as Row[] | undefined;
-    assert.ok(errors?.length);
-    assert.equal(((errors[0].extensions as Row) ?? {}).code, "BAD_USER_INPUT");
-  });
 
-  test("an explicit window reaches the card", async () => {
-    const { body } = await gql(
-      `query { subnet_emission_split_history(netuid: ${NETUID}, window: "90d") { window } }`,
-    );
-    assert.equal(
-      ((body.data as Row).subnet_emission_split_history as Row).window,
-      "90d",
-    );
-  });
 });

@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleSubnetCostToParticipate } from "../workers/request-handlers/entities.ts";
 import { jsonBody, mockEnv, type Row } from "./row-type.ts";
 
@@ -193,80 +192,9 @@ describe("the MCP tool", () => {
 });
 
 describe("the GraphQL field", () => {
-  const gql = async (query: string, env: unknown = mockEnv()) => {
-    const res = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      env as never,
-      undefined,
-    );
-    return { status: res.status, body: (await res.json()) as Row };
-  };
 
-  test("serves the empty card without erroring", async () => {
-    const { status, body } = await gql(
-      `query { subnet_cost_to_participate(netuid: ${NETUID}) {
-         netuid declarations_read not_modelled
-         entry_cost { registration_cost_tao validator_earning_floor_tao }
-         declared_compute { miner { gpu { requirement } } }
-       } }`,
-    );
-    assert.equal(status, 200);
-    assert.equal(body.errors, undefined);
-    const card = body.data.subnet_cost_to_participate as Row;
-    assert.equal(card.declarations_read, 0);
-    assert.equal((card.declared_compute as Row).miner, null);
-    assert.equal((card.entry_cost as Row).registration_cost_tao, null);
-  });
 
-  test("THE TRI-STATE SURVIVES THE RESOLVER'S FIELD LIST", async () => {
-    // The claim a builder test cannot make. A resolver that named
-    // `declared_required` where the schema names `requirement` would publish a
-    // boolean for the one case that must never be one.
-    const { body } = await gql(
-      `query { subnet_cost_to_participate(netuid: ${NETUID}) {
-         declarations { found
-           miner { gpu { requirement declared_required declared_min_vram_gb declared_model } }
-           evidence { read_at_sha spec_version } }
-         earnings { zero_emission_pct days_covered }
-       } }`,
-      tierEnv(WITH_DECLARATION),
-    );
-    assert.equal(body.errors, undefined);
-    const card = body.data.subnet_cost_to_participate as Row;
-    const [declaration] = card.declarations as Row[];
-    const gpu = (declaration.miner as Row).gpu as Row;
-    assert.equal(gpu.requirement, "declared-inconsistently");
-    assert.equal(gpu.declared_required, false);
-    assert.equal(gpu.declared_min_vram_gb, 8);
-    assert.equal(gpu.declared_model, "NVIDIA A100");
-    assert.equal((declaration.evidence as Row).read_at_sha, "abc1234");
-    // The earnings side must survive too — a floor-to-run without it is the
-    // reading this surface exists to prevent.
-    assert.equal((card.earnings as Row).zero_emission_pct, 0.96);
-  });
 
-  test("survives an upstream body missing every field", async () => {
-    const { body } = await gql(
-      `query { subnet_cost_to_participate(netuid: ${NETUID}) {
-         schema_version netuid declarations_read not_modelled
-         entry_cost { registration_cost_tao }
-         declared_compute { miner { gpu { requirement } } validator { gpu { requirement } } }
-         declarations { found }
-         earnings { days_covered }
-       } }`,
-      tierEnv({}),
-    );
-    assert.equal(body.errors, undefined, "an empty body must not error");
-    const card = body.data.subnet_cost_to_participate as Row;
-    assert.equal(card.declarations_read, 0);
-    assert.deepEqual(card.declarations, []);
-    assert.equal(card.earnings, null);
-    assert.equal((card.declared_compute as Row).validator, null);
-  });
 });
 
 describe("cost-to-participate structured failure", () => {

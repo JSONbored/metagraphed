@@ -19,7 +19,6 @@ import { createStateWeightVectorsStore } from "../src/db/state-weight-vectors.ts
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { handleSubnetWeightSimilarity } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -435,38 +434,6 @@ describe("the GraphQL and MCP mirrors", () => {
     },
   });
 
-  test("subnet_weight_similarity resolves the decline and a reading", async () => {
-    const query =
-      "{ subnet_weight_similarity(netuid: 7) { netuid validator_count pair_count summary { mean_cosine } pairs { uid_a uid_b cosine } } }";
-    const run = async (env: unknown) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ query }),
-        }),
-        env as Env,
-      );
-      return (await res.json()) as Row;
-    };
-    const declined = await run({});
-    assert.equal(declined.errors, undefined);
-    assert.deepEqual((declined.data as Row).subnet_weight_similarity, {
-      netuid: 7,
-      validator_count: null,
-      pair_count: null,
-      summary: null,
-      pairs: [],
-    });
-    const served = (await run(boundEnv())).data as Row;
-    assert.deepEqual(served.subnet_weight_similarity, {
-      netuid: 7,
-      validator_count: 2,
-      pair_count: 1,
-      summary: { mean_cosine: 1 },
-      pairs: [{ uid_a: 1, uid_b: 2, cosine: 1 }],
-    });
-  });
 
   test("get_subnet_weight_similarity answers the same reading", async () => {
     const res = await handleMcpRequest(

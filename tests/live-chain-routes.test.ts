@@ -281,18 +281,6 @@ describe("network isolation on the live routes", () => {
 // it is that two of the three surfaces silently ignore the argument and read
 // mainnet while reporting success, which no shape assertion would catch.
 describe("network selection is honoured on every surface", () => {
-  async function callGraphql(query: string, env: Row) {
-    const { handleGraphQLRequest } = await import("../src/graphql.ts");
-    const res = await handleGraphQLRequest(
-      new Request(`${ORIGIN}/api/v1/graphql`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query }),
-      }),
-      env as unknown as Env,
-    );
-    return JSON.parse(await res.text()) as Row;
-  }
 
   async function callMcp(name: string, args: Row, env: Row) {
     const { handleMcpRequest } = await import("../src/mcp-server.ts");
@@ -313,40 +301,7 @@ describe("network selection is honoured on every surface", () => {
     return JSON.parse(await res.text()) as Row;
   }
 
-  test("GraphQL subnet_burn(network: test) reads the testnet endpoint", async () => {
-    const { env, rpcUrls, restore } = recordingEnv();
-    try {
-      await callGraphql(
-        "{ subnet_burn(netuid: 1, network: test) { netuid } }",
-        env,
-      );
-      assert.ok(rpcUrls.length > 0, "no RPC call was made");
-      for (const url of rpcUrls) {
-        assert.ok(
-          url.startsWith(CHAIN_RPC_URLS.testnet),
-          `GraphQL testnet query read ${url}`,
-        );
-      }
-    } finally {
-      restore();
-    }
-  });
 
-  test("GraphQL without a network argument still reads finney", async () => {
-    const { env, rpcUrls, restore } = recordingEnv();
-    try {
-      await callGraphql("{ subnet_burn(netuid: 1) { netuid } }", env);
-      assert.ok(rpcUrls.length > 0, "no RPC call was made");
-      for (const url of rpcUrls) {
-        assert.ok(
-          url.startsWith(CHAIN_RPC_URLS.mainnet),
-          `default GraphQL query read ${url}`,
-        );
-      }
-    } finally {
-      restore();
-    }
-  });
 
   test("MCP get_subnet_burn honours network, and defaults to finney", async () => {
     for (const [args, expected] of [
@@ -372,23 +327,6 @@ describe("network selection is honoured on every surface", () => {
     }
   });
 
-  test("GraphQL chain_burn reads the network it was asked for (#9399)", async () => {
-    for (const [query, expected] of [
-      ["{ chain_burn(network: test) { read_count } }", CHAIN_RPC_URLS.testnet],
-      ["{ chain_burn { read_count } }", CHAIN_RPC_URLS.mainnet],
-    ] as [string, string][]) {
-      const { env, rpcUrls, restore } = recordingEnv();
-      try {
-        await callGraphql(query, env);
-        assert.ok(rpcUrls.length > 0, `no RPC call for ${query}`);
-        for (const url of rpcUrls) {
-          assert.ok(url.startsWith(expected), `${query} read ${url}`);
-        }
-      } finally {
-        restore();
-      }
-    }
-  });
 
   test("MCP get_chain_burn honours network, and defaults to finney (#9399)", async () => {
     for (const [args, expected] of [

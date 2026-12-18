@@ -18,7 +18,6 @@ import {
   projectEmissionPipeline,
   resolveEmissionPipelineEconomics,
 } from "../src/emission-pipeline-surface.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
 import type { Row } from "./row-type.ts";
@@ -398,17 +397,6 @@ function graphqlEnv(economics: Row | null): Row {
   };
 }
 
-async function gql(query: string, env: Row) {
-  const res = await handleGraphQLRequest(
-    new Request("https://api.metagraph.sh/api/v1/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query }),
-    }),
-    env as unknown as Env,
-  );
-  return (await res.json()) as Row;
-}
 
 // Split across two queries on purpose: selecting every field of this type at
 // once costs 51 against the schema's 50-point complexity budget, so a client
@@ -442,55 +430,9 @@ const GQL_ROLLUP_QUERY = `{
 }`;
 
 describe("emission-pipeline surface — GraphQL", () => {
-  test("emission_pipeline serves the decomposition", async () => {
-    const body = await gql(GQL_ROWS_QUERY, graphqlEnv(ECONOMICS as Row));
-    assert.equal(body.errors, undefined);
-    const data = body.data.emission_pipeline;
-    assert.equal(data.chain_state.block, 8_740_436);
-    // Null h reaches the client as null, not as the resolved default 3 -- the
-    // consumer resolves it, exactly as chain_state's own contract says.
-    assert.equal(data.chain_state.emission_gate_exponent, null);
-    assert.equal(data.subnets.length, 2);
-    assert.equal(data.subnets[1].emission_enabled, false);
-    assert.equal(data.subnets[1].final_share, 0);
-    assert.equal(data.field_sources.final_share.kind, "reconstructed");
-  });
 
-  test("emission_pipeline serves the rollup and the identity checks", async () => {
-    const body = await gql(GQL_ROLLUP_QUERY, graphqlEnv(ECONOMICS as Row));
-    assert.equal(body.errors, undefined);
-    const data = body.data.emission_pipeline;
-    assert.equal(data.aggregate.eligible_count, 2);
-    assert.equal(typeof data.verification.verified, "boolean");
-    assert.ok(Array.isArray(data.verification.checks));
-    // A rao count is a string; a JSON number is the wrong type for a bigint.
-    assert.equal(typeof data.verification.aggregate_tolerance_rao, "string");
-  });
 
-  test("netuid narrows the rows only", async () => {
-    const body = await gql(
-      "{ emission_pipeline(netuid: 2) { subnets { netuid } aggregate { eligible_count } } }",
-      graphqlEnv(ECONOMICS as Row),
-    );
-    assert.equal(body.data.emission_pipeline.subnets.length, 1);
-    assert.equal(body.data.emission_pipeline.subnets[0].netuid, 2);
-    assert.equal(body.data.emission_pipeline.aggregate.eligible_count, 2);
-  });
 
-  test("errors rather than serving an unpinned decomposition", async () => {
-    // Not the schema-stable-empty treatment blocks/validators get: without the
-    // block there is no honest body to return, only an error.
-    const body = await gql(
-      "{ emission_pipeline { chain_state { block } } }",
-      graphqlEnv({ subnets: SUBNETS } as Row),
-    );
-    assert.equal(body.data, null);
-    assert.equal(
-      body.errors[0].extensions.code,
-      EMISSION_PIPELINE_UNAVAILABLE_CODE.toUpperCase(),
-    );
-    assert.equal(body.errors[0].message, EMISSION_PIPELINE_UNAVAILABLE_MESSAGE);
-  });
 });
 
 async function callTool(args: Row, economics: Row | null) {
@@ -549,42 +491,4 @@ describe("emission-pipeline surface — MCP", () => {
 });
 
 describe("emission-pipeline surface — tri-surface parity", () => {
-  test("REST, GraphQL, and MCP decompose one capture identically", async () => {
-    // The shared projection IS what REST serves (workers/request-handlers/
-    // analytics-routes.ts hands it straight to the envelope), so comparing the
-    // other two against it is comparing all three.
-    const shared = JSON.parse(
-      JSON.stringify(projectEmissionPipeline(ECONOMICS)),
-    );
-    const env = graphqlEnv(ECONOMICS as Row);
-    const rows = (await gql(GQL_ROWS_QUERY, env)).data.emission_pipeline;
-    const rollup = (await gql(GQL_ROLLUP_QUERY, env)).data.emission_pipeline;
-    // The MCP tool applies a narrowing DEFAULT the other two surfaces do not
-    // (#9720: a browser can stream 56 KB and a context window cannot), so
-    // parity is asserted on the decomposition rather than on the page. Passing
-    // an explicit limit above the subnet count removes the only difference.
-    const mcp = (await callTool({ limit: 512 }, ECONOMICS as Row))
-      .structuredContent;
-
-    assert.deepEqual(mcp.subnets, shared.subnets);
-    assert.deepEqual(mcp.aggregate, shared.aggregate);
-    assert.deepEqual(mcp.verification, shared.verification);
-    assert.deepEqual(mcp.chain_state, shared.chain_state);
-    assert.deepEqual(mcp.field_sources, shared.field_sources);
-    assert.equal(mcp.block_emission_tao, shared.block_emission_tao);
-
-    // And the default really does narrow, so the asymmetry above is a
-    // deliberate difference rather than a test written around a bug.
-    const defaulted = (await callTool({}, ECONOMICS as Row)).structuredContent;
-    assert.equal(defaulted.returned_subnet_count, shared.subnets.length);
-    assert.equal(defaulted.matched_subnet_count, shared.subnets.length);
-    assert.deepEqual(defaulted.aggregate, shared.aggregate);
-    // GraphQL is selection-shaped, so compare the fields each query selected
-    // rather than the whole object.
-    assert.deepEqual(rows.subnets, shared.subnets);
-    assert.equal(rows.block_emission_tao, shared.block_emission_tao);
-    assert.deepEqual(rows.field_sources, shared.field_sources);
-    assert.deepEqual(rollup.aggregate, shared.aggregate);
-    assert.deepEqual(rollup.verification, shared.verification);
-  });
 });

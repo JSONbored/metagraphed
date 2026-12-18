@@ -8,9 +8,7 @@ import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { handleRequest, isMainnetOnlyApiPath } from "../workers/api.ts";
 import { handleSubnetPriceShareComposition } from "../workers/request-handlers/entities.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS, listToolDefinitions } from "../src/mcp-server.ts";
-import { FIELD_COMPLEXITY } from "../src/graphql-limits.ts";
 import { SubnetPriceShareCompositionArtifactSchema } from "../schemas-src/routes/subnet-price-share-composition.ts";
 import {
   GetSubnetPriceShareCompositionInputSchema,
@@ -51,17 +49,6 @@ function env() {
   });
 }
 
-async function queryGraphQL(query: string, source: Env) {
-  return handleGraphQLRequest(
-    new Request("https://api.metagraph.sh/api/v1/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query }),
-    }),
-    source,
-    ctx,
-  );
-}
 
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(nowMs);
@@ -123,40 +110,7 @@ describe("price-share route and mirror parity", () => {
     },
   );
 
-  it("memoizes repeated GraphQL aliases within one request and declares read complexity", async () => {
-    const response = await queryGraphQL(
-      `{ a: subnet_price_share_composition { point_count }
-      b: subnet_price_share_composition { point_count } }`,
-      env(),
-    );
-    const body = await jsonBody(response);
-    expect(body.errors).toBeUndefined();
-    expect(body.data).toEqual({ a: { point_count: 1 }, b: { point_count: 1 } });
-    expect(
-      pg.control.queries.filter((query) =>
-        query.text.includes("FROM app.subnet_registry_days"),
-      ),
-    ).toHaveLength(1);
-    expect(FIELD_COMPLEXITY.subnet_price_share_composition).toBeGreaterThan(1);
-  });
 
-  it("rejects a caller-controlled MCP window and GraphQL network argument", async () => {
-    const input = GetSubnetPriceShareCompositionInputSchema.safeParse({
-      window: "all",
-    });
-    expect(input.success).toBe(false);
-    const response = await queryGraphQL(
-      `{ subnet_price_share_composition(network: test) { quality } }`,
-      env(),
-    );
-    expect((await jsonBody(response)).errors).toBeDefined();
-    expect(pg.control.queries).toHaveLength(0);
-    expect(
-      listToolDefinitions().some(
-        (entry) => entry.name === "get_subnet_price_share_composition",
-      ),
-    ).toBe(true);
-  });
 
   it("rejects a caller-controlled REST window before querying", async () => {
     const response = await handleRequest(

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { withResponseTiming } from "../workers/request-lifecycle.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import type { Row } from "./row-type.ts";
@@ -86,22 +85,6 @@ test("a REST history_unavailable 503 leaves one log line naming its route and ca
   assert.match(String(logged[0]!.message), /historical data is unavailable/);
 });
 
-test("GraphQL reports an unavailable account feed as a field error", async () => {
-  const response = await handleGraphQLRequest(
-    new Request("https://api.metagraph.sh/api/v1/graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `{ account_events(ss58: "${address}") { event_count } }`,
-      }),
-    }),
-    unavailable(),
-  );
-  const body = (await response.json()) as Row;
-  assert.equal(body.data?.account_events ?? null, null);
-  assert.equal(body.errors.length, 1);
-  assert.match(body.errors[0].message, /historical data is unavailable/);
-});
 
 test("MCP reports an unavailable account feed as a tool error", async () => {
   const response = await handleMcpRequest(

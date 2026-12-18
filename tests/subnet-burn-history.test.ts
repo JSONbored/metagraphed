@@ -8,7 +8,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { handleRequest } from "../workers/api.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
@@ -489,100 +488,6 @@ describe("buildSubnetBurnHistory", () => {
   });
 });
 
-test("the three readers agree on an exclusive finalized page", async () => {
-  const before = new Date(NOW + 1).toISOString();
-  const inputs: unknown[][] = [];
-  const env = {
-    ...createLocalArtifactEnv(),
-    SUBNET_STATE_STORE: subnetStateStub({
-      burnHistory: async (...args) => {
-        inputs.push(args);
-        return [0, 1].map((i) => ({
-          observed_at: NOW - i * 12000,
-          block_number: 9000 - i,
-          epoch_block: 8900,
-          registered_at_block: 7,
-          burn_tao: i,
-        }));
-      },
-    }),
-  } as unknown as Env;
-  const url = "https://api.metagraph.sh/api/v1/";
-  const path = url + "subnets/7/burn/history";
-  const args = {
-    netuid: 7,
-    series: "metagraph",
-    window: "all",
-    limit: 1,
-    before,
-  };
-  const page = await handleRequest(
-    new Request(path + "?window=all&limit=1&series=metagraph&before=" + before),
-    env,
-    {},
-  );
-  assert.equal(page.status, 200);
-  const rest = SubnetBurnHistoryArtifactSchema.parse(
-    ((await page.json()) as Row).data,
-  );
-  assert.equal(rest.series, "metagraph");
-  assert.equal(rest.current_burn_tao, 0);
-  assert.equal(rest.points[0]?.block_number, 9000);
-  assert.equal(rest.next_before, new Date(NOW).toISOString());
-  const tool = MCP_TOOLS.find((t) => t.name === "get_subnet_burn_history")!;
-  assert.deepEqual(await tool.handler(args, { env } as never), rest);
-  const response = await handleGraphQLRequest(
-    new Request(url + "graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `{ subnet_burn_history(netuid:7,window:"all",limit:1,
-          series:"metagraph",before:"${before}") {
-          schema_version netuid window point_count series next_before
-          captured_from captured_to window_truncated current_burn_tao
-          change_tao change_pct points { observed_at block_number
-          epoch_block registered_at_block burn_tao }
-        } }`,
-      }),
-    }),
-    env,
-  );
-  assert.deepEqual(await response.json(), {
-    data: { subnet_burn_history: rest },
-  });
-  assert.deepEqual(inputs, Array(3).fill([7, 0, 2, NOW + 1]));
-  await assert.rejects(
-    async () => tool.handler({ ...args, before: "invalid" }, { env } as never),
-    /Invalid registration cost page/,
-  );
-  assert.equal(
-    (await handleRequest(new Request(path + "?limit=2001"), env, {})).status,
-    400,
-  );
-  const fallback = await tool.handler({ netuid: 7 }, { env } as never);
-  assert.equal((fallback as Row).window, "7d");
-  assert.equal((fallback as Row).point_count, 2);
-  const defaults = await handleGraphQLRequest(
-    new Request(url + "graphql", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `{
-          omitted: subnet_burn_history(netuid:7) { window point_count }
-          explicit: subnet_burn_history(netuid:7,limit:null) { window point_count }
-        }`,
-      }),
-    }),
-    env,
-  );
-  assert.deepEqual(await defaults.json(), {
-    data: {
-      omitted: { window: "7d", point_count: 2 },
-      explicit: { window: "7d", point_count: 2 },
-    },
-  });
-  assert.equal(inputs.at(-1)?.[2], BURN_HISTORY_MAX_POINTS + 1);
-});
 
 describe("loadSubnetBurnHistory", () => {
   test("reads newest-first, windowed, and bounded", async () => {

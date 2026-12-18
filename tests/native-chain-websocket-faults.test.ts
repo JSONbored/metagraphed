@@ -4,7 +4,6 @@ import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, test, vi } from "vitest";
-import { GRAPHQL_TRANSPORT_WS_PROTOCOL } from "graphql-ws";
 import { CHAIN_FIREHOSE_CAP_HEADER } from "../workers/chain-firehose-hub.ts";
 import type {
   NativeChainSocket,
@@ -240,16 +239,6 @@ test("transport validates bounds and configures only the intended protocol and p
       maxPayload: 1024,
     },
   );
-  assert.equal(
-    mock.server!.options.handleProtocols(
-      new Set([GRAPHQL_TRANSPORT_WS_PROTOCOL]),
-    ),
-    GRAPHQL_TRANSPORT_WS_PROTOCOL,
-  );
-  assert.equal(
-    mock.server!.options.handleProtocols(new Set(["unrelated"])),
-    false,
-  );
 });
 
 test("refusal responses strip the internal cap header and tolerate an ended socket", async () => {
@@ -327,7 +316,7 @@ test("a late completed handshake cannot reopen a closed transport", async () => 
 
 test("the socket adapter converts bounded wire data and forwards close exactly once", async () => {
   const f = fixture();
-  await f.handle("/api/v1/graphql");
+  await f.handle("/api/v1/chain/stream");
   const adapter = f.adapter(),
     socket = mock.sockets[0]!;
   socket.bufferedAmount = 17;

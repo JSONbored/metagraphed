@@ -14,7 +14,6 @@ import {
   TOKENOMICS_SCHEDULE_HALVINGS,
 } from "../src/chain-tokenomics.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { projectDeregistrationRanking } from "../src/subnet-deregistration-ranking.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { handleRequest } from "../workers/api.ts";
@@ -238,20 +237,6 @@ function envWithArtifact(economics: Row | null): Row {
 }
 
 describe("one GraphQL economics capture", () => {
-  async function query(fields: string, data: Row | null) {
-    const response = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: `{ ${fields} }` }),
-      }),
-      envWithArtifact(data) as never,
-    );
-    return (await response.json()) as {
-      data?: Row;
-      errors?: { extensions: { code: string } }[];
-    };
-  }
 
   test("ranks only eligible registrations and preserves issuance units", async () => {
     const data = capture({

@@ -34,7 +34,6 @@ import { AccountBalanceHistoryArtifactSchema } from "../schemas-src/routes/accou
 import { handleRequest } from "../workers/api.ts";
 import { handleAccountBalanceHistory } from "../workers/request-handlers/entities.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
 
@@ -852,69 +851,6 @@ describe("the route and MCP tool", () => {
     );
   });
 
-  test("GraphQL mirrors recorded days, empty pages and failures", async () => {
-    await insertGenesis();
-    await db.query(
-      "INSERT INTO balance_days (account, day, free, reserved, frozen, " +
-        "misc_frozen, fee_frozen, block_number) VALUES " +
-        "(decode($1, 'hex'), '2023-03-20', 5, 0, NULL, 0, 0, 1554), " +
-        "(decode($1, 'hex'), '2024-05-21', 9007199254740993, 0, NULL, " +
-        "18446744073709551615, 11, 3008749)",
-      [ACCOUNT_HEX],
-    );
-    const query = async (args: string, env: unknown = boundEnv()) => {
-      const res = await handleGraphQLRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            query: `{ account_balance_history(${args}) {
-              schema_version ss58 window since through next_before
-              account_first_day account_last_day captured_from window_truncated
-              point_count oldest_day newest_day degraded { reason }
-              genesis {
-                block_number block_hash
-                balance { free_rao reserved_rao total_rao misc_frozen_rao fee_frozen_rao }
-              }
-              points {
-                day source_day free_rao reserved_rao frozen_rao total_rao
-                misc_frozen_rao fee_frozen_rao
-                free_tao reserved_tao frozen_tao total_tao block_number carried
-              }
-            } }`,
-          }),
-        }),
-        env as Env,
-      );
-      return (await res.json()) as Row;
-    };
-    const address = `ss58: "${ACCOUNT}"`;
-    for (const before of ["2024-05-22", "2023-03-20"]) {
-      const answer = await query(
-        `${address}, window: "30d", before: "${before}"`,
-      );
-      assert.equal(answer.errors, undefined);
-      const rest = await get(path(ACCOUNT, `?window=30d&before=${before}`));
-      assert.deepEqual((answer.data as Row).account_balance_history, {
-        degraded: null,
-        ...(((await rest.json()) as Row).data as Row),
-      });
-    }
-    const decline = await query(address, {});
-    assert.deepEqual(await query(`${address}, window: null`, {}), decline);
-    assert.deepEqual((decline.data as Row).account_balance_history, {
-      ...declineAccountBalanceHistory(ACCOUNT, { window: "90d" }),
-      genesis: null,
-    });
-    for (const args of [
-      `ss58: "${BAD}"`,
-      `${address}, window: "7d"`,
-      `${address}, before: "2025-02-29"`,
-    ]) {
-      const [error] = (await query(args)).errors as Row[];
-      assert.equal((error.extensions as Row).code, "BAD_USER_INPUT");
-    }
-  });
 
   test("the route serves the days with the carried row first", async () => {
     await insert(ACCOUNT_HEX, daysAgo(200), 3n * RAO, { reserved: RAO });

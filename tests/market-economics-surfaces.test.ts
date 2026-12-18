@@ -9,7 +9,6 @@ import {
   handleSubnetWeightDelegates,
 } from "../workers/request-handlers/entities.ts";
 import { handleRequest, isMainnetOnlyApiPath } from "../workers/api.ts";
-import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
@@ -146,81 +145,4 @@ describe("the sampled economics REST routes", () => {
 });
 
 describe("the sampled economics GraphQL fields and MCP tools", () => {
-  test("each resolves through the same builders", async () => {
-    const response = await handleGraphQLRequest(
-      new Request("https://api.metagraph.sh/api/v1/graphql", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          query: `{ subnet_pool(netuid: 19) { window latest { price } history { block_number } }
-            chain_economics(window: null) { window latest { total_issuance } }
-            quarter: chain_economics(window: "90d") { window resolution point_count }
-            month: subnet_pool(netuid: 19, window: "30d") { window captured_from window_truncated }
-            subnet_weight_delegates(netuid: 3) { delegate_count delegates { mechanism delegate } } }`,
-        }),
-      }),
-      storeEnv(),
-    );
-    const body = await json(response);
-    assert.equal(body.errors, undefined);
-    assert.deepEqual(body.data, {
-      subnet_pool: {
-        window: "7d",
-        latest: { price: "4" },
-        history: [{ block_number: 9_000_300 }],
-      },
-      chain_economics: {
-        window: "7d",
-        latest: { total_issuance: "11701121716981694" },
-      },
-      quarter: { window: "90d", resolution: "utc_day", point_count: 1 },
-      month: {
-        window: "30d",
-        captured_from: new Date(T).toISOString(),
-        window_truncated: true,
-      },
-      subnet_weight_delegates: {
-        delegate_count: 1,
-        delegates: [{ mechanism: 1, delegate: DELEGATE }],
-      },
-    });
-
-    const call = async (name: string, args: Row) => {
-      const reply = await handleMcpRequest(
-        new Request("https://api.metagraph.sh/mcp", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name, arguments: args },
-          }),
-        }),
-        storeEnv() as never,
-        { waitUntil() {}, passThroughOnException() {} } as never,
-      );
-      return ((await json(reply)).result as Row).structuredContent as Row;
-    };
-    assert.equal(
-      ((await call("get_subnet_pool", { netuid: 19 })).latest as Row).price,
-      "4",
-    );
-    assert.equal(
-      ((await call("get_chain_economics", {})).latest as Row).total_issuance,
-      "11701121716981694",
-    );
-    const chain = await call("get_chain_economics", { window: "90d" });
-    assert.equal(chain.window, "90d");
-    assert.equal(chain.resolution, "utc_day");
-    assert.equal(chain.point_count, 1);
-    const pool = await call("get_subnet_pool", { netuid: 19, window: "30d" });
-    assert.equal(pool.window, "30d");
-    assert.equal(pool.captured_from, new Date(T).toISOString());
-    assert.equal(pool.window_truncated, true);
-    assert.equal(
-      (await call("get_subnet_weight_delegates", { netuid: 3 })).delegate_count,
-      1,
-    );
-  });
 });
