@@ -384,7 +384,6 @@ describe("emission-pipeline surface — resolveEmissionPipelineEconomics", () =>
 // once costs 51 against the schema's 50-point complexity budget, so a client
 // wanting the whole decomposition through GraphQL has to page it the same way.
 
-describe("emission-pipeline surface — GraphQL", () => {});
 
 async function callTool(args: Row, economics: Row | null) {
   const response = await handleMcpRequest(
@@ -441,4 +440,3 @@ describe("emission-pipeline surface — MCP", () => {
   });
 });
 
-describe("emission-pipeline surface — tri-surface parity", () => {});

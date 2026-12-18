@@ -53,8 +53,6 @@ const CONTRACT_PATHS = [
   "public/metagraph/types.d.ts",
   "packages/contract/index.d.ts",
   "generated/metagraphed-client.ts",
-  "generated/graphql/schema.ts",
-  "generated/graphql/types.ts",
   "packages/client/src/metagraphed-client.ts",
   "packages/client/dist/index.js",
   "packages/client/dist/index.cjs",
@@ -69,7 +67,7 @@ const EXCLUDED_PATHS = [
 const LOGOS = "apps/ui/public/logos";
 const MANIFEST = `${LOGOS}/display/manifest.json`;
 const IDENTITY = `${LOGOS}/display/sharing-identity.json`;
-const NEW_CONTRACT = "generated/graphql/schema.ts";
+const NEW_CONTRACT = "generated/metagraphed-client.ts";
 
 interface Fixture {
   base: string;
@@ -337,8 +335,6 @@ for (const preset of [undefined, "", "contracts"] as const) {
       for (const name of [...CONTRACT_PATHS, ...EXCLUDED_PATHS]) {
         put(value.root, name, `generated ${name}\n`);
       }
-      const added = "generated/graphql/new.ts";
-      // Only the exact two GraphQL outputs belong to this preset.
       put(value.root, added, "ignored and deliberately not selected\n");
       const result = execute(value, preset);
       assert.equal(result.status, 0, result.stderr);
@@ -861,18 +857,16 @@ test("commit-to-branch applies only regular-file edits to the listed paths", () 
 test("commit-to-branch also regenerates and admits the PR-only derived files", () => {
   const extra = workflow.env.PR_GENERATED_PATHS.split("\n");
   assert.deepEqual(extra, [
-    "generated/graphql/schema.ts",
-    "generated/graphql/types.ts",
-    "apps/ui/content/docs/api-reference/",
+        "apps/ui/content/docs/api-reference/",
   ]);
   const names = (workflow.jobs["commit-regenerate"].steps as Step[]).map(
     (step) => step.name,
   );
   const built = names.indexOf("Build");
   assert.ok(built >= 0);
-  assert.equal(names[built + 1], "Generate the GraphQL types");
-  assert.equal(names[built + 2], "Generate the API reference pages");
-  assert.equal(names[built + 3], CAPTURE_STEP);
+  assert.equal(names[built + 1], "Generate the API reference pages");
+  assert.equal(names[built + 2], CAPTURE_STEP);
+  assert.equal(names[built + 3], "Verify the regenerated client SDK");
 
   const step = jobStep("commit-push", APPLY_STEP);
   const base = mkdtempSync(path.join(tmpdir(), "contract-commit-"));

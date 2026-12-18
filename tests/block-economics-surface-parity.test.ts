@@ -18,31 +18,6 @@ vi.mock("../src/blocks-cold-tier.ts", async (importOriginal) => ({
 }));
 afterEach(() => vi.restoreAllMocks());
 
-const blockFields = [
-  "block_number",
-  "block_hash",
-  "parent_hash",
-  "author",
-  "extrinsic_count",
-  "event_count",
-  "spec_version",
-  "observed_at",
-  "decode_status",
-  "native_transfer_tao",
-  "stake_flow_tao",
-  "economic_activity_tao",
-  "fee_tao",
-  "tip_tao",
-  "issuance_tao",
-  "subnet_ids",
-  "economic_activity_usd",
-  "usd_per_tao",
-  "tao_usd_block",
-  "tao_usd_observed_at",
-  "tao_usd_basis",
-  "tao_usd_unavailable",
-  "tao_usd_age_seconds",
-];
 const request = (path: string) => new Request(`https://api.test${path}`);
 function fixture(amount: number | null, age: number | null = 1000) {
   const now = Date.now();

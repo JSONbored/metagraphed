@@ -144,4 +144,3 @@ describe("the MCP tool", () => {
   });
 });
 
-describe("the GraphQL field", () => {});

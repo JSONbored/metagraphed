@@ -184,4 +184,3 @@ describe("the chain core's day rollup when the older days cannot be read", () =>
     );
   });
 });
-describe("all three history surfaces reach the lakehouse", () => {});

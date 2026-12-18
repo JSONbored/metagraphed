@@ -1,5 +1,5 @@
-// The runtime-API reads on REST and GraphQL (src/runtime-api-reads.ts behind
-// workers/request-handlers/entities.ts and src/graphql.ts): each surface
+// The runtime-API reads on REST (src/runtime-api-reads.ts behind
+// workers/request-handlers/entities.ts): each surface
 // answers the chain's one-block read, refuses an argument the runtime cannot
 // be asked about, and marks the decline. The chain is a stub that answers
 // the head, its header and one batch of state_calls by method name. The
@@ -177,4 +177,3 @@ describe("the runtime-API routes", () => {
 });
 
 
-describe("a failure that is not a refused argument", () => {});

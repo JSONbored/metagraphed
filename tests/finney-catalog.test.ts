@@ -8,8 +8,6 @@ import {
   compareSurfaceHistory,
   compareTimeline,
   compareTurnoverPages,
-  surfaceHistoryQuery,
-  turnoverPageQuery,
 } from "../scripts/lib/finney-catalog.ts";
 import { SURFACE_HISTORY_LIMIT_MAX } from "../src/route-limits.ts";
 
@@ -46,12 +44,9 @@ describe("the complete turnover ranking", () => {
   const defaults = Array.from({ length: 3 }, () => page(0, 20));
 
   test("reads all ordered pages, the default and the empty final page", async () => {
-    const schema = buildSchema(SDL);
     const offsets: number[] = [];
-    assert.deepEqual(validate(schema, parse(turnoverPageQuery())), []);
     const n = await compareTurnoverPages(defaults, async (offset, limit) => {
       offsets.push(offset);
-      assert.deepEqual(validate(schema, parse(turnoverPageQuery(offset))), []);
       return Array.from({ length: 3 }, () => page(offset, limit));
     });
     assert.equal(n, 139);
@@ -166,10 +161,7 @@ describe("the public surface audit trail", () => {
   };
 
   test("the complete query handles tied timestamps", () => {
-    const query = surfaceHistoryQuery(35);
-    assert.deepEqual(validate(buildSchema(SDL), parse(query)), []);
-    assert.match(query, /netuid: 35/);
-    assert.equal(compareSurfaceHistory(35, trail, trail, trail), 2);
+    assert.equal(compareSurfaceHistory(35, trail, trail), 2);
   });
 
   test("empty or reordered histories and changed actions cannot pass", () => {

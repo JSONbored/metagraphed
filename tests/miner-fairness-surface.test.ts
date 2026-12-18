@@ -142,7 +142,6 @@ describe("the MCP tool", () => {
   });
 });
 
-describe("the GraphQL field", () => {});
 
 describe("the DATA_API tier, when it is bound", () => {
   function tierEnv(body: unknown) {

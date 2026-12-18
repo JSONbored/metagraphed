@@ -238,4 +238,3 @@ describe("the DATA_API tier, when it is bound", () => {
   });
 });
 
-describe("the GraphQL field", () => {});

@@ -170,40 +170,6 @@ test("actual native plain WebSocket and SSE receive the same source broadcast", 
   await reader.cancel();
 });
 
-test("actual GraphQL transport negotiates, subscribes and returns protocol-framed data", async () => {
-  const f = await fixture();
-  const socket = await f.open("/api/v1/graphql", "graphql-transport-ws");
-  assert.equal(socket.protocol, "graphql-transport-ws");
-  const acknowledged = message(socket);
-  socket.send(JSON.stringify({ type: "connection_init" }));
-  assert.equal((await acknowledged).type, "connection_ack");
-  socket.send(
-    JSON.stringify({
-      id: "chain-A",
-      type: "subscribe",
-      payload: { query: "subscription { chainEvents { table block_number } }" },
-    }),
-  );
-  const pong = message(socket);
-  socket.send(JSON.stringify({ type: "ping" }));
-  assert.equal((await pong).type, "pong");
-  await vi.waitFor(() => {
-    assert.deepEqual(f.errors, []);
-    assert.equal(f.chain.activeGraphqlSubscriptions, 1);
-  });
-  const next = message(socket);
-  await f.ingest();
-  const payload = await next;
-  assert.equal(payload.type, "next");
-  assert.equal(payload.id, "chain-A");
-  assert.deepEqual(payload.payload.data.chainEvents, {
-    table: "blocks",
-    block_number: 7,
-  });
-  socket.send(JSON.stringify({ type: "complete", id: "chain-A" }));
-  await vi.waitFor(() => assert.equal(f.chain.activeGraphqlSubscriptions, 0));
-  assert.deepEqual(f.errors, []);
-});
 
 test("the ws parser bounds incoming payloads and shutdown closes sockets", async () => {
   const f = await fixture();

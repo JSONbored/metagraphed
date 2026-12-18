@@ -320,7 +320,7 @@ test("ingest: relays a non-2xx upstream status (e.g. 400 from an invalid payload
   assert.equal(res.status, 400);
 });
 
-test("native chain service handles streams, GraphQL upgrades and authenticated ingestion without namespace fallback", async () => {
+test("native chain service handles streams and authenticated ingestion without namespace fallback", async () => {
   const calls: string[] = [];
   const env = {
     CHAIN_FIREHOSE_SYNC_SECRET: "fixture-secret",
@@ -341,18 +341,6 @@ test("native chain service handles streams, GraphQL upgrades and authenticated i
     (
       await handleRequest(
         new Request("https://api.metagraph.sh/api/v1/chain/stream"),
-        env,
-        {},
-      )
-    ).status,
-    200,
-  );
-  assert.equal(
-    (
-      await handleRequest(
-        new Request("https://api.metagraph.sh/api/v1/graphql", {
-          headers: { upgrade: "websocket" },
-        }),
         env,
         {},
       )

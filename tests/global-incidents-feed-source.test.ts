@@ -102,7 +102,6 @@ test("every global-incident caller reaches the ledger, none stops at the stub", 
     "workers/request-handlers/analytics.ts",
     "utf8",
   );
-  const graphql = readFileSync("src/graphql.ts", "utf8");
 
   // The shared resolver exists and reads the ledger.
   assert.match(analytics, /export async function resolveGlobalIncidents/);
@@ -125,8 +124,6 @@ test("every global-incident caller reaches the ledger, none stops at the stub", 
     analytics,
     /resolveGlobalIncidentsForFeed[\s\S]{0,400}?\/api\/v1\/incidents/,
   );
-  // GraphQL reads the same ledger directly (it has no Request to pass).
-  assert.match(graphql, /loadGlobalIncidentsLedger\(/);
   // And nobody reaches for the retired tier again.
   assert.doesNotMatch(
     analytics,
