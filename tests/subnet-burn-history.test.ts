@@ -7,9 +7,6 @@
 // fails loudly at the wrong moment costs more than a gap in a chart.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { handleRequest } from "../workers/api.ts";
-import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import {
   BURN_HISTORY_MAX_POINTS,
   BURN_HISTORY_WINDOWS,

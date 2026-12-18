@@ -22,10 +22,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import {
   configureRpcProxy,
-  handleRpcUsage,
 } from "../workers/request-handlers/rpc-proxy.ts";
-import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { mockEnv } from "./row-type.ts";
 import { formatRpcUsage } from "../src/health-serving.ts";
 import { RPC_USAGE_BUCKETS } from "../workers/config.ts";
 import type { Row } from "./row-type.ts";
@@ -95,35 +92,6 @@ describe("no surface owns the tier cascade", () => {
 
 // --- behavioural parity ------------------------------------------------------
 
-const ENV = {
-  NATIVE_PROJECTIONS: "enabled",
-  RPC_USAGE_STORE: {
-    record: () => true,
-    load: async (window: string) => liveWindow(window),
-    stats: () => ({
-      accepted: 0,
-      persisted: 0,
-      rejected: 0,
-      failures: 0,
-      pending: 0,
-      pendingBytes: 0,
-    }),
-  },
-  NATIVE_HISTORY_FIXTURE: "legacy-must-not-be-used",
-  METAGRAPH_ARCHIVE: {
-    async get(key: string) {
-      const item = nativeFixture.objects[key];
-      if (!item) return null;
-      const raw = Buffer.from(item.body, "base64");
-      return {
-        etag: item.etag,
-        size: item.size,
-        json: async () => JSON.parse(raw.toString()),
-        body: new Blob([raw]).stream(),
-      };
-    },
-  },
-};
 
 /** The native store's live window: the last two hours of the 7d label, with
  * measured percentiles, as src/pg-rpc-usage-reader.ts formats it. */

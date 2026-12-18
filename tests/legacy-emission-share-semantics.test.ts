@@ -3,7 +3,6 @@ import { describe, test } from "vitest";
 import { z } from "zod";
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { API_ROUTES, PUBLIC_ARTIFACTS } from "../src/contracts.ts";
-import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { reconstructEmissionPipeline } from "../src/emission-pipeline.ts";
 import {
   LEGACY_EMISSION_SHARE_DESCRIPTION,

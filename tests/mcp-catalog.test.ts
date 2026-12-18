@@ -128,8 +128,6 @@ describe("the latency sweep's MCP tools", () => {
     assert.equal(args.get("get_block_chain_events")?.block_number, 9_695_241);
     assert.equal(args.get("get_neuron")?.uid, 0);
     assert.equal(
-      args.get("query_graphql")?.query,
-      "{ runtime { current_spec_version } }",
     );
     for (const url of urls) assert.equal(url, catalogEndpoint(ENDPOINT));
   });

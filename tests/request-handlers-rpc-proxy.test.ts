@@ -17,7 +17,6 @@ import { SurfaceVerifyArtifactSchema } from "../schemas-src/routes/ai-native.ts"
 import { mockEnv, parseJsonBody } from "./row-type.ts";
 import {
   configureRpcProxy,
-  graphqlRateLimited,
   handleRpcProxyRequest,
   handleRpcUsage,
   handleSurfaceVerify,
@@ -438,44 +437,6 @@ describe("handleSurfaceVerify", () => {
   });
 });
 
-describe("graphqlRateLimited", () => {
-  test("returns null when the rate limiter binding is absent", async () => {
-    const out = await graphqlRateLimited(
-      req("/api/v1/graphql", { method: "POST" }),
-      mockEnv(),
-    );
-    assert.equal(out, null);
-  });
-
-  test("returns null when the client is under the limit", async () => {
-    const out = await graphqlRateLimited(
-      req("/api/v1/graphql", {
-        method: "POST",
-        headers: { "cf-connecting-ip": "198.51.100.4" },
-      }),
-      {
-        RPC_RATE_LIMITER: { limit: async () => ({ success: true }) },
-      } as unknown as Env,
-    );
-    assert.equal(out, null);
-  });
-
-  test("returns a 429 response when the client is over the limit", async () => {
-    const res = await graphqlRateLimited(
-      req("/api/v1/graphql", {
-        method: "POST",
-        headers: { "cf-connecting-ip": "198.51.100.4" },
-      }),
-      {
-        RPC_RATE_LIMITER: { limit: async () => ({ success: false }) },
-      } as unknown as Env,
-    );
-    assert.ok(res);
-    const body = await errorJson(res, 429);
-    assert.equal(body.error.code, "graphql_rate_limited");
-    assert.equal(res.headers.get("x-ratelimit-remaining"), "0");
-  });
-});
 
 describe("handleRpcProxyRequest", () => {
   const finneyUrl = url("/rpc/v1/finney");

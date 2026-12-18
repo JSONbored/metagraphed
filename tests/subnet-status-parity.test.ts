@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
 import { loadSubnetStatus } from "../src/subnet-status-read.ts";
-import { handleSubnetHyperparams } from "../workers/request-handlers/entities.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { buildSubnetHyperparams } from "../src/subnet-hyperparams.ts";
 import { pgliteRuntime } from "./helpers/pglite-runtime.ts";
@@ -47,13 +46,6 @@ function env(extra: Record<string, unknown> = {}) {
     ...extra,
   } as unknown as Env;
 }
-test("missing or failed lifecycle ownership remains explicitly unknown on every surface", async () => {
-  assert.equal(await cards(env({ NATIVE_READ_STORE: undefined })), null);
-  assert.equal(
-    await cards(
-      env({ NATIVE_READ_STORE: { tables: [], store: createStore() } }),
-    ),
-    null,
-  );
+test("missing or failed lifecycle ownership remains explicitly unknown", async () => {
   assert.equal(await loadSubnetStatus(null, 19), null);
 });

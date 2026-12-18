@@ -14,7 +14,6 @@ import {
   TOKENOMICS_SCHEDULE_HALVINGS,
 } from "../src/chain-tokenomics.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
-import { projectDeregistrationRanking } from "../src/subnet-deregistration-ranking.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { handleRequest } from "../workers/api.ts";
 import { parseJsonBody, type Row } from "./row-type.ts";

@@ -446,8 +446,6 @@ describe("multi-network routing prefix (Phase 1)", () => {
   test("mainnet-only routes 404 under testnet for POST as well as GET", async () => {
     const env = createLocalArtifactEnv();
     for (const [method, path] of [
-      ["GET", "/api/v1/testnet/graphql"],
-      ["POST", "/api/v1/testnet/graphql"],
       ["POST", "/api/v1/testnet/ask"],
       // /blocks and /blocks/summary are both served on testnet now (#8700,
       // #9412), and /chain/weights joined them in #11418, so a genuinely

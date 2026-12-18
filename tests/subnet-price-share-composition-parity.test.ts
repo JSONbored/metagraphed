@@ -11,7 +11,6 @@ import { handleSubnetPriceShareComposition } from "../workers/request-handlers/e
 import { MCP_TOOLS, listToolDefinitions } from "../src/mcp-server.ts";
 import { SubnetPriceShareCompositionArtifactSchema } from "../schemas-src/routes/subnet-price-share-composition.ts";
 import {
-  GetSubnetPriceShareCompositionInputSchema,
   GetSubnetPriceShareCompositionOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-price-share-composition.ts";
 import { jsonBody, mockEnv } from "./row-type.ts";

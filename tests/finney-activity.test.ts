@@ -52,7 +52,7 @@ test("only the current UTC day may advance between market reads", () => {
     history: [latest, prior],
   };
   const check = (other: Record<string, unknown>) =>
-    compareDays([page, page, other], 30, "tao_in");
+    compareDays([page, other], 30, "tao_in");
   const next = { ...latest, block_number: 6, tao_in: "124" };
   assert.match(check({ ...page, history: [next, prior] }), /2026-12-13/);
   assert.throws(() => check({ ...page, window_truncated: false }));
