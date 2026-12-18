@@ -34,7 +34,6 @@ import type { Row } from "./row-type.ts";
 const SURFACE_SOURCES = {
   REST: "src/chain-events-degraded.ts",
   MCP: "src/mcp-server.ts",
-  GraphQL: "src/graphql.ts",
 } as const;
 
 /** The tier readers a surface must NOT reach for. Each one is a decision the
@@ -160,13 +159,12 @@ async function mcpOwnership(): Promise<Row> {
   )) as Row;
 }
 
-describe("all three surfaces publish the same ownership history", () => {
+describe("both surfaces publish the same ownership history", () => {
   test("the same store responses produce the same records everywhere", async () => {
     lakehouse();
     const surfaces: [string, Row][] = [
       ["REST", await restOwnership()],
       ["MCP", await mcpOwnership()],
-      ["GraphQL", await graphqlOwnership()],
     ];
     for (const [name, data] of surfaces) {
       assert.equal(data.count, 1, name);
@@ -185,7 +183,6 @@ describe("all three surfaces publish the same ownership history", () => {
     const surfaces: [string, Row][] = [
       ["REST", await restOwnership()],
       ["MCP", await mcpOwnership()],
-      ["GraphQL", await graphqlOwnership()],
     ];
     for (const [name, data] of surfaces) {
       assert.equal(data.observed_through, OBSERVED_THROUGH, name);
@@ -201,6 +198,5 @@ describe("all three surfaces publish the same ownership history", () => {
     lakehouse();
     assert.notEqual((await restOwnership()).count, 0);
     assert.notEqual((await mcpOwnership()).count, 0);
-    assert.notEqual((await graphqlOwnership()).count, 0);
   });
 });

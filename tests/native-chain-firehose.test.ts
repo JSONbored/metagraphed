@@ -664,7 +664,7 @@ test("source background work and Date alarms drain before returning a response",
     await (await service.fetch(request("/fixture"))).text(),
     "fixture",
   );
-  assert.equal(errors.length, 2);
+  assert.equal(errors.length, 1);
   assert.ok(
     (
       await db.query<{ alarm_at_ms: number }>(

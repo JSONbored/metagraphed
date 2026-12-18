@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
 import { loadSubnetStatus } from "../src/subnet-status-read.ts";
-import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { buildSubnetHyperparams } from "../src/subnet-hyperparams.ts";
 import { pgliteRuntime } from "./helpers/pglite-runtime.ts";
 

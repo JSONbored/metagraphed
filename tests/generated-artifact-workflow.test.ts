@@ -81,6 +81,7 @@ function git(root: string, ...args: string[]): Buffer {
 }
 
 function put(root: string, name: string, value: string | Uint8Array): void {
+  if (name.endsWith("/")) return;
   const file = path.join(root, name);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, value);
