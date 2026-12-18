@@ -728,7 +728,6 @@ describe("exported handler smoke", () => {
     assert.equal(typeof handleRpcUsage, "function");
     assert.equal(typeof handleSurfaceVerify, "function");
     assert.equal(typeof handleRpcProxyRequest, "function");
-    assert.equal(typeof graphqlRateLimited, "function");
     assert.equal(typeof configureRpcProxy, "function");
   });
 });

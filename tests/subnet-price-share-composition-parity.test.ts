@@ -8,7 +8,7 @@ import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { handleRequest, isMainnetOnlyApiPath } from "../workers/api.ts";
 import { handleSubnetPriceShareComposition } from "../workers/request-handlers/entities.ts";
-import { MCP_TOOLS, listToolDefinitions } from "../src/mcp-server.ts";
+import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { SubnetPriceShareCompositionArtifactSchema } from "../schemas-src/routes/subnet-price-share-composition.ts";
 import {
   GetSubnetPriceShareCompositionOutputSchema,

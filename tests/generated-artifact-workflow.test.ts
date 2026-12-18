@@ -898,6 +898,7 @@ test("commit-to-branch also regenerates and admits the PR-only derived files", (
     const patch = path.join(runner, "contract-commit", "contracts.patch");
     const output = path.join(runner, "output");
     const apply = (name: string) => {
+      if (name.endsWith("/")) return;
       writeFileSync(path.join(root, name), "regenerated\n");
       writeFileSync(patch, git(root, "diff", "--binary", "--no-renames"));
       git(root, "checkout", "-q", "--", ".");

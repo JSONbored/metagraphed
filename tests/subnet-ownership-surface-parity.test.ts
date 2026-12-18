@@ -25,7 +25,7 @@ import { afterEach, describe, test } from "vitest";
 import { coldTierChainEventsPayload } from "../src/chain-events-degraded.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
-import { jsonBody, mockEnv } from "./row-type.ts";
+import { mockEnv } from "./row-type.ts";
 import type { Row } from "./row-type.ts";
 
 /** Where each surface's ownership-history code lives. REST reaches this route

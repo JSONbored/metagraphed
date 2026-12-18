@@ -95,33 +95,6 @@ describe("no surface owns the tier cascade", () => {
 
 /** The native store's live window: the last two hours of the 7d label, with
  * measured percentiles, as src/pg-rpc-usage-reader.ts formats it. */
-function liveWindow(window: string): Row {
-  const from = Math.trunc((NOW - 2 * HOUR) / 1000) * 1000;
-  const at = Math.trunc(NOW / 1000) * 1000;
-  const counts = { requests: 100, ok_count: 98, avg_latency_ms: 50 };
-  return formatRpcUsage({
-    window,
-    observedAt: at,
-    bucketGranularity: RPC_USAGE_BUCKETS["7d"].granularity,
-    totals: {
-      total: 100,
-      ok_count: 98,
-      failover_count: 1,
-      cache_hits: 20,
-      avg_latency_ms: 50,
-    },
-    latency: { p50: 41, p95: 190 },
-    coverage: {
-      segments: [{ source: "postgresql", start: from, end: at }],
-      latency: { start: from, end: at },
-    },
-    endpointRows: [
-      { ...counts, endpoint_id: "alpha", provider: "acme", network: "finney" },
-    ],
-    networkRows: [{ ...counts, network: "finney" }],
-    bucketRows: [{ ...counts, ts: at, errors: 2 }],
-  });
-}
 
 /** No HTTP at all: the live tier is the native store, and cold telemetry uses
  * real immutable objects. */

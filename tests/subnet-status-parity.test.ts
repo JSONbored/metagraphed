@@ -30,21 +30,6 @@ beforeAll(async () => {
   await pg.exec("SET search_path TO app");
 });
 afterAll(() => pg.close());
-function env(extra: Record<string, unknown> = {}) {
-  return {
-    // The native application's read binding, over the PostgreSQL table:
-    // the invalidation predicate is chosen by this selection.
-    NATIVE_READ_STORE: {
-      tables: ["subnet_lifecycle"],
-      store: createStore(),
-    },
-    METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
-    DATA_API: {
-      fetch: async () => Response.json(buildSubnetHyperparams(null, 19)),
-    },
-    ...extra,
-  } as unknown as Env;
-}
 test("missing or failed lifecycle ownership remains explicitly unknown", async () => {
   assert.equal(await loadSubnetStatus(null, 19), null);
 });
