@@ -16684,8 +16684,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       ctx: McpCtx,
     ) {
       requireAi(ctx);
-      // Either name (#10018) -- the route publishes `q`. NOT applied to
-      // query_graphql, whose `query` is a GraphQL document, not search text.
+      // Either name (#10018) -- the route publishes `q`.
       const query = requireEitherString(args, "q", "query");
       await requireAiRateLimit(ctx, "semantic");
       return runAi(() =>
@@ -17087,10 +17086,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "run_saved_query",
     title: "Run a curated saved query",
     description:
-      "Run one maintainer-curated, parameterized query template -- a third " +
-      "query modality sitting between the fixed REST-mirror tools above and " +
-      "the open query_graphql tool: narrower than raw GraphQL, but callable " +
-      "without knowing the schema. Mirrors GET /api/v1/queries/{id}. " +
+      "Run one maintainer-curated, parameterized query template -- a curated " +
+      "alternative to the fixed REST-mirror tools above, callable without " +
+      "composing a bespoke request. Mirrors GET /api/v1/queries/{id}. " +
       "Available query_id values: " +
       SAVED_QUERY_TEMPLATES.map(
         (template) =>

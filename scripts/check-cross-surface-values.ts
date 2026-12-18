@@ -871,7 +871,7 @@ export function formatReport(report: CrossSurfaceReport): string {
 }
 
 async function checkFinneyCatalog() {
-  await verifyActivity(async (field, path, args, selection) => {
+  await verifyActivity(async (field, path, args, _selection) => {
     const params = new URLSearchParams();
     const inputs: string[] = [];
     for (const [name, value] of Object.entries(args)) {

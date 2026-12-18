@@ -520,14 +520,7 @@ jobs:
           run_step npm run validate:schema-enums
           run_step npm run validate:openapi-examples
           run_step npm run validate:generated-client
-          run_step npm run validate:graphql-types-drift
           run_step npm run validate:worker-types-parity
-          run_step npm run validate:graphql-route-parity
-          run_step npm run validate:graphql-hand-written-checks
-          run_step npm run validate:graphql-component-parity
-          run_step npm run validate:graphql-query-arguments
-          run_step npm run validate:published-names
-          run_step npm run validate:graphql-tier-parity
           run_step npm run validate:committed-seed
           # Both of these were reachable only from the LOCAL gate, so a
           # contract-only PR -- the exact PR that invalidates them -- got no CI

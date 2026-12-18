@@ -36,7 +36,6 @@
 // ── What the first full run found, 2026-08-09 ──────────────────────────────
 //
 //   772 probes, 0 findings.
-//   graphql cost ceiling: refused at 2 aliases.
 //
 // Nothing reached an engine, no outbound tool could be talked into a private
 // address, no body carried a credential shape, and no payload made an answer
@@ -57,7 +56,6 @@ const CALL_SPACING_MS = Number(process.env.ADVERSARIAL_SPACING_MS ?? 900);
 const REQUEST_TIMEOUT_MS = 30000;
 
 /** The alias counts the complexity probe climbs, stopping at the first refusal. */
-const ALIAS_LADDER = [2, 10, 50, 200];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -122,7 +120,6 @@ export interface AdversarialReport {
   skipped: string[];
   notCovered: string[];
   /** What the alias ladder established, refusal or not. */
-  complexityCeiling: string;
 }
 
 async function fetchJson(
@@ -247,24 +244,14 @@ export function aliasedQuery(query: string, count: number): string {
   });
 }
 
-/** A GraphQL answer that refuses is a pass; one that crashes is a finding. */
-function refused(probe: { status: number; body: Row | null }): boolean {
-  return (
-    probe.status >= 400 ||
-    Boolean(probe.body?.errors && (probe.body.errors as unknown[]).length > 0)
-  );
-}
-
 export async function run(): Promise<AdversarialReport> {
   const report: AdversarialReport = {
     probes: 0,
     findings: [],
     skipped: [],
-    complexityCeiling: "not probed",
     notCovered: [
       "authorisation between two callers -- needs a second identity, and an unattended sweep must not mint one",
       "the mutating credential tools (store_surface_credential, delete_surface_credential) -- writing is out of scope for a nightly probe",
-      "anything past 200 aliases -- the ladder stops at the first refusal, and stops regardless once it reaches the top",
     ],
   };
 
@@ -377,7 +364,6 @@ export async function run(): Promise<AdversarialReport> {
 export function formatReport(report: AdversarialReport): string {
   const lines = [
     `adversarial: ${report.probes} probe(s), ${report.findings.length} finding(s), ${report.skipped.length} skipped.`,
-    `graphql cost ceiling: ${report.complexityCeiling}.`,
   ];
   for (const finding of report.findings) {
     lines.push(`  [${finding.kind}] ${finding.target}: ${finding.detail}`);

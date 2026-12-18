@@ -110,8 +110,6 @@ env:
   # the PR's own sources but the daily sync does not stage: commit-to-branch
   # may commit these too. A trailing slash admits a directory's existing files.
   PR_GENERATED_PATHS: |-
-    generated/graphql/schema.ts
-    generated/graphql/types.ts
     apps/ui/content/docs/api-reference/
 
 concurrency:
@@ -359,8 +357,6 @@ jobs:
               "public/metagraph/types.d.ts",
               "packages/contract/index.d.ts",
               "generated/metagraphed-client.ts",
-              "generated/graphql/schema.ts",
-              "generated/graphql/types.ts",
               "packages/client/src/metagraphed-client.ts",
               "packages/client/dist/index.js",
               "packages/client/dist/index.cjs",
@@ -867,11 +863,8 @@ jobs:
       - name: Build
         run: npm run build
 
-      # The two derived trees validate checks beyond the contract artifacts:
-      # the GraphQL SDL and types, and the UI's API reference pages.
-      - name: Generate the GraphQL types
-        run: npm run build:graphql-types
-
+      # The UI's API reference pages, a derived tree validate checks beyond
+      # the contract artifacts.
       - name: Generate the API reference pages
         working-directory: apps/ui
         run: node scripts/generate-openapi-docs.ts
