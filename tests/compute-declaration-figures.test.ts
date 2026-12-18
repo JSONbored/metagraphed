@@ -87,7 +87,6 @@ describe("no surface hard-codes a figure instead of importing it", () => {
   const DESCRIBING_SOURCES = [
     "src/contracts.ts",
     "src/mcp-server.ts",
-    "schemas-src/graphql/query-exposures.ts",
     "schemas-src/routes/cost-to-participate.ts",
     "schemas-src/compute.ts",
   ];

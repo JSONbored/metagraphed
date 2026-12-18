@@ -23,8 +23,6 @@ import {
   CHAIN_FIREHOSE_SSE_RETAIN_MAX_EVENTS,
   ChainFirehoseHub,
   chainFirehoseSseResumeHasGap,
-  type AsyncRepeater,
-  type ChainFirehoseIngestPayload,
   shouldEmitAlerterUnreachable,
   ALERTER_UNREACHABLE_EVENT_WINDOW_MS,
   CHAIN_FIREHOSE_PUBLISHED_TABLES,

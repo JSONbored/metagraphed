@@ -864,7 +864,7 @@ test("commit-to-branch also regenerates and admits the PR-only derived files", (
   assert.ok(built >= 0);
   assert.equal(names[built + 1], "Generate the API reference pages");
   assert.equal(names[built + 2], CAPTURE_STEP);
-  assert.equal(names[built + 3], "Verify the regenerated client SDK");
+  assert.equal(names[built + 3], "Hand the patch to the push job");
 
   const step = jobStep("commit-push", APPLY_STEP);
   const base = mkdtempSync(path.join(tmpdir(), "contract-commit-"));

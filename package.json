@@ -116,7 +116,6 @@
     "types:generate": "node scripts/generate-types.ts",
     "validate:worker-types-parity": "node scripts/validate-worker-types-parity.ts",
     "report:type-duplicates": "node scripts/report-type-duplicates.ts",
-    "report:nullable-overpromises": "node scripts/report-nullable-overpromises.ts",
     "report:mcp-tripwire-preflight": "node scripts/report-mcp-tripwire-preflight.ts",
     "report:fallback-census": "node scripts/report-fallback-census.ts",
     "report:shape-duplicates": "node scripts/report-shape-duplicate-drift.ts",

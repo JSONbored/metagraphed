@@ -125,18 +125,6 @@ test("query validation still rejects invalid requests", async () => {
   expect(response.status).toBe(400);
 });
 
-test("the GraphQL chunk loads and executes in workerd", async () => {
-  const response = await runtime.dispatchFetch(
-    "https://api.metagraph.sh/api/v1/graphql",
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query: "{ __typename }" }),
-    },
-  );
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ data: { __typename: "Query" } });
-});
 
 test("the public MCP entry challenges anonymous initialization", async () => {
   const response = await runtime.dispatchFetch("https://api.metagraph.sh/mcp", {

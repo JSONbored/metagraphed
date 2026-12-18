@@ -148,7 +148,7 @@ describe("validate:operations", () => {
 
 
   test("it FAILS on an MCP tool naming an operation that does not exist", () => {
-    const report = checkOperations(OPERATIONS, GRAPHQL_EXPOSURES, {
+    const report = checkOperations(OPERATIONS, {
       ...MCP_EXPOSURES,
       invented_tool: { operation: "no-such-operation" },
     });
@@ -157,7 +157,7 @@ describe("validate:operations", () => {
   });
 
   test("it FAILS on an additionalOperations entry that does not exist", () => {
-    const report = checkOperations(OPERATIONS, GRAPHQL_EXPOSURES, {
+    const report = checkOperations(OPERATIONS, {
       ...MCP_EXPOSURES,
       get_feed: { operation: "feed-registry", additionalOperations: ["nope"] },
     });

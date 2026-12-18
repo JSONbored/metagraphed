@@ -174,7 +174,6 @@ describe("all three surfaces go through the one loader", () => {
   const sources = {
     REST: "workers/request-handlers/analytics.ts",
     MCP: "src/mcp-server.ts",
-    GraphQL: "src/graphql.ts",
   } as const;
 
   test("every surface calls loadChainWeightsColdTier", () => {

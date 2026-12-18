@@ -39,9 +39,11 @@ import { MCP_EXPOSURES, type McpExposure } from "../src/mcp-tool-exposures.ts";
  */
 export const DECLARED_UNEXPOSED: Readonly<Record<string, string>> = {
   "api-index":
-    "the route index itself. GraphQL publishes its schema through introspection " +
-    "and MCP through tools/list, so both already answer this question in their " +
-    "own vocabulary; mirroring the REST index would be a third answer.",
+    "the route index itself. MCP answers it through tools/list, so mirroring " +
+    "the REST index would be a second answer to the same question.",
+  "account-coldkey-swap":
+    "REST-only: the coldkey-swap account detail has no MCP mirror (the chain-wide " +
+    "pending-coldkey-swaps tool answers the set-level question instead).",
   openapi:
     "the OpenAPI document. Same reason as api-index -- it describes the REST " +
     "surface, and the other two surfaces describe themselves.",

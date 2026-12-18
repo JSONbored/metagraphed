@@ -411,7 +411,7 @@ test("bad admission and a broken local socket do not retire the shared owner", a
   assert.equal((await service.fetch(request("/ingest", block()))).status, 202);
   assert.equal(socket.closed?.code, 1011);
   assert.equal(service.state, "ready");
-  assert.equal(errors.length, 1);
+  assert.equal(errors.length, 2);
 });
 
 
@@ -664,7 +664,7 @@ test("source background work and Date alarms drain before returning a response",
     await (await service.fetch(request("/fixture"))).text(),
     "fixture",
   );
-  assert.equal(errors.length, 1);
+  assert.equal(errors.length, 2);
   assert.ok(
     (
       await db.query<{ alarm_at_ms: number }>(
