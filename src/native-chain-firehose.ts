@@ -7,7 +7,6 @@ import {
   parseChainFirehoseTopics,
   type ChainFirehoseIngestPayload,
 } from "../workers/chain-firehose-hub.ts";
-import { GRAPHQL_TRANSPORT_WS_PROTOCOL } from "graphql-ws";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { TelemetryEnv } from "./usage-telemetry.ts";
 import type { McpSessionService } from "./mcp-session-service.ts";
@@ -53,11 +52,8 @@ interface SocketEntry {
   socket: NativeChainSocket;
   ip: string;
   topics: Set<string> | null;
-  graphql: boolean;
   released: boolean;
   pending: number;
-  message?: (message: string) => Promise<void>;
-  closed?: (code?: number, reason?: string) => Promise<void>;
 }
 
 /** Prepares one owned chain core; no HTTP listener or automatic alarm loop. */
@@ -140,9 +136,6 @@ export async function createNativeChainFirehose(
     throw new TypeError(
       "Native chain session, alerter, head and reporting capabilities are required",
     );
-  // Native readiness includes the real subscription schema before accepting a
-  // socket. The Worker retains its lazy schema path and startup budget.
-  const { schema } = await import("./graphql.ts");
   const work = createNativeWorkGroup({
     name: "Native chain",
     executionTimeoutMillis: options.executionTimeoutMillis,
@@ -362,8 +355,6 @@ export async function createNativeChainFirehose(
     } catch {
       /* A peer that already closed cannot complete another close handshake. */
     }
-    if (entry.closed)
-      trackSocket(Promise.resolve().then(() => entry.closed?.(code, reason)));
   };
   const send = (entry: SocketEntry, value: string) => {
     if (entry.released) return;
@@ -384,7 +375,7 @@ export async function createNativeChainFirehose(
   };
   const broadcast = async (payload: ChainFirehoseIngestPayload) => {
     for (const entry of [...sockets])
-      if (!entry.graphql && chainFirehoseMatchesTopics(payload, entry.topics))
+      if (chainFirehoseMatchesTopics(payload, entry.topics))
         send(entry, JSON.stringify(payload));
   };
   const hub = new ChainFirehoseHub(
@@ -427,7 +418,6 @@ export async function createNativeChainFirehose(
       CHAIN_HEAD_POLL_INTERVAL_MS: String(options.headPollIntervalMillis),
     },
     {
-      schema,
       assertActive: assertOwner,
       broadcast,
       head: {
@@ -593,14 +583,9 @@ export async function createNativeChainFirehose(
             CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP,
             ip,
           );
-        const graphql = (request.headers.get("sec-websocket-protocol") ?? "")
-          .split(",")
-          .some((part) => part.trim() === GRAPHQL_TRANSPORT_WS_PROTOCOL);
         let socket: NativeChainSocket;
         try {
-          socket = await connect(
-            graphql ? GRAPHQL_TRANSPORT_WS_PROTOCOL : null,
-          );
+          socket = await connect(null);
         } catch (error) {
           report(error);
           return new Response("WebSocket handshake failed", { status: 400 });
@@ -614,58 +599,14 @@ export async function createNativeChainFirehose(
         const entry: SocketEntry = {
           socket,
           ip,
-          graphql,
           topics: parseChainFirehoseTopics(new URL(request.url).searchParams),
           released: false,
           pending: 0,
         };
         sockets.add(entry);
         socket.onClose((code, reason) => closeSocket(entry, code, reason));
-        if (graphql)
-          entry.closed = hub.graphqlWsServer.opened(
-            {
-              protocol: GRAPHQL_TRANSPORT_WS_PROTOCOL,
-              send: (value) => send(entry, value),
-              close: (code, reason) =>
-                closeSocket(entry, code ?? 1000, reason ?? ""),
-              onMessage: (callback) => {
-                entry.message = callback;
-              },
-            },
-            { ip, graphqlWsConnection: { activeSubscriptions: 0 } },
-          );
-        socket.onMessage((message) => {
-          if (entry.released || !entry.graphql) return;
-          const text =
-            typeof message === "string"
-              ? message
-              : new TextDecoder().decode(message);
-          if (
-            new TextEncoder().encode(text).byteLength >
-              options.maxSocketMessageBytes ||
-            entry.pending >= options.maxPendingSocketMessages
-          ) {
-            closeSocket(entry, 1009, "message limit exceeded");
-            return;
-          }
-          entry.pending++;
-          // graphql-ws keeps subscribe's promise alive until that subscription
-          // ends. Its own protocol state owns ordering; serializing these
-          // promises would prevent ping/complete from ever reaching it.
-          const call = Promise.resolve()
-            .then(async () => {
-              assertOwner();
-              if (!entry.released) await entry.message?.(text);
-            })
-            .catch((error) => {
-              report(error);
-              closeSocket(entry, 1011, "protocol failure");
-            })
-            .finally(() => {
-              entry.pending--;
-            });
-          trackSocket(call);
-        });
+        // Plain firehose sockets are send-only; incoming messages carry no
+        // operation (the topic filter is fixed at subscribe time).
         return null;
       });
     },

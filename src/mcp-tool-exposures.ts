@@ -535,20 +535,6 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
     reason:
       "A read-only proxy to an allowlisted Substrate JSON-RPC method, not a registry read.",
   },
-  query_graphql: {
-    operation: null,
-    // NOT a gap, and #9967 settled it on evidence rather than leaving the
-    // question open. /api/v1/graphql answers with
-    // `content-type: application/graphql-response+json` and a bare
-    // `{ data, errors }` -- the GraphQL-over-HTTP protocol, not this
-    // contract's `{ ok, schema_version, data }` envelope, and with neither an
-    // ETag nor a contract-version header. Modelling it as a REST route would
-    // publish a response shape production does not serve. Its schema is
-    // introspectable through the endpoint itself, which is the document that
-    // actually describes it.
-    reason:
-      "Speaks GraphQL-over-HTTP (application/graphql-response+json), not this contract's envelope; described by its own introspectable schema rather than by openapi.json.",
-  },
   registry_summary: { operation: "registry-summary" },
   get_coverage: { operation: "coverage" },
   get_coverage_depth: { operation: "coverage-depth" },

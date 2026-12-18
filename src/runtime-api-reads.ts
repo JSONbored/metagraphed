@@ -53,7 +53,10 @@ import { fixedPointText } from "./market-capture.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { SWAP_DIRECTIONS } from "../schemas-src/route-queries.ts";
-import type { StakeEndpoint } from "../generated/graphql/types.ts";
+import type { z } from "zod";
+import type { StakeEndpointSchema } from "../schemas-src/routes/runtime-api-reads.ts";
+
+type StakeEndpoint = z.infer<typeof StakeEndpointSchema>;
 
 export const RUNTIME_API_TIMEOUT_MS = 8_000;
 /** About one block: a quote is a function of the pool, which moves per block. */

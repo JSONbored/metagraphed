@@ -447,30 +447,5 @@ export const QuotaSpendResponseSchema = z
   .catchall(z.unknown());
 export type QuotaSpendResponse = z.infer<typeof QuotaSpendResponseSchema>;
 
-/**
- * Our own `/graphql` endpoint's response, as the MCP `query_graphql` tool reads
- * it back over HTTP.
- *
- * MOVED HERE from src/mcp-server.ts, and the move is not cosmetic: declared
- * there, it carried `.passthrough()` -- an open object that survived only
- * because `validate-no-passthrough` cannot see outside schemas-src. The
- * passthrough is DROPPED rather than justified, because nothing depended on it.
- * The one reader takes `payload.data` and `payload.errors` and nothing else, so
- * Zod's default (strip what is not declared) leaves its behaviour identical --
- * the same argument foreign-wire.ts's header makes for its own shapes.
- *
- * INTERNAL rather than foreign by this module's rule: the bytes come from our
- * data-api Worker, so a drift here is a bug we can fix.
- *
- * Deliberately LOOSER than the tool's own output schema. `data` is legitimately
- * `null` on a failed query, and the error entries are only ever summarized into
- * one line, never re-published -- so neither is narrowed here. `.catch` keeps a
- * malformed envelope from throwing inside a path whose whole job is reporting
- * that something has already gone wrong.
- */
-export const GraphqlResponsePayloadSchema = z
-  .object({
-    data: z.unknown().optional(),
-    errors: z.array(z.unknown()).catch([]).optional(),
-  })
+
   .catch({});

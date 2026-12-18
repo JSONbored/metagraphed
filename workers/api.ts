@@ -582,7 +582,6 @@ import {
 import {
   classifyUpstreamAttempt,
   configureRpcProxy,
-  graphqlRateLimited,
   handleRpcProxyRequest,
   handleRpcUsage,
   handleSurfaceVerify,
@@ -1624,11 +1623,6 @@ function canonicalCacheSearch(url: URL, matched: MatchedRoute) {
 // all. Instrumenting here also keeps this to one point per transport rather
 // than one per route handler.
 
-// GraphQL is one transport with one HTTP route — every operation shares this
-// label rather than fanning out into client-supplied operation names, which are
-// unbounded and would have to be read out of the request body.
-const GRAPHQL_USAGE_ROUTE = "graphql";
-
 /**
  * Low-cardinality usage label for a request URL, or null when the request must
  * not be recorded at this chokepoint.
@@ -1723,17 +1717,15 @@ export function usageRouteLabel(url: URL) {
   }
 
   const route =
-    pathname === "/api/v1/graphql"
-      ? GRAPHQL_USAGE_ROUTE
-      : (matchRoute(pathname)?.id ??
-        // Anything outside /api/v1/ is not API usage: static assets, OG
-        // images, the RPC proxy, /health, /.well-known/*, raw /metagraph/*
-        // artifacts. #9001: this used to say "badges" too, which was wrong --
-        // badges are served at /api/v1/{subnets,providers}/{id}/badge.svg, so
-        // they DO start with /api/v1/ and DO get a masked label here.
-        (pathname.startsWith("/api/v1/")
-          ? maskUsageRouteParams(pathname)
-          : null));
+    matchRoute(pathname)?.id ??
+    // Anything outside /api/v1/ is not API usage: static assets, OG
+    // images, the RPC proxy, /health, /.well-known/*, raw /metagraph/*
+    // artifacts. #9001: this used to say "badges" too, which was wrong --
+    // badges are served at /api/v1/{subnets,providers}/{id}/badge.svg, so
+    // they DO start with /api/v1/ and DO get a masked label here.
+    (pathname.startsWith("/api/v1/")
+      ? maskUsageRouteParams(pathname)
+      : null);
 
   if (route === null) {
     return null;
@@ -6382,34 +6374,6 @@ async function dispatchRequest(
     return handleChainFirehoseStream(request, env, url);
   }
 
-  // GraphQL read-only query layer over existing artifacts (issue #751). Runs
-  // before the read-only method gate because GraphQL accepts POST requests.
-  // Rate-limited up front (same binding/strategy/429 as the RPC proxy) so a
-  // single client can't fan out into unbounded artifact reads + query execution.
-  if (url.pathname === "/api/v1/graphql") {
-    // GraphQL subscriptions (#4983, ADR 0015) reuse this SAME path over a
-    // WebSocket upgrade (Sec-WebSocket-Protocol: graphql-transport-ws) --
-    // handleChainFirehoseStream already forwards the request as-is (headers
-    // included) to ChainFirehoseHub's /subscribe, which inspects that same
-    // header to pick graphql-ws vs plain-firehose mode; reused unchanged
-    // rather than duplicating the DO-forwarding boilerplate. Checked before
-    // the rate limiter: a long-lived WS connection isn't the same shape of
-    // load a per-request POST limiter is meant for.
-    if (request.headers.get("upgrade") === "websocket") {
-      return handleChainFirehoseStream(request, env, url);
-    }
-    const limited = await graphqlRateLimited(request, env);
-    if (limited) return limited;
-    // Deferred for the same reason as the MCP handler above (#10424):
-    // src/graphql.ts is ~10k lines, this is the only thing api.ts uses from
-    // it, and a static import made every consumer of api.ts load the whole
-    // GraphQL surface. Loaded after the rate limiter deliberately -- a
-    // throttled request should not pay to parse a schema it is not going to
-    // execute against.
-    const { handleGraphQLRequest } = await import("../src/graphql.ts");
-    return handleGraphQLRequest(request, env, ctx);
-  }
-
   // A2A endpoint (#11175): a POST surface, so it must dispatch before the
   // write-method gate below -- which 405s any method a matched read route
   // does not take -- exactly as /mcp and /graphql do above. Deferred import
@@ -8965,7 +8929,6 @@ export function isMainnetOnlyApiPath(pathname: string) {
     isRegistryOnlyApiPath(pathname) ||
     pathname === "/api/v1/events" ||
     pathname === "/api/v1/ask" ||
-    pathname === "/api/v1/graphql" ||
     pathname === "/api/v1/search/semantic" ||
     pathname === "/api/v1/validators" ||
     pathname === "/api/v1/validators/operators" ||
@@ -12344,9 +12307,6 @@ function allowedMethodsForPath(pathname: string): string {
     methods = "GET, PATCH, DELETE, OPTIONS";
   } else if (url.pathname.startsWith("/api/v1/watch/push-subscriptions")) {
     methods = "GET, POST, DELETE, OPTIONS";
-  } else if (url.pathname === "/api/v1/graphql") {
-    // POST executes queries; GET serves the published SDL document.
-    methods = "GET, POST, OPTIONS";
   } else if (isMcpEndpointPath(url.pathname)) {
     // GET opens the bounded SSE push stream (#4983 MCP half); DELETE
     // terminates a session explicitly; POST is the stateless JSON-RPC path.

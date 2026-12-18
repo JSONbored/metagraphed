@@ -29,32 +29,8 @@ import type { NeonWriteEnv } from "../src/neon-write.ts";
 // silently"), that glue is marked with an explicit /* v8 ignore */ block
 // rather than pretending it's covered.
 //
-// GraphQL subscriptions (#4983) are a second WS "mode" on this SAME class --
-// negotiated via Sec-WebSocket-Protocol: graphql-transport-ws on the SAME
-// /subscribe path the plain firehose WS uses, not a separate DO or a second
-// event pipeline (matches #4983's own issue body: "a thin protocol adapter
-// on top of the existing hub"). See handleSubscribe/webSocketMessage/
-// webSocketClose's graphql-ws branches, and src/graphql.ts's
-// GRAPHQL_SUBSCRIPTION_CONTEXT_KEY for the other half of the wiring.
 
 import { isDurableObjectReset } from "../src/durable-object-reset.ts";
-import {
-  GraphQLError,
-  type GraphQLSchema,
-  execute,
-  getOperationAST,
-  parse,
-  specifiedRules,
-  subscribe,
-  validate,
-} from "graphql";
-import {
-  GRAPHQL_TRANSPORT_WS_PROTOCOL,
-  makeServer,
-  type ConnectionInitMessage,
-  type Server as GraphqlWsServer,
-  type WebSocket as GraphqlWsSocket,
-} from "graphql-ws";
 import {
   fetchBlockAt,
   fetchHeadNumber,
@@ -70,36 +46,7 @@ import {
   CHAIN_FIREHOSE_PUBLISHED_TABLES,
   CHAIN_FIREHOSE_TABLES,
 } from "../src/chain-firehose-topics.ts";
-// graphql-limits, NOT graphql.ts (#10900). This module holds a Durable Object
-// class the entry must export statically, so everything it imports at module
-// scope is Worker STARTUP cost — and src/graphql.ts evaluates the whole
-// executable schema (312KB SDL + every resolver) on import. That one static
-// edge held the largest block of startup CPU on the critical path while
-// startup sat at the 400ms platform limit, failing deploys with code 10021.
-// The limits and rules are pure AST helpers and come from the light module;
-// the schema itself is imported lazily below, on the first subscribe.
-import {
-  GRAPHQL_MAX_COMPLEXITY,
-  GRAPHQL_MAX_QUERY_BYTES,
-  GRAPHQL_MAX_DEPTH,
-  GRAPHQL_SUBSCRIPTION_CONTEXT_KEY,
-  maxComplexityRule,
-  maxDepthRule,
-} from "../src/graphql-limits.ts";
 
-/**
- * The executable chain-events schema, evaluated on FIRST SUBSCRIBE rather
- * than at isolate startup. Memoized as the import promise itself so a burst
- * of concurrent first-subscribers still evaluates the module once. The same
- * lazy-import pattern workers/api.ts already applies to this exact module at
- * its /api/v1/graphql route (and to src/mcp-server.ts, #10424).
- */
-let chainEventsGraphqlSchemaMemo: Promise<GraphQLSchema> | null = null;
-function chainEventsGraphqlSchema(): Promise<GraphQLSchema> {
-  return (chainEventsGraphqlSchemaMemo ??= import("../src/graphql.ts").then(
-    (module) => module.schema,
-  ));
-}
 import { MCP_CHAIN_STREAM_RESOURCE_URI } from "./mcp-session-hub.ts";
 import { badRequest, parseRequestBody } from "../src/hub-request.ts";
 import { HubRequiredSessionIdBodySchema } from "../schemas-src/internal-wire.ts";
@@ -365,58 +312,6 @@ export const CHAIN_FIREHOSE_SSE_RETAIN_MAX_AGE_MS = 10 * 60 * 1000;
 // handleSubscribe's SSE branch and WS-upgrade branch below.
 export const CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP = 20;
 
-// graphql-ws multiplexes many independent `subscribe` operations over ONE
-// WebSocket connection (the library only rejects a *duplicate* operation id
-// on the same socket, never a total count -- confirmed against its own
-// source, no size limit exists there). Without this, the WS connection cap
-// above bounds sockets but not subscriptions: a single raw client speaking
-// the wire protocol directly (no compliant library required) could open
-// unboundedly many `chainEvents` subscriptions on one socket, each one
-// costing a real execute()+send() on every future broadcast(). This is a
-// GLOBAL cap (matching CHAIN_FIREHOSE_MAX_SSE_CONNECTIONS/_WS_CONNECTIONS'
-// own global-not-per-IP shape) checked in subscribeChainEvents below.
-export const CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS = 1000;
-
-// #5004 item 2: the per-IP counterpart to the global cap above. The
-// WS-connection-count cap (CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP) bounds how
-// many graphql-ws SOCKETS one IP can open, but graphql-ws imposes no
-// per-socket limit on how many `chainEvents` subscriptions get multiplexed
-// onto a single already-open socket -- so a single IP, using just ONE of its
-// (now capped) connections, could still multiplex its way up to the entire
-// global CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS budget on its own. Checked
-// in subscribeChainEvents below, in ADDITION to the global cap, the same
-// "sub-quota alongside the global cap" shape CHAIN_FIREHOSE_MAX_CONNECTIONS_PER_IP
-// already established for SSE/WS connections. Reuses that same 20 value --
-// no principled reason found for GraphQL-subscription headroom to differ
-// from connection headroom, and it's still generous for any real client.
-export const CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP = 20;
-
-// Defense-in-depth alongside the per-IP cap above, not a replacement for it:
-// CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP is keyed on resolveClientIp,
-// which falls back to a shared "anonymous" bucket rather than ever leaving a
-// socket untracked -- so in practice it already bounds per-socket multiplexing
-// too. This cap doesn't depend on IP resolution at all: it's a hard invariant
-// on the SAME connection object graphql-ws hands back from opened(), scoped
-// for the life of one socket regardless of how clientIp resolves. Checked in
-// subscribeChainEvents below, in ADDITION to both caps above.
-export const CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET = 16;
-
-// Bounds createAsyncRepeater()'s internal `pending` buffer (below) -- a
-// SEPARATE vector from subscription COUNT: even one subscription, once
-// admitted past every cap above, could previously accumulate an unbounded
-// number of un-consumed broadcast() payloads in memory if its consumer
-// stalled (a slow client, a dropped connection graphql-ws hasn't noticed
-// yet). Once a subscription's buffer exceeds this, it's dropped instead of
-// growing forever -- see createAsyncRepeater's onOverflow.
-export const CHAIN_FIREHOSE_GRAPHQL_SUBSCRIPTION_HIGH_WATER_MARK = 64;
-
-// Hibernation tag distinguishing a graphql-ws socket from a plain firehose
-// one -- webSocketMessage/webSocketClose/webSocketError route on
-// graphqlWsSockets.has(ws) directly rather than this tag (a WeakMap lookup
-// is simpler than filtering state.getWebSockets(tag) per callback), but the
-// tag is still passed to state.acceptWebSocket so a future admin/debug tool
-// can enumerate the two populations separately via state.getWebSockets(tag).
-export const GRAPHQL_WS_SOCKET_TAG = "graphql-ws";
 
 type ChainFirehoseFieldValue = string | number | boolean | null;
 
@@ -715,149 +610,6 @@ function safeGetWebSockets(
   }
 }
 
-// graphql-ws's wire protocol accepts ANY operation type over the same
-// `subscribe` message -- query and mutation included, not just subscription
-// (a real client can send `subscription { __typename }`-shaped envelopes
-// carrying a query/mutation document just as easily). Left unchecked, that
-// would let a client execute the full read API over this WS transport,
-// bypassing BOTH /api/v1/graphql POST's rate limiter (graphqlRateLimited,
-// workers/api.ts -- never consulted for an upgraded connection) and its
-// complexity/depth guards (this function reuses the SAME maxDepthRule/
-// maxComplexityRule graphql.ts's POST handler applies, rather than
-// defaulting to graphql-ws's bare specifiedRules). Restricting this
-// transport to subscription operations only is the actual fix for both --
-// wired into makeServer's onSubscribe below. Pure and unit-tested directly
-// (no WS connection needed): returns null when the payload is valid, or a
-// non-empty GraphQLError[] describing why it was rejected.
-export function validateChainEventsSubscribePayload(
-  payload: unknown,
-  // The schema arrives as a PARAMETER (#10900): importing it statically here
-  // is what put the whole graphql module on the Worker startup path. The
-  // function stays pure and directly unit-testable — the caller owns when the
-  // schema gets evaluated.
-  schema: GraphQLSchema,
-): readonly GraphQLError[] | null {
-  const query = (payload as { query?: unknown } | null | undefined)?.query;
-  if (typeof query !== "string" || !query.trim()) {
-    return [new GraphQLError("Missing required field: query.")];
-  }
-  if (new TextEncoder().encode(query).length > GRAPHQL_MAX_QUERY_BYTES) {
-    return [new GraphQLError("GraphQL query is too large.")];
-  }
-  let document: ReturnType<typeof parse>;
-  try {
-    document = parse(query);
-  } catch (err) {
-    return [new GraphQLError((err as Error).message)];
-  }
-  const operationName = (
-    payload as { operationName?: string } | null | undefined
-  )?.operationName;
-  const operation = getOperationAST(document, operationName);
-  if (!operation || operation.operation !== "subscription") {
-    return [
-      new GraphQLError(
-        "Only subscription operations are supported over this WebSocket transport; use POST /api/v1/graphql for queries and mutations.",
-      ),
-    ];
-  }
-  const validationErrors = validate(schema, document, [
-    ...specifiedRules,
-    maxDepthRule(GRAPHQL_MAX_DEPTH),
-    maxComplexityRule(GRAPHQL_MAX_COMPLEXITY),
-  ]);
-  return validationErrors.length > 0 ? validationErrors : null;
-}
-
-export interface AsyncRepeater<T> {
-  push(value: T): void;
-  end(): void;
-  [Symbol.asyncIterator](): AsyncIterator<T>;
-}
-
-// A minimal push-based async iterator: push() delivers a value to whichever
-// `next()` call is currently pending (or buffers it if none is), end()
-// terminates the sequence. Backs the GraphQL `chainEvents` subscription field
-// (#4983, src/graphql.ts's chainEventsSubscribe) -- graphql-js's subscribe()
-// consumes this the same way it would any other AsyncIterable subscription
-// source. No dependency on graphql/graphql-ws/the DO runtime, so it's fully
-// unit-tested on its own.
-//
-// `pending` is bounded by `highWaterMark`: a stalled consumer (a slow client,
-// or a dropped connection graphql-ws hasn't noticed yet) would otherwise let
-// push() accumulate payloads forever, a per-subscription memory-exhaustion
-// vector independent of the subscription-count caps in subscribeChainEvents
-// below. Once the buffer would exceed the mark, the repeater ends itself and
-// calls `onOverflow` (subscribeChainEvents wires this to unsubscribe the
-// entry) instead of buffering further.
-export function createAsyncRepeater<T>({
-  highWaterMark = CHAIN_FIREHOSE_GRAPHQL_SUBSCRIPTION_HIGH_WATER_MARK,
-  onOverflow = null,
-}: {
-  highWaterMark?: number;
-  onOverflow?: (() => void) | null;
-} = {}): AsyncRepeater<T> {
-  const pending: T[] = [];
-  let waitingResolve: ((result: IteratorResult<T, undefined>) => void) | null =
-    null;
-  let finished = false;
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    pending.length = 0;
-    if (waitingResolve) {
-      const resolve = waitingResolve;
-      waitingResolve = null;
-      resolve({ value: undefined, done: true });
-    }
-  };
-  return {
-    push(value: T) {
-      if (finished) return;
-      if (waitingResolve) {
-        const resolve = waitingResolve;
-        waitingResolve = null;
-        resolve({ value, done: false });
-      } else {
-        if (pending.length >= highWaterMark) {
-          finish();
-          if (onOverflow) onOverflow();
-          return;
-        }
-        pending.push(value);
-      }
-    },
-    end() {
-      finish();
-    },
-    [Symbol.asyncIterator]() {
-      return {
-        next(): Promise<IteratorResult<T, undefined>> {
-          const next = pending.shift();
-          if (next !== undefined) {
-            return Promise.resolve({ value: next, done: false });
-          }
-          if (finished) {
-            return Promise.resolve({
-              value: undefined,
-              done: true,
-            });
-          }
-          return new Promise((resolve) => {
-            waitingResolve = resolve;
-          });
-        },
-        return(): Promise<IteratorResult<T, undefined>> {
-          finish();
-          return Promise.resolve({
-            value: undefined,
-            done: true,
-          });
-        },
-      };
-    },
-  };
-}
 
 interface SseClientEntry {
   controller: ReadableStreamDefaultController;
@@ -888,26 +640,6 @@ interface SseRetainedEvent {
   payload: ChainFirehoseIngestPayload;
 }
 
-export interface GraphqlWsConnectionInfo {
-  activeSubscriptions: number;
-}
-
-interface ChainEventSubscriberEntry {
-  repeater: AsyncRepeater<ChainFirehoseIngestPayload> | null;
-  topics: Set<string> | null;
-  clientIp: string | undefined;
-  connection: GraphqlWsConnectionInfo | undefined;
-}
-
-interface GraphqlWsSocketEntry {
-  onMessageCb?: (data: string) => Promise<void>;
-  closedCb?: (code?: number, reason?: string) => Promise<void>;
-}
-
-interface ChainEventsGraphqlWsExtra {
-  ip: string | undefined;
-  graphqlWsConnection: GraphqlWsConnectionInfo;
-}
 
 export interface NativeChainHeadSource {
   head(): Promise<number>;
@@ -916,7 +648,6 @@ export interface NativeChainHeadSource {
 }
 
 export interface NativeChainLifecycle {
-  schema: GraphQLSchema;
   assertActive(): void;
   broadcast(payload: ChainFirehoseIngestPayload): Promise<void>;
   head: NativeChainHeadSource;
@@ -959,26 +690,6 @@ export class ChainFirehoseHub implements DurableObject {
   // than trusting this constructor-fresh Map alone.
   sseClientsByIp: Map<string, number>;
   wsClientsByIp: Map<string, number>;
-  // #4983: GraphQL subscriptions over WS, negotiated via
-  // Sec-WebSocket-Protocol on the SAME /subscribe path -- see the class
-  // header comment. chainEventSubscribers holds active createAsyncRepeater()
-  // instances (one per live `chainEvents` subscription, keyed indirectly
-  // via topics); graphqlWsSockets maps a hibernated WebSocket -> the
-  // graphql-ws callbacks registered for it (onMessage from the adapter's
-  // own onMessage() registration, closed from Server.opened()'s return
-  // value) since hibernation delivers messages/close events through this
-  // class's own webSocketMessage/webSocketClose, not socket-level listeners.
-  chainEventSubscribers: Set<ChainEventSubscriberEntry>;
-  // #5004 item 2: live `chainEvents` GraphQL-subscription count per client
-  // IP -- the per-IP sub-quota counterpart to sseClientsByIp/wsClientsByIp
-  // above, same Map-of-counts shape. Incremented in subscribeChainEvents,
-  // decremented in unsubscribeChainEvents (looked up via the clientIp
-  // stashed on each chainEventSubscribers entry, since unsubscribe is only
-  // ever called with the repeater, not the IP). Same hibernation-survival
-  // convention as every other in-memory Map on this class: resets to empty
-  // on a fresh DO reconstruction, not meant to survive it.
-  chainEventSubscribersByIp: Map<string, number>;
-  graphqlWsSockets: WeakMap<WebSocket, GraphqlWsSocketEntry>;
   // #4983 MCP half: the most recent broadcast payload, for the
   // metagraph://chain/stream MCP resource's resources/read (a pointer/
   // notification-only protocol -- the client always re-reads current state
@@ -992,7 +703,6 @@ export class ChainFirehoseHub implements DurableObject {
   mcpMembershipHydration?: Promise<void>;
   mcpMembershipWrites: Promise<void> = Promise.resolve();
   mcpMembershipUnavailableReported = false;
-  graphqlWsServer: GraphqlWsServer<ChainEventsGraphqlWsExtra>;
   // #8364: the SSE Last-Event-ID resume buffer. nextSseEventId is the id the
   // NEXT recorded event will receive (so it also doubles as "one past the
   // highest id ever assigned" when the log is currently empty -- see
@@ -1021,156 +731,11 @@ export class ChainFirehoseHub implements DurableObject {
     this.sseClients = new Set();
     this.sseClientsByIp = new Map();
     this.wsClientsByIp = new Map();
-    this.chainEventSubscribers = new Set();
-    this.chainEventSubscribersByIp = new Map();
-    this.graphqlWsSockets = new WeakMap();
     this.latestPayload = null;
     this.mcpSubscribedSessions = new Set();
     this.sseEventLog = [];
     this.nextSseEventId = 1;
-    this.graphqlWsServer = makeServer<
-      ConnectionInitMessage["payload"],
-      ChainEventsGraphqlWsExtra
-    >({
-      // A FUNCTION, so the schema module is evaluated on the first subscribe
-      // rather than in this Durable Object's constructor (#10900) — graphql-ws
-      // resolves a promise-returning schema option per operation.
-      schema: () => this.native?.schema ?? chainEventsGraphqlSchema(),
-      execute,
-      subscribe,
-      // graphql-ws only invokes these once a real connection_init/subscribe
-      // message lands over an actual WebSocketPair upgrade; same
-      // reachability class as handleSubscribe's own v8-ignored branch.
-      // validateChainEventsSubscribePayload (the actual decision logic
-      // onSubscribe delegates to) is unit-tested directly.
-      /* v8 ignore start */
-      onSubscribe: async (_ctx, _id, payload) =>
-        validateChainEventsSubscribePayload(
-          payload,
-          this.native?.schema ?? (await chainEventsGraphqlSchema()),
-        ) || undefined,
-      // #5004 item 2: ctx.extra is whatever this.graphqlWsServer.opened() was
-      // called with as its second argument (graphql-ws's own Context.extra
-      // field -- confirmed against its type definitions, not guessed) --
-      // handleSubscribe's isGraphqlWs branch below passes { ip: clientIp,
-      // graphqlWsConnection }. Threading both into context makes them
-      // reachable as context.clientIp/context.graphqlWsConnection in
-      // src/graphql.ts's chainEventsSubscribe resolver, which passes them on
-      // to subscribeChainEvents for the per-IP and per-socket caps.
-      context: (ctx) => ({
-        [GRAPHQL_SUBSCRIPTION_CONTEXT_KEY]: this,
-        clientIp: ctx.extra.ip,
-        graphqlWsConnection: ctx.extra.graphqlWsConnection,
-      }),
-      /* v8 ignore stop */
-    });
-  }
 
-  // Registered as context.chainFirehose by graphqlWsServer above; called from
-  // src/graphql.ts's chainEventsSubscribe field resolver. Mirrors the SSE/WS
-  // firehose's own topic-filter semantics (chainFirehoseMatchesTopics).
-  // Returns null (not a repeater) at the global cap
-  // (CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS), the per-IP cap
-  // (CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP), or the per-socket cap
-  // (CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET) -- the resolver must
-  // throw a GraphQLError for any of the three, never treat null as "no
-  // filter"/an empty stream.
-  //
-  // #5004 item 2: `clientIp` is threaded from the WS upgrade through
-  // graphql-ws's opened()/context() chain into src/graphql.ts's
-  // chainEventsSubscribe resolver, which passes it here as context.clientIp
-  // -- see graphqlWsServer's context callback above for how ctx.extra.ip gets
-  // there. `clientIp` may be undefined for callers that don't go through the
-  // real WS/graphql-ws path -- in production, context.clientIp is always
-  // populated (resolveClientIp, workers/config.ts, falls back to a fixed
-  // "anonymous" bucket rather than ever returning undefined), so the only
-  // real source of a falsy clientIp here is a direct programmatic call with
-  // fewer arguments (e.g. existing unit tests) -- treated the same
-  // untracked/anonymous-bucket way handleSubscribe's SSE/WS branches already
-  // handle a missing IP, so the per-IP check is simply skipped rather than
-  // crashing or double-counting under a bogus key.
-  //
-  // `connection` is the SAME object stamped on ctx.extra.graphqlWsConnection
-  // at opened()-time (one per socket, `{ activeSubscriptions: 0 }`) --
-  // threaded through the identical context() chain as clientIp. Unlike the
-  // per-IP cap, this doesn't depend on IP resolution at all: it's a hard,
-  // socket-scoped invariant, defense-in-depth alongside (not instead of) the
-  // per-IP cap -- see CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET's
-  // own comment for why both are worth having.
-  subscribeChainEvents(
-    topics: Set<string> | null,
-    clientIp: string | undefined,
-    connection: GraphqlWsConnectionInfo | undefined,
-  ): AsyncRepeater<ChainFirehoseIngestPayload> | null {
-    this.native?.assertActive();
-    if (
-      this.chainEventSubscribers.size >=
-      CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS
-    ) {
-      return null;
-    }
-    if (
-      clientIp &&
-      (this.chainEventSubscribersByIp.get(clientIp) || 0) >=
-        CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_IP
-    ) {
-      return null;
-    }
-    const activeForSocket = connection?.activeSubscriptions ?? 0;
-    if (
-      activeForSocket >= CHAIN_FIREHOSE_MAX_GRAPHQL_SUBSCRIPTIONS_PER_SOCKET
-    ) {
-      return null;
-    }
-    const entry: ChainEventSubscriberEntry = {
-      repeater: null,
-      topics,
-      clientIp,
-      connection,
-    };
-    // onOverflow (a stalled consumer exceeding the repeater's high-water
-    // mark, see createAsyncRepeater above) unsubscribes through the SAME
-    // path a normal unsubscribe does, so the per-IP/per-socket counters
-    // release exactly like any other cleanup.
-    const repeater = createAsyncRepeater<ChainFirehoseIngestPayload>({
-      onOverflow: () => this.unsubscribeChainEvents(repeater),
-    });
-    entry.repeater = repeater;
-    this.chainEventSubscribers.add(entry);
-    if (clientIp) {
-      this.chainEventSubscribersByIp.set(
-        clientIp,
-        (this.chainEventSubscribersByIp.get(clientIp) || 0) + 1,
-      );
-    }
-    if (connection) connection.activeSubscriptions = activeForSocket + 1;
-    return repeater;
-  }
-
-  unsubscribeChainEvents(repeater: AsyncRepeater<ChainFirehoseIngestPayload>) {
-    for (const entry of this.chainEventSubscribers) {
-      if (entry.repeater === repeater) {
-        entry.repeater.end();
-        this.chainEventSubscribers.delete(entry);
-        if (entry.clientIp) {
-          const count = this.chainEventSubscribersByIp.get(entry.clientIp);
-          if (count) {
-            if (count <= 1) {
-              this.chainEventSubscribersByIp.delete(entry.clientIp);
-            } else {
-              this.chainEventSubscribersByIp.set(entry.clientIp, count - 1);
-            }
-          }
-        }
-        if (entry.connection) {
-          entry.connection.activeSubscriptions = Math.max(
-            0,
-            (entry.connection.activeSubscriptions ?? 1) - 1,
-          );
-        }
-        return;
-      }
-    }
   }
 
   // Called by McpSessionHub (via its own /subscribe route) when a session
@@ -1575,64 +1140,9 @@ export class ChainFirehoseHub implements DurableObject {
           clientIp,
         );
       }
-      const requestedProtocols = (
-        request.headers.get("sec-websocket-protocol") || ""
-      )
-        .split(",")
-        .map((protocol) => protocol.trim());
-      const isGraphqlWs = requestedProtocols.includes(
-        GRAPHQL_TRANSPORT_WS_PROTOCOL,
-      );
-
       const pair = new WebSocketPair();
       const client = pair[0];
       const server = pair[1];
-
-      if (isGraphqlWs) {
-        this.state.acceptWebSocket(server, [GRAPHQL_WS_SOCKET_TAG]);
-        // #5004 item 1: stamp the accepting IP into the attachment (like the
-        // plain-firehose branch below stamps topics) so webSocketClose/
-        // webSocketError -- which only ever receive the ws, not the original
-        // request -- can look it up to release this IP's wsClientsByIp slot.
-        // graphql-ws itself never reads this attachment, and this branch
-        // never sets `topics` (that's a plain-firehose-only concept), so
-        // there's no key collision to worry about.
-        server.serializeAttachment({ ip: clientIp });
-        this.wsClientsByIp.set(
-          clientIp,
-          (this.wsClientsByIp.get(clientIp) || 0) + 1,
-        );
-        const adapterSocket: GraphqlWsSocket = {
-          protocol: GRAPHQL_TRANSPORT_WS_PROTOCOL,
-          send: (data: string) => server.send(data),
-          close: (code?: number, reason?: string) => server.close(code, reason),
-          onMessage: (cb: (data: string) => Promise<void>) => {
-            const entry = this.graphqlWsSockets.get(server) || {};
-            entry.onMessageCb = cb;
-            this.graphqlWsSockets.set(server, entry);
-          },
-        };
-        // #5004 item 2: `extra` (this call's second argument) is what
-        // graphql-ws exposes as ctx.extra to the context() callback above --
-        // passing { ip: clientIp, graphqlWsConnection } here is what makes
-        // context.clientIp/context.graphqlWsConnection (and therefore the
-        // per-IP and per-socket GraphQL-subscription caps in
-        // subscribeChainEvents) possible at all. graphqlWsConnection is a
-        // fresh, socket-scoped counter object -- one per opened() call, so
-        // one per WebSocket, never shared across sockets.
-        const closedCb = this.graphqlWsServer.opened(adapterSocket, {
-          ip: clientIp,
-          graphqlWsConnection: { activeSubscriptions: 0 },
-        });
-        const entry = this.graphqlWsSockets.get(server) || {};
-        entry.closedCb = closedCb;
-        this.graphqlWsSockets.set(server, entry);
-        return new Response(null, {
-          status: 101,
-          webSocket: client,
-          headers: { "sec-websocket-protocol": GRAPHQL_TRANSPORT_WS_PROTOCOL },
-        });
-      }
 
       this.state.acceptWebSocket(server);
       // #5004 item 1: `ip` alongside `topics` in the SAME attachment object
@@ -2007,69 +1517,17 @@ export class ChainFirehoseHub implements DurableObject {
     this.emitTelemetry("ws-close", true);
   }
 
-  // Bounds-check helper for the hibernation-survival bug described in
-  // closeStaleGraphqlWsSocket's comment: is `ws` tagged graphql-ws
-  // (survives hibernation/reconstruction via state.getWebSockets(tag)),
-  // regardless of whether THIS DO instance's in-memory graphqlWsSockets
-  // WeakMap still has a live entry for it?
-  isGraphqlWsTaggedSocket(ws: WebSocket): boolean {
-    return this.state.getWebSockets(GRAPHQL_WS_SOCKET_TAG).includes(ws);
-  }
-
-  // A Durable Object is reconstructed from scratch (constructor runs again)
-  // on every hibernation wake, idle eviction, AND on every Worker code
-  // deploy -- graphqlWsSockets/chainEventSubscribers/graphqlWsServer are all
-  // fresh, in-memory-only state that does NOT survive that cycle. The
-  // WebSocket objects themselves DO survive (state.getWebSockets() still
-  // returns them, tag included), but graphql-ws's own protocol state for
-  // them (has connection_init been acked, which subscriptions are active)
-  // lived only in the now-replaced graphqlWsServer and has no resumption
-  // mechanism. Rather than let such a socket silently fall through to the
-  // plain-firehose send path (raw JSON onto what the client expects to be a
-  // framed graphql-transport-ws stream -- exactly the wire-protocol
-  // corruption this class's other comments warn about) or silently drop its
-  // incoming messages, close it cleanly (1012 "Service Restart" is the
-  // semantically correct RFC 6455 code) so the client's own reconnect logic
-  // re-establishes a fresh handshake against the current graphqlWsServer.
-  closeStaleGraphqlWsSocket(ws: WebSocket) {
-    try {
-      ws.close(1012, "durable object restarted; reconnect");
-    } catch {
-      // already closed
-    }
-  }
-
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
-    // graphql-ws sockets: every incoming protocol message (connection_init,
-    // subscribe, complete, ping/pong) is handled entirely by graphql-ws
-    // itself via the onMessage callback its own opened() registered -- see
-    // handleSubscribe's graphql-ws branch. Plain firehose sockets never send
-    // meaningful messages (the topic filter is fixed at subscribe time via
-    // the query string); webSocketMessage still has to exist to satisfy the
-    // hibernation API contract even though that population is send-only.
-    const entry = this.graphqlWsSockets.get(ws);
-    if (entry?.onMessageCb) {
-      const text =
-        typeof message === "string"
-          ? message
-          : new TextDecoder().decode(message);
-      await entry.onMessageCb(text);
-      return;
-    }
-    if (this.isGraphqlWsTaggedSocket(ws)) {
-      this.closeStaleGraphqlWsSocket(ws);
-    }
+    // Plain firehose sockets never send meaningful messages (the topic filter
+    // is fixed at subscribe time via the query string); webSocketMessage still
+    // has to exist to satisfy the hibernation API contract even though that
+    // population is send-only.
   }
 
   webSocketClose(ws: WebSocket, code: number, reason: string) {
     // #5004 item 1: release this socket's per-IP WS slot on every close,
     // graphql-ws or plain firehose alike -- see releaseWsIpSlot's comment.
     this.releaseWsIpSlot(ws);
-    const entry = this.graphqlWsSockets.get(ws);
-    if (entry?.closedCb) {
-      entry.closedCb(code, reason);
-      this.graphqlWsSockets.delete(ws);
-    }
     try {
       ws.close(code, reason);
     } catch {
@@ -2082,17 +1540,7 @@ export class ChainFirehoseHub implements DurableObject {
     // must free the slot too, or a flaky/dropped connection never gets its
     // budget back. See releaseWsIpSlot's comment.
     this.releaseWsIpSlot(ws);
-    // Mirrors webSocketClose's graphql-ws cleanup -- Server.opened()'s
-    // returned closed() callback must run on an error close too, not only a
-    // clean one, or that connection's subscriptions leak. The hibernation
-    // runtime prunes the socket from state.getWebSockets() itself either
-    // way; there is no in-memory firehose connection list here to reconcile.
-    const entry = this.graphqlWsSockets.get(ws);
-    if (entry?.closedCb) {
-      entry.closedCb(1011, (error as Error)?.message || "internal error");
-      this.graphqlWsSockets.delete(ws);
     }
-  }
 
   async broadcast(payload: ChainFirehoseIngestPayload) {
     this.native?.assertActive();
@@ -2134,30 +1582,7 @@ export class ChainFirehoseHub implements DurableObject {
       }
     }
 
-    // Computed once per broadcast (not per-socket .includes() -- O(n) not
-    // O(n^2)): every socket tagged graphql-ws at accept time, regardless of
-    // whether this DO instance's in-memory graphqlWsSockets still recognizes
-    // it (see closeStaleGraphqlWsSocket's comment for why the two can
-    // diverge after a hibernation/reconstruction cycle).
-    const graphqlWsTagged = new Set(
-      safeGetWebSockets(this.state, GRAPHQL_WS_SOCKET_TAG),
-    );
     for (const ws of safeGetWebSockets(this.state)) {
-      if (graphqlWsTagged.has(ws)) {
-        // graphql-ws sockets are NOT plain firehose sockets -- sending a bare
-        // JSON payload onto one here would corrupt the graphql-transport-ws
-        // wire protocol (a real client only ever expects framed {type: "next",
-        // ...} messages). A REGISTERED one's delivery goes through
-        // chainEventSubscribers below instead, via graphql-js's own
-        // subscribe() calling this adapter's send() with a properly framed
-        // message. An UNREGISTERED-but-tagged one is stale (survived
-        // hibernation, but this instance never re-opened it) -- close it
-        // rather than silently misrouting or ignoring it.
-        if (!this.graphqlWsSockets.has(ws)) {
-          this.closeStaleGraphqlWsSocket(ws);
-        }
-        continue;
-      }
       let topics: Set<string> | null = null;
       try {
         const attachment = ws.deserializeAttachment();
@@ -2176,16 +1601,6 @@ export class ChainFirehoseHub implements DurableObject {
     }
 
     if (this.native) await this.native.broadcast(payload);
-
-    // #4983: GraphQL `chainEvents` subscriptions -- push into every matching
-    // repeater; src/graphql.ts's chainEventsSubscribe is consuming these via
-    // `for await`, and graphql-js's subscribe() takes it from there (executes
-    // the rest of the selection set, frames the result, and calls the
-    // graphql-ws adapter socket's send()).
-    for (const entry of this.chainEventSubscribers) {
-      if (!chainFirehoseMatchesTopics(payload, entry.topics)) continue;
-      entry.repeater?.push(payload);
-    }
 
     // #4983 MCP half: every MCP session subscribed to metagraph://chain/stream
     // gets a pointer notification (not the payload itself -- the MCP spec's

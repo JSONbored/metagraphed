@@ -1152,36 +1152,6 @@ function setRpcRateLimitHeaders(headers: Headers) {
 // runs before the read-only method gate, so — unlike the GET REST routes that
 // the edge can cache — every call hits the worker and fans out into one or more
 // artifact reads + query execution. That makes it at least as expensive as the
-// RPC proxy, so it shares the SAME strict limiter binding, bucket strategy
-// (cf-connecting-ip only; see resolveClientIp), policy, and 429 shape. The key is
-// namespaced (`gql:`) so each surface draws its own independent 100/60s budget —
-// matching the per-surface x-ratelimit headers each one advertises, instead of a
-// caller's RPC traffic silently consuming the GraphQL budget (or vice versa).
-// Skipped only when the binding is absent (local dev / CI), matching the RPC/MCP
-// paths. Returns a 429 Response when the caller is over the limit, else null.
-export async function graphqlRateLimited(
-  request: Request,
-  env: Env,
-): Promise<Response | null> {
-  if (!env.RPC_RATE_LIMITER?.limit) return null;
-  const { success } = await env.RPC_RATE_LIMITER.limit({
-    key: `gql:${resolveClientIp(request)}`,
-  });
-  if (success) return null;
-  return errorResponse(
-    "graphql_rate_limited",
-    "Too many GraphQL requests from this client; slow down.",
-    429,
-    {},
-    {
-      "retry-after": String(RPC_RATE_LIMIT.windowSeconds),
-      "x-ratelimit-limit": String(RPC_RATE_LIMIT.limit),
-      "x-ratelimit-policy": `${RPC_RATE_LIMIT.limit};w=${RPC_RATE_LIMIT.windowSeconds}`,
-      "x-ratelimit-remaining": "0",
-    },
-  );
-}
-
 // Try each ordered endpoint in turn; return the first success / non-transient
 // response, and a clean 502 only when every attempt is a transient failure.
 // Transient HTTP statuses are classified before reading bodies, and JSON-RPC

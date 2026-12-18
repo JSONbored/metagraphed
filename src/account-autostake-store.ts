@@ -14,7 +14,10 @@
 // So one account reads both ways: the destinations it set as a coldkey, and
 // the coldkeys that autostake into it as a hotkey.
 
-import type { AutostakeDestination } from "../generated/graphql/types.ts";
+import type { z } from "zod";
+import type { AutostakeDestinationSchema } from "../schemas-src/routes/account-autostake.ts";
+
+type AutostakeDestination = z.infer<typeof AutostakeDestinationSchema>;
 
 /** The coldkeys autostaking to the account, as a hotkey, on one subnet. */
 export interface AutostakeIncomingRow {

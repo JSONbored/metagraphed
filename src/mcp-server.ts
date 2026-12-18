@@ -60,7 +60,6 @@ import {
 import { asJsonObject } from "../schemas-src/json-request.ts";
 
 import type { SubnetEconomics as SubnetEconomicsRow } from "../schemas-src/shared.ts";
-import { GraphqlResponsePayloadSchema } from "../schemas-src/internal-wire.ts";
 import {
   DECLARATIONS_REQUIRING_A_GPU,
   MIN_COMPUTE_SURFACES_REGISTERED,
@@ -364,7 +363,6 @@ import { loadChainTransferPairsFromArtifact } from "./chain-transfer-pairs-artif
 import { loadChainStakeMovesFromArtifact } from "./chain-stake-moves-artifact.ts";
 import {
   handleRpcProxyRequest,
-  graphqlRateLimited,
 } from "../workers/request-handlers/rpc-proxy.ts";
 import {
   isValidSubscriptionId,
@@ -1151,8 +1149,6 @@ import {
   CallRpcOutputSchema,
 } from "../schemas-src/mcp-tools/rpc-tools.ts";
 import {
-  QueryGraphqlInputSchema,
-  QueryGraphqlOutputSchema,
   RunSavedQueryInputSchema,
   RunSavedQueryOutputSchema,
 } from "../schemas-src/mcp-tools/query-tools.ts";
@@ -2871,7 +2867,6 @@ const TOOL_ANNOTATIONS_BY_NAME: Record<
   ask: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   semantic_search: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   // Escape hatch: resolves the same live-RPC loaders as the get_* tools above.
-  query_graphql: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
 
   // #9009: writes to METAGRAPH_CONTROL KV, nothing external.
   // list_surface_credentials is absent deliberately — it only reads, so the
@@ -5189,44 +5184,6 @@ function requireString(args: Row, key: string) {
   return value.trim();
 }
 
-// How many GraphQL error messages a failed query_graphql call reports, and how
-// long each may be. A rejected query can carry one error per invalid field, so
-// this is bounded on both axes -- the tool-error message is for a human/agent
-// to read, not a transcript, and it also becomes an $exception message.
-const MAX_GRAPHQL_ERROR_SUMMARY = 3;
-const MAX_GRAPHQL_ERROR_MESSAGE_CHARS = 200;
-
-// The one field of the GraphQL error shape this summary reads. Parsed with
-// zod like every other boundary in this file rather than cast-and-hope: the
-// payload crosses a Response.json() boundary, so it is `unknown` in the honest
-// sense, and `catch` gives the malformed case a defined value instead of an
-// inline typeof ladder.
-const GraphqlErrorEntrySchema = z
-  .object({
-    message: z
-      .string()
-      .trim()
-      .min(1)
-      .transform((message) => message.slice(0, MAX_GRAPHQL_ERROR_MESSAGE_CHARS))
-      .catch("(no message)"),
-  })
-  .catch({ message: "(no message)" });
-
-// The GraphQL-over-HTTP response envelope, as read back through
-// The schema lives in schemas-src/internal-wire.ts (#11194's rule). Declared
-// here it also carried `.passthrough()`, which survived only because
-// `validate-no-passthrough` cannot see outside schemas-src; nothing read the
-// undeclared keys, so the move drops it with no change in behaviour.
-
-/** Flatten a GraphQL errors[] into one bounded, human-readable line. */
-function summarizeGraphqlErrors(errors: unknown[]): string {
-  const messages = errors
-    .slice(0, MAX_GRAPHQL_ERROR_SUMMARY)
-    .map((entry) => GraphqlErrorEntrySchema.parse(entry).message)
-    .join("; ");
-  const remaining = errors.length - MAX_GRAPHQL_ERROR_SUMMARY;
-  return remaining > 0 ? `${messages} (+${remaining} more)` : messages;
-}
 
 // A trimmed optional string, or null when absent/blank — for free-form filters
 // like the account-events `kind`, where an enum would wrongly reject valid values.
@@ -16461,121 +16418,6 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         provider: response.headers.get("x-metagraph-rpc-provider"),
         cache: response.headers.get("x-metagraph-rpc-cache"),
       };
-    },
-  },
-  {
-    name: "query_graphql",
-    title: "Run a GraphQL query",
-    description:
-      "Execute an arbitrary read-only GraphQL query against the metagraph " +
-      "GraphQL API (POST /api/v1/graphql) and return its { data, errors } " +
-      "result. Prefer this over the individual REST-mirrored tools (get_subnet, " +
-      "list_subnets, etc.) when you need arbitrary field selection or nested " +
-      "relations resolved in ONE round-trip; prefer a dedicated tool for a " +
-      "single well-known lookup. The endpoint is query-only (no mutations) and " +
-      "enforces the same depth (max 7) and complexity (max 50) limits as the " +
-      "REST GraphQL endpoint -- a query that exceeds them is rejected. Pass the " +
-      "query string in `query` and any GraphQL variables as an object in " +
-      "`variables`.",
-    inputSchema: inputJsonSchema(QueryGraphqlInputSchema),
-    outputSchema: outputJsonSchema(QueryGraphqlOutputSchema),
-    async handler(args: z.infer<typeof QueryGraphqlInputSchema>, ctx: McpCtx) {
-      const query = requireString(args, "query");
-      if (
-        args?.variables !== undefined &&
-        (typeof args.variables !== "object" ||
-          args.variables === null ||
-          Array.isArray(args.variables))
-      ) {
-        throw toolError(
-          "invalid_params",
-          "Argument `variables`, when present, must be an object.",
-        );
-      }
-      // Forward through the SAME handler REST callers hit, so the depth and
-      // complexity validation rules (and any other GraphQL-side protection)
-      // apply identically -- this tool cannot bypass them. cf-connecting-ip is
-      // forged from ctx.clientIp (the real inbound caller) so the GraphQL rate
-      // limiter below keys on that caller, not this synthetic request.
-      const gqlRequest = new Request("https://d/api/v1/graphql", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "cf-connecting-ip": ctx.clientIp ?? "",
-        },
-        body: JSON.stringify({ query, variables: args?.variables }),
-      });
-      // Apply the SAME per-client GraphQL rate limiter the REST route runs
-      // before handleGraphQLRequest, so this bridge is throttled identically
-      // and cannot bypass GraphQL-specific limits (in addition to the MCP-path
-      // enforceMcpRateLimit that already ran before dispatch).
-      const limited = await graphqlRateLimited(gqlRequest, ctx.env);
-      if (limited) {
-        throw toolError(
-          "graphql_rate_limited",
-          "Too many GraphQL requests from this client; slow down.",
-        );
-      }
-      // The GraphQL schema is built at module evaluation. Ordinary MCP
-      // discovery and tools do not need it; load it only after this query
-      // passes the rate limiter, matching the REST route's deferred import.
-      const { handleGraphQLRequest } = await import("./graphql.ts");
-      const response = await handleGraphQLRequest(gqlRequest, ctx.env);
-      // The POST path of handleGraphQLRequest always returns a JSON body -- the
-      // execution result on success, or an errors[] envelope on a parse /
-      // validation / depth-complexity failure -- so no non-JSON guard is needed.
-      // A malformed/oversized query is a non-2xx with a populated errors[]; a
-      // valid query that resolves to GraphQL-level errors is a 200 with errors[].
-      // Both are surfaced to the agent as { data, errors } rather than thrown,
-      // so it can read partial data and the error detail together.
-      const payload = GraphqlResponsePayloadSchema.parse(await response.json());
-      const data = payload.data ?? null;
-      const errors = payload.errors ?? [];
-      // #9430: returning normally here made EVERY outcome of this tool a
-      // success in telemetry. dispatchTool derives isError from whether the
-      // handler threw, so a query that resolved to nothing but errors emitted
-      // $mcp_tool_call{$mcp_is_error:false} and usage_event{ok:true} -- this
-      // tool's failures were structurally invisible, and its real failure rate
-      // unmeasurable, while every other tool's was not.
-      //
-      // Only a TOTAL failure is raised: partial success (data present
-      // alongside field-level errors) is a legitimate GraphQL result the agent
-      // should read, and calling it an error would be the opposite mistake.
-      // The detail still reaches the agent -- toolError carries it in the
-      // message -- so nothing is hidden by raising here.
-      // A rejected REQUEST -- unparseable, too deep, too complex, over the
-      // byte cap -- is a non-2xx, and is the caller's error. The code decides
-      // the $mcp_error_type bucket (classifyMcpErrorType,
-      // src/usage-telemetry.ts), so `invalid_` files it under `validation`
-      // rather than burying every caller typo in `internal`.
-      if (!response.ok) {
-        throw toolError(
-          "invalid_graphql_query",
-          `GraphQL query rejected: ${summarizeGraphqlErrors(errors)}`,
-        );
-      }
-      // A genuine RESOLVER fault is a spec-mandated 200 with a populated
-      // errors[], which status alone cannot distinguish from a success.
-      // handleGraphQLRequest already draws that line -- it separates a raw
-      // exception from a deliberate GraphQLError and reports the former on
-      // `x-metagraph-error-code` (src/graphql.ts's genuineFaults) -- so read
-      // ITS verdict rather than re-deriving one here from the payload shape.
-      //
-      // Reusing that header is also what makes the two surfaces AGREE: the
-      // REST wrapper keys `ok:false` on this exact value
-      // (withUsageTelemetry, workers/api.ts), so the same query over REST and
-      // over MCP now classifies identically instead of counting as a failure
-      // on one and a success on the other.
-      if (
-        response.headers.get("x-metagraph-error-code") ===
-        "graphql_execution_error"
-      ) {
-        throw toolError(
-          "graphql_execution_error",
-          `GraphQL query failed: ${summarizeGraphqlErrors(errors)}`,
-        );
-      }
-      return { data, errors };
     },
   },
   {
