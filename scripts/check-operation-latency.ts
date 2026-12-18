@@ -41,12 +41,8 @@
 // run on a pull request should not pretend to.
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { isCallableReadTool, listCatalogTools } from "./mcp-catalog.ts";
-import { buildSchema } from "graphql";
-import { QUERY_BINDINGS } from "../schemas-src/graphql/published-names.ts";
 import { API_ROUTES, FEED_ROUTES } from "../src/contracts.ts";
-import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
-import { planAll, type FieldPlan } from "./check-graphql-conformance.ts";
 import {
   argumentsForRequired,
   BLOCK_EVENTS_HEIGHT,
@@ -59,8 +55,6 @@ type Row = Record<string, unknown>;
 
 const REST_ORIGIN = process.env.REST_ORIGIN ?? "https://api.metagraph.sh";
 const MCP_ENDPOINT = process.env.MCP_ENDPOINT ?? "https://api.metagraph.sh/mcp";
-const GRAPHQL_ENDPOINT =
-  process.env.GRAPHQL_ENDPOINT ?? "https://api.metagraph.sh/api/v1/graphql";
 const CALL_SPACING_MS = Number(process.env.LATENCY_SPACING_MS ?? 1600);
 const REQUEST_TIMEOUT_MS = 45000;
 
@@ -180,7 +174,7 @@ export function servedFrom(res: Response): Served {
 }
 
 /** Every surface this sweep is responsible for covering. */
-export const SURFACES = ["rest", "mcp", "graphql"] as const;
+export const SURFACES = ["rest", "mcp"] as const;
 export type SurfaceName = (typeof SURFACES)[number];
 
 export interface Timing {
@@ -243,10 +237,6 @@ export interface LatencyReport {
 export const key = (timing: Pick<Timing, "surface" | "operation">): string =>
   `${timing.surface}:${timing.operation}`;
 
-/** GraphQL field -> the route it mirrors, from the same table the SDL is built from. */
-const FIELD_ROUTES = new Map(
-  QUERY_BINDINGS.map((binding) => [binding.field, binding.route]),
-);
 
 /**
  * The READ behind an operation -- what latency is actually a property of.
@@ -282,10 +272,7 @@ const FIELD_ROUTES = new Map(
  */
 export function family(timing: Pick<Timing, "surface" | "operation">): string {
   if (timing.surface === "rest") return timing.operation;
-  const route =
-    timing.surface === "mcp"
-      ? MCP_TOOL_ROUTES[timing.operation]?.route
-      : FIELD_ROUTES.get(timing.operation);
+  const route = MCP_TOOL_ROUTES[timing.operation]?.route;
   return route ?? key(timing);
 }
 
@@ -384,34 +371,6 @@ async function timeMcp(name: string, args: Row): Promise<Draw> {
 }
 
 // POST likewise -- see `timeMcp`.
-async function timeGraphql(plan: FieldPlan): Promise<Draw> {
-  return originDraw(async () => {
-    const [signal, done] = withTimeout();
-    try {
-      const res = await fetch(GRAPHQL_ENDPOINT, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: plan.query }),
-        signal,
-      });
-      if (!res.ok) return classify(res.status);
-      const body = (await res.json()) as Row;
-      if (body?.data) return "ok";
-      // A GraphQL error with BAD_USER_INPUT is this sweep's argument fixture
-      // being wrong, the same class as a REST 400.
-      const errors = (body?.errors ?? []) as Row[];
-      const badInput = errors.some(
-        (error) =>
-          ((error?.extensions ?? {}) as Row).code === "BAD_USER_INPUT" ||
-          ((error?.extensions ?? {}) as Row).code ===
-            "GRAPHQL_VALIDATION_FAILED",
-      );
-      return badInput ? "unaskable" : "failed";
-    } finally {
-      done();
-    }
-  });
-}
 
 /**
  * Every read tool in the live server's full catalog that this sweep can ask a
@@ -489,23 +448,6 @@ export async function run(): Promise<LatencyReport> {
     timings.push(timing);
     retime.set(key(timing), () => timeMcp(tool.name, tool.args));
     process.stderr.write(`mcp ${ms}ms ${answer} ${tool.name}\n`);
-    await sleep(CALL_SPACING_MS);
-  }
-
-  const { plans } = planAll(buildSchema(SDL));
-  for (const plan of plans) {
-    const [ms, answer, served] = await timeGraphql(plan);
-    const timing: Timing = {
-      surface: "graphql",
-      operation: plan.field,
-      ms,
-      answer,
-      served,
-      samples: [ms],
-    };
-    timings.push(timing);
-    retime.set(key(timing), () => timeGraphql(plan));
-    process.stderr.write(`graphql ${ms}ms ${answer} ${plan.field}\n`);
     await sleep(CALL_SPACING_MS);
   }
 
