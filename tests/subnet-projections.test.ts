@@ -8,8 +8,6 @@ import {
 
 describe("subnet detail and discovery comparisons", () => {
   test("the selections compile and the search terms match", () => {
-    for (const { query } of Object.values(SUBNET_PROJECTIONS)) {
-    }
     const search = SUBNET_PROJECTIONS.search_subnets;
     const term = new URLSearchParams(search.search).get("q");
     assert.ok(term);

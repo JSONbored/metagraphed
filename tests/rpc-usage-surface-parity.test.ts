@@ -23,8 +23,6 @@ import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import {
   configureRpcProxy,
 } from "../workers/request-handlers/rpc-proxy.ts";
-import { formatRpcUsage } from "../src/health-serving.ts";
-import { RPC_USAGE_BUCKETS } from "../workers/config.ts";
 import type { Row } from "./row-type.ts";
 
 import { gunzipSync } from "node:zlib";
@@ -38,7 +36,6 @@ const nativeFixture = JSON.parse(
 const NOW: number = nativeFixture.now;
 beforeEach(() => vi.spyOn(Date, "now").mockReturnValue(NOW));
 afterEach(() => vi.restoreAllMocks());
-const HOUR = 3_600_000;
 
 /** Where each surface's rpc-usage code lives. */
 const SURFACE_SOURCES = {
