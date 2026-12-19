@@ -818,7 +818,11 @@ describe("evaluateNativeBackgroundTelemetry", () => {
       });
 
       // Unknown flag and non-boolean verdict: the same fail-closed shape.
-      for (const flags of [{}, { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: {} }]) {
+      const ambiguousFlags: Record<string, { enabled?: boolean }>[] = [
+        {},
+        { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: {} },
+      ];
+      for (const flags of ambiguousFlags) {
         const ambiguous = await evaluateNativeBackgroundTelemetry(
           envWith(fakeKv()),
           { fetch: fakeFetch({ flags }), now: () => 1000 },
