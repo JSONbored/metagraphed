@@ -566,9 +566,14 @@ export interface UsageEvent {
 /** Public capture endpoint, appended to the resolved PostHog host. */
 export const POSTHOG_CAPTURE_PATH = "/i/v0/e/";
 
+/** Default ceiling for one capture request; bounded so delivery cannot hang. */
+const POSTHOG_CAPTURE_TIMEOUT_MS = 10_000;
+
 export interface RecordUsageEventDeps {
   /** Injectable fetch (tests). */
   fetch?: typeof fetch;
+  /** Bounded capture-request timeout in ms (defaults to 10s; tests may lower). */
+  captureTimeoutMs?: number;
   /** Override distinct_id (tests). */
   distinctId?: string;
   /** Injectable [0,1) source for the sampling gate (tests) -- keeps a
@@ -831,13 +836,29 @@ async function capturePostHogEvent(
     timestampMs >= 0
       ? Math.min(timestampMs, 8_640_000_000_000_000)
       : Date.now();
+  const requestedTimeout = deps.captureTimeoutMs;
+  const timeoutMs =
+    typeof requestedTimeout === "number" &&
+    Number.isFinite(requestedTimeout) &&
+    requestedTimeout > 0
+      ? Math.min(requestedTimeout, 60_000)
+      : POSTHOG_CAPTURE_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timeoutError = new Error("PostHog capture timed out.");
+  timeoutError.name = "TimeoutError";
+  const timeoutHandle = setTimeout(
+    () => controller.abort(timeoutError),
+    timeoutMs,
+  );
+  let abortListener: (() => void) | undefined;
   let response: Response | undefined;
   try {
-    response = await doFetch(
+    const fetchPromise = doFetch(
       `${resolvePostHogHost(env)}${POSTHOG_CAPTURE_PATH}`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           api_key: String(env?.[POSTHOG_PROJECT_TOKEN_ENV]).trim(),
           event: eventName,
@@ -847,9 +868,32 @@ async function capturePostHogEvent(
         }),
       },
     );
-  } catch {
-    logTelemetryDeliveryFailure(eventName, "network_error");
+    // Race the abort signal as well as passing it: a fetch implementation
+    // that ignores the signal must not hold the capture open indefinitely.
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      abortListener = () => reject(controller.signal.reason ?? timeoutError);
+      if (controller.signal.aborted) abortListener();
+      else
+        controller.signal.addEventListener("abort", abortListener, {
+          once: true,
+        });
+    });
+    response = await Promise.race([fetchPromise, timeoutPromise]);
+  } catch (error) {
+    const timedOut =
+      controller.signal.aborted ||
+      (error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError"));
+    logTelemetryDeliveryFailure(
+      eventName,
+      timedOut ? "timeout" : "network_error",
+    );
     return false;
+  } finally {
+    clearTimeout(timeoutHandle);
+    if (abortListener) {
+      controller.signal.removeEventListener("abort", abortListener);
+    }
   }
   // A rejected capture is PostHog's problem, not the caller's -- reported as
   // not-recorded rather than thrown, exactly as each copy did.
@@ -879,7 +923,7 @@ const captureFailureThrottle = new Map<string, number>();
  */
 function logTelemetryDeliveryFailure(
   eventName: string,
-  outcome: "network_error" | "http_error",
+  outcome: "network_error" | "http_error" | "timeout",
   statusClass?: string,
 ): void {
   const safeEvent = sanitizeLabel(eventName) ?? "unknown";

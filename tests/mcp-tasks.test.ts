@@ -72,6 +72,25 @@ describe("the task store", () => {
     assert.equal(tasks.get(created.taskId, "session:a").status, "completed");
   });
 
+  test("the settlement promise tracks the tool call, not a recorder", async () => {
+    const tasks = store();
+    const run = deferred<Row>();
+    const created = tasks.create("session:a", undefined, () => run.promise);
+    const settled = tasks.settled(created.taskId);
+    assert.ok(settled);
+    let finished = false;
+    void settled!.then(() => {
+      finished = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(finished, false);
+    run.resolve({ content: [], isError: false });
+    await settled;
+    assert.equal(finished, true);
+    assert.equal(tasks.settled("missing-task"), undefined);
+  });
+
   test("a tool error fails the task, and its result is still the tool's result", async () => {
     const tasks = store();
     const created = tasks.create("session:a", undefined, async () => ({

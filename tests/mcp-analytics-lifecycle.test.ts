@@ -918,6 +918,61 @@ describe("task lifecycle correlation and native late delivery", () => {
       assert.equal(resultEvent.isError, false);
       assert.ok(resultEvent.resultWaitMs >= 0);
       assert.equal(toolEvents.length, 1, "no duplicate tool-call event");
+      const drained = await Promise.allSettled(scheduled);
+      assert.ok(
+        drained.every((entry) => entry.status === "fulfilled"),
+        "the task invocation holds only the store settlement promise",
+      );
+    } finally {
+      handler.mockRestore();
+    }
+  });
+
+  test("a never-settling telemetry recorder cannot hold task settlement or waitUntil", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    assert.ok(tool);
+    const handler = vi.spyOn(tool, "handler").mockResolvedValue({
+      contracts: [{ slug: "example" }],
+    });
+    try {
+      const waited: Promise<unknown>[] = [];
+      const deps = {
+        executionCtx: {
+          waitUntil: (p: Promise<unknown>) => waited.push(p),
+        },
+        recordMcpTaskEvent: () => new Promise(() => {}),
+        recordMcpToolCallEvent: () => true,
+        recordMcpInputRequiredEvent: () => true,
+        recordUsageEvent: () => true,
+      };
+      const created = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "get_contracts",
+            arguments: {},
+            task: { ttl: 60_000 },
+          },
+        },
+        { deps },
+      );
+      const taskId = ((created.body?.result as Row).task as Row).taskId;
+      assert.equal(typeof taskId, "string");
+      await Promise.all(waited);
+      const result = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tasks/result",
+          params: { taskId },
+        },
+        { deps },
+      );
+      assert.deepEqual((result.body?.result as Row).structuredContent, {
+        contracts: [{ slug: "example" }],
+      });
     } finally {
       handler.mockRestore();
     }
@@ -1273,6 +1328,45 @@ describe("recorder delivery health", () => {
         { fetch: ok },
       );
       assert.equal(logs.length, 2, "successful captures log nothing");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("a capture fetch that ignores abort is bounded by the timeout signal", async () => {
+    const logs: string[] = [];
+    const spy = vi
+      .spyOn(console, "error")
+      .mockImplementation((line: unknown) => {
+        logs.push(String(line));
+      });
+    try {
+      const hangingFetch = (async (_url: unknown, init?: RequestInit) => {
+        const signal = init?.signal;
+        assert.ok(signal, "capture fetch carries an AbortSignal");
+        return await new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => reject(signal.reason ?? new Error("aborted")),
+            { once: true },
+          );
+        });
+      }) as unknown as typeof fetch;
+      const started = Date.now();
+      const recorded = await recordUsageEvent(
+        CONFIGURED_ENV,
+        { route: "subnets", ok: true, durationMs: 1 },
+        { fetch: hangingFetch, captureTimeoutMs: 5 },
+      );
+      assert.equal(recorded, false);
+      assert.ok(Date.now() - started < 1_000);
+      assert.equal(logs.length, 1);
+      const line = JSON.parse(logs[0]) as Row;
+      assert.deepEqual(line, {
+        event: "telemetry_delivery_failed",
+        capture_event: "usage_event",
+        outcome: "timeout",
+      });
     } finally {
       spy.mockRestore();
     }

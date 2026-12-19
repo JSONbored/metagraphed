@@ -359,6 +359,17 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
     },
 
     /**
+     * The actual tool-call settlement promise for a task, independent of
+     * telemetry delivery. Callers may hold an invocation open on this without
+     * ever tying task execution to a recorder promise.
+     */
+    settled(taskId: unknown): Promise<void> | undefined {
+      return typeof taskId === "string"
+        ? entries.get(taskId)?.settled
+        : undefined;
+    },
+
+    /**
      * Wait for the task to finish and return what the original request would
      * have: its result, or the JSON-RPC error it would have raised, thrown.
      */

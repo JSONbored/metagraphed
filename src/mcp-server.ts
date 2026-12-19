@@ -19490,8 +19490,6 @@ interface McpTaskTelemetryMeta {
   ctx: McpCtx;
   base: McpCallContext;
   ownerScope: "account" | "session" | "unbound";
-  releaseHold?: () => void;
-  holdReleased?: boolean;
 }
 
 function taskOutcomeErrorCode(
@@ -19512,15 +19510,22 @@ function scheduleMcpTaskEvent(
   event: Parameters<typeof recordMcpTaskEvent>[1],
 ): Promise<unknown> {
   try {
+    const injected = typeof ctx?.recordMcpTaskEvent === "function";
     const record = ctx?.recordMcpTaskEvent ?? recordMcpTaskEvent;
     const pending = Promise.resolve(
       record(ctx?.env, event, { distinctId: ctx?.distinctId }),
     ).catch(() => false);
-    try {
-      ctx?.executionCtx?.waitUntil?.(pending);
-    } catch {
-      // Native invocation already finished; the recorder call above still
-      // runs detached, which is the late-delivery path this exists for.
+    // Independent capture scheduling: the built-in recorder is bounded by its
+    // capture-request timeout, so it can ride waitUntil for delivery. An
+    // injected recorder may never settle, so it is never allowed to hold an
+    // invocation or native drain open.
+    if (!injected) {
+      try {
+        ctx?.executionCtx?.waitUntil?.(pending);
+      } catch {
+        // Native invocation already finished; the recorder call above still
+        // runs detached, which is the late-delivery path this exists for.
+      }
     }
     return pending;
   } catch {
@@ -19533,7 +19538,7 @@ function handleMcpTaskLifecycle(event: McpTaskLifecycleEvent) {
   const meta = event.meta as McpTaskTelemetryMeta | undefined;
   if (!meta || typeof meta !== "object" || !meta.ctx) return;
   const outcome = event.outcome;
-  const pending = scheduleMcpTaskEvent(meta.ctx, {
+  scheduleMcpTaskEvent(meta.ctx, {
     ...meta.base,
     phase: event.type,
     taskId: event.task.taskId,
@@ -19560,14 +19565,6 @@ function handleMcpTaskLifecycle(event: McpTaskLifecycleEvent) {
         }
       : {}),
   });
-  if (event.type === "settled" && meta.releaseHold && !meta.holdReleased) {
-    meta.holdReleased = true;
-    const release = meta.releaseHold;
-    meta.releaseHold = undefined;
-    void Promise.resolve(pending)
-      .catch(() => false)
-      .finally(release);
-  }
 }
 
 function scheduleMcpTaskResultEvent(
@@ -20316,17 +20313,6 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
                   ? "account"
                   : "session",
           };
-          const telemetryConfigured =
-            isUsageTelemetryConfigured(ctx.env) ||
-            typeof ctx.recordMcpTaskEvent === "function";
-          let hold: Promise<void> | undefined;
-          if (telemetryConfigured) {
-            let release!: () => void;
-            hold = new Promise<void>((resolve) => {
-              release = resolve;
-            });
-            meta.releaseHold = release;
-          }
           let running;
           try {
             running = MCP_TASKS.create(
@@ -20345,7 +20331,6 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
           } catch (error) {
             // tools/call is self-instrumented; a task creation refusal never
             // reached callTool, so record its failure here instead of losing it.
-            if (hold && meta.releaseHold) meta.releaseHold();
             scheduleToolUsageEvent(ctx, {
               mcpTool: taskToolLabel,
               ok: false,
@@ -20358,15 +20343,17 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
             });
             throw error;
           }
-          if (hold) {
-            // Keeps a per-request runtime (Cloudflare/Workers, native process
-            // drain) alive until task telemetry has been delivered, so a task
-            // that settles after its HTTP response is still observable.
+          // Hold on the task store's own tool-settlement promise, never on
+          // telemetry delivery. This keeps the background task alive for its
+          // owner without letting a slow or never-settling recorder/promise
+          // block the invocation or native drain.
+          const settlement = MCP_TASKS.settled(running.taskId);
+          if (settlement) {
             try {
-              ctx.executionCtx?.waitUntil?.(hold);
+              ctx.executionCtx?.waitUntil?.(settlement);
             } catch {
               // Already-finished native invocation; the task still runs and
-              // scheduleMcpTaskEvent delivers detached.
+              // lifecycle captures schedule independently.
             }
           }
           return rpcResult(id, { task: running });
