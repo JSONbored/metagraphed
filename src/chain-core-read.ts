@@ -728,16 +728,20 @@ export function chainCoreExtrinsicRows(
     // Sparse pages (root calls are the measured case): a UNION arm per key
     // made PostgreSQL plan and JIT hundreds of subqueries. Exact VALUES keys
     // keep every lookup primary-key bounded without opening the block window
-    // between them.
+    // between them. The key columns are named apart from the row's so the
+    // caller's unqualified projection resolves to r alone: beside a k that
+    // also exposed block_number, PostgreSQL failed the select as ambiguous
+    // (#14212). The join pins r's key to k's, so ordering by either is the
+    // same order.
     params.push(network);
     if (hash !== null) params.push(hash);
     const tuples = runs.flat().map(([block, index]) => `(${block}, ${index})`);
     return {
       sql:
-        `SELECT ${columns} FROM (VALUES ${tuples.join(", ")}) AS k (block_number, extrinsic_index) ` +
+        `SELECT ${columns} FROM (VALUES ${tuples.join(", ")}) AS k (key_block, key_index) ` +
         `CROSS JOIN LATERAL (${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? ` +
-        `AND x.block_number = k.block_number AND x.extrinsic_index = k.extrinsic_index${check}) r ` +
-        "ORDER BY k.block_number DESC, k.extrinsic_index DESC",
+        `AND x.block_number = k.key_block AND x.extrinsic_index = k.key_index${check}) r ` +
+        "ORDER BY k.key_block DESC, k.key_index DESC",
       params,
     };
   }
