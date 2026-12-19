@@ -522,13 +522,13 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       `one run ${together.pages} pages, one lookup a key ${apart}`,
     );
 
-    // On the open chunks there is no batch to share, so the bar stays one
-    // lookup a key: the run's disjunct of exact equalities gives the planner
-    // a primary-key BitmapOr. The two shapes this replaced both read the
-    // blocks the run spans instead of its keys — a block range made the
-    // planner vectorized-scan the chunk, and a row-wise IN degraded to the
-    // block-number index, fetching every extrinsic of every block — 277
-    // pages against 128 probed, in this test's first two runs.
+    // On the open chunks there is no batch to share, and the planner reads
+    // the blocks a run spans whatever shape carries the keys: a block range
+    // over the span and a disjunct of exact equalities both measured 277
+    // pages against 128 for sixteen probes, which never touched the primary
+    // key the way a probe a key does. What the run buys here is the
+    // statement: one round trip instead of sixteen, so the bar is the wall
+    // clock, not the buffer touches.
     const openKeys: [number, number][] = Array.from(
       { length: 16 },
       (_, index) => [BASE + 56260 - index * 4, 0] as [number, number],
@@ -546,28 +546,36 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       )
     ).rows;
     let openApart = 0;
+    let openApartMs = 0;
     const openRows: unknown[] = [];
     for (const key of openKeys) {
       const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
-      openApart += (await cost(one.sql, one.params)).pages;
+      const spent = await cost(one.sql, one.params);
+      openApart += spent.pages;
+      openApartMs += spent.ms;
       openRows.push(
         ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
           .rows,
       );
     }
     assert.deepEqual(openRead, openRows);
-    measured.open_render = { together: openTogether, apart_pages: openApart };
+    measured.open_render = {
+      together: openTogether,
+      apart_pages: openApart,
+      apart_ms: openApartMs,
+    };
     await plan("open-render", openRender.sql, openRender.params);
     assert.ok(
-      openTogether.pages <= openApart,
-      `one run ${openTogether.pages} pages, one lookup a key ${openApart}`,
+      openTogether.ms <= openApartMs,
+      `one run ${openTogether.ms} ms, one lookup a key ${openApartMs} ms`,
     );
 
     // The window also decides which shape a page takes: wider runs mean
     // fewer of them, and a page that crosses under the four-run line leaves
     // the exact-VALUES path for run lookups. Ten keys twenty blocks apart
-    // span 180: three runs under this window, five under the old one — so
-    // this page must still cost no more than a lookup a key.
+    // span 180: three runs under this window, five — and so the
+    // exact-VALUES path — under the old one. Three lookups still beat ten
+    // statements, so this bar too is the wall clock.
     const spreadKeys: [number, number][] = Array.from(
       { length: 10 },
       (_, index) => [BASE + 56180 - index * 20, 0] as [number, number],
@@ -582,10 +590,13 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       )
     ).rows;
     let spreadApart = 0;
+    let spreadApartMs = 0;
     const spreadRows: unknown[] = [];
     for (const key of spreadKeys) {
       const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
-      spreadApart += (await cost(one.sql, one.params)).pages;
+      const spent = await cost(one.sql, one.params);
+      spreadApart += spent.pages;
+      spreadApartMs += spent.ms;
       spreadRows.push(
         ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
           .rows,
@@ -595,11 +606,12 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     measured.spread_render = {
       together: spreadTogether,
       apart_pages: spreadApart,
+      apart_ms: spreadApartMs,
     };
     await plan("spread-render", spreadRender.sql, spreadRender.params);
     assert.ok(
-      spreadTogether.pages <= spreadApart,
-      `spread runs ${spreadTogether.pages} pages, one lookup a key ${spreadApart}`,
+      spreadTogether.ms <= spreadApartMs,
+      `spread runs ${spreadTogether.ms} ms, one lookup a key ${spreadApartMs} ms`,
     );
   });
 

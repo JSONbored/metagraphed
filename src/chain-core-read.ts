@@ -683,10 +683,9 @@ export const CHAIN_CORE_EXTRINSIC_ROW =
  * one lookup. A compressed batch holds about a thousand extrinsics, which at
  * finney's head's 14 a block spans about 70 blocks, so a window this wide
  * reads one batch, or two at a boundary, and every key it holds shares that
- * one decompression. A run's lookup addresses its keys by their exact
- * tuples, so it never scans the blocks between them: an open chunk serves
- * the tuples as primary-key probes, and the window's only waste is a
- * compressed batch boundary a page's runs cross twice.
+ * one decompression. The window's waste is bounded by its width: a page's
+ * runs cross at most one batch boundary each, and an open chunk pays the
+ * span in buffer hits, paid back by reading the page in one statement.
  */
 export const CHAIN_CORE_ROW_CLUSTER_BLOCKS = 64;
 
@@ -708,10 +707,10 @@ function keyClusters(
 
 /**
  * The rows for exactly the keys a page chose, newest first: one lookup a run
- * of nearby keys, addressed by the run's exact (block, index) tuples, so the
- * columnstore opens only the batches containing a key and decompresses each
- * once, and an open chunk probes its primary key instead of scanning the
- * span between the keys. One lookup a key
+ * of nearby keys, addressed by the run's exact (block, index) tuples, so a
+ * compressed chunk opens only the batches containing a key and decompresses
+ * each once, and every chunk serves the whole run as one statement. One
+ * lookup a key
  * decompressed the same batch once for every key in it: an owner's page of
  * 100 keys in bursts of adjacent blocks took 10.5 s (#13723, the plan logged
  * 2026-12-08). A key list under one block range instead opened every chunk
@@ -765,11 +764,10 @@ export function chainCoreExtrinsicRows(
     }
     // One disjunct of exact (block, index) equalities a key, under the
     // shared network: a compressed chunk reads this as its per-key batch
-    // selections and decompresses each batch once, and an open chunk reads
-    // it as a primary-key BitmapOr. A block range instead made the planner
-    // scan the chunk whatever its span (measured 2026-12-19), and a
-    // row-wise IN degraded to the block-number index, fetching every
-    // extrinsic of every block the run spans.
+    // selections and decompresses each batch once. The planner serves an
+    // open chunk from the block-number index whatever shape carries the
+    // keys — a block range and this disjunct measured the same buffers —
+    // so what an open chunk buys here is the one statement, not the pages.
     const probe = "(x.block_number = ? AND x.extrinsic_index = ?)";
     params.push(network, ...run.flat());
     if (hash !== null) params.push(hash);
