@@ -265,6 +265,31 @@ test("actor background failures and caller cancellation retain process semantics
   await app.close();
 });
 
+test("an aborted invocation surfaces cancellation, not a missing invocation", async () => {
+  const f = fixture();
+  const app = await f.create();
+  const controller = new AbortController();
+  const reason = new Error("caller disconnected");
+  let failure: unknown;
+  const task = app.background(
+    "api",
+    async (ctx) => {
+      controller.abort(reason);
+      try {
+        await f.services().data.fetch("https://internal.example/data");
+      } catch (error) {
+        failure = error;
+      }
+      assert.equal(ctx.active, true);
+      assert.equal(ctx.signal.aborted, true);
+    },
+    controller.signal,
+  );
+  await assert.rejects(task, (error) => error === reason);
+  assert.equal(failure, reason);
+  await app.close();
+});
+
 test("a request the OAuth provider hands to the api handler is named by its route, body included", async () => {
   // The provider dispatches an ordinary route to the api handler itself,
   // never through application.fetch, so it and its lazily produced body ran

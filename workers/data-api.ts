@@ -367,6 +367,9 @@ async function captureDataApiError(
   route: string,
   env: DataApiEnv,
 ): Promise<boolean> {
+  // Admission control refused the work before any statement ran. It is a
+  // retryable capacity response (503 + retry-after), not a server exception.
+  if (err instanceof PgRuntimeAtCapacityError) return false;
   if (shouldSkipDriftCapture(err, route)) return false;
   await recordExceptionEvent(env, {
     // Keep the original driver metadata for drift dedupe above. Only the
