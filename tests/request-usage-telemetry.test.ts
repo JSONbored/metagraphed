@@ -595,6 +595,8 @@ describe("withUsageTelemetry", () => {
     // capture site already does.
     assert.equal(event.route, "subnet-detail");
     assert.equal(event.errorCode, "internal_error");
+    // Rethrown to the runtime: the uncaught boundary gets handled:false.
+    assert.equal(event.handled, false);
     // Drained through waitUntil alongside the usage event, never awaited on a
     // path that is already failing.
     //

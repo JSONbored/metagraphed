@@ -73,15 +73,41 @@ export class McpTaskError extends Error {
 const INVALID_PARAMS = -32602;
 const INTERNAL_ERROR = -32603;
 
+/** Final tool outcome attached to a settled task, bounded and safe to log. */
+export interface McpTaskOutcome {
+  isError: boolean;
+  errorCode?: string;
+  resultType?: string;
+}
+
+/**
+ * Lifecycle notification for authoritative task telemetry. `meta` is opaque
+ * caller-owned context (never serialized into the task wire shape).
+ */
+export interface McpTaskLifecycleEvent {
+  type: "created" | "settled" | "cancelled";
+  task: McpTask;
+  meta?: unknown;
+  queueDurationMs?: number;
+  resultDurationMs?: number;
+  elapsedMs?: number;
+  cancelledWhileRunning?: boolean;
+  outcome?: McpTaskOutcome;
+}
+
 interface Entry {
   task: McpTask;
   owner: string | null;
   expiresAt: number;
+  createdAtMs: number;
+  startedAtMs?: number;
   /** Whether the tool call is still under way, whatever the status says. */
   running: boolean;
   settled: Promise<void>;
   result?: Row;
   error?: { code: number; message: string };
+  meta?: unknown;
+  outcome?: McpTaskOutcome;
 }
 
 export interface McpTaskStoreOptions {
@@ -90,6 +116,7 @@ export interface McpTaskStoreOptions {
   maxTasks?: number;
   maxWorkingPerOwner?: number;
   maxTasksPerOwner?: number;
+  onLifecycle?: (event: McpTaskLifecycleEvent) => void;
 }
 
 /** Clamp a client's requested ttl into the store's range. */
@@ -109,6 +136,52 @@ function isToolError(result: Row): boolean {
   return result.isError === true;
 }
 
+function taskResultOutcome(result: Row): McpTaskOutcome {
+  const structured = rowOrEmpty(result.structuredContent);
+  const error = rowOrEmpty(structured.error);
+  const resultType =
+    typeof result.resultType === "string"
+      ? result.resultType
+      : typeof structured.resultType === "string"
+        ? structured.resultType
+        : undefined;
+  return {
+    isError: isToolError(result),
+    ...(isToolError(result) && typeof error.code === "string"
+      ? { errorCode: error.code }
+      : {}),
+    ...(resultType ? { resultType } : {}),
+  };
+}
+
+function taskErrorOutcome(error: unknown): McpTaskOutcome {
+  const row = error && typeof error === "object" ? (error as Row) : null;
+  const isToolFailure =
+    error instanceof McpTaskError || Boolean(row?.toolError);
+  const code =
+    isToolFailure && typeof row?.code === "number" ? row.code : undefined;
+  return {
+    isError: true,
+    // Match the protocol error's public safe classification; never the raw
+    // exception message.
+    errorCode:
+      code === undefined
+        ? "internal_error"
+        : code === INVALID_PARAMS
+          ? "invalid_params"
+          : String(code),
+  };
+}
+
+/** Classify a task-creation failure for bounded telemetry (never raw messages). */
+export function classifyMcpTaskCreationError(
+  error: unknown,
+): "invalid_params" | "internal_error" {
+  return error instanceof McpTaskError && error.code === INVALID_PARAMS
+    ? "invalid_params"
+    : "internal_error";
+}
+
 export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => crypto.randomUUID());
@@ -119,6 +192,14 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
   const entries = new Map<string, Entry>();
 
   const iso = (ms: number) => new Date(ms).toISOString();
+
+  const notify = (event: McpTaskLifecycleEvent) => {
+    try {
+      options.onLifecycle?.(event);
+    } catch {
+      // Telemetry must never change task semantics.
+    }
+  };
 
   function sweep() {
     const at = now();
@@ -157,7 +238,8 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
     create(
       owner: string | null,
       requestedTtl: unknown,
-      run: () => Promise<Row>,
+      run: (task: McpTask) => Promise<Row>,
+      meta?: unknown,
     ): McpTask {
       sweep();
       if (entries.size >= maxTasks) {
@@ -203,45 +285,98 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
         task,
         owner,
         expiresAt: created + ttl,
+        createdAtMs: created,
         running: true,
         settled: Promise.resolve(),
+        meta,
       };
+      let startedAtMs = created;
+      const durations = () => ({
+        queueDurationMs: startedAtMs - created,
+        elapsedMs: now() - created,
+        resultDurationMs: now() - startedAtMs,
+      });
       entry.settled = Promise.resolve()
-        .then(run)
+        .then(() => {
+          startedAtMs = now();
+          entry.startedAtMs = startedAtMs;
+          return run({ ...task });
+        })
         .then(
           (result) => {
             entry.running = false;
-            if (entry.task.status !== "working") return;
-            entry.result = result;
-            settle(
-              entry,
-              isToolError(result) ? "failed" : "completed",
-              isToolError(result) ? "The tool returned an error." : undefined,
-            );
+            const outcome = taskResultOutcome(result);
+            entry.outcome = outcome;
+            if (entry.task.status === "working") {
+              entry.result = result;
+              settle(
+                entry,
+                outcome.isError
+                  ? "failed"
+                  : outcome.resultType === "input_required"
+                    ? "input_required"
+                    : "completed",
+                outcome.isError ? "The tool returned an error." : undefined,
+              );
+            }
+            notify({
+              type: "settled",
+              task: { ...entry.task },
+              meta: entry.meta,
+              ...durations(),
+              outcome,
+            });
           },
           (error: unknown) => {
             entry.running = false;
-            if (entry.task.status !== "working") return;
-            const code =
-              error instanceof McpTaskError ||
-              (typeof (error as Row)?.code === "number" &&
-                (error as Row).toolError)
-                ? Number((error as Row).code) || INVALID_PARAMS
-                : INTERNAL_ERROR;
-            const message =
-              code === INTERNAL_ERROR
-                ? "Internal error."
-                : String((error as Error)?.message ?? "Invalid params.");
-            entry.error = { code, message };
-            settle(entry, "failed", message);
+            const outcome = taskErrorOutcome(error);
+            entry.outcome = outcome;
+            if (entry.task.status === "working") {
+              const code =
+                error instanceof McpTaskError ||
+                (typeof (error as Row)?.code === "number" &&
+                  (error as Row).toolError)
+                  ? Number((error as Row).code) || INVALID_PARAMS
+                  : INTERNAL_ERROR;
+              const message =
+                code === INTERNAL_ERROR
+                  ? "Internal error."
+                  : String((error as Error)?.message ?? "Invalid params.");
+              entry.error = { code, message };
+              settle(entry, "failed", message);
+            }
+            notify({
+              type: "settled",
+              task: { ...entry.task },
+              meta: entry.meta,
+              ...durations(),
+              outcome,
+            });
           },
         );
       entries.set(task.taskId, entry);
-      return { ...task };
+      const snapshot = { ...task };
+      notify({
+        type: "created",
+        task: snapshot,
+        meta: entry.meta,
+        elapsedMs: 0,
+      });
+      return snapshot;
     },
 
     get(taskId: unknown, owner: string | null): McpTask {
       return { ...visible(taskId, owner).task };
+    },
+
+    /**
+     * The actual tool-call settlement promise for a task, independent of
+     * telemetry delivery. Callers may hold an invocation open on this without
+     * ever tying task execution to a recorder promise.
+     */
+    settled(taskId: unknown): Promise<void> {
+      if (typeof taskId !== "string") return Promise.resolve();
+      return entries.get(taskId)?.settled ?? Promise.resolve();
     },
 
     /**
@@ -300,7 +435,18 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
         );
       }
       settle(entry, "cancelled", "Cancelled by the client.");
-      return { ...entry.task };
+      const snapshot = { ...entry.task };
+      notify({
+        type: "cancelled",
+        task: snapshot,
+        meta: entry.meta,
+        elapsedMs: now() - entry.createdAtMs,
+        ...(entry.startedAtMs === undefined
+          ? {}
+          : { queueDurationMs: entry.startedAtMs - entry.createdAtMs }),
+        cancelledWhileRunning: entry.running,
+      });
+      return snapshot;
     },
 
     /** How many tasks are held, for tests and telemetry. */

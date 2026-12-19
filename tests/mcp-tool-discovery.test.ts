@@ -243,7 +243,8 @@ describe("discovered invocation preserves the target dispatcher", () => {
         );
         assert.deepEqual(bridge.body.result, direct.body.result);
         assert.equal(bridge.events.length, 1);
-        assert.equal(bridge.events[0].toolName, "get_networks");
+        assert.equal(bridge.events[0].toolName, "invoke_tool");
+        assert.equal(bridge.events[0].execToolCallName, "get_networks");
       }
     }
   });
@@ -260,7 +261,8 @@ describe("discovered invocation preserves the target dispatcher", () => {
         );
         assert.deepEqual(bridge.body.result, direct.body.result);
         assert.equal(bridge.events.length, 1);
-        assert.equal(bridge.events[0].toolName, "get_networks");
+        assert.equal(bridge.events[0].toolName, "invoke_read_tool");
+        assert.equal(bridge.events[0].execToolCallName, "get_networks");
       }
     }
     const definition = listToolDefinitions("discovery").find(
@@ -355,7 +357,8 @@ describe("discovered invocation preserves the target dispatcher", () => {
     assert.equal(body.result.isError, false);
     assert.equal(events.length, 1);
     assert.equal(events[0].intent, "need retained history");
-    assert.equal(events[0].toolName, "get_more_tools");
+    assert.equal(events[0].toolName, "invoke_tool");
+    assert.equal(events[0].execToolCallName, "get_more_tools");
     assert.equal(events[0].llmModel, "test-model");
     assert.deepEqual(events[0].parameters, {});
     assert.match(JSON.stringify(body.result.content), /conversation_id/);
@@ -431,7 +434,8 @@ describe("discovered invocation preserves the target dispatcher", () => {
     assert.equal(prefixes.length, 2);
     assert.equal(prefixes[0], prefixes[1]);
     assert.equal(bridge.events.length, 1);
-    assert.equal(bridge.events[0].toolName, "list_surface_credentials");
+    assert.equal(bridge.events[0].toolName, "invoke_tool");
+    assert.equal(bridge.events[0].execToolCallName, "list_surface_credentials");
   });
 
   test("target errors and unknown names match direct invocation", async () => {

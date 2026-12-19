@@ -69,7 +69,14 @@ import { isMcpCorePath } from "./github-oauth.ts";
 import { loadSubnetWeightSetters } from "./subnet-weight-setters-loader.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { serveWithSdk } from "./mcp-sdk-adapter.ts";
-import { createMcpTaskStore, McpTaskError } from "./mcp-tasks.ts";
+import {
+  classifyMcpTaskCreationError,
+  createMcpTaskStore,
+  McpTaskError,
+  RELATED_TASK_META_KEY,
+  type McpTaskLifecycleEvent,
+  type McpTaskOutcome,
+} from "./mcp-tasks.ts";
 import { z } from "zod";
 import {
   SearchSubnetsInputSchema,
@@ -267,14 +274,17 @@ import {
   recordMcpPromptsListEvent,
   recordMcpResourceReadEvent,
   recordMcpResourcesListEvent,
+  recordMcpTaskEvent,
   recordMcpToolCallEvent,
   recordMcpToolsListEvent,
   recordMcpUnknownToolEvent,
   recordUsageEvent,
+  statusClassOf,
   parseUserAgentClient,
   MCP_PERSON_NAMESPACE,
   USAGE_ACCOUNT_NAMESPACE,
   anonymousUsageDistinctId,
+  mcpClientCapabilitiesFromMeta,
   normalizeMcpLlmModel,
   type McpCallContext,
 } from "./usage-telemetry.ts";
@@ -2484,6 +2494,7 @@ interface McpCtx {
   recordMcpToolCallEvent?: AnyFn;
   recordMcpUnknownToolEvent?: AnyFn;
   recordMcpInputRequiredEvent?: AnyFn;
+  recordMcpTaskEvent?: AnyFn;
   recordMcpInitializeEvent?: AnyFn;
   recordMcpToolsListEvent?: AnyFn;
   recordMcpMissingCapabilityEvent?: AnyFn;
@@ -2534,6 +2545,7 @@ type McpDeps = Partial<
     | "recordMcpToolCallEvent"
     | "recordMcpUnknownToolEvent"
     | "recordMcpInputRequiredEvent"
+    | "recordMcpTaskEvent"
     | "recordMcpInitializeEvent"
     | "recordMcpToolsListEvent"
     | "recordMcpMissingCapabilityEvent"
@@ -18058,11 +18070,15 @@ const TOOL_DEFINITION_CACHE = new Map<
 >();
 // Task-augmented tools/call (MCP 2025-11-25): src/mcp-tasks.ts says why the
 // store lives in this process and who may read a task.
-let MCP_TASKS = createMcpTaskStore();
+function newMcpTaskStore() {
+  return createMcpTaskStore({ onLifecycle: handleMcpTaskLifecycle });
+}
+
+let MCP_TASKS = newMcpTaskStore();
 registerModuleStateReset("src/mcp-server.ts", () => {
   TOOL_DEFINITION_CACHE.clear();
   NORMALIZED_TOOL_DEFINITIONS = new WeakMap();
-  MCP_TASKS = createMcpTaskStore();
+  MCP_TASKS = newMcpTaskStore();
 });
 
 /**
@@ -18826,10 +18842,130 @@ function negotiateProtocol(requested: unknown) {
 // but only after recordMcpToolCallEvent (src/usage-telemetry.ts) redacts and
 // size-caps them; see that module's header comment for why (no SDK
 // instrument() wrapper here, so no default redaction pipeline either).
+const MCP_WRITE_CONFIRM_REQUEST_ID = "confirm_write";
+
+/**
+ * Whether the client declared form elicitation on THIS request. Stateless
+ * 2026-07-28 requests declare capabilities in _meta; a client that did not
+ * declare it never receives an input_required round and keeps the old
+ * one-shot behavior.
+ */
+function mcpClientSupportsElicitation(requestMeta: unknown): boolean {
+  const caps = mcpClientCapabilitiesFromMeta(requestMeta);
+  return (
+    caps !== undefined &&
+    (caps.includes("elicitation.form") || caps.includes("elicitation"))
+  );
+}
+
+type McpWriteConfirmation =
+  | {
+      kind: "input_required";
+      result: {
+        content: { type: string; text: string }[];
+        structuredContent: Row;
+        isError: boolean;
+      };
+    }
+  | {
+      kind: "declined";
+      result: {
+        content: { type: string; text: string }[];
+        structuredContent: Row;
+        isError: boolean;
+      };
+    };
+
+/**
+ * A real production input_required round for the write surface tool.
+ *
+ * A write to a third-party subnet API is the kind of call elicitation exists
+ * to confirm. Only clients that declared elicitation on the request get the
+ * round; the first call performs no write, and only an explicit `accept`
+ * response on the retry proceeds. Decline/cancel returns a sanitized tool
+ * error without touching the surface. `inputResponses` content is never
+ * logged or captured (only its action is).
+ */
+function mcpWriteSurfaceConfirmation(
+  params: Row | null,
+  requestMeta: unknown,
+): McpWriteConfirmation | null {
+  if (params?.name !== "write_subnet_surface") return null;
+  if (!mcpClientSupportsElicitation(requestMeta)) return null;
+  const ask = (): McpWriteConfirmation => ({
+    kind: "input_required",
+    result: {
+      content: [
+        {
+          type: "text",
+          text:
+            "Confirmation required before this write is sent. Retry with " +
+            `inputResponses.${MCP_WRITE_CONFIRM_REQUEST_ID}.action = "accept" ` +
+            'to proceed, or "decline"/"cancel" to stop.',
+        },
+      ],
+      structuredContent: {
+        resultType: "input_required",
+        inputRequests: {
+          [MCP_WRITE_CONFIRM_REQUEST_ID]: {
+            method: "elicitation/create",
+            params: {
+              mode: "form",
+              message:
+                "Confirm this write against a subnet surface before it is sent.",
+              requestedSchema: {
+                type: "object",
+                properties: {
+                  confirm: {
+                    type: "boolean",
+                    title: "Confirm write",
+                    description:
+                      "Confirm that this write should be sent to the subnet surface.",
+                  },
+                },
+                required: ["confirm"],
+              },
+            },
+          },
+        },
+      },
+      isError: false,
+    },
+  });
+  const responses = rowOf(params?.inputResponses);
+  const answer = rowOf(responses?.[MCP_WRITE_CONFIRM_REQUEST_ID]);
+  if (!answer) return ask();
+  if (answer.action === "accept") return null;
+  if (answer.action === "decline" || answer.action === "cancel") {
+    return {
+      kind: "declined",
+      result: {
+        content: [
+          {
+            type: "text",
+            text: "Write cancelled: confirmation was declined.",
+          },
+        ],
+        structuredContent: {
+          error: {
+            code: "confirmation_declined",
+            message: "Write cancelled by the caller.",
+          },
+        },
+        isError: true,
+      },
+    };
+  }
+  // Missing/unknown action is treated as unanswered: ask again and never write.
+  return ask();
+}
+
 async function callTool(
   params: Row | null,
   ctx: McpCtx,
   requestMeta?: unknown,
+  wrapperToolLabel?: string,
+  taskId?: string,
 ): Promise<{
   content: { type: string; text: string }[];
   structuredContent: Row;
@@ -18848,8 +18984,11 @@ async function callTool(
           TOOLS_BY_NAME.get(parsed.data.name) ?? { name: parsed.data.name },
         ).readOnlyHint)
     ) {
-      // One transport call is one native tool event, attributed to the actual
-      // target. Reuse its entire dispatcher and the same authenticated ctx.
+      // One transport call is one native tool event. Preserve the raw
+      // registered wrapper as `$mcp_tool_name` and expose the effective target
+      // as `$mcp_exec_tool_call_name` (PostHog's native tool-quality queries
+      // coalesce on it), while all inner attribution (intent, model, input
+      // keys, description, parameters, conversation) comes from the target.
       return callTool(
         {
           ...params,
@@ -18865,11 +19004,14 @@ async function callTool(
         },
         ctx,
         requestMeta,
+        wrapperToolLabel ?? mcpToolLabel(params.name),
+        taskId,
       );
     }
   }
   const startedAt = Date.now();
   const toolLabel = mcpToolLabel(params?.name);
+  const rawToolLabel = wrapperToolLabel ?? toolLabel;
   const {
     intent,
     conversationId,
@@ -18885,7 +19027,9 @@ async function callTool(
   // Resolve once before dispatch so a fault and its tool event carry the same
   // handle, client and model. Per-call data never mutates the shared batch ctx.
   const nativeMcp: McpCallContext = {
-    toolName: toolLabel,
+    toolName: rawToolLabel,
+    ...(wrapperToolLabel ? { execToolCallName: toolLabel } : {}),
+    ...(taskId ? { taskId } : {}),
     toolDescription: advertisedToolDescription(params?.name),
     sessionId: ctx.sessionId,
     requestMeta,
@@ -18898,7 +19042,11 @@ async function callTool(
     ...mcpModelAttribution(params, llmModel),
     ...mcpAttributionFor(ctx),
   };
+  const confirmation = mcpWriteSurfaceConfirmation(params, requestMeta);
   const { result, backendTimings } = await withOperationTiming(async () => {
+    if (confirmation) {
+      return { result: confirmation.result, backendTimings: requestTimings() };
+    }
     const result = await withRequestCounters(() =>
       dispatchTool(params, ctx, nativeMcp),
     );
@@ -18909,21 +19057,37 @@ async function callTool(
   const errorCode = toolFailure?.code;
   const unregistered =
     toolLabel === undefined || toolLabel === UNREGISTERED_MCP_TOOL_LABEL;
+  const execToolCallName =
+    wrapperToolLabel &&
+    toolLabel !== undefined &&
+    toolLabel !== UNREGISTERED_MCP_TOOL_LABEL
+      ? toolLabel
+      : undefined;
   const inputRequired =
     !unregistered &&
     result.isError !== true &&
     isMcpInputRequiredResult(result.structuredContent);
   if (!inputRequired) {
     scheduleToolUsageEvent(ctx, {
-      mcpTool: toolLabel,
+      mcpTool: rawToolLabel,
       ok: result.isError !== true,
       durationMs,
+      ...(execToolCallName ? { execToolCallName } : {}),
+      ...(taskId ? { taskId } : {}),
       ...(result.isError ? { errorCode } : {}),
     });
   }
   if (unregistered) {
     if (typeof params?.name === "string" && params.name.trim()) {
-      scheduleMcpUnknownToolEvent(ctx, nativeMcp);
+      scheduleMcpUnknownToolEvent(ctx, {
+        ...nativeMcp,
+        toolName: toolLabel,
+        execToolCallName: undefined,
+        durationMs,
+        isError: result.isError === true,
+        errorCode: "unknown_tool",
+        parameters: toolParameters,
+      });
     }
   } else if (inputRequired) {
     scheduleMcpInputRequiredEvent(ctx, {
@@ -19143,8 +19307,10 @@ const MCP_LABELLED_METHODS = new Set([
   "resources/unsubscribe",
   "prompts/list",
   "prompts/get",
+  "completion/complete",
   "notifications/initialized",
   "notifications/cancelled",
+  "notifications/progress",
   "tasks/get",
   "tasks/result",
   "tasks/list",
@@ -19261,6 +19427,7 @@ function scheduleMcpProtocolUsageEvent(
   method: string,
   ok: boolean,
   durationMs: number,
+  errorCode?: string,
 ) {
   if (MCP_SELF_INSTRUMENTED_METHODS.has(method)) return;
   scheduleToolUsageEvent(ctx, {
@@ -19273,6 +19440,7 @@ function scheduleMcpProtocolUsageEvent(
     durationMs,
     client: ctx?.clientName,
     authTier: ctx?.authTier,
+    ...(errorCode !== undefined && !ok ? { errorCode } : {}),
   });
 }
 
@@ -19317,6 +19485,111 @@ function scheduleMcpInputRequiredEvent(
   } catch {
     // Analytics never changes the tool response.
   }
+}
+
+interface McpTaskTelemetryMeta {
+  ctx: McpCtx;
+  base: McpCallContext;
+  ownerScope: "account" | "session" | "unbound";
+}
+
+function taskOutcomeErrorCode(
+  outcome: McpTaskOutcome | undefined,
+): string | undefined {
+  return outcome?.errorCode;
+}
+
+/**
+ * Schedule one bounded custom task-lifecycle event. Never throws, and never
+ * depends on the creating invocation still being active: the recorder is
+ * invoked before waitUntil, so a native task that settles after its response
+ * invocation finished still delivers its completion telemetry.
+ */
+function scheduleMcpTaskEvent(
+  ctx: McpCtx,
+  event: Parameters<typeof recordMcpTaskEvent>[1],
+): Promise<unknown> {
+  try {
+    const injected = typeof ctx?.recordMcpTaskEvent === "function";
+    const record = ctx?.recordMcpTaskEvent ?? recordMcpTaskEvent;
+    const pending = Promise.resolve(
+      record(ctx?.env, event, { distinctId: ctx?.distinctId }),
+    ).catch(() => false);
+    // Independent capture scheduling: the built-in recorder is bounded by its
+    // capture-request timeout, so it can ride waitUntil for delivery. An
+    // injected recorder may never settle, so it is never allowed to hold an
+    // invocation or native drain open.
+    if (!injected) {
+      try {
+        ctx?.executionCtx?.waitUntil?.(pending);
+      } catch {
+        // Native invocation already finished; the recorder call above still
+        // runs detached, which is the late-delivery path this exists for.
+      }
+    }
+    return pending;
+  } catch {
+    // Analytics never changes the task response.
+    return Promise.resolve(false);
+  }
+}
+
+function handleMcpTaskLifecycle(event: McpTaskLifecycleEvent) {
+  const meta = event.meta as McpTaskTelemetryMeta;
+  const outcome = event.outcome;
+  scheduleMcpTaskEvent(meta.ctx, {
+    ...meta.base,
+    phase: event.type,
+    taskId: event.task.taskId,
+    status: event.task.status,
+    ownerScope: meta.ownerScope,
+    ttlMs: event.task.ttl,
+    ...(event.queueDurationMs !== undefined
+      ? { queueDurationMs: event.queueDurationMs }
+      : {}),
+    ...(event.resultDurationMs !== undefined
+      ? { resultDurationMs: event.resultDurationMs }
+      : {}),
+    elapsedMs: event.elapsedMs,
+    ...(typeof event.cancelledWhileRunning === "boolean"
+      ? { cancelledWhileRunning: event.cancelledWhileRunning }
+      : {}),
+    ...(outcome
+      ? {
+          isError: outcome.isError,
+          ...(taskOutcomeErrorCode(outcome) !== undefined
+            ? { errorCode: taskOutcomeErrorCode(outcome) }
+            : {}),
+          ...(outcome.resultType ? { resultType: outcome.resultType } : {}),
+        }
+      : {}),
+  });
+}
+
+function scheduleMcpTaskResultEvent(
+  ctx: McpCtx,
+  event: {
+    taskId: string;
+    startedAt: number;
+    status: string;
+    isError: boolean;
+    errorCode?: string;
+    resultType?: string;
+  },
+) {
+  scheduleMcpTaskEvent(ctx, {
+    toolName: undefined,
+    phase: "result",
+    taskId: event.taskId,
+    status: event.status,
+    resultWaitMs: Math.max(0, Date.now() - event.startedAt),
+    isError: event.isError,
+    ...(event.errorCode !== undefined ? { errorCode: event.errorCode } : {}),
+    ...(event.resultType !== undefined ? { resultType: event.resultType } : {}),
+    sessionId: ctx.sessionId,
+    timestampMs: event.startedAt,
+    ...mcpAttributionFor(ctx),
+  });
 }
 
 // #8963: tools/list was previously the one MCP method that produced no
@@ -19862,6 +20135,7 @@ export function isDispatchableJsonRpcMessage(
 // Dispatch a single JSON-RPC message. Returns the response object for requests,
 // or null for notifications (no id).
 async function dispatchMessage(message: Row, ctx: McpCtx) {
+  const startedAt = Date.now();
   const isNotification =
     message === null ||
     typeof message !== "object" ||
@@ -19870,6 +20144,18 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
   const id = isNotification ? null : message.id;
 
   if (!isDispatchableJsonRpcMessage(message)) {
+    // Valid JSON that is not a JSON-RPC 2.0 message is answered inside a 200
+    // JSON-RPC error (or ignored as a malformed notification), so it never
+    // trips the HTTP non-2xx refusal boundary. Record it as a bounded failed
+    // protocol exchange without changing the protocol reply.
+    scheduleToolUsageEvent(ctx, {
+      route: `${MCP_PROTOCOL_ROUTE_PREFIX}invalid_request`,
+      ok: false,
+      durationMs: Date.now() - startedAt,
+      errorCode: "invalid_request",
+      client: ctx.clientName,
+      authTier: ctx.authTier,
+    });
     if (isNotification) return null;
     return rpcError(id, RPC_INVALID_REQUEST, "Invalid JSON-RPC request.");
   }
@@ -19886,7 +20172,6 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
   // catch and by the unknown-method default -- an unknown method returns
   // rpcError without throwing, so timing alone would have recorded it as a
   // success.
-  const startedAt = Date.now();
   let dispatchOk = true;
   let protocolTelemetry:
     { record: (ctx: McpCtx, event: Row) => void; event: Row } | undefined;
@@ -20001,11 +20286,67 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
         const taskRequest = rowOf(params?.task);
         if (taskRequest && !isNotification) {
           const { task: _task, ...inline } = params ?? {};
-          const running = MCP_TASKS.create(
-            mcpTaskOwner(ctx),
-            taskRequest.ttl,
-            () => callTool(inline, ctx, params?._meta),
-          );
+          const owner = mcpTaskOwner(ctx);
+          const taskToolLabel = mcpToolLabel(params?.name);
+          const { intent: taskIntent, llmModel: taskLlmModel } =
+            splitMcpAnalyticsArguments(rowOf(params?.arguments));
+          const base: McpCallContext = {
+            toolName: taskToolLabel,
+            toolDescription: advertisedToolDescription(params?.name),
+            sessionId: ctx.sessionId,
+            requestMeta: params?._meta,
+            timestampMs: startedAt,
+            ...mcpInputProperties(params),
+            ...(taskIntent ? { intent: taskIntent } : {}),
+            ...mcpModelAttribution(params, taskLlmModel),
+            ...mcpAttributionFor(ctx),
+          };
+          const meta: McpTaskTelemetryMeta = {
+            ctx,
+            base,
+            ownerScope:
+              owner === null
+                ? "unbound"
+                : owner.startsWith("account:")
+                  ? "account"
+                  : "session",
+          };
+          let running;
+          try {
+            running = MCP_TASKS.create(
+              owner,
+              taskRequest.ttl,
+              (createdTask) =>
+                callTool(
+                  inline,
+                  ctx,
+                  params?._meta,
+                  undefined,
+                  createdTask.taskId,
+                ),
+              meta,
+            );
+          } catch (error) {
+            // tools/call is self-instrumented; a task creation refusal never
+            // reached callTool, so record its failure here instead of losing it.
+            scheduleToolUsageEvent(ctx, {
+              mcpTool: taskToolLabel,
+              ok: false,
+              durationMs: Date.now() - startedAt,
+              errorCode: classifyMcpTaskCreationError(error),
+            });
+            throw error;
+          }
+          // Hold on the task store's own tool-settlement promise, never on
+          // telemetry delivery. This keeps the background task alive for its
+          // owner without letting a slow or never-settling recorder/promise
+          // block the invocation or native drain.
+          try {
+            ctx.executionCtx?.waitUntil?.(MCP_TASKS.settled(running.taskId));
+          } catch {
+            // Already-finished native invocation; the task still runs and
+            // lifecycle captures schedule independently.
+          }
           return rpcResult(id, { task: running });
         }
         const result = await callTool(params, ctx, params?._meta);
@@ -20017,13 +20358,39 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
           : rpcResult(id, {
               ...MCP_TASKS.get(params?.taskId, mcpTaskOwner(ctx)),
             });
-      case "tasks/result":
-        return isNotification
-          ? null
-          : rpcResult(
-              id,
-              await MCP_TASKS.result(params?.taskId, mcpTaskOwner(ctx)),
-            );
+      case "tasks/result": {
+        if (isNotification) return null;
+        const resultStartedAt = Date.now();
+        const owner = mcpTaskOwner(ctx);
+        const result = await MCP_TASKS.result(params?.taskId, owner);
+        // Only the store-validated task id may enter analytics; an arbitrary
+        // caller-supplied params.taskId never becomes a property.
+        const related = rowOf(rowOf(result._meta)?.[RELATED_TASK_META_KEY]);
+        // MCP_TASKS.result always stamps its store-validated task id here; the
+        // cast avoids ever trusting the caller-supplied params.taskId.
+        const validatedTaskId = related?.taskId as string;
+        let status = "completed";
+        try {
+          status = MCP_TASKS.get(validatedTaskId, owner).status;
+        } catch {
+          // Expired between settle and get: keep the completed fallback.
+        }
+        const structured = rowOf(result.structuredContent);
+        const failure = rowOf(structured?.error);
+        scheduleMcpTaskResultEvent(ctx, {
+          taskId: validatedTaskId,
+          startedAt: resultStartedAt,
+          status,
+          isError: result.isError === true,
+          ...(typeof failure?.code === "string"
+            ? { errorCode: failure.code }
+            : {}),
+          ...(typeof structured?.resultType === "string"
+            ? { resultType: structured.resultType }
+            : {}),
+        });
+        return rpcResult(id, result);
+      }
       case "tasks/list":
         return isNotification
           ? null
@@ -20111,9 +20478,11 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
           : rpcResult(id, await completeArgument(params, ctx));
       case "notifications/initialized":
       case "notifications/cancelled":
+      case "notifications/progress":
         return null;
       default:
         dispatchOk = false;
+        protocolErrorCode = "method_not_found";
         return isNotification
           ? null
           : rpcError(id, RPC_METHOD_NOT_FOUND, `Unknown method: ${method}`);
@@ -20212,6 +20581,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
       method,
       dispatchOk,
       Date.now() - startedAt,
+      protocolErrorCode,
     );
   }
 }
@@ -20437,6 +20807,7 @@ async function buildContext(
     recordMcpToolCallEvent: deps.recordMcpToolCallEvent,
     recordMcpUnknownToolEvent: deps.recordMcpUnknownToolEvent,
     recordMcpInputRequiredEvent: deps.recordMcpInputRequiredEvent,
+    recordMcpTaskEvent: deps.recordMcpTaskEvent,
     recordMcpInitializeEvent: deps.recordMcpInitializeEvent,
     recordMcpToolsListEvent: deps.recordMcpToolsListEvent,
     // The resource/prompt four belong in the same list for the same reason the
@@ -21148,6 +21519,14 @@ export function alertTriggerErrorCode(status: number): string {
   return "alert_trigger_error";
 }
 
+/** Identity resolved before a pre-dispatch refusal, carried back out for telemetry. */
+export interface McpRefusalIdentity {
+  authTier?: string;
+  accountId?: string | null;
+  githubLogin?: unknown;
+  oauthClientId?: string | null;
+}
+
 /**
  * Record a refusal that never reached a handler, without ever touching the
  * response.
@@ -21176,6 +21555,7 @@ export function scheduleMcpRefusalEvent(
    * throttle is exactly the kind of code whose boundary must be asserted
    * deterministically rather than slept at. */
   nowMs: number = Date.now(),
+  identity: McpRefusalIdentity = {},
 ) {
   try {
     if (!isUsageTelemetryConfigured(env)) return;
@@ -21183,15 +21563,69 @@ export function scheduleMcpRefusalEvent(
     if (reason === null) return;
     const suppressed = admitMcpRefusalCapture(env, reason, nowMs);
     if (suppressed === null) return;
+    const rawSession = request.headers.get("mcp-session-id");
+    const sessionId = isValidMcpSessionId(rawSession) ? rawSession : undefined;
+    const userAgent = request.headers.get("user-agent");
+    const parsedClient = parseUserAgentClient(userAgent);
+    const accountId = identity.accountId ?? null;
+    const resolveDistinctId = ():
+      string | undefined | Promise<string | undefined> => {
+      if (identity.oauthClientId) {
+        return `${MCP_OAUTH_CLIENT_NAMESPACE}${identity.oauthClientId}`;
+      }
+      const authenticated = mcpDistinctId(identity.githubLogin, null, {
+        accountId,
+      });
+      if (authenticated !== undefined) return authenticated;
+      const salt = env.USAGE_DISTINCT_ID_SALT;
+      if (typeof salt === "string" && salt) {
+        const clientIp = resolveClientIp(request);
+        if (clientIp !== ANONYMOUS_CLIENT_KEY) {
+          return anonymousUsageDistinctId(salt, clientIp).then((anonymousId) =>
+            mcpDistinctId(identity.githubLogin, sessionId ?? null, {
+              accountId,
+              anonymousId,
+            }),
+          );
+        }
+      }
+      return mcpDistinctId(identity.githubLogin, sessionId ?? null, {
+        accountId,
+      });
+    };
+    const scheduleRefusal = (
+      emit: (distinctId: string | undefined) => unknown,
+    ): Promise<unknown> => {
+      const resolved = resolveDistinctId();
+      if (
+        resolved &&
+        typeof (resolved as Promise<string | undefined>).then === "function"
+      ) {
+        return Promise.resolve(resolved)
+          .then((distinctId) => emit(distinctId))
+          .catch(() => false);
+      }
+      try {
+        return Promise.resolve(emit(resolved as string | undefined)).catch(
+          () => false,
+        );
+      } catch {
+        return Promise.resolve(false);
+      }
+    };
     const record = (deps.recordUsageEvent ?? recordUsageEvent) as AnyFn;
-    const pending = Promise.resolve(
+    const pending = scheduleRefusal((distinctId) =>
       record(
         env,
         {
           route: `${MCP_PROTOCOL_ROUTE_PREFIX}refused:${reason}`,
           ok: false,
+          errorCode: reason,
+          statusClass: statusClassOf(response.status),
           status: response.status,
           method: request.method,
+          client: parsedClient.clientName,
+          ...(identity.authTier ? { authTier: identity.authTier } : {}),
           // REQUIRED, and its absence meant this event never existed.
           //
           // buildUsageProperties returns null — and recordUsageEvent then
@@ -21210,11 +21644,16 @@ export function scheduleMcpRefusalEvent(
           // `mcp:refused:*` route label, so any percentile broken down by
           // route excludes them by construction.
           durationMs: 0,
-          ...(suppressed > 0 ? { suppressed_occurrences: suppressed } : {}),
+          ...(suppressed > 0
+            ? {
+                suppressedOccurrences: suppressed,
+                suppressed_occurrences: suppressed,
+              }
+            : {}),
         },
-        {},
+        distinctId ? { distinctId } : {},
       ),
-    ).catch(() => false);
+    );
     deps.executionCtx?.waitUntil?.(pending);
 
     // Preserve the refusal's diagnostic dimensions as mcp_request_refused.
@@ -21223,7 +21662,7 @@ export function scheduleMcpRefusalEvent(
     // Reuse the recorder and storm throttle without adding another capture.
     const recordMcp = (deps.recordMcpToolCallEvent ??
       recordMcpToolCallEvent) as AnyFn;
-    const pendingMcp = Promise.resolve(
+    const pendingMcp = scheduleRefusal((distinctId) =>
       recordMcp(
         env,
         {
@@ -21235,9 +21674,8 @@ export function scheduleMcpRefusalEvent(
           // separates a HEAD-probing scanner's 405 from a client's 400 without
           // decoding the reason vocabulary.
           errorStatus: response.status,
-          // Unmeasurable rather than instant: the gate rejected before any
-          // handler ran, so there is no duration to report. The recorder omits
-          // a zero for exactly this reason.
+          // The gate rejected before any handler ran; 0 is the measured
+          // duration and stays numeric on the event (never null).
           durationMs: 0,
           // SPREAD, not assigned: parseUserAgentClient returns a
           // {clientName, clientVersion} bag. Assigning the bag itself to
@@ -21245,11 +21683,18 @@ export function scheduleMcpRefusalEvent(
           // every refusal since #10810 shipped with no client at all, and the
           // scanner-vs-real-client split this field exists for was
           // unanswerable.
-          ...parseUserAgentClient(request.headers.get("user-agent")),
-          clientUserAgent: request.headers.get("user-agent"),
+          ...parsedClient,
+          clientUserAgent: userAgent,
           vendorClient: request.headers.get("x-anthropic-client"),
           clientNameSource: "user_agent",
-          sessionId: request.headers.get("mcp-session-id"),
+          sessionId,
+          ...(identity.authTier ? { authTier: identity.authTier } : {}),
+          ...(suppressed > 0
+            ? {
+                suppressedOccurrences: suppressed,
+                suppressed_occurrences: suppressed,
+              }
+            : {}),
           // WHAT was refused (#10810). The usage_event above has carried the
           // method all along; the $mcp_tool_call family -- the one MCP
           // Analytics actually reads -- had neither, which left the largest
@@ -21264,9 +21709,9 @@ export function scheduleMcpRefusalEvent(
           serverName: MCP_SERVER_INFO.name,
           serverVersion: MCP_SERVER_VERSION,
         },
-        {},
+        distinctId ? { distinctId } : {},
       ),
-    ).catch(() => false);
+    );
     deps.executionCtx?.waitUntil?.(pendingMcp);
   } catch {
     // Telemetry must never surface into the MCP path.
@@ -21395,8 +21840,23 @@ export async function handleMcpRequest(
   env: Env,
   deps: McpDeps = {},
 ) {
-  const response = await dispatchMcpRequest(request, env, deps);
-  if (!response.ok) scheduleMcpRefusalEvent(request, env, deps, response);
+  const refusalIdentity: McpRefusalIdentity = {};
+  const response = await dispatchMcpRequest(
+    request,
+    env,
+    deps,
+    refusalIdentity,
+  );
+  if (!response.ok) {
+    scheduleMcpRefusalEvent(
+      request,
+      env,
+      deps,
+      response,
+      Date.now(),
+      refusalIdentity,
+    );
+  }
   return response;
 }
 
@@ -21563,6 +22023,7 @@ async function dispatchMcpRequest(
   request: Request,
   env: Env,
   deps: McpDeps = {},
+  refusalIdentity: McpRefusalIdentity = {},
 ) {
   const {
     rejection,
@@ -21573,6 +22034,10 @@ async function dispatchMcpRequest(
     oauthAccountMissing,
     oauthClient,
   } = await enforceMcpRateLimit(request, env, deps.executionCtx);
+  refusalIdentity.authTier = authTier;
+  refusalIdentity.accountId = accountId;
+  refusalIdentity.githubLogin = deps.executionCtx?.props?.githubLogin;
+  refusalIdentity.oauthClientId = oauthClient?.oauthClientId ?? null;
   if (rejection) return rejection;
 
   // Reuse the gate's verified identity: a header or session id is not proof

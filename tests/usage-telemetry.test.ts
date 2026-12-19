@@ -31,6 +31,7 @@ import {
   recordMcpPromptsListEvent,
   recordMcpResourceReadEvent,
   recordMcpResourcesListEvent,
+  recordMcpTaskEvent,
   recordMcpToolsListEvent,
   recordUsageEvent,
   MCP_PERSON_NAMESPACE,
@@ -459,7 +460,7 @@ describe("recordMcpToolCallEvent", () => {
         assert.equal(props.mcp_core_call_count, undefined);
         assert.equal(props.mcp_core_duration_ms, undefined);
       }
-      assert.equal(props.$mcp_duration_ms, undefined);
+      assert.equal(props.$mcp_duration_ms, 0);
     }
   });
 
@@ -1118,7 +1119,7 @@ describe("current MCP event families and metadata", () => {
       true,
     );
     const properties = calls[0].body.properties;
-    assert.equal(properties.$mcp_duration_ms, undefined);
+    assert.equal(properties.$mcp_duration_ms, 0);
     assert.deepEqual(properties.$mcp_parameters, { netuid: 1 });
     assert.deepEqual(properties.$mcp_input_requests, { bad: {}, unknown: {} });
     assert.deepEqual(properties.$mcp_input_request_methods, []);
@@ -2438,17 +2439,16 @@ describe("recordMcpToolCallEvent — #8963 properties", () => {
     assert.ok(!("$mcp_error_code" in props));
   });
 
-  // Cloudflare Workers freeze Date.now() between I/O operations, so a call
-  // that rejects before doing any I/O measures exactly 0 — a fabricated value,
-  // not a fast call. 15% of production error events carried this zero.
-  test("omits duration entirely when the clock never advanced", async () => {
+  // Validation failures can complete before any I/O, so a measured zero is
+  // still a valid numeric duration and must not be omitted (live acceptance).
+  test("keeps a measured zero duration numeric instead of omitting it", async () => {
     const calls: Row[] = [];
     await recordMcpToolCallEvent(
       CONFIGURED_8963,
       { toolName: "get_subnet", isError: true, durationMs: 0 },
       { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
     );
-    assert.ok(!("$mcp_duration_ms" in calls[0].body.properties));
+    assert.equal(calls[0].body.properties.$mcp_duration_ms, 0);
   });
 
   test("still records a genuine sub-millisecond duration once rounded up", async () => {
@@ -3614,6 +3614,20 @@ describe("every recorder stamps the deployment dimensions", () => {
         recordMcpMissingCapabilityEvent(
           env,
           { intent: "needed per-validator slippage, no tool has it" },
+          deps,
+        ),
+    ],
+    [
+      "mcp_task_created",
+      (env, deps) =>
+        recordMcpTaskEvent(
+          env,
+          {
+            phase: "created",
+            taskId: "task-1",
+            status: "working",
+            toolName: "get_subnet",
+          },
           deps,
         ),
     ],
