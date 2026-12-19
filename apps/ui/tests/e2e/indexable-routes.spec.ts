@@ -812,7 +812,10 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // compressed; 244 KiB measured on #13733's build.
     // gzip 244 -> 246: the heatmap, the raw 758 -> 761 above, compressed, by
     // the same estimate.
-    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(246);
+    // gzip 246 -> 247: browser error metadata + authenticated identity/opt-out
+    // analytics in the root entry (#14206), 1 KiB compressed; measured 247
+    // KiB gzip on that build.
+    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(247);
     const source = entry.toString("utf8");
     expect(source, "the global entry contains the full query registry").not.toContain(
       "subnet-overview",
