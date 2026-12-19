@@ -102,14 +102,19 @@ async function cost(
   };
 }
 
-/** One statement's plan with its buffers, printed whole for the run's log. */
+/** One statement's plan with its buffers, printed whole for the run's log
+ * and returned for assertions on its shape. */
 async function plan(name: string, sql: string, params: unknown[] = []) {
   const { rows } = await client.query<{ "QUERY PLAN": string }>(
     `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF) ${toPositionalPlaceholders(sql)}`,
     params,
   );
-  for (const row of rows)
+  let text = "";
+  for (const row of rows) {
+    text += `${row["QUERY PLAN"]}\n`;
     console.log(`chain-core-plan ${name}: ${row["QUERY PLAN"]}`);
+  }
+  return text;
 }
 
 /** The API's own read of a page's keys, every statement costed as it runs. */
@@ -448,7 +453,15 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       together: togetherSparse,
       apart_pages: apartSparse,
     };
-    await plan("sparse-render", sparse.sql, sparse.params);
+    const sparsePlan = await plan("sparse-render", sparse.sql, sparse.params);
+    // The exact-keys read must stay a key-driven nested loop: the regression
+    // this guards (#14213's run) pulled the row render up and hash-joined the
+    // key list against a parallel append that decompressed every chunk the
+    // keys span. Runtime chunk exclusion is what keeps each key's probe on
+    // its own chunk.
+    assert.match(sparsePlan, /Custom Scan \(ChunkAppend\) on extrinsics/);
+    assert.match(sparsePlan, /Chunks excluded during runtime/);
+    assert.doesNotMatch(sparsePlan, /Hash Join/);
     // The exact-VALUES read must never cost more than one lookup a key: it
     // renders the same rows in one statement, so a shared plan can only save
     // the lookups whose values repeat. These keys sit 100 blocks apart in the
@@ -458,6 +471,147 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     assert.ok(
       togetherSparse.pages <= apartSparse,
       `exact sparse keys ${togetherSparse.pages} pages, one lookup a key ${apartSparse}`,
+    );
+  });
+
+  it("clusters keys across one compressed batch's blocks into one decompression", async () => {
+    // A page whose keys spread across the ~70 blocks one compressed batch
+    // covers: 16 keys, 4 blocks apart, span 60, inside chunk 1's columnstore.
+    // The old 32-block window split this page in two and decompressed the
+    // same batch twice; 64 reads it once.
+    const keys: [number, number][] = Array.from(
+      { length: 16 },
+      (_, index) => [BASE + 3060 - index * 4, 0] as [number, number],
+    );
+    assert.ok(keys[0]![0] - keys.at(-1)![0] <= CHAIN_CORE_ROW_CLUSTER_BLOCKS);
+    const render = chainCoreExtrinsicRows(COLUMNS, "finney", keys);
+    // The discriminating shape: one lookup for the page, where the old
+    // window issued two.
+    assert.equal(render.sql.split(" UNION ALL ").length, 1);
+    const together = await cost(render.sql, render.params);
+    const read = (
+      await client.query(toPositionalPlaceholders(render.sql), render.params)
+    ).rows;
+    let apart = 0;
+    const rows: unknown[] = [];
+    for (const key of keys) {
+      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
+      apart += (await cost(one.sql, one.params)).pages;
+      rows.push(
+        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
+          .rows,
+      );
+    }
+    assert.deepEqual(read, rows);
+    assert.deepEqual(
+      read.map((row) => {
+        const { block_number, extrinsic_index } = row as Record<
+          string,
+          unknown
+        >;
+        return [block_number, extrinsic_index].map(Number);
+      }),
+      keys,
+    );
+    measured.batch_render = { together, apart_pages: apart };
+    await plan("batch-render", render.sql, render.params);
+    // Every key shares the batch its neighbours decompress: one run reads
+    // the batch once where a lookup a key read it sixteen times.
+    assert.ok(
+      together.pages * 2 < apart,
+      `one run ${together.pages} pages, one lookup a key ${apart}`,
+    );
+
+    // On the open chunks there is no batch to share, and the planner reads
+    // the blocks a run spans whatever shape carries the keys: a block range
+    // over the span and a disjunct of exact equalities both measured 277
+    // pages against 128 for sixteen probes, which never touched the primary
+    // key the way a probe a key does. What the run buys here is the
+    // statement: one round trip instead of sixteen, so the bar is the wall
+    // clock, not the buffer touches.
+    const openKeys: [number, number][] = Array.from(
+      { length: 16 },
+      (_, index) => [BASE + 56260 - index * 4, 0] as [number, number],
+    );
+    assert.ok(
+      openKeys[0]![0] - openKeys.at(-1)![0] <= CHAIN_CORE_ROW_CLUSTER_BLOCKS,
+    );
+    const openRender = chainCoreExtrinsicRows(COLUMNS, "finney", openKeys);
+    assert.equal(openRender.sql.split(" UNION ALL ").length, 1);
+    const openTogether = await cost(openRender.sql, openRender.params);
+    const openRead = (
+      await client.query(
+        toPositionalPlaceholders(openRender.sql),
+        openRender.params,
+      )
+    ).rows;
+    let openApart = 0;
+    let openApartMs = 0;
+    const openRows: unknown[] = [];
+    for (const key of openKeys) {
+      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
+      const spent = await cost(one.sql, one.params);
+      openApart += spent.pages;
+      openApartMs += spent.ms;
+      openRows.push(
+        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
+          .rows,
+      );
+    }
+    assert.deepEqual(openRead, openRows);
+    measured.open_render = {
+      together: openTogether,
+      apart_pages: openApart,
+      apart_ms: openApartMs,
+    };
+    await plan("open-render", openRender.sql, openRender.params);
+    assert.ok(
+      openTogether.ms <= openApartMs,
+      `one run ${openTogether.ms} ms, one lookup a key ${openApartMs} ms`,
+    );
+
+    // The window also decides which shape a page takes: wider runs mean
+    // fewer of them, and a page that crosses under the four-run line leaves
+    // the exact-VALUES path for run lookups. Ten keys twenty blocks apart
+    // span 180: three runs under this window, five — and so the
+    // exact-VALUES path — under the old one. Three lookups still beat ten
+    // statements, so this bar too is the wall clock.
+    const spreadKeys: [number, number][] = Array.from(
+      { length: 10 },
+      (_, index) => [BASE + 56180 - index * 20, 0] as [number, number],
+    );
+    const spreadRender = chainCoreExtrinsicRows(COLUMNS, "finney", spreadKeys);
+    assert.equal(spreadRender.sql.split(" UNION ALL ").length, 3);
+    const spreadTogether = await cost(spreadRender.sql, spreadRender.params);
+    const spreadRead = (
+      await client.query(
+        toPositionalPlaceholders(spreadRender.sql),
+        spreadRender.params,
+      )
+    ).rows;
+    let spreadApart = 0;
+    let spreadApartMs = 0;
+    const spreadRows: unknown[] = [];
+    for (const key of spreadKeys) {
+      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
+      const spent = await cost(one.sql, one.params);
+      spreadApart += spent.pages;
+      spreadApartMs += spent.ms;
+      spreadRows.push(
+        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
+          .rows,
+      );
+    }
+    assert.deepEqual(spreadRead, spreadRows);
+    measured.spread_render = {
+      together: spreadTogether,
+      apart_pages: spreadApart,
+      apart_ms: spreadApartMs,
+    };
+    await plan("spread-render", spreadRender.sql, spreadRender.params);
+    assert.ok(
+      spreadTogether.ms <= spreadApartMs,
+      `spread runs ${spreadTogether.ms} ms, one lookup a key ${spreadApartMs} ms`,
     );
   });
 

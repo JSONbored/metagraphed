@@ -681,10 +681,13 @@ export const CHAIN_CORE_EXTRINSIC_ROW =
 /**
  * How far apart, in blocks, two of a page's keys may be and still be read by
  * one lookup. A compressed batch holds about a thousand extrinsics, which at
- * finney's 14 to 30 a block spans 35 to 70 blocks, so keys this close share
- * one batch, or two at a boundary.
+ * finney's head's 14 a block spans about 70 blocks, so a window this wide
+ * reads one batch, or two at a boundary, and every key it holds shares that
+ * one decompression. The window's waste is bounded by its width: a page's
+ * runs cross at most one batch boundary each, and an open chunk pays the
+ * span in buffer hits, paid back by reading the page in one statement.
  */
-export const CHAIN_CORE_ROW_CLUSTER_BLOCKS = 32;
+export const CHAIN_CORE_ROW_CLUSTER_BLOCKS = 64;
 
 /** A page's keys, newest first, in runs whose blocks lie within
  * CHAIN_CORE_ROW_CLUSTER_BLOCKS of the run's newest. */
@@ -704,8 +707,10 @@ function keyClusters(
 
 /**
  * The rows for exactly the keys a page chose, newest first: one lookup a run
- * of nearby keys, each run's block range constant, so the columnstore opens
- * that run's chunk and batch alone and decompresses it once. One lookup a key
+ * of nearby keys, addressed by the run's exact (block, index) tuples, so a
+ * compressed chunk opens only the batches containing a key and decompresses
+ * each once, and every chunk serves the whole run as one statement. One
+ * lookup a key
  * decompressed the same batch once for every key in it: an owner's page of
  * 100 keys in bursts of adjacent blocks took 10.5 s (#13723, the plan logged
  * 2026-12-08). A key list under one block range instead opened every chunk
@@ -757,13 +762,19 @@ export function chainCoreExtrinsicRows(
         `AND x.extrinsic_index = ?${check})`
       );
     }
-    const low = run.at(-1)![0];
-    const high = run[0]![0];
-    params.push(network, low, high, ...run.flat());
+    // One disjunct of exact (block, index) equalities a key, under the
+    // shared network: a compressed chunk reads this as its per-key batch
+    // selections and decompresses each batch once. The planner serves an
+    // open chunk from the block-number index whatever shape carries the
+    // keys — a block range and this disjunct measured the same buffers —
+    // so what an open chunk buys here is the one statement, not the pages.
+    const probe = "(x.block_number = ? AND x.extrinsic_index = ?)";
+    params.push(network, ...run.flat());
     if (hash !== null) params.push(hash);
     return (
-      `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? AND x.block_number BETWEEN ? AND ? ` +
-      `AND (x.block_number, x.extrinsic_index) IN (${run.map(() => "(?, ?)").join(", ")})${check})`
+      `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? AND (` +
+      run.map(() => probe).join(" OR ") +
+      `)${check})`
     );
   });
   return {

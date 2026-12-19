@@ -708,13 +708,11 @@ test("a settled extrinsic row is rendered once: a repeat page renders only the r
   assert.deepEqual(await page(3), first);
   assert.equal(renders.length, 1);
   // A longer page renders only the rows the first did not: its two new keys
-  // sit within one block cluster, so they are one lookup bounded by their
-  // blocks (network, low, high, then each key's block and index).
+  // sit within one block cluster, so they are one lookup over their exact
+  // keys (network, then each key's block and index).
   const longer = await page(5);
   assert.equal(renders.length, 2);
   assert.deepEqual(renders[1]!.slice(1).map(Number), [
-    BASE + 1,
-    BASE + 2,
     BASE + 2,
     0,
     BASE + 1,
