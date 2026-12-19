@@ -42,6 +42,23 @@ const requireOptional = createRequire(import.meta.url);
 const renderer = requireOptional.resolve("workers-og");
 const rendererDigest = "f34a7857be0f14c65ee0d45c8f0b3162a55fba21a1ce1fd60de47b0854b5326c";
 
+const OG_RENDER =
+  'new Yu(o,{fitTo:"width"in a?{mode:"width",value:a.width}:{mode:"height",value:a.height}}).render().asPng()';
+const OG_RECLAIM =
+  '(()=>{const nativeRenderer=new Yu(o,{fitTo:"width"in a?{mode:"width",value:a.width}:{mode:"height",value:a.height}});let nativeImage;try{nativeImage=nativeRenderer.render();return nativeImage.asPng()}finally{nativeImage?.free();nativeRenderer.free()}})()';
+
+// The same pinned renderer constructs Resvg and RenderedImage WASM objects
+// without freeing either; loadRenderer only makes the initialisers idempotent.
+// Reclaim both after asPng and refuse a renderer change that drops the site
+// (MET-8509).
+function reclaimOgRenderer(source: string) {
+  const parts = source.split(OG_RENDER);
+  if (parts.length !== 2) {
+    throw new Error("Pinned workers-og renderer cleanup site is missing or ambiguous");
+  }
+  return parts.join(OG_RECLAIM);
+}
+
 function loadRenderer() {
   const source = readFileSync(renderer, "utf8");
   const call = "await Promise.allSettled([By(),Gy()]);";
@@ -63,7 +80,7 @@ function loadRenderer() {
     }
     const initializeResvg = initializeOnce(() => Xu(Wy));
     const initializeYoga = initializeOnce(() => Gy());
-    ${source.replace(call, "await Promise.all([initializeResvg(),initializeYoga()]);")}
+    ${reclaimOgRenderer(source.replace(call, "await Promise.all([initializeResvg(),initializeYoga()]);"))}
   `;
 }
 
