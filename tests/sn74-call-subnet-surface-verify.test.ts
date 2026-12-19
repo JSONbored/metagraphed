@@ -6,12 +6,8 @@
 // that regresses their callability (flipping to HEAD, marking one
 // auth_required, disabling a probe) is caught here.
 //
-// All five surfaces listed in #7087 were verified live on 2026-07-20 against
+// All three surfaces listed in #7087 were verified live on 2026-07-20 against
 // their exact catalogued URLs:
-//   gittensory-mcp               POST https://api.loopover.ai/mcp             -> HTTP 401 application/json {"error":"unauthorized"}
-//                                (anonymous GET returns the same 401 body; auth_required:true is correct)
-//   gittensory-mcp-compatibility GET  https://api.loopover.ai/v1/mcp/compatibility -> HTTP 200 application/json
-//                                {status, service, apiVersion, mcp, compatibilityWarnings, breakingChanges, generatedAt}
 //   sn-74-gittensor-openapi      GET  https://api.gittensor.io/swagger-json   -> HTTP 200 application/json,
 //                                OpenAPI 3.0.0 object (paths, info, tags, servers, components), ~15 KB
 //   sn-74-gittensor-subnet-api   GET  https://api.gittensor.io/miners         -> HTTP 200 application/json,
@@ -114,71 +110,6 @@ async function callToolWithSurface(
 }
 
 describe("SN74 Gittensor call_subnet_surface verification (#7087)", () => {
-  describe("gittensory-mcp-compatibility", () => {
-    const SURFACE = surfaceOf("gittensory-mcp-compatibility");
-    // Faithful subset of the live response's top-level shape.
-    const BODY = {
-      status: "ok",
-      service: "loopover-api",
-      apiVersion: "0.1.0",
-      mcp: { packageName: "@loopover/mcp" },
-      compatibilityWarnings: [],
-      breakingChanges: [],
-      generatedAt: "2026-07-20T00:00:00.000Z",
-    };
-
-    test("registry surface exists and is configured to be callable", () => {
-      assert.ok(
-        SURFACE,
-        "registry surface gittensory-mcp-compatibility is present",
-      );
-      assert.equal(SURFACE.kind, "subnet-api");
-      assert.equal(SURFACE.auth_required, false);
-      assert.equal(SURFACE.probe?.enabled, true);
-      // No-auth GET returning JSON.
-      assert.equal(SURFACE.probe?.method, "GET");
-      assert.equal(SURFACE.probe?.expect, "json");
-      assert.equal(SURFACE.url, "https://api.loopover.ai/v1/mcp/compatibility");
-      // Single fixed endpoint -- no machine-readable schema is expected.
-      assert.equal(SURFACE.schema_url, undefined);
-    });
-
-    test("callSubnetSurface returns the real JSON body using the surface's own url + GET", async () => {
-      let requestedUrl: string | undefined;
-      let requestedMethod: string | undefined;
-      const result = await callSubnetSurface(SURFACE, {
-        isUnsafeUrl: async () => false,
-        fetchImpl: (async (url: string | URL, init?: RequestInit) => {
-          requestedUrl = String(url);
-          requestedMethod = init!.method;
-          return jsonResponse(BODY);
-        }) as typeof fetch,
-      });
-      assert.equal(result.ok, true);
-      assert.equal(requestedUrl, SURFACE.url);
-      assert.equal(requestedMethod, "GET");
-      assert.equal(result.status_code, 200);
-      assert.equal(result.content_type, "application/json");
-      assert.equal(result.truncated, false);
-      assert.equal((result.body as Row).status, "ok");
-      assert.equal((result.body as Row).service, "loopover-api");
-      assert.equal(typeof (result.body as Row).mcp.packageName, "string");
-    });
-
-    test("end-to-end through the call_subnet_surface MCP tool, resolved by surface id", async () => {
-      const result = await callToolWithSurface(SURFACE, () =>
-        jsonResponse(BODY),
-      );
-      assert.equal(result.isError, false);
-      assert.equal(
-        result.structuredContent.surface_id,
-        "gittensory-mcp-compatibility",
-      );
-      assert.equal(result.structuredContent.status_code, 200);
-      assert.equal(result.structuredContent.body.status, "ok");
-    });
-  });
-
   describe("sn-74-gittensor-subnet-api (miners)", () => {
     const SURFACE = surfaceOf("sn-74-gittensor-subnet-api");
     // Faithful subset of the live response: a JSON array of miner records.
@@ -348,38 +279,6 @@ describe("SN74 Gittensor call_subnet_surface verification (#7087)", () => {
         (result.body as Row).paths["/"].get.operationId,
         "AppController_getHello",
       );
-    });
-  });
-
-  describe("gittensory-mcp (auth required -- Phase 3 territory)", () => {
-    const SURFACE = surfaceOf("gittensory-mcp");
-
-    test("registry surface exists and correctly declares custom auth", () => {
-      assert.ok(SURFACE, "registry surface gittensory-mcp is present");
-      assert.equal(SURFACE.kind, "subnet-api");
-      // Live-confirmed: anonymous GET and JSON-RPC POST both return HTTP 401
-      // {"error":"unauthorized"}, so auth_required:true matches reality.
-      assert.equal(SURFACE.auth_required, true);
-      assert.equal(SURFACE.auth?.scheme, "custom");
-      // POST-only JSON-RPC endpoint; recurring read probes stay disabled.
-      assert.equal(SURFACE.probe?.enabled, false);
-      assert.equal(SURFACE.url, "https://api.loopover.ai/mcp");
-    });
-
-    test("the call_subnet_surface MCP tool rejects it outright without fetching upstream", async () => {
-      // In production this surface never even reaches the auth gate: the
-      // operational catalog filters out probe.enabled:false surfaces, so the
-      // tool answers not_found. This test injects the real registry config
-      // into a catalog fixture to pin the earlier line of defense: even if it
-      // were resolvable, auth_required:true blocks the call before any fetch.
-      let upstreamFetched = false;
-      const result = await callToolWithSurface(SURFACE, () => {
-        upstreamFetched = true;
-        return jsonResponse({});
-      });
-      assert.equal(result.isError, true);
-      assert.match(result.content[0].text, /auth_required/);
-      assert.equal(upstreamFetched, false);
     });
   });
 });

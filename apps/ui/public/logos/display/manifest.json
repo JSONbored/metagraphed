@@ -1636,21 +1636,6 @@
       "width": 96
     },
     {
-      "display_bytes": 780,
-      "display_path": "gittensory.webp",
-      "display_sha256": "dd6b46efb6103d44a5b1199427b1db70ef4c6ae68af8c9da9cae627bf78045ab",
-      "height": 92,
-      "sharing_bytes": 8904,
-      "sharing_height": 149,
-      "sharing_path": "sharing/v1/dd5e785e86d4b1695005cc7f49271de26e04878da0d64ec25ec79b5793412e11-5844e549a38ab8ce590fb29a8aeb948bf181f2cd0d1785880a143375c71edb7d.png",
-      "sharing_sha256": "5844e549a38ab8ce590fb29a8aeb948bf181f2cd0d1785880a143375c71edb7d",
-      "sharing_width": 155,
-      "source_bytes": 8580,
-      "source_path": "gittensory.png",
-      "source_sha256": "dd5e785e86d4b1695005cc7f49271de26e04878da0d64ec25ec79b5793412e11",
-      "width": 96
-    },
-    {
       "display_bytes": 1470,
       "display_path": "gm.webp",
       "display_sha256": "be462461de8067020268f36ef8f0d53b2f50644e02dc5d1e8e799a17fbb449b1",

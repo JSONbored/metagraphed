@@ -10,7 +10,7 @@
     "subtensor-wss"
   ],
   "schema_version": 1,
-  "surface_count": 478,
+  "surface_count": 475,
   "surfaces": [
     {
       "auth_required": false,
@@ -7598,69 +7598,6 @@
       "surface_id": "gittensor-master-repositories",
       "surface_key": "srf-150f1f0ade50ced8",
       "url": "https://raw.githubusercontent.com/entrius/gittensor/main/gittensor/validator/weights/master_repositories.json"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "data-artifact",
-      "netuid": 74,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "gittensory",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Gittensor",
-      "subnet_slug": "gittensor",
-      "surface_id": "gittensory-contribution-interface",
-      "surface_key": "srf-259fd7a2ddf904db",
-      "url": "https://api.loopover.ai/v1/public/subnet-interface"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 74,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "gittensory",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Gittensor",
-      "subnet_slug": "gittensor",
-      "surface_id": "gittensory-mcp-compatibility",
-      "surface_key": "srf-b10da2da80c75ae5",
-      "url": "https://api.loopover.ai/v1/mcp/compatibility"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 74,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "gittensory",
-      "public_safe": true,
-      "revenue": {
-        "provenance": "probe-derived",
-        "role": "usage-proxy"
-      },
-      "schema_source": null,
-      "subnet_name": "Gittensor",
-      "subnet_slug": "gittensor",
-      "surface_id": "gittensory-public-stats",
-      "surface_key": "srf-f54d8008fc50adc6",
-      "url": "https://api.loopover.ai/v1/public/stats"
     },
     {
       "auth_required": false,

@@ -4304,7 +4304,6 @@ describe("MCP tools (injected deps)", () => {
             eirel: 15,
             evolai: 1,
             forevermoney: 2,
-            gittensory: 3,
             handshake58: 5,
             mobiusfund: 1,
             nexisgen: 3,

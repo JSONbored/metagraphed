@@ -1109,11 +1109,9 @@
         "https://docs.gittensor.io/",
         "https://docs.gittensor.io/repository-hyperparameters",
         "https://github.com/entrius/gittensor",
-        "https://api.gittensor.io/swagger-json",
-        "https://loopover.ai/",
-        "https://api.loopover.ai/openapi.json"
+        "https://api.gittensor.io/swagger-json"
       ],
-      "notes": "Domain-migration correction (2026-07-16): gittensory-api.aethereal.dev (previously reported DNS-unresolvable) is a permanently dead host -- the contribution-interface and MCP surfaces have moved to api.loopover.ai, and the website surface moved to loopover.ai (the rebranded \"LoopOver\" product). Diffed the new 100-path LoopOver API OpenAPI schema for undiscovered public GET endpoints -- added 2 (mcp/compatibility, public/stats); the rest require bearer/session auth."
+      "notes": "Domain-migration correction (2026-07-16): the previously reported DNS-unresolvable host is permanently dead."
     },
     {
       "netuid": 75,

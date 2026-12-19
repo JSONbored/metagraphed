@@ -168,27 +168,6 @@
       "samples": 1921,
       "uptime_ratio": 0.9953
     },
-    "gittensory-contribution-interface": {
-      "classification": null,
-      "day_count": 6,
-      "last_ok": "2026-08-02T07:00:56.015Z",
-      "samples": 466,
-      "uptime_ratio": 0.9871
-    },
-    "gittensory-mcp-compatibility": {
-      "classification": null,
-      "day_count": 17,
-      "last_ok": "2026-08-02T07:00:56.015Z",
-      "samples": 1455,
-      "uptime_ratio": 0.9952
-    },
-    "gittensory-public-stats": {
-      "classification": null,
-      "day_count": 17,
-      "last_ok": "2026-08-02T07:00:56.015Z",
-      "samples": 1455,
-      "uptime_ratio": 0.9842
-    },
     "metagraphed-fullnode-rpc": {
       "classification": null,
       "day_count": 20,
