@@ -19084,7 +19084,7 @@ async function callTool(
         execToolCallName: undefined,
         durationMs,
         isError: result.isError === true,
-        ...(typeof errorCode === "string" ? { errorCode } : {}),
+        errorCode: "unknown_tool",
         parameters: toolParameters,
       });
     }
@@ -19495,8 +19495,7 @@ interface McpTaskTelemetryMeta {
 function taskOutcomeErrorCode(
   outcome: McpTaskOutcome | undefined,
 ): string | undefined {
-  if (!outcome?.errorCode) return undefined;
-  return outcome.errorCode === "-32602" ? "invalid_params" : outcome.errorCode;
+  return outcome?.errorCode;
 }
 
 /**
@@ -19535,8 +19534,7 @@ function scheduleMcpTaskEvent(
 }
 
 function handleMcpTaskLifecycle(event: McpTaskLifecycleEvent) {
-  const meta = event.meta as McpTaskTelemetryMeta | undefined;
-  if (!meta || typeof meta !== "object" || !meta.ctx) return;
+  const meta = event.meta as McpTaskTelemetryMeta;
   const outcome = event.outcome;
   scheduleMcpTaskEvent(meta.ctx, {
     ...meta.base,
@@ -19544,14 +19542,14 @@ function handleMcpTaskLifecycle(event: McpTaskLifecycleEvent) {
     taskId: event.task.taskId,
     status: event.task.status,
     ownerScope: meta.ownerScope,
-    ttlMs: event.task.ttl ?? undefined,
+    ttlMs: event.task.ttl,
     ...(event.queueDurationMs !== undefined
       ? { queueDurationMs: event.queueDurationMs }
       : {}),
     ...(event.resultDurationMs !== undefined
       ? { resultDurationMs: event.resultDurationMs }
       : {}),
-    ...(event.elapsedMs !== undefined ? { elapsedMs: event.elapsedMs } : {}),
+    elapsedMs: event.elapsedMs,
     ...(typeof event.cancelledWhileRunning === "boolean"
       ? { cancelledWhileRunning: event.cancelledWhileRunning }
       : {}),
@@ -19570,7 +19568,7 @@ function handleMcpTaskLifecycle(event: McpTaskLifecycleEvent) {
 function scheduleMcpTaskResultEvent(
   ctx: McpCtx,
   event: {
-    taskId: unknown;
+    taskId: string;
     startedAt: number;
     status: string;
     isError: boolean;
@@ -19578,7 +19576,6 @@ function scheduleMcpTaskResultEvent(
     resultType?: string;
   },
 ) {
-  if (typeof event.taskId !== "string" || !event.taskId.trim()) return;
   scheduleMcpTaskEvent(ctx, {
     toolName: undefined,
     phase: "result",
@@ -20155,8 +20152,8 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
       ok: false,
       durationMs: Date.now() - startedAt,
       errorCode: "invalid_request",
-      ...(ctx?.clientName ? { client: ctx.clientName } : {}),
-      ...(ctx?.authTier ? { authTier: ctx.authTier } : {}),
+      client: ctx.clientName,
+      authTier: ctx.authTier,
     });
     if (isNotification) return null;
     return rpcError(id, RPC_INVALID_REQUEST, "Invalid JSON-RPC request.");
@@ -20347,14 +20344,11 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
           // telemetry delivery. This keeps the background task alive for its
           // owner without letting a slow or never-settling recorder/promise
           // block the invocation or native drain.
-          const settlement = MCP_TASKS.settled(running.taskId);
-          if (settlement) {
-            try {
-              ctx.executionCtx?.waitUntil?.(settlement);
-            } catch {
-              // Already-finished native invocation; the task still runs and
-              // lifecycle captures schedule independently.
-            }
+          try {
+            ctx.executionCtx?.waitUntil?.(MCP_TASKS.settled(running.taskId));
+          } catch {
+            // Already-finished native invocation; the task still runs and
+            // lifecycle captures schedule independently.
           }
           return rpcResult(id, { task: running });
         }
@@ -20375,30 +20369,29 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
         // Only the store-validated task id may enter analytics; an arbitrary
         // caller-supplied params.taskId never becomes a property.
         const related = rowOf(rowOf(result._meta)?.[RELATED_TASK_META_KEY]);
-        const validatedTaskId =
-          typeof related?.taskId === "string" ? related.taskId : undefined;
-        if (validatedTaskId !== undefined) {
-          let status = "completed";
-          try {
-            status = MCP_TASKS.get(validatedTaskId, owner).status;
-          } catch {
-            // Expired between settle and get: keep the completed fallback.
-          }
-          const structured = rowOf(result.structuredContent);
-          const failure = rowOf(structured?.error);
-          scheduleMcpTaskResultEvent(ctx, {
-            taskId: validatedTaskId,
-            startedAt: resultStartedAt,
-            status,
-            isError: result.isError === true,
-            ...(typeof failure?.code === "string"
-              ? { errorCode: failure.code }
-              : {}),
-            ...(typeof structured?.resultType === "string"
-              ? { resultType: structured.resultType }
-              : {}),
-          });
+        // MCP_TASKS.result always stamps its store-validated task id here; the
+        // cast avoids ever trusting the caller-supplied params.taskId.
+        const validatedTaskId = related?.taskId as string;
+        let status = "completed";
+        try {
+          status = MCP_TASKS.get(validatedTaskId, owner).status;
+        } catch {
+          // Expired between settle and get: keep the completed fallback.
         }
+        const structured = rowOf(result.structuredContent);
+        const failure = rowOf(structured?.error);
+        scheduleMcpTaskResultEvent(ctx, {
+          taskId: validatedTaskId,
+          startedAt: resultStartedAt,
+          status,
+          isError: result.isError === true,
+          ...(typeof failure?.code === "string"
+            ? { errorCode: failure.code }
+            : {}),
+          ...(typeof structured?.resultType === "string"
+            ? { resultType: structured.resultType }
+            : {}),
+        });
         return rpcResult(id, result);
       }
       case "tasks/list":

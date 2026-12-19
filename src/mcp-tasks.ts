@@ -156,14 +156,20 @@ function taskResultOutcome(result: Row): McpTaskOutcome {
 
 function taskErrorOutcome(error: unknown): McpTaskOutcome {
   const row = error && typeof error === "object" ? (error as Row) : null;
-  const isToolFailure = Boolean(row?.toolError);
+  const isToolFailure =
+    error instanceof McpTaskError || Boolean(row?.toolError);
   const code =
     isToolFailure && typeof row?.code === "number" ? row.code : undefined;
   return {
     isError: true,
     // Match the protocol error's public safe classification; never the raw
     // exception message.
-    errorCode: code === undefined ? "internal_error" : String(code),
+    errorCode:
+      code === undefined
+        ? "internal_error"
+        : code === INVALID_PARAMS
+          ? "invalid_params"
+          : String(code),
   };
 }
 
@@ -275,15 +281,11 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
         settled: Promise.resolve(),
         meta,
       };
-      let startedAtMs: number | undefined;
+      let startedAtMs = created;
       const durations = () => ({
-        ...(startedAtMs === undefined
-          ? {}
-          : { queueDurationMs: startedAtMs - created }),
+        queueDurationMs: startedAtMs - created,
         elapsedMs: now() - created,
-        ...(startedAtMs === undefined
-          ? {}
-          : { resultDurationMs: now() - startedAtMs }),
+        resultDurationMs: now() - startedAtMs,
       });
       entry.settled = Promise.resolve()
         .then(() => {
@@ -363,10 +365,9 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
      * telemetry delivery. Callers may hold an invocation open on this without
      * ever tying task execution to a recorder promise.
      */
-    settled(taskId: unknown): Promise<void> | undefined {
-      return typeof taskId === "string"
-        ? entries.get(taskId)?.settled
-        : undefined;
+    settled(taskId: unknown): Promise<void> {
+      if (typeof taskId !== "string") return Promise.resolve();
+      return entries.get(taskId)?.settled ?? Promise.resolve();
     },
 
     /**

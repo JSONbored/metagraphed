@@ -871,12 +871,10 @@ async function capturePostHogEvent(
     // Race the abort signal as well as passing it: a fetch implementation
     // that ignores the signal must not hold the capture open indefinitely.
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      abortListener = () => reject(controller.signal.reason ?? timeoutError);
-      if (controller.signal.aborted) abortListener();
-      else
-        controller.signal.addEventListener("abort", abortListener, {
-          once: true,
-        });
+      abortListener = () => reject(timeoutError);
+      controller.signal.addEventListener("abort", abortListener, {
+        once: true,
+      });
     });
     response = await Promise.race([fetchPromise, timeoutPromise]);
   } catch (error) {
@@ -921,12 +919,12 @@ const captureFailureThrottle = new Map<string, number>();
  * payload or exception message. Throttled per event/outcome so an outage
  * cannot turn every failed request into a log storm on the free tier.
  */
-function logTelemetryDeliveryFailure(
+export function logTelemetryDeliveryFailure(
   eventName: string,
   outcome: "network_error" | "http_error" | "timeout",
   statusClass?: string,
 ): void {
-  const safeEvent = sanitizeLabel(eventName) ?? "unknown";
+  const safeEvent = eventName.slice(0, MAX_LABEL_CHARS);
   const key = `${safeEvent}\u0000${outcome}\u0000${statusClass ?? ""}`;
   const now = Date.now();
   const last = captureFailureThrottle.get(key);
@@ -2758,7 +2756,7 @@ export interface McpTaskEvent extends McpCallContext {
   status: string;
   /** Storage owner scope only; never the account/session identifier itself. */
   ownerScope?: "account" | "session" | "unbound";
-  ttlMs?: number;
+  ttlMs?: number | null;
   queueDurationMs?: number;
   resultDurationMs?: number;
   resultWaitMs?: number;

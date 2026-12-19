@@ -3,11 +3,15 @@ import { describe, test, vi } from "vitest";
 import {
   POSTHOG_EXCEPTION_STORM_WINDOW_MS_ENV,
   POSTHOG_PROJECT_TOKEN_ENV,
+  USAGE_EVENT_DISTINCT_ID,
+  logTelemetryDeliveryFailure,
   recordExceptionEvent,
+  recordMcpMissingCapabilityEvent,
   recordMcpTaskEvent,
   recordMcpToolCallEvent,
   recordMcpUnknownToolEvent,
   recordUsageEvent,
+  usageEventProperties,
 } from "../src/usage-telemetry.ts";
 import {
   MCP_TOOLS,
@@ -41,6 +45,7 @@ async function rpc(
     headers?: Record<string, string>;
     deps?: Row;
     env?: Row;
+    session?: string | null;
   } = {},
 ) {
   const waited: Promise<unknown>[] = [];
@@ -49,7 +54,9 @@ async function rpc(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "mcp-session-id": SESSION,
+        ...(options.session === null
+          ? {}
+          : { "mcp-session-id": options.session ?? SESSION }),
         ...options.headers,
       },
       body: JSON.stringify(body),
@@ -212,6 +219,25 @@ describe("completion, progress and malformed envelopes", () => {
     const routes = usage.map((event) => event.route).sort();
     assert.deepEqual(routes, ["mcp:invalid_request", "mcp:ping"]);
   });
+  test("malformed envelope telemetry carries client and auth tier when present", async () => {
+    const usage: Row[] = [];
+    const request = await rpc(
+      { jsonrpc: "2.0", id: 3, params: {} },
+      {
+        headers: { "user-agent": "probe/1.0" },
+        deps: {
+          recordUsageEvent: (_env: unknown, event: Row) => {
+            usage.push(event);
+            return true;
+          },
+        },
+      },
+    );
+    assert.equal(request.response.status, 200);
+    assert.equal(usage.length, 1);
+    assert.equal(usage[0].client, "probe");
+    assert.equal(usage[0].authTier, "anonymous");
+  });
 });
 
 describe("rich bounded unknown-tool events", () => {
@@ -282,6 +308,85 @@ describe("rich bounded unknown-tool events", () => {
     const small = smallProperties.$mcp_parameters as Row;
     assert.equal(small.credential, "[redacted]");
     assert.equal((small.nested as Row).token, "[redacted]");
+  });
+
+  test("covers error-message, response, suppression and missing-capability branches", async () => {
+    const posted: Row[] = [];
+    const fetch = postingFetch(posted);
+    assert.equal(
+      await recordMcpUnknownToolEvent(
+        CONFIGURED_ENV,
+        {
+          toolName: "unregistered_tool",
+          isError: true,
+          errorMessage: "  bad args  ",
+        },
+        { fetch },
+      ),
+      true,
+    );
+    assert.equal(
+      await recordMcpUnknownToolEvent(
+        CONFIGURED_ENV,
+        {
+          toolName: "unregistered_tool",
+          isError: true,
+          errorCode: "   ",
+          errorMessage: "",
+        },
+        { fetch },
+      ),
+      true,
+    );
+    assert.equal(
+      await recordMcpUnknownToolEvent(
+        CONFIGURED_ENV,
+        {
+          toolName: "unregistered_tool",
+          isError: false,
+          durationMs: 0,
+          response: { ok: true },
+          suppressedOccurrences: 5,
+        },
+        { fetch },
+      ),
+      true,
+    );
+    for (const suppressedOccurrences of [1.5, 0, -1]) {
+      assert.equal(
+        await recordMcpUnknownToolEvent(
+          CONFIGURED_ENV,
+          { toolName: "unregistered_tool", suppressedOccurrences },
+          { fetch },
+        ),
+        true,
+      );
+    }
+    const events = posted.map((event) => event.properties as Row);
+    assert.equal(events[0].$mcp_error_code, undefined);
+    assert.equal(events[0].$mcp_error_type, "validation");
+    assert.equal(events[0].$mcp_error_message, "bad args");
+    assert.equal(events[1].$mcp_error_code, undefined);
+    assert.equal(events[1].$mcp_error_message, undefined);
+    assert.equal(events[1].$mcp_error_type, "internal");
+    assert.equal(events[2].$mcp_duration_ms, 0);
+    assert.deepEqual(events[2].$mcp_response, { ok: true });
+    assert.equal(events[2].suppressed_occurrences, 5);
+    assert.equal(events[2].$mcp_is_error, false);
+    for (let index = 3; index < 6; index += 1) {
+      assert.equal(
+        Object.hasOwn(events[index], "suppressed_occurrences"),
+        false,
+      );
+    }
+    const missingPosted: Row[] = [];
+    assert.equal(
+      await recordMcpMissingCapabilityEvent(CONFIGURED_ENV, null as never, {
+        fetch: postingFetch(missingPosted),
+      }),
+      false,
+    );
+    assert.deepEqual(missingPosted, []);
   });
 
   test("arbitrary unknown names cannot create a requested-name property", async () => {
@@ -509,6 +614,77 @@ describe("pre-dispatch refusal identity and suppression accounting", () => {
       globalThis.fetch = originalFetch;
     }
   });
+  test("refusal identity resolution covers oauth clients and salted anonymous addresses", async () => {
+    const posted: Row[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = postingFetch(posted);
+    try {
+      const run = async (request: Request, env: Row, identity: Row = {}) => {
+        const scheduled: Promise<unknown>[] = [];
+        scheduleMcpRefusalEvent(
+          request,
+          env as unknown as Env,
+          {
+            executionCtx: {
+              waitUntil: (p: Promise<unknown>) => scheduled.push(p),
+            },
+          },
+          new Response("no", { status: 418 }),
+          Date.now(),
+          identity as never,
+        );
+        await Promise.all(scheduled);
+      };
+      await run(
+        new Request("https://api.metagraph.sh/mcp", { method: "POST" }),
+        CONFIGURED_ENV,
+        { oauthClientId: "client-1" },
+      );
+      const oauthUsage = posted.find((event) => event.event === "usage_event");
+      assert.ok(oauthUsage);
+      assert.equal(oauthUsage.distinct_id, "oauth-client:client-1");
+
+      const salted = {
+        ...CONFIGURED_ENV,
+        USAGE_DISTINCT_ID_SALT: "test-salt",
+      };
+      for (const headers of [
+        { "cf-connecting-ip": "203.0.113.5", "mcp-session-id": "sess-1" },
+        { "cf-connecting-ip": "203.0.113.5" },
+      ]) {
+        const before = posted.length;
+        await run(
+          new Request("https://api.metagraph.sh/mcp", {
+            method: "POST",
+            headers,
+          }),
+          salted,
+        );
+        const fresh = posted.slice(before);
+        const usage = fresh.find((event) => event.event === "usage_event");
+        const refusal = fresh.find(
+          (event) => event.event === "mcp_request_refused",
+        );
+        assert.ok(usage);
+        assert.ok(refusal);
+        assert.match(String(usage.distinct_id), /^ip:[0-9a-f]{16}$/);
+        assert.equal(refusal.distinct_id, usage.distinct_id);
+      }
+
+      const beforeNoIp = posted.length;
+      await run(
+        new Request("https://api.metagraph.sh/mcp", { method: "POST" }),
+        salted,
+      );
+      const noIpUsage = posted
+        .slice(beforeNoIp)
+        .find((event) => event.event === "usage_event");
+      assert.ok(noIpUsage);
+      assert.equal(noIpUsage.distinct_id, USAGE_EVENT_DISTINCT_ID);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
 
 describe("production input_required flow", () => {
@@ -713,6 +889,46 @@ describe("production input_required flow", () => {
       assert.equal(handler.mock.calls.length, 1);
     } finally {
       globalThis.fetch = originalFetch;
+      handler.mockRestore();
+    }
+  });
+
+  test("URL-only elicitation capability still gets the confirmation round", async () => {
+    const tool = MCP_TOOLS.find(
+      (entry) => entry.name === "write_subnet_surface",
+    );
+    assert.ok(tool);
+    const handler = vi.spyOn(tool, "handler").mockResolvedValue({
+      written: true,
+    });
+    try {
+      const inputRequired: Row[] = [];
+      const { body } = await rpc(
+        writeCall({
+          _meta: {
+            "io.modelcontextprotocol/clientCapabilities": {
+              elicitation: { url: {} },
+            },
+          },
+        }),
+        {
+          deps: {
+            recordMcpInputRequiredEvent: (_env: unknown, event: Row) => {
+              inputRequired.push(event);
+              return true;
+            },
+            recordMcpToolCallEvent: () => true,
+            recordUsageEvent: () => true,
+          },
+        },
+      );
+      assert.equal(handler.mock.calls.length, 0);
+      assert.equal(
+        ((body?.result as Row).structuredContent as Row).resultType,
+        "input_required",
+      );
+      assert.equal(inputRequired.length, 1);
+    } finally {
       handler.mockRestore();
     }
   });
@@ -1114,9 +1330,247 @@ describe("task lifecycle correlation and native late delivery", () => {
       assert.equal(settled.resultType, "input_required");
       assert.equal(handler.mock.calls.length, 0);
       assert.equal(toolEvents.length, 0, "round is not a completed tool call");
+
+      const result = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tasks/result",
+          params: { taskId },
+        },
+        { deps },
+      );
+      assert.equal(
+        ((result.body?.result as Row).structuredContent as Row).resultType,
+        "input_required",
+      );
+      const resultEvent = taskEvents.find((event) => event.phase === "result")!;
+      assert.equal(resultEvent.status, "input_required");
+      assert.equal(resultEvent.resultType, "input_required");
     } finally {
       handler.mockRestore();
     }
+  });
+
+  test("a failed task result records its outcome on the result event", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    assert.ok(tool);
+    const handler = vi.spyOn(tool, "handler").mockRejectedValue(
+      Object.assign(new Error("missing"), {
+        toolError: true,
+        code: "not_found",
+      }),
+    );
+    try {
+      const taskEvents: Row[] = [];
+      const deps = {
+        recordMcpTaskEvent: (_env: unknown, event: Row) => {
+          taskEvents.push(event);
+          return true;
+        },
+        recordMcpToolCallEvent: () => true,
+        recordUsageEvent: () => true,
+      };
+      const created = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "get_contracts",
+            arguments: {},
+            task: { ttl: 60_000 },
+          },
+        },
+        { deps },
+      );
+      const taskId = ((created.body?.result as Row).task as Row).taskId;
+      await waitFor(() =>
+        taskEvents.some((event) => event.phase === "settled"),
+      );
+      const settled = taskEvents.find((event) => event.phase === "settled")!;
+      assert.equal(settled.isError, true);
+      assert.equal(settled.errorCode, "not_found");
+      const result = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tasks/result",
+          params: { taskId },
+        },
+        { deps },
+      );
+      assert.equal((result.body?.result as Row).isError, true);
+      const resultEvent = taskEvents.find((event) => event.phase === "result")!;
+      assert.equal(resultEvent.status, "failed");
+      assert.equal(resultEvent.isError, true);
+      assert.equal(resultEvent.errorCode, "not_found");
+    } finally {
+      handler.mockRestore();
+    }
+  });
+
+  test("task lifecycle records unbound and account owner scopes and task intent", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    assert.ok(tool);
+    const handler = vi.spyOn(tool, "handler").mockResolvedValue({
+      contracts: [],
+    });
+    try {
+      const taskEvents: Row[] = [];
+      const baseDeps = {
+        recordMcpTaskEvent: (_env: unknown, event: Row) => {
+          taskEvents.push(event);
+          return true;
+        },
+        recordMcpToolCallEvent: () => true,
+        recordUsageEvent: () => true,
+      };
+      const unbound = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "get_contracts",
+            arguments: {},
+            task: { ttl: 60_000 },
+          },
+        },
+        { deps: baseDeps, session: null },
+      );
+      assert.ok((unbound.body?.result as Row).task);
+      await waitFor(() =>
+        taskEvents.some(
+          (event) =>
+            event.phase === "settled" && event.ownerScope === "unbound",
+        ),
+      );
+
+      const account = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "get_contracts",
+            arguments: { context: "account task check" },
+            task: { ttl: 60_000 },
+          },
+        },
+        {
+          session: null,
+          deps: {
+            ...baseDeps,
+            executionCtx: {
+              waitUntil: () => {},
+              props: { accountId: "42" },
+            },
+          },
+        },
+      );
+      assert.ok((account.body?.result as Row).task);
+      await waitFor(() =>
+        taskEvents.some(
+          (event) =>
+            event.phase === "created" && event.ownerScope === "account",
+        ),
+      );
+      const accountCreated = taskEvents.find(
+        (event) => event.phase === "created" && event.ownerScope === "account",
+      )!;
+      assert.equal(accountCreated.intent, "account task check");
+    } finally {
+      handler.mockRestore();
+    }
+  });
+
+  test("a refused task creation records a failed usage event", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    assert.ok(tool);
+    const handler = vi
+      .spyOn(tool, "handler")
+      .mockImplementation(() => new Promise<Row>(() => {}));
+    try {
+      const usage: Row[] = [];
+      const deps = {
+        recordMcpTaskEvent: () => true,
+        recordMcpToolCallEvent: () => true,
+        recordUsageEvent: (_env: unknown, event: Row) => {
+          usage.push(event);
+          return true;
+        },
+        executionCtx: { waitUntil: () => {} },
+      };
+      const capacitySession = "capacity-owner-session";
+      for (let index = 0; index < 16; index += 1) {
+        const created = await rpc(
+          {
+            jsonrpc: "2.0",
+            id: index,
+            method: "tools/call",
+            params: {
+              name: "get_contracts",
+              arguments: {},
+              task: { ttl: 60_000 },
+            },
+          },
+          { deps, session: capacitySession },
+        );
+        assert.equal(
+          ((created.body?.result as Row).task as Row).status,
+          "working",
+        );
+      }
+      const refused = await rpc(
+        {
+          jsonrpc: "2.0",
+          id: 99,
+          method: "tools/call",
+          params: {
+            name: "get_contracts",
+            arguments: {},
+            task: { ttl: 60_000 },
+          },
+        },
+        { deps, session: capacitySession },
+      );
+      assert.equal((refused.body?.error as Row)?.code, -32602);
+      assert.equal(usage.length, 1);
+      assert.equal(usage[0].ok, false);
+      assert.equal(usage[0].mcpTool, "get_contracts");
+      assert.equal(usage[0].errorCode, "invalid_params");
+    } finally {
+      handler.mockRestore();
+    }
+  });
+
+  test("a notification-shaped tasks/result returns 202 without task telemetry", async () => {
+    const taskEvents: Row[] = [];
+    const response = await handleMcpRequest(
+      new Request("https://api.metagraph.sh/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "mcp-session-id": SESSION,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "tasks/result",
+          params: { taskId: "not-a-real-task" },
+        }),
+      }),
+      CONFIGURED_ENV as unknown as Env,
+      makeDeps({
+        recordMcpTaskEvent: (_env: unknown, event: Row) => {
+          taskEvents.push(event);
+          return true;
+        },
+        recordUsageEvent: () => true,
+      }),
+    );
+    assert.equal(response.status, 202);
+    assert.deepEqual(taskEvents, []);
   });
 
   test("the custom task event contract is bounded, redacted and non-$", async () => {
@@ -1181,6 +1635,84 @@ describe("task lifecycle correlation and native late delivery", () => {
     );
     assert.equal(posted.length, 1);
   });
+  test("task recorder rejects invalid identifiers and covers outcome and response branches", async () => {
+    const posted: Row[] = [];
+    const fetch = postingFetch(posted);
+    assert.equal(
+      await recordMcpTaskEvent(
+        CONFIGURED_ENV,
+        { phase: "created", taskId: "", status: "working" },
+        { fetch },
+      ),
+      false,
+    );
+    assert.equal(
+      await recordMcpTaskEvent(
+        CONFIGURED_ENV,
+        { phase: "created", taskId: "t", status: "  " },
+        { fetch },
+      ),
+      false,
+    );
+    assert.equal(
+      await recordMcpTaskEvent(
+        CONFIGURED_ENV,
+        {
+          phase: "cancelled",
+          taskId: "t1",
+          status: "cancelled",
+          cancelledWhileRunning: true,
+          isError: true,
+          response: { cancelled: true },
+          ttlMs: null,
+        },
+        { fetch },
+      ),
+      true,
+    );
+    assert.equal(
+      await recordMcpTaskEvent(
+        CONFIGURED_ENV,
+        {
+          phase: "settled",
+          taskId: "t2",
+          status: "working",
+          isError: false,
+          errorCode: "custom_code",
+          elapsedMs: 0,
+          response: { done: true },
+        },
+        { fetch },
+      ),
+      true,
+    );
+    assert.equal(
+      await recordMcpTaskEvent(
+        CONFIGURED_ENV,
+        {
+          phase: "result",
+          taskId: "t3",
+          status: "completed",
+          errorCode: "   ",
+          resultType: "completed",
+        },
+        { fetch },
+      ),
+      true,
+    );
+    const props = posted.map((event) => event.properties as Row);
+    assert.equal(props[0].$mcp_is_error, true);
+    assert.equal(props[0].$mcp_task_cancelled_while_running, true);
+    assert.deepEqual(props[0].$mcp_response, { cancelled: true });
+    assert.equal(Object.hasOwn(props[0], "$mcp_error_code"), false);
+    assert.equal(Object.hasOwn(props[0], "$mcp_task_ttl_ms"), false);
+    assert.equal(props[1].$mcp_error_code, "custom_code");
+    assert.equal(props[1].$mcp_task_elapsed_ms, 0);
+    assert.deepEqual(props[1].$mcp_response, { done: true });
+    assert.equal(props[2].$mcp_error_code, undefined);
+    assert.equal(props[2].$mcp_task_result_type, "completed");
+  });
+
   test("unverified task IDs never create task telemetry properties", async () => {
     const posted: Row[] = [];
     const originalFetch = globalThis.fetch;
@@ -1367,6 +1899,82 @@ describe("recorder delivery health", () => {
         capture_event: "usage_event",
         outcome: "timeout",
       });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("usage event projection and delivery failure throttle bounds", () => {
+  test("task correlation and suppression dimensions cover present and absent values", () => {
+    const plain = usageEventProperties({ ok: true, durationMs: 1 });
+    assert.equal(plain?.task_id, undefined);
+    const task = usageEventProperties({
+      ok: true,
+      durationMs: 1,
+      taskId: "task-1",
+      execToolCallName: "inner_tool",
+    });
+    assert.equal(task?.task_id, "task-1");
+    assert.equal(task?.exec_tool_call_name, "inner_tool");
+    for (const value of [undefined, 0, -1, 1.5]) {
+      const properties = usageEventProperties({
+        ok: false,
+        durationMs: 0,
+        suppressedOccurrences: value,
+      });
+      assert.equal(properties?.suppressed_occurrences, undefined);
+    }
+    assert.equal(
+      usageEventProperties({
+        ok: false,
+        durationMs: 0,
+        suppressedOccurrences: 5,
+      })?.suppressed_occurrences,
+      5,
+    );
+  });
+
+  test("a synchronous fetch throw is logged as a network failure path", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const syncThrow = (() => {
+        throw new Error("sync transport failure");
+      }) as unknown as typeof fetch;
+      assert.equal(
+        await recordUsageEvent(
+          CONFIGURED_ENV,
+          { route: "subnets", ok: true, durationMs: 1 },
+          { fetch: syncThrow },
+        ),
+        false,
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("delivery failure distinct keys re-log after the throttle window", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      logTelemetryDeliveryFailure("throttle_window_test", "network_error");
+      nowSpy.mockReturnValue(61_000);
+      logTelemetryDeliveryFailure("throttle_window_test", "network_error");
+      assert.equal(spy.mock.calls.length, 2);
+    } finally {
+      nowSpy.mockRestore();
+      spy.mockRestore();
+    }
+  });
+
+  test("delivery failure diagnostics stay bounded when many keys fail", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (let index = 0; index < 200; index += 1) {
+        logTelemetryDeliveryFailure(`throttle_cap_${index}`, "network_error");
+      }
+      assert.equal(spy.mock.calls.length, 200);
     } finally {
       spy.mockRestore();
     }

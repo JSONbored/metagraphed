@@ -13,6 +13,7 @@ import {
   MCP_TASK_TTL_MAX_MS,
   RELATED_TASK_META_KEY,
   taskTtl,
+  type McpTaskLifecycleEvent,
 } from "../src/mcp-tasks.ts";
 import {
   handleMcpRequest,
@@ -88,7 +89,100 @@ describe("the task store", () => {
     run.resolve({ content: [], isError: false });
     await settled;
     assert.equal(finished, true);
-    assert.equal(tasks.settled("missing-task"), undefined);
+    await tasks.settled("missing-task");
+    await tasks.settled(42);
+  });
+
+  test("task outcomes and thrown errors cover every classified shape", async () => {
+    const events: McpTaskLifecycleEvent[] = [];
+    const tasks = store(
+      { t: 0 },
+      { n: 0 },
+      {
+        onLifecycle: (event: McpTaskLifecycleEvent) => events.push(event),
+      },
+    );
+    const outcomeFor = (taskId: string) =>
+      events.find(
+        (event) => event.type === "settled" && event.task.taskId === taskId,
+      )?.outcome;
+
+    const topLevelType = tasks.create("session:a", undefined, async () => ({
+      resultType: "input_required",
+    }));
+    await tasks.result(topLevelType.taskId, "session:a");
+    assert.equal(outcomeFor(topLevelType.taskId)?.resultType, "input_required");
+
+    const structuredType = tasks.create("session:a", undefined, async () => ({
+      structuredContent: { resultType: "input_required" },
+    }));
+    await tasks.result(structuredType.taskId, "session:a");
+    assert.equal(
+      outcomeFor(structuredType.taskId)?.resultType,
+      "input_required",
+    );
+
+    const plain = tasks.create("session:a", undefined, async () => {
+      throw "plain failure";
+    });
+    await rejects(tasks.result(plain.taskId, "session:a"), -32603);
+    assert.equal(outcomeFor(plain.taskId)?.errorCode, "internal_error");
+
+    const invalid = tasks.create("session:a", undefined, async () => {
+      throw Object.assign(new Error("invalid"), {
+        toolError: true,
+        code: -32602,
+      });
+    });
+    await rejects(tasks.result(invalid.taskId, "session:a"), -32602);
+    assert.equal(outcomeFor(invalid.taskId)?.errorCode, "invalid_params");
+
+    const missingMessage = tasks.create("session:a", undefined, async () => {
+      throw { toolError: true, code: -32602 };
+    });
+    await assert.rejects(
+      tasks.result(missingMessage.taskId, "session:a"),
+      (error: unknown) =>
+        error instanceof McpTaskError &&
+        error.code === -32602 &&
+        error.message === "Invalid params.",
+    );
+
+    const numericCodeOnly = tasks.create("session:a", undefined, async () => {
+      throw Object.assign(new Error("not a tool error"), { code: -32602 });
+    });
+    await rejects(tasks.result(numericCodeOnly.taskId, "session:a"), -32603);
+    assert.equal(
+      outcomeFor(numericCodeOnly.taskId)?.errorCode,
+      "internal_error",
+    );
+
+    const otherCode = tasks.create("session:a", undefined, async () => {
+      throw Object.assign(new Error("other"), {
+        toolError: true,
+        code: -32001,
+      });
+    });
+    await rejects(tasks.result(otherCode.taskId, "session:a"), -32001);
+    assert.equal(outcomeFor(otherCode.taskId)?.errorCode, "-32001");
+
+    const mcpError = tasks.create("session:a", undefined, async () => {
+      throw new McpTaskError(-32602, "protocol failure");
+    });
+    await rejects(tasks.result(mcpError.taskId, "session:a"), -32602);
+    assert.equal(outcomeFor(mcpError.taskId)?.errorCode, "invalid_params");
+
+    const run = deferred<Row>();
+    const cancelled = tasks.create("session:a", undefined, () => run.promise);
+    tasks.cancel(cancelled.taskId, "session:a");
+    run.reject(new Error("late failure"));
+    await tasks.settled(cancelled.taskId);
+    const cancelledOutcome = events.find(
+      (event) =>
+        event.type === "settled" && event.task.taskId === cancelled.taskId,
+    );
+    assert.equal(cancelledOutcome?.task.status, "cancelled");
+    assert.equal(cancelledOutcome?.outcome?.isError, true);
   });
 
   test("a tool error fails the task, and its result is still the tool's result", async () => {
