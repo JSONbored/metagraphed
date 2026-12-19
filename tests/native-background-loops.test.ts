@@ -876,15 +876,14 @@ test("telemetry: an unreachable evaluation degrades to the default-enabled verdi
 
   // Default-enabled: the switch's failure never silenced the telemetry.
   assert.ok(usageEvents(posted).length > 0);
-  // The degraded snapshot is EMPTY, so the events attach nothing rather than
-  // fabricating flag state.
+  // The unreachable evaluation resolved the DECLARED DEFAULT (ON), so the
+  // attached snapshot carries that same fail-closed verdict -- the flag state
+  // the gate actually admitted on, not a fabricated live value.
   for (const call of usageEvents(posted)) {
-    assert.equal(
-      Object.keys(call.body.properties).some((key) =>
-        key.startsWith("$feature"),
-      ),
-      false,
-    );
+    assert.equal(call.body.properties[`$feature/${TELEMETRY_FLAG}`], true);
+    assert.deepEqual(call.body.properties.$active_feature_flags, [
+      TELEMETRY_FLAG,
+    ]);
   }
   // And the failed evaluation was attempted at most once across every turn
   // (bounded, not once per turn).
@@ -1020,7 +1019,7 @@ test("telemetry: flipping the switch across memo windows stops and resumes turn 
   let enabled = false;
   const posted: PostedCall[] = [];
   options.rpc.flush = async () => 0;
-  const fetch = (async (url: unknown, init: RequestInit) => {
+  const flipFetch = (async (url: unknown, init: RequestInit) => {
     const urlText = String(url);
     posted.push({
       url: urlText,
@@ -1041,7 +1040,7 @@ test("telemetry: flipping the switch across memo windows stops and resumes turn 
     cadence: { ...options.cadence, rpcFlush: 100 },
     telemetry: {
       env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
-      deps: { fetch },
+      deps: { fetch: flipFetch },
     },
   });
   await loops.start(1);
@@ -1153,6 +1152,16 @@ test("telemetry: an evaluation that rejects memoizes the default-enabled verdict
 
   // Default-enabled: the rejected evaluation never silenced the telemetry.
   assert.ok(usageEvents(posted).length > 0);
+  // A REJECTED evaluation memoizes the empty fallback snapshot, so the events
+  // attach nothing rather than fabricating flag state.
+  for (const call of usageEvents(posted)) {
+    assert.equal(
+      Object.keys(call.body.properties).some((key) =>
+        key.startsWith("$feature"),
+      ),
+      false,
+    );
+  }
   // The rejection happened before the endpoint was ever contacted.
   assert.equal(
     posted.filter((call) => call.url.endsWith("/flags/?v=2")).length,
