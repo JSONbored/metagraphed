@@ -38,10 +38,13 @@
 // fallback, which is why the fallback is keyed the same way.
 
 import {
+  MAX_FEATURE_FLAG_KEY_CHARS,
+  MAX_FEATURE_FLAG_SNAPSHOT_FLAGS,
   POSTHOG_CAPTURE_PATH,
   POSTHOG_PROJECT_TOKEN_ENV,
   USAGE_EVENT_DISTINCT_ID,
   assignUsagePersonProcessing,
+  featureFlagSnapshotProperties,
   isUsageTelemetryConfigured,
   resolveDeployment,
   resolvePostHogHost,
@@ -70,15 +73,14 @@ const CACHE_FRESH_MS = 30_000;
 // any flag count this system will ever have, and keeps the key short.
 const CACHE_IDENTITY_HEX_LENGTH = 16;
 
-/** Ceiling on a flag key's length wherever one crosses a boundary here --
- * snapshot inputs, $feature/* property names. Matches the label cap the
- * telemetry module applies to every identifier it ships. */
-export const MAX_FEATURE_FLAG_KEY_CHARS = 256;
-
-/** Ceiling on how many flags one evaluated snapshot carries. A snapshot is
- * attached to analytics as one $feature/<key> property per flag, so an
- * unbounded request would ship an unbounded payload on every event. */
-export const MAX_FEATURE_FLAG_SNAPSHOT_FLAGS = 32;
+// The $feature/* event-property projection (featureFlagSnapshotProperties)
+// and its two bounds (MAX_FEATURE_FLAG_KEY_CHARS,
+// MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) live in usage-telemetry.ts, which owns
+// event-property assembly for every capture; this module imports them like
+// any other consumer. They were born here (#14211) and moved when
+// usage_event itself grew the attachment (#14205) -- hosting them here would
+// cycle the import graph, since this module already depends on
+// usage-telemetry.ts.
 
 /** PostHog's own event name for "this flag was evaluated for this identity"
  * -- what its feature-flag rollout reports read. */
@@ -236,37 +238,44 @@ async function captureFeatureFlagCalled(
   }
 }
 
-/**
- * Resolve one boolean feature flag for `distinctId`. Never throws --
- * degrades to `defaultValue` (or the last-known-good cached value, if one
- * exists and is more recently known-good than "never fetched") on any
- * failure or ambiguous state: unconfigured token, network error, non-2xx
- * response, malformed payload, a flag PostHog does not know, or a
- * non-boolean verdict. A flag must never be the reason a request fails.
- *
- * `distinctId` matters even for an operational kill-switch flag with no
- * real per-person targeting configured today: PostHog's own evaluation
- * always takes one, and passing a stable, purpose-specific id (e.g.
- * `"metagraphed-worker"`, mirroring usage-telemetry.ts's own
- * USAGE_EVENT_DISTINCT_ID) keeps this call forward-compatible with adding
- * real targeting later without a call-site change.
- */
-export async function evaluateFeatureFlag(
+/** One flag's evaluated verdict, plus whether that value came from a real
+ * answer (a fresh cache entry or a live PostHog response) rather than a
+ * degraded fallback to the caller's default or a stale cached value. */
+interface FeatureFlagVerdict {
+  value: boolean;
+  resolved: boolean;
+}
+
+/** The degraded answer: the last-known-good cached value when one exists,
+ * otherwise the caller's declared default. Never marked resolved, so
+ * analytics attaching a snapshot can omit it instead of stamping a flag
+ * state the evaluation never confirmed. */
+function degradedVerdict(
+  cached: CachedFlagState | null,
+  defaultValue: boolean,
+): FeatureFlagVerdict {
+  return {
+    value: cached ? cached.value : defaultValue,
+    resolved: false,
+  };
+}
+
+async function evaluateFeatureFlagVerdict(
   flagKey: string,
   distinctId: string,
   defaultValue: boolean,
   env: TelemetryEnv | null | undefined,
   deps: EvaluateFeatureFlagDeps = {},
-): Promise<boolean> {
+): Promise<FeatureFlagVerdict> {
   const now = deps.now ?? Date.now;
   const cached = await readCache(env, flagKey, distinctId);
 
   if (cached && now() - cached.fetchedAt < CACHE_FRESH_MS) {
-    return cached.value;
+    return { value: cached.value, resolved: true };
   }
 
   if (!isUsageTelemetryConfigured(env)) {
-    return cached ? cached.value : defaultValue;
+    return degradedVerdict(cached, defaultValue);
   }
 
   try {
@@ -307,17 +316,49 @@ export async function evaluateFeatureFlag(
       // value for this same identity wins when one exists, exactly as a
       // network failure degrades. Nothing is cached, so the next evaluation
       // asks again rather than freezing a guess.
-      return cached ? cached.value : defaultValue;
+      return degradedVerdict(cached, defaultValue);
     }
     const value = entry.enabled === true;
 
     await writeCache(env, flagKey, distinctId, { value, fetchedAt: now() });
     await captureFeatureFlagCalled(flagKey, value, distinctId, env, deps);
-    return value;
+    return { value, resolved: true };
   } catch (err) {
     console.error(`[feature-flags] evaluate("${flagKey}") failed:`, err);
-    return cached ? cached.value : defaultValue;
+    return degradedVerdict(cached, defaultValue);
   }
+}
+
+/**
+ * Resolve one boolean feature flag for `distinctId`. Never throws --
+ * degrades to `defaultValue` (or the last-known-good cached value, if one
+ * exists and is more recently known-good than "never fetched") on any
+ * failure or ambiguous state: unconfigured token, network error, non-2xx
+ * response, malformed payload, a flag PostHog does not know, or a
+ * non-boolean verdict. A flag must never be the reason a request fails.
+ *
+ * `distinctId` matters even for an operational kill-switch flag with no
+ * real per-person targeting configured today: PostHog's own evaluation
+ * always takes one, and passing a stable, purpose-specific id (e.g.
+ * `"metagraphed-worker"`, mirroring usage-telemetry.ts's own
+ * USAGE_EVENT_DISTINCT_ID) keeps this call forward-compatible with adding
+ * real targeting later without a call-site change.
+ */
+export async function evaluateFeatureFlag(
+  flagKey: string,
+  distinctId: string,
+  defaultValue: boolean,
+  env: TelemetryEnv | null | undefined,
+  deps: EvaluateFeatureFlagDeps = {},
+): Promise<boolean> {
+  const verdict = await evaluateFeatureFlagVerdict(
+    flagKey,
+    distinctId,
+    defaultValue,
+    env,
+    deps,
+  );
+  return verdict.value;
 }
 
 /** One flag to evaluate as part of a snapshot: its key and the declared
@@ -325,6 +366,47 @@ export async function evaluateFeatureFlag(
 export interface FeatureFlagSnapshotRequest {
   key: string;
   defaultValue: boolean;
+}
+
+function boundedSnapshotRequests(
+  flags: readonly FeatureFlagSnapshotRequest[],
+): FeatureFlagSnapshotRequest[] {
+  const requests: FeatureFlagSnapshotRequest[] = [];
+  const seen = new Set<string>();
+  for (const flag of Array.isArray(flags) ? flags : []) {
+    if (requests.length >= MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) break;
+    const key = typeof flag?.key === "string" ? flag.key.trim() : "";
+    if (!key || key.length > MAX_FEATURE_FLAG_KEY_CHARS || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    requests.push({ key, defaultValue: flag.defaultValue === true });
+  }
+  return requests;
+}
+
+async function evaluateFeatureFlagVerdicts(
+  flags: readonly FeatureFlagSnapshotRequest[],
+  distinctId: string,
+  env: TelemetryEnv | null | undefined,
+  deps: EvaluateFeatureFlagDeps = {},
+): Promise<{
+  requests: FeatureFlagSnapshotRequest[];
+  verdicts: FeatureFlagVerdict[];
+}> {
+  const requests = boundedSnapshotRequests(flags);
+  const verdicts = await Promise.all(
+    requests.map((flag) =>
+      evaluateFeatureFlagVerdict(
+        flag.key,
+        distinctId,
+        flag.defaultValue,
+        env,
+        deps,
+      ),
+    ),
+  );
+  return { requests, verdicts };
 }
 
 /**
@@ -341,62 +423,15 @@ export async function evaluateFeatureFlagSnapshot(
   env: TelemetryEnv | null | undefined,
   deps: EvaluateFeatureFlagDeps = {},
 ): Promise<Record<string, boolean>> {
-  const requests: FeatureFlagSnapshotRequest[] = [];
-  const seen = new Set<string>();
-  for (const flag of Array.isArray(flags) ? flags : []) {
-    if (requests.length >= MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) break;
-    const key = typeof flag?.key === "string" ? flag.key.trim() : "";
-    if (!key || key.length > MAX_FEATURE_FLAG_KEY_CHARS || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    requests.push({ key, defaultValue: flag.defaultValue === true });
-  }
-  const values = await Promise.all(
-    requests.map((flag) =>
-      evaluateFeatureFlag(flag.key, distinctId, flag.defaultValue, env, deps),
-    ),
+  const { requests, verdicts } = await evaluateFeatureFlagVerdicts(
+    flags,
+    distinctId,
+    env,
+    deps,
   );
   return Object.fromEntries(
-    requests.map((flag, index) => [flag.key, values[index] === true]),
+    requests.map((flag, index) => [flag.key, verdicts[index]!.value === true]),
   );
-}
-
-/**
- * Project an evaluated snapshot onto PostHog's event-property convention:
- * one `$feature/<flagKey>` property per flag, plus `$active_feature_flags`
- * naming the ones that evaluated on. That is the shape PostHog's own SDKs
- * stamp on captured events and the shape its rollout analysis reads, so any
- * event carrying these properties can be broken down by flag state without
- * inventing a vocabulary. Bounded like the snapshot itself -- keys and count
- * are capped, non-boolean values dropped -- so attaching it can never ship an
- * unbounded or caller-shaped payload.
- */
-export function featureFlagSnapshotProperties(
-  snapshot: Record<string, unknown> | null | undefined,
-): Record<string, boolean | string[]> {
-  const properties: Record<string, boolean | string[]> = {};
-  if (snapshot === null || typeof snapshot !== "object") return properties;
-  const active: string[] = [];
-  let kept = 0;
-  for (const [rawKey, value] of Object.entries(snapshot)) {
-    if (kept >= MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) break;
-    const key = rawKey.trim();
-    if (
-      !key ||
-      key.length > MAX_FEATURE_FLAG_KEY_CHARS ||
-      typeof value !== "boolean"
-    ) {
-      continue;
-    }
-    properties[`$feature/${key}`] = value;
-    if (value) active.push(key);
-    kept += 1;
-  }
-  if (active.length > 0) {
-    properties.$active_feature_flags = active.sort();
-  }
-  return properties;
 }
 
 // ─── The telemetry rollout flag (#14205) ────────────────────────────────────
@@ -431,16 +466,30 @@ export const NATIVE_BACKGROUND_TELEMETRY_FLAG_DEFAULT = true;
  * process of this deployment reads the same verdict. */
 export const NATIVE_BACKGROUND_TELEMETRY_DISTINCT_ID = USAGE_EVENT_DISTINCT_ID;
 
+/** One telemetry-flag evaluation: the gate's snapshot and the subset of it
+ * that actually resolved. */
+export interface NativeBackgroundTelemetryEvaluation {
+  /** Every declared flag, fail-closed to its default -- what
+   * nativeBackgroundTelemetryEnabled gates on. */
+  snapshot: Record<string, boolean>;
+  /** Only the flags whose verdict came from a confirmed answer (a fresh
+   * cache entry or a live PostHog response). A degraded flag -- unreachable
+   * endpoint, unknown or non-boolean entry, stale cached fallback,
+   * unconfigured token -- is omitted, so analytics attach nothing rather
+   * than stamp a default the evaluation never confirmed. */
+  resolved: Record<string, boolean>;
+}
+
 /**
- * Evaluate the telemetry flags' snapshot for this deployment. Returns the
- * bounded `{ <flagKey>: <value> }` map the gate reads and the flag-called
- * capture carries -- one evaluateFeatureFlagSnapshot call, not one per flag.
+ * Evaluate the telemetry flags for this deployment, reporting both the gate
+ * snapshot and which flags actually resolved -- one evaluation pass, not one
+ * per flag and never per event (the caller memoizes the result).
  */
-export async function evaluateNativeBackgroundTelemetrySnapshot(
+export async function evaluateNativeBackgroundTelemetry(
   env: TelemetryEnv | null | undefined,
   deps: EvaluateFeatureFlagDeps = {},
-): Promise<Record<string, boolean>> {
-  return evaluateFeatureFlagSnapshot(
+): Promise<NativeBackgroundTelemetryEvaluation> {
+  const { requests, verdicts } = await evaluateFeatureFlagVerdicts(
     [
       {
         key: NATIVE_BACKGROUND_TELEMETRY_FLAG,
@@ -451,6 +500,26 @@ export async function evaluateNativeBackgroundTelemetrySnapshot(
     env,
     deps,
   );
+  const snapshot: Record<string, boolean> = {};
+  const resolved: Record<string, boolean> = {};
+  for (const [index, flag] of requests.entries()) {
+    const verdict = verdicts[index]!;
+    snapshot[flag.key] = verdict.value === true;
+    if (verdict.resolved) resolved[flag.key] = verdict.value === true;
+  }
+  return { snapshot, resolved };
+}
+
+/**
+ * Evaluate the telemetry flags' snapshot for this deployment. Returns the
+ * bounded `{ <flagKey>: <value> }` map the gate reads and the flag-called
+ * capture carries -- one evaluateFeatureFlagSnapshot call, not one per flag.
+ */
+export async function evaluateNativeBackgroundTelemetrySnapshot(
+  env: TelemetryEnv | null | undefined,
+  deps: EvaluateFeatureFlagDeps = {},
+): Promise<Record<string, boolean>> {
+  return (await evaluateNativeBackgroundTelemetry(env, deps)).snapshot;
 }
 
 /**

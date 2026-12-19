@@ -460,6 +460,9 @@ export function createPgCronDispatcher(
   };
 }
 
+/** A memoized feature-flag snapshot as the telemetry wiring hands it over. */
+type FeatureFlagSnapshot = Record<string, boolean> | null | undefined;
+
 /** Optional analytics wiring for the dispatcher's per-run usage events. */
 export interface NativeCronTelemetry {
   /** The telemetry environment (a no-op unless it carries a PostHog token). */
@@ -471,6 +474,26 @@ export interface NativeCronTelemetry {
   /** Whether analytics may emit now -- the telemetry rollout flag's verdict,
    * resolved by the caller's coarse memo (never evaluated per run). */
   admitted?: () => boolean | Promise<boolean>;
+  /** The caller's memoized RESOLVED feature-flag snapshot, attached to each
+   * run event in the $feature/<key> + $active_feature_flags convention
+   * (#14205) -- only flags whose verdict actually resolved; degraded flags
+   * are omitted. Resolved through the same coarse memo as `admitted`, never
+   * evaluated per run. Absent, or resolving nullish, attaches nothing; a
+   * throwing accessor costs the attachment, never the event. */
+  snapshot?: () => FeatureFlagSnapshot | Promise<FeatureFlagSnapshot>;
+}
+
+/** The snapshot attachment for one run event, resolved defensively: the
+ * attachment decorates the event, so a misbehaving accessor must never take
+ * the event itself down with it. */
+async function telemetryFeatureFlags(
+  telemetry: NativeCronTelemetry,
+): Promise<Record<string, boolean> | undefined> {
+  try {
+    return (await telemetry.snapshot?.()) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Route prefix the native scheduler's own run events report under -- the
@@ -500,6 +523,10 @@ async function recordNativeCronRunEvent(
     // The rollout flag's verdict, read from the caller's memo -- never
     // evaluated per run (see feature-flags.ts's volume contract).
     if (telemetry.admitted && !(await telemetry.admitted())) return;
+    // One more read of the SAME memo for the $feature/* attachment -- a memo
+    // hit, not a second evaluation, so a run still costs no flag evaluation
+    // of its own.
+    const featureFlags = await telemetryFeatureFlags(telemetry);
     if (run.status === "completed" || run.status === "stale") {
       const label = telemetry.label?.(run) ?? run.owner;
       const ok = run.status === "completed" && run.outcome === "succeeded";
@@ -514,6 +541,7 @@ async function recordNativeCronRunEvent(
             : {
                 errorCode: run.status === "stale" ? "stale" : run.outcome,
               }),
+          featureFlags,
         },
         telemetry.deps ?? {},
       );
@@ -530,6 +558,7 @@ async function recordNativeCronRunEvent(
           // pollute the latency percentiles the completed runs feed.
           durationMs: 0,
           errorCode: "lease-exhausted",
+          featureFlags,
         },
         telemetry.deps ?? {},
       );

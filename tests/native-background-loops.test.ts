@@ -760,6 +760,13 @@ test("telemetry: each turn records one bounded usage event, and the rollout flag
     assert.equal(event.body.properties.ok, true);
     assert.equal(event.body.properties.error_code, undefined);
     assert.equal(typeof event.body.properties.duration_ms, "number");
+    // The memoized flag snapshot rides every turn event in PostHog's
+    // $feature/<key> + $active_feature_flags convention (#14205) -- the SAME
+    // memo the gate read, not a second evaluation (the /flags count below).
+    assert.equal(event.body.properties[`$feature/${TELEMETRY_FLAG}`], true);
+    assert.deepEqual(event.body.properties.$active_feature_flags, [
+      TELEMETRY_FLAG,
+    ]);
   }
   // The rollout flag: evaluated exactly once for the whole burst (the
   // process-level memo), and the evaluation reported one flag-called event.
@@ -869,6 +876,17 @@ test("telemetry: an unreachable evaluation degrades to the default-enabled verdi
 
   // Default-enabled: the switch's failure never silenced the telemetry.
   assert.ok(usageEvents(posted).length > 0);
+  // The unreachable evaluation is DEGRADED: it admitted on the declared
+  // default (ON), but attaches nothing -- no $feature/* property claims a
+  // flag state the evaluation never confirmed.
+  for (const call of usageEvents(posted)) {
+    assert.equal(
+      Object.keys(call.body.properties).some((key) =>
+        key.startsWith("$feature"),
+      ),
+      false,
+    );
+  }
   // And the failed evaluation was attempted at most once across every turn
   // (bounded, not once per turn).
   assert.equal(
@@ -956,6 +974,16 @@ test("telemetry: the cron dispatcher's run events ride the same gate and memo", 
   assert.equal(event.body.properties.route, "native-cron:api");
   assert.equal(event.body.properties.ok, true);
   assert.equal(event.body.properties.duration_ms, 5);
+  // The cron run events carry the same memoized $feature/* attachment as the
+  // loop turn events -- one memo, one evaluation, behind both dispatchers.
+  assert.equal(event.body.properties[`$feature/${TELEMETRY_FLAG}`], true);
+  assert.deepEqual(event.body.properties.$active_feature_flags, [
+    TELEMETRY_FLAG,
+  ]);
+  assert.equal(
+    posted.filter((call) => call.url.endsWith("/flags/?v=2")).length,
+    1,
+  );
 });
 
 test("telemetry: the rollout flag's memo expires and the next window re-evaluates", async () => {
@@ -985,6 +1013,68 @@ test("telemetry: the rollout flag's memo expires and the next window re-evaluate
   await loops.stop();
   await drain();
   assert.equal(flagsCalls(), 2);
+});
+
+test("telemetry: flipping the switch across memo windows stops and resumes turn events, attachment following the live verdict", async () => {
+  const { options } = fixture();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  let enabled = false;
+  const posted: PostedCall[] = [];
+  options.rpc.flush = async () => 0;
+  const flipFetch = (async (url: unknown, init: RequestInit) => {
+    const urlText = String(url);
+    posted.push({
+      url: urlText,
+      body: JSON.parse(String(init.body)) as PostedCall["body"],
+    });
+    if (urlText.endsWith("/flags/?v=2")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ flags: { [TELEMETRY_FLAG]: { enabled } } }),
+      } as Response;
+    }
+    return { ok: true, status: 200 } as Response;
+  }) as typeof fetch;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    cadence: { ...options.cadence, rpcFlush: 100 },
+    telemetry: {
+      env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+      deps: { fetch: flipFetch },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  // Window 1: switched off -- the turns run, but emit nothing.
+  assert.deepEqual(usageEvents(posted), []);
+  assert.equal(
+    posted.find((call) => call.body.event === "$feature_flag_called")!.body
+      .properties.$feature_flag_response,
+    false,
+  );
+  // Window 2: switched on -- the next turn's event appears, carrying the
+  // live snapshot.
+  enabled = true;
+  vi.setSystemTime(Date.now() + TELEMETRY_FLAG_MEMO_MS + 1);
+  await vi.advanceTimersByTimeAsync(100);
+  await drain();
+  await loops.stop();
+  await drain();
+  const events = usageEvents(posted);
+  assert.ok(events.length > 0);
+  for (const event of events) {
+    assert.equal(event.body.properties[`$feature/${TELEMETRY_FLAG}`], true);
+    assert.deepEqual(event.body.properties.$active_feature_flags, [
+      TELEMETRY_FLAG,
+    ]);
+  }
+  // One evaluation per window (two windows, two evaluations).
+  assert.equal(
+    posted.filter((call) => call.url.endsWith("/flags/?v=2")).length,
+    2,
+  );
 });
 
 test("telemetry: a misbehaving telemetry bag cannot break the loop", async () => {
@@ -1064,6 +1154,16 @@ test("telemetry: an evaluation that rejects memoizes the default-enabled verdict
 
   // Default-enabled: the rejected evaluation never silenced the telemetry.
   assert.ok(usageEvents(posted).length > 0);
+  // A REJECTED evaluation memoizes the empty fallback snapshot, so the events
+  // attach nothing rather than fabricating flag state.
+  for (const call of usageEvents(posted)) {
+    assert.equal(
+      Object.keys(call.body.properties).some((key) =>
+        key.startsWith("$feature"),
+      ),
+      false,
+    );
+  }
   // The rejection happened before the endpoint was ever contacted.
   assert.equal(
     posted.filter((call) => call.url.endsWith("/flags/?v=2")).length,
