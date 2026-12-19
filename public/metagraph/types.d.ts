@@ -10305,10 +10305,16 @@ export interface components {
             emission_bar_quantile: number | null;
             /** @description A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting. */
             emission_bar_rank?: number | null;
+            /** @description SubtensorModule.FlowGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is false. */
+            emission_flow_gate_enabled?: boolean | null;
             /** @description theta. Null when the bar is unset, which disables the gate outright. */
             emission_gate_bar: number | null;
             /** @description h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
             emission_gate_exponent: number | null;
+            /** @description SubtensorModule.PriceGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is true. */
+            emission_price_gate_enabled?: boolean | null;
+            /** @description SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0. */
+            emission_price_maturity_lambda?: number | null;
             /** @description Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
             lending?: {
                 buy_longing_enabled: boolean;
@@ -15769,7 +15775,11 @@ export interface components {
             block?: number | null;
             /** @description Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
             cumulative_tao_emission_rao?: string;
+            /** @description Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present. */
+            emission_effective_price?: number | null;
             emission_enabled?: boolean | null;
+            /** @description Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it. */
+            emission_flow_gate_multiplier?: number | null;
             /** @description Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
             emission_share?: number | null;
             excess_tao?: number | null;
@@ -23496,8 +23506,11 @@ export interface operations {
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_bar_rank": 1,
+                     *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_price_gate_enabled": false,
+                     *           "emission_price_maturity_lambda": 0.5,
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -24566,7 +24579,9 @@ export interface operations {
                      *           "basket_sell_rate_u64f64": "1250000000000",
                      *           "block": 5000000,
                      *           "cumulative_tao_emission_rao": "1250000000000",
+                     *           "emission_effective_price": 0.5,
                      *           "emission_enabled": false,
+                     *           "emission_flow_gate_multiplier": 0.5,
                      *           "emission_share": 0.5,
                      *           "excess_tao": 0.5,
                      *           "first_emission_block": 5000000,
@@ -35491,8 +35506,11 @@ export interface operations {
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_bar_rank": 1,
+                     *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_price_gate_enabled": false,
+                     *           "emission_price_maturity_lambda": 0.5,
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -36008,8 +36026,11 @@ export interface operations {
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_bar_rank": 1,
+                     *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_price_gate_enabled": false,
+                     *           "emission_price_maturity_lambda": 0.5,
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -42085,8 +42106,11 @@ export interface operations {
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_bar_rank": 1,
+                     *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_price_gate_enabled": false,
+                     *           "emission_price_maturity_lambda": 0.5,
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -52348,7 +52372,9 @@ export interface operations {
                      *           "basket_sell_rate_u64f64": "1250000000000",
                      *           "block": 5000000,
                      *           "cumulative_tao_emission_rao": "1250000000000",
+                     *           "emission_effective_price": 0.5,
                      *           "emission_enabled": false,
+                     *           "emission_flow_gate_multiplier": 0.5,
                      *           "emission_share": 0.5,
                      *           "excess_tao": 0.5,
                      *           "first_emission_block": 5000000,

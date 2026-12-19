@@ -1491,6 +1491,16 @@ type SubnetEconomics {
   SubnetMovingPrice at chain_state.block: the moving average of the alpha price that the chain weights emission by, and the price emission_share is the share of (ADR 0023 stage 1). It lags the market, so it is not a mark for valuing a position; alpha_price_tao is.
   """
   moving_price_pinned: Float
+
+  """
+  Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present.
+  """
+  emission_effective_price: Float
+
+  """
+  Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.
+  """
+  emission_flow_gate_multiplier: Float
   registration_allowed_pinned: Boolean
 
   """
@@ -7188,6 +7198,21 @@ type EmissionPipelineChainState {
   emission_bar_rank: Int
 
   """
+  SubtensorModule.PriceGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is true.
+  """
+  emission_price_gate_enabled: Boolean
+
+  """
+  SubtensorModule.FlowGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is false.
+  """
+  emission_flow_gate_enabled: Boolean
+
+  """
+  SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0.
+  """
+  emission_price_maturity_lambda: Float
+
+  """
   Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
   """
   lending: ChainStateLending
@@ -8602,6 +8627,16 @@ type OpportunityEntry {
   registration_allowed: Boolean
   registration_cost_tao: Float
   slug: String
+
+  """
+  Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present.
+  """
+  emission_effective_price: Float
+
+  """
+  Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.
+  """
+  emission_flow_gate_multiplier: Float
   total_stake_alpha: Float
   validator_count: Int
   validator_headroom: Int

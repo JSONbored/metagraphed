@@ -571,3 +571,110 @@ describe("degenerate inputs", () => {
     expect(recomputeEmissionGateBar([0, -1, NaN], 0.75)).toBeNull();
   });
 });
+describe("Finney 600 maturity price and gate switches", () => {
+  const subnet = (
+    netuid: number,
+    overrides: Partial<SubnetPipelineInput> = {},
+  ): SubnetPipelineInput => ({
+    netuid,
+    moving_price: 100,
+    miner_burned: 0,
+    emission_enabled: true,
+    first_emission_block: 1,
+    subtoken_enabled: true,
+    registration_allowed: true,
+    ...overrides,
+  });
+
+  it("normalizes effective_price when supplied and falls back on invalid values", () => {
+    const params = {
+      theta: 0,
+      exponent: 3,
+      block: 9_729_426,
+    };
+    const usesEffective = reconstructEmissionPipeline({
+      subnets: [
+        subnet(1, { effective_price: 20, moving_price: 100 }),
+        subnet(2, { effective_price: 80, moving_price: 100 }),
+      ],
+      parameters: params,
+    });
+    expect(usesEffective.subnets[0]!.price_share).toBeCloseTo(0.2, 12);
+    expect(usesEffective.subnets[1]!.price_share).toBeCloseTo(0.8, 12);
+    expect(usesEffective.subnets[0]!.final_share).toBeCloseTo(0.2, 12);
+
+    for (const invalid of [null, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const fallback = reconstructEmissionPipeline({
+        subnets: [
+          subnet(1, { effective_price: invalid, moving_price: 100 }),
+          subnet(2, { effective_price: 100, moving_price: 100 }),
+        ],
+        parameters: params,
+      });
+      expect(fallback.subnets[0]!.price_share).toBeCloseTo(0.5, 12);
+    }
+    const zero = reconstructEmissionPipeline({
+      subnets: [
+        subnet(1, { effective_price: 0 }),
+        subnet(2, { effective_price: 100 }),
+      ],
+      parameters: params,
+    });
+    expect(zero.subnets[0]!.price_share).toBe(0);
+  });
+
+  it("supports disabling the price gate and enabling flow multipliers", () => {
+    const noPriceGate = reconstructEmissionPipeline({
+      subnets: [subnet(1), subnet(2)],
+      parameters: {
+        theta: 0.1,
+        exponent: 3,
+        block: 9_729_426,
+        priceGateEnabled: false,
+      },
+    });
+    expect(noPriceGate.subnets[0]!.gated_share).toBeCloseTo(0.5, 12);
+    expect(noPriceGate.subnets[0]!.gate_delta).toBeCloseTo(0, 12);
+    expect(noPriceGate.subnets[0]!.final_share).toBeCloseTo(0.5, 12);
+
+    const flowGated = reconstructEmissionPipeline({
+      subnets: [
+        subnet(1, { flow_gate_multiplier: 2 }),
+        subnet(2, { flow_gate_multiplier: 0 }),
+        subnet(3, { flow_gate_multiplier: 1, emission_enabled: false }),
+      ],
+      parameters: {
+        theta: 0,
+        exponent: 3,
+        block: 9_729_426,
+        flowGateEnabled: true,
+      },
+    });
+    const byId = new Map(flowGated.subnets.map((row) => [row.netuid, row]));
+    expect(byId.get(1)!.final_share).toBeCloseTo(1, 12);
+    expect(byId.get(2)!.final_share).toBe(0);
+    expect(byId.get(3)!.final_share).toBe(0);
+
+    for (const invalid of [
+      null,
+      undefined,
+      -1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
+      const fallback = reconstructEmissionPipeline({
+        subnets: [
+          subnet(1, { flow_gate_multiplier: invalid }),
+          subnet(2, { flow_gate_multiplier: 1 }),
+        ],
+        parameters: {
+          theta: 0,
+          exponent: 3,
+          block: 9_729_426,
+          flowGateEnabled: true,
+        },
+      });
+      expect(fallback.subnets[0]!.final_share).toBeCloseTo(0.5, 12);
+    }
+  });
+});

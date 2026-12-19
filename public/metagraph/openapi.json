@@ -7483,8 +7483,11 @@
               "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
               "emission_bar_quantile": 0.5,
               "emission_bar_rank": 1,
+              "emission_flow_gate_enabled": false,
               "emission_gate_bar": 0.5,
               "emission_gate_exponent": 1,
+              "emission_price_gate_enabled": false,
+              "emission_price_maturity_lambda": 0.5,
               "lending": {
                 "buy_longing_enabled": false,
                 "long_yield_multiplier": 1,
@@ -7711,8 +7714,11 @@
               "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
               "emission_bar_quantile": 0.5,
               "emission_bar_rank": 1,
+              "emission_flow_gate_enabled": false,
               "emission_gate_bar": 0.5,
               "emission_gate_exponent": 1,
+              "emission_price_gate_enabled": false,
+              "emission_price_maturity_lambda": 0.5,
               "lending": {
                 "buy_longing_enabled": false,
                 "long_yield_multiplier": 1,
@@ -12739,8 +12745,11 @@
               "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
               "emission_bar_quantile": 0.5,
               "emission_bar_rank": 1,
+              "emission_flow_gate_enabled": false,
               "emission_gate_bar": 0.5,
               "emission_gate_exponent": 1,
+              "emission_price_gate_enabled": false,
+              "emission_price_maturity_lambda": 0.5,
               "lending": {
                 "buy_longing_enabled": false,
                 "long_yield_multiplier": 1,
@@ -12943,7 +12952,9 @@
               "basket_sell_rate_u64f64": "1250000000000",
               "block": 5000000,
               "cumulative_tao_emission_rao": "1250000000000",
+              "emission_effective_price": 0.5,
               "emission_enabled": false,
+              "emission_flow_gate_multiplier": 0.5,
               "emission_share": 0.5,
               "excess_tao": 0.5,
               "first_emission_block": 5000000,
@@ -36484,6 +36495,13 @@
             ],
             "description": "A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting."
           },
+          "emission_flow_gate_enabled": {
+            "description": "SubtensorModule.FlowGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "emission_gate_bar": {
             "description": "theta. Null when the bar is unset, which disables the gate outright.",
             "type": [
@@ -36503,6 +36521,20 @@
               }
             ],
             "description": "h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet."
+          },
+          "emission_price_gate_enabled": {
+            "description": "SubtensorModule.PriceGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is true.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "emission_price_maturity_lambda": {
+            "description": "SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0.",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "lending": {
             "additionalProperties": false,
@@ -62391,9 +62423,23 @@
             "pattern": "^(0|[1-9][0-9]*)$",
             "type": "string"
           },
+          "emission_effective_price": {
+            "description": "Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "emission_enabled": {
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "emission_flow_gate_multiplier": {
+            "description": "Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.",
+            "type": [
+              "number",
               "null"
             ]
           },

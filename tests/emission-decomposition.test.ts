@@ -400,3 +400,78 @@ describe("degraded and edge inputs", () => {
     }
   });
 });
+
+describe("Finney 600 maturity price and gate switches in the decomposition", () => {
+  const rows: EconomicsPipelineRow[] = [
+    {
+      netuid: 1,
+      moving_price_pinned: 10,
+      emission_effective_price: 20,
+      miner_burned_fraction: 0,
+      emission_enabled: true,
+      subtoken_enabled: true,
+      registration_allowed_pinned: true,
+      first_emission_block: 1,
+      tao_in_emission_tao: "0.100000000",
+      excess_tao: "0",
+    },
+    {
+      netuid: 2,
+      moving_price_pinned: 10,
+      emission_effective_price: 80,
+      emission_flow_gate_multiplier: 1,
+      miner_burned_fraction: 0,
+      emission_enabled: true,
+      subtoken_enabled: true,
+      registration_allowed_pinned: true,
+      first_emission_block: 1,
+      tao_in_emission_tao: "0.400000000",
+      excess_tao: "0",
+    },
+  ];
+  const base: DecompositionChainState = {
+    block: 9_760_000,
+    block_hash: "0x" + "12".repeat(32),
+    total_issuance_tao: 11_189_382.031409947,
+    emission_gate_bar: 0,
+    emission_bar_quantile: 0.75,
+    emission_bar_rank: 0,
+    emission_gate_exponent: 3,
+    emission_price_gate_enabled: true,
+    emission_flow_gate_enabled: false,
+    emission_price_maturity_lambda: 1,
+  };
+
+  it("uses effective prices for stage 1 and verifies the observed shares", () => {
+    const data = buildEmissionDecomposition({
+      subnets: rows,
+      chainState: base,
+    });
+    expect(data.subnets[0]!.emission_share).toBeCloseTo(0.2, 12);
+    expect(data.subnets[1]!.emission_share).toBeCloseTo(0.8, 12);
+    expect(data.subnets[0]!.final_share).toBeCloseTo(0.2, 12);
+    expect(data.verification.verified).toBe(true);
+  });
+
+  it("applies stream flow multipliers when the flow gate is enabled and price gate off", () => {
+    const data = buildEmissionDecomposition({
+      subnets: [
+        rows[0]!,
+        {
+          ...rows[1]!,
+          emission_flow_gate_multiplier: 1,
+        },
+      ].map((row, i) => ({
+        ...row,
+        ...(i === 0 ? { emission_flow_gate_multiplier: 2 } : {}),
+      })),
+      chainState: {
+        ...base,
+        emission_price_gate_enabled: false,
+        emission_flow_gate_enabled: true,
+      },
+    });
+    expect(data.subnets[0]!.final_share).toBeCloseTo(1 / 3, 12);
+    expect(data.subnets[1]!.final_share).toBeCloseTo(2 / 3, 12);
+  });
+});

@@ -61,7 +61,15 @@ import {
   indexAlphaPriceHourByNetuid,
 } from "./alpha-price-change.ts";
 import { CONTRACT_VERSION } from "./contracts.ts";
-import { EMISSION_BAR_RANK_KEY, emissionBarRank } from "./emission-pipeline.ts";
+import {
+  EMISSION_BAR_RANK_KEY,
+  emissionBarRank,
+  FINNEY_PRICE_ONLY_FROM,
+} from "./emission-pipeline.ts";
+import {
+  decodeEmissionGateRuntimeInfo,
+  EMISSION_GATE_RUNTIME_API,
+} from "./emission-gate-runtime-api.ts";
 import { readFinneyMarkets } from "./finney-markets.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
 import {
@@ -167,6 +175,12 @@ export const ECONOMICS_STORAGE_MAPS = {
 /** Network-level (non-map) items, read once at the same pinned block. */
 export const ECONOMICS_STORAGE_VALUES = {
   emission_bar_rank: EMISSION_BAR_RANK_KEY,
+  /** SubtensorModule.PriceGateEnabled -- bool, absent means TRUE. */
+  price_gate_enabled: "b4353bd5456314c5ed1d7748b084f53b",
+  /** SubtensorModule.FlowGateEnabled -- bool, absent means FALSE. */
+  flow_gate_enabled: "149f01a569cc4873a0761e0c879a6681",
+  /** SubtensorModule.FlowPriceMaturityLambda -- U64F64, absent means 0. */
+  flow_price_maturity_lambda: "9b24bb18707a6bd091cf9df29f2361f2",
   /** SubtensorModule.TotalIssuance -- u64 rao. */
   total_issuance: "57c875e4cff74148e4628f264b974c80",
   /** SubtensorModule.EmissionGateBar -- U64F64 (theta). */
@@ -462,6 +476,10 @@ export function buildSubnetEconomics(
   maps: StorageMaps,
   neurons: NeuronAggregate | undefined,
   prices: ReadonlyMap<number, number>,
+  runtimeGate?: {
+    effectivePrice: number;
+    flowGateMultiplier?: number;
+  } | null,
 ): Row {
   const get = (name: MapName) => maps[name].get(netuid);
   const registrationAllowed = decodeOptionalBool(
@@ -503,6 +521,16 @@ export function buildSubnetEconomics(
     miner_burned_fraction:
       minerBurnedBits === null ? null : u96f32U128ToFloat(minerBurnedBits),
     moving_price_pinned: decodeMovingPrice(get("moving_price")),
+    ...(runtimeGate
+      ? {
+          emission_effective_price: runtimeGate.effectivePrice,
+          ...(runtimeGate.flowGateMultiplier !== undefined
+            ? {
+                emission_flow_gate_multiplier: runtimeGate.flowGateMultiplier,
+              }
+            : {}),
+        }
+      : {}),
     // Read at the pinned block here, so it agrees with its own companion by
     // construction. The pair is kept because the R2 tier still has two
     // instants and the published shape is shared.
@@ -644,6 +672,35 @@ export async function refreshLiveEconomics(
       await db.query(ALPHA_PRICE_HOUR_SQL, []),
     );
 
+    const runtimeSpec =
+      blockNumber >= FINNEY_PRICE_ONLY_FROM
+        ? await storage.runtimeSpec(blockHash)
+        : null;
+    const runtimeGateInfo =
+      runtimeSpec !== null && runtimeSpec >= 600
+        ? decodeEmissionGateRuntimeInfo(
+            await storage.callRuntime(
+              EMISSION_GATE_RUNTIME_API,
+              "0x",
+              blockHash,
+            ),
+          )
+        : null;
+    const runtimeGateByNetuid = runtimeGateInfo
+      ? new Map(runtimeGateInfo.map((info) => [info.netuid, info]))
+      : null;
+    const priceGateEnabled =
+      runtimeSpec !== null && runtimeSpec >= 600
+        ? decodeOptionalBool(values.price_gate_enabled ?? undefined, true)
+        : true;
+    const flowGateEnabled =
+      runtimeSpec !== null && runtimeSpec >= 600
+        ? decodeOptionalBool(values.flow_gate_enabled ?? undefined, false)
+        : false;
+    const maturityLambdaRaw =
+      runtimeSpec !== null && runtimeSpec >= 600
+        ? decodeLeU128(values.flow_price_maturity_lambda)
+        : null;
     const markets = await readFinneyMarkets(
       storage,
       blockNumber,
@@ -655,11 +712,20 @@ export async function refreshLiveEconomics(
     for (const netuid of netuids) {
       if (!subnetHasChainData(netuid, maps)) continue;
       const row = directory.get(netuid);
+      const gate = runtimeGateByNetuid?.get(netuid);
       const economics = buildSubnetEconomics(
         netuid,
         maps,
         neurons.get(netuid),
         prices,
+        gate
+          ? {
+              effectivePrice: gate.effectivePrice,
+              ...(flowGateEnabled
+                ? { flowGateMultiplier: gate.flowGateMultiplier }
+                : {}),
+            }
+          : null,
       );
       economicsByNetuid.set(netuid, {
         ...economics,
@@ -722,6 +788,16 @@ export async function refreshLiveEconomics(
                 values.emission_bar_rank,
                 blockNumber,
               ),
+              ...(runtimeSpec !== null && runtimeSpec >= 600
+                ? {
+                    emission_price_gate_enabled: priceGateEnabled,
+                    emission_flow_gate_enabled: flowGateEnabled,
+                    emission_price_maturity_lambda:
+                      maturityLambdaRaw === null
+                        ? null
+                        : u64f64U128ToFloat(maturityLambdaRaw),
+                  }
+                : {}),
               // UNSET IS NOT ZERO. Absent means the runtime default h = 3
               // applies (buildEmissionDecomposition resolves the null itself),
               // while h = 0 would make the Hill gate a constant 0.5 for every

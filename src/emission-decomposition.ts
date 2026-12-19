@@ -60,6 +60,8 @@ export function taoToRao(value: unknown): bigint | null {
 export interface EconomicsPipelineRow {
   netuid: number;
   moving_price_pinned?: number | null;
+  emission_effective_price?: number | null;
+  emission_flow_gate_multiplier?: number | null;
   miner_burned_fraction?: number | null;
   emission_enabled?: boolean | null;
   subtoken_enabled?: boolean | null;
@@ -79,6 +81,9 @@ export interface DecompositionChainState {
   emission_bar_quantile: number | null;
   emission_bar_rank?: number | null;
   emission_gate_exponent: number | null;
+  emission_price_gate_enabled?: boolean | null;
+  emission_flow_gate_enabled?: boolean | null;
+  emission_price_maturity_lambda?: number | null;
 }
 
 /**
@@ -212,6 +217,16 @@ export function buildEmissionDecomposition(input: {
   const inputs: SubnetPipelineInput[] = input.subnets.map((row) => ({
     netuid: row.netuid,
     moving_price: numberOrNull(row.moving_price_pinned) ?? 0,
+    ...(row.emission_effective_price !== undefined
+      ? {
+          effective_price: numberOrNull(row.emission_effective_price),
+        }
+      : {}),
+    ...(row.emission_flow_gate_multiplier !== undefined
+      ? {
+          flow_gate_multiplier: numberOrNull(row.emission_flow_gate_multiplier),
+        }
+      : {}),
     miner_burned: numberOrNull(row.miner_burned_fraction) ?? 0,
     // Absent means ENABLED on chain -- the default that inverts if a missing
     // value is read as false.
@@ -223,7 +238,13 @@ export function buildEmissionDecomposition(input: {
 
   const reconstruction = reconstructEmissionPipeline({
     subnets: inputs,
-    parameters: { theta, exponent, block: chainState.block },
+    parameters: {
+      theta,
+      exponent,
+      block: chainState.block,
+      priceGateEnabled: chainState.emission_price_gate_enabled !== false,
+      flowGateEnabled: chainState.emission_flow_gate_enabled === true,
+    },
   });
   const stagesByNetuid = new Map(
     reconstruction.subnets.map((row) => [row.netuid, row]),

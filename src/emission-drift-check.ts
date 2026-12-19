@@ -33,6 +33,7 @@ import {
   EMISSION_BAR_RANK_KEY,
   emissionBarRank,
   emissionIdentityChecks,
+  FINNEY_PRICE_ONLY_FROM,
   reconstructEmissionPipeline,
   recomputeEmissionGateBar,
   SUBNET_SHARE_TOLERANCE,
@@ -43,6 +44,10 @@ import {
   withEmissionFailover,
   type EmissionFailoverOptions,
 } from "./emission-rpc.ts";
+import {
+  decodeEmissionGateRuntimeInfo,
+  EMISSION_GATE_RUNTIME_API,
+} from "./emission-gate-runtime-api.ts";
 
 const MAPS = {
   moving_price: "1abf1b0f4fd14f7b72ee50f9d91d5915",
@@ -62,6 +67,9 @@ const VALUES = {
   emission_gate_exponent: "88c70e8dd0cf4af3aeb977ba2eee1df4",
   total_issuance: "57c875e4cff74148e4628f264b974c80",
 } as const;
+
+const FLOW_GATE_ENABLED_KEY = "149f01a569cc4873a0761e0c879a6681";
+const PRICE_GATE_ENABLED_KEY = "b4353bd5456314c5ed1d7748b084f53b";
 
 export interface EmissionDriftCheckOptions {
   rpcUrl: string;
@@ -93,6 +101,13 @@ export interface EmissionDriftResult {
   summary: EmissionDriftSummary;
   /** Human-readable divergences; empty means the reconstruction holds. */
   reasons: string[];
+}
+
+function decodeGateFlag(raw: string | null | undefined, fallback: boolean) {
+  if (raw === null || raw === undefined) return fallback;
+  if (raw === "0x00") return false;
+  if (raw === "0x01") return true;
+  throw new Error("Invalid emission gate flag");
 }
 
 /** Restart failed reads on the next archive; a real divergence returns immediately. */
@@ -172,11 +187,50 @@ export async function checkEmissionDrift(
     throw new Error("could not derive block emission from TotalIssuance");
   }
 
+  let priceGateEnabled = true;
+  let flowGateEnabled = false;
+  let runtimeGate:
+    | Map<
+        number,
+        {
+          effectivePrice: number;
+          flowGateMultiplier: number;
+        }
+      >
+    | undefined;
+  if (blockNumber >= FINNEY_PRICE_ONLY_FROM) {
+    const spec = await storage.runtimeSpec(blockHash);
+    if (spec >= 600) {
+      const flags = await storage.readValues(
+        {
+          price_gate_enabled: PRICE_GATE_ENABLED_KEY,
+          flow_gate_enabled: FLOW_GATE_ENABLED_KEY,
+        },
+        parentHash,
+      );
+      priceGateEnabled = decodeGateFlag(flags.price_gate_enabled, true);
+      flowGateEnabled = decodeGateFlag(flags.flow_gate_enabled, false);
+      const infos = decodeEmissionGateRuntimeInfo(
+        await storage.callRuntime(EMISSION_GATE_RUNTIME_API, "0x", parentHash),
+      );
+      runtimeGate = new Map(
+        infos.map((info) => [
+          info.netuid,
+          {
+            effectivePrice: info.effectivePrice,
+            flowGateMultiplier: info.flowGateMultiplier,
+          },
+        ]),
+      );
+    }
+  }
+
   const inputs: SubnetPipelineInput[] = netuids.map((netuid) => {
     const price = decodeLeU128(maps.moving_price.get(netuid));
     const burned = decodeLeU128(maps.miner_burned.get(netuid));
     const enabled = maps.emission_enabled.get(netuid);
     const first = decodeLeU64(maps.first_emission_block.get(netuid));
+    const gate = runtimeGate?.get(netuid);
     return {
       netuid,
       // I96F32, like miner_burned below -- NOT U64F64. Only theta/quantile in
@@ -188,6 +242,12 @@ export async function checkEmissionDrift(
       first_emission_block: first === null ? null : Number(first),
       subtoken_enabled: maps.subtoken_enabled.get(netuid) === "0x01",
       registration_allowed: maps.registration_allowed.get(netuid) === "0x01",
+      ...(gate
+        ? {
+            effective_price: gate.effectivePrice,
+            flow_gate_multiplier: gate.flowGateMultiplier,
+          }
+        : {}),
     };
   });
 
@@ -200,7 +260,13 @@ export async function checkEmissionDrift(
 
   const reconstruction = reconstructEmissionPipeline({
     subnets: inputs,
-    parameters: { theta, exponent, block: blockNumber },
+    parameters: {
+      theta,
+      exponent,
+      block: blockNumber,
+      priceGateEnabled,
+      flowGateEnabled,
+    },
   });
 
   const checks = emissionIdentityChecks({
