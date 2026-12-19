@@ -763,12 +763,21 @@ export function chainCoreExtrinsicRows(
         `AND x.extrinsic_index = ?${check})`
       );
     }
-      params.push(network, ...run.flat());
-      if (hash !== null) params.push(hash);
-      return (
-        `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? ` +
-        `AND (x.block_number, x.extrinsic_index) IN (${run.map(() => "(?, ?)").join(", ")})${check})`
-      );
+    // One disjunct of exact (block, index) equalities a key, under the
+    // shared network: a compressed chunk reads this as its per-key batch
+    // selections and decompresses each batch once, and an open chunk reads
+    // it as a primary-key BitmapOr. A block range instead made the planner
+    // scan the chunk whatever its span (measured 2026-12-19), and a
+    // row-wise IN degraded to the block-number index, fetching every
+    // extrinsic of every block the run spans.
+    const probe = "(x.block_number = ? AND x.extrinsic_index = ?)";
+    params.push(network, ...run.flat());
+    if (hash !== null) params.push(hash);
+    return (
+      `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? AND (` +
+      run.map(() => probe).join(" OR ") +
+      `)${check})`
+    );
   });
   return {
     sql:

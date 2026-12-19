@@ -522,12 +522,13 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       `one run ${together.pages} pages, one lookup a key ${apart}`,
     );
 
-    // On the open chunks there is no batch to share, and the run's lookup
-    // addresses its keys by their exact tuples, so the bar stays one lookup
-    // a key: the chunk probes its primary key for each instead of scanning
-    // the span between them. (A range over the span instead made the planner
-    // vectorized-scan the whole chunk, 277 pages against 128 probed — the
-    // first run of this test.)
+    // On the open chunks there is no batch to share, so the bar stays one
+    // lookup a key: the run's disjunct of exact equalities gives the planner
+    // a primary-key BitmapOr. The two shapes this replaced both read the
+    // blocks the run spans instead of its keys — a block range made the
+    // planner vectorized-scan the chunk, and a row-wise IN degraded to the
+    // block-number index, fetching every extrinsic of every block — 277
+    // pages against 128 probed, in this test's first two runs.
     const openKeys: [number, number][] = Array.from(
       { length: 16 },
       (_, index) => [BASE + 56260 - index * 4, 0] as [number, number],
@@ -560,6 +561,45 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     assert.ok(
       openTogether.pages <= openApart,
       `one run ${openTogether.pages} pages, one lookup a key ${openApart}`,
+    );
+
+    // The window also decides which shape a page takes: wider runs mean
+    // fewer of them, and a page that crosses under the four-run line leaves
+    // the exact-VALUES path for run lookups. Ten keys twenty blocks apart
+    // span 180: three runs under this window, five under the old one — so
+    // this page must still cost no more than a lookup a key.
+    const spreadKeys: [number, number][] = Array.from(
+      { length: 10 },
+      (_, index) => [BASE + 56180 - index * 20, 0] as [number, number],
+    );
+    const spreadRender = chainCoreExtrinsicRows(COLUMNS, "finney", spreadKeys);
+    assert.equal(spreadRender.sql.split(" UNION ALL ").length, 3);
+    const spreadTogether = await cost(spreadRender.sql, spreadRender.params);
+    const spreadRead = (
+      await client.query(
+        toPositionalPlaceholders(spreadRender.sql),
+        spreadRender.params,
+      )
+    ).rows;
+    let spreadApart = 0;
+    const spreadRows: unknown[] = [];
+    for (const key of spreadKeys) {
+      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
+      spreadApart += (await cost(one.sql, one.params)).pages;
+      spreadRows.push(
+        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
+          .rows,
+      );
+    }
+    assert.deepEqual(spreadRead, spreadRows);
+    measured.spread_render = {
+      together: spreadTogether,
+      apart_pages: spreadApart,
+    };
+    await plan("spread-render", spreadRender.sql, spreadRender.params);
+    assert.ok(
+      spreadTogether.pages <= spreadApart,
+      `spread runs ${spreadTogether.pages} pages, one lookup a key ${spreadApart}`,
     );
   });
 
