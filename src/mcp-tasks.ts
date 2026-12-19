@@ -173,6 +173,15 @@ function taskErrorOutcome(error: unknown): McpTaskOutcome {
   };
 }
 
+/** Classify a task-creation failure for bounded telemetry (never raw messages). */
+export function classifyMcpTaskCreationError(
+  error: unknown,
+): "invalid_params" | "internal_error" {
+  return error instanceof McpTaskError && error.code === INVALID_PARAMS
+    ? "invalid_params"
+    : "internal_error";
+}
+
 export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => crypto.randomUUID());

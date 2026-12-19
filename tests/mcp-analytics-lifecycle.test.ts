@@ -648,19 +648,15 @@ describe("pre-dispatch refusal identity and suppression accounting", () => {
         ...CONFIGURED_ENV,
         USAGE_DISTINCT_ID_SALT: "test-salt",
       };
-      const saltedHeaders: Array<Record<string, string>> = [
-        {
-          "cf-connecting-ip": "203.0.113.5",
-          "mcp-session-id": "sess-1",
-        },
-        { "cf-connecting-ip": "203.0.113.5" },
-      ];
-      for (const headers of saltedHeaders) {
+      for (const withSession of [true, false]) {
+        const headers = new Headers();
+        headers.set("cf-connecting-ip", "203.0.113.5");
+        if (withSession) headers.set("mcp-session-id", "sess-1");
         const before = posted.length;
         await run(
           new Request("https://api.metagraph.sh/mcp", {
             method: "POST",
-            headers: new Headers(headers),
+            headers,
           }),
           salted,
         );
@@ -685,6 +681,24 @@ describe("pre-dispatch refusal identity and suppression accounting", () => {
         .find((event) => event.event === "usage_event");
       assert.ok(noIpUsage);
       assert.equal(noIpUsage.distinct_id, USAGE_EVENT_DISTINCT_ID);
+
+      const asyncScheduled: Promise<unknown>[] = [];
+      scheduleMcpRefusalEvent(
+        new Request("https://api.metagraph.sh/mcp", {
+          method: "POST",
+          headers: { "cf-connecting-ip": "203.0.113.5" },
+        }),
+        salted as unknown as Env,
+        {
+          executionCtx: {
+            waitUntil: (p: Promise<unknown>) => asyncScheduled.push(p),
+          },
+          recordUsageEvent: () => Promise.reject(new Error("posthog down")),
+          recordMcpToolCallEvent: () => true,
+        },
+        new Response("no", { status: 418 }),
+      );
+      assert.deepEqual(await Promise.all(asyncScheduled), [false, true]);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -1193,6 +1207,58 @@ describe("task lifecycle correlation and native late delivery", () => {
       assert.deepEqual((result.body?.result as Row).structuredContent, {
         contracts: [{ slug: "example" }],
       });
+    } finally {
+      handler.mockRestore();
+    }
+  });
+
+  test("rejecting and throwing task recorders cannot hold task settlement", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    assert.ok(tool);
+    const handler = vi.spyOn(tool, "handler").mockResolvedValue({
+      contracts: [],
+    });
+    try {
+      const recorders = [
+        () => Promise.reject(new Error("posthog down")),
+        () => {
+          throw new Error("recorder threw");
+        },
+      ];
+      for (const recordMcpTaskEvent of recorders) {
+        const deps = {
+          recordMcpTaskEvent,
+          recordMcpToolCallEvent: () => true,
+          recordUsageEvent: () => true,
+          executionCtx: { waitUntil: () => {} },
+        };
+        const created = await rpc(
+          {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "get_contracts",
+              arguments: {},
+              task: { ttl: 60_000 },
+            },
+          },
+          { deps },
+        );
+        const taskId = ((created.body?.result as Row).task as Row).taskId;
+        const result = await rpc(
+          {
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tasks/result",
+            params: { taskId },
+          },
+          { deps },
+        );
+        assert.deepEqual((result.body?.result as Row).structuredContent, {
+          contracts: [],
+        });
+      }
     } finally {
       handler.mockRestore();
     }

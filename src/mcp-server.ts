@@ -70,6 +70,7 @@ import { loadSubnetWeightSetters } from "./subnet-weight-setters-loader.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { serveWithSdk } from "./mcp-sdk-adapter.ts";
 import {
+  classifyMcpTaskCreationError,
   createMcpTaskStore,
   McpTaskError,
   RELATED_TASK_META_KEY,
@@ -20332,11 +20333,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
               mcpTool: taskToolLabel,
               ok: false,
               durationMs: Date.now() - startedAt,
-              errorCode:
-                error instanceof McpTaskError &&
-                error.code === RPC_INVALID_PARAMS
-                  ? "invalid_params"
-                  : "internal_error",
+              errorCode: classifyMcpTaskCreationError(error),
             });
             throw error;
           }
@@ -21587,7 +21584,7 @@ export function scheduleMcpRefusalEvent(
           return anonymousUsageDistinctId(salt, clientIp).then((anonymousId) =>
             mcpDistinctId(identity.githubLogin, sessionId ?? null, {
               accountId,
-              ...(anonymousId ? { anonymousId } : {}),
+              anonymousId,
             }),
           );
         }

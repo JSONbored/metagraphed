@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
+  classifyMcpTaskCreationError,
   createMcpTaskStore,
   McpTaskError,
   MCP_TASK_TTL_DEFAULT_MS,
@@ -157,6 +158,14 @@ describe("the task store", () => {
       "internal_error",
     );
 
+    const zeroCode = tasks.create("session:a", undefined, async () => {
+      throw Object.assign(new Error("zero"), {
+        toolError: true,
+        code: 0,
+      });
+    });
+    await rejects(tasks.result(zeroCode.taskId, "session:a"), -32602);
+
     const otherCode = tasks.create("session:a", undefined, async () => {
       throw Object.assign(new Error("other"), {
         toolError: true,
@@ -215,6 +224,21 @@ describe("the task store", () => {
         error instanceof McpTaskError &&
         error.code === -32603 &&
         error.message === "Internal error.",
+    );
+  });
+
+  test("task-creation error classification covers invalid params and internal faults", () => {
+    assert.equal(
+      classifyMcpTaskCreationError(new McpTaskError(-32602, "bounds")),
+      "invalid_params",
+    );
+    assert.equal(
+      classifyMcpTaskCreationError(new McpTaskError(-32603, "full")),
+      "internal_error",
+    );
+    assert.equal(
+      classifyMcpTaskCreationError(new Error("unexpected")),
+      "internal_error",
     );
   });
 
