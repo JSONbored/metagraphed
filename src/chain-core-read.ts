@@ -724,6 +724,23 @@ export function chainCoreExtrinsicRows(
   const check = hash === null ? "" : " AND x.extrinsic_hash = decode(?, 'hex')";
   const runs = keyClusters(keys);
   const params: unknown[] = [];
+  if (runs.length > 4) {
+    // Sparse pages (root calls are the measured case): a UNION arm per key
+    // made PostgreSQL plan and JIT hundreds of subqueries. Exact VALUES keys
+    // keep every lookup primary-key bounded without opening the block window
+    // between them.
+    params.push(network);
+    if (hash !== null) params.push(hash);
+    const tuples = runs.flat().map(([block, index]) => `(${block}, ${index})`);
+    return {
+      sql:
+        `SELECT ${columns} FROM (VALUES ${tuples.join(", ")}) AS k (block_number, extrinsic_index) ` +
+        `CROSS JOIN LATERAL (${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? ` +
+        `AND x.block_number = k.block_number AND x.extrinsic_index = k.extrinsic_index${check}) r ` +
+        "ORDER BY k.block_number DESC, k.extrinsic_index DESC",
+      params,
+    };
+  }
   const lookups = runs.map((run) => {
     if (run.length === 1) {
       params.push(network, run[0]![0], run[0]![1]);
