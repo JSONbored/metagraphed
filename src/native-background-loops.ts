@@ -1,5 +1,6 @@
 import {
   createPgCronDispatcher,
+  type NativeCronTelemetry,
   type createPgCronScheduler,
 } from "./pg-cron.ts";
 import {
@@ -15,6 +16,15 @@ import { RPC_USAGE_WATCHDOG_INTERVAL_MS } from "./rpc-usage-store.ts";
 import type { createNativeAuthControls } from "./native-auth-controls.ts";
 import { runAsPgBackground } from "./pg-caller.ts";
 import { CACHE_SECONDS } from "./contract-constants.ts";
+import {
+  recordUsageEvent,
+  type RecordUsageEventDeps,
+  type TelemetryEnv,
+} from "./usage-telemetry.ts";
+import {
+  evaluateNativeBackgroundTelemetrySnapshot,
+  nativeBackgroundTelemetryEnabled,
+} from "./feature-flags.ts";
 
 export interface NativeBackgroundCadence {
   cronPlan: number;
@@ -33,6 +43,15 @@ export interface NativeBackgroundCadence {
  * "producer" the complement. A role never silently skips a missing dependency
  * it DOES own -- binding still refuses by name. */
 export type NativeBackgroundRole = "all" | "serving" | "producer";
+/** Optional analytics wiring for per-turn success/failure/duration events
+ * (#14205). A no-op unless `env` carries a PostHog token. */
+export interface NativeBackgroundTelemetry {
+  env?: TelemetryEnv | null;
+  /** Injectable capture dependencies (tests). */
+  deps?: RecordUsageEventDeps;
+  /** Closed-set cron job label, forwarded to the cron dispatcher. */
+  cronLabel?: NativeCronTelemetry["label"];
+}
 export interface NativeBackgroundOptions {
   role?: NativeBackgroundRole;
   warmAccounts?: () => Promise<void>;
@@ -63,7 +82,24 @@ export interface NativeBackgroundOptions {
   authPruneBatch: number;
   stopTimeoutMillis: number;
   onError(error: unknown, loop: string): void;
+  telemetry?: NativeBackgroundTelemetry;
 }
+
+/** Route prefix the loops' per-turn events report under (#14205). Loop names
+ * are the closed set constructed below, so the route vocabulary is bounded
+ * by construction. */
+export const NATIVE_LOOP_ROUTE_PREFIX = "native-loop:";
+
+/**
+ * How long one telemetry-flag verdict is reused per process (#14205).
+ *
+ * /flags calls are billable usage, so the switch is NEVER evaluated per
+ * event, per request, or per cron run: the first admitted turn of a window
+ * evaluates it once (single-flight), and every event in that window reuses
+ * the snapshot. Worst case is one evaluation per process per window --
+ * bounded, and a no-op entirely when no PostHog token is configured.
+ */
+export const TELEMETRY_FLAG_MEMO_MS = 300_000;
 interface Loop {
   name: string;
   interval: number;
@@ -112,7 +148,53 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
   if (typeof options.onError !== "function")
     throw new TypeError("Native background error reporter is required");
   const report = options.onError;
+  const telemetry = options.telemetry;
   const stopTimeout = options.stopTimeoutMillis;
+  // The telemetry rollout flag's coarse memo (#14205): one evaluation per
+  // window per process, single-flight so concurrent turns share one read.
+  // Evaluation failure cannot flip the gate -- the snapshot helper fails to
+  // the declared default (ON), so the status quo holds until PostHog
+  // answers. Undefined when there is no telemetry wiring at all.
+  let telemetrySnapshot: Record<string, boolean> | undefined;
+  let telemetrySnapshotAt = Number.NEGATIVE_INFINITY;
+  let telemetryRefreshing: Promise<Record<string, boolean>> | undefined;
+  const telemetryAdmitted: (() => Promise<boolean>) | undefined = telemetry
+    ? async () => {
+        const now = Date.now();
+        if (
+          telemetrySnapshot !== undefined &&
+          now - telemetrySnapshotAt < TELEMETRY_FLAG_MEMO_MS
+        ) {
+          return nativeBackgroundTelemetryEnabled(telemetrySnapshot);
+        }
+        telemetryRefreshing ??= evaluateNativeBackgroundTelemetrySnapshot(
+          telemetry.env,
+          telemetry.deps ?? {},
+        ).then(
+          (snapshot) => {
+            telemetrySnapshot = snapshot;
+            telemetrySnapshotAt = Date.now();
+            return snapshot;
+          },
+          () => {
+            // An evaluation that somehow threw must neither wedge the
+            // single-flight slot nor flip the gate: the declared default
+            // (ON) holds, memoized for this window so a failing PostHog is
+            // asked at most once per window rather than once per turn.
+            const fallback: Record<string, boolean> = {};
+            telemetrySnapshot = fallback;
+            telemetrySnapshotAt = Date.now();
+            return fallback;
+          },
+          // The slot is per-evaluation, not per-process: once a read
+          // settles (either way), the next expired memo window evaluates
+          // again.
+        ).finally(() => {
+          telemetryRefreshing = undefined;
+        });
+        return nativeBackgroundTelemetryEnabled(await telemetryRefreshing);
+      }
+    : undefined;
   const loops: Loop[] = [];
   let register: ((boundary: number) => Promise<unknown>) | undefined;
   if (producerSide) {
@@ -125,6 +207,15 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
         data: { scheduled: method(options.owners?.data, "scheduled") },
         registry: { scheduled: method(options.owners?.registry, "scheduled") },
       },
+      undefined,
+      telemetryAdmitted
+        ? {
+            env: telemetry?.env,
+            deps: telemetry?.deps,
+            label: telemetry?.cronLabel,
+            admitted: telemetryAdmitted,
+          }
+        : undefined,
     );
     const queue = createPgQueueDispatcher(
       { run: method(options.queues, "run") },
@@ -203,9 +294,33 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
   let completed = 0,
     failed = 0;
   const active = new Set<Promise<unknown>>();
+  // One bounded usage event per loop turn (#14205): the loop name as route,
+  // the turn's settle as ok, and its wall-clock duration. Failures are never
+  // sampled and successes ride the deployment's usage sample rate, the same
+  // posture every other usage event already takes. Gated by the telemetry
+  // rollout flag's memoized verdict -- never evaluated per turn.
+  const recordTurn = (name: string, ok: boolean, startedAt: number) => {
+    if (!telemetryAdmitted) return;
+    void (async () => {
+      if (!(await telemetryAdmitted())) return;
+      await recordUsageEvent(
+        telemetry!.env,
+        {
+          route: `${NATIVE_LOOP_ROUTE_PREFIX}${name}`,
+          ok,
+          durationMs: Math.max(0, Date.now() - startedAt),
+          ...(ok ? {} : { errorCode: "loop-failed" }),
+        },
+        telemetry!.deps ?? {},
+      );
+    })().catch(() => {
+      /* Telemetry must never surface into the loop path. */
+    });
+  };
   const track = (name: string, run: () => Promise<unknown>) => {
     // Each turn is background work named by its loop, so the pool keeps it
     // to the background budget and a refusal names the loop that held it.
+    const startedAt = Date.now();
     const task = Promise.resolve().then(() =>
       runAsPgBackground(`loop ${name}`, run),
     );
@@ -214,9 +329,11 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
       .then(
         () => {
           completed++;
+          recordTurn(name, true, startedAt);
         },
         (error) => {
           failed++;
+          recordTurn(name, false, startedAt);
           try {
             report(error, name);
           } catch {

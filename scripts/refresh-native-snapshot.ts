@@ -14,7 +14,11 @@
 // using the committed snapshot (this step is production-only).
 import { spawnSync } from "node:child_process";
 import { stableStringify } from "./lib.ts";
-import { initObservability, endSessionAndFlush } from "./observability.ts";
+import {
+  initObservability,
+  endSessionAndFlush,
+  captureExceptionAndContinue,
+} from "./observability.ts";
 
 initObservability("refresh-native-snapshot");
 
@@ -39,6 +43,20 @@ if (result.status === 0) {
   // publish. The last committed snapshot remains the build input.
   console.warn(
     "::warning::native snapshot refresh failed (chain RPC); keeping the last snapshot. Publish continues (ADR 0006 step 2).",
+  );
+  // ...but tolerance is not silence: the failure still reaches PostHog
+  // through the established tolerated-failure path, or a chain RPC outage
+  // would be invisible everywhere except a CI log (#14205). Exit behavior
+  // is unchanged — the publish still proceeds with the last-good snapshot.
+  await captureExceptionAndContinue(
+    new Error(
+      `native snapshot refresh failed: sync-subnets ${
+        result.error
+          ? `could not spawn: ${result.error.message}`
+          : `exited ${result.status ?? `with signal ${result.signal}`}`
+      }`,
+      { cause: result.error },
+    ),
   );
   console.log(
     stableStringify({

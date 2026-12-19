@@ -27,3 +27,47 @@ test("native inventory holds each owner's dispatched schedules once, without rew
     assert.ok(cron.window(-1, 86400000 - 1).count > 0);
   }
 });
+
+test("nativeCronJobLabel names every job from the closed tables, never the raw expression", async () => {
+  const { API_HANDLED_CRONS, cronLabel } = await import("../workers/api.ts");
+  const { DATA_API_CRON_LANES } = await import("../workers/data-api.ts");
+  const { SELF_HEALTH_PROBE_CRON } = await import("../workers/config.ts");
+  const { nativeCronJobLabel } =
+    await import("../src/native-cron-definitions.ts");
+
+  // api-owned crons reuse the Worker's own cronLabel table, so a lane
+  // reports under the same name whichever runtime ran it.
+  for (const cron of API_HANDLED_CRONS) {
+    assert.equal(nativeCronJobLabel({ owner: "api", cron }), cronLabel(cron));
+  }
+  // data-owned crons slug the declared lane names into analytics labels.
+  for (const [cron, lane] of Object.entries(DATA_API_CRON_LANES)) {
+    assert.equal(
+      nativeCronJobLabel({ owner: "data", cron }),
+      lane
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, ""),
+    );
+    assert.match(nativeCronJobLabel({ owner: "data", cron }), /^[a-z0-9-]+$/);
+  }
+  // The registry owner has exactly one declared lane.
+  assert.equal(
+    nativeCronJobLabel({ owner: "registry", cron: SELF_HEALTH_PROBE_CRON }),
+    "self-health-probe",
+  );
+  // An expression no table knows is named as unknown, never filed under a
+  // lane that is working fine.
+  assert.equal(
+    nativeCronJobLabel({ owner: "api", cron: "9 9 9 9 9" }),
+    "unknown-cron",
+  );
+  assert.equal(
+    nativeCronJobLabel({ owner: "data", cron: "9 9 9 9 9" }),
+    "unknown-cron",
+  );
+  assert.equal(
+    nativeCronJobLabel({ owner: "registry", cron: "9 9 9 9 9" }),
+    "unknown-cron",
+  );
+});

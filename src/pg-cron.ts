@@ -5,6 +5,11 @@ import { createNativeWorkGroup } from "./native-work-group.ts";
 import type { PgTransaction } from "./pg-pool.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import { boundLockWaits } from "./pg-lock-bounds.ts";
+import {
+  recordUsageEvent,
+  type RecordUsageEventDeps,
+  type TelemetryEnv,
+} from "./usage-telemetry.ts";
 
 export type NativeCronOwner = "api" | "data" | "registry";
 export interface NativeCronDefinition {
@@ -35,6 +40,9 @@ export type NativeCronRunResult =
       status: "completed" | "stale";
       scheduledTime: number;
       outcome: NativeCronOutcome;
+      /** Wall-clock ms the handler itself ran, measured around its
+       * invocation -- the duration the run's analytics event reports. */
+      durationMs: number;
       result: unknown;
       error?: unknown;
     });
@@ -360,6 +368,7 @@ export async function createPgCronScheduler(
           let error: unknown;
           let aborted = false;
           let outcome: NativeCronOutcome;
+          const startedAt = Date.now();
           try {
             result = await scope.invoke(
               (signal) =>
@@ -387,6 +396,9 @@ export async function createPgCronScheduler(
                 ? "background-failed"
                 : "handler-failed";
           }
+          // Measured around the handler alone: the settle transaction's own
+          // latency is scheduler bookkeeping, not the job's runtime.
+          const durationMs = Math.max(0, Date.now() - startedAt);
           const flags = resultFlags(result);
           const settled = await transact(async (tx) => {
             const now = await clock(tx);
@@ -413,6 +425,7 @@ export async function createPgCronScheduler(
             cron: claimed.cron,
             scheduledTime: claimed.scheduledTime,
             outcome,
+            durationMs,
             result,
             error,
           };
@@ -434,6 +447,7 @@ export function createPgCronDispatcher(
   >,
   report: (note: NativeCronOutcomeNote) => void = (note) =>
     console.warn(JSON.stringify(note)),
+  telemetry?: NativeCronTelemetry | null,
 ) {
   return async () => {
     const run = await scheduler.run((owner, event, signal) =>
@@ -441,8 +455,88 @@ export function createPgCronDispatcher(
     );
     const note = nativeCronOutcomeNote(run);
     if (note) report(note);
+    await recordNativeCronRunEvent(run, telemetry);
     return run;
   };
+}
+
+/** Optional analytics wiring for the dispatcher's per-run usage events. */
+export interface NativeCronTelemetry {
+  /** The telemetry environment (a no-op unless it carries a PostHog token). */
+  env?: TelemetryEnv | null;
+  /** Injectable capture dependencies (tests). */
+  deps?: RecordUsageEventDeps;
+  /** Closed-set job label for a definition (defaults to its owner). */
+  label?: (definition: NativeCronDefinition) => string;
+  /** Whether analytics may emit now -- the telemetry rollout flag's verdict,
+   * resolved by the caller's coarse memo (never evaluated per run). */
+  admitted?: () => boolean | Promise<boolean>;
+}
+
+/** Route prefix the native scheduler's own run events report under -- the
+ * scheduler's perspective, deliberately distinct from the `cron:<lane>`
+ * events a Worker's scheduled handler records for the same tick. */
+export const NATIVE_CRON_RUN_ROUTE_PREFIX = "native-cron:";
+
+/**
+ * Record exactly one bounded usage event for a scheduler run that did work
+ * (#14205): the job label as route, the outcome as ok/errorCode, and the
+ * measured handler duration. Turns that did no work (`empty`, `capacity`)
+ * emit nothing. The scheduler's outcome vocabulary is a closed set
+ * (NativeCronOutcome plus `stale`/`lease-exhausted`), so the error_code
+ * dimension stays bounded by construction.
+ *
+ * `stale` overrides the outcome: the handler may have succeeded, but the
+ * settle lost the lease race, so the run was not durably recorded and will
+ * be claimed again -- that is the fact an operator needs to see, and it is
+ * not a success.
+ */
+async function recordNativeCronRunEvent(
+  run: NativeCronRunResult,
+  telemetry: NativeCronTelemetry | null | undefined,
+): Promise<void> {
+  if (!telemetry) return;
+  try {
+    // The rollout flag's verdict, read from the caller's memo -- never
+    // evaluated per run (see feature-flags.ts's volume contract).
+    if (telemetry.admitted && !(await telemetry.admitted())) return;
+    if (run.status === "completed" || run.status === "stale") {
+      const label = telemetry.label?.(run) ?? run.owner;
+      const ok = run.status === "completed" && run.outcome === "succeeded";
+      await recordUsageEvent(
+        telemetry.env,
+        {
+          route: `${NATIVE_CRON_RUN_ROUTE_PREFIX}${label}`,
+          ok,
+          durationMs: run.durationMs,
+          ...(ok
+            ? {}
+            : {
+                errorCode: run.status === "stale" ? "stale" : run.outcome,
+              }),
+        },
+        telemetry.deps ?? {},
+      );
+      return;
+    }
+    if (run.status === "lease-exhausted") {
+      const label = telemetry.label?.(run) ?? run.owner;
+      await recordUsageEvent(
+        telemetry.env,
+        {
+          route: `${NATIVE_CRON_RUN_ROUTE_PREFIX}${label}`,
+          ok: false,
+          // No handler ran for this outcome; a fabricated duration would
+          // pollute the latency percentiles the completed runs feed.
+          durationMs: 0,
+          errorCode: "lease-exhausted",
+        },
+        telemetry.deps ?? {},
+      );
+    }
+  } catch {
+    // Telemetry must never surface into the scheduling path.
+  }
 }
 
 /** What a run that did not succeed leaves for an operator to read.

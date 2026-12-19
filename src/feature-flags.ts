@@ -30,12 +30,24 @@
 // kill switch -- the whole point of this issue. A fetch or KV failure
 // degrades to the last-known cached value when one exists, or the caller's
 // own documented default otherwise -- flags must never block a request.
+//
+// Cache entries are scoped to a digest of the evaluation identity, not to
+// the flag key alone (#14205): PostHog's verdict can differ per distinct_id
+// the moment any targeting exists, so an identity-less entry would leak one
+// identity's value to every other identity -- including through the stale
+// fallback, which is why the fallback is keyed the same way.
 
 import {
+  POSTHOG_CAPTURE_PATH,
   POSTHOG_PROJECT_TOKEN_ENV,
+  USAGE_EVENT_DISTINCT_ID,
+  assignUsagePersonProcessing,
   isUsageTelemetryConfigured,
+  resolveDeployment,
   resolvePostHogHost,
+  type TelemetryEnv,
 } from "./usage-telemetry.js";
+import { sha256Hex } from "./sha256-hex.ts";
 import { PostHogFlagsResponseSchema } from "../schemas-src/foreign-wire.ts";
 
 /** PostHog's flag-evaluation endpoint, appended to the resolved host. */
@@ -53,6 +65,25 @@ const CACHE_KEY_PREFIX = "feature-flag:";
 // this ever needs tuning per-flag.
 const CACHE_FRESH_MS = 30_000;
 
+// How many hex characters of the identity digest ride in the cache key. 64
+// bits puts an accidental collision between two identities out of reach at
+// any flag count this system will ever have, and keeps the key short.
+const CACHE_IDENTITY_HEX_LENGTH = 16;
+
+/** Ceiling on a flag key's length wherever one crosses a boundary here --
+ * snapshot inputs, $feature/* property names. Matches the label cap the
+ * telemetry module applies to every identifier it ships. */
+export const MAX_FEATURE_FLAG_KEY_CHARS = 256;
+
+/** Ceiling on how many flags one evaluated snapshot carries. A snapshot is
+ * attached to analytics as one $feature/<key> property per flag, so an
+ * unbounded request would ship an unbounded payload on every event. */
+export const MAX_FEATURE_FLAG_SNAPSHOT_FLAGS = 32;
+
+/** PostHog's own event name for "this flag was evaluated for this identity"
+ * -- what its feature-flag rollout reports read. */
+export const FEATURE_FLAG_CALLED_EVENT = "$feature_flag_called";
+
 interface CachedFlagState {
   value: boolean;
   fetchedAt: number;
@@ -65,21 +96,62 @@ export interface EvaluateFeatureFlagDeps {
   now?: () => number;
 }
 
-function cacheKey(flagKey: string): string {
-  return `${CACHE_KEY_PREFIX}${flagKey}`;
+// The cache key carries a digest of the identity, never the flag key alone:
+// an entry written for one distinct_id must never be read back for another.
+// That mattered the moment per-person targeting existed -- a key scoped to
+// the flag alone would have leaked one identity's evaluated value to every
+// other identity until the entry happened to refresh, and the STALE fallback
+// would have leaked it indefinitely. The identity is hashed so the key stays
+// bounded and uniform no matter what a caller passes.
+async function cacheKey(flagKey: string, distinctId: string): Promise<string> {
+  const identity = (await sha256Hex(distinctId)).slice(
+    0,
+    CACHE_IDENTITY_HEX_LENGTH,
+  );
+  return `${CACHE_KEY_PREFIX}${flagKey}:${identity}`;
+}
+
+// A cached entry that is not exactly the shape this module wrote is ambiguous
+// state, not data: treat it as absent so the caller's declared default (or a
+// fresh evaluation) decides, rather than returning whatever was found.
+function asCachedFlagState(value: unknown): CachedFlagState | null {
+  if (value === null || typeof value !== "object") return null;
+  const state = value as Record<string, unknown>;
+  if (typeof state.value !== "boolean") return null;
+  if (typeof state.fetchedAt !== "number" || !Number.isFinite(state.fetchedAt))
+    return null;
+  return { value: state.value, fetchedAt: state.fetchedAt };
+}
+
+// The slice of the KV binding the flag cache needs. Structural, so a test
+// can supply the two methods without standing up a whole KVNamespace -- and
+// narrower than the storm guard's view of the same binding, which reads
+// string values: the flag cache reads JSON.
+interface FlagCacheKv {
+  get(key: string, options?: { type: "json" }): Promise<unknown>;
+  put(key: string, value: string): Promise<void>;
+}
+
+function flagCacheKv(env: TelemetryEnv | null | undefined): FlagCacheKv | null {
+  const kv = env?.METAGRAPH_CONTROL;
+  if (!kv || typeof kv.get !== "function" || typeof kv.put !== "function") {
+    return null;
+  }
+  return kv as unknown as FlagCacheKv;
 }
 
 async function readCache(
-  env: Env | null | undefined,
+  env: TelemetryEnv | null | undefined,
   flagKey: string,
+  distinctId: string,
 ): Promise<CachedFlagState | null> {
-  if (!env?.METAGRAPH_CONTROL?.get) return null;
+  const kv = flagCacheKv(env);
+  if (!kv) return null;
   try {
-    const cached = await env.METAGRAPH_CONTROL.get<CachedFlagState>(
-      cacheKey(flagKey),
-      { type: "json" },
-    );
-    return cached ?? null;
+    const cached = await kv.get(await cacheKey(flagKey, distinctId), {
+      type: "json",
+    });
+    return asCachedFlagState(cached);
   } catch {
     // A KV read failure is not a cache miss's fault -- treat it the same
     // way (fall through to a live fetch) rather than letting it propagate.
@@ -88,13 +160,15 @@ async function readCache(
 }
 
 async function writeCache(
-  env: Env | null | undefined,
+  env: TelemetryEnv | null | undefined,
   flagKey: string,
+  distinctId: string,
   state: CachedFlagState,
 ): Promise<void> {
-  if (!env?.METAGRAPH_CONTROL?.put) return;
+  const kv = flagCacheKv(env);
+  if (!kv) return;
   try {
-    await env.METAGRAPH_CONTROL.put(cacheKey(flagKey), JSON.stringify(state));
+    await kv.put(await cacheKey(flagKey, distinctId), JSON.stringify(state));
   } catch {
     // A cache-write failure only costs the next request an extra fetch --
     // never let it fail the evaluation that's already in hand.
@@ -102,11 +176,60 @@ async function writeCache(
 }
 
 /**
+ * Report one live evaluation as PostHog's `$feature_flag_called` event --
+ * the signal its rollout analysis groups by. Fired only when an evaluation
+ * actually reached PostHog and resolved, never on a cache hit or a degraded
+ * path, so volume stays bounded by the cache window rather than by request
+ * rate. The evaluated snapshot rides along in PostHog's own event-property
+ * convention (`$feature/<key>`), which is what lets this evaluation be
+ * joined against any other analytics that carry the same properties.
+ * Best-effort: a capture failure must never change an evaluation.
+ */
+async function captureFeatureFlagCalled(
+  flagKey: string,
+  value: boolean,
+  distinctId: string,
+  env: TelemetryEnv | null | undefined,
+  deps: EvaluateFeatureFlagDeps,
+): Promise<void> {
+  try {
+    const properties: Record<string, unknown> = {
+      ...featureFlagSnapshotProperties({ [flagKey]: value }),
+      $feature_flag: flagKey.slice(0, MAX_FEATURE_FLAG_KEY_CHARS),
+      $feature_flag_response: value,
+    };
+    assignUsagePersonProcessing(properties, distinctId);
+    // The deployment dimensions, resolved from the one resolver every
+    // recorder here shares so a rollout can be pinned to the deploy that
+    // flipped it.
+    const deployment = resolveDeployment(env);
+    properties.environment = deployment.environment;
+    if (deployment.release !== undefined) {
+      properties.release = deployment.release;
+    }
+    const doFetch = deps.fetch ?? globalThis.fetch;
+    await doFetch(`${resolvePostHogHost(env)}${POSTHOG_CAPTURE_PATH}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        api_key: String(env?.[POSTHOG_PROJECT_TOKEN_ENV]).trim(),
+        event: FEATURE_FLAG_CALLED_EVENT,
+        distinct_id: distinctId,
+        properties,
+      }),
+    });
+  } catch {
+    // Analytics never gate a flag evaluation.
+  }
+}
+
+/**
  * Resolve one boolean feature flag for `distinctId`. Never throws --
  * degrades to `defaultValue` (or the last-known-good cached value, if one
  * exists and is more recently known-good than "never fetched") on any
- * failure: unconfigured token, network error, non-2xx response, or a
- * malformed payload. A flag must never be the reason a request fails.
+ * failure or ambiguous state: unconfigured token, network error, non-2xx
+ * response, malformed payload, a flag PostHog does not know, or a
+ * non-boolean verdict. A flag must never be the reason a request fails.
  *
  * `distinctId` matters even for an operational kill-switch flag with no
  * real per-person targeting configured today: PostHog's own evaluation
@@ -119,11 +242,11 @@ export async function evaluateFeatureFlag(
   flagKey: string,
   distinctId: string,
   defaultValue: boolean,
-  env: Env | null | undefined,
+  env: TelemetryEnv | null | undefined,
   deps: EvaluateFeatureFlagDeps = {},
 ): Promise<boolean> {
   const now = deps.now ?? Date.now;
-  const cached = await readCache(env, flagKey);
+  const cached = await readCache(env, flagKey, distinctId);
 
   if (cached && now() - cached.fetchedAt < CACHE_FRESH_MS) {
     return cached.value;
@@ -160,12 +283,171 @@ export async function evaluateFeatureFlag(
     // endpoint we cannot reach, instead of silently evaluating every flag as
     // false.
     const payload = PostHogFlagsResponseSchema.parse(await response.json());
-    const value = payload.flags?.[flagKey]?.enabled === true;
+    const entry = payload.flags?.[flagKey];
+    if (entry == null || typeof entry.enabled !== "boolean") {
+      // AMBIGUOUS STATE, FAIL CLOSED TO THE DECLARED DEFAULT (#14205). The
+      // endpoint answered, but not for THIS flag: the entry is absent
+      // (PostHog does not know the flag -- a rollout that has not been
+      // created yet, or one that was deleted) or its verdict is not a
+      // boolean. The declared default is the one answer the caller has
+      // already attested to, so that is what resolves; a last-known-good
+      // value for this same identity wins when one exists, exactly as a
+      // network failure degrades. Nothing is cached, so the next evaluation
+      // asks again rather than freezing a guess.
+      return cached ? cached.value : defaultValue;
+    }
+    const value = entry.enabled === true;
 
-    await writeCache(env, flagKey, { value, fetchedAt: now() });
+    await writeCache(env, flagKey, distinctId, { value, fetchedAt: now() });
+    await captureFeatureFlagCalled(flagKey, value, distinctId, env, deps);
     return value;
   } catch (err) {
     console.error(`[feature-flags] evaluate("${flagKey}") failed:`, err);
     return cached ? cached.value : defaultValue;
   }
+}
+
+/** One flag to evaluate as part of a snapshot: its key and the declared
+ * default the evaluation fails closed to. */
+export interface FeatureFlagSnapshotRequest {
+  key: string;
+  defaultValue: boolean;
+}
+
+/**
+ * Evaluate a bounded set of flags for one identity, returning a
+ * `{ <flagKey>: <value> }` snapshot suitable for attaching to analytics via
+ * featureFlagSnapshotProperties. Bounded by construction: at most
+ * MAX_FEATURE_FLAG_SNAPSHOT_FLAGS distinct, non-empty, length-capped keys are
+ * evaluated -- a snapshot rides on events as one property per flag, so an
+ * unbounded request would be an unbounded payload.
+ */
+export async function evaluateFeatureFlagSnapshot(
+  flags: readonly FeatureFlagSnapshotRequest[],
+  distinctId: string,
+  env: TelemetryEnv | null | undefined,
+  deps: EvaluateFeatureFlagDeps = {},
+): Promise<Record<string, boolean>> {
+  const requests: FeatureFlagSnapshotRequest[] = [];
+  const seen = new Set<string>();
+  for (const flag of Array.isArray(flags) ? flags : []) {
+    if (requests.length >= MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) break;
+    const key = typeof flag?.key === "string" ? flag.key.trim() : "";
+    if (!key || key.length > MAX_FEATURE_FLAG_KEY_CHARS || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    requests.push({ key, defaultValue: flag.defaultValue === true });
+  }
+  const values = await Promise.all(
+    requests.map((flag) =>
+      evaluateFeatureFlag(flag.key, distinctId, flag.defaultValue, env, deps),
+    ),
+  );
+  return Object.fromEntries(
+    requests.map((flag, index) => [flag.key, values[index] === true]),
+  );
+}
+
+/**
+ * Project an evaluated snapshot onto PostHog's event-property convention:
+ * one `$feature/<flagKey>` property per flag, plus `$active_feature_flags`
+ * naming the ones that evaluated on. That is the shape PostHog's own SDKs
+ * stamp on captured events and the shape its rollout analysis reads, so any
+ * event carrying these properties can be broken down by flag state without
+ * inventing a vocabulary. Bounded like the snapshot itself -- keys and count
+ * are capped, non-boolean values dropped -- so attaching it can never ship an
+ * unbounded or caller-shaped payload.
+ */
+export function featureFlagSnapshotProperties(
+  snapshot: Record<string, unknown> | null | undefined,
+): Record<string, boolean | string[]> {
+  const properties: Record<string, boolean | string[]> = {};
+  if (snapshot === null || typeof snapshot !== "object") return properties;
+  const active: string[] = [];
+  let kept = 0;
+  for (const [rawKey, value] of Object.entries(snapshot)) {
+    if (kept >= MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) break;
+    const key = rawKey.trim();
+    if (
+      !key ||
+      key.length > MAX_FEATURE_FLAG_KEY_CHARS ||
+      typeof value !== "boolean"
+    ) {
+      continue;
+    }
+    properties[`$feature/${key}`] = value;
+    if (value) active.push(key);
+    kept += 1;
+  }
+  if (active.length > 0) {
+    properties.$active_feature_flags = active.sort();
+  }
+  return properties;
+}
+
+// ─── The telemetry rollout flag (#14205) ────────────────────────────────────
+//
+// Feature flags were dormant in this backend: evaluateFeatureFlag had no
+// production caller. The first real use is the rollout/kill switch for the
+// native cron/background telemetry itself -- the newest, least-proven event
+// surface, and exactly the kind of thing a switch should stand in front of:
+// default-enabled so it ships silently, flippable to false in PostHog to
+// stop the new events without a deploy.
+//
+// VOLUME CONTRACT (deliberate, because /flags calls are billable): the flag
+// is NEVER evaluated per event, per request, or per cron run. Callers hold a
+// coarse per-process memo (see native-background-loops.ts's
+// TELEMETRY_FLAG_MEMO_MS) and re-read it at most once per window; beneath
+// that, the KV cache's own freshness window applies. Worst case is one
+// evaluation per process per memo window -- and none at all when no token
+// is configured, where isUsageTelemetryConfigured makes the whole path a
+// no-op.
+
+/** The kill switch for the native cron/background telemetry events. */
+export const NATIVE_BACKGROUND_TELEMETRY_FLAG = "native-background-telemetry";
+
+/** Declared default: ON. A flag PostHog does not know yet (the rollout has
+ * not been created) must leave the new analytics running -- the switch's
+ * only job is to turn them OFF, and failing to read it must never turn off
+ * something that was on. */
+export const NATIVE_BACKGROUND_TELEMETRY_FLAG_DEFAULT = true;
+
+/** The stable operational identity the telemetry switch is evaluated for.
+ * Mirrors USAGE_EVENT_DISTINCT_ID: one identity per logical source, so every
+ * process of this deployment reads the same verdict. */
+export const NATIVE_BACKGROUND_TELEMETRY_DISTINCT_ID = USAGE_EVENT_DISTINCT_ID;
+
+/**
+ * Evaluate the telemetry flags' snapshot for this deployment. Returns the
+ * bounded `{ <flagKey>: <value> }` map the gate reads and the flag-called
+ * capture carries -- one evaluateFeatureFlagSnapshot call, not one per flag.
+ */
+export async function evaluateNativeBackgroundTelemetrySnapshot(
+  env: TelemetryEnv | null | undefined,
+  deps: EvaluateFeatureFlagDeps = {},
+): Promise<Record<string, boolean>> {
+  return evaluateFeatureFlagSnapshot(
+    [
+      {
+        key: NATIVE_BACKGROUND_TELEMETRY_FLAG,
+        defaultValue: NATIVE_BACKGROUND_TELEMETRY_FLAG_DEFAULT,
+      },
+    ],
+    NATIVE_BACKGROUND_TELEMETRY_DISTINCT_ID,
+    env,
+    deps,
+  );
+}
+
+/**
+ * The gate's verdict for a snapshot: true unless the switch evaluated
+ * explicitly OFF. An absent key (a caller reusing an older snapshot, or a
+ * narrowed one) therefore stays admitted -- the fail-closed direction for a
+ * telemetry switch is the status quo, never silence.
+ */
+export function nativeBackgroundTelemetryEnabled(
+  snapshot: Record<string, unknown> | null | undefined,
+): boolean {
+  return snapshot?.[NATIVE_BACKGROUND_TELEMETRY_FLAG] !== false;
 }
