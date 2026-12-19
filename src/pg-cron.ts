@@ -474,11 +474,12 @@ export interface NativeCronTelemetry {
   /** Whether analytics may emit now -- the telemetry rollout flag's verdict,
    * resolved by the caller's coarse memo (never evaluated per run). */
   admitted?: () => boolean | Promise<boolean>;
-  /** The caller's memoized feature-flag snapshot, attached to each run event
-   * in the $feature/<key> + $active_feature_flags convention (#14205) --
-   * resolved through the same coarse memo as `admitted`, never evaluated per
-   * run. Absent, or resolving nullish, attaches nothing; a throwing accessor
-   * costs the attachment, never the event. */
+  /** The caller's memoized RESOLVED feature-flag snapshot, attached to each
+   * run event in the $feature/<key> + $active_feature_flags convention
+   * (#14205) -- only flags whose verdict actually resolved; degraded flags
+   * are omitted. Resolved through the same coarse memo as `admitted`, never
+   * evaluated per run. Absent, or resolving nullish, attaches nothing; a
+   * throwing accessor costs the attachment, never the event. */
   snapshot?: () => FeatureFlagSnapshot | Promise<FeatureFlagSnapshot>;
 }
 

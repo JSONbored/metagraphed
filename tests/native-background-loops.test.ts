@@ -876,14 +876,16 @@ test("telemetry: an unreachable evaluation degrades to the default-enabled verdi
 
   // Default-enabled: the switch's failure never silenced the telemetry.
   assert.ok(usageEvents(posted).length > 0);
-  // The unreachable evaluation resolved the DECLARED DEFAULT (ON), so the
-  // attached snapshot carries that same fail-closed verdict -- the flag state
-  // the gate actually admitted on, not a fabricated live value.
+  // The unreachable evaluation is DEGRADED: it admitted on the declared
+  // default (ON), but attaches nothing -- no $feature/* property claims a
+  // flag state the evaluation never confirmed.
   for (const call of usageEvents(posted)) {
-    assert.equal(call.body.properties[`$feature/${TELEMETRY_FLAG}`], true);
-    assert.deepEqual(call.body.properties.$active_feature_flags, [
-      TELEMETRY_FLAG,
-    ]);
+    assert.equal(
+      Object.keys(call.body.properties).some((key) =>
+        key.startsWith("$feature"),
+      ),
+      false,
+    );
   }
   // And the failed evaluation was attempted at most once across every turn
   // (bounded, not once per turn).

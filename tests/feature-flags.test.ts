@@ -6,6 +6,7 @@ import {
   POSTHOG_FLAGS_PATH,
   evaluateFeatureFlag,
   evaluateFeatureFlagSnapshot,
+  evaluateNativeBackgroundTelemetry,
   evaluateNativeBackgroundTelemetrySnapshot,
   nativeBackgroundTelemetryEnabled,
   type EvaluateFeatureFlagDeps,
@@ -747,6 +748,107 @@ describe("native background telemetry switch", () => {
     );
     assert.deepEqual(configured, { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: false });
     assert.equal(flagFetches(calls).length, 1);
+  });
+});
+
+describe("evaluateNativeBackgroundTelemetry", () => {
+  test("a live verdict populates both the gate snapshot and the resolved map", async () => {
+    for (const enabled of [true, false]) {
+      const calls: FetchCall[] = [];
+      const evaluation = await evaluateNativeBackgroundTelemetry(
+        envWith(fakeKv()),
+        {
+          fetch: fakeFetch({
+            onCall: (c) => calls.push(c),
+            flags: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: { enabled } },
+          }),
+          now: () => 1000,
+        },
+      );
+      assert.deepEqual(evaluation, {
+        snapshot: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: enabled },
+        resolved: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: enabled },
+      });
+      assert.equal(flagFetches(calls).length, 1);
+    }
+  });
+
+  test("a fresh cache hit resolves without fetching", async () => {
+    const key = cacheKeyFor(
+      NATIVE_BACKGROUND_TELEMETRY_FLAG,
+      "metagraphed-worker",
+    );
+    const kv = fakeKv({
+      [key]: JSON.stringify({ value: true, fetchedAt: 1000 }),
+    });
+    const calls: FetchCall[] = [];
+    const evaluation = await evaluateNativeBackgroundTelemetry(envWith(kv), {
+      fetch: fakeFetch({ onCall: (c) => calls.push(c) }),
+      now: () => 1000 + 29_000,
+    });
+    assert.deepEqual(evaluation, {
+      snapshot: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: true },
+      resolved: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: true },
+    });
+    assert.deepEqual(calls, []);
+  });
+
+  test("degraded paths keep the gate snapshot but leave the resolved map empty", async () => {
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      // Unconfigured: declared default for the gate, nothing resolved.
+      const unconfigured = await evaluateNativeBackgroundTelemetry(
+        envWith(fakeKv(), {}),
+        { fetch: fakeFetch(), now: () => 1000 },
+      );
+      assert.deepEqual(unconfigured, {
+        snapshot: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: true },
+        resolved: {},
+      });
+
+      // Unreachable endpoint: the declared default admits, nothing resolved.
+      const unreachable = await evaluateNativeBackgroundTelemetry(
+        envWith(fakeKv()),
+        { fetch: fakeFetch({ throws: true }), now: () => 1000 },
+      );
+      assert.deepEqual(unreachable, {
+        snapshot: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: true },
+        resolved: {},
+      });
+
+      // Unknown flag and non-boolean verdict: the same fail-closed shape.
+      for (const flags of [{}, { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: {} }]) {
+        const ambiguous = await evaluateNativeBackgroundTelemetry(
+          envWith(fakeKv()),
+          { fetch: fakeFetch({ flags }), now: () => 1000 },
+        );
+        assert.deepEqual(ambiguous, {
+          snapshot: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: true },
+          resolved: {},
+        });
+      }
+
+      // Stale cache fallback after a failure: the cached value admits the
+      // gate, but the verdict is last-known-good, not confirmed now.
+      const staleKey = cacheKeyFor(
+        NATIVE_BACKGROUND_TELEMETRY_FLAG,
+        "metagraphed-worker",
+      );
+      const staleKv = fakeKv({
+        [staleKey]: JSON.stringify({ value: false, fetchedAt: 1000 }),
+      });
+      const stale = await evaluateNativeBackgroundTelemetry(envWith(staleKv), {
+        fetch: fakeFetch({ throws: true }),
+        now: () => 1000 + 30_001,
+      });
+      assert.deepEqual(stale, {
+        snapshot: { [NATIVE_BACKGROUND_TELEMETRY_FLAG]: false },
+        resolved: {},
+      });
+    } finally {
+      console.error = originalError;
+    }
   });
 });
 
