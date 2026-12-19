@@ -1,5 +1,8 @@
 import { sha256Hex } from "./sha256-hex.ts";
-import { acceptedMcpConversationId } from "./mcp-conversation.ts";
+import {
+  acceptedMcpConversationId,
+  mcpConversationHandle,
+} from "./mcp-conversation.ts";
 import type { TimingMark } from "./request-timing.ts";
 // Typed PostHog usage-event wrapper for the Worker backend (#6030 / #366).
 //
@@ -34,23 +37,42 @@ import type { TimingMark } from "./request-timing.ts";
 
 import { asJsonObject } from "../schemas-src/json-request.ts";
 
-// PostHog's official MCP Analytics contract constants and session helper are
-// imported so canonical event/property names and generated session ids cannot
-// drift. The transport below stays a single capture-per-event fetch on purpose:
-// posthog-node batches for a long-lived process, which a Workers isolate cannot
-// rely on, while PostHogMCP's custom-dispatcher payload semantics are mirrored
-// by the shared capture pipeline. Event families the official SDK has no event
-// for (task lifecycle) use clearly named non-$ custom events below.
-import {
-  POSTHOG_MCP_ANALYTICS_SOURCE,
-  PostHogMCPAnalyticsEvent,
-  PostHogMCPAnalyticsProperty,
-  newSessionId,
-} from "@posthog/mcp";
 import { ErrorTracking } from "@posthog/core";
 import { z } from "zod";
 
 import { registerModuleStateReset } from "./module-state-registry.ts";
+
+// Official @posthog/mcp MCP Analytics contract values. The package's only
+// exported entry point imports posthog-node and Node built-ins (path/fs/os),
+// which the browser-safe Worker bundle (workers/wss-lb.ts) cannot resolve, and
+// it publishes no browser-safe constants/input-helper subpath. Mirror the
+// official wire names here rather than pulling Node-only SDK code into the
+// Worker bundle; tests assert these exact event/property names and shapes.
+const MCP_OFFICIAL_EVENT = {
+  ToolCall: "$mcp_tool_call",
+  UnknownTool: "$mcp_unknown_tool",
+  Initialize: "$mcp_initialize",
+  ToolsList: "$mcp_tools_list",
+  ResourceRead: "$mcp_resource_read",
+  ResourcesList: "$mcp_resources_list",
+  PromptsList: "$mcp_prompts_list",
+  PromptGet: "$mcp_prompt_get",
+  InputRequired: "$mcp_input_required",
+  MissingCapability: "$mcp_missing_capability",
+} as const;
+
+const MCP_OFFICIAL_PROPERTY = {
+  Interface: "$mcp_interface",
+  SessionSource: "$mcp_session_source",
+  ServerBuild: "$mcp_server_build",
+  ResourceName: "$mcp_resource_name",
+  DurationMs: "$mcp_duration_ms",
+  IsError: "$mcp_is_error",
+  ErrorType: "$mcp_error_type",
+  ErrorMessage: "$mcp_error_message",
+  Parameters: "$mcp_parameters",
+  Response: "$mcp_response",
+} as const;
 
 /** Env var holding the PostHog project API token (wrangler secret). */
 export const POSTHOG_PROJECT_TOKEN_ENV = "POSTHOG_PROJECT_TOKEN";
@@ -780,19 +802,20 @@ async function capturePostHogEvent(
   properties["$process_person_profile"] = isUsagePerson(deps.distinctId);
   const nativeMcpEvent = eventName.startsWith("$mcp_");
   if (nativeMcpEvent) {
-    properties[PostHogMCPAnalyticsProperty.Interface] = "mcp";
+    properties[MCP_OFFICIAL_PROPERTY.Interface] = "mcp";
     // PostHog requires a session on every MCP event. Prefer the protocol or
     // conversation session assigned above; a stateless request with neither
     // gets a fresh UUIDv7 session rather than disappearing from the required-
     // field checks and session dashboards.
     if (sanitizeLabel(properties["$session_id"]) === undefined) {
-      properties["$session_id"] = newSessionId();
-      properties[PostHogMCPAnalyticsProperty.SessionSource] = "generated";
+      properties["$session_id"] =
+        `ses_${mcpConversationHandle(undefined).conversationId}`;
+      properties[MCP_OFFICIAL_PROPERTY.SessionSource] = "generated";
     } else if (properties["$mcp_session_source"] === undefined) {
       properties["$mcp_session_source"] = "transport";
     }
     if (typeof properties.release === "string") {
-      properties[PostHogMCPAnalyticsProperty.ServerBuild] = properties.release;
+      properties[MCP_OFFICIAL_PROPERTY.ServerBuild] = properties.release;
     }
   }
   // Keep verified first-party checks observable without including them in
@@ -1158,7 +1181,7 @@ export function classifyMcpErrorType(code: unknown): McpErrorType {
  * from everything else in a mixed project, so this hand-rolled emitter must
  * carry it too or a `$mcp_source`-scoped query silently excludes this server.
  */
-export const MCP_ANALYTICS_SOURCE = POSTHOG_MCP_ANALYTICS_SOURCE;
+export const MCP_ANALYTICS_SOURCE = "posthog_mcp_analytics";
 
 export const MCP_CLIENT_CAPABILITIES_META_KEY =
   "io.modelcontextprotocol/clientCapabilities";
@@ -1754,7 +1777,7 @@ function assignMcpCallContext(
   const toolName = sanitizeLabel(event.toolName);
   if (toolName !== undefined) {
     properties["$mcp_tool_name"] = toolName;
-    properties[PostHogMCPAnalyticsProperty.ResourceName] = toolName;
+    properties[MCP_OFFICIAL_PROPERTY.ResourceName] = toolName;
   }
   const execToolCallName = sanitizeLabel(event.execToolCallName);
   if (execToolCallName !== undefined) {
@@ -1935,7 +1958,7 @@ export async function recordMcpToolCallEvent(
     // when a fast validation failure or frozen clock measures 0. Omitting a
     // measured zero made native queries see null latency on validation and
     // unknown-argument failures (live acceptance finding).
-    properties[PostHogMCPAnalyticsProperty.DurationMs] = Math.min(
+    properties[MCP_OFFICIAL_PROPERTY.DurationMs] = Math.min(
       Math.round(event.durationMs),
       86_400_000,
     );
@@ -2068,7 +2091,7 @@ export async function recordMcpToolCallEvent(
       env,
       event.requestStage === "refused"
         ? "mcp_request_refused"
-        : PostHogMCPAnalyticsEvent.ToolCall,
+        : MCP_OFFICIAL_EVENT.ToolCall,
       properties,
       deps,
       event.timestampMs,
@@ -2120,20 +2143,20 @@ export async function recordMcpUnknownToolEvent(
       Number.isFinite(event.durationMs) &&
       event.durationMs >= 0
     ) {
-      properties[PostHogMCPAnalyticsProperty.DurationMs] = Math.min(
+      properties[MCP_OFFICIAL_PROPERTY.DurationMs] = Math.min(
         Math.round(event.durationMs),
         86_400_000,
       );
     }
     if (typeof event.isError === "boolean") {
-      properties[PostHogMCPAnalyticsProperty.IsError] = event.isError;
+      properties[MCP_OFFICIAL_PROPERTY.IsError] = event.isError;
     }
     if (event.isError === true) {
       const errorCode = sanitizeLabel(event.errorCode);
       if (errorCode !== undefined) {
         properties["$mcp_error_code"] = errorCode;
       }
-      properties[PostHogMCPAnalyticsProperty.ErrorType] = classifyMcpErrorType(
+      properties[MCP_OFFICIAL_PROPERTY.ErrorType] = classifyMcpErrorType(
         event.errorCode ?? "unknown_tool",
       );
       const errorMessage = trimToLength(
@@ -2143,16 +2166,16 @@ export async function recordMcpUnknownToolEvent(
         MAX_MCP_INTENT_CHARS,
       );
       if (errorMessage !== undefined) {
-        properties[PostHogMCPAnalyticsProperty.ErrorMessage] = errorMessage;
+        properties[MCP_OFFICIAL_PROPERTY.ErrorMessage] = errorMessage;
       }
     }
     const parameters = boundedMcpPayload(event.parameters);
     if (parameters !== undefined) {
-      properties[PostHogMCPAnalyticsProperty.Parameters] = parameters;
+      properties[MCP_OFFICIAL_PROPERTY.Parameters] = parameters;
     }
     const response = boundedMcpPayload(event.response);
     if (response !== undefined) {
-      properties[PostHogMCPAnalyticsProperty.Response] = response;
+      properties[MCP_OFFICIAL_PROPERTY.Response] = response;
     }
     if (
       typeof event.suppressedOccurrences === "number" &&
@@ -2170,7 +2193,7 @@ export async function recordMcpUnknownToolEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      PostHogMCPAnalyticsEvent.UnknownTool,
+      MCP_OFFICIAL_EVENT.UnknownTool,
       properties,
       deps,
       event.timestampMs,
@@ -2216,7 +2239,7 @@ export async function recordMcpInitializeEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      PostHogMCPAnalyticsEvent.Initialize,
+      MCP_OFFICIAL_EVENT.Initialize,
       properties,
       deps,
       event.timestampMs,
@@ -2276,7 +2299,7 @@ export async function recordMcpToolsListEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      PostHogMCPAnalyticsEvent.ToolsList,
+      MCP_OFFICIAL_EVENT.ToolsList,
       properties,
       deps,
       event.timestampMs,
@@ -2346,7 +2369,7 @@ async function postMcpResourceEvent(
     assignMcpResourceName(
       properties,
       event.resourceName,
-      eventName === PostHogMCPAnalyticsEvent.ResourceRead,
+      eventName === MCP_OFFICIAL_EVENT.ResourceRead,
     );
     assignMcpProtocolOutcome(properties, event);
     assignMcpAttribution(properties, event);
@@ -2358,7 +2381,7 @@ async function postMcpResourceEvent(
 
     // PostHog's resource-read contract explicitly excludes bodies. Do not
     // even traverse one: it may contain secrets or a multi-megabyte catalogue.
-    if (eventName !== PostHogMCPAnalyticsEvent.ResourceRead) {
+    if (eventName !== MCP_OFFICIAL_EVENT.ResourceRead) {
       const responseBody = boundedMcpPayload(event.response);
       if (responseBody !== undefined)
         properties["$mcp_response"] = responseBody;
@@ -2387,7 +2410,7 @@ export async function recordMcpResourcesListEvent(
 ): Promise<boolean> {
   return postMcpResourceEvent(
     env,
-    PostHogMCPAnalyticsEvent.ResourcesList,
+    MCP_OFFICIAL_EVENT.ResourcesList,
     event,
     deps,
   );
@@ -2401,7 +2424,7 @@ export async function recordMcpResourceReadEvent(
 ): Promise<boolean> {
   return postMcpResourceEvent(
     env,
-    PostHogMCPAnalyticsEvent.ResourceRead,
+    MCP_OFFICIAL_EVENT.ResourceRead,
     event,
     deps,
   );
@@ -2415,7 +2438,7 @@ export async function recordMcpPromptsListEvent(
 ): Promise<boolean> {
   return postMcpResourceEvent(
     env,
-    PostHogMCPAnalyticsEvent.PromptsList,
+    MCP_OFFICIAL_EVENT.PromptsList,
     event,
     deps,
   );
@@ -2429,7 +2452,7 @@ export async function recordMcpPromptGetEvent(
 ): Promise<boolean> {
   return postMcpResourceEvent(
     env,
-    PostHogMCPAnalyticsEvent.PromptGet,
+    MCP_OFFICIAL_EVENT.PromptGet,
     event,
     deps,
   );
@@ -2609,7 +2632,7 @@ export async function recordMcpInputRequiredEvent(
     // A round names the tool but is not a tool result, so it has no resource-name
     // duplicate and no error flag.
     delete properties["$mcp_resource_name"];
-    properties[PostHogMCPAnalyticsProperty.DurationMs] = Math.min(
+    properties[MCP_OFFICIAL_PROPERTY.DurationMs] = Math.min(
       Math.round(event.durationMs),
       86_400_000,
     );
@@ -2628,7 +2651,7 @@ export async function recordMcpInputRequiredEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      PostHogMCPAnalyticsEvent.InputRequired,
+      MCP_OFFICIAL_EVENT.InputRequired,
       properties,
       deps,
       event.timestampMs,
@@ -2678,7 +2701,7 @@ export async function recordMcpMissingCapabilityEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      PostHogMCPAnalyticsEvent.MissingCapability,
+      MCP_OFFICIAL_EVENT.MissingCapability,
       properties,
       deps,
       event.timestampMs,
@@ -2791,12 +2814,12 @@ export async function recordMcpTaskEvent(
         event.cancelledWhileRunning;
     }
     if (typeof event.isError === "boolean") {
-      properties[PostHogMCPAnalyticsProperty.IsError] = event.isError;
+      properties[MCP_OFFICIAL_PROPERTY.IsError] = event.isError;
     }
     if (event.isError === true) {
       const errorCode = sanitizeLabel(event.errorCode);
       if (errorCode !== undefined) properties["$mcp_error_code"] = errorCode;
-      properties[PostHogMCPAnalyticsProperty.ErrorType] = classifyMcpErrorType(
+      properties[MCP_OFFICIAL_PROPERTY.ErrorType] = classifyMcpErrorType(
         event.errorCode,
       );
     } else if (event.errorCode !== undefined) {
@@ -2809,11 +2832,11 @@ export async function recordMcpTaskEvent(
     }
     const parameters = boundedMcpPayload(event.parameters);
     if (parameters !== undefined) {
-      properties[PostHogMCPAnalyticsProperty.Parameters] = parameters;
+      properties[MCP_OFFICIAL_PROPERTY.Parameters] = parameters;
     }
     const response = boundedMcpPayload(event.response);
     if (response !== undefined) {
-      properties[PostHogMCPAnalyticsProperty.Response] = response;
+      properties[MCP_OFFICIAL_PROPERTY.Response] = response;
     }
     assignMcpCallContext(properties, event);
     assignMcpAttribution(properties, event);

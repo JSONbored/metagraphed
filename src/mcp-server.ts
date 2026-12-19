@@ -286,10 +286,6 @@ import {
   normalizeMcpLlmModel,
   type McpCallContext,
 } from "./usage-telemetry.ts";
-import {
-  PostHogMCPAnalyticsProperty,
-  getToolInputProperties,
-} from "@posthog/mcp";
 import { mcpConversationHandle } from "./mcp-conversation.ts";
 import { maskRouteParams } from "./route-label.ts";
 import {
@@ -19354,6 +19350,11 @@ function mcpToolLabel(name: unknown): string | undefined {
   return TOOLS_BY_NAME.has(name) ? name : UNREGISTERED_MCP_TOOL_LABEL;
 }
 
+const MCP_ANALYTICS_ARGUMENT_NAMES = new Set([
+  "context",
+  "llm_model",
+  "conversation_id",
+]);
 const MCP_INPUT_ALIASES: Record<string, Record<string, string[]>> = {
   search_subnets: { q: ["query"] },
   semantic_search: { q: ["query"] },
@@ -19365,28 +19366,40 @@ function mcpInputProperties(params: Row | null): {
   inputAliasesUsed?: string[];
 } {
   const args = rowOf(params?.arguments);
+  const prototype = args ? Object.getPrototypeOf(args) : null;
+  if (!args || (prototype !== null && prototype !== Object.prototype)) {
+    return { inputKeys: [] };
+  }
   const tool =
     typeof params?.name === "string"
       ? TOOLS_BY_NAME.get(params.name)
       : undefined;
   const aliases = tool ? MCP_INPUT_ALIASES[tool.name] : undefined;
-  // Use the official SDK's argument-description helper rather than maintaining
-  // a parallel copy of PostHog's redaction/cap rules.
-  const properties = getToolInputProperties(
-    args,
-    tool?.inputSchema,
-    aliases ? { inputAliases: aliases } : undefined,
-  );
-  const inputKeys = Array.isArray(
-    properties[PostHogMCPAnalyticsProperty.InputKeys],
-  )
-    ? (properties[PostHogMCPAnalyticsProperty.InputKeys] as string[])
-    : [];
-  const inputAliasesUsed = Array.isArray(
-    properties[PostHogMCPAnalyticsProperty.InputAliasesUsed],
-  )
-    ? (properties[PostHogMCPAnalyticsProperty.InputAliasesUsed] as string[])
-    : [];
+  const aliasNames = new Set(Object.values(aliases ?? {}).flat());
+  const declared = new Set([
+    ...Object.keys(tool?.inputSchema.properties ?? {}),
+    ...aliasNames,
+  ]);
+  const visible: string[] = [];
+  let redacted = false;
+  for (const key of Object.keys(args)) {
+    if (!declared.has(key) && MCP_ANALYTICS_ARGUMENT_NAMES.has(key)) continue;
+    if (key.length <= 64 && declared.has(key)) visible.push(key);
+    else redacted = true;
+  }
+  visible.sort();
+  const inputKeys = visible.slice(0, 20);
+  if (redacted && inputKeys.length < 20) inputKeys.push("[redacted]");
+  const inputAliasesUsed = Object.entries(aliases ?? {})
+    .filter(([canonical]) => !Object.hasOwn(args, canonical))
+    .flatMap(([canonical, names]) => {
+      const alias = names.find((name) => Object.hasOwn(args, name));
+      return alias && alias.length <= 64 && canonical.length <= 64
+        ? [`${alias}:${canonical}`]
+        : [];
+    })
+    .sort()
+    .slice(0, 20);
   return {
     inputKeys,
     ...(inputAliasesUsed.length > 0 ? { inputAliasesUsed } : {}),
