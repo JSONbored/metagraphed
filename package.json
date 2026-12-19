@@ -240,7 +240,7 @@
   },
   "overrides": {
     "esbuild": "^0.28.2",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "ws": "^8.23.1",
     "@substrate/connect": "^2.1.8",
     "hono": "^4.13.23",
