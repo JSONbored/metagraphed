@@ -60,7 +60,7 @@ import {
 import { isCopySelectedKey } from "@/lib/metagraphed/command-palette-keys";
 import { shouldShowAskRow } from "@/lib/metagraphed/ask-mode";
 import { getDocsNav } from "@/lib/docs-nav.functions";
-import { captureEvent } from "@/lib/analytics";
+import { captureProductEvent } from "@/lib/analytics-events";
 import type { AskAnswerData, AskCitation } from "@/lib/metagraphed/types";
 import {
   describeAskError,
@@ -683,19 +683,18 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
 
   // #8381: selecting the Ask row. `trackAction` keeps the existing
   // local-only palette-analytics.ts instrumentation consistent with every
-  // other selection here; `captureEvent` is the new, real PostHog event --
-  // there was previously no search-usage telemetry visible outside the
-  // visitor's own browser (see this file's other trackX calls, all
-  // localStorage-only). The question text itself is captured deliberately:
-  // per the issue's own privacy posture, this is search telemetry, same
-  // class as the existing (also raw-text) topQueries/zeroResultQueries
-  // tracking -- not a new PII category.
+  // other selection here; `captureProductEvent` is the new, real PostHog
+  // event -- there was previously no search-usage telemetry visible outside
+  // the visitor's own browser (see this file's other trackX calls, all
+  // localStorage-only). The typed event carries only the question LENGTH
+  // (#14206): raw question text stays in this browser's local recent-search
+  // storage and is never shipped to analytics.
   const onAskSelect = useCallback(() => {
     const question = debounced.trim();
     if (!question) return;
     pushRecent(question);
     trackAction("ask:submit");
-    captureEvent("ask_submitted", { question, question_length: question.length });
+    captureProductEvent("ask_submitted", { question_length: question.length });
     askedQuestion.current = question;
     setShowApiCall(false);
     setView("ask");

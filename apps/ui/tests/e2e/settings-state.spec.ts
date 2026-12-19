@@ -849,7 +849,7 @@ test.describe("API-key revocation states", () => {
         body: envelope({
           session_token: "fixture-second-session",
           expires_in_seconds: 3600,
-          account: { ss58: OWNER, tier: "pro" },
+          account: { id: 1, ss58: OWNER, tier: "pro" },
         }),
       }),
     );

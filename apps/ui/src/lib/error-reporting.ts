@@ -1,13 +1,12 @@
-import { reportLovableError } from "./lovable-error-reporting";
 import { captureException as capturePostHogException } from "./analytics";
 import { ApiError } from "./metagraphed/client";
 
 /**
- * Centralized error-reporting seam for React error boundaries.
+ * Centralized error-reporting seam for browser error paths.
  *
- * This is the single chokepoint a real telemetry backend is wired into:
- * boundaries call `reportError` and never touch `console.error` or a vendor SDK
- * directly.
+ * This is the single chokepoint the telemetry backend is wired into:
+ * boundaries and root error handlers call `reportError` and never touch
+ * `console.error` or a vendor SDK directly.
  *
  * Sinks, in order, all best-effort:
  *  1. PostHog (metagraphed#7759) — enabled whenever
@@ -18,8 +17,7 @@ import { ApiError } from "./metagraphed/client";
  *     init. Release correlation is inferred at read time from the chunk IDs
  *     `@posthog/rollup-plugin` injects into the built JS at upload time
  *     (vite.config.ts), not something passed at capture time.
- *  2. Lovable capture channel — best-effort, no-op outside the Lovable editor.
- *  3. `console.error` in dev so the boundary + context are always greppable
+ *  2. `console.error` in dev so the boundary + context are always greppable
  *     locally.
  *
  * metagraphed#7766: Sentry sink fully removed (was sink 1, `@sentry/browser`
@@ -27,6 +25,11 @@ import { ApiError } from "./metagraphed/client";
  * decommissioned once PostHog error-tracking parity was proven). This seam
  * itself stays -- boundaries never called Sentry/PostHog directly, so
  * nothing upstream of this file changes.
+ *
+ * The Lovable editor capture sink was also removed: Lovable is no longer
+ * used, so PostHog is the only remote error sink and every browser error
+ * path (root boundary, global/query boundaries, hydration listeners and the
+ * blank-screen watchdog) reports through this function.
  */
 
 /**
@@ -82,10 +85,7 @@ export function reportError(error: unknown, context: Record<string, unknown> = {
   // 1. PostHog — a no-op when VITE_POSTHOG_PROJECT_TOKEN is unconfigured.
   capturePostHogException(error, context);
 
-  // 2. Forward to the existing Lovable capture channel (no-op when unavailable / SSR).
-  reportLovableError(error, context);
-
-  // 3. Always surface locally in dev for greppable boundary + context.
+  // 2. Always surface locally in dev for greppable boundary + context.
   if (import.meta.env?.DEV) {
     console.error("[reportError]", context.boundary ?? "boundary", error, context);
   }

@@ -29,32 +29,28 @@ const POSTHOG_ASSET_HOST = "us-assets.i.posthog.com";
 // Same defensive purpose the old server.ts Umami proxy's own body-size cap
 // served before its #7767 removal (this route is public/unauthenticated --
 // reachable by anyone, not just posthog-js -- so it must never buffer an
-// unbounded body into Worker memory). Sized above that proxy's old 16 KiB,
-// not equal to it: PostHog's own capture endpoint accepts BATCHED events
-// (posthog-js can queue and flush several pageview/custom events in one
-// POST), unlike Umami's one-event-per-request format, so a real single
-// request legitimately runs larger. This is our own defensive ceiling, not a
-// PostHog-documented limit -- generous enough for realistic batched
-// web-analytics traffic (autocapture stays OFF per metagraphed#7760's own
-// requirement, so volume per batch stays small) while still bounding
-// worst-case memory per request to a small, fixed cap.
-const MAX_INGEST_BODY_BYTES = 64 * 1024;
+// unbounded body into Worker memory).
+//
+// Sized for today's traffic (#14206): posthog-js batches captured events
+// (pageviews, custom events, AND autocapture now that autocapture is enabled
+// explicitly in analytics.ts), and a batch of up to ~100 autocaptured click
+// events with element chains serializes larger than the old 64 KiB cap, which
+// reasoned about autocapture staying OFF. 512 KiB comfortably fits a full
+// modern batch while remaining a small, fixed per-request Worker memory bound
+// (the isolate limit is 128 MiB). Still our own defensive ceiling, not a
+// PostHog-documented limit.
+const MAX_INGEST_BODY_BYTES = 512 * 1024;
 
 // Session-replay snapshots are a different traffic class and need their own
-// ceiling. The 64 KiB cap above reasons explicitly about batched pageview/
-// custom events with autocapture OFF -- correct for those, but replay landed
-// later (#7761, sampleRate 0.15) and posts rrweb DOM snapshots, which are
-// orders of magnitude larger than an event batch. A full-snapshot flush on a
-// dense page (the subnet detail route renders thousands of nodes) blows past
-// 64 KiB easily, so the gate below was returning 413 and silently dropping
-// recordings -- the replay data never reaches PostHog and nothing in the UI
-// surfaces the loss.
-//
-// 2 MiB: comfortably above a realistic full-snapshot flush while still a small,
-// fixed bound on per-request Worker memory (the 128 MiB isolate limit is the
-// thing being protected). Still our own defensive ceiling, not a
+// ceiling. Replay landed in #7761 (sampleRate 0.15) and posts rrweb DOM
+// snapshots, which are orders of magnitude larger than an event batch. A full
+// snapshot flush on a dense page (the subnet detail route renders thousands of
+// nodes, and autocapture adds interaction snapshots on top) blows past the
+// event cap easily, so replay gets 4 MiB: comfortably above a realistic full
+// snapshot plus pending mutations while still a small, fixed bound on
+// per-request Worker memory. Still our own defensive ceiling, not a
 // PostHog-documented limit -- their capture endpoint accepts far larger.
-const MAX_REPLAY_BODY_BYTES = 2 * 1024 * 1024;
+const MAX_REPLAY_BODY_BYTES = 4 * 1024 * 1024;
 
 // posthog-js posts session-recording snapshots to `/s/` and everything else
 // (events, flags, decide) to its own paths. Matched on the proxied upstream

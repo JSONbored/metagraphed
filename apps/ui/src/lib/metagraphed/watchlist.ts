@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { captureEvent } from "@/lib/analytics";
+import { captureProductEvent } from "@/lib/analytics-events";
 
 // #8248: shared localStorage-backed watchlist store. /subnets is the first
 // consumer; the store is keyed by an entity `kind` (not just "subnet") so
@@ -160,7 +160,7 @@ export function useWatchlist(kind: WatchlistKind) {
         // #8256: the entity id is deliberately NOT sent. Which subnets someone
         // watches is a behavioural fingerprint; the counts answer "is anyone
         // using this" without building one.
-        captureEvent(adding ? "star_added" : "star_removed", {
+        captureProductEvent(adding ? "star_added" : "star_removed", {
           kind,
           watched_count: next.size,
         });

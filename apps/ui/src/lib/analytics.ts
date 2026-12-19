@@ -228,9 +228,12 @@ function loadPostHog(): Promise<PostHog | null> {
         // events, bounce rate and session duration might be inaccurate").
         capture_pageleave: true,
         // Native Core Web Vitals capture (LCP/INP/CLS/FCP as posthog-js's
-        // own $web_vitals events), independent of and in addition to this
-        // app's existing custom 'web_vitals' event (src/server.ts's
-        // WEB_VITALS_SNIPPET -- kept as-is, this doesn't replace it).
+        // own $web_vitals events, CLS unitless). This is now the ONE Web
+        // Vitals source (#14206): server.ts's old custom 'web_vitals' beacon
+        // emitted the same three metrics a second time and scaled CLS by
+        // 1000, inflating it 1000x against the native unitless value. It was
+        // removed rather than reconciled because it depended on the same
+        // loaded posthog-js global, so it bought no coverage redundancy.
         // Explicit here rather than relying solely on
         // the dashboard's own "Web vitals autocapture" project setting: that
         // setting only reaches the client via the /array/*/config remote-
@@ -284,9 +287,10 @@ function loadPostHog(): Promise<PostHog | null> {
           // element with class="ph-mask" gets its TEXT content masked;
           // class="ph-no-capture" is excluded from the DOM recording
           // entirely. The three one-time secret-reveal panels (minted API
-          // key, webhook signing secret, watch-alert owner token) use
-          // ph-no-capture at their call sites -- see api-keys-manager.tsx,
-          // webhook-subscription-manager.tsx, watch-alert-form.tsx.
+          // key, webhook signing secret, wallet-signed alert owner token)
+          // use ph-no-capture at their call sites -- see
+          // api-keys-manager.tsx, webhook-subscription-manager.tsx,
+          // watch-entity-sheet.tsx.
           maskTextClass: "ph-mask",
           blockClass: "ph-no-capture",
           // 15%, the midpoint of the issue's own suggested 10-20% starting
@@ -410,6 +414,19 @@ export function syncReplayPolicy(pathname?: string): void {
 export function captureEvent(name: string, properties?: Record<string, unknown>): void {
   if (!POSTHOG_TOKEN) return;
   void loadPostHog().then((posthog) => posthog?.capture(name, properties));
+}
+
+/** Whether this build has a PostHog project token configured. */
+export function hasAnalyticsToken(): boolean {
+  return Boolean(POSTHOG_TOKEN);
+}
+
+/** The shared lazily-loaded posthog-js client, or null when unconfigured or
+ * its load failed. Internal seam for the lazy analytics-identity module so
+ * identity/consent code is not pulled into the global entry chunk. */
+export function loadAnalyticsClient(): Promise<PostHog | null> {
+  if (!POSTHOG_TOKEN) return Promise.resolve(null);
+  return loadPostHog();
 }
 
 // #9451: client-side $exception cost guard, the browser twin of

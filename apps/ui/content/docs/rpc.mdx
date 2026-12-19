@@ -90,7 +90,7 @@ curl -s https://api.metagraph.sh/api/v1/auth/wallet/verify \
   -d '{"ss58":"YOUR_SS58_ADDRESS","signature":"YOUR_HEX_SIGNATURE"}'
 ```
 
-Returns a `session_token` — scoped only to key management (create/list/revoke your own keys), not itself the RPC credential.
+Returns a `session_token` — scoped only to key management (create/list/revoke your own keys), not itself the RPC credential — along with your public `account` (`id`, `ss58`, `tier`).
 
 **4. Mint your key**
 

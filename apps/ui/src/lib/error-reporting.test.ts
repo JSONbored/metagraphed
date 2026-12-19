@@ -1,10 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// Hoisted spies shared by the module mocks below.
-const reportLovableError = vi.hoisted(() => vi.fn());
+// Hoisted spy shared by the module mock below.
 const posthogCaptureException = vi.hoisted(() => vi.fn());
 
-vi.mock("./lovable-error-reporting", () => ({ reportLovableError }));
 // analytics.ts is a real, independently-tested module (analytics.test.ts) --
 // mocked here purely to isolate reportError's own fan-out logic from
 // analytics.ts's own token-gating / lazy-load behavior.
@@ -13,19 +11,12 @@ vi.mock("./analytics", () => ({ captureException: posthogCaptureException }));
 describe("reportError", () => {
   beforeEach(() => {
     vi.resetModules();
-    reportLovableError.mockClear();
     posthogCaptureException.mockClear();
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-  });
-
-  it("forwards to the Lovable channel", async () => {
-    const { reportError } = await import("./error-reporting");
-    const err = new Error("boom");
-    reportError(err, { boundary: "panel_shell" });
-    expect(reportLovableError).toHaveBeenCalledWith(err, { boundary: "panel_shell" });
   });
 
   it("forwards to PostHog (analytics.ts)", async () => {
@@ -53,7 +44,16 @@ describe("reportError", () => {
     const err = new Error("boom");
     reportError(err);
     expect(posthogCaptureException).toHaveBeenCalledWith(err, {});
-    expect(reportLovableError).toHaveBeenCalledWith(err, {});
+  });
+
+  it("does not forward to the removed Lovable sink when its global exists", async () => {
+    const captureException = vi.fn();
+    vi.stubGlobal("window", { __lovableEvents: { captureException } });
+    const { reportError } = await import("./error-reporting");
+    const err = new Error("boom");
+    reportError(err, { boundary: "panel_shell" });
+    expect(posthogCaptureException).toHaveBeenCalledWith(err, { boundary: "panel_shell" });
+    expect(captureException).not.toHaveBeenCalled();
   });
 });
 
@@ -67,7 +67,6 @@ describe("reportError", () => {
 describe("reportError and expected network-partition refusals", () => {
   beforeEach(() => {
     vi.resetModules();
-    reportLovableError.mockClear();
     posthogCaptureException.mockClear();
   });
 
@@ -85,13 +84,10 @@ describe("reportError and expected network-partition refusals", () => {
     );
   }
 
-  it("captures neither sink for a mainnet-only refusal", async () => {
+  it("captures no sink for a mainnet-only refusal", async () => {
     const { reportError } = await import("./error-reporting");
     reportError(await partitionError(), { boundary: "panel_shell" });
     expect(posthogCaptureException).not.toHaveBeenCalled();
-    // The Lovable channel is suppressed too: it is a reporting sink, and the
-    // condition is not worth reporting to either.
-    expect(reportLovableError).not.toHaveBeenCalled();
   });
 
   // The guard has to stay narrow, or it swallows real 404s. Each case below is

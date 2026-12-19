@@ -3752,7 +3752,9 @@ async function handleWatchPushSubscriptionsRoute(
 // Reached only via workers/api.ts's DATA_API service binding, same as every
 // route in this file. Route groups:
 //   POST /api/v1/auth/wallet/challenge  { ss58 } -> a signable message
-//   POST /api/v1/auth/wallet/verify     { ss58, signature } -> a session
+//   POST /api/v1/auth/wallet/verify     { ss58, signature } -> a session +
+//     the public account { id, ss58, tier } (id is the rpc_accounts id the
+//     session token and usage analytics use as `account:<id>`)
 //   POST/GET /api/v1/keys, DELETE /api/v1/keys/{key_id} -> mint/list/revoke
 //     THIS account's own mg_... API key, now minted/verified/revoked via
 //     Unkey (src/unkey-client.ts) rather than locally generated/hashed --
@@ -4035,7 +4037,11 @@ async function handleWalletVerify(
     return writeJson({
       session_token: sessionToken,
       expires_in_seconds: SESSION_TTL_SECONDS,
-      account: { ss58: account.ss58, tier: account.tier },
+      account: {
+        id: Number(account.id),
+        ss58: account.ss58,
+        tier: account.tier,
+      },
     });
   });
 }

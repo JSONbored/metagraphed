@@ -11,7 +11,8 @@ import {
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { EntityHero, Fact, FactSentence, Raw, Toaster } from "@jsonbored/ui-kit";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import { reportError } from "../lib/error-reporting";
+import { boundedPathname } from "../lib/telemetry-metadata";
 import { initAnalytics, capturePageview, syncReplayPolicy } from "../lib/analytics";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 import { HEALTH_PALETTE_BOOTSTRAP_SCRIPT } from "@/lib/health-palette";
@@ -37,8 +38,15 @@ export function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+    // Route root-level boundary failures through the shared reporting seam
+    // (#14206) so they reach PostHog Error Tracking alongside the Global and
+    // Query error boundaries, with bounded route metadata.
+    const route = boundedPathname(pathname);
+    reportError(error, {
+      boundary: "tanstack_root_error_component",
+      ...(route ? { pathname: route } : {}),
+    });
+  }, [error, pathname]);
 
   return (
     <div className="min-h-dvh bg-canvas px-4 py-10 text-ink">
@@ -152,17 +160,21 @@ export function RootComponent() {
     const onError = (e: ErrorEvent) => {
       const err = e.error instanceof Error ? e.error : new Error(String(e.message ?? e));
       console.error("[hydration-capture] window error:", err, err.stack);
-      reportLovableError(err, { boundary: "hydration_window_error" });
+      reportError(err, { boundary: "hydration_window_error" });
     };
     const onRejection = (e: PromiseRejectionEvent) => {
       const err = e.reason instanceof Error ? e.reason : new Error(String(e.reason));
       console.error("[hydration-capture] unhandled rejection:", err, err.stack);
-      reportLovableError(err, { boundary: "hydration_unhandled_rejection" });
+      reportError(err, { boundary: "hydration_unhandled_rejection" });
     };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     const cleanupWatchdog = mountBlankScreenWatchdog({
-      onReport: (m) => reportLovableError(new Error("blank_screen_detected"), { metrics: m }),
+      onReport: (m) =>
+        reportError(new Error("blank_screen_detected"), {
+          boundary: "blank_screen_watchdog",
+          metrics: m,
+        }),
     });
     return () => {
       window.__MG_HYDRATED__ = false;

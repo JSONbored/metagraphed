@@ -152,7 +152,7 @@ describe("forwardToAnalyticsHost", () => {
 
     const request = new Request(`https://metagraph.sh${ANALYTICS_PREFIX}/e/`, {
       method: "POST",
-      headers: { "content-length": String(64 * 1024 + 1) },
+      headers: { "content-length": String(512 * 1024 + 1) },
       body: "{}",
     });
     const response = await forwardToAnalyticsHost(request, "/e/");
@@ -166,7 +166,7 @@ describe("forwardToAnalyticsHost", () => {
 
     const request = new Request(`https://metagraph.sh${ANALYTICS_PREFIX}/e/`, {
       method: "POST",
-      headers: { "content-length": String(64 * 1024) },
+      headers: { "content-length": String(512 * 1024) },
       body: "{}",
     });
     const response = await forwardToAnalyticsHost(request, "/e/");
@@ -174,15 +174,32 @@ describe("forwardToAnalyticsHost", () => {
     expect(response.status).toBe(200);
   });
 
+  it("forwards a batched autocapture payload larger than the old 64 KiB cap (#14206)", async () => {
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 200 }));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    // A full posthog-js batch with autocapture enabled: events, element
+    // chains and feature-flag calls together exceed the old 64 KiB ceiling.
+    const request = new Request(`https://metagraph.sh${ANALYTICS_PREFIX}/e/`, {
+      method: "POST",
+      headers: { "content-length": String(256 * 1024) },
+      body: "{}",
+    });
+    const response = await forwardToAnalyticsHost(request, "/e/");
+
+    expect(response.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalled();
+  });
+
   it("forwards a session-replay snapshot far above the event cap (#7761 replay was being dropped)", async () => {
     const fetchSpy = vi.fn(async () => new Response(null, { status: 200 }));
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
 
-    // 512 KiB: a realistic rrweb full-snapshot flush on a dense page. Would
-    // have 413'd under the 64 KiB event cap, silently losing the recording.
+    // 3 MiB: a realistic rrweb full-snapshot flush on a dense page with
+    // autocapture interactions on top. Would have 413'd under the old caps.
     const request = new Request(`https://metagraph.sh${ANALYTICS_PREFIX}/s/`, {
       method: "POST",
-      headers: { "content-length": String(512 * 1024) },
+      headers: { "content-length": String(3 * 1024 * 1024) },
       body: "{}",
     });
     const response = await forwardToAnalyticsHost(request, "/s/");
@@ -197,7 +214,7 @@ describe("forwardToAnalyticsHost", () => {
 
     const request = new Request(`https://metagraph.sh${ANALYTICS_PREFIX}/s/`, {
       method: "POST",
-      headers: { "content-length": String(2 * 1024 * 1024 + 1) },
+      headers: { "content-length": String(4 * 1024 * 1024 + 1) },
       body: "{}",
     });
     const response = await forwardToAnalyticsHost(request, "/s/");
@@ -214,7 +231,7 @@ describe("forwardToAnalyticsHost", () => {
     // the exact `/s/` recording path gets the larger ceiling.
     const request = new Request(`https://metagraph.sh${ANALYTICS_PREFIX}/survey/`, {
       method: "POST",
-      headers: { "content-length": String(64 * 1024 + 1) },
+      headers: { "content-length": String(512 * 1024 + 1) },
       body: "{}",
     });
     const response = await forwardToAnalyticsHost(request, "/survey/");
@@ -230,7 +247,7 @@ describe("forwardToAnalyticsHost", () => {
       `https://metagraph.sh${ANALYTICS_PREFIX}/s/?ver=1.0.0&compression=gzip-js`,
       {
         method: "POST",
-        headers: { "content-length": String(512 * 1024) },
+        headers: { "content-length": String(3 * 1024 * 1024) },
         body: "{}",
       },
     );

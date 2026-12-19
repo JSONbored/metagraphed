@@ -3,7 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectedWallet } from "@/lib/metagraphed/wallet";
 import { ApiError } from "@/lib/metagraphed/client";
 
-import { performWalletSignIn, readStoredSession, writeStoredSession } from "./use-api-session";
+const syncAccountAnalytics = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/analytics-identity", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/analytics-identity")>()),
+  syncAccountAnalytics,
+}));
+
+import {
+  performWalletSignIn,
+  readStoredSession,
+  syncSessionAnalytics,
+  writeStoredSession,
+} from "./use-api-session";
 
 // #7903: use-api-session.ts had zero coverage. This suite is plain-node (no DOM,
 // no renderHook — see apps/ui/vitest.config.ts), so we cover the hook's real
@@ -128,7 +139,7 @@ describe("performWalletSignIn", () => {
         data: {
           session_token: "tok-xyz",
           expires_in_seconds: 900,
-          account: { ss58: WALLET.address, tier: "pro" },
+          account: { id: 42, ss58: WALLET.address, tier: "pro" },
         },
       };
     };
@@ -151,6 +162,7 @@ describe("performWalletSignIn", () => {
       ss58: WALLET.address,
       tier: "pro",
       expiresAtMs: 1_000_000 + 900 * 1000,
+      accountId: "42",
     });
 
     const calls = (
@@ -177,5 +189,104 @@ describe("performWalletSignIn", () => {
       },
     });
     await expect(performWalletSignIn(WALLET, deps)).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("syncSessionAnalytics (#14206)", () => {
+  it("joins the API's account:<accountId> identity from the session's verify response id", () => {
+    syncAccountAnalytics.mockClear();
+    syncSessionAnalytics({ accountId: "42", tier: "pro" });
+    expect(syncAccountAnalytics).toHaveBeenCalledWith("42", "pro");
+  });
+
+  it("resets with null when the session ends", () => {
+    syncAccountAnalytics.mockClear();
+    syncSessionAnalytics(null);
+    expect(syncAccountAnalytics).toHaveBeenCalledWith(null, null);
+  });
+
+  it("fails closed for a session stored before accountId was returned", () => {
+    syncAccountAnalytics.mockClear();
+    syncSessionAnalytics({ tier: "pro" });
+    expect(syncAccountAnalytics).toHaveBeenCalledWith(null, null);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["zero", "0"],
+    ["negative", "-5"],
+    ["fractional", "1.5"],
+    ["non-numeric", "abc"],
+    ["injection", "42;drop"],
+    ["too long", "1".repeat(21)],
+  ])("drops a session with a %s account id", (_label, accountId) => {
+    syncAccountAnalytics.mockClear();
+    syncSessionAnalytics({ accountId, tier: "pro" });
+    expect(syncAccountAnalytics).toHaveBeenCalledWith(null, null);
+  });
+
+  it("never forwards the session token, signature, ss58, or expiry", () => {
+    syncAccountAnalytics.mockClear();
+    const session = {
+      token: "session-token-value.signature-abc",
+      signature: "signature-abc",
+      ss58: WALLET.address,
+      tier: "pro",
+      expiresAtMs: Date.now() + 60_000,
+      accountId: "42",
+    };
+    syncSessionAnalytics(session);
+    expect(syncAccountAnalytics).toHaveBeenCalledWith("42", "pro");
+    const sent = JSON.stringify(syncAccountAnalytics.mock.calls);
+    expect(sent).not.toContain("session-token-value");
+    expect(sent).not.toContain("signature-abc");
+    expect(sent).not.toContain(WALLET.address);
+    expect(sent).not.toContain("expiresAtMs");
+  });
+});
+
+describe("performWalletSignIn account id (#14206)", () => {
+  function verifyResponse(account: Record<string, unknown>) {
+    return async (path: string) => {
+      if (path.endsWith("/challenge")) {
+        return { data: { message: "sign-this", expires_in_seconds: 60 } };
+      }
+      return {
+        data: {
+          session_token: "tok-1",
+          expires_in_seconds: 900,
+          account: { ss58: WALLET.address, tier: "pro", ...account },
+        },
+      };
+    };
+  }
+
+  it("stores the numeric account id returned by verify", async () => {
+    const session = await performWalletSignIn(WALLET, {
+      apiFetch: verifyResponse({ id: 42 }) as never,
+      signMessage: async () => "0xsig",
+      now: () => 1_000_000,
+    });
+    expect(session.accountId).toBe("42");
+  });
+
+  it("normalizes a string account id from an older driver", async () => {
+    const session = await performWalletSignIn(WALLET, {
+      apiFetch: verifyResponse({ id: "42" }) as never,
+      signMessage: async () => "0xsig",
+      now: () => 1_000_000,
+    });
+    expect(session.accountId).toBe("42");
+  });
+
+  it("omits accountId when the response has no usable id, so analytics fails closed", async () => {
+    for (const id of [undefined, 0, -1, 1.5, "abc", "42;drop"]) {
+      const session = await performWalletSignIn(WALLET, {
+        apiFetch: verifyResponse({ id }) as never,
+        signMessage: async () => "0xsig",
+        now: () => 1_000_000,
+      });
+      expect(session.accountId).toBeUndefined();
+    }
   });
 });

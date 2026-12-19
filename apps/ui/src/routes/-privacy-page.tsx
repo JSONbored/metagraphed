@@ -112,16 +112,53 @@ const BODIES: Record<PrivacySection, ReactNode> = {
         A key-management session lasts only for the open tab, in session storage, and ends when the
         tab closes.
       </p>
+      <p>
+        With product analytics on — and only when your browser does not send Do Not Track or Global
+        Privacy Control — the site loads PostHog through its own first-party <code>/ingest</code>{" "}
+        proxy. That covers:
+      </p>
+      <ul>
+        <li>
+          A random analytics identifier in browser storage, page views, clicks and navigation.
+        </li>
+        <li>Errors and Core Web Vitals measured by the page.</li>
+        <li>
+          Session replay for a 15% sample of visits: input values are masked, elements marked{" "}
+          <code>ph-no-capture</code> are excluded, and <code>/settings</code> and{" "}
+          <code>/portfolio</code> are never recorded.
+        </li>
+        <li>
+          When you sign in with your wallet for key management, browser analytics uses your
+          Metagraphed account id (<code>account:&lt;id&gt;</code>, the same id the API uses for
+          server-side analytics) so the two join; your session token, signatures and wallet secrets
+          are never sent to analytics.
+        </li>
+      </ul>
+      <p>
+        You can turn product analytics off in{" "}
+        <Link to="/settings" hash="analytics">
+          Settings → Privacy
+        </Link>
+        ; doing so clears the analytics identifier in this browser.
+      </p>
     </>
   ),
   "What we do not collect": (
     <>
       <ul>
-        <li>Raw IP addresses in our own analytics.</li>
+        <li>
+          Raw IP addresses stored in our own databases. The analytics proxy forwards your request IP
+          to PostHog for approximate location (country/city) only, under PostHog&apos;s own
+          retention policy.
+        </li>
         <li>Advertising, cross-site, or third-party tracking identifiers.</li>
         <li>
           Private keys, seed phrases, or wallet secrets. Wallet signing is non-custodial and happens
           in your own wallet — never on our servers.
+        </li>
+        <li>
+          Wallet session tokens, signatures, private keys, or seed phrases in analytics — the
+          browser identity join sends only the numeric account id and tier.
         </li>
         <li>Payment card details. We do not process card payments.</li>
       </ul>
@@ -164,7 +201,7 @@ const BODIES: Record<PrivacySection, ReactNode> = {
           data. No third party hosts it.
         </li>
         <li>
-          <strong>PostHog</strong> — product analytics and error tracking.
+          <strong>PostHog</strong> — product analytics, error tracking and sampled session replay.
         </li>
         <li>
           <strong>Unkey</strong> — API key issuance and verification.
@@ -181,6 +218,14 @@ const BODIES: Record<PrivacySection, ReactNode> = {
         <li>Use public REST API reads anonymously, or sign in for free to use MCP.</li>
         <li>
           Omit the optional context argument on MCP tool calls if you would rather not send it.
+        </li>
+        <li>
+          Turn browser product analytics off in{" "}
+          <Link to="/settings" hash="analytics">
+            Settings → Privacy
+          </Link>
+          , or send Do Not Track / Global Privacy Control — opting out clears this browser&apos;s
+          analytics identifier.
         </li>
         <li>Delete a stored credential, or let it expire.</li>
         <li>Ask us to delete your account and its records, using the contact below.</li>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/metagraphed/client";
 import { signMessage } from "@/lib/metagraphed/wallet-injected";
+import { isValidAnalyticsAccountId, syncAccountAnalytics } from "@/lib/analytics-identity";
 import type { ConnectedWallet } from "@/lib/metagraphed/wallet";
 
 const SESSION_STORAGE_KEY = "metagraphed:api-session";
@@ -10,6 +11,9 @@ interface StoredSession {
   ss58: string;
   tier: string;
   expiresAtMs: number;
+  /** rpc_accounts id from the verify response, used only as the analytics
+   * `account:<id>` distinct id; absent on sessions stored before it shipped. */
+  accountId?: string;
 }
 
 export type ApiSessionStatus = "idle" | "signing-in" | "active" | "error";
@@ -22,7 +26,7 @@ interface WalletChallengeResponse {
 interface WalletVerifyResponse {
   session_token: string;
   expires_in_seconds: number;
-  account: { ss58: string; tier: string };
+  account: { id?: number | string; ss58: string; tier: string };
 }
 
 export function readStoredSession(ss58: string): StoredSession | null {
@@ -83,12 +87,54 @@ export async function performWalletSignIn(
       body: JSON.stringify({ ss58: wallet.address, signature }),
     },
   });
+  const accountId = normalizedAccountId(verify.data.account.id);
   return {
     token: verify.data.session_token,
     ss58: wallet.address,
     tier: verify.data.account.tier,
     expiresAtMs: now() + verify.data.expires_in_seconds * 1000,
+    ...(accountId ? { accountId } : {}),
   };
+}
+
+function normalizedAccountId(value: unknown): string | undefined {
+  const accountId =
+    typeof value === "number" && Number.isSafeInteger(value) && value > 0
+      ? String(value)
+      : typeof value === "string"
+        ? value
+        : "";
+  return isValidAnalyticsAccountId(accountId) ? accountId : undefined;
+}
+
+/**
+ * The analytics identity for a wallet session (#14206).
+ *
+ * The API records authenticated usage under PostHog distinct id
+ * `account:<accountId>` (numeric `rpc_accounts` id), and the wallet verify
+ * response returns that same id as `account.id`. Only the numeric id and tier
+ * leave this function -- never the token, signature, or expiry. A session
+ * stored before the response carried `id` simply does not identify until the
+ * next sign-in rather than guessing from the token.
+ */
+export function sessionAnalyticsIdentity(
+  session: Pick<StoredSession, "accountId" | "tier"> | null,
+): { accountId: string; tier: string | null } | null {
+  if (!session) return null;
+  const accountId = session.accountId;
+  if (!isValidAnalyticsAccountId(accountId)) return null;
+  return { accountId, tier: session.tier };
+}
+
+/** Join browser analytics to the authenticated API identity (#14206), or
+ * reset it when the session ends. Deliberately separate from
+ * `performWalletSignIn`'s challenge/sign/verify flow, which exposes only the
+ * response's public account id to this function. */
+export function syncSessionAnalytics(
+  session: Pick<StoredSession, "accountId" | "tier"> | null,
+): void {
+  const identity = sessionAnalyticsIdentity(session);
+  syncAccountAnalytics(identity?.accountId ?? null, identity?.tier ?? null);
 }
 
 /**
@@ -109,11 +155,13 @@ export function useApiSession(wallet: ConnectedWallet | null) {
     if (!wallet) {
       setSession(null);
       setStatus("idle");
+      syncSessionAnalytics(null);
       return;
     }
     const stored = readStoredSession(wallet.address);
     setSession(stored);
     setStatus(stored ? "active" : "idle");
+    syncSessionAnalytics(stored);
   }, [wallet]);
 
   const signIn = useCallback(async () => {
@@ -125,6 +173,7 @@ export function useApiSession(wallet: ConnectedWallet | null) {
       writeStoredSession(next);
       setSession(next);
       setStatus("active");
+      syncSessionAnalytics(next);
     } catch (err) {
       setStatus("error");
       setError(err instanceof ApiError ? err.message : "Sign-in failed. Try again.");
@@ -135,6 +184,7 @@ export function useApiSession(wallet: ConnectedWallet | null) {
     writeStoredSession(null);
     setSession(null);
     setStatus("idle");
+    syncSessionAnalytics(null);
   }, []);
 
   return {

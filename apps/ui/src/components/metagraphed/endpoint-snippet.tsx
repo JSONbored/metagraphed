@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CopyableCode, RangeControl } from "@jsonbored/ui-kit";
+import { captureProductEvent } from "@/lib/analytics-events";
 import { API_BASE } from "@/lib/metagraphed/config";
 
 // Copy-paste "how do I call this" snippets for a GET against a metagraphed
@@ -98,13 +99,22 @@ export function EndpointSnippet({ rows }: { rows: EndpointSnippetRow[] }) {
       />
       <div className="space-y-2">
         {rows.map((r) => (
-          <CopyableCode
+          // display: contents preserves the row list's layout; the wrapper
+          // observes the copy click for the typed registry event.
+          <span
             key={r.label}
-            label={r.label}
-            value={apiSnippet(lang, `${API_BASE}${r.path}`, { body: r.body })}
-            truncate={false}
-            className="w-full"
-          />
+            className="contents"
+            onClick={() =>
+              captureProductEvent("registry_snippet_copied", { language: lang, row: r.label })
+            }
+          >
+            <CopyableCode
+              label={r.label}
+              value={apiSnippet(lang, `${API_BASE}${r.path}`, { body: r.body })}
+              truncate={false}
+              className="w-full"
+            />
+          </span>
         ))}
       </div>
       {lang === "python" ? (
