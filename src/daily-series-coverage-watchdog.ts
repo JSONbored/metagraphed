@@ -58,10 +58,19 @@ export const DAILY_COVERAGE_LANE = "daily-series-coverage";
  */
 export const DAILY_SERIES: readonly {
   table: DailySeriesTable;
+  queryTable: string;
   column: string;
 }[] = [
-  { table: "neuron_daily", column: "snapshot_date" },
-  { table: "account_position_daily", column: "snapshot_date" },
+  {
+    table: "neuron_daily",
+    queryTable: "neuron_daily_members",
+    column: "snapshot_date",
+  },
+  {
+    table: "account_position_daily",
+    queryTable: "account_position_daily_members",
+    column: "snapshot_date",
+  },
 ];
 
 /**
@@ -245,15 +254,18 @@ export async function runDailySeriesCoverageWatchdog(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  const tables = DAILY_SERIES.map((s) => s.table);
+  // The native PostgreSQL store owns the normalized member tables, not the
+  // retired logical table names. Ask for what it owns while keeping the
+  // logical series label (and verdict text) stable for existing operators.
+  const tables = DAILY_SERIES.map((s) => s.queryTable);
   const db = readStore(env, tables);
   if (!db?.query) return { ok: false, reason: "no store bound" };
 
   const verdicts: DailySeriesVerdict[] = [];
   try {
-    for (const { table, column } of DAILY_SERIES) {
+    for (const { table, queryTable, column } of DAILY_SERIES) {
       const result = await db.query(
-        `SELECT ${column} AS date, COUNT(*) AS rows FROM ${table} ` +
+        `SELECT ${column} AS date, COUNT(*) AS rows FROM ${queryTable} ` +
           `GROUP BY ${column} ORDER BY ${column} DESC LIMIT ?`,
         [DAILY_COVERAGE_LOOKBACK_DAYS],
       );
