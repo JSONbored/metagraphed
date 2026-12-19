@@ -112,6 +112,15 @@ async function plan(name: string, sql: string, params: unknown[] = []) {
     console.log(`chain-core-plan ${name}: ${row["QUERY PLAN"]}`);
 }
 
+/** One statement's plan text, for an assertion on its shape. */
+async function planText(sql: string, params: unknown[] = []) {
+  const { rows } = await client.query<{ "QUERY PLAN": string }>(
+    `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF) ${toPositionalPlaceholders(sql)}`,
+    params,
+  );
+  return rows.map((row) => row["QUERY PLAN"]).join("\n");
+}
+
 /** The API's own read of a page's keys, every statement costed as it runs. */
 async function keysCosted(feed: ChainCoreExtrinsicFeed) {
   let pages = 0;
@@ -399,12 +408,12 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       keys,
     );
     measured.burst_render = { together, apart_pages: apart };
-    const burstPlan = await plan("burst-render", render.sql, render.params);
+    await plan("burst-render", render.sql, render.params);
     // The signer's address is answered from the covering index alone:
     // 0140 holds ss58 beside the identity key, so the lateral's lookup
     // fetches no heap pages.
     assert.match(
-      burstPlan,
+      await planText(render.sql, render.params),
       /Index Only Scan using accounts_account_ss58 on accounts a[\s\S]*?Heap Fetches: 0/,
     );
     // Each row's block, account and call lookups cost the same both ways;
