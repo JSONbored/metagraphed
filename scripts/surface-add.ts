@@ -2,7 +2,7 @@
 // (registry/subnets/<slug>.json → surfaces[]) — the single-file contribution
 // model that replaces the per-candidate-file lane (registry/candidates/community).
 // The surface lands with authority:"community" + review.state:"community-submitted";
-// the Gittensory Gate / maintainer review promotes it in place, and the build's
+// maintainer review promotes it in place, and the build's
 // prober owns verification/health. See .claude/skills/metagraphed.
 //
 //   npm run surface:add -- --netuid 7 --kind docs \

@@ -86,7 +86,7 @@ describe("decodeU256Limbs", () => {
       assert.equal(decodeU256Limbs([["69392", 0, 0, 0]]), "69392");
     });
 
-    test("preserves exact precision when one limb arrives as a string (the real corruption case caught by Gittensory review)", () => {
+    test("preserves exact precision when one limb arrives as a string (the real corruption case caught in review)", () => {
       // 9131459485341369597 exceeds Number.MAX_SAFE_INTEGER -- this is exactly
       // the shape src/big-int-safe-json.ts's parseJsonPreservingBigInts
       // produces: the large limb pre-quoted as a string, the other 3 (small,

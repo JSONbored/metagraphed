@@ -40,7 +40,7 @@
 //
 // IMPORTANT: this decision is only real if the limbs Postgres hands over
 // actually survive intact to this point. A first version of this module
-// (caught by Gittensory review on the original #4692 PR) reconstructed the
+// (caught in review on the original #4692 PR) reconstructed the
 // BigInt correctly but from an ALREADY-corrupted input: src/extrinsics.ts's
 // formatExtrinsic ran plain `JSON.parse(row.call_args)` before this decoder
 // ever ran, and standard JSON.parse silently rounds any bare integer literal

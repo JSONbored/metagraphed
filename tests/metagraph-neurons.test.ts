@@ -413,7 +413,7 @@ describe("metagraph-neurons builders", () => {
   });
 
   test("formatNeuron rounds stake_tao / emission_tao to rao precision (no IEEE-754 leak)", () => {
-    // Regression for the Gittensory Orb follow-up blocker on #2503: stake_tao /
+    // Regression for a review follow-up blocker on #2503: stake_tao /
     // emission_tao must be rounded to 1e-9 (rao) precision so a noisy REAL
     // cell (e.g. 22.1234567894) does not leak accumulated IEEE-754 noise
     // into the API payload. Mirrors toTaoOrNull in account-events.ts and
@@ -431,7 +431,7 @@ describe("metagraph-neurons builders", () => {
   });
 
   test("formatNeuron keeps null contract for explicit null cells (regression)", () => {
-    // Regression for the Gittensory Orb blocker on #2503: the upstream
+    // Regression for a review blocker on #2503: the upstream
     // nonNegativeInt / nullableNumber helpers added in #2493 do not have
     // explicit `value == null` guards, so Number(null) === 0 leaks as 0
     // instead of falling through to null. A real store row with explicit null

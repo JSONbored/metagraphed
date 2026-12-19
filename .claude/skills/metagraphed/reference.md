@@ -11,19 +11,18 @@ environment with Playwright's Chromium already installed).
 **Surfaces live in ONE file per subnet:** `registry/subnets/<slug>.json` → its `surfaces[]` array. A
 community contribution **appends a surface to that one file** with `authority: "community"` and
 `review.state: "community-submitted"`. If the subnet has no manifest on the base branch, the valid
-one-file shape is a new `subnet:new` scaffold plus the community surface in that same file. The
-Gittensory Gate flips the review state in place on merge; the build's prober fills
-`verification`/health.
+one-file shape is a new `subnet:new` scaffold plus the community surface in that same file. Review
+state flips in place on merge; the build's prober fills `verification`/health.
 
 This **replaces** the old per-surface intake lane (`registry/candidates/community/<one-file-per-surface>.json`).
 That lane created the farm: one surface = one file = one PR = one merge, so a contributor split a single
 subnet's surfaces across several near-identical PRs (re-titled by `kind`) to multiply merges. The
-single-file model closes it: a subnet's surfaces are **one diff = one merge**, the gate sees them
+single-file model closes it: a subnet's surfaces are **one diff = one merge**, they are reviewed
 together (trivial dedup), and redundant/split PRs touching the same file are closed.
 
 **Trust is preserved per surface, not per file:** `authority` (`official` / `provider-claimed` /
-`community` / `registry-observed`) + the per-surface `review.state` tell the API and the gate how much
-to trust a surface. "community-submitted" ≠ verified truth until the gate/build promote it.
+`community` / `registry-observed`) + the per-surface `review.state` tell the API how much to trust a
+surface. "community-submitted" ≠ verified truth until review/the build promote it.
 
 **The filename is the slugified name, not the netuid.** Correct: `registry/subnets/zeus.json`. Wrong:
 `registry/subnets/sn-18.json`. The `sn-<netuid>` form is only correct as a fallback for the rare subnet
@@ -137,8 +136,8 @@ python -m unittest discover -s tests` (the `[test]` extra pulls in httpx so the 
   Browser tests have a separate step guard covering root dependency files, `apps/ui/`,
   and `packages/client/`. Backend validation is independent; a backend-only diff that
   changes none of these paths skips the UI job, although root `npm ci` still installs
-  the shared workspace dependency tree. Not part of the Gittensory contributor gate —
-  both `apps/ui/**` and `packages/**` are `blockedPaths` entries in `.loopover.yml`, maintainer-only.
+  the shared workspace dependency tree. Both `apps/ui/**` and `packages/**` are maintainer-owned
+  paths — contributor PRs touching them are out of scope.
 
 **The docs fast lane (`checks` only) — narrower than, and does not weaken, the "no reduced ugc
 fast-lane" rule above.** That rule is about _registry/community-surface_ content never getting a
@@ -241,32 +240,20 @@ coverage, so splitting them out is coverage-neutral.
 
 ---
 
-## 3. The Gittensory Gate — auto-MERGE / auto-CLOSE / MANUAL (not advisory)
+## 3. Review process
 
-The review gate is **gittensory** (the old "reviewbot" was converged into gittensory 2026-06-22). It
-posts `Gittensory Gate` + `Gittensory Context` checks and acts on **contributor** PRs with autonomy:
-
-| Condition                                                                                                                                | Disposition                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Both AI reviewers confidently approve (**≥0.9**) verified + owner-matched + fresh + netuid-grounded content, CI green, mergeable-clean   | **auto-MERGE**                       |
-| **Deterministic fail** — duplicate surface, placeholder, private/localhost URL, secret, dead `source_url`                                | **auto-CLOSE**                       |
-| **Every** reviewer returns a clear reject                                                                                                | **auto-CLOSE**                       |
-| Any CI check failed                                                                                                                      | **CLOSE** (cites the failing check)  |
-| Legitimate but uncertain — a reviewer < 0.9, a reviewer said `manual`, reviewers split, owner-mismatch, stale repo, unfetchable evidence | **MANUAL** (held, never auto-closed) |
-| CI pending / unverified fork run                                                                                                         | no action — waits                    |
+CI (`Validate`) is fully deterministic; a human reviews and merges on GitHub.
 
 **Content bar** (benchmarked strict): official/primary sources wherever possible, 100% verifiable, the
 `url` owner must match the subnet's registered identity, source repo fresh, no prompt-injection in
 fetched or submitted text. Make the `source_url` an _independent_ proof of ownership.
 
-**Linked issues are required and are a gate.** A PR with **no linked issue**, or one linked to an
-issue that's already **closed**, is auto-closed on that basis alone — before content is even scored.
-Link an **open** issue (`Closes #<n>`) and the gate verifies the PR against that issue's intent,
-clause by clause. (What the gate does with a linked issue is configured in the gittensory system,
-**not** in this repo.)
+**Linked issues are required.** A PR with **no linked issue**, or one linked to an issue that's
+already **closed**, is rejected on that basis alone — before content is even reviewed. Link an
+**open** issue (`Closes #<n>`).
 
-The gate's private scoring rubric/thresholds must **never** appear in this repo —
-`validate:private-boundary` fails CI if they do. Keep gate heuristics in the gittensory system only.
+Private scoring rubrics, thresholds, or credentials of any external system must **never** appear in
+this repo — `validate:private-boundary` fails CI if they do.
 
 ---
 
@@ -299,10 +286,10 @@ The gate's private scoring rubric/thresholds must **never** appear in this repo 
 
 - **One subnet = one file = one PR.** Add all of a subnet's new surfaces in a single diff to its one
   file. That is one merge — correct and complete.
-- **Never split** a subnet's surfaces across multiple PRs to inflate merge count. The gate dedups
+- **Never split** a subnet's surfaces across multiple PRs to inflate merge count. Review dedups
   within the file and closes redundant/split PRs.
-- **Never re-title** the same surface as a different `kind`, provider, or subnet to dodge dedup. The
-  gate compares the actual file diff, not the PR title.
+- **Never re-title** the same surface as a different `kind`, provider, or subnet to dodge dedup.
+  Review compares the actual file diff, not the PR title.
 - **Never pad** — no docs/website surfaces invented to bulk a PR, no generated-artifact noise.
 - **Don't duplicate machine-promoted native-chain surfaces.** `validate:surface` loads
   `registry/candidates/generated/public-sources.json` + `registry/verification/promotions.json` at
@@ -339,7 +326,7 @@ fails the PR on its own). No local paths, env dumps, or private notes.
 - A `source_url` that 404s or doesn't back the claim; an invented/unpublished surface.
 - A duplicate of an existing surface or an open PR; the same surface re-titled by `kind`.
 - A community `source-repo` or `website` surface whose URL the machine already promotes from
-  SubnetIdentitiesV3 — `validate:surface` rejects it (CI fails → gate closes).
+  SubnetIdentitiesV3 — `validate:surface` rejects it (CI fails → the PR is closed).
 - Secrets/PATs/wallet paths, private/localhost URLs, real credentials in `auth`.
 - Hand-set health/uptime/`verification` (probe-derived only).
 - An external-contributor visual `apps/ui/**` change with no before/after screenshot table in the PR
@@ -351,9 +338,8 @@ fails the PR on its own). No local paths, env dumps, or private notes.
   contract (regenerated on build/deploy; `ci-verify-submitted-artifacts` rejects them).
 - Bundling `public/metagraph/r2-manifest.json` or `public/metagraph/schemas/index.json` into the diff —
   even on a Path A surface PR. `npm run build` always rewrites both locally; they are deploy/publish-
-  pipeline-owned (see §8) and the gate's registry-review lane treats their presence as "bundling other
-  file changes" outside the one subnet file. Revert them before committing — see §8 for the exact
-  command.
+  pipeline-owned (see §8) and review treats their presence as "bundling other file changes" outside
+  the one subnet file. Revert them before committing — see §8 for the exact command.
 
 ---
 
@@ -592,8 +578,8 @@ public/metagraph/<x>.json` that names neither the cause nor the fix; and `src/ar
   "reconciles in place", and since #9096 its live copy lives in the `generated/schemas-index.json` entry
   of the PostgreSQL generated-artifact store, written daily by a scheduled job (`src/schema-snapshots-sync.ts`) — the committed file is only the
   fallback seed a credential-less build reads. Both are explicitly excluded from the derived-artifact freshness gate in
-  `.github/workflows/validate.yml` (see the comment above that step) — CI won't catch this, but the
-  Gittensory Gate's registry-review lane will reject a PR that bundles them in. After `npm run build`,
+  `.github/workflows/validate.yml` (see the comment above that step) — CI won't catch this, but
+  review will reject a PR that bundles them in. After `npm run build`,
   revert them against your **base** remote — `upstream/main` if you forked per Phase A0, or
   `origin/main` if you cloned this repo directly (no `upstream` configured):
   `git checkout "$(git remote | grep -qx upstream && echo upstream || echo origin)/main" -- public/metagraph/r2-manifest.json public/metagraph/schemas/index.json`.

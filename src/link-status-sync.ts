@@ -10,8 +10,7 @@ import { selectedGeneratedArtifactStore } from "./generated-artifact-store.ts";
 //          we say it publishes. A dead source_url is the exact condition that
 //          auto-CLOSES a contributor PR, so leaving it unchecked after merge
 //          means the bar only applies on the way in.
-//   #9917  384 provider URLs — including our own gittensory entry, cited by
-//          five surfaces.
+//   #9917  384 provider URLs.
 //   #9907  514 surface URLs whose `kind` keeps them out of the health prober
 //          -- every public_safe one, not only those carrying an uptime-probe
 //          config, which had silently excluded 19 of them (#11007).

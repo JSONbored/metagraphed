@@ -1,4 +1,4 @@
-// Fixes a real defect the Gittensory review caught on #4692 (PR #4719):
+// Fixes a real defect review caught on #4692 (PR #4719):
 // standard JSON.parse silently rounds any bare integer literal past
 // Number.MAX_SAFE_INTEGER (2^53-1) to the nearest representable float64 --
 // this happens BEFORE any field-aware decoder (decodeU256Limbs,

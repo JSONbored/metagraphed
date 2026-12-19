@@ -23,7 +23,7 @@
 // redundant and at worst a merge conflict with that auto-opened PR. `main()`
 // emits a non-blocking notice for this case; enforcing it against contributor
 // PRs (vs. a maintainer's deliberate off-cycle bump) is a judgment call left to
-// the Gittensory Gate review, not this deterministic CI gate.
+// human review, not this deterministic CI gate.
 
 import { execFileSync } from "node:child_process";
 import path from "node:path";

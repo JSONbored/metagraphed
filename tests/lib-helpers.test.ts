@@ -635,7 +635,7 @@ describe("isPlaceholderIdentityUrl", () => {
     );
     assert.equal(isPlaceholderIdentityUrl("https://taofu.xyz"), false);
     // Word-anchored `your*` tokens don't false-positive on a legitimate host
-    // that merely contains the substring (the loopover review nit on #5991).
+    // that merely contains the substring (a review nit on #5991).
     assert.equal(
       isPlaceholderIdentityUrl("https://myyour-organization.com"),
       false,

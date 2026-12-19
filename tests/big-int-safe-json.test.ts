@@ -4,7 +4,7 @@ import { parseJsonPreservingBigInts } from "../src/big-int-safe-json.ts";
 import type { Row } from "./row-type.ts";
 
 describe("parseJsonPreservingBigInts", () => {
-  test("preserves a large integer literal as an exact string instead of rounding it (the real corruption case caught by Gittensory review on #4692's original PR)", () => {
+  test("preserves a large integer literal as an exact string instead of rounding it (the real corruption case caught in review on #4692's original PR)", () => {
     // The exact value cited throughout this session's SubtensorModule.register
     // PoW nonce example -- D1 was found serving 9131459485341369000 for the
     // true 9131459485341369597. Plain JSON.parse reproduces that exact
