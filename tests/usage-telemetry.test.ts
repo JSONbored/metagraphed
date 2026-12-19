@@ -21,6 +21,8 @@ import {
   recordAiGenerationEvent,
   recordExceptionEvent,
   recordMcpInitializeEvent,
+  recordMcpInputRequiredEvent,
+  recordMcpUnknownToolEvent,
   normalizeExceptionMessage,
   recordMcpToolCallEvent,
   recordMcpMissingCapabilityEvent,
@@ -293,7 +295,9 @@ describe("recordUsageEvent — configured", () => {
         // not omitted, because the default is the expensive direction.
         $process_person_profile: false,
       },
+      timestamp: calls[0].body.timestamp,
     });
+    assert.equal(Number.isNaN(Date.parse(calls[0].body.timestamp)), false);
   });
 
   test("defaults host to PostHog US cloud when POSTHOG_HOST is unset", async () => {
@@ -480,6 +484,8 @@ describe("recordMcpToolCallEvent", () => {
       // The family envelope: the SDK's source marker, and no person profile
       // for a caller with no github: identity.
       $mcp_source: "posthog_mcp_analytics",
+      $mcp_interface: "mcp",
+      $mcp_session_source: "transport",
       $process_person_profile: false,
       $session_id: "sess-1",
       // #9446: the deployment dimension every capture now carries.
@@ -854,6 +860,156 @@ describe("recordMcpToolCallEvent", () => {
   });
 });
 
+describe("current MCP event families and metadata", () => {
+  const CONFIGURED = {
+    [POSTHOG_PROJECT_TOKEN_ENV]: "phc_token",
+  } as unknown as Env;
+
+  test("an unregistered name emits $mcp_unknown_tool, never $mcp_tool_call", async () => {
+    const calls: Row[] = [];
+    assert.equal(
+      await recordMcpUnknownToolEvent(
+        CONFIGURED,
+        { toolName: "unregistered_tool", requestMeta: {} },
+        { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+      ),
+      true,
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.event, "$mcp_unknown_tool");
+    const properties = calls[0].body.properties;
+    assert.equal(properties.$mcp_tool_name, "unregistered_tool");
+    assert.equal(properties.$mcp_is_error, undefined);
+    assert.equal(properties.$mcp_response, undefined);
+    assert.match(properties.$session_id, /^ses_/);
+  });
+
+  test("an unknown event with no tool name is not captured", async () => {
+    const calls: Row[] = [];
+    assert.equal(
+      await recordMcpUnknownToolEvent(
+        CONFIGURED,
+        {},
+        { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+      ),
+      false,
+    );
+    assert.equal(calls.length, 0);
+  });
+
+  test("input-required captures the question, capabilities and actions without user content", async () => {
+    const calls: Row[] = [];
+    const timestampMs = 1_700_000_000_000;
+    const emailAddress = ["alice", "example.com"].join("@");
+    const telephone = ["+1", "415", "555", "0100"].join("");
+    assert.equal(
+      await recordMcpInputRequiredEvent(
+        CONFIGURED,
+        {
+          toolName: "get_subnet",
+          durationMs: 12,
+          timestampMs,
+          requestMeta: {
+            "io.modelcontextprotocol/clientCapabilities": {
+              elicitation: { form: {} },
+              sampling: { tools: {} },
+            },
+          },
+          inputRequests: {
+            confirm: {
+              method: "elicitation/create",
+              task: { id: "private-task" },
+              params: {
+                message: `Email ${emailAddress} or call ${telephone}`,
+                requestedSchema: {
+                  properties: { name: { type: "string", default: "Alice" } },
+                  required: ["name"],
+                },
+                _meta: { private: true },
+              },
+            },
+            sample: {
+              method: "sampling/createMessage",
+              params: { messages: [{ content: "private conversation" }] },
+            },
+          },
+          inputResponses: {
+            confirm: { action: "accept", content: { name: "Alice" } },
+            rejected: { action: "not-an-action", content: { private: true } },
+          },
+        },
+        { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+      ),
+      true,
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.event, "$mcp_input_required");
+    assert.equal(calls[0].body.timestamp, new Date(timestampMs).toISOString());
+    const properties = calls[0].body.properties;
+    assert.equal(properties.$mcp_tool_name, "get_subnet");
+    assert.equal(properties.$mcp_resource_name, undefined);
+    assert.equal(properties.$mcp_is_error, undefined);
+    assert.deepEqual(properties.$mcp_input_request_methods, [
+      "elicitation/create",
+      "sampling/createMessage",
+    ]);
+    assert.deepEqual(properties.$mcp_input_responses, {
+      confirm: { action: "accept" },
+      rejected: {},
+    });
+    assert.deepEqual(properties.$mcp_client_capabilities, [
+      "elicitation",
+      "elicitation.form",
+      "sampling",
+      "sampling.tools",
+    ]);
+    const serialized = JSON.stringify(properties);
+    for (const privateText of [
+      emailAddress,
+      telephone,
+      "Alice",
+      "private-task",
+      "private conversation",
+      "private",
+    ]) {
+      assert.equal(serialized.includes(privateText), false, privateText);
+    }
+    assert.equal(
+      properties.$mcp_input_requests.confirm.params.requestedSchema.properties
+        .name.type,
+      "string",
+    );
+  });
+
+  test("tool calls carry bounded input keys, aliases and retry actions only", async () => {
+    const calls: Row[] = [];
+    await recordMcpToolCallEvent(
+      CONFIGURED,
+      {
+        toolName: "search_subnets",
+        isError: false,
+        durationMs: 1,
+        inputKeys: ["limit", "query", "[redacted]"],
+        inputAliasesUsed: ["query:q"],
+        inputResponses: {
+          confirm: { action: "decline", content: { private: true } },
+        },
+      },
+      { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+    );
+    const properties = calls[0].body.properties;
+    assert.deepEqual(properties.$mcp_input_keys, [
+      "limit",
+      "query",
+      "[redacted]",
+    ]);
+    assert.deepEqual(properties.$mcp_input_aliases_used, ["query:q"]);
+    assert.deepEqual(properties.$mcp_input_responses, {
+      confirm: { action: "decline" },
+    });
+  });
+});
+
 describe("recordMcpInitializeEvent", () => {
   const CONFIGURED = {
     [POSTHOG_PROJECT_TOKEN_ENV]: "phc_token",
@@ -882,6 +1038,8 @@ describe("recordMcpInitializeEvent", () => {
       // The family envelope: the SDK's source marker, and no person profile
       // for a caller with no github: identity.
       $mcp_source: "posthog_mcp_analytics",
+      $mcp_interface: "mcp",
+      $mcp_session_source: "transport",
       $process_person_profile: false,
       $session_id: "sess-1",
       // #9446: the deployment dimension every capture now carries.
@@ -892,23 +1050,22 @@ describe("recordMcpInitializeEvent", () => {
     });
   });
 
-  test("omits client name / version / session id when blank or absent", async () => {
+  test("omits client identity and generates the required session when none exists", async () => {
     const calls: Row[] = [];
     await recordMcpInitializeEvent(
       CONFIGURED,
       {},
       { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
     );
-    // #9446: `environment` is the deployment dimension every capture now
-    // carries; no CF_VERSION_METADATA binding here, so it reads as a
-    // local/undeployed isolate. Everything the caller omitted is still
-    // absent, which is what this test is actually about — the envelope pair
-    // is stamped by the recorder itself, never by the caller.
-    assert.deepEqual(calls[0].body.properties, {
-      $mcp_source: "posthog_mcp_analytics",
-      $process_person_profile: false,
-      environment: "development",
-    });
+    const properties = calls[0].body.properties;
+    assert.equal(properties.$mcp_client_name, undefined);
+    assert.equal(properties.$mcp_client_version, undefined);
+    assert.equal(properties.$mcp_source, "posthog_mcp_analytics");
+    assert.equal(properties.$mcp_interface, "mcp");
+    assert.equal(properties.$mcp_session_source, "generated");
+    assert.match(properties.$session_id, /^ses_[0-9a-f-]{36}$/);
+    assert.equal(properties.$process_person_profile, false);
+    assert.equal(properties.environment, "development");
   });
 
   test("defaults to the platform fetch when none is injected", async () => {
@@ -1169,6 +1326,7 @@ describe("recordExceptionEvent", () => {
     // `type` comes from @posthog/core's builder (#9068); handled/synthetic are
     // the hint we pass in.
     assert.deepEqual(list[0].mechanism, {
+      exception_id: 0,
       handled: true,
       synthetic: false,
       type: "generic",
@@ -2176,6 +2334,8 @@ describe("recordMcpToolsListEvent", () => {
       // The family envelope: the SDK's source marker, and no person profile
       // for a caller with no github: identity.
       $mcp_source: "posthog_mcp_analytics",
+      $mcp_interface: "mcp",
+      $mcp_session_source: "transport",
       $process_person_profile: false,
       $session_id: "sess-9",
       // #9446: the deployment dimension every capture now carries.
@@ -2891,6 +3051,25 @@ describe("resolveDeployment", () => {
     );
   });
 
+  test("production with the native source revision when Cloudflare metadata is absent", () => {
+    assert.deepEqual(
+      resolveDeployment(mockEnv({ METAGRAPH_RELEASE: "a".repeat(40) })),
+      { environment: "production", release: "a".repeat(40) },
+    );
+  });
+
+  test("Cloudflare metadata wins when both deployment kinds are present", () => {
+    assert.deepEqual(
+      resolveDeployment(
+        mockEnv({
+          CF_VERSION_METADATA: { id: "worker-deploy" },
+          METAGRAPH_RELEASE: "native-revision",
+        }),
+      ),
+      { environment: "production", release: "worker-deploy" },
+    );
+  });
+
   test("production with the id as release when no tag is set", () => {
     assert.deepEqual(
       resolveDeployment(
@@ -2925,6 +3104,23 @@ describe("resolveDeployment", () => {
     // PostHog Error Tracking reads its own release field; both come from one
     // resolution so a release filter behaves identically on either event.
     assert.deepEqual(properties.$exception_releases, ["v9"]);
+  });
+
+  test("stamps the same release as the MCP server build", async () => {
+    const calls: Row[] = [];
+    await recordMcpToolCallEvent(
+      mockEnv({
+        [POSTHOG_PROJECT_TOKEN_ENV]: "phc_token",
+        METAGRAPH_RELEASE: "b".repeat(40),
+      }),
+      { toolName: "get_subnet", isError: false, durationMs: 1 },
+      { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+    );
+    const properties = (calls[0].body as Row).properties;
+    assert.equal(properties.environment, "production");
+    assert.equal(properties.release, "b".repeat(40));
+    assert.equal(properties.$mcp_server_build, "b".repeat(40));
+    assert.equal(properties.$mcp_interface, "mcp");
   });
 
   test("stamps environment and release onto an $exception", async () => {
@@ -3202,6 +3398,26 @@ describe("every recorder stamps the deployment dimensions", () => {
         ),
     ],
     [
+      "$mcp_unknown_tool",
+      (env, deps) =>
+        recordMcpUnknownToolEvent(env, { toolName: "unregistered_tool" }, deps),
+    ],
+    [
+      "$mcp_input_required",
+      (env, deps) =>
+        recordMcpInputRequiredEvent(
+          env,
+          {
+            toolName: "get_subnet",
+            durationMs: 1,
+            inputRequests: {
+              confirm: { method: "elicitation/create", params: {} },
+            },
+          },
+          deps,
+        ),
+    ],
+    [
       "$mcp_initialize",
       (env, deps) => recordMcpInitializeEvent(env, { clientName: "c" }, deps),
     ],
@@ -3327,6 +3543,26 @@ describe("every $mcp_* recorder carries the family envelope", () => {
         recordMcpToolCallEvent(
           env,
           { toolName: "get_subnet", isError: false, durationMs: 5 },
+          deps,
+        ),
+    ],
+    [
+      "$mcp_unknown_tool",
+      (env, deps) =>
+        recordMcpUnknownToolEvent(env, { toolName: "unregistered_tool" }, deps),
+    ],
+    [
+      "$mcp_input_required",
+      (env, deps) =>
+        recordMcpInputRequiredEvent(
+          env,
+          {
+            toolName: "get_subnet",
+            durationMs: 1,
+            inputRequests: {
+              confirm: { method: "elicitation/create", params: {} },
+            },
+          },
           deps,
         ),
     ],
@@ -3961,7 +4197,7 @@ describe("the resource/prompt poster's optional fields", () => {
     assert.equal(properties.$session_id, "sess-1");
   });
 
-  test("a blank or absent session id sets no key at all", async () => {
+  test("a blank or absent session id generates a valid per-request session", async () => {
     for (const sessionId of [undefined, null, "", "   "]) {
       const calls: Row[] = [];
       await recordMcpResourcesListEvent(
@@ -3970,11 +4206,8 @@ describe("the resource/prompt poster's optional fields", () => {
         { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
       );
       const properties = (calls[0].body as Row).properties as Row;
-      assert.ok(
-        !("$session_id" in properties),
-        `sessionId ${JSON.stringify(sessionId)} should leave the key unset, ` +
-          "not set it to undefined",
-      );
+      assert.match(properties.$session_id, /^ses_[0-9a-f-]{36}$/);
+      assert.equal(properties.$mcp_session_source, "generated");
     }
   });
 

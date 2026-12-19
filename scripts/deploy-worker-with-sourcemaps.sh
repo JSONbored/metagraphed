@@ -5,7 +5,7 @@
 # source. The wrangler config's own
 # upload_source_maps is Cloudflare's own separate Sourcemap Uploads
 # product (its own dashboard/logs symbolication) -- it does not push
-# anything to PostHog; that needs the posthog-cli steps below.
+# anything to PostHog; that needs the hog error-tracking steps below.
 #
 # Two modes. .github/workflows/deploy-wss-lb.yml runs the first on a merge
 # that changes the Worker's sources; the second uploads a version by hand:
@@ -18,12 +18,13 @@
 # so this is the one thing that keeps a branch build's errors
 # distinguishable from production's despite sharing the same bindings.
 #
-# Needs POSTHOG_CLI_API_KEY/POSTHOG_CLI_PROJECT_ID in the deploying
-# environment (not a runtime Variable/Secret -- posthog-cli only runs
-# during the build, never reaches the deployed Worker). Fully inert -- a
+# Needs HOG_PERSONAL_API_KEY/HOG_PROJECT_ID (or their established
+# POSTHOG_CLI_API_KEY/POSTHOG_CLI_PROJECT_ID aliases) in the deploying
+# environment (not a runtime Variable/Secret -- hog only runs during the
+# build, never reaches the deployed Worker). Fully inert -- a
 # plain build+deploy, no sourcemap upload attempted -- when either is unset.
 #
-# `posthog-cli` embeds a `//# chunkId=...` marker directly into the shipped
+# `hog error-tracking inject` embeds a `//# chunkId=...` marker directly into the shipped
 # JS: that marker MUST be present in the EXACT bytes Cloudflare actually
 # serves, or PostHog can never match a captured stack trace back to the
 # uploaded map (confirmed against PostHog's own docs -- "If you serve a
@@ -35,7 +36,7 @@
 # WITHOUT deploying (Cloudflare's own documented use for exactly this
 # purpose -- "gives developers a chance to upload our generated
 # sourcemap to a service... before the service goes live"), (2)
-# `posthog-cli sourcemap inject` embeds the marker into that build output,
+# `hog error-tracking inject` embeds the marker into that build output,
 # (3) `wrangler deploy --no-bundle` ships THAT EXACT injected file,
 # skipping wrangler's own esbuild step (which would otherwise silently
 # rebuild from source and discard the marker just injected). A Worker with
@@ -87,11 +88,15 @@ if [[ "$ENVIRONMENT" == "preview" ]]; then
 fi
 
 POSTHOG_ENABLED=false
-if [[ -n "${POSTHOG_CLI_API_KEY:-}" && -n "${POSTHOG_CLI_PROJECT_ID:-}" ]]; then
+if [[ -n "${HOG_PERSONAL_API_KEY:-${POSTHOG_CLI_API_KEY:-}}" &&
+  -n "${HOG_PROJECT_ID:-${POSTHOG_CLI_PROJECT_ID:-}}" ]]; then
   POSTHOG_ENABLED=true
+  # hog's names, with the established deploy variables kept compatible.
+  export HOG_PERSONAL_API_KEY="${HOG_PERSONAL_API_KEY:-$POSTHOG_CLI_API_KEY}"
+  export HOG_PROJECT_ID="${HOG_PROJECT_ID:-$POSTHOG_CLI_PROJECT_ID}"
 fi
 
-# ...AND THE CLI HAS TO BE INSTALLED (#10916). `@posthog/cli` is an optional
+# ...AND THE CLI HAS TO BE INSTALLED (#10916). `hog` is an optional
 # dependency now, reached through apps/ui's optional `@posthog/rollup-plugin`:
 # its postinstall downloads a platform binary from GitHub's release CDN, that
 # download fails intermittently ("socket hang up"), and while the package was
@@ -108,8 +113,8 @@ fi
 # would try to fetch the missing package from the network and hang the deploy
 # on the very CDN this is routing around.
 if [[ "$POSTHOG_ENABLED" == "true" ]] &&
-  ! npx --no-install @posthog/cli --version >/dev/null 2>&1; then
-  echo "warning: @posthog/cli is not installed (optional dependency, see" \
+  ! npx --no-install hog --version >/dev/null 2>&1; then
+  echo "warning: hog is not installed (optional dependency, see" \
     "#10916); deploying WITHOUT sourcemap injection or upload." >&2
   POSTHOG_ENABLED=false
 fi
@@ -195,8 +200,7 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
   # (metagraphed-data-api, 2026-07-31). posthog-cli's own help says these are
   # "strongly recommended to be set explicitly during release CD workflows",
   # and this is why: they are what makes each Worker's two modes distinct.
-  if ! posthog_phase npx @posthog/cli sourcemap inject \
-    --directory "$OUTDIR" \
+  if ! posthog_phase npx hog error-tracking inject "$OUTDIR" \
     --release-name "$RELEASE_NAME" \
     --release-version "$RELEASE_VERSION"; then
     POSTHOG_ENABLED=false
@@ -238,8 +242,8 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
   # live on 2026-08-02's deploys. Uploading first is safe: the map + chunk
   # id are fully determined by phase 2's inject, and an upload for a deploy
   # that subsequently fails is inert (its chunk id never serves traffic).
-  if ! posthog_phase npx @posthog/cli sourcemap upload \
-    --directory "$OUTDIR" \
+  if ! posthog_phase npx hog error-tracking upload "$OUTDIR" \
+    --delete-after \
     --release-name "$RELEASE_NAME" \
     --release-version "$RELEASE_VERSION"; then
     POSTHOG_ENABLED=false

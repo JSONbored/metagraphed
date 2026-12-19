@@ -215,6 +215,7 @@ interface RuntimeSecretEnv {
   METAGRAPH_HEALTH_CHAIN_MAX_AGE_SECONDS?: string;
   METAGRAPH_ICON_ALLOWED_HOSTS?: string;
   METAGRAPH_R2_TIMEOUT_MS?: string;
+  METAGRAPH_RELEASE?: string;
   METAGRAPH_WEBHOOK_SUBSCRIPTION_TOKEN?: string;
   /**
    * #9009: AES-256-GCM key material (via SHA-256) for the MCP

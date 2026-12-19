@@ -60,11 +60,11 @@ function sandbox({
 echo "npx $*" >> ${JSON.stringify(log)}
 args="$*"
 case "$args" in
-  *"--no-install @posthog/cli --version"*) exit 0 ;;
-  *"sourcemap inject"*)
+  *"--no-install hog --version"*) exit 0 ;;
+  *"error-tracking inject"*)
     ${customModules ? "[ -f dist/worker-wrangler/chunks/lazy.js.map ] || exit 1" : ":"}
     exit ${failInject ? 1 : 0} ;;
-  *"sourcemap upload"*) exit ${failUpload ? 1 : 0} ;;
+  *"error-tracking upload"*) exit ${failUpload ? 1 : 0} ;;
   *"--dry-run"*)
     # wrangler's build phase: write the bundle(s) the script then globs for.
     outdir=""
@@ -146,8 +146,8 @@ describe("the deploy survives PostHog being unreachable (#11421)", () => {
   test("a healthy run injects, uploads, and ships the injected bundle", () => {
     const { calls, failed } = run();
     assert.equal(failed, false);
-    assert.ok(calls.some((c) => c.includes("sourcemap inject")));
-    assert.ok(calls.some((c) => c.includes("sourcemap upload")));
+    assert.ok(calls.some((c) => c.includes("error-tracking inject")));
+    assert.ok(calls.some((c) => c.includes("error-tracking upload")));
     // The injected file is shipped with --no-bundle, or wrangler's esbuild
     // would rebuild from source and discard the chunk marker.
     assert.ok(
@@ -161,7 +161,7 @@ describe("the deploy survives PostHog being unreachable (#11421)", () => {
     assert.equal(failed, false, "a posthog outage is not a deploy outage");
     assert.ok(shipped(calls), "the Worker still shipped");
     assert.ok(
-      !calls.some((c) => c.includes("sourcemap upload")),
+      !calls.some((c) => c.includes("error-tracking upload")),
       "and did not try to upload a map for a bundle it never injected",
     );
     assert.ok(
@@ -173,7 +173,7 @@ describe("the deploy survives PostHog being unreachable (#11421)", () => {
   test("the API stages external chunk maps and ships one unambiguous entry", () => {
     const { calls, failed } = run({ customModules: true });
     assert.equal(failed, false);
-    assert.ok(calls.some((c) => c.includes("sourcemap upload")));
+    assert.ok(calls.some((c) => c.includes("error-tracking upload")));
     assert.ok(
       calls.some(
         (c) =>

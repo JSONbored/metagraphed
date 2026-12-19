@@ -5,6 +5,8 @@ import {
   POSTHOG_EXCEPTION_STORM_WINDOW_MS_ENV,
   recordExceptionEvent,
   recordMcpInitializeEvent,
+  recordMcpInputRequiredEvent,
+  recordMcpUnknownToolEvent,
   recordMcpMissingCapabilityEvent,
   recordMcpPromptGetEvent,
   recordMcpPromptsListEvent,
@@ -99,6 +101,29 @@ describe("MCP product events exclude operational traffic", () => {
             toolName: "get_subnet",
             isError: false,
             durationMs: 2,
+          },
+          deps,
+        ),
+      unknown_tool: (
+        identity: McpServerIdentity,
+        deps: ReturnType<typeof captures>["deps"],
+      ) =>
+        recordMcpUnknownToolEvent(
+          env,
+          { ...identity, toolName: "unregistered_tool" },
+          deps,
+        ),
+      input_required: (
+        identity: McpServerIdentity,
+        deps: ReturnType<typeof captures>["deps"],
+      ) =>
+        recordMcpInputRequiredEvent(
+          env,
+          {
+            ...identity,
+            toolName: "get_subnet",
+            durationMs: 1,
+            inputRequests: { confirm: { method: "elicitation/create" } },
           },
           deps,
         ),

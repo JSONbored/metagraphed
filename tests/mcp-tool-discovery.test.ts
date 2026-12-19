@@ -60,6 +60,10 @@ async function call(
         events.push(event);
         return true;
       },
+      recordMcpUnknownToolEvent: (_env, event) => {
+        events.push(event);
+        return true;
+      },
     },
   );
   return { response, body: (await response.json()) as Row, events };

@@ -79,6 +79,22 @@ const SAMPLES: Record<string, (deps: Row) => Promise<unknown>> = {
       { toolName: "get_subnet", isError: false, durationMs: 1 },
       deps as never,
     ),
+  recordMcpUnknownToolEvent: (deps) =>
+    telemetry.recordMcpUnknownToolEvent(
+      CONFIGURED as never,
+      { toolName: "unregistered_tool" },
+      deps as never,
+    ),
+  recordMcpInputRequiredEvent: (deps) =>
+    telemetry.recordMcpInputRequiredEvent(
+      CONFIGURED as never,
+      {
+        toolName: "get_subnet",
+        durationMs: 1,
+        inputRequests: { confirm: { method: "elicitation/create" } },
+      },
+      deps as never,
+    ),
   recordMcpInitializeEvent: (deps) =>
     telemetry.recordMcpInitializeEvent(
       CONFIGURED as never,
@@ -261,12 +277,13 @@ describe("every capture carries what every capture must", () => {
         );
       });
 
-      test("names its event", async () => {
+      test("names its event and carries a valid capture timestamp", async () => {
         const body = await captureOf();
         assert.equal(
           typeof body.event === "string" && body.event.length > 0,
           true,
         );
+        assert.equal(Number.isNaN(Date.parse(body.timestamp)), false);
       });
     });
   }

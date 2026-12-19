@@ -64,6 +64,10 @@ async function capture(name: string, args: Row = {}) {
         mcp.push(event);
         return true;
       },
+      recordMcpUnknownToolEvent: (_env: unknown, event: Row) => {
+        mcp.push(event);
+        return true;
+      },
     }),
   );
   const body = (await response.json()) as Row;
@@ -113,10 +117,11 @@ describe("unregistered tool names are bucketed, not recorded verbatim", () => {
   test("the failure stays countable and attributable", async () => {
     const { mcp, usage, body } = await capture("nope_not_a_tool");
 
-    // The dimension that answers "are agents guessing tool names".
-    assert.equal(mcp[0].errorCode, "unknown_tool");
+    // PostHog's dedicated event counts the guess without pretending it was a
+    // completed call to a real tool; usage_event retains the failure code.
+    assert.equal(mcp[0].errorCode, undefined);
+    assert.equal(mcp[0].isError, undefined);
     assert.equal(usage[0].errorCode, "unknown_tool");
-    assert.equal(mcp[0].isError, true);
     // And the caller still gets the name it got wrong, in the tool result --
     // the bucketing is an analytics concern, not a response change.
     assert.match(

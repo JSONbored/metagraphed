@@ -14,13 +14,14 @@
 //                               exist. Previously invisible: no call, no error,
 //                               no row, just an agent giving up.
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
 import {
   POSTHOG_PROJECT_TOKEN_ENV,
   classifyMcpErrorType,
 } from "../src/usage-telemetry.ts";
 import {
   MCP_MISSING_CAPABILITY_TOOL,
+  MCP_TOOLS,
   handleMcpRequest,
   listToolDefinitions,
   mcpRefusalReason,
@@ -52,6 +53,7 @@ async function callTool(
   args: Row = {},
   extra: Row = {},
   path = "/mcp?catalog=full",
+  meta?: unknown,
 ) {
   const mcp: Row[] = [];
   const missing: Row[] = [];
@@ -63,12 +65,20 @@ async function callTool(
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name, arguments: args },
+        params: { name, arguments: args, ...(meta ? { _meta: meta } : {}) },
       }),
     }),
     CONFIGURED_ENV as unknown as Env,
     makeDeps({
       recordMcpToolCallEvent: (_e: unknown, event: Row) => {
+        mcp.push(event);
+        return true;
+      },
+      recordMcpUnknownToolEvent: (_e: unknown, event: Row) => {
+        mcp.push(event);
+        return true;
+      },
+      recordMcpInputRequiredEvent: (_e: unknown, event: Row) => {
         mcp.push(event);
         return true;
       },
@@ -101,6 +111,78 @@ describe("$mcp_tool_description", () => {
     // inventing one would put text in the property that no agent ever read.
     const { mcp } = await callTool("no_such_tool_at_all");
     assert.equal(mcp[0].toolDescription, undefined);
+  });
+});
+
+describe("current request-scoped analytics", () => {
+  test("input metadata and client capabilities travel on the actual tool event", async () => {
+    const { mcp } = await callTool(
+      "search_subnets",
+      { query: "subnet", context: "checking search", unexpected: true },
+      {},
+      "/mcp?catalog=full",
+      {
+        "io.modelcontextprotocol/clientCapabilities": {
+          elicitation: {},
+          sampling: { tools: {} },
+        },
+      },
+    );
+    assert.equal(mcp.length, 1);
+    assert.deepEqual(mcp[0].inputKeys, ["context", "query", "[redacted]"]);
+    assert.deepEqual(mcp[0].inputAliasesUsed, ["query:q"]);
+    assert.deepEqual(mcp[0].requestMeta, {
+      "io.modelcontextprotocol/clientCapabilities": {
+        elicitation: {},
+        sampling: { tools: {} },
+      },
+    });
+    assert.equal(mcp[0].timestampMs !== undefined, true);
+  });
+
+  test("a real input_required result is not a completed tool call and gets no handle", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    assert.ok(tool);
+    const handler = vi.spyOn(tool, "handler").mockResolvedValue({
+      resultType: "input_required",
+      inputRequests: {
+        confirm: {
+          method: "elicitation/create",
+          params: { message: "Confirm" },
+        },
+      },
+    });
+    try {
+      const usage: Row[] = [];
+      const completed: Row[] = [];
+      const { mcp, body } = await callTool(
+        "get_contracts",
+        {},
+        {
+          recordUsageEvent: (_e: unknown, event: Row) => {
+            usage.push(event);
+            return true;
+          },
+          recordMcpToolCallEvent: (_e: unknown, event: Row) => {
+            completed.push(event);
+            return true;
+          },
+        },
+      );
+      assert.equal(body.result.structuredContent.resultType, "input_required");
+      assert.equal(mcp.length, 1);
+      assert.equal(mcp[0].toolName, "get_contracts");
+      assert.equal(mcp[0].conversationId, undefined);
+      assert.ok(mcp[0].inputRequests);
+      assert.deepEqual(completed, []);
+      assert.deepEqual(usage, []);
+      assert.equal(
+        JSON.stringify(body.result.content).includes("conversation_id"),
+        false,
+      );
+    } finally {
+      handler.mockRestore();
+    }
   });
 });
 
@@ -470,7 +552,7 @@ describe("a non-string tool name is handled everywhere it is read", () => {
   // tools/call with a numeric `name` is malformed but reachable over the wire,
   // and three separate readers have to survive it: the label, the description
   // lookup, and the dispatcher itself.
-  test("records no tool name and no description, and still refuses", async () => {
+  test("emits no MCP analytics event and still refuses", async () => {
     const mcp: Row[] = [];
     const response = await handleMcpRequest(
       new Request("https://api.metagraph.sh/mcp", {
@@ -494,9 +576,7 @@ describe("a non-string tool name is handled everywhere it is read", () => {
     const body = (await response.json()) as Row;
 
     assert.equal(body?.result?.isError, true);
-    assert.equal(mcp[0].toolName, undefined);
-    assert.equal(mcp[0].toolDescription, undefined);
-    assert.equal(mcp[0].errorCode, "unknown_tool");
+    assert.deepEqual(mcp, []);
   });
 });
 
@@ -558,6 +638,43 @@ describe("the default recorders, with nothing injected", () => {
     const props = (capability.body as Row).properties as Row;
     assert.equal(props.$mcp_intent, "needed per-validator slippage curves");
     assert.equal(props.$mcp_intent_source, "context_parameter");
+  });
+
+  test("an unregistered tool posts $mcp_unknown_tool through the platform fetch", async () => {
+    const scheduled: Promise<unknown>[] = [];
+    const posted = await withStubbedFetch(async () => {
+      await handleMcpRequest(
+        new Request("https://api.metagraph.sh/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "no_such_tool_at_all", arguments: {} },
+          }),
+        }),
+        CONFIGURED_ENV as unknown as Env,
+        makeDeps({
+          executionCtx: {
+            waitUntil: (p: Promise<unknown>) => scheduled.push(p),
+          },
+        }),
+      );
+      await Promise.all(scheduled);
+    });
+    const unknown = posted.find(
+      (p) => (p.body as Row).event === "$mcp_unknown_tool",
+    );
+    assert.ok(unknown, "the real recorder should have posted the unknown call");
+    assert.equal(
+      posted.some((p) => (p.body as Row).event === "$mcp_tool_call"),
+      false,
+    );
+    assert.equal(
+      (unknown.body as Row).properties.$mcp_tool_name,
+      "unregistered_tool",
+    );
   });
 
   test("a refusal posts mcp_request_refused through the platform fetch, with no user-agent", async () => {

@@ -257,9 +257,11 @@ import {
   MCP_PROTOCOL_ROUTE_PREFIX,
   admitMcpRefusalCapture,
   isUsageTelemetryConfigured,
+  isMcpInputRequiredResult,
   recordAiDegradedEvent,
   recordExceptionEvent,
   recordMcpInitializeEvent,
+  recordMcpInputRequiredEvent,
   recordMcpMissingCapabilityEvent,
   recordMcpPromptGetEvent,
   recordMcpPromptsListEvent,
@@ -267,6 +269,7 @@ import {
   recordMcpResourcesListEvent,
   recordMcpToolCallEvent,
   recordMcpToolsListEvent,
+  recordMcpUnknownToolEvent,
   recordUsageEvent,
   parseUserAgentClient,
   MCP_PERSON_NAMESPACE,
@@ -2479,6 +2482,8 @@ interface McpCtx {
    *  an `as { data: Row }` (#10782). */
   chainSignersCache?: Map<string, Promise<McpChainSignersLoad>>;
   recordMcpToolCallEvent?: AnyFn;
+  recordMcpUnknownToolEvent?: AnyFn;
+  recordMcpInputRequiredEvent?: AnyFn;
   recordMcpInitializeEvent?: AnyFn;
   recordMcpToolsListEvent?: AnyFn;
   recordMcpMissingCapabilityEvent?: AnyFn;
@@ -2527,6 +2532,8 @@ type McpDeps = Partial<
     | "executionCtx"
     | "recordUsageEvent"
     | "recordMcpToolCallEvent"
+    | "recordMcpUnknownToolEvent"
+    | "recordMcpInputRequiredEvent"
     | "recordMcpInitializeEvent"
     | "recordMcpToolsListEvent"
     | "recordMcpMissingCapabilityEvent"
@@ -18822,6 +18829,7 @@ function negotiateProtocol(requested: unknown) {
 async function callTool(
   params: Row | null,
   ctx: McpCtx,
+  requestMeta?: unknown,
 ): Promise<{
   content: { type: string; text: string }[];
   structuredContent: Row;
@@ -18856,6 +18864,7 @@ async function callTool(
           },
         },
         ctx,
+        requestMeta,
       );
     }
   }
@@ -18869,6 +18878,7 @@ async function callTool(
   } = splitMcpAnalyticsArguments(rowOf(params?.arguments));
   const conversation =
     isUsageTelemetryConfigured(ctx.env) &&
+    toolLabel !== undefined &&
     toolLabel !== UNREGISTERED_MCP_TOOL_LABEL
       ? mcpConversationHandle(conversationId)
       : undefined;
@@ -18878,6 +18888,9 @@ async function callTool(
     toolName: toolLabel,
     toolDescription: advertisedToolDescription(params?.name),
     sessionId: ctx.sessionId,
+    requestMeta,
+    timestampMs: startedAt,
+    ...mcpInputProperties(params),
     ...(intent
       ? { intent }
       : { intent: `Invoking ${toolLabel}`, intentSource: "inferred" as const }),
@@ -18894,24 +18907,52 @@ async function callTool(
   const durationMs = Date.now() - startedAt;
   const toolFailure = rowOf(result.structuredContent.error);
   const errorCode = toolFailure?.code;
-  scheduleToolUsageEvent(ctx, {
-    mcpTool: toolLabel,
-    ok: result.isError !== true,
-    durationMs,
-    ...(result.isError ? { errorCode } : {}),
-  });
-  scheduleMcpToolCallEvent(ctx, {
-    ...nativeMcp,
-    isError: result.isError === true,
-    durationMs,
-    backendTimings,
-    // Analytics arguments are never duplicated inside the parameter payload.
-    parameters: toolParameters,
-    response: result.structuredContent,
-    ...(result.isError
-      ? { errorCode, errorMessage: toolFailure?.message }
-      : {}),
-  });
+  const unregistered =
+    toolLabel === undefined || toolLabel === UNREGISTERED_MCP_TOOL_LABEL;
+  const inputRequired =
+    !unregistered &&
+    result.isError !== true &&
+    isMcpInputRequiredResult(result.structuredContent);
+  if (!inputRequired) {
+    scheduleToolUsageEvent(ctx, {
+      mcpTool: toolLabel,
+      ok: result.isError !== true,
+      durationMs,
+      ...(result.isError ? { errorCode } : {}),
+    });
+  }
+  if (unregistered) {
+    if (typeof params?.name === "string" && params.name.trim()) {
+      scheduleMcpUnknownToolEvent(ctx, nativeMcp);
+    }
+  } else if (inputRequired) {
+    scheduleMcpInputRequiredEvent(ctx, {
+      ...nativeMcp,
+      durationMs,
+      parameters: toolParameters,
+      inputRequests: result.structuredContent.inputRequests,
+      inputResponses: params?.inputResponses,
+      // A round carries no new handle to the client, so it cannot claim the
+      // conversation that a later request would be unable to echo.
+      ...(conversation?.conversationIdAccepted
+        ? {}
+        : { conversationId: undefined }),
+    });
+  } else {
+    scheduleMcpToolCallEvent(ctx, {
+      ...nativeMcp,
+      isError: result.isError === true,
+      durationMs,
+      backendTimings,
+      // Analytics arguments are never duplicated inside the parameter payload.
+      parameters: toolParameters,
+      response: result,
+      inputResponses: params?.inputResponses,
+      ...(result.isError
+        ? { errorCode, errorMessage: toolFailure?.message }
+        : {}),
+    });
+  }
   // The capability gap, recorded from the same split intent the tool call
   // already carries -- not from the handler, which never sees `context`
   // (validateToolArguments strips it before dispatch, by design).
@@ -18923,6 +18964,7 @@ async function callTool(
   // name no ask.
   if (
     params?.name === MCP_MISSING_CAPABILITY_TOOL &&
+    !inputRequired &&
     result.isError !== true &&
     intent &&
     ctx?.profile === "full"
@@ -18930,11 +18972,13 @@ async function callTool(
     scheduleMcpMissingCapabilityEvent(ctx, {
       intent,
       sessionId: ctx?.sessionId,
+      requestMeta,
+      timestampMs: startedAt,
       ...conversation,
       ...mcpAttributionFor(ctx),
     });
   }
-  return conversation
+  return conversation && !inputRequired
     ? {
         ...result,
         content: [
@@ -19141,6 +19185,62 @@ function mcpToolLabel(name: unknown): string | undefined {
   return TOOLS_BY_NAME.has(name) ? name : UNREGISTERED_MCP_TOOL_LABEL;
 }
 
+const MCP_ANALYTICS_ARGUMENT_NAMES = new Set([
+  "context",
+  "llm_model",
+  "conversation_id",
+]);
+const MCP_INPUT_ALIASES: Record<string, Record<string, string[]>> = {
+  search_subnets: { q: ["query"] },
+  semantic_search: { q: ["query"] },
+};
+
+/** Input names only, matching PostHog's current privacy and cardinality caps. */
+function mcpInputProperties(params: Row | null): {
+  inputKeys: string[];
+  inputAliasesUsed?: string[];
+} {
+  const args = rowOf(params?.arguments);
+  const prototype = args ? Object.getPrototypeOf(args) : null;
+  if (!args || (prototype !== null && prototype !== Object.prototype)) {
+    return { inputKeys: [] };
+  }
+  const tool =
+    typeof params?.name === "string"
+      ? TOOLS_BY_NAME.get(params.name)
+      : undefined;
+  const aliases = tool ? MCP_INPUT_ALIASES[tool.name] : undefined;
+  const aliasNames = new Set(Object.values(aliases ?? {}).flat());
+  const declared = new Set([
+    ...Object.keys(tool?.inputSchema.properties ?? {}),
+    ...aliasNames,
+  ]);
+  const visible: string[] = [];
+  let redacted = false;
+  for (const key of Object.keys(args)) {
+    if (!declared.has(key) && MCP_ANALYTICS_ARGUMENT_NAMES.has(key)) continue;
+    if (key.length <= 64 && declared.has(key)) visible.push(key);
+    else redacted = true;
+  }
+  visible.sort();
+  const inputKeys = visible.slice(0, 20);
+  if (redacted && inputKeys.length < 20) inputKeys.push("[redacted]");
+  const inputAliasesUsed = Object.entries(aliases ?? {})
+    .filter(([canonical]) => !Object.hasOwn(args, canonical))
+    .flatMap(([canonical, names]) => {
+      const alias = names.find((name) => Object.hasOwn(args, name));
+      return alias && alias.length <= 64 && canonical.length <= 64
+        ? [`${alias}:${canonical}`]
+        : [];
+    })
+    .sort()
+    .slice(0, 20);
+  return {
+    inputKeys,
+    ...(inputAliasesUsed.length > 0 ? { inputAliasesUsed } : {}),
+  };
+}
+
 /**
  * The description tools/list PUBLISHED for this tool, or undefined.
  *
@@ -19185,6 +19285,31 @@ function scheduleMcpToolCallEvent(ctx: McpCtx, event: Row) {
     ctx?.executionCtx?.waitUntil?.(pending);
   } catch {
     // Telemetry must never surface into the tool path.
+  }
+}
+
+function scheduleMcpUnknownToolEvent(ctx: McpCtx, event: Row) {
+  try {
+    const record = ctx?.recordMcpUnknownToolEvent ?? recordMcpUnknownToolEvent;
+    const pending = Promise.resolve(
+      record(ctx?.env, event, { distinctId: ctx?.distinctId }),
+    ).catch(() => false);
+    ctx?.executionCtx?.waitUntil?.(pending);
+  } catch {
+    // Analytics never changes the tool response.
+  }
+}
+
+function scheduleMcpInputRequiredEvent(ctx: McpCtx, event: Row) {
+  try {
+    const record =
+      ctx?.recordMcpInputRequiredEvent ?? recordMcpInputRequiredEvent;
+    const pending = Promise.resolve(
+      record(ctx?.env, event, { distinctId: ctx?.distinctId }),
+    ).catch(() => false);
+    ctx?.executionCtx?.waitUntil?.(pending);
+  } catch {
+    // Analytics never changes the tool response.
   }
 }
 
@@ -19798,6 +19923,8 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
           serverName: MCP_SERVER_INFO.name,
           serverVersion: MCP_SERVER_VERSION,
           protocolVersion: result.protocolVersion,
+          requestMeta: params?._meta,
+          timestampMs: startedAt,
         });
         return isNotification ? null : rpcResult(id, result);
       }
@@ -19871,11 +19998,11 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
           const running = MCP_TASKS.create(
             mcpTaskOwner(ctx),
             taskRequest.ttl,
-            () => callTool(inline, ctx),
+            () => callTool(inline, ctx, params?._meta),
           );
           return rpcResult(id, { task: running });
         }
-        const result = await callTool(params, ctx);
+        const result = await callTool(params, ctx, params?._meta);
         return isNotification ? null : rpcResult(id, result);
       }
       case "tasks/get":
@@ -20066,6 +20193,8 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
         errorCode: protocolErrorCode,
         errorMessage: protocolErrorMessage,
         sessionId: ctx.sessionId,
+        requestMeta: params?._meta,
+        timestampMs: startedAt,
         ...mcpAttributionFor(ctx),
       });
     }
@@ -20300,6 +20429,8 @@ async function buildContext(
     // fell through to the real recorder instead of the double the test meant
     // to exercise. Same test-injection convention as recordUsageEvent above.
     recordMcpToolCallEvent: deps.recordMcpToolCallEvent,
+    recordMcpUnknownToolEvent: deps.recordMcpUnknownToolEvent,
+    recordMcpInputRequiredEvent: deps.recordMcpInputRequiredEvent,
     recordMcpInitializeEvent: deps.recordMcpInitializeEvent,
     recordMcpToolsListEvent: deps.recordMcpToolsListEvent,
     // The resource/prompt four belong in the same list for the same reason the

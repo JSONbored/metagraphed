@@ -106,7 +106,7 @@ const POSTHOG_RELEASE = (import.meta.env?.VITE_POSTHOG_RELEASE as string | undef
 // (`ConfigDefaults` in @posthog/types, not a bare `string`), and this `const`
 // (no explicit type annotation) infers that literal type -- an invalid date
 // fails `npm run typecheck` outright rather than degrading quietly at runtime.
-const SDK_DEFAULTS_DATE = "2026-05-30";
+const SDK_DEFAULTS_DATE = "2026-08-30";
 
 /**
  * Routes session replay must never record (#8270).
@@ -209,6 +209,12 @@ function loadPostHog(): Promise<PostHog | null> {
           return admitClientException(signature) ? event : null;
         },
         capture_pageview: false,
+        // Keep the current web-analytics features explicit rather than
+        // depending on mutable project settings: interactions, heatmaps and
+        // dead clicks through autocapture, and unhandled exception capture.
+        autocapture: true,
+        capture_exceptions: true,
+        person_profiles: "identified_only",
         // posthog-js's own default for capture_pageleave is
         // 'if_capture_pageview' -- i.e. it piggybacks on capture_pageview's
         // value and is OFF whenever that's `false` (see @posthog/types' own
