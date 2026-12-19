@@ -117,6 +117,15 @@ async function plan(name: string, sql: string, params: unknown[] = []) {
   return text;
 }
 
+/** One statement's plan text, for an assertion on its shape. */
+async function planText(sql: string, params: unknown[] = []) {
+  const { rows } = await client.query<{ "QUERY PLAN": string }>(
+    `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF) ${toPositionalPlaceholders(sql)}`,
+    params,
+  );
+  return rows.map((row) => row["QUERY PLAN"]).join("\n");
+}
+
 /** The API's own read of a page's keys, every statement costed as it runs. */
 async function keysCosted(feed: ChainCoreExtrinsicFeed) {
   let pages = 0;
@@ -157,6 +166,7 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       "0063_chain_core_columnstore.sql",
       "0064_chain_core_extrinsic_keys.sql",
       "0067_chain_core_block_headers.sql",
+      "0140_chain_accounts_cover_ss58.sql",
     ])
       await client.query(migration(name));
     await client.query(
@@ -179,6 +189,9 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       SELECT 'finney', b, decode(lpad(to_hex(b), 64, '0'), 'hex'), 497,
         to_timestamp(1795000000 + (b - ${BASE}) * 12), ${PER_BLOCK}, 0, 0, 0, now()
       FROM generate_series(${BASE}, ${BASE + BLOCKS - 1}) b;`);
+    // The covering index answers index-only once the visibility map is
+    // current, and the fixture's inserts leave it unset.
+    await client.query("VACUUM (ANALYZE) chain.accounts");
     // Chunks 0..9 as the writer sends them, 500 blocks a statement, with the
     // trigger; chunk 10 without it and chunk 11 with it, each timed whole.
     for (let at = 0; at < CHUNK * 10; at += 500)
@@ -401,6 +414,13 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     );
     measured.burst_render = { together, apart_pages: apart };
     await plan("burst-render", render.sql, render.params);
+    // The signer's address is answered from the covering index alone:
+    // 0140 holds ss58 beside the identity key, so the lateral's lookup
+    // fetches no heap pages.
+    assert.match(
+      await planText(render.sql, render.params),
+      /Index Only Scan using accounts_account_ss58 on accounts a[\s\S]*?Heap Fetches: 0/,
+    );
     // Each row's block, account and call lookups cost the same both ways;
     // the batch is what the run reads once instead of sixteen times.
     assert.ok(
