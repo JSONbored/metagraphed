@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { afterEach, test, vi } from "vitest";
 import {
   createNativeBackgroundLoops,
+  TELEMETRY_FLAG_MEMO_MS,
   type NativeBackgroundOptions,
+  type NativeBackgroundTelemetry,
 } from "../src/native-background-loops.ts";
 import { PG_QUEUE_CONCURRENCY, PG_QUEUE_NAMES } from "../src/pg-queue.ts";
 import { pgCaller, pgCallerIsBackground } from "../src/pg-caller.ts";
+import type {
+  RecordUsageEventDeps,
+  TelemetryEnv,
+} from "../src/usage-telemetry.ts";
 import { CACHE_SECONDS } from "../src/contract-constants.ts";
 
 afterEach(() => {
@@ -37,7 +44,7 @@ function fixture() {
   let nextOwner = 0;
   const owners = ["api", "data", "registry"] as const;
   const options: Required<
-    Omit<NativeBackgroundOptions, "role" | "warmAccounts">
+    Omit<NativeBackgroundOptions, "role" | "warmAccounts" | "telemetry">
   > = {
     cron: {
       async register(boundary) {
@@ -675,4 +682,421 @@ test("an unknown role refuses before binding anything", () => {
       }),
     /Invalid native background role/,
   );
+});
+
+// ─── Per-turn telemetry (#14205) ────────────────────────────────────────────
+
+const TELEMETRY_FLAG = "native-background-telemetry";
+
+interface PostedCall {
+  url: string;
+  body: { properties: Record<string, unknown> } & Record<string, unknown>;
+}
+
+/** Routes /flags evaluations and capture posts independently of each other. */
+function telemetryFetch(
+  posted: PostedCall[],
+  flagEnabled?: boolean,
+): typeof fetch {
+  return (async (url: unknown, init: RequestInit) => {
+    const urlText = String(url);
+    const body = JSON.parse(String(init.body)) as PostedCall["body"];
+    posted.push({ url: urlText, body });
+    if (urlText.endsWith("/flags/?v=2")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          flags:
+            flagEnabled === undefined
+              ? {}
+              : { [TELEMETRY_FLAG]: { enabled: flagEnabled } },
+        }),
+      } as Response;
+    }
+    return { ok: true, status: 200 } as Response;
+  }) as typeof fetch;
+}
+
+async function drain() {
+  // The telemetry promises float beside the tracked task; enough microtask
+  // rounds for evaluation (cache read, fetch, cache write, capture) plus the
+  // capture itself to land.
+  for (let i = 0; i < 60; i++) await Promise.resolve();
+}
+
+const usageEvents = (posted: PostedCall[]) =>
+  posted.filter((call) => call.body.event === "usage_event");
+
+test("telemetry: each turn records one bounded usage event, and the rollout flag is evaluated once per process", async () => {
+  const { options } = fixture();
+  const posted: PostedCall[] = [];
+  options.rpc.flush = async () => 0;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    telemetry: {
+      env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+      deps: { fetch: telemetryFetch(posted, true) },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  await loops.stop();
+  await drain();
+
+  // Every serving loop's first turn reported itself.
+  for (const name of [
+    "mcp-alarms",
+    "chain-alarm",
+    "rpc-flush",
+    "rpc-watchdog",
+    "auth-prune",
+  ]) {
+    const event = usageEvents(posted).find(
+      (call) => call.body.properties.route === `native-loop:${name}`,
+    );
+    assert.ok(event, `missing turn event for ${name}`);
+    assert.equal(event.body.properties.ok, true);
+    assert.equal(event.body.properties.error_code, undefined);
+    assert.equal(typeof event.body.properties.duration_ms, "number");
+  }
+  // The rollout flag: evaluated exactly once for the whole burst (the
+  // process-level memo), and the evaluation reported one flag-called event.
+  assert.equal(
+    posted.filter((call) => call.url.endsWith("/flags/?v=2")).length,
+    1,
+  );
+  assert.equal(
+    posted.filter((call) => call.body.event === "$feature_flag_called").length,
+    1,
+  );
+  const called = posted.find(
+    (call) => call.body.event === "$feature_flag_called",
+  )!;
+  assert.equal(called.body.properties.$feature_flag, TELEMETRY_FLAG);
+  assert.equal(called.body.properties.$feature_flag_response, true);
+  assert.equal(called.body.properties[`$feature/${TELEMETRY_FLAG}`], true);
+  assert.deepEqual(called.body.properties.$active_feature_flags, [
+    TELEMETRY_FLAG,
+  ]);
+});
+
+test("telemetry: the rollout flag off stops every turn event but not the switch's own evaluation record", async () => {
+  const { options } = fixture();
+  const posted: PostedCall[] = [];
+  options.rpc.flush = async () => 0;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    telemetry: {
+      env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+      deps: { fetch: telemetryFetch(posted, false) },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  await loops.stop();
+  await drain();
+
+  assert.deepEqual(usageEvents(posted), []);
+  // The evaluation itself was still reported -- the switch must stay visible
+  // so an operator can see it was read.
+  assert.equal(
+    posted.filter((call) => call.body.event === "$feature_flag_called").length,
+    1,
+  );
+  assert.equal(
+    posted.find((call) => call.body.event === "$feature_flag_called")!.body
+      .properties.$feature_flag_response,
+    false,
+  );
+});
+
+test("telemetry: a failed turn reports ok:false and still reaches the error reporter", async () => {
+  const { options, errors } = fixture();
+  const posted: PostedCall[] = [];
+  const failure = new Error("flush exploded");
+  options.rpc.flush = async () => {
+    throw failure;
+  };
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    telemetry: {
+      env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+      deps: { fetch: telemetryFetch(posted, true) },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  await loops.stop();
+  await drain();
+
+  const event = usageEvents(posted).find(
+    (call) => call.body.properties.route === "native-loop:rpc-flush",
+  );
+  assert.ok(event);
+  assert.equal(event.body.properties.ok, false);
+  assert.equal(event.body.properties.error_code, "loop-failed");
+  assert.deepEqual(errors, [{ error: failure, loop: "rpc-flush" }]);
+});
+
+test("telemetry: an unreachable evaluation degrades to the default-enabled verdict, memoized", async () => {
+  const { options } = fixture();
+  const posted: PostedCall[] = [];
+  options.rpc.flush = async () => 0;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    telemetry: {
+      env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+      deps: {
+        fetch: (async (url: unknown, init: RequestInit) => {
+          posted.push({
+            url: String(url),
+            body: JSON.parse(String(init.body)),
+          });
+          throw new Error("posthog unreachable");
+        }) as unknown as typeof fetch,
+      },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  await loops.stop();
+  await drain();
+
+  // Default-enabled: the switch's failure never silenced the telemetry.
+  assert.ok(usageEvents(posted).length > 0);
+  // And the failed evaluation was attempted at most once across every turn
+  // (bounded, not once per turn).
+  assert.equal(
+    posted.filter((call) => call.url.endsWith("/flags/?v=2")).length <= 1,
+    true,
+  );
+});
+
+test("telemetry: an environment with no PostHog token records nothing", async () => {
+  const { options } = fixture();
+  const posted: PostedCall[] = [];
+  options.rpc.flush = async () => 0;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    telemetry: {
+      env: {},
+      deps: { fetch: telemetryFetch(posted, true) },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  await loops.stop();
+  await drain();
+  assert.deepEqual(posted, []);
+});
+
+test("telemetry: no wiring records nothing even when a fetch would answer", async () => {
+  const { options } = fixture();
+  const posted: PostedCall[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = telemetryFetch(posted, true);
+  try {
+    options.rpc.flush = async () => 0;
+    const loops = createNativeBackgroundLoops({ ...options, role: "serving" });
+    await loops.start(1);
+    await drain();
+    await loops.stop();
+    await drain();
+    assert.deepEqual(posted, []);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("telemetry: the cron dispatcher's run events ride the same gate and memo", async () => {
+  const { options } = fixture();
+  const posted: PostedCall[] = [];
+  options.cron.run = async (run) => {
+    await run(
+      "api",
+      { cron: "* * * * *", scheduledTime: 1 },
+      new AbortController().signal,
+    );
+    return {
+      status: "completed",
+      owner: "api",
+      cron: "* * * * *",
+      scheduledTime: 1,
+      outcome: "succeeded",
+      durationMs: 5,
+      result: { ok: true },
+    };
+  };
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "producer",
+    cronRunners: 1,
+    telemetry: {
+      env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+      deps: {
+        fetch: telemetryFetch(posted, true),
+      },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  await loops.stop();
+  await drain();
+
+  const event = usageEvents(posted).find((call) =>
+    String(call.body.properties.route).startsWith("native-cron:"),
+  );
+  assert.ok(event);
+  assert.equal(event.body.properties.route, "native-cron:api");
+  assert.equal(event.body.properties.ok, true);
+  assert.equal(event.body.properties.duration_ms, 5);
+});
+
+test("telemetry: the rollout flag's memo expires and the next window re-evaluates", async () => {
+  const { options } = fixture();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const posted: PostedCall[] = [];
+  options.rpc.flush = async () => 0;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    cadence: { ...options.cadence, rpcFlush: 100 },
+    telemetry: {
+      env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+      deps: { fetch: telemetryFetch(posted, true) },
+    },
+  });
+  await loops.start(1);
+  await drain();
+  const flagsCalls = () =>
+    posted.filter((call) => call.url.endsWith("/flags/?v=2")).length;
+  assert.equal(flagsCalls(), 1);
+  // Past the memo window, the next turn evaluates again -- at most once per
+  // window, never once per turn.
+  vi.setSystemTime(Date.now() + TELEMETRY_FLAG_MEMO_MS + 1);
+  await vi.advanceTimersByTimeAsync(100);
+  await drain();
+  await loops.stop();
+  await drain();
+  assert.equal(flagsCalls(), 2);
+});
+
+test("telemetry: a misbehaving telemetry bag cannot break the loop", async () => {
+  const { options, calls } = fixture();
+  options.rpc.flush = async () => {
+    calls.push("flush");
+    return 0;
+  };
+  const broken = {
+    get env() {
+      return {};
+    },
+    get deps(): never {
+      throw new Error("broken telemetry bag");
+    },
+  } as unknown as NativeBackgroundTelemetry;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    telemetry: broken,
+  });
+  await loops.start(1);
+  await drain();
+  await loops.stop();
+  await drain();
+  // The turn itself completed and was reported to the loop's own reporter.
+  assert(calls.includes("flush"));
+  assert.equal(loops.stats().failed, 0);
+});
+
+test("telemetry: an evaluation that rejects memoizes the default-enabled verdict", async () => {
+  const { options } = fixture();
+  // This one runs on the real clock: the cache key's identity digest hashes
+  // through crypto.subtle, whose completion is an event-loop turn the fake
+  // timers cannot flush.
+  vi.useRealTimers();
+  const posted: PostedCall[] = [];
+  let cacheReads = 0;
+  options.rpc.flush = async () => 0;
+  // A clock that throws makes the evaluation itself reject -- but only when
+  // the freshness check actually reads it, which needs a cached entry to
+  // exist (an empty cache short-circuits before the clock is touched).
+  const cacheKey = `feature-flag:${TELEMETRY_FLAG}:${createHash("sha256")
+    .update("metagraphed-worker")
+    .digest("hex")
+    .slice(0, 16)}`;
+  const loops = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    telemetry: {
+      env: {
+        POSTHOG_PROJECT_TOKEN: "phc_test_token",
+        METAGRAPH_CONTROL: {
+          // Returns the RAW stored text, the way a real KV get without
+          // options does; the flag cache parses it itself.
+          get: async (key: string) => {
+            cacheReads += 1;
+            return key === cacheKey
+              ? JSON.stringify({ value: true, fetchedAt: Date.now() })
+              : null;
+          },
+          put: async () => {},
+        },
+      } as TelemetryEnv,
+      deps: {
+        fetch: telemetryFetch(posted, true),
+        now: () => {
+          throw new Error("broken clock");
+        },
+      } as unknown as RecordUsageEventDeps,
+    },
+  });
+  await loops.start(1);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await loops.stop();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  // Default-enabled: the rejected evaluation never silenced the telemetry.
+  assert.ok(usageEvents(posted).length > 0);
+  // The rejection happened before the endpoint was ever contacted.
+  assert.equal(
+    posted.filter((call) => call.url.endsWith("/flags/?v=2")).length,
+    0,
+  );
+  // And every concurrent first turn shared ONE evaluation (single-flight).
+  assert.equal(cacheReads, 1);
+});
+
+test("telemetry: without injected deps the evaluation and events fall back to globalThis.fetch", async () => {
+  const { options } = fixture();
+  const posted: PostedCall[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = telemetryFetch(posted, true);
+  try {
+    options.rpc.flush = async () => 0;
+    const loops = createNativeBackgroundLoops({
+      ...options,
+      role: "serving",
+      telemetry: { env: { POSTHOG_PROJECT_TOKEN: "phc_test_token" } },
+    });
+    await loops.start(1);
+    await drain();
+    await loops.stop();
+    await drain();
+    // The turn event AND the rollout-flag evaluation both ran through the
+    // global fetch (the `?? {}` deps fallback in both paths).
+    assert.ok(usageEvents(posted).length > 0);
+    assert.equal(
+      posted.filter((call) => call.url.endsWith("/flags/?v=2")).length,
+      1,
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
 });

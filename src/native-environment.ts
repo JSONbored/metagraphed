@@ -49,7 +49,10 @@ import {
 import { createNativeChainHeadSource } from "./native-chain-head.ts";
 import { createPgQueueTransport, type PgQueueLimits } from "./pg-queue.ts";
 import { createPgCronScheduler, type NativeCronLimits } from "./pg-cron.ts";
-import { NATIVE_CRON_DEFINITIONS } from "./native-cron-definitions.ts";
+import {
+  NATIVE_CRON_DEFINITIONS,
+  nativeCronJobLabel,
+} from "./native-cron-definitions.ts";
 import { createRpcUsageStalenessWatchdog } from "./rpc-usage-staleness-watchdog.ts";
 import {
   createNativeBackgroundLoops,
@@ -424,6 +427,9 @@ export async function createNativeEnvironment(
                 cause: error,
               }),
             ),
+          // Per-turn and per-cron-run usage events (#14205). A no-op unless
+          // the api owner's settings carry a PostHog token.
+          telemetry: { env: settings.api, cronLabel: nativeCronJobLabel },
         });
         own(() => loops.stop());
         const common = {

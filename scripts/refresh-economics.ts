@@ -27,7 +27,11 @@ import { loadAlphaPriceHistoryByNetuid } from "./lib/load-alpha-price-history.ts
 import { CONTRACT_VERSION } from "../src/contracts.ts";
 import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
 import { shouldPublishEconomics } from "./economics-floor.ts";
-import { initObservability, endSessionAndFlush } from "./observability.ts";
+import {
+  initObservability,
+  endSessionAndFlush,
+  captureExceptionAndContinue,
+} from "./observability.ts";
 
 type Row = Record<string, unknown>;
 
@@ -93,6 +97,14 @@ if (!floor.publish) {
   console.warn(
     `::warning::economics blob failed the content floor (${floor.reason}; with_economics_count=${summary.with_economics_count} of ~${expectedCount}, captured_at=${economics.captured_at}); keeping the last live value.`,
   );
+  // Tolerated, not silent (#14205): a partial chain-fetch that keeps
+  // tripping the floor is a real upstream signal and must reach PostHog,
+  // not only a timer log. Exit behavior is unchanged — still a clean skip.
+  await captureExceptionAndContinue(
+    new Error(
+      `economics refresh declined by the content floor: ${floor.reason}`,
+    ),
+  );
   console.log(
     stableStringify({
       mode: "skipped-floor",
@@ -144,6 +156,19 @@ if (process.env.METAGRAPH_ALLOW_KV_WRITE === "1") {
   if (result.status !== 0) {
     console.warn(
       `::warning::kv:economics put failed (exit ${result.status}); live economics keeps the last value, serve falls back to R2. ${(result.stderr || "").slice(0, 300)}`,
+    );
+    // Tolerated, not silent (#14205): the serve path absorbs this (R2
+    // fallback) by design, but a persistently failing writer must show up
+    // in the error inbox, not only in a timer log. Exit behavior unchanged.
+    await captureExceptionAndContinue(
+      new Error(
+        `kv:economics put failed: ${
+          result.error
+            ? `could not spawn: ${result.error.message}`
+            : `exit ${result.status ?? `signal ${result.signal}`}: ${(result.stderr || "").slice(0, 300)}`
+        }`,
+        { cause: result.error },
+      ),
     );
   }
 }
