@@ -202,7 +202,7 @@ test("formatExtrinsic parses call_args (array, object, parse-failure->null)", ()
 });
 
 test("formatExtrinsic preserves a U256 value past Number.MAX_SAFE_INTEGER through the REAL JSON.parse path, not just pre-parsed objects (#4692 review fix)", () => {
-  // Gittensory review caught that the original #4692 PR's precision claim
+  // Review caught that the original #4692 PR's precision claim
   // was false: decodeEthereumEvmCallArgs ran on the output of a plain
   // JSON.parse(row.call_args), which had already silently rounded any U256
   // limb past 2^53 before decodeU256Limbs ever saw it. This constructs the

@@ -4,9 +4,9 @@ description: >-
   Use when writing, validating, or preparing ANY contribution or pull request to the
   JSONbored/metagraphed repo — adding/enriching a subnet's public surfaces (the most common
   contribution), a code/schema change to the Worker API or build scripts, picking an issue,
-  running the local gates, and formatting the commit + PR. metagraphed reviews PRs ONE-SHOT via
-  the Gittensory Gate (the GitHub App that auto-merges/auto-closes) plus a strict CI suite; there
-  is no review back-and-forth, so a PR must be correct, in-scope, and green before it is pushed.
+  running the local gates, and formatting the commit + PR. metagraphed reviews PRs ONE-SHOT with
+  a strict CI suite plus human review; there is no review back-and-forth, so a PR must be correct,
+  in-scope, and green before it is pushed.
   Surfaces live in ONE file per subnet (registry/subnets/<slug>.json) — never per-surface
   candidate files, never split across multiple PRs. Also covers frontend PRs against apps/ui/
   (the web app, folded into this repo via monorepo consolidation) — external-contributor visual
@@ -23,18 +23,15 @@ is a native application on PostgreSQL + Node build scripts; **JSON Schema is the
 → typed clients), and everything under `public/metagraph/` is a _generated projection_ of reviewed
 source, never hand-authored truth.
 
-It merges through an **automated, one-shot review**: the **Gittensory Gate** (a GitHub App that posts
-`Gittensory Gate` + `Gittensory Context` checks and a single verdict) plus a **strict CI suite**
-(`Validate`). There is no human ping-pong and no "fix it in review" — **the PR must be right before
-you push.** This skill is the end-to-end procedure to make that happen with AI tools (Claude Code /
-Codex).
+It merges through a **strict CI suite** (`Validate`) plus **human review** on GitHub. There is no
+review ping-pong and no "fix it in review" — **the PR must be right before you push.** This skill is
+the end-to-end procedure to make that happen with AI tools (Claude Code / Codex).
 
-Work through the phases **in order** for your contribution type. If you cannot get the local gate
-green, **do not push** — an incomplete PR is auto-closed or held, not coached.
+Work through the phases **in order** for your contribution type. If you cannot get the local checks
+green, **do not push** — an incomplete PR is closed or held, not coached.
 
 `reference.md` (next to this file) has the exhaustive tables — every CI check, the surface schema,
-the `kind` enum, the gate disposition, the validator list, the commit/PR rubric. Read it when a phase
-says to.
+the `kind` enum, the validator list, the commit/PR rubric. Read it when a phase says to.
 
 **Zero-setup environment:** if you're operating in a devcontainer-aware tool, open the repo there —
 `.devcontainer/devcontainer.json` pins Node 22 and preinstalls Playwright's Chromium (needed for
@@ -55,50 +52,29 @@ Most contributions are **Path A**. Do **not** mix any of the three in one PR.
 
 ---
 
-## What the gate does to your PR — it merges and closes, automatically
-
-The Gittensory Gate is **not advisory**. Once your checks settle, for a **contributor** PR (you are
-not the repo owner or an automation bot) it takes a one-shot disposition:
-
-| Situation                                                                                                                                                         | Gate action                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Content **verified** (owner-matched, fresh, grounded) + **both** AI reviewers confidently approve (≥0.9) + CI green + mergeable-clean                             | **auto-approve → MERGE**            |
-| A **deterministic fail** — duplicate surface, placeholder, private/localhost URL, secret, dead `source_url`                                                       | **CLOSE** (one-shot)                |
-| **Every** reviewer returns a clear reject                                                                                                                         | **CLOSE** (one-shot)                |
-| Any CI check failed                                                                                                                                               | **CLOSE** (cites the failing check) |
-| Legitimate but **uncertain** — a reviewer wanted merge but under 0.9, a reviewer said `manual`, reviewers split, owner-mismatch, stale repo, unfetchable evidence | **MANUAL** (held, not closed)       |
-| CI still pending / unverified fork run                                                                                                                            | **no action** — waits               |
-
-So a flawed contributor PR is **closed, not coached** — recovery means fixing the problem and opening
-a **fresh** PR. **Verified + green ⇒ merged; a clear adverse signal ⇒ closed; genuine uncertainty ⇒
-held for a human.** (Owner / automation-bot PRs are exempt from auto-close — but assume you are a
-contributor.)
-
----
-
 ## The non-negotiables (read once, hold throughout)
 
 1. **One subnet = one file = one PR.** A surface contribution edits **exactly one**
    `registry/subnets/<slug>.json` and **nothing else** (no generated artifacts, no scripts, no other
    subnet). You may add **several surfaces for that one subnet in the same diff** — that is one merge,
    the way it should be. **Never** split a subnet's surfaces across multiple PRs and **never** re-title
-   the same surface as a different `kind` to make it look new: the gate dedups within the file and
-   **closes redundant/near-duplicate PRs**. (This is exactly the farming the single-file model exists to
-   stop.)
+   the same surface as a different `kind` to make it look new: the registry dedups within the file and
+   **redundant/near-duplicate PRs are closed**. (This is exactly the farming the single-file model exists
+   to stop.)
 2. **Prove the claim.** Every surface needs a public `url` **and** a `source_urls` entry that
    _independently proves_ the subnet/operator actually publishes it (an official repo README, the
    provider's own site, on-chain identity). A `source_url` that 404s or doesn't back the claim → closed.
 3. **Don't invent surfaces.** Only register what a subnet actually exposes. Schema-valid ≠ accepted.
 4. **Health is probe-derived only.** Never hand-set health, uptime, latency, incidents, or
    `verification` — the build's prober owns those. You set identity (`url`, `kind`, `provider`,
-   `source_urls`) and `review.state: community-submitted`; the gate and build do the rest.
+   `source_urls`) and `review.state: community-submitted`; the build does the rest.
 5. **Public-safe only.** No secrets, PATs, wallet/hotkey/coldkey paths, private/localhost URLs, or
    validator-local data anywhere — in files, commits, or PR text. `auth` fields are _placeholders_
    (`Bearer <token>`), never real credentials.
 6. **Link an open issue — required.** Every PR must reference an issue (`Closes #<n>` / `Refs #<n>`)
-   in the PR body, and that issue must be **open/unclosed** at submission time — the gate verifies the
-   PR against that issue's intent, clause by clause. No linked issue, or a linked issue that's already
-   closed, is an automatic close on its own, before content is even scored. For surface work, the
+   in the PR body, and that issue must be **open/unclosed** at submission time — reviewers verify the
+   PR against that issue's intent. No linked issue, or a linked issue that's already closed, is a
+   rejection on its own, before content is even reviewed. For surface work, the
    per-subnet enrichment issues under [epic #427](https://github.com/JSONbored/metagraphed/issues/427)
    are the natural home to link — pick one that's still open before you start.
 7. **Schema is the contract — regenerate + commit (Path B).** Editing `schemas/` means
@@ -137,7 +113,7 @@ example, repo-registry` — all auto-reviewable; authed/paid APIs + unknown prov
   maintainer-curated infra (the endpoint lane), not contributor surfaces.
   **Prefer high-value callable kinds** (`openapi`, `subnet-api`, `sse`, `data-artifact`, `sdk`) —
   `source-repo` and `website` are auto-promoted from on-chain identity data, and `validate:surface`
-  rejects them if the machine already has the URL (CI fails → gate closes). See `reference.md §5`.
+  rejects them if the machine already has the URL (CI fails). See `reference.md §5`.
 
 ### Phase A2 — Edit the ONE subnet file
 
@@ -214,11 +190,11 @@ submission lane.)
   `source_url` proof, the validation commands you ran, and **`Closes #<issue>`** — required, and the
   issue must still be open. No AI attribution.
 
-### Phase A5 — Let the gate adjudicate
+### Phase A5 — CI + review
 
-Watch `Validate` and `Gittensory Gate` go green. Verified + green → merged. A deterministic fail
-(dup / dead source / private URL) or a clear reject → closed; fix and open a fresh PR. Genuine
-uncertainty → held for a human — don't open a duplicate.
+Watch `Validate` go green, then wait for review. Verified + green → merged. A deterministic fail
+(dup / dead source / private URL) → closed; fix and open a fresh PR. Uncertainty → held for a
+human — don't open a duplicate.
 
 ---
 
@@ -330,7 +306,7 @@ clean `npm run build` (see the build-gotchas note in `reference.md`).
 
 Conventional Commit (no AI attribution); `Closes #<issue>` — required, and the issue must still be
 open; fill the PR template with the validation commands you actually ran. Sync with `main` if it moved
-(`git fetch upstream && git rebase upstream/main`) — a base conflict closes a contributor PR.
+(`git fetch upstream && git rebase upstream/main`) — a base conflict blocks the merge.
 
 ---
 
@@ -367,7 +343,7 @@ one PR.
 ### Phase C2 — Screenshot contract (external-contributor visual changes)
 
 **Non-negotiable for an external-contributor PR that changes rendered output.** Without an explicit
-maintainer override, a PR without this evidence is auto-closed. A real PR (#3757) shipped 10 of its
+maintainer override, a PR without this evidence is closed on sight. A real PR (#3757) shipped 10 of its
 12 screenshots at 115,000–142,000px tall (a full-page capture bug, not a display issue) and sat
 unreviewable until recaptured. Don't repeat that.
 
@@ -570,13 +546,12 @@ Conventional Commit (e.g. `feat(ui): add validator directory table`), no AI attr
 #<issue>` — required, and the issue must still be open. External-contributor visual changes must fill
 the screenshot table unless a repository maintainer explicitly waived it for the current task.
 
-### Phase C5 — Review disposition
+### Phase C5 — Review
 
-An **external-contributor** visual PR touching `apps/ui/` is held for manual review regardless of
-AI-review confidence. For maintainer-directed work, an explicit authorization to merge after required
-CI is green replaces that manual-review wait; merge when green without asking for the same approval
-again. A non-visual `apps/ui/` PR (data/hooks/tests only) follows the normal auto-merge/auto-close gate
-like Path A/B.
+An **external-contributor** visual PR touching `apps/ui/` is held for manual review. For
+maintainer-directed work, an explicit authorization to merge after required CI is green replaces
+that manual-review wait; merge when green without asking for the same approval again. A non-visual
+`apps/ui/` PR (data/hooks/tests only) follows the normal review path like Path A/B.
 
 ---
 
@@ -593,8 +568,8 @@ like Path A/B.
 - [ ] `npm run validate:surface` + `npm run scan:public-safety` clean.
 - [ ] If you ran `npm run build` locally out of caution (not normally required for Path A), your diff
       still touches only your one subnet file — see the Path B note below on
-      `public/metagraph/r2-manifest.json` / `public/metagraph/schemas/index.json`; the Gittensory Gate's
-      registry-review lane rejects a PR that bundles either in with your surface change.
+      `public/metagraph/r2-manifest.json` / `public/metagraph/schemas/index.json`; a PR that bundles
+      either in with your surface change is rejected.
 - [ ] Conventional Commit (no AI attribution); PR template filled; **`Closes #<issue>`** — required, referencing an issue that's still open.
 
 **Path B (code/schema):**

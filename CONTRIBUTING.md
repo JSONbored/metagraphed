@@ -118,7 +118,7 @@ Callable surface with documented limits? Add an optional structured `rate_limit`
 
 ## How reviews work
 
-**Timing is typical, not an SLA.** When the gittensory maintainer agent is operating, most PRs are reviewed and auto-merged or auto-closed within **~1 hour of CI finishing**; when it is paused or under maintenance, manual review **typically takes 24–48 hours, depending on volume**. These are observations, not commitments — reviews happen when they happen.
+**Timing is typical, not an SLA.** Manual review **typically takes 24–48 hours, depending on volume**. These are observations, not commitments — reviews happen when they happen.
 
 **One-shot, merge-ready as-is.** We do not request changes on contributor PRs — a PR is merged exactly as it stands or it is closed; there is no "changes requested" back-and-forth. Before CI we rebase your branch onto `main` with a **merge commit**, then review **after** CI completes — so a rebase conflict, or any failing gate (schema, API, OpenAPI, `contract-drift`, or surface validation), closes the PR. Keep to the one-subnet-one-file rule, regenerate artifacts, and make it green before pushing; recover from a close by opening a **fresh, corrected PR**. PRs touching guarded paths (build scripts, the Worker API, CI config) are held for manual review.
 

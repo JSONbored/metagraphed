@@ -3619,8 +3619,7 @@ export interface AiGenerationEvent {
 /** A degraded AI path (#8965): work the caller asked for that never reached a
  * model. Deliberately NOT a $ai_generation with isError — a rate-limited call
  * made no model request, so counting it as a failed generation would corrupt
- * both the error rate and the cost figures. Mirrors loopover's
- * `selfhost_ai_degraded` precedent. */
+ * both the error rate and the cost figures. */
 export interface AiDegradedEvent {
   /** Why the path degraded, from a fixed set this codebase defines. */
   reason: "rate_limited" | "ai_disabled" | "ai_unconfigured";
