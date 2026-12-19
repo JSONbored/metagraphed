@@ -123,12 +123,16 @@ function asCachedFlagState(value: unknown): CachedFlagState | null {
   return { value: state.value, fetchedAt: state.fetchedAt };
 }
 
-// The slice of the KV binding the flag cache needs. Structural, so a test
-// can supply the two methods without standing up a whole KVNamespace -- and
-// narrower than the storm guard's view of the same binding, which reads
-// string values: the flag cache reads JSON.
+// The slice of the KV binding the flag cache needs. It mirrors the shape
+// TelemetryEnv already declares for METAGRAPH_CONTROL -- plain string reads,
+// no options -- so the binding is consumed without a cast: the flag cache
+// parses the stored JSON itself and hands anything unparseable to
+// asCachedFlagState, which already treats it as ambiguous state. Structural,
+// so a test can supply the two methods without standing up a whole
+// KVNamespace -- and narrower than the storm guard's view of the same
+// binding only in the parse step, not the transport.
 interface FlagCacheKv {
-  get(key: string, options?: { type: "json" }): Promise<unknown>;
+  get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
 }
 
@@ -137,7 +141,18 @@ function flagCacheKv(env: TelemetryEnv | null | undefined): FlagCacheKv | null {
   if (!kv || typeof kv.get !== "function" || typeof kv.put !== "function") {
     return null;
   }
-  return kv as unknown as FlagCacheKv;
+  return kv;
+}
+
+// A stored entry is JSON text; anything that will not parse is ambiguous
+// state (see asCachedFlagState), never a reason to fail the read.
+function parseFlagCacheValue(raw: string | null): unknown {
+  if (raw === null) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 async function readCache(
@@ -148,10 +163,8 @@ async function readCache(
   const kv = flagCacheKv(env);
   if (!kv) return null;
   try {
-    const cached = await kv.get(await cacheKey(flagKey, distinctId), {
-      type: "json",
-    });
-    return asCachedFlagState(cached);
+    const cached = await kv.get(await cacheKey(flagKey, distinctId));
+    return asCachedFlagState(parseFlagCacheValue(cached));
   } catch {
     // A KV read failure is not a cache miss's fault -- treat it the same
     // way (fall through to a live fetch) rather than letting it propagate.

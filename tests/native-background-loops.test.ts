@@ -1038,17 +1038,17 @@ test("telemetry: an evaluation that rejects memoizes the default-enabled verdict
       env: {
         POSTHOG_PROJECT_TOKEN: "phc_test_token",
         METAGRAPH_CONTROL: {
-          // Returns the PARSED entry, the way a real KV get with
-          // { type: "json" } does.
+          // Returns the RAW stored text, the way a real KV get without
+          // options does; the flag cache parses it itself.
           get: async (key: string) => {
             cacheReads += 1;
             return key === cacheKey
-              ? { value: true, fetchedAt: Date.now() }
+              ? JSON.stringify({ value: true, fetchedAt: Date.now() })
               : null;
           },
           put: async () => {},
         },
-      } as unknown as TelemetryEnv,
+      } as TelemetryEnv,
       deps: {
         fetch: telemetryFetch(posted, true),
         now: () => {

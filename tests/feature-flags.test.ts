@@ -70,7 +70,7 @@ const flagFetches = (calls: FetchCall[]) =>
 
 interface FakeKv {
   store: Map<string, string>;
-  get(key: string, options?: { type: "json" }): Promise<unknown>;
+  get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
 }
 
@@ -78,10 +78,8 @@ function fakeKv(initial: Record<string, string> = {}): FakeKv {
   const store = new Map(Object.entries(initial));
   return {
     store,
-    async get(key, options) {
-      const value = store.get(key);
-      if (value === undefined) return null;
-      return options?.type === "json" ? JSON.parse(value) : value;
+    async get(key) {
+      return store.get(key) ?? null;
     },
     async put(key, value) {
       store.set(key, value);
@@ -481,7 +479,7 @@ describe("evaluateFeatureFlag", () => {
   test("a KV read failure is treated as a cache miss, not a thrown error", async () => {
     const kv: FakeKv = {
       store: new Map(),
-      async get(): Promise<unknown> {
+      async get(): Promise<string | null> {
         throw new Error("kv unavailable");
       },
       async put() {},
@@ -801,9 +799,7 @@ describe("feature flag cache bindings", () => {
     const kv: FakeKv = {
       store: new Map(),
       async get(key) {
-        return kv.store.has(key)
-          ? JSON.parse(kv.store.get(key) as string)
-          : null;
+        return kv.store.get(key) ?? null;
       },
       async put() {
         throw new Error("kv unavailable");
