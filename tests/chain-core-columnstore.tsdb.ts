@@ -522,9 +522,12 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       `one run ${together.pages} pages, one lookup a key ${apart}`,
     );
 
-    // On the open chunks there is no batch to share, so the same window must
-    // only not cost more than a lookup a key: its scan passes the rows
-    // between the keys once, where sixteen probes walked the same pages.
+    // On the open chunks there is no batch to share, and the run's lookup
+    // addresses its keys by their exact tuples, so the bar stays one lookup
+    // a key: the chunk probes its primary key for each instead of scanning
+    // the span between them. (A range over the span instead made the planner
+    // vectorized-scan the whole chunk, 277 pages against 128 probed — the
+    // first run of this test.)
     const openKeys: [number, number][] = Array.from(
       { length: 16 },
       (_, index) => [BASE + 56260 - index * 4, 0] as [number, number],
@@ -553,6 +556,7 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     }
     assert.deepEqual(openRead, openRows);
     measured.open_render = { together: openTogether, apart_pages: openApart };
+    await plan("open-render", openRender.sql, openRender.params);
     assert.ok(
       openTogether.pages <= openApart,
       `one run ${openTogether.pages} pages, one lookup a key ${openApart}`,
