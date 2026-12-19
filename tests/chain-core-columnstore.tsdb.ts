@@ -409,6 +409,47 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       [BASE + 100, 13],
     ]);
     assert.equal(far.sql.split(" UNION ALL ").length, 2);
+
+    // Root calls are sparse across the whole table, not one nearby run. Exact
+    // VALUES keys avoid a UNION arm per key while preserving row identity and
+    // order; each remains a primary-key lookup.
+    const sparseKeys = Array.from(
+      { length: 100 },
+      (_, index) => [BASE + BLOCKS - 100 - index * 100, 13] as [number, number],
+    );
+    const sparse = chainCoreExtrinsicRows(COLUMNS, "finney", sparseKeys);
+    assert.equal(sparse.sql.split(" UNION ALL ").length, 1);
+    const togetherSparse = await cost(sparse.sql, sparse.params);
+    const sparseRead = (
+      await client.query(toPositionalPlaceholders(sparse.sql), sparse.params)
+    ).rows;
+    assert.deepEqual(
+      sparseRead.map((row) => {
+        const { block_number, extrinsic_index } = row as Record<
+          string,
+          unknown
+        >;
+        return [block_number, extrinsic_index].map(Number);
+      }),
+      sparseKeys,
+    );
+    let apartSparse = 0;
+    const expectedSparse: unknown[] = [];
+    for (const key of sparseKeys) {
+      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
+      apartSparse += (await cost(one.sql, one.params)).pages;
+      expectedSparse.push(
+        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
+          .rows,
+      );
+    }
+    assert.deepEqual(sparseRead, expectedSparse);
+    measured.sparse_render = { together: togetherSparse, apart_pages: apartSparse };
+    await plan("sparse-render", sparse.sql, sparse.params);
+    assert.ok(
+      togetherSparse.pages * 2 < apartSparse,
+      `exact sparse keys ${togetherSparse.pages} pages, one lookup a key ${apartSparse}`,
+    );
   });
 
   it("answers a rare call from its spans, touching a fraction of the walk's pages", async () => {
