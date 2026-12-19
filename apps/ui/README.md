@@ -50,9 +50,8 @@ npm run build --workspace=apps/ui
 
 ## Contributing
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md). Parts of the build are Lovable-managed —
-don't edit `vite.config.ts`. All issues — backend, roadmap, and UI-specific — are
-tracked in [JSONbored/metagraphed](https://github.com/JSONbored/metagraphed/issues).
+See [CONTRIBUTING.md](./CONTRIBUTING.md). All issues — backend, roadmap, and
+UI-specific — are tracked in [JSONbored/metagraphed](https://github.com/JSONbored/metagraphed/issues).
 
 ## License
 
