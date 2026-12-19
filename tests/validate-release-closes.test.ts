@@ -57,8 +57,8 @@ describe("parseClosingKeywords", () => {
     // `owner/repo#N` and issue URLs cannot close anything in THIS repo, so
     // failing a release for one would block on an issue the merge cannot touch.
     const parsed = parseClosingKeywords(
-      "closes JSONbored/loopover#12 and " +
-        "fixes https://github.com/JSONbored/loopover/issues/13 and closes #14",
+      "closes JSONbored/example-repo#12 and " +
+        "fixes https://github.com/JSONbored/example-repo/issues/13 and closes #14",
     );
     assert.deepEqual(parsed.sameRepo, [14]);
     assert.equal(parsed.crossRepoCount, 2);
