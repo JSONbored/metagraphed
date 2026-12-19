@@ -681,10 +681,13 @@ export const CHAIN_CORE_EXTRINSIC_ROW =
 /**
  * How far apart, in blocks, two of a page's keys may be and still be read by
  * one lookup. A compressed batch holds about a thousand extrinsics, which at
- * finney's 14 to 30 a block spans 35 to 70 blocks, so keys this close share
- * one batch, or two at a boundary.
+ * finney's head's 14 a block spans about 70 blocks, so a window this wide
+ * reads one batch, or two at a boundary, and every key it holds shares that
+ * one decompression. The window is a block range, so on the two open chunks
+ * a run's scan passes over the rows between its keys; that trade is bounded
+ * by the window and paid back wherever the batch is shared.
  */
-export const CHAIN_CORE_ROW_CLUSTER_BLOCKS = 32;
+export const CHAIN_CORE_ROW_CLUSTER_BLOCKS = 64;
 
 /** A page's keys, newest first, in runs whose blocks lie within
  * CHAIN_CORE_ROW_CLUSTER_BLOCKS of the run's newest. */
