@@ -2102,13 +2102,6 @@ export async function recordMcpToolCallEvent(
 }
 
 export interface McpUnknownToolEvent extends McpCallContext {
-  /**
-   * The caller-supplied name of the missing tool. It never replaces the
-   * bounded `$mcp_tool_name` bucket; it rides as `$mcp_requested_tool_name`,
-   * sanitized and capped like every other label so an unknown name cannot
-   * become an unbounded payload or credential channel.
-   */
-  requestedToolName?: string;
   durationMs?: number;
   isError?: boolean;
   errorCode?: string;
@@ -2129,15 +2122,6 @@ export async function recordMcpUnknownToolEvent(
     if (sanitizeLabel(event.toolName) === undefined) return false;
     const properties: Record<string, unknown> = {};
     assignMcpCallContext(properties, event);
-    const requestedToolName = trimToLength(
-      typeof event.requestedToolName === "string"
-        ? redactMcpFreeText(event.requestedToolName)
-        : event.requestedToolName,
-      MAX_LABEL_CHARS,
-    );
-    if (requestedToolName !== undefined) {
-      properties.$mcp_requested_tool_name = requestedToolName;
-    }
     if (
       typeof event.durationMs === "number" &&
       Number.isFinite(event.durationMs) &&
@@ -2436,12 +2420,7 @@ export async function recordMcpPromptsListEvent(
   event: McpResourceEvent,
   deps: RecordUsageEventDeps = {},
 ): Promise<boolean> {
-  return postMcpResourceEvent(
-    env,
-    MCP_OFFICIAL_EVENT.PromptsList,
-    event,
-    deps,
-  );
+  return postMcpResourceEvent(env, MCP_OFFICIAL_EVENT.PromptsList, event, deps);
 }
 
 /** Emit `$mcp_prompt_get`. Same no-throw contract as recordUsageEvent. */
@@ -2450,12 +2429,7 @@ export async function recordMcpPromptGetEvent(
   event: McpResourceEvent,
   deps: RecordUsageEventDeps = {},
 ): Promise<boolean> {
-  return postMcpResourceEvent(
-    env,
-    MCP_OFFICIAL_EVENT.PromptGet,
-    event,
-    deps,
-  );
+  return postMcpResourceEvent(env, MCP_OFFICIAL_EVENT.PromptGet, event, deps);
 }
 
 /** Inputs for `$mcp_missing_capability`. */

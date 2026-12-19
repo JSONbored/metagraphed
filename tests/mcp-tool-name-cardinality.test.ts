@@ -90,12 +90,17 @@ describe("unregistered tool names are bucketed, not recorded verbatim", () => {
 
       assert.equal(usage.length, 1);
       assert.equal(mcp.length, 1);
-      // Neither event may carry the caller's string.
+      // Neither event may carry the caller's string or a raw-name property.
       assert.equal(usage[0].mcpTool, UNREGISTERED);
       assert.equal(mcp[0].toolName, UNREGISTERED);
+      assert.equal(Object.hasOwn(mcp[0], "requestedToolName"), false);
       assert.ok(
         !JSON.stringify(usage[0]).includes(name),
         "usage_event must not carry the caller-supplied name",
+      );
+      assert.ok(
+        !JSON.stringify(mcp[0]).includes(name),
+        "unknown-tool event must not carry the caller-supplied name",
       );
     });
   }
@@ -119,9 +124,9 @@ describe("unregistered tool names are bucketed, not recorded verbatim", () => {
 
     // PostHog's dedicated event counts the guess without pretending it was a
     // completed call to a real tool; the bounded bucket stays in toolName and
-    // the safe requested name rides separately with outcome/timing metadata.
+    // the event carries only safe outcome/timing metadata.
     assert.equal(mcp[0].toolName, UNREGISTERED);
-    assert.equal(mcp[0].requestedToolName, "nope_not_a_tool");
+    assert.equal(Object.hasOwn(mcp[0], "requestedToolName"), false);
     assert.equal(mcp[0].errorCode, "unknown_tool");
     assert.equal(mcp[0].isError, true);
     assert.equal(typeof mcp[0].durationMs, "number");

@@ -215,14 +215,12 @@ describe("completion, progress and malformed envelopes", () => {
 });
 
 describe("rich bounded unknown-tool events", () => {
-  test("carry requested name, duration, outcome and redacted bounded payloads", async () => {
+  test("carry duration, outcome and redacted bounded payloads without raw names", async () => {
     const posted: Row[] = [];
-    const hugeName = `missing_${"x".repeat(1000)}`;
     const ok = await recordMcpUnknownToolEvent(
       CONFIGURED_ENV,
       {
         toolName: "unregistered_tool",
-        requestedToolName: hugeName,
         durationMs: 12.6,
         isError: true,
         errorCode: "unknown_tool",
@@ -246,7 +244,7 @@ describe("rich bounded unknown-tool events", () => {
     assert.equal(event.event, "$mcp_unknown_tool");
     const properties = event.properties as Row;
     assert.equal(properties.$mcp_tool_name, "unregistered_tool");
-    assert.equal(properties.$mcp_requested_tool_name, hugeName.slice(0, 256));
+    assert.equal(Object.hasOwn(properties, "$mcp_requested_tool_name"), false);
     assert.equal(properties.$mcp_duration_ms, 13);
     assert.equal(properties.$mcp_is_error, true);
     assert.equal(properties.$mcp_error_code, "unknown_tool");
@@ -269,7 +267,6 @@ describe("rich bounded unknown-tool events", () => {
       CONFIGURED_ENV,
       {
         toolName: "unregistered_tool",
-        requestedToolName: "phc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         parameters: {
           credential: "[REDACTED_SECRET_11_8fa0c8d3]",
           nested: { token: "[REDACTED_SECRET_12_94c0a1bd]" },
@@ -278,10 +275,74 @@ describe("rich bounded unknown-tool events", () => {
       { fetch: postingFetch(smallPosted) },
     );
     const smallProperties = smallPosted[0].properties as Row;
-    assert.equal(smallProperties.$mcp_requested_tool_name, "[redacted]");
+    assert.equal(
+      Object.hasOwn(smallProperties, "$mcp_requested_tool_name"),
+      false,
+    );
     const small = smallProperties.$mcp_parameters as Row;
     assert.equal(small.credential, "[redacted]");
     assert.equal((small.nested as Row).token, "[redacted]");
+  });
+
+  test("arbitrary unknown names cannot create a requested-name property", async () => {
+    const posted: Row[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = postingFetch(posted);
+    try {
+      const names = [
+        "phc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        `missing_${"x".repeat(1000)}`,
+        "arbitrary-tool-name-with-no-bucket",
+      ];
+      for (const name of names) {
+        const waited: Promise<unknown>[] = [];
+        await handleMcpRequest(
+          new Request("https://api.metagraph.sh/mcp", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "mcp-session-id": SESSION,
+            },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name, arguments: {} },
+            }),
+          }),
+          CONFIGURED_ENV as unknown as Env,
+          makeDeps({
+            executionCtx: {
+              waitUntil: (p: Promise<unknown>) => waited.push(p),
+            },
+          }),
+        );
+        await Promise.all(waited);
+      }
+      const unknowns = posted.filter(
+        (event) => event.event === "$mcp_unknown_tool",
+      );
+      assert.equal(unknowns.length, names.length);
+      for (let index = 0; index < unknowns.length; index += 1) {
+        const event = unknowns[index];
+        const properties = event.properties as Row;
+        assert.equal(properties.$mcp_tool_name, "unregistered_tool");
+        assert.equal(
+          Object.hasOwn(properties, "$mcp_requested_tool_name"),
+          false,
+        );
+        assert.equal(properties.$mcp_is_error, true);
+        assert.equal(properties.$mcp_error_code, "unknown_tool");
+        assert.equal(typeof properties.$mcp_duration_ms, "number");
+        assert.equal(
+          JSON.stringify(event).includes(names[index]),
+          false,
+          "the caller-supplied name must not appear anywhere on the event",
+        );
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 
@@ -932,10 +993,11 @@ describe("task lifecycle correlation and native late delivery", () => {
         { deps },
       );
       assert.equal((result.body?.error as Row)?.code, -32602);
-      const resultEvent = taskEvents.find((event) => event.phase === "result")!;
-      assert.equal(resultEvent.status, "cancelled");
-      assert.equal(resultEvent.isError, true);
-      assert.equal(resultEvent.errorCode, "invalid_params");
+      assert.equal(
+        taskEvents.some((event) => event.phase === "result"),
+        false,
+        "a rejected tasks/result must not emit a native task event",
+      );
     } finally {
       handler.mockRestore();
     }
@@ -1063,6 +1125,86 @@ describe("task lifecycle correlation and native late delivery", () => {
       false,
     );
     assert.equal(posted.length, 1);
+  });
+  test("unverified task IDs never create task telemetry properties", async () => {
+    const posted: Row[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = postingFetch(posted);
+    try {
+      const taskIds = [
+        "phc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        `arbitrary-task-${"x".repeat(500)}`,
+        "not-a-task-id",
+      ];
+      for (const method of ["tasks/result", "tasks/get", "tasks/cancel"]) {
+        for (const taskId of taskIds) {
+          const waited: Promise<unknown>[] = [];
+          const response = await handleMcpRequest(
+            new Request("https://api.metagraph.sh/mcp", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "mcp-session-id": SESSION,
+              },
+              body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 1,
+                method,
+                params: { taskId },
+              }),
+            }),
+            CONFIGURED_ENV as unknown as Env,
+            makeDeps({
+              executionCtx: {
+                waitUntil: (p: Promise<unknown>) => waited.push(p),
+              },
+            }),
+          );
+          await Promise.all(waited);
+          const body = (await response.json()) as Row;
+          assert.equal((body.error as Row).code, -32602);
+        }
+      }
+      const usage = posted.filter((event) => event.event === "usage_event");
+      for (const route of [
+        "mcp:tasks/result",
+        "mcp:tasks/get",
+        "mcp:tasks/cancel",
+      ]) {
+        assert.ok(
+          usage.some(
+            (event) =>
+              (event.properties as Row).route === route &&
+              (event.properties as Row).ok === false,
+          ),
+          `generic failure telemetry remains for ${route}`,
+        );
+      }
+      assert.equal(
+        posted.some(
+          (event) =>
+            typeof event.event === "string" &&
+            event.event.startsWith("mcp_task_"),
+        ),
+        false,
+        "no native task event may be emitted for an unverified ID",
+      );
+      for (const event of posted) {
+        assert.equal(
+          Object.hasOwn((event.properties ?? {}) as Row, "$mcp_task_id"),
+          false,
+        );
+      }
+      for (const taskId of taskIds) {
+        assert.equal(
+          JSON.stringify(posted).includes(taskId),
+          false,
+          "an unverified task ID must never appear in telemetry",
+        );
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 

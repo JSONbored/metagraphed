@@ -72,6 +72,7 @@ import { serveWithSdk } from "./mcp-sdk-adapter.ts";
 import {
   createMcpTaskStore,
   McpTaskError,
+  RELATED_TASK_META_KEY,
   type McpTaskLifecycleEvent,
   type McpTaskOutcome,
 } from "./mcp-tasks.ts";
@@ -19081,7 +19082,6 @@ async function callTool(
         ...nativeMcp,
         toolName: toolLabel,
         execToolCallName: undefined,
-        requestedToolName: params.name,
         durationMs,
         isError: result.isError === true,
         ...(typeof errorCode === "string" ? { errorCode } : {}),
@@ -20384,18 +20384,23 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
         if (isNotification) return null;
         const resultStartedAt = Date.now();
         const owner = mcpTaskOwner(ctx);
-        try {
-          const result = await MCP_TASKS.result(params?.taskId, owner);
+        const result = await MCP_TASKS.result(params?.taskId, owner);
+        // Only the store-validated task id may enter analytics; an arbitrary
+        // caller-supplied params.taskId never becomes a property.
+        const related = rowOf(rowOf(result._meta)?.[RELATED_TASK_META_KEY]);
+        const validatedTaskId =
+          typeof related?.taskId === "string" ? related.taskId : undefined;
+        if (validatedTaskId !== undefined) {
           let status = "completed";
           try {
-            status = MCP_TASKS.get(params?.taskId, owner).status;
+            status = MCP_TASKS.get(validatedTaskId, owner).status;
           } catch {
             // Expired between settle and get: keep the completed fallback.
           }
           const structured = rowOf(result.structuredContent);
           const failure = rowOf(structured?.error);
           scheduleMcpTaskResultEvent(ctx, {
-            taskId: params?.taskId,
+            taskId: validatedTaskId,
             startedAt: resultStartedAt,
             status,
             isError: result.isError === true,
@@ -20406,28 +20411,8 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
               ? { resultType: structured.resultType }
               : {}),
           });
-          return rpcResult(id, result);
-        } catch (error) {
-          let status = "unavailable";
-          try {
-            status = MCP_TASKS.get(params?.taskId, owner).status;
-          } catch {
-            // Unknown/expired/foreign task: no state to read.
-          }
-          scheduleMcpTaskResultEvent(ctx, {
-            taskId: params?.taskId,
-            startedAt: resultStartedAt,
-            status,
-            isError: true,
-            errorCode:
-              error instanceof McpTaskError
-                ? error.code === RPC_INVALID_PARAMS
-                  ? "invalid_params"
-                  : "internal_error"
-                : "internal_error",
-          });
-          throw error;
         }
+        return rpcResult(id, result);
       }
       case "tasks/list":
         return isNotification
