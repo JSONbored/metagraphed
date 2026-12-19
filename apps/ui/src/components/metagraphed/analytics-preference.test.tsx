@@ -7,7 +7,7 @@ const analytics = vi.hoisted(() => ({
   optInAnalytics: vi.fn(),
   optOutAnalytics: vi.fn(),
 }));
-vi.mock("@/lib/analytics", () => analytics);
+vi.mock("@/lib/analytics-identity", () => analytics);
 
 import { AnalyticsPreference } from "./analytics-preference";
 

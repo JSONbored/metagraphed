@@ -53,7 +53,7 @@ describe("server PostHog exception seam (#14206)", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const { url, init, body } = sentPayload(fetchMock);
-    expect(url).toBe("https://us.i.posthog.com/capture/");
+    expect(url).toBe("https://us.i.posthog.com/i/v0/e/");
     expect(init.method).toBe("POST");
     expect(body.api_key).toBe("phc_test_token");
     expect(body.event).toBe("$exception");

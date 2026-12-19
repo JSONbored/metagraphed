@@ -12,7 +12,7 @@ import { boundedErrorDetail, boundedLabel, boundedPathname } from "./telemetry-m
  * handler. Those are the failures an operator most needs to see, and they
  * previously reached only `console.error` / `wrangler tail`.
  *
- * This reports them straight to PostHog's capture API -- the same endpoint,
+ * This reports them straight to PostHog's capture API -- the same `/i/v0/e/` endpoint,
  * project token, and payload shape `src/usage-telemetry.ts` already uses from
  * the API Worker -- with strictly bounded metadata: error type, capped
  * message, failure kind, method and query-free path. No stacks, headers,
@@ -35,7 +35,7 @@ export interface ServerFailureContext {
   pathname?: string;
 }
 
-const POSTHOG_CAPTURE_URL = "https://us.i.posthog.com/capture/";
+const POSTHOG_CAPTURE_URL = "https://us.i.posthog.com/i/v0/e/";
 const SERVER_DISTINCT_ID = "metagraph.sh-ssr";
 export const SERVER_EXCEPTION_WINDOW_MS = 60_000;
 export const SERVER_EXCEPTION_ISOLATE_CAP = 20;

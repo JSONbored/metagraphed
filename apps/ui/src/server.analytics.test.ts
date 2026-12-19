@@ -25,7 +25,7 @@ function parseCaptures(fetchMock: ReturnType<typeof vi.fn>): CaptureCall[] {
 
 function captureBodies(fetchMock: ReturnType<typeof vi.fn>) {
   return parseCaptures(fetchMock)
-    .filter((call) => call.url === "https://us.i.posthog.com/capture/")
+    .filter((call) => call.url === "https://us.i.posthog.com/i/v0/e/")
     .map((call) => JSON.parse(String(call.init.body)) as Record<string, unknown>);
 }
 
@@ -110,7 +110,7 @@ describe("SSR and proxy failures reach the PostHog exception seam (#14206)", () 
       });
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url === "https://us.i.posthog.com/capture/") {
+      if (url === "https://us.i.posthog.com/i/v0/e/") {
         return Promise.resolve(new Response(null, { status: 200 }));
       }
       return Promise.reject(new Error(`upstream down: ${url}`));

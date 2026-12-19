@@ -4,8 +4,8 @@ import type { ConnectedWallet } from "@/lib/metagraphed/wallet";
 import { ApiError } from "@/lib/metagraphed/client";
 
 const syncAccountAnalytics = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/analytics", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/analytics")>()),
+vi.mock("@/lib/analytics-identity", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/analytics-identity")>()),
   syncAccountAnalytics,
 }));
 

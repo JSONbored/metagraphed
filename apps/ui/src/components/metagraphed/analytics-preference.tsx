@@ -5,7 +5,7 @@ import {
   isAnalyticsOptedOut,
   optInAnalytics,
   optOutAnalytics,
-} from "@/lib/analytics";
+} from "@/lib/analytics-identity";
 
 type AnalyticsChoice = "on" | "off";
 

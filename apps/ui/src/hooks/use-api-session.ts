@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/metagraphed/client";
 import { signMessage } from "@/lib/metagraphed/wallet-injected";
-import { isValidAnalyticsAccountId, syncAccountAnalytics } from "@/lib/analytics";
+import { isValidAnalyticsAccountId, syncAccountAnalytics } from "@/lib/analytics-identity";
 import type { ConnectedWallet } from "@/lib/metagraphed/wallet";
 
 const SESSION_STORAGE_KEY = "metagraphed:api-session";
