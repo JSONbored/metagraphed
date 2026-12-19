@@ -744,7 +744,9 @@ describe("featureFlagSnapshotProperties", () => {
     assert.deepEqual(featureFlagSnapshotProperties(null), {});
     assert.deepEqual(featureFlagSnapshotProperties(undefined), {});
     assert.deepEqual(
-      featureFlagSnapshotProperties("nope" as unknown as Record<string, unknown>),
+      featureFlagSnapshotProperties(
+        "nope" as unknown as Record<string, unknown>,
+      ),
       {},
     );
   });

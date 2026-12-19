@@ -15,7 +15,8 @@ interface Fixture {
 }
 
 async function run(
-  mode: "dry-run" | "floor-skip" | "kv-success" | "kv-failure" | "kv-spawn-error",
+  mode:
+    "dry-run" | "floor-skip" | "kv-success" | "kv-failure" | "kv-spawn-error",
 ): Promise<Fixture> {
   const fixture: Fixture = {
     captured: [],
@@ -62,7 +63,11 @@ async function run(
       if (mode === "kv-failure")
         return { status: 1, stderr: "wrangler exploded" };
       if (mode === "kv-spawn-error")
-        return { status: null, signal: "SIGTERM", error: new Error("spawn ENOENT") };
+        return {
+          status: null,
+          signal: "SIGTERM",
+          error: new Error("spawn ENOENT"),
+        };
       return { status: 0, stderr: "" };
     },
   }));

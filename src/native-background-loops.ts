@@ -170,28 +170,30 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
         telemetryRefreshing ??= evaluateNativeBackgroundTelemetrySnapshot(
           telemetry.env,
           telemetry.deps ?? {},
-        ).then(
-          (snapshot) => {
-            telemetrySnapshot = snapshot;
-            telemetrySnapshotAt = Date.now();
-            return snapshot;
-          },
-          () => {
-            // An evaluation that somehow threw must neither wedge the
-            // single-flight slot nor flip the gate: the declared default
-            // (ON) holds, memoized for this window so a failing PostHog is
-            // asked at most once per window rather than once per turn.
-            const fallback: Record<string, boolean> = {};
-            telemetrySnapshot = fallback;
-            telemetrySnapshotAt = Date.now();
-            return fallback;
-          },
-          // The slot is per-evaluation, not per-process: once a read
-          // settles (either way), the next expired memo window evaluates
-          // again.
-        ).finally(() => {
-          telemetryRefreshing = undefined;
-        });
+        )
+          .then(
+            (snapshot) => {
+              telemetrySnapshot = snapshot;
+              telemetrySnapshotAt = Date.now();
+              return snapshot;
+            },
+            () => {
+              // An evaluation that somehow threw must neither wedge the
+              // single-flight slot nor flip the gate: the declared default
+              // (ON) holds, memoized for this window so a failing PostHog is
+              // asked at most once per window rather than once per turn.
+              const fallback: Record<string, boolean> = {};
+              telemetrySnapshot = fallback;
+              telemetrySnapshotAt = Date.now();
+              return fallback;
+            },
+            // The slot is per-evaluation, not per-process: once a read
+            // settles (either way), the next expired memo window evaluates
+            // again.
+          )
+          .finally(() => {
+            telemetryRefreshing = undefined;
+          });
         return nativeBackgroundTelemetryEnabled(await telemetryRefreshing);
       }
     : undefined;
