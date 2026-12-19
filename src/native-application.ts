@@ -263,10 +263,12 @@ export async function createNativeApplication(
   const service = (owner: "data" | "registry"): NativeInternalService => ({
     fetch(input, init) {
       const parent = scope.getStore();
-      if (!parent?.context?.active || parent.context.signal.aborted)
+      if (!parent?.context?.active)
         return Promise.reject(
           new Error("Native internal call has no active invocation"),
         );
+      if (parent.context.signal.aborted)
+        return Promise.reject(parent.context.signal.reason);
       if (
         parent.depth >= limits.maxDepth ||
         parent.calls.count >= limits.maxCalls ||

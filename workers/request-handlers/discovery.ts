@@ -398,7 +398,7 @@ export async function mcpServerCardResponse(
     MCP_PROMPTS,
     MCP_SERVER_INFO,
     MCP_INSTRUCTIONS,
-    MCP_PROTOCOL_VERSIONS,
+    MCP_SUPPORTED_PROTOCOL_VERSIONS,
     MCP_CAPABILITIES,
     MCP_REGISTRY_META,
     MCP_RESOURCE_TEMPLATES,
@@ -418,7 +418,7 @@ export async function mcpServerCardResponse(
     documentation: `${base}/llms.txt`,
     endpoint: `${base}/mcp`,
     transport: "streamable-http",
-    protocol_versions: MCP_PROTOCOL_VERSIONS,
+    protocol_versions: MCP_SUPPORTED_PROTOCOL_VERSIONS,
     // #8967: this said "none", which is false and has been for some time.
     // /mcp is a live OAuth 2.1 protected resource: a Bearer token it cannot
     // validate gets a 401 carrying

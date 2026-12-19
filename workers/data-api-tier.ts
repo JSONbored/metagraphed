@@ -352,6 +352,12 @@ export async function tryDataApiTier(
       upstream = undefined;
       transportError = err;
     }
+    // A caller that disconnected left no response to build: do not retry the
+    // internal call or capture the cancellation as an upstream exception.
+    if (request.signal.aborted) {
+      await upstream?.body?.cancel();
+      return null;
+    }
     // A capacity refusal is answered at once and never asked again: the
     // second ask lands on the same saturated pool (#13571).
     if (upstream?.headers.get(CAPACITY_REFUSAL_HEADER)) {

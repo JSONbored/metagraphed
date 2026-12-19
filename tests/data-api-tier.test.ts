@@ -314,6 +314,42 @@ test("tryDataApiTier: a persistent transport throw still degrades after the cap"
   assert.equal(currentDataApiTierFallbackGeneration(), before + 1);
 });
 
+test("tryDataApiTier: an aborted caller is not retried or captured", async () => {
+  const before = currentDataApiTierFallbackGeneration();
+  let calls = 0;
+  const errors: unknown[] = [];
+  const spy = vi.spyOn(console, "error").mockImplementation((...args) => {
+    errors.push(args);
+  });
+  const controller = new AbortController();
+  const env = mockEnv({
+    METAGRAPH_NEURONS_SOURCE: "data-api",
+    POSTHOG_PROJECT_TOKEN: "phc_test_token",
+    POSTHOG_CAPTURE_FETCH: async () => new Response("{}", { status: 200 }),
+    DATA_API: dataApi(async () => {
+      calls += 1;
+      controller.abort(new Error("caller cancelled"));
+      throw new Error("caller cancelled");
+    }),
+  });
+  try {
+    const request = new Request("https://api.metagraph.sh/api/v1/health", {
+      signal: controller.signal,
+    });
+    const result = await tryDataApiTier(
+      env,
+      request,
+      "METAGRAPH_NEURONS_SOURCE",
+    );
+    assert.equal(result, null);
+    assert.equal(calls, 1);
+    assert.deepEqual(errors, []);
+    assert.equal(currentDataApiTierFallbackGeneration(), before);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 test("tryDataApiTier: the failing request PATH is in the message, masked", async () => {
   // #10665 was unanswerable for sixteen days because the capture named the
   // FLAG and never the request: "DATA_API returned 502" with no way to tell

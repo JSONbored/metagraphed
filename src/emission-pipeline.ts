@@ -60,6 +60,17 @@ export interface SubnetPipelineInput {
   subtoken_enabled: boolean;
   /** `NetworkRegistrationAllowed`. Stage 0. */
   registration_allowed: boolean;
+  /**
+   * Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's
+   * maturity discount (`effective_price` from get_all_emission_gate_info).
+   * Absent on historical captures, where raw moving_price is the input.
+   */
+  effective_price?: number | null;
+  /**
+   * Runtime 600+ stage-3 credited-flow multiplier for this subnet. Used only
+   * when `flowGateEnabled`; absent/undefined means 1.
+   */
+  flow_gate_multiplier?: number | null;
 }
 
 export interface PipelineParameters {
@@ -69,6 +80,10 @@ export interface PipelineParameters {
   theta: number;
   /** `EmissionGateExponent`, or DEFAULT_EMISSION_GATE_EXPONENT when unset. */
   exponent: number;
+  /** PriceGateEnabled; absent means true (runtime default). */
+  priceGateEnabled?: boolean;
+  /** FlowGateEnabled; absent means false (runtime 600 default). */
+  flowGateEnabled?: boolean;
 }
 
 /** Why a subnet took no part in stage 1. */
@@ -194,7 +209,13 @@ export function reconstructEmissionPipeline(input: {
   subnets: readonly SubnetPipelineInput[];
   parameters: PipelineParameters;
 }): PipelineReconstruction {
-  const { theta, exponent, block = 0 } = input.parameters;
+  const {
+    theta,
+    exponent,
+    block = 0,
+    priceGateEnabled = true,
+    flowGateEnabled = false,
+  } = input.parameters;
   const priceOnly = block >= FINNEY_PRICE_ONLY_FROM;
   const rows: SubnetPipelineStages[] = [];
   // Eligible rows are carried in a NON-NULLABLE working shape and projected
@@ -207,6 +228,7 @@ export function reconstructEmissionPipeline(input: {
     burned: number;
     weighted: number;
     gated: number;
+    flowMultiplier: number;
   }[] = [];
 
   for (const subnet of input.subnets) {
@@ -230,12 +252,27 @@ export function reconstructEmissionPipeline(input: {
     };
     rows.push(row);
     if (reason === null) {
+      const effective =
+        typeof subnet.effective_price === "number" &&
+        Number.isFinite(subnet.effective_price) &&
+        subnet.effective_price >= 0
+          ? subnet.effective_price
+          : null;
+      const flowMultiplier =
+        typeof subnet.flow_gate_multiplier === "number" &&
+        Number.isFinite(subnet.flow_gate_multiplier) &&
+        subnet.flow_gate_multiplier >= 0
+          ? subnet.flow_gate_multiplier
+          : 1;
       eligible.push({
         row,
-        price: positive(subnet.moving_price) ? subnet.moving_price : 0,
+        price:
+          effective ??
+          (positive(subnet.moving_price) ? subnet.moving_price : 0),
         burned: row.miner_burned,
         weighted: 0,
         gated: 0,
+        flowMultiplier,
       });
     }
   }
@@ -258,13 +295,14 @@ export function reconstructEmissionPipeline(input: {
     e.row.weighted_share = e.weighted;
   }
 
-  // Stage 4.
-  const totalGated = eligible.reduce(
-    (sum, e) => sum + e.weighted * emissionGate(e.weighted, theta, exponent),
-    0,
-  );
+  // Stage 4 (price gate; PriceGateEnabled defaults true and can be off).
+  const gatedWeight = (e: { weighted: number }) =>
+    priceGateEnabled
+      ? e.weighted * emissionGate(e.weighted, theta, exponent)
+      : e.weighted;
+  const totalGated = eligible.reduce((sum, e) => sum + gatedWeight(e), 0);
   for (const e of eligible) {
-    const gated = e.weighted * emissionGate(e.weighted, theta, exponent);
+    const gated = gatedWeight(e);
     // When every gated share underflows to zero the runtime restores the
     // ungated shares so the block's emission cannot be stranded.
     e.gated = totalGated > 0 ? gated / totalGated : e.weighted;
@@ -273,13 +311,21 @@ export function reconstructEmissionPipeline(input: {
     e.row.distance_to_bar = positive(theta) ? e.weighted / theta : null;
   }
 
-  // Stage 5: disabled subnets are zeroed and their share redistributed.
+  // Stage 3/5: optional credited-flow multiplier and disabled-subnet
+  // redistribution. Runtime 600 multiplies enabled stage-2 shares by the
+  // flow multiplier before normalizing over enabled subnets.
   const totalEnabled = eligible.reduce(
-    (sum, e) => sum + (e.row.emission_enabled ? e.gated : 0),
+    (sum, e) =>
+      sum +
+      (e.row.emission_enabled
+        ? e.gated * (flowGateEnabled ? e.flowMultiplier : 1)
+        : 0),
     0,
   );
   for (const e of eligible) {
-    const enabled = e.row.emission_enabled ? e.gated : 0;
+    const enabled = e.row.emission_enabled
+      ? e.gated * (flowGateEnabled ? e.flowMultiplier : 1)
+      : 0;
     e.row.final_share = totalEnabled > 0 ? enabled / totalEnabled : 0;
   }
 

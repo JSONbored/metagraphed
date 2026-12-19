@@ -259,10 +259,10 @@ describe("the watchdog tick", () => {
 
   test("records `stale` NAMING the missing date when a series has a hole", async () => {
     answerWith({
-      neuron_daily: series("2026-07-29", 11, 30_100).filter(
+      neuron_daily_members: series("2026-07-29", 11, 30_100).filter(
         (d) => d.date !== "2026-08-06",
       ),
-      account_position_daily: series("2026-07-29", 11, 31_000),
+      account_position_daily_members: series("2026-07-29", 11, 31_000),
     });
     const result = (await runDailySeriesCoverageWatchdog(pgMockEnv(), {
       now: () => 1000,
@@ -278,8 +278,8 @@ describe("the watchdog tick", () => {
 
   test("records `ok` with what it examined when every series is whole", async () => {
     answerWith({
-      neuron_daily: series("2026-07-29", 11),
-      account_position_daily: series("2026-07-29", 11, 31_000),
+      neuron_daily_members: series("2026-07-29", 11),
+      account_position_daily_members: series("2026-07-29", 11, 31_000),
     });
     const result = (await runDailySeriesCoverageWatchdog(pgMockEnv(), {
       now: () => 1000,
@@ -300,8 +300,8 @@ describe("the watchdog tick", () => {
     // A loop that stopped at the first table would have found 08-06 and
     // reported it, looking entirely correct while never checking the second.
     answerWith({
-      neuron_daily: series("2026-07-29", 11),
-      account_position_daily: series("2026-07-29", 11, 31_000).filter(
+      neuron_daily_members: series("2026-07-29", 11),
+      account_position_daily_members: series("2026-07-29", 11, 31_000).filter(
         (d) => d.date !== "2026-08-04",
       ),
     });
@@ -314,12 +314,31 @@ describe("the watchdog tick", () => {
       String(recordedVerdict().detail),
       /account_position_daily: missing 2026-08-04/,
     );
-    for (const { table } of DAILY_SERIES) {
+    for (const { queryTable } of DAILY_SERIES) {
       assert.ok(
-        pg.control.queries.some((q) => q.text.includes(`FROM ${table}`)),
-        `${table} was queried`,
+        pg.control.queries.some((q) => q.text.includes(`FROM ${queryTable}`)),
+        `${queryTable} was queried`,
       );
     }
+  });
+
+  test("selects the normalized member tables the native store actually owns", async () => {
+    const env = pgMockEnv();
+    env.NATIVE_READ_STORE = {
+      ...env.NATIVE_READ_STORE,
+      tables: ["neuron_daily_members", "account_position_daily_members"],
+    };
+    answerWith({
+      neuron_daily_members: series("2026-07-29", 11),
+      account_position_daily_members: series("2026-07-29", 11, 31_000),
+    });
+    const result = (await runDailySeriesCoverageWatchdog(env, {
+      now: () => 1000,
+      recordException: (async () => true) as never,
+    })) as { ok: boolean; alerted: boolean };
+    assert.equal(result.ok, true);
+    assert.equal(result.alerted, false);
+    assert.equal(recordedVerdict().verdict, "ok");
   });
 
   test.each([new Error("connection reset"), "connection reset"])(

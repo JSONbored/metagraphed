@@ -135,6 +135,18 @@ export const ECONOMICS_FIELD_SOURCES = {
     storage: "SubtensorModule.SubnetMovingPrice",
     read_at: "chain_state.block",
   },
+  // Runtime 600 stage-1/stage-3 inspection; both are runtime-computed reads at
+  // the same pinned block, absent on captures before that runtime.
+  emission_effective_price: {
+    kind: "measured",
+    storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
+    read_at: "chain_state.block",
+  },
+  emission_flow_gate_multiplier: {
+    kind: "measured",
+    storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
+    read_at: "chain_state.block",
+  },
   // Read in the same pinned sweep for the deregistration order (#10285), so
   // an immunity verdict is computed against the block the registration height
   // was read at rather than against a later tip.
@@ -256,6 +268,12 @@ export const ECONOMICS_FIELD_SOURCES_LIVE_KV = {
   alpha_in_emission: pinned("SubtensorModule.SubnetAlphaInEmission"),
   alpha_out_emission: pinned("SubtensorModule.SubnetAlphaOutEmission"),
   moving_price_pinned: pinned("SubtensorModule.SubnetMovingPrice"),
+  emission_effective_price: pinned(
+    "SubnetInfoRuntimeApi.get_all_emission_gate_info",
+  ),
+  emission_flow_gate_multiplier: pinned(
+    "SubnetInfoRuntimeApi.get_all_emission_gate_info",
+  ),
   registered_at_block: pinned("SubtensorModule.NetworkRegisteredAt"),
   subnet_mechanism: pinned("SubtensorModule.SubnetMechanism"),
   registration_allowed_pinned: pinned(

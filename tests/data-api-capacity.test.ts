@@ -17,6 +17,7 @@ import {
   tryDataApiTier,
 } from "../workers/data-api-tier.ts";
 import { handleRequest } from "../workers/api.ts";
+import { captureDataApiErrorForTest } from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { mockEnv } from "./row-type.ts";
 
@@ -62,6 +63,25 @@ test("every other store failure stays the opaque 502", async () => {
   assert.equal(response.status, 502);
   assert.equal(response.headers.get(CAPACITY_REFUSAL_HEADER), null);
   assert.deepEqual(await response.json(), { error: "data query failed" });
+});
+
+test("a capacity refusal is not captured as an internal exception", async () => {
+  const captured: unknown[] = [];
+  const env = {
+    ...dataApiEnv(),
+    POSTHOG_PROJECT_TOKEN: "phc_test_token",
+    POSTHOG_CAPTURE_FETCH: async () => {
+      captured.push(true);
+      return new Response("{}", { status: 200 });
+    },
+  };
+  const result = await captureDataApiErrorForTest(
+    new PgRuntimeAtCapacityError(),
+    "/api/v1/subnets/:n/metagraph",
+    env as never,
+  );
+  assert.equal(result, false);
+  assert.deepEqual(captured, []);
 });
 
 test("the tier asks once for a capacity refusal and throws instead of degrading", async () => {

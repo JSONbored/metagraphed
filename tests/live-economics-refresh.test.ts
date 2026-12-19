@@ -54,6 +54,7 @@ import {
 } from "../src/alpha-price-change.ts";
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { CONTRACT_VERSION } from "../src/contracts.ts";
+import { EMISSION_GATE_RUNTIME_API } from "../src/emission-gate-runtime-api.ts";
 import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
 import {
   ChainStateSchema,
@@ -97,6 +98,38 @@ function subnetPrices(entries: [number, bigint][]): string {
       .map(
         ([netuid, rao]) =>
           leHex(BigInt(netuid), 2).slice(2) + leHex(rao, 8).slice(2),
+      )
+      .join("")
+  );
+}
+
+/** SCALE `Vec<EmissionGateInfo>` for runtime 600 tests. */
+function gateInfos(
+  entries: {
+    netuid: number;
+    effectivePrice: number;
+    flowGateMultiplier?: number;
+  }[],
+): string {
+  const n = entries.length;
+  const prefix =
+    n < 64 ? leHex(BigInt(n << 2), 1) : leHex(BigInt((n << 2) | 1), 2);
+  const u64f64 = (value: number) =>
+    (BigInt(Math.round(value * 1_000_000)) * (1n << 64n)) / 1_000_000n;
+  return (
+    prefix +
+    entries
+      .map(
+        (entry) =>
+          u16(entry.netuid).slice(2) +
+          u128(1n << 64n).slice(2) +
+          u128(0n).slice(2) +
+          u128(0n).slice(2) +
+          u128(u64f64(entry.effectivePrice)).slice(2) +
+          u128(1n << 64n).slice(2) +
+          u16(0).slice(2) +
+          u128(u64f64(entry.flowGateMultiplier ?? 1)).slice(2) +
+          u128(u64f64(entry.effectivePrice)).slice(2),
       )
       .join("")
   );
@@ -150,6 +183,8 @@ interface ChainState {
   spec?: number;
   /** current_alpha_price_all's answer; netuid 9 is deliberately unpriced. */
   prices?: unknown;
+  /** get_all_emission_gate_info's answer for runtime 600 tests. */
+  gateInfo?: string;
 }
 
 function defaultChain(): ChainState {
@@ -254,7 +289,10 @@ function chainFetch(chain: ChainState): {
         valueByHash.get((body.params[0] as string).slice(2 + PREFIX.length)) ??
         null;
     } else if (body.method === "state_call") {
-      result = chain.prices;
+      result =
+        body.params[0] === ALPHA_PRICE_RUNTIME_CALL
+          ? chain.prices
+          : chain.gateInfo;
     } else {
       throw new Error(`unexpected method ${body.method}`);
     }
@@ -1313,4 +1351,73 @@ test("native live economics reads the aggregate capability before relational own
   assert.equal(puts.length, 1);
   assert.equal(aggregateRows.mock.calls.length, 1);
   assert.equal(queries.length, 2);
+});
+describe("runtime 600 maturity and gate switches", () => {
+  test("runtime 600 defaults absent gate flags and leaves lambda null", async () => {
+    const chain = defaultChain();
+    chain.header = { number: "0x" + (9_760_000).toString(16) };
+    chain.spec = 600;
+    chain.gateInfo = gateInfos([{ netuid: 64, effectivePrice: 0.5 }]);
+    const { env, readArtifact, puts } = harness();
+    const { impl } = chainFetch(chain);
+    const result = await refreshLiveEconomics(env, {
+      readArtifact,
+      fetchImpl: impl,
+      now: NOW,
+    });
+    assert.equal(result.ok, true);
+    const blob = JSON.parse(puts[0]!.value);
+    assert.equal(blob.chain_state.emission_price_gate_enabled, true);
+    assert.equal(blob.chain_state.emission_flow_gate_enabled, false);
+    assert.equal(blob.chain_state.emission_price_maturity_lambda, null);
+  });
+
+  test("captures effective prices and gate flags without inventing fields when off", async () => {
+    for (const flowGate of [false, true]) {
+      const chain = defaultChain();
+      chain.header = { number: "0x" + (9_760_000).toString(16) };
+      chain.spec = 600;
+      chain.values.price_gate_enabled = "0x01";
+      chain.values.flow_gate_enabled = flowGate ? "0x01" : "0x00";
+      chain.values.flow_price_maturity_lambda = u128(1n << 64n);
+      chain.gateInfo = gateInfos([
+        {
+          netuid: 64,
+          effectivePrice: 0.5,
+          flowGateMultiplier: 0.25,
+        },
+      ]);
+      const { env, readArtifact, puts } = harness();
+      const { impl, calls } = chainFetch(chain);
+      const result = await refreshLiveEconomics(env, {
+        readArtifact,
+        fetchImpl: impl,
+        now: NOW,
+      });
+      assert.equal(result.ok, true);
+      const blob = JSON.parse(puts[0]!.value);
+      assert.equal(
+        blob.subnets.find((r: Row) => r.netuid === 64).emission_effective_price,
+        0.5,
+      );
+      const row = blob.subnets.find((r: Row) => r.netuid === 64);
+      if (flowGate) {
+        assert.equal(row.emission_flow_gate_multiplier, 0.25);
+      } else {
+        assert.equal("emission_flow_gate_multiplier" in row, false);
+      }
+      assert.equal(blob.chain_state.emission_price_gate_enabled, true);
+      assert.equal(blob.chain_state.emission_flow_gate_enabled, flowGate);
+      assert.equal(blob.chain_state.emission_price_maturity_lambda, 1);
+      assert.ok(
+        calls.some(
+          (call) =>
+            call.method === "state_call" &&
+            call.params[0] === EMISSION_GATE_RUNTIME_API,
+        ),
+      );
+      assert.doesNotThrow(() => ChainStateSchema.parse(blob.chain_state));
+      assert.doesNotThrow(() => SubnetEconomicsSchema.parse(row));
+    }
+  });
 });

@@ -11,6 +11,7 @@ type HexMap = Record<string, string>;
 const maps = fixture.maps as unknown as Record<string, HexMap>;
 const values = fixture.values as unknown as Record<string, string | null>;
 const itemHashes = fixture.item_hashes as Record<string, string>;
+const runtimeSpec = (fixture as { runtime_spec?: number }).runtime_spec ?? 470;
 export const FIXTURE_PARENT_HASH = "0x" + "ab".repeat(32);
 
 export const MEMBERSHIP_ITEM = "0e30450fc4d507a846032a7fa65d9a43";
@@ -56,6 +57,8 @@ export function fixtureFetch(
         parentHash: FIXTURE_PARENT_HASH,
       };
     if (method === "chain_getBlockHash") return fixture.block_hash;
+    if (method === "state_getRuntimeVersion")
+      return { specVersion: runtimeSpec };
     if (method === "state_getKeysPaged") {
       return membershipKeys(String(params[0]), values.total_networks!);
     }

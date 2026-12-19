@@ -2592,6 +2592,13 @@ export const MCP_PROTOCOL_VERSIONS = [
   "2025-03-26",
   "2024-11-05",
 ];
+// Modern (per-request metadata) revision; legacy initialize negotiation stays
+// on the list above so old clients keep the 2025-11-25 handshake.
+export const MCP_MODERN_PROTOCOL_VERSION = "2026-07-28";
+export const MCP_SUPPORTED_PROTOCOL_VERSIONS = [
+  ...MCP_PROTOCOL_VERSIONS,
+  MCP_MODERN_PROTOCOL_VERSION,
+];
 const MCP_LATEST_PROTOCOL = MCP_PROTOCOL_VERSIONS[0];
 
 /**
@@ -19296,6 +19303,7 @@ const MCP_SELF_INSTRUMENTED_METHODS = new Set(["tools/call"]);
 // exception labels. Getting it right in one place and wrong in the next is how
 // that class of bug survives.
 const MCP_LABELLED_METHODS = new Set([
+  "server/discover",
   "initialize",
   "ping",
   "tools/list",
@@ -21153,13 +21161,13 @@ async function readLimitedMcpBody(request: Request) {
 // a compliant client would never send one there).
 function validateMcpProtocolVersionHeader(request: Request) {
   const header = request.headers.get("mcp-protocol-version");
-  if (!header || MCP_PROTOCOL_VERSIONS.includes(header)) return null;
+  if (!header || MCP_SUPPORTED_PROTOCOL_VERSIONS.includes(header)) return null;
   return jsonResponse(
     rpcError(
       null,
       RPC_INVALID_REQUEST,
       `Unsupported MCP-Protocol-Version: ${header}. Supported: ` +
-        `${MCP_PROTOCOL_VERSIONS.join(", ")}.`,
+        `${MCP_SUPPORTED_PROTOCOL_VERSIONS.join(", ")}.`,
     ),
     400,
     { [MCP_REFUSAL_HEADER]: "unsupported_protocol_version" },
@@ -22019,6 +22027,200 @@ export function mcpAuthChallenge(
   );
 }
 
+const MCP_MODERN_CACHEABLE_METHODS = new Set([
+  "server/discover",
+  "tools/list",
+  "resources/list",
+  "resources/templates/list",
+  "resources/read",
+  "prompts/list",
+]);
+
+const MCP_MODERN_METHODS = new Set([
+  "server/discover",
+  "tools/list",
+  "tools/call",
+  "resources/list",
+  "resources/templates/list",
+  "resources/read",
+  "prompts/list",
+  "prompts/get",
+  "completion/complete",
+]);
+
+function modernMcpCacheTtl(method: string): number {
+  return method === "tools/list" || method === "server/discover"
+    ? 300_000
+    : 60_000;
+}
+
+function modernMcpHeaderName(raw: string | null): string | null {
+  if (raw === null) return null;
+  if (raw.startsWith("=?base64?") && raw.endsWith("?=")) {
+    try {
+      const binary = atob(raw.slice(9, -2));
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
+        bytes,
+      );
+    } catch {
+      return null;
+    }
+  }
+  return raw;
+}
+
+function modernMcpHeaderMismatch(id: unknown, message: string) {
+  return jsonResponse(
+    rpcError(id, -32020, `Header mismatch: ${message}`),
+    400,
+    { [MCP_REFUSAL_HEADER]: "bad_request" },
+  );
+}
+
+function isModernMcpRequest(request: Request, body: unknown): boolean {
+  if (
+    request.headers.get("mcp-protocol-version") === MCP_MODERN_PROTOCOL_VERSION
+  )
+    return true;
+  const messages = Array.isArray(body) ? body : [body];
+  return messages.some((message) => {
+    const row = rowOf(message);
+    const meta = rowOf(rowOf(row?.params)?._meta);
+    return (
+      meta?.["io.modelcontextprotocol/protocolVersion"] ===
+      MCP_MODERN_PROTOCOL_VERSION
+    );
+  });
+}
+
+async function serveModernMcpRequest(
+  request: Request,
+  body: unknown,
+  ctx: McpCtx,
+): Promise<Response> {
+  const startedAt = Date.now();
+  if (Array.isArray(body)) {
+    return jsonResponse(
+      rpcError(null, RPC_INVALID_REQUEST, "Batches are not supported."),
+      400,
+      { [MCP_REFUSAL_HEADER]: "batch_too_large" },
+    );
+  }
+  const message = rowOf(body);
+  if (!isDispatchableJsonRpcMessage(message)) {
+    return jsonResponse(
+      rpcError(
+        rowOf(body)?.id ?? null,
+        RPC_INVALID_REQUEST,
+        "Invalid JSON-RPC request.",
+      ),
+      400,
+    );
+  }
+  const id =
+    message.id === undefined || message.id === null ? null : message.id;
+  const method = message.method;
+  if (id === null)
+    return new Response(null, { status: 202, headers: MCP_HEADERS });
+  const headerVersion = request.headers.get("mcp-protocol-version");
+  if (headerVersion !== MCP_MODERN_PROTOCOL_VERSION) {
+    return modernMcpHeaderMismatch(
+      id,
+      `MCP-Protocol-Version header '${headerVersion ?? ""}' does not match modern request`,
+    );
+  }
+  const params = rowOf(message.params);
+  const meta = rowOf(params?._meta);
+  if (
+    meta?.["io.modelcontextprotocol/protocolVersion"] !==
+    MCP_MODERN_PROTOCOL_VERSION
+  ) {
+    return modernMcpHeaderMismatch(
+      id,
+      "request _meta must declare io.modelcontextprotocol/protocolVersion",
+    );
+  }
+  const headerMethod = request.headers.get("mcp-method");
+  if (headerMethod !== method) {
+    return modernMcpHeaderMismatch(
+      id,
+      `Mcp-Method header '${headerMethod ?? ""}' does not match '${method}'`,
+    );
+  }
+  if (
+    method === "tools/call" ||
+    method === "resources/read" ||
+    method === "prompts/get"
+  ) {
+    const field = method === "resources/read" ? "uri" : "name";
+    const expected = params?.[field];
+    const actual = modernMcpHeaderName(request.headers.get("mcp-name"));
+    if (typeof expected !== "string" || actual !== expected) {
+      return modernMcpHeaderMismatch(
+        id,
+        `Mcp-Name header '${actual ?? ""}' does not match request ${field}`,
+      );
+    }
+  }
+  if (!MCP_MODERN_METHODS.has(method)) {
+    return jsonResponse(
+      rpcError(id, RPC_METHOD_NOT_FOUND, `Unknown method: ${method}`),
+      404,
+    );
+  }
+  if (method === "server/discover") {
+    scheduleMcpProtocolUsageEvent(ctx, method, true, Date.now() - startedAt);
+    const capabilities = {
+      tools: { listChanged: false },
+      resources: { listChanged: false },
+      prompts: { listChanged: false },
+      completions: {},
+    };
+    return jsonResponse(
+      rpcResult(id, {
+        resultType: "complete",
+        supportedVersions: [
+          MCP_MODERN_PROTOCOL_VERSION,
+          ...MCP_PROTOCOL_VERSIONS,
+        ],
+        capabilities,
+        _meta: { "io.modelcontextprotocol/serverInfo": MCP_SERVER_INFO },
+        instructions:
+          ctx.profile === "discovery"
+            ? MCP_DISCOVERY_INSTRUCTIONS
+            : MCP_INSTRUCTIONS,
+        ttlMs: modernMcpCacheTtl(method),
+        cacheScope: "public",
+      }),
+    );
+  }
+  const dispatched = (await dispatchMessage(message, ctx))!;
+  if ("error" in dispatched) return jsonResponse(dispatched);
+  const result = dispatched.result;
+  if (
+    method === "tools/call" &&
+    rowOf(result.structuredContent)?.resultType === "input_required"
+  ) {
+    const structured = rowOf(result.structuredContent)!;
+    return jsonResponse(
+      rpcResult(id, {
+        resultType: "input_required",
+        inputRequests: structured.inputRequests,
+        requestState: structured.requestState,
+      }),
+    );
+  }
+  const modernResult: Row = {
+    resultType: "complete",
+    ...result,
+    ...(MCP_MODERN_CACHEABLE_METHODS.has(method)
+      ? { ttlMs: modernMcpCacheTtl(method), cacheScope: "public" }
+      : {}),
+  };
+  return jsonResponse(rpcResult(id, modernResult));
+}
+
 async function dispatchMcpRequest(
   request: Request,
   env: Env,
@@ -22083,6 +22285,20 @@ async function dispatchMcpRequest(
     return mcpInsufficientScope(["the event stream"], [CLIENT_READ_SCOPE]);
 
   if (request.method !== "POST") {
+    if (
+      request.headers.get("mcp-protocol-version") ===
+      MCP_MODERN_PROTOCOL_VERSION
+    ) {
+      return jsonResponse(
+        rpcError(
+          null,
+          RPC_INVALID_REQUEST,
+          "Modern MCP Streamable HTTP supports POST only.",
+        ),
+        405,
+        { allow: "POST" },
+      );
+    }
     if (request.method === "GET") {
       return handleMcpStreamRequest(request, env);
     }
@@ -22237,6 +22453,12 @@ async function dispatchMcpRequest(
         { [MCP_REFUSAL_HEADER]: "batch_too_large" },
       );
     }
+  }
+
+  // Modern 2026-07-28 is stateless per-request metadata and is not served by
+  // the legacy SDK v1 envelope (which rejects that revision before handlers).
+  if (isModernMcpRequest(request, body)) {
+    return serveModernMcpRequest(request, body, ctx);
   }
 
   // EVERY WELL-FORMED REQUEST IS SERVED BY THE SDK (#9647 step 4, cut over
