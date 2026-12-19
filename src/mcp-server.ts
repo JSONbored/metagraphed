@@ -22197,7 +22197,7 @@ async function serveModernMcpRequest(
   }
   const dispatched = (await dispatchMessage(message, ctx))!;
   if ("error" in dispatched) return jsonResponse(dispatched);
-  const result = rowOf(dispatched.result) ?? {};
+  const result = dispatched.result;
   if (
     method === "tools/call" &&
     rowOf(result.structuredContent)?.resultType === "input_required"
