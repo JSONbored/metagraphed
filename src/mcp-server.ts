@@ -19288,7 +19288,10 @@ function scheduleMcpToolCallEvent(ctx: McpCtx, event: Row) {
   }
 }
 
-function scheduleMcpUnknownToolEvent(ctx: McpCtx, event: Row) {
+function scheduleMcpUnknownToolEvent(
+  ctx: McpCtx,
+  event: Parameters<typeof recordMcpUnknownToolEvent>[1],
+) {
   try {
     const record = ctx?.recordMcpUnknownToolEvent ?? recordMcpUnknownToolEvent;
     const pending = Promise.resolve(
@@ -19300,7 +19303,10 @@ function scheduleMcpUnknownToolEvent(ctx: McpCtx, event: Row) {
   }
 }
 
-function scheduleMcpInputRequiredEvent(ctx: McpCtx, event: Row) {
+function scheduleMcpInputRequiredEvent(
+  ctx: McpCtx,
+  event: Parameters<typeof recordMcpInputRequiredEvent>[1],
+) {
   try {
     const record =
       ctx?.recordMcpInputRequiredEvent ?? recordMcpInputRequiredEvent;

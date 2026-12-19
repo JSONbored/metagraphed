@@ -981,6 +981,19 @@ describe("current MCP event families and metadata", () => {
     );
   });
 
+  test("large adversarial free text is bounded before redaction", async () => {
+    const calls: Row[] = [];
+    const intent = "A_".repeat(32_768);
+    assert.equal(intent.length, 65_536);
+    await recordMcpToolCallEvent(
+      CONFIGURED,
+      { toolName: "get_subnet", isError: false, durationMs: 1, intent },
+      { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.properties.$mcp_intent, undefined);
+  });
+
   test("tool calls carry bounded input keys, aliases and retry actions only", async () => {
     const calls: Row[] = [];
     await recordMcpToolCallEvent(

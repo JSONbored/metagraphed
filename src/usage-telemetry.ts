@@ -1270,10 +1270,32 @@ function redactMcpCredentialText(value: string): string {
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g, MCP_REDACTED_VALUE);
 }
 
+const MCP_EMAIL_TOKEN =
+  /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}[),.!?;:'"\]]?$/i;
+
+function boundedMcpFreeText(value: string): string {
+  if (value.length <= MAX_MCP_INTENT_CHARS) return value;
+  const bounded = value.slice(0, MAX_MCP_INTENT_CHARS);
+  // Do not leave half of a credential or email at the truncation boundary.
+  let boundary = bounded.length;
+  while (boundary > 0 && !/\s/.test(bounded[boundary - 1])) boundary -= 1;
+  return boundary > 0 ? bounded.slice(0, boundary - 1) : "";
+}
+
+function redactMcpEmails(value: string): string {
+  return value
+    .split(/(\s+)/)
+    .map((token) => {
+      if (token.length > 254 && token.includes("@")) return MCP_REDACTED_VALUE;
+      return MCP_EMAIL_TOKEN.test(token) ? MCP_REDACTED_VALUE : token;
+    })
+    .join("");
+}
+
 /** Credential and personal-data shapes PostHog strips from free-form text. */
 function redactMcpFreeText(value: string): string {
-  return redactMcpCredentialText(value)
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, MCP_REDACTED_VALUE)
+  const bounded = boundedMcpFreeText(value);
+  return redactMcpEmails(redactMcpCredentialText(bounded))
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, MCP_REDACTED_VALUE)
     .replace(/\b\d{3}-\d{2}-\d{4}\b/g, MCP_REDACTED_VALUE)
     .replace(/\b(?:\d[ -]*?){13,19}\b/g, MCP_REDACTED_VALUE)
@@ -1320,10 +1342,15 @@ function redactMcpSensitiveFields(
   budget.nodes -= 1;
   if (depth > MCP_REDACT_MAX_DEPTH) return "[max depth exceeded]";
   if (typeof value === "string") {
-    const redacted = redactMcpCredentialText(value);
+    // Bound work before redaction as well as before copying the result. The
+    // caller can supply a string much larger than this capture's budget.
+    const source = value.slice(0, Math.max(0, budget.characters) + 512);
+    const redacted = redactMcpCredentialText(source);
     const kept = redacted.slice(0, Math.max(0, budget.characters));
     budget.characters -= kept.length;
-    if (kept.length < redacted.length) budget.truncated = true;
+    if (kept.length < redacted.length || source.length < value.length) {
+      budget.truncated = true;
+    }
     return kept;
   }
   if (Array.isArray(value)) {
