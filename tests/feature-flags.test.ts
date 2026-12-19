@@ -254,6 +254,9 @@ describe("evaluateFeatureFlag", () => {
       JSON.stringify({ value: true, fetchedAt: "yesterday" }),
       JSON.stringify({ value: true }),
       JSON.stringify("true"),
+      // Not JSON at all: the read parses the raw stored text itself, so a
+      // corrupted entry fails closed the same way a wrong-shaped one does.
+      "{oops",
     ]) {
       const kv = fakeKv({ [key]: malformed });
       const result = await evaluateFeatureFlag(
