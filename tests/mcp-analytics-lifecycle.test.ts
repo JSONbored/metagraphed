@@ -648,10 +648,14 @@ describe("pre-dispatch refusal identity and suppression accounting", () => {
         ...CONFIGURED_ENV,
         USAGE_DISTINCT_ID_SALT: "test-salt",
       };
-      for (const headers of [
-        { "cf-connecting-ip": "203.0.113.5", "mcp-session-id": "sess-1" },
+      const saltedHeaders: Array<Record<string, string>> = [
+        {
+          "cf-connecting-ip": "203.0.113.5",
+          "mcp-session-id": "sess-1",
+        },
         { "cf-connecting-ip": "203.0.113.5" },
-      ]) {
+      ];
+      for (const headers of saltedHeaders) {
         const before = posted.length;
         await run(
           new Request("https://api.metagraph.sh/mcp", {
