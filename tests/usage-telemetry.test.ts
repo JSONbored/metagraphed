@@ -14,6 +14,7 @@ import {
   MCP_PING_ROUTE,
   MCP_PROTOCOL_ROUTE_PREFIX,
   classifyMcpErrorType,
+  mcpClientCapabilitiesFromMeta,
   resolveDeployment,
   isUsageTelemetryConfigured,
   recordAiDegradedEvent,
@@ -992,6 +993,146 @@ describe("current MCP event families and metadata", () => {
     );
     assert.equal(calls.length, 1);
     assert.equal(calls[0].body.properties.$mcp_intent, undefined);
+  });
+
+  test("client capability projection handles malformed, empty and overlong declarations", () => {
+    const key = "io.modelcontextprotocol/clientCapabilities";
+    assert.equal(mcpClientCapabilitiesFromMeta({}), undefined);
+    assert.equal(mcpClientCapabilitiesFromMeta({ [key]: null }), undefined);
+    const long = "x".repeat(129);
+    assert.deepEqual(
+      mcpClientCapabilitiesFromMeta({
+        [key]: {
+          "": {},
+          invalid: null,
+          elicitation: {},
+          [long]: {},
+          parent: { "": {}, bad: null, child: {}, [long]: {} },
+        },
+      }),
+      ["elicitation", "elicitation.form", "parent", "parent.child"],
+    );
+    const many = Object.fromEntries(
+      Array.from({ length: 40 }, (_, index) => [`cap-${index}`, {}]),
+    );
+    assert.equal(mcpClientCapabilitiesFromMeta({ [key]: many })?.length, 32);
+  });
+
+  test("free text keeps a complete prefix and redacts overlong email tokens", async () => {
+    const cases = [
+      {
+        intent: `${"word ".repeat(500)}${"x".repeat(1900)}`,
+        verify: (value: string) => value.length > 0 && value.length < 2048,
+      },
+      {
+        intent: `${"x".repeat(250)}@example.com`,
+        verify: (value: string) => value === "[redacted]",
+      },
+      {
+        intent: "x".repeat(300),
+        verify: (value: string) => value === "x".repeat(300),
+      },
+    ];
+    for (const { intent, verify } of cases) {
+      const calls: Row[] = [];
+      await recordMcpToolCallEvent(
+        CONFIGURED,
+        { toolName: "get_subnet", isError: false, durationMs: 1, intent },
+        { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+      );
+      assert.equal(verify(calls[0].body.properties.$mcp_intent), true);
+    }
+  });
+
+  test("input metadata filters empty and overlong names and omits an empty alias list", async () => {
+    const calls: Row[] = [];
+    await recordMcpToolCallEvent(
+      CONFIGURED,
+      {
+        toolName: "get_subnet",
+        isError: false,
+        durationMs: 1,
+        inputKeys: [
+          "",
+          "x".repeat(65),
+          ...Array.from({ length: 25 }, (_, i) => `key-${i}`),
+        ],
+        inputAliasesUsed: [],
+      },
+      { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+    );
+    const properties = calls[0].body.properties;
+    assert.equal(properties.$mcp_input_keys.length, 20);
+    assert.equal(properties.$mcp_input_keys.includes(""), false);
+    assert.equal(properties.$mcp_input_keys.includes("x".repeat(65)), false);
+    assert.equal(properties.$mcp_input_aliases_used, undefined);
+  });
+
+  test("unknown and input-required recorders reject unconfigured and malformed events", async () => {
+    const calls: Row[] = [];
+    const deps = { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) };
+    assert.equal(
+      await recordMcpUnknownToolEvent(mockEnv(), { toolName: "x" }, deps),
+      false,
+    );
+    assert.equal(
+      await recordMcpInputRequiredEvent(
+        mockEnv(),
+        {
+          toolName: "get_subnet",
+          durationMs: 1,
+        },
+        deps,
+      ),
+      false,
+    );
+    for (const event of [
+      { toolName: "get_subnet", durationMs: Number.NaN },
+      { toolName: "get_subnet", durationMs: -1 },
+      { durationMs: 1 },
+    ]) {
+      assert.equal(
+        await recordMcpInputRequiredEvent(CONFIGURED, event, deps),
+        false,
+      );
+    }
+    assert.equal(calls.length, 0);
+  });
+
+  test("a zero-duration round accepts empty requests, unnamed methods and parameters", async () => {
+    const calls: Row[] = [];
+    assert.equal(
+      await recordMcpInputRequiredEvent(
+        CONFIGURED,
+        {
+          toolName: "get_subnet",
+          durationMs: 0,
+          parameters: { netuid: 1 },
+          inputRequests: {
+            bad: null,
+            unknown: { method: "", params: { private: true } },
+          },
+        },
+        { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+      ),
+      true,
+    );
+    const properties = calls[0].body.properties;
+    assert.equal(properties.$mcp_duration_ms, undefined);
+    assert.deepEqual(properties.$mcp_parameters, { netuid: 1 });
+    assert.deepEqual(properties.$mcp_input_requests, { bad: {}, unknown: {} });
+    assert.deepEqual(properties.$mcp_input_request_methods, []);
+    assert.equal(properties.$mcp_input_responses, undefined);
+  });
+
+  test("a null request map is captured as an empty question", async () => {
+    const calls: Row[] = [];
+    await recordMcpInputRequiredEvent(
+      CONFIGURED,
+      { toolName: "get_subnet", durationMs: 1, inputRequests: null },
+      { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+    );
+    assert.deepEqual(calls[0].body.properties.$mcp_input_requests, {});
   });
 
   test("tool calls carry bounded input keys, aliases and retry actions only", async () => {

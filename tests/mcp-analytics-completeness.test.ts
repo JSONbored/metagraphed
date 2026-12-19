@@ -180,9 +180,62 @@ describe("current request-scoped analytics", () => {
         JSON.stringify(body.result.content).includes("conversation_id"),
         false,
       );
+
+      const handle = "0198f2d6-abcd-7123-8456-789abcdef012";
+      const accepted = await callTool("get_contracts", {
+        conversation_id: handle,
+      });
+      assert.equal(accepted.mcp[0].conversationId, handle);
+      assert.equal(
+        JSON.stringify(accepted.body.result.content).includes(
+          "conversation_id",
+        ),
+        false,
+      );
+
+      const rejected = await callTool(
+        "get_contracts",
+        {},
+        {
+          recordMcpInputRequiredEvent: () =>
+            Promise.reject(new Error("posthog down")),
+        },
+      );
+      assert.equal(
+        rejected.body.result.structuredContent.resultType,
+        "input_required",
+      );
     } finally {
       handler.mockRestore();
     }
+  });
+  test("unknown-tool recorder rejection and a finished invocation stay harmless", async () => {
+    const rejected = await callTool(
+      "no_such_tool_at_all",
+      {},
+      {
+        recordMcpUnknownToolEvent: () =>
+          Promise.reject(new Error("posthog down")),
+      },
+    );
+    assert.equal(rejected.body.result.isError, true);
+    const finished = await callTool(
+      "no_such_tool_at_all",
+      {},
+      {
+        executionCtx: {
+          waitUntil() {
+            throw new Error("invocation already finished");
+          },
+        },
+      },
+    );
+    assert.equal(finished.body.result.isError, true);
+  });
+
+  test("a call without either search alias emits no alias-use label", async () => {
+    const { mcp } = await callTool("search_subnets");
+    assert.equal(mcp[0].inputAliasesUsed, undefined);
   });
 });
 
@@ -675,6 +728,57 @@ describe("the default recorders, with nothing injected", () => {
       (unknown.body as Row).properties.$mcp_tool_name,
       "unregistered_tool",
     );
+  });
+
+  test("an input-required round posts through the default recorder", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    assert.ok(tool);
+    const handler = vi.spyOn(tool, "handler").mockResolvedValue({
+      resultType: "input_required",
+      inputRequests: {
+        confirm: {
+          method: "elicitation/create",
+          params: { message: "Confirm" },
+        },
+      },
+    });
+    const scheduled: Promise<unknown>[] = [];
+    try {
+      const posted = await withStubbedFetch(async () => {
+        await handleMcpRequest(
+          new Request("https://api.metagraph.sh/mcp", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name: "get_contracts", arguments: {} },
+            }),
+          }),
+          CONFIGURED_ENV as unknown as Env,
+          makeDeps({
+            executionCtx: {
+              waitUntil: (p: Promise<unknown>) => scheduled.push(p),
+            },
+          }),
+        );
+        await Promise.all(scheduled);
+      });
+      const round = posted.find(
+        (p) => (p.body as Row).event === "$mcp_input_required",
+      );
+      assert.ok(
+        round,
+        "the default recorder should post the input-required round",
+      );
+      assert.equal(
+        posted.some((p) => (p.body as Row).event === "$mcp_tool_call"),
+        false,
+      );
+    } finally {
+      handler.mockRestore();
+    }
   });
 
   test("a refusal posts mcp_request_refused through the platform fetch, with no user-agent", async () => {
