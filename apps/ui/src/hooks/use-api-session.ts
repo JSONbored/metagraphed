@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/metagraphed/client";
 import { signMessage } from "@/lib/metagraphed/wallet-injected";
+import { isValidAnalyticsAccountId, syncAccountAnalytics } from "@/lib/analytics";
 import type { ConnectedWallet } from "@/lib/metagraphed/wallet";
 
 const SESSION_STORAGE_KEY = "metagraphed:api-session";
@@ -92,6 +93,70 @@ export async function performWalletSignIn(
 }
 
 /**
+ * Read the JSON payload claim of a wallet session token locally.
+ *
+ * The token is `base64url(JSON).signature` (src/wallet-auth.ts); this reads
+ * the payload only so analytics can name the account the same way the API
+ * already does. The signature is never inspected or sent anywhere.
+ */
+export function decodeSessionTokenPayload(token: string): Record<string, unknown> | null {
+  if (typeof token !== "string" || !token) return null;
+  const dot = token.lastIndexOf(".");
+  if (dot <= 0) return null;
+  try {
+    const encoded = token.slice(0, dot).replace(/-/g, "+").replace(/_/g, "/");
+    const padded = encoded + "=".repeat((4 - (encoded.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The analytics identity for a wallet session (#14206).
+ *
+ * The API records authenticated usage under PostHog distinct id
+ * `account:<accountId>` (`USAGE_ACCOUNT_NAMESPACE`, numeric `rpc_accounts`
+ * id). The verify response only exposes ss58, so this reads the signed
+ * token's `account_id` claim locally to join browser events onto that same
+ * API person. Only the numeric id and tier leave this function -- never the
+ * token, signature, or expiry. A token whose own `ss58` claim disagrees with
+ * the stored session address is rejected rather than misattributing.
+ */
+export function sessionAnalyticsIdentity(
+  session: Pick<StoredSession, "token" | "ss58" | "tier"> | null,
+): { accountId: string; tier: string | null } | null {
+  if (!session) return null;
+  const claims = decodeSessionTokenPayload(session.token);
+  if (!claims) return null;
+  if (typeof claims.ss58 === "string" && claims.ss58 !== session.ss58) return null;
+  const rawId = claims.account_id;
+  const accountId =
+    typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0
+      ? String(rawId)
+      : typeof rawId === "string"
+        ? rawId
+        : "";
+  if (!isValidAnalyticsAccountId(accountId)) return null;
+  return { accountId, tier: session.tier };
+}
+
+/** Join browser analytics to the authenticated API identity (#14206), or
+ * reset it when the session ends. Deliberately separate from
+ * `performWalletSignIn`, which stays a pure challenge/sign/verify function. */
+export function syncSessionAnalytics(
+  session: Pick<StoredSession, "token" | "ss58" | "tier"> | null,
+): void {
+  const identity = sessionAnalyticsIdentity(session);
+  syncAccountAnalytics(identity?.accountId ?? null, identity?.tier ?? null);
+}
+
+/**
  * Wallet-signature login for key-management routes (/api/v1/keys) -- distinct
  * from use-wallet.ts's read-only connect flow. Challenge -> sign
  * (signMessage, wallet-injected.ts) -> verify -> a short-lived session token,
@@ -109,11 +174,13 @@ export function useApiSession(wallet: ConnectedWallet | null) {
     if (!wallet) {
       setSession(null);
       setStatus("idle");
+      syncSessionAnalytics(null);
       return;
     }
     const stored = readStoredSession(wallet.address);
     setSession(stored);
     setStatus(stored ? "active" : "idle");
+    syncSessionAnalytics(stored);
   }, [wallet]);
 
   const signIn = useCallback(async () => {
@@ -125,6 +192,7 @@ export function useApiSession(wallet: ConnectedWallet | null) {
       writeStoredSession(next);
       setSession(next);
       setStatus("active");
+      syncSessionAnalytics(next);
     } catch (err) {
       setStatus("error");
       setError(err instanceof ApiError ? err.message : "Sign-in failed. Try again.");
@@ -135,6 +203,7 @@ export function useApiSession(wallet: ConnectedWallet | null) {
     writeStoredSession(null);
     setSession(null);
     setStatus("idle");
+    syncSessionAnalytics(null);
   }, []);
 
   return {

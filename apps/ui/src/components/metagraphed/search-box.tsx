@@ -12,7 +12,7 @@ import {
 import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { searchResolveQuery, semanticSearchQuery } from "@/lib/metagraphed/queries";
 import { classNames } from "@/lib/metagraphed/format";
-import { captureEvent } from "@/lib/analytics";
+import { captureProductEvent } from "@/lib/analytics-events";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import {
   explicitSearchDestination,
@@ -368,7 +368,7 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
-    captureEvent("agent_live_test_run", { mode: "search" });
+    captureProductEvent("agent_live_test_run", { mode: "search" });
     startedAtRef.current = Date.now();
     setLatencyMs(null);
     // Resubmitting the same query retries every failed lookup.

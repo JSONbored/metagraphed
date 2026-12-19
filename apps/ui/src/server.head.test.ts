@@ -194,7 +194,10 @@ describe("SSR entrypoint head parity", () => {
       expect(actual.match(/<meta property="og:image"/g)).toHaveLength(1);
       expect(actual).toContain('rel="preconnect"');
       expect(actual).toContain('type="application/ld+json"');
-      expect(actual).toContain("web_vitals");
+      // #14206: Web Vitals are captured once, natively by posthog-js
+      // ($web_vitals with unitless CLS); the old injected custom `web_vitals`
+      // beacon with CLS x1000 is gone.
+      expect(actual).not.toContain("web_vitals");
       expect(actual).not.toContain('href="https://metagraph.sh/subnets?');
       expect(response.headers.get("link")).toContain("api-catalog");
       expect(response.headers.get("x-frame-options")).toBe("DENY");

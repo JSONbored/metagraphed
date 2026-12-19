@@ -1,4 +1,5 @@
 import type { MarkerRailItem } from "@jsonbored/ui-kit";
+import type { McpHarness } from "@/lib/analytics-events";
 import type { Gap } from "@/lib/metagraphed/types";
 
 /**
@@ -230,7 +231,7 @@ export function filterTools(rows: readonly ToolRow[], q: string, family: string)
 }
 
 export interface Snippet {
-  value: string;
+  value: McpHarness;
   label: string;
   code: string;
   /** What the reader does with it, one line under the block. */

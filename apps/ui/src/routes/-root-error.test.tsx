@@ -6,6 +6,7 @@ const boundary = vi.hoisted(() => ({
   effects: [] as Array<() => void>,
   report: vi.fn(),
   invalidate: vi.fn(),
+  pathname: "/broken",
 }));
 
 vi.mock("react", async (importOriginal) => ({
@@ -20,12 +21,12 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useRouter: () => ({ invalidate: boundary.invalidate }),
-  useRouterState: () => "/broken",
+  useRouterState: () => boundary.pathname,
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 
-vi.mock("../lib/lovable-error-reporting", () => ({
-  reportLovableError: boundary.report,
+vi.mock("../lib/error-reporting", () => ({
+  reportError: boundary.report,
 }));
 
 import { ErrorComponent } from "./-root-views";
@@ -51,6 +52,7 @@ describe("root route error boundary", () => {
   beforeEach(() => {
     boundary.effects.length = 0;
     boundary.report.mockReset();
+    boundary.pathname = "/broken";
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => vi.restoreAllMocks());
@@ -72,7 +74,19 @@ describe("root route error boundary", () => {
       expect(boundary.report.mock.calls[0][0]).toBe(error);
       expect(boundary.report.mock.calls[0][1]).toEqual({
         boundary: "tanstack_root_error_component",
+        pathname: "/broken",
       });
     },
   );
+
+  it("routes root failures through the shared error-reporting seam with bounded path metadata (#14206)", () => {
+    boundary.pathname = `/subnets/64?q=abc${"x".repeat(300)}`;
+    const error = new Error("loader failed");
+    renderToStaticMarkup(<ErrorComponent error={error} reset={vi.fn()} />);
+    boundary.effects[0]();
+    expect(boundary.report).toHaveBeenCalledWith(error, {
+      boundary: "tanstack_root_error_component",
+      pathname: "/subnets/64",
+    });
+  });
 });

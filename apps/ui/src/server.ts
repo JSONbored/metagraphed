@@ -19,6 +19,7 @@ import {
   rateLimitedPageResponse,
 } from "./lib/metagraphed/rate-limited-response";
 import { handleAnalyticsProxy, type PostHogAssetContext } from "./lib/analytics-proxy";
+import { reportServerFailure } from "./lib/server-analytics";
 import { applySignedBrowserAnalyticsPolicy } from "./lib/signed-browser-analytics";
 
 type ServerEntry = {
@@ -913,31 +914,15 @@ const RESOURCE_HINTS =
   `<link rel="preconnect" href="${API_ORIGIN}" crossorigin>` +
   `<link rel="dns-prefetch" href="${API_ORIGIN}">`;
 
-// Dependency-free Web Vitals beacon → first-party PostHog (metagraphed#7760
-// ported this to PostHog alongside Umami's own sink; #7767's decommission
-// removed the Umami sink below now that parity is proven and Umami itself is
-// being retired). LCP (last entry), CLS (recent-input-excluded sum), and an
-// INP proxy (worst slow-event duration) are flushed once on page hide.
-// Wrapped in try/catch so a missing/broken `window.posthog` can never break
-// the page. Consistent with the first-party analytics ethos (no third-party
-// web-vitals CDN).
-const WEB_VITALS_SNIPPET =
-  `<script>(function(){` +
-  `function send(n,v){var d={metric:n,value:Math.round(v)};` +
-  `try{if(window.posthog&&typeof window.posthog.capture==='function'){window.posthog.capture('web_vitals',d);}}catch(e){}}` +
-  `function obs(t,cb){try{new PerformanceObserver(cb).observe({type:t,buffered:true});}catch(e){}}` +
-  `var lcp=0,cls=0,inp=0;` +
-  `obs('largest-contentful-paint',function(l){var e=l.getEntries();var x=e[e.length-1];if(x)lcp=x.startTime;});` +
-  `obs('layout-shift',function(l){l.getEntries().forEach(function(e){if(!e.hadRecentInput)cls+=e.value;});});` +
-  `obs('event',function(l){l.getEntries().forEach(function(e){if(e.duration>inp)inp=e.duration;});});` +
-  `var done=false;function flush(){if(done)return;done=true;if(lcp)send('LCP',lcp);send('CLS',cls*1000);if(inp)send('INP',inp);}` +
-  `addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')flush();});` +
-  `addEventListener('pagehide',flush);` +
-  `})();</script>`;
+// Web Vitals are captured natively by posthog-js (`capture_performance` in
+// lib/analytics.ts, emitting `$web_vitals` with unitless CLS). A dependency-
+// free inline beacon used to live here too, emitting a second `web_vitals`
+// event with CLS multiplied by 1000; #14206 removed it so each metric is
+// reported once, in the correct units, through the single PostHog SDK.
 
-// Inject resource hints, a canonical link, schema.org JSON-LD, the
-// og:image/twitter:image (edge-rendered /og card), and a Web Vitals beacon
-// into <head> of HTML responses (streaming) and advertise the agent-
+// Inject resource hints, a canonical link, schema.org JSON-LD, and the
+// og:image/twitter:image (edge-rendered /og card) into <head> of HTML
+// responses (streaming) and advertise the agent-
 // discovery resources via an RFC 8288 Link header. Canonical + JSON-LD + og:image
 // are set HERE (not per-route) so they are global, consistent, and regen-proof.
 // Canonical is origin + path with the query stripped, so filter/sort permutations
@@ -988,8 +973,7 @@ async function injectAnalytics(response: Response, request: Request): Promise<Re
         jsonLdTag +
         apiAlternateTag +
         SEO_DEFAULT_TAGS +
-        (routeOwnsCard ? "" : ogImageTags) +
-        WEB_VITALS_SNIPPET;
+        (routeOwnsCard ? "" : ogImageTags);
       transformed = await (await import("./lib/html-head")).appendHtmlHead(response, headHtml);
     }
   } else {
@@ -1003,7 +987,6 @@ async function injectAnalytics(response: Response, request: Request): Promise<Re
           if (apiAlternateTag) element.append(apiAlternateTag, { html: true });
           element.append(SEO_DEFAULT_TAGS, { html: true });
           if (!routeOwnsCard) element.append(ogImageTags, { html: true });
-          element.append(WEB_VITALS_SNIPPET, { html: true });
         },
       })
       .transform(response);
@@ -1047,7 +1030,11 @@ async function getServerEntry(): Promise<ServerEntry> {
 
 // h3 swallows in-handler throws into a normal 500 Response with body
 // {"unhandled":true,"message":"HTTPError"} — try/catch alone never fires for those.
-async function normalizeCatastrophicSsrResponse(response: Response): Promise<Response> {
+async function normalizeCatastrophicSsrResponse(
+  response: Response,
+  request: Request,
+  ctx: unknown,
+): Promise<Response> {
   if (response.status < 500) return response;
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return response;
@@ -1057,7 +1044,20 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
     return response;
   }
 
-  console.error(consumeLastCapturedError() ?? new Error(`h3 swallowed SSR error: ${body}`));
+  // The body itself is not sent anywhere (it can echo request data); the
+  // captured error is reported with bounded metadata through the SSR
+  // PostHog exception seam (#14206).
+  const error = consumeLastCapturedError() ?? new Error("h3 swallowed SSR error");
+  console.error(error);
+  reportServerFailure(
+    error,
+    {
+      kind: "ssr_swallowed",
+      method: request.method,
+      pathname: new URL(request.url).pathname,
+    },
+    ctx,
+  );
   return new Response(renderErrorPage(), {
     status: 500,
     headers: { "content-type": "text/html; charset=utf-8" },
@@ -1110,6 +1110,15 @@ export default {
       analyticsResponse = await handleAnalyticsProxy(request, ctx as PostHogAssetContext);
     } catch (error) {
       console.error("[analytics-proxy] request handling failed:", error);
+      reportServerFailure(
+        error,
+        {
+          kind: "proxy",
+          method: request.method,
+          pathname: new URL(request.url).pathname,
+        },
+        ctx,
+      );
     }
     if (analyticsResponse) return analyticsResponse;
     // env carries the ASSETS binding, which is how a card inlines the
@@ -1125,11 +1134,20 @@ export default {
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeNonHtmlSsrResponse(
         request,
-        await normalizeCatastrophicSsrResponse(response),
+        await normalizeCatastrophicSsrResponse(response, request, ctx),
       );
       return await injectAnalytics(normalized, request);
     } catch (error) {
       console.error(error);
+      reportServerFailure(
+        error,
+        {
+          kind: "ssr",
+          method: request.method,
+          pathname: new URL(request.url).pathname,
+        },
+        ctx,
+      );
       return applySignedBrowserAnalyticsPolicy(
         new Response(renderErrorPage(), {
           status: 500,

@@ -21,6 +21,7 @@ import { AlertTriggerLookup } from "@/components/metagraphed/alert-trigger-looku
 import { WatchlistPortability } from "@/components/metagraphed/watchlist-portability";
 import { AddressLabelPortability } from "@/components/metagraphed/address-label-portability";
 import { InstallAppRow } from "@/components/metagraphed/install-app-row";
+import { AnalyticsPreference } from "@/components/metagraphed/analytics-preference";
 import { WalletConnectPanel } from "@/components/metagraphed/wallet-connect";
 import { API_BASE } from "@/lib/metagraphed/config";
 import { HEALTH_PALETTES, useHealthPalette } from "@/lib/health-palette";
@@ -167,6 +168,13 @@ export function SettingsPage() {
             // protanopia together -- naming three vision types as three presets
             // would promise a distinction the palettes do not make.
             footnote="stored in this browser · no account, no sync"
+          />
+          <AnalyticsSection
+            id="analytics"
+            name="Privacy"
+            question="Control browser product analytics."
+            visual={<AnalyticsPreference />}
+            footnote="Do Not Track and Global Privacy Control respected · opting out clears the analytics identifier in this browser"
           />
         </SettingsGroup>
         <SettingsGroup id="watchlists" current={group} visited={visited}>

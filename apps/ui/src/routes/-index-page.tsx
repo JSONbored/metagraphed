@@ -15,6 +15,7 @@ import {
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { HubSections } from "@/components/metagraphed/hub-prose";
+import { captureProductEvent } from "@/lib/analytics-events";
 import { LIVE_BLOCK_LIMIT, LiveBlockRail } from "@/components/metagraphed/live-block-rail";
 import { SearchBox } from "@/components/metagraphed/search-box";
 import { ErrorState } from "@/components/metagraphed/states";
@@ -257,11 +258,21 @@ export function OverviewPage() {
                       Setup <span aria-hidden="true">→</span>
                     </Link>
                   </div>
-                  <CopyableCode
-                    label="Install"
-                    value={MCP_INSTALL_COMMAND}
-                    className="mg-home-mcp-command"
-                  />
+                  <span
+                    className="contents"
+                    onClick={() =>
+                      captureProductEvent("mcp_install_copied", {
+                        harness: "claude",
+                        surface: "home",
+                      })
+                    }
+                  >
+                    <CopyableCode
+                      label="Install"
+                      value={MCP_INSTALL_COMMAND}
+                      className="mg-home-mcp-command"
+                    />
+                  </span>
                 </aside>
               </div>
               <section id="value" className="mg-home-pulse" aria-labelledby="home-allocation-title">

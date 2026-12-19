@@ -228,9 +228,12 @@ function loadPostHog(): Promise<PostHog | null> {
         // events, bounce rate and session duration might be inaccurate").
         capture_pageleave: true,
         // Native Core Web Vitals capture (LCP/INP/CLS/FCP as posthog-js's
-        // own $web_vitals events), independent of and in addition to this
-        // app's existing custom 'web_vitals' event (src/server.ts's
-        // WEB_VITALS_SNIPPET -- kept as-is, this doesn't replace it).
+        // own $web_vitals events, CLS unitless). This is now the ONE Web
+        // Vitals source (#14206): server.ts's old custom 'web_vitals' beacon
+        // emitted the same three metrics a second time and scaled CLS by
+        // 1000, inflating it 1000x against the native unitless value. It was
+        // removed rather than reconciled because it depended on the same
+        // loaded posthog-js global, so it bought no coverage redundancy.
         // Explicit here rather than relying solely on
         // the dashboard's own "Web vitals autocapture" project setting: that
         // setting only reaches the client via the /array/*/config remote-
@@ -284,9 +287,10 @@ function loadPostHog(): Promise<PostHog | null> {
           // element with class="ph-mask" gets its TEXT content masked;
           // class="ph-no-capture" is excluded from the DOM recording
           // entirely. The three one-time secret-reveal panels (minted API
-          // key, webhook signing secret, watch-alert owner token) use
-          // ph-no-capture at their call sites -- see api-keys-manager.tsx,
-          // webhook-subscription-manager.tsx, watch-alert-form.tsx.
+          // key, webhook signing secret, wallet-signed alert owner token)
+          // use ph-no-capture at their call sites -- see
+          // api-keys-manager.tsx, webhook-subscription-manager.tsx,
+          // watch-entity-sheet.tsx.
           maskTextClass: "ph-mask",
           blockClass: "ph-no-capture",
           // 15%, the midpoint of the issue's own suggested 10-20% starting
@@ -410,6 +414,117 @@ export function syncReplayPolicy(pathname?: string): void {
 export function captureEvent(name: string, properties?: Record<string, unknown>): void {
   if (!POSTHOG_TOKEN) return;
   void loadPostHog().then((posthog) => posthog?.capture(name, properties));
+}
+
+/** Whether this build has a PostHog project token configured. Settings uses
+ * this to hide the analytics control in local/dev builds where nothing is
+ * collected either way. */
+export function isAnalyticsConfigured(): boolean {
+  return Boolean(POSTHOG_TOKEN);
+}
+
+/**
+ * Account identity join + opt-out/reset (metagraphed#14206).
+ *
+ * The API/MCP Worker keys authenticated callers as `account:<accountId>`
+ * (`USAGE_ACCOUNT_NAMESPACE` in src/usage-telemetry.ts), where the id is the
+ * numeric account id the signed wallet session token carries. The browser
+ * identifies with that SAME distinct id (use-api-session.ts reads the
+ * `account_id` claim from the session token payload locally) so browser and
+ * API events merge into one person profile deliberately -- and ONLY on an
+ * authenticated session: a read-only wallet connect never calls this.
+ *
+ * What is never sent: the session token, its signature, the wallet source or
+ * expiry -- only the numeric account id and, when present, the validated
+ * `tier` label. The id is validated as a positive integer string so a
+ * malformed or attacker-influenced value cannot mint arbitrary distinct ids;
+ * anything that fails validation is dropped (never resetting an unrelated
+ * identity).
+ */
+export const ANALYTICS_ACCOUNT_PREFIX = "account:";
+
+export function isValidAnalyticsAccountId(accountId: unknown): accountId is string {
+  return typeof accountId === "string" && /^[1-9]\d{0,19}$/.test(accountId);
+}
+
+function analyticsTier(tier: unknown): string | undefined {
+  return typeof tier === "string" && /^[A-Za-z0-9_.-]{1,32}$/.test(tier) ? tier : undefined;
+}
+
+let identifiedAccount: string | null = null;
+
+/** Identify the browser as `account:<accountId>` (the API's own namespace). */
+export function identifyAccount(
+  accountId: string | number,
+  properties: { tier?: string | null } = {},
+): void {
+  if (!POSTHOG_TOKEN) return;
+  const id = typeof accountId === "number" ? String(accountId) : accountId;
+  if (!isValidAnalyticsAccountId(id)) return;
+  identifiedAccount = id;
+  const tier = analyticsTier(properties.tier);
+  void loadPostHog().then((posthog) => {
+    posthog?.identify(`${ANALYTICS_ACCOUNT_PREFIX}${id}`, tier ? { tier } : undefined);
+  });
+}
+
+/** Sync analytics identity to the current wallet session.
+ *
+ * A session identifies as `account:<accountId>`; losing a session resets only
+ * when this module actually identified someone before, so an anonymous visit
+ * never rotates its anonymous id on mount/logout. Explicit user reset/opt-out
+ * uses `resetAnalyticsIdentity` / `optOutAnalytics` instead. */
+export function syncAccountAnalytics(accountId: string | null, tier?: string | null): void {
+  if (!POSTHOG_TOKEN) return;
+  if (accountId) {
+    identifyAccount(accountId, { tier });
+    return;
+  }
+  if (identifiedAccount !== null) {
+    identifiedAccount = null;
+    void loadPostHog().then((posthog) => posthog?.reset());
+  }
+}
+
+/** Forget the PostHog identity/person and rotate to a fresh anonymous id. */
+export function resetAnalyticsIdentity(): void {
+  identifiedAccount = null;
+  if (!POSTHOG_TOKEN) return;
+  void loadPostHog().then((posthog) => posthog?.reset());
+}
+
+/** Turn browser analytics off and clear the stored identity.
+ *
+ * Order matters: posthog-js's `reset()` clears stored consent (it warns that
+ * reset after opt-in turns capturing back off), so `reset()` runs FIRST and
+ * `opt_out_capturing()` after it is what persists the opt-out. Session replay
+ * is stopped as well, and posthog-js keeps honoring DNT/GPC regardless. */
+export function optOutAnalytics(): void {
+  identifiedAccount = null;
+  if (!POSTHOG_TOKEN) return;
+  void loadPostHog().then((posthog) => {
+    if (!posthog) return;
+    posthog.reset();
+    posthog.opt_out_capturing();
+    posthog.stopSessionRecording();
+  });
+}
+
+/** Re-enable browser analytics after an explicit opt-in. DNT/GPC still wins:
+ * posthog-js evaluates respect_dnt at the consent getter, so this cannot
+ * override a browser-level do-not-track signal. */
+export function optInAnalytics(): void {
+  if (!POSTHOG_TOKEN) return;
+  void loadPostHog().then((posthog) => posthog?.opt_in_capturing());
+}
+
+/** Whether this browser is currently opted out (including DNT/GPC via
+ * posthog-js's own consent check). `false` when unconfigured. */
+export function isAnalyticsOptedOut(): Promise<boolean> {
+  if (!POSTHOG_TOKEN) return Promise.resolve(false);
+  return loadPostHog().then((posthog) =>
+    posthog ? posthog.has_opted_out_capturing() === true : false,
+  );
 }
 
 // #9451: client-side $exception cost guard, the browser twin of
