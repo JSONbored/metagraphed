@@ -69,7 +69,14 @@ jobs:
         run: npm ci
 
       - name: Deploy the Worker
+        # HOG_PERSONAL_API_KEY/HOG_PROJECT_ID are build-only secrets for the
+        # hog sourcemap inject/upload steps in
+        # scripts/deploy-worker-with-sourcemaps.sh; they never reach the
+        # deployed Worker and are never echoed. Unset secrets leave the deploy
+        # fully inert (no map upload), the same as a plain deploy.
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HOG_PERSONAL_API_KEY: ${{ secrets.HOG_PERSONAL_API_KEY }}
+          HOG_PROJECT_ID: ${{ secrets.HOG_PROJECT_ID }}
         run: npm run deploy:wss-lb

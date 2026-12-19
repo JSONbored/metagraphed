@@ -24,6 +24,11 @@ import mdx from "fumadocs-mdx/vite";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import {
+  POSTHOG_UI_RELEASE_NAME,
+  resolveHogCredentials,
+  resolvePosthogRelease,
+} from "./scripts/posthog-release.ts";
 
 const requireOptional = createRequire(import.meta.url);
 
@@ -78,16 +83,6 @@ try {
   );
 }
 
-// Cloudflare Workers Builds auto-injects this (no manual dashboard step) --
-// confirmed via Cloudflare's own docs (workers/ci-cd/builds/configuration/,
-// changelog/2025-06-10-default-env-vars/): "Passing current commit ID to
-// error reporting, for example, Sentry" is its documented purpose (Sentry
-// itself is fully removed here, #7766 -- Cloudflare's own doc wording is
-// just what it is). Used below as posthogRollupPlugin's sourcemap
-// `releaseName` -- undefined locally/in PR CI, where sourcemaps.enabled is
-// already false anyway.
-const commitSha = process.env.WORKERS_CI_COMMIT_SHA;
-
 // #7766 removed the old WORKERS_CI_COMMIT_SHA -> import.meta.env bridge on the
 // grounds that no client code read a release value once Sentry's runtime
 // capture was gone. One now does: analytics.ts registers `release` as a
@@ -95,21 +90,29 @@ const commitSha = process.env.WORKERS_CI_COMMIT_SHA;
 // the way every Worker-side event already is (src/usage-telemetry.ts's
 // assignDeployment).
 //
-// Re-exposed by SETTING the prefixed variable rather than by a `define` block,
-// which is what #7766 actually removed. Vite's own env loader prioritises
-// inline `process.env` entries matching the `VITE_` prefix, so this reaches
-// `import.meta.env` through exactly the same path as
-// VITE_POSTHOG_PROJECT_TOKEN -- and therefore reads identically at the call
-// site, optional chaining and all. A `define` would not: it is a literal
-// text substitution on `import.meta.env.VITE_POSTHOG_RELEASE`, which the
+// One exact public revision, resolved by resolvePosthogRelease (#14208): an
+// explicitly stamped VITE_POSTHOG_RELEASE (what the native packager sets)
+// takes precedence; WORKERS_CI_COMMIT_SHA -- auto-injected by Cloudflare
+// Workers Builds, whose documented purpose is "Passing current commit ID to
+// error reporting" -- remains the legacy fallback. The resolved value feeds
+// BOTH the runtime event release and posthogRollupPlugin's `releaseVersion`
+// below, so `$exception_releases` and the uploaded maps name the same value
+// exactly.
+const posthogRelease = resolvePosthogRelease(process.env);
+
+// An explicit VITE_POSTHOG_RELEASE already reaches `import.meta.env` directly
+// through Vite's own env loader (it prioritises process.env entries matching
+// the `VITE_` prefix, the same path as VITE_POSTHOG_PROJECT_TOKEN). Only the
+// legacy WORKERS_CI_COMMIT_SHA fallback has to be bridged onto the prefixed
+// name -- by SETTING the prefixed variable rather than by a `define` block,
+// which is what #7766 actually removed. A `define` would be a literal text
+// substitution on `import.meta.env.VITE_POSTHOG_RELEASE`, which the
 // `import.meta.env?.` idiom every other var here uses does not match, so the
-// value would silently resolve to undefined.
-//
-// The VALUE is commitSha, matching posthogRollupPlugin's `releaseVersion`
-// below -- runtime events and the uploaded source maps have to name the same
-// release or Error Tracking cannot line them up. Undefined locally and in PR
-// CI, exactly where sourcemap upload is already off.
-if (commitSha) process.env.VITE_POSTHOG_RELEASE = commitSha;
+// value would silently resolve to undefined. Never overwrite an explicit
+// value: the stamp is the source of truth.
+if (posthogRelease && !process.env.VITE_POSTHOG_RELEASE) {
+  process.env.VITE_POSTHOG_RELEASE = posthogRelease;
+}
 
 // @posthog/rollup-plugin's own `writeBundle` hook (the step that actually
 // uploads source maps, node_modules/@posthog/rollup-plugin/src/index.ts) has
@@ -143,19 +146,31 @@ function withTolerantSourcemapUpload(plugin: Plugin): Plugin {
   };
 }
 
-// POSTHOG_API_KEY (a personal API key, NOT the VITE_POSTHOG_PROJECT_TOKEN
-// client-side ingest token from src/lib/analytics.ts -- that one is
-// write-only/public-safe, this one is a real secret with read access) and
-// POSTHOG_PROJECT_ID gate sourcemap upload: both env vars must be present, or
-// this stays a true no-op. Explicit `sourcemaps.enabled` (rather than relying
-// on @posthog/plugin-utils' own default) is load-bearing here -- resolveConfig
-// THROWS SYNCHRONOUSLY at plugin-construction time (i.e. this very module's
-// eval, not a lazy build step) when sourcemaps default-enable with either
-// value missing (node_modules/@posthog/plugin-utils/src/config.ts), which
-// would otherwise break every unconfigured build (every PR/local dev today).
-const posthogApiKey = process.env.POSTHOG_API_KEY;
-const posthogProjectId = process.env.POSTHOG_PROJECT_ID;
-const posthogSourcemapsEnabled = Boolean(posthogApiKey && posthogProjectId);
+// HOG_PERSONAL_API_KEY/HOG_PROJECT_ID (a personal API key, NOT the
+// VITE_POSTHOG_PROJECT_TOKEN client-side ingest token from
+// src/lib/analytics.ts -- that one is write-only/public-safe, this one is a
+// real secret with read access) gate sourcemap upload, matching the
+// secret-backed contract scripts/deploy-worker-with-sourcemaps.sh and
+// scripts/build-native.ts use; POSTHOG_API_KEY/POSTHOG_PROJECT_ID remain
+// accepted aliases (resolveHogCredentials, #14208). Both halves must be
+// present, or this stays a true no-op. Explicit `sourcemaps.enabled` (rather
+// than relying on @posthog/plugin-utils' own default) is load-bearing here --
+// resolveConfig THROWS SYNCHRONOUSLY at plugin-construction time (i.e. this
+// very module's eval, not a lazy build step) when sourcemaps default-enable
+// with either value missing (node_modules/@posthog/plugin-utils/src/config.ts),
+// which would otherwise break every unconfigured build (every PR/local dev
+// today). A configured upload without a resolvable public revision also stays
+// disabled -- uploading under a git-derived release would disagree with the
+// runtime events' release -- and warns deliberately instead.
+const posthogCredentials = resolveHogCredentials(process.env);
+const posthogSourcemapsEnabled = Boolean(posthogCredentials && posthogRelease);
+if (posthogCredentials && !posthogRelease) {
+  console.warn(
+    "[posthog] source-map credentials are set but no public revision is " +
+      "available (set VITE_POSTHOG_RELEASE); skipping PostHog sourcemap " +
+      "upload so runtime events and maps cannot disagree",
+  );
+}
 
 /**
  * Route-owned content boundaries for both Vite's SSR environment and Nitro's
@@ -221,18 +236,22 @@ export default defineConfig({
       ? [
           withTolerantSourcemapUpload(
             posthogRollupPlugin({
-              personalApiKey: posthogApiKey ?? "",
-              projectId: posthogProjectId,
+              personalApiKey: posthogCredentials?.personalApiKey ?? "",
+              projectId: posthogCredentials?.projectId,
               sourcemaps: {
                 enabled: posthogSourcemapsEnabled,
                 // Stable name + per-deploy version, matching the Worker deploys'
-                // convention (scripts/deploy-worker-with-sourcemaps.sh passes
-                // metagraphed-<config> / <sha>). Passing the SHA as releaseName
-                // made every deploy its own one-off "project" in PostHog's release
-                // UI instead of versions of one app. commitSha is undefined
-                // locally/in PR CI, where sourcemaps.enabled is already false.
-                releaseName: "metagraphed-ui",
-                releaseVersion: commitSha,
+                // convention (scripts/deploy-worker-with-sourcemaps.sh passes a
+                // stable release name and the exact release version). Passing
+                // the SHA as releaseName made every deploy its own one-off
+                // "project" in PostHog's release UI instead of versions of one
+                // app. releaseVersion is the same one exact public revision the
+                // runtime release (VITE_POSTHOG_RELEASE above) carries -- an
+                // uploaded map and its `$exception_releases` must match
+                // exactly (#14208). Undefined locally/in PR CI, where
+                // sourcemaps.enabled is already false.
+                releaseName: POSTHOG_UI_RELEASE_NAME,
+                releaseVersion: posthogRelease,
                 // Same "don't publicly serve the app's own source maps" rationale
                 // as Sentry's filesToDeleteAfterUpload above -- this plugin's own
                 // equivalent option (config.ts's `deleteAfterUpload`, defaults
@@ -250,10 +269,9 @@ export default defineConfig({
   // sourcemap generation must be on for posthogRollupPlugin to have anything
   // to upload. metagraphed#7766: the `define` block that used to bridge
   // WORKERS_CI_COMMIT_SHA into import.meta.env.VITE_SENTRY_RELEASE for the
-  // runtime Sentry SDK's release tag is gone -- no client-side code reads a
-  // release/commit value anymore now that Sentry's runtime capture is
-  // removed; commitSha above is still used directly (Node-side, no bridge
-  // needed) as posthogRollupPlugin's own `releaseName`.
+  // runtime Sentry SDK's release tag is gone; posthogRelease above now feeds
+  // both the runtime PostHog release (via the VITE_POSTHOG_RELEASE env var)
+  // and posthogRollupPlugin's releaseVersion.
   vite: {
     build: { sourcemap: true },
     // The preset names TanStack Start's server-rendering environment `ssr`.

@@ -53,6 +53,18 @@
 # one, that key only exists on Cloudflare Pages' unrelated deploy command)
 # so the deployed commit can be read back from the deployment itself.
 #
+# --tag on the SAME shipping call (metagraphed#14208): runtime telemetry
+# resolves its release from the CF_VERSION_METADATA binding, preferring the
+# Worker version's tag over its random per-deploy version UUID
+# (src/usage-telemetry.ts resolveDeployment). The uploaded source maps are
+# keyed by --release-version. Without --tag the binding carries no
+# commit-derived tag and runtime `$exception_releases` names a UUID that no
+# uploaded map matches. Passing the exact same RELEASE_VERSION as the version
+# tag makes runtime events and uploaded maps agree on one value -- the commit
+# SHA for production, `<sha>-preview` for preview -- which is also why the
+# fallback path tags identically: the runtime release should not change shape
+# just because PostHog was unavailable at deploy time.
+#
 # Usage: scripts/deploy-worker-with-sourcemaps.sh <wrangler-config.jsonc> [--preview]
 set -euo pipefail
 
@@ -200,7 +212,10 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
   # (metagraphed-data-api, 2026-07-31). posthog-cli's own help says these are
   # "strongly recommended to be set explicitly during release CD workflows",
   # and this is why: they are what makes each Worker's two modes distinct.
-  if ! posthog_phase npx hog error-tracking inject "$OUTDIR" \
+  # --no-install on every call: only the lockfile-installed `hog` bin may run --
+  # npx must never resolve/download a registry package while the PostHog
+  # credentials sit in the environment.
+  if ! posthog_phase npx --no-install hog error-tracking inject "$OUTDIR" \
     --release-name "$RELEASE_NAME" \
     --release-version "$RELEASE_VERSION"; then
     POSTHOG_ENABLED=false
@@ -242,7 +257,7 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
   # live on 2026-08-02's deploys. Uploading first is safe: the map + chunk
   # id are fully determined by phase 2's inject, and an upload for a deploy
   # that subsequently fails is inert (its chunk id never serves traffic).
-  if ! posthog_phase npx hog error-tracking upload "$OUTDIR" \
+  if ! posthog_phase npx --no-install hog error-tracking upload "$OUTDIR" \
     --delete-after \
     --release-name "$RELEASE_NAME" \
     --release-version "$RELEASE_VERSION"; then
@@ -251,16 +266,24 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
 fi
 
 if [[ "$POSTHOG_ENABLED" == "true" ]]; then
-  # Phase 4: ship the EXACT injected bundle the map above describes.
+  # Phase 4: ship the EXACT injected bundle the map above describes. --tag
+  # carries the same release version the maps were uploaded under, so the
+  # runtime's CF_VERSION_METADATA.tag matches $exception_releases exactly
+  # (#14208).
   npx wrangler "${WRANGLER_SUBCOMMAND[@]}" \
     "$ENTRY_JS" \
     --config "$CONFIG" \
     --no-bundle \
+    --tag "$RELEASE_VERSION" \
     --message "$COMMIT_SHA"
 else
+  # No PostHog upload (unset credentials or a tolerated hog failure above):
+  # still tag the version with the same release version a configured deploy
+  # would have used, so the runtime release stays commit-derived.
   npx wrangler "${WRANGLER_SUBCOMMAND[@]}" \
     --config "$CONFIG" \
     --outdir "$OUTDIR" \
     --upload-source-maps \
+    --tag "$RELEASE_VERSION" \
     --message "$COMMIT_SHA"
 fi
