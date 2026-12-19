@@ -212,7 +212,10 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
   # (metagraphed-data-api, 2026-07-31). posthog-cli's own help says these are
   # "strongly recommended to be set explicitly during release CD workflows",
   # and this is why: they are what makes each Worker's two modes distinct.
-  if ! posthog_phase npx hog error-tracking inject "$OUTDIR" \
+  # --no-install on every call: only the lockfile-installed `hog` bin may run --
+  # npx must never resolve/download a registry package while the PostHog
+  # credentials sit in the environment.
+  if ! posthog_phase npx --no-install hog error-tracking inject "$OUTDIR" \
     --release-name "$RELEASE_NAME" \
     --release-version "$RELEASE_VERSION"; then
     POSTHOG_ENABLED=false
@@ -254,7 +257,7 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
   # live on 2026-08-02's deploys. Uploading first is safe: the map + chunk
   # id are fully determined by phase 2's inject, and an upload for a deploy
   # that subsequently fails is inert (its chunk id never serves traffic).
-  if ! posthog_phase npx hog error-tracking upload "$OUTDIR" \
+  if ! posthog_phase npx --no-install hog error-tracking upload "$OUTDIR" \
     --delete-after \
     --release-name "$RELEASE_NAME" \
     --release-version "$RELEASE_VERSION"; then

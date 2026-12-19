@@ -127,7 +127,7 @@ interface RecordedCall {
 function finalize(
   files: Record<string, string>,
   env: NodeJS.ProcessEnv,
-  respond: (call: RecordedCall) => number | null,
+  respond: (call: RecordedCall, publicDir: string) => number | null,
 ) {
   const publicDir = fixtureTree(files);
   const snapshot = new Map(
@@ -145,10 +145,10 @@ function finalize(
         run: (command, args, commandEnv) => {
           const call = { command, args, env: commandEnv };
           calls.push(call);
-          if (command === "npx" && args[0] === "error-tracking" && args[1] === "inject") {
+          if (command === "npx" && args.includes("inject")) {
             writeFileSync(join(publicDir, "app.js"), "console.log(1);\n//# chunkId=cli-chunk\n");
           }
-          return respond(call);
+          return respond(call, publicDir);
         },
         restore: () => {
           restored += 1;
@@ -223,9 +223,9 @@ describe("finalizeNativeSourcemaps", () => {
         "app.js.map": '{"version":3}',
       },
       { ...CREDENTIALS, VITE_POSTHOG_RELEASE: REVISION },
-      (call) => {
+      (call, dir) => {
         if (call.args.includes("upload")) {
-          rmSync(join(call.args[2], "app.js.map"), { force: true });
+          rmSync(join(dir, "app.js.map"), { force: true });
         }
         return 0;
       },
@@ -236,6 +236,8 @@ describe("finalizeNativeSourcemaps", () => {
     expect(commands).toEqual([
       ["--no-install", "hog", "--version"],
       [
+        "--no-install",
+        "hog",
         "error-tracking",
         "inject",
         publicDir,
@@ -245,6 +247,8 @@ describe("finalizeNativeSourcemaps", () => {
         REVISION,
       ],
       [
+        "--no-install",
+        "hog",
         "error-tracking",
         "upload",
         publicDir,
@@ -261,6 +265,53 @@ describe("finalizeNativeSourcemaps", () => {
     }
     expect(readFileSync(join(publicDir, "app.js"), "utf8")).toContain("//# chunkId=cli-chunk");
     expect(logs.join("\n")).toContain(`uploaded source maps for 1 chunk IDs`);
+  });
+
+  it("only ever runs the lockfile-local hog CLI via npx --no-install", () => {
+    const { outcome, calls } = finalize(
+      { "app.js": "console.log(1);\n" },
+      { ...CREDENTIALS, VITE_POSTHOG_RELEASE: REVISION },
+      () => 0,
+    );
+    expect(outcome).toBe("uploaded-cli");
+    expect(calls.length).toBeGreaterThan(1);
+    for (const call of calls) {
+      expect(call.command).toBe("npx");
+      expect(call.args.slice(0, 2)).toEqual(["--no-install", "hog"]);
+    }
+    // Regression: a bare `npx error-tracking` would resolve an unrelated
+    // unpinned registry package instead of the installed `hog` bin.
+    for (const call of calls) {
+      expect(call.args[0]).not.toContain("error-tracking");
+    }
+  });
+
+  it("passes only the minimal child environment and never leaks unrelated secrets", () => {
+    const { calls } = finalize(
+      { "app.js": "console.log(1);\n" },
+      {
+        ...CREDENTIALS,
+        VITE_POSTHOG_RELEASE: REVISION,
+        PATH: "/usr/local/bin:/usr/bin",
+        HOG_HOST: "https://eu.i.posthog.com",
+        CLOUDFLARE_API_TOKEN: "canary-cloudflare-token",
+        AWS_SECRET_ACCESS_KEY: "canary-aws-secret",
+        INTERNAL_DEPLOY_TOKEN: "canary-deploy-token",
+      },
+      () => 0,
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) {
+      expect(Object.keys(call.env).sort()).toEqual(
+        ["HOG_HOST", "HOG_PERSONAL_API_KEY", "HOG_PROJECT_ID", "PATH"].sort(),
+      );
+      expect(call.env.PATH).toBe("/usr/local/bin:/usr/bin");
+      expect(call.env.HOG_HOST).toBe("https://eu.i.posthog.com");
+      expect(call.env.CLOUDFLARE_API_TOKEN).toBeUndefined();
+      expect(call.env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+      expect(call.env.INTERNAL_DEPLOY_TOKEN).toBeUndefined();
+      expect(call.env.VITE_POSTHOG_RELEASE).toBeUndefined();
+    }
   });
 
   it("maps legacy POSTHOG_* aliases onto the HOG_* names the CLI reads", () => {

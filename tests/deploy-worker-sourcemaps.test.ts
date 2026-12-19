@@ -314,6 +314,24 @@ describe("PostHog credentials come from the secret-backed environment (#14208)",
       "credentials travel through the environment, never argv",
     );
   });
+
+  test("every hog phase runs the lockfile-local CLI via npx --no-install hog", () => {
+    // Regression: a bare `npx error-tracking` would resolve an unrelated
+    // registry package with the PostHog credentials in the environment.
+    const { calls, failed } = run();
+    assert.equal(failed, false);
+    const hogCalls = calls.filter((c) => c.includes("error-tracking"));
+    assert.deepEqual(
+      hogCalls.map((c) => c.split(" ").slice(0, 3).join(" ")),
+      ["npx --no-install hog", "npx --no-install hog"],
+    );
+    for (const call of hogCalls) {
+      assert.ok(
+        call.startsWith("npx --no-install hog "),
+        `expected local hog CLI, got: ${call}`,
+      );
+    }
+  });
 });
 
 describe("runtime release identity and uploaded map release agree exactly (#14208)", () => {

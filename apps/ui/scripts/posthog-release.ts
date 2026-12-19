@@ -141,13 +141,34 @@ export function finalizeNativeSourcemaps(deps: NativeSourcemapDeps): NativeSourc
     return "verified";
   }
 
+  // Minimal child environment: only what the lockfile-local hog CLI needs,
+  // never the whole build env (which carries unrelated deployment secrets) and
+  // never credentials beyond HOG_PERSONAL_API_KEY/HOG_PROJECT_ID.
   const cliEnv: NodeJS.ProcessEnv = {
-    ...env,
     HOG_PERSONAL_API_KEY: credentials.personalApiKey,
     HOG_PROJECT_ID: credentials.projectId,
   };
-  const npx = (args: string[]): number | null => run("npx", args, cliEnv);
-  if (npx(["--no-install", "hog", "--version"]) !== 0) {
+  for (const name of [
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "SystemRoot",
+    "PATHEXT",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "HOG_HOST",
+  ]) {
+    const value = env[name];
+    if (typeof value === "string" && value.length > 0) cliEnv[name] = value;
+  }
+  // Always `npx --no-install hog ...`: the lockfile-installed CLI (the `hog`
+  // bin) and never a registry download. A bare `npx error-tracking` would
+  // resolve an unrelated unpinned npm package and run it with these
+  // credentials in its environment (#14208 security review).
+  const hog = (args: string[]): number | null =>
+    run("npx", ["--no-install", "hog", ...args], cliEnv);
+  if (hog(["--version"]) !== 0) {
     warn(
       "[posthog] hog is not installed (optional dependency, see #10916); " +
         "the built assets ship WITHOUT sourcemap injection or upload.",
@@ -156,7 +177,7 @@ export function finalizeNativeSourcemaps(deps: NativeSourcemapDeps): NativeSourc
   }
 
   const releaseArgs = ["--release-name", POSTHOG_UI_RELEASE_NAME, "--release-version", release];
-  const injected = npx(["error-tracking", "inject", publicDir, ...releaseArgs]);
+  const injected = hog(["error-tracking", "inject", publicDir, ...releaseArgs]);
   if (injected !== 0) {
     restore();
     warn(
@@ -173,7 +194,7 @@ export function finalizeNativeSourcemaps(deps: NativeSourcemapDeps): NativeSourc
         `//# chunkId= marker under ${publicDir}`,
     );
   }
-  const uploaded = npx(["error-tracking", "upload", publicDir, "--delete-after", ...releaseArgs]);
+  const uploaded = hog(["error-tracking", "upload", publicDir, "--delete-after", ...releaseArgs]);
   if (uploaded !== 0) {
     restore();
     warn(
