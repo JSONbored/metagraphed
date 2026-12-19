@@ -14,8 +14,10 @@ const posthogCaptureExceptionImmediate = vi.hoisted(() =>
   vi.fn(
     async (
       _error: unknown,
-      _distinctId?: string,
-      _additionalProperties?: Record<string, unknown>,
+      _options?: {
+        distinctId?: string;
+        properties?: Record<string, unknown>;
+      },
     ) => {},
   ),
 );
@@ -146,12 +148,9 @@ test("captureFatalAndExit: captures to PostHog (immediate, awaited, tagged by co
 
   assert.equal(posthogCaptureExceptionImmediate.mock.calls.length, 1);
   assert.equal(posthogCaptureExceptionImmediate.mock.calls[0][0], error);
-  assert.equal(
-    posthogCaptureExceptionImmediate.mock.calls[0][1],
-    "metagraphed-infra",
-  );
-  assert.deepEqual(posthogCaptureExceptionImmediate.mock.calls[0][2], {
-    component: "sync-registry-to-postgres",
+  assert.deepEqual(posthogCaptureExceptionImmediate.mock.calls[0][1], {
+    distinctId: "metagraphed-infra",
+    properties: { component: "sync-registry-to-postgres" },
   });
   assert.equal(posthogShutdown.mock.calls.length, 1);
   // The capture must be awaited BEFORE shutdown tears the client down, not
@@ -195,12 +194,9 @@ test("captureExceptionAndContinue: captures to PostHog (immediate, awaited, tagg
 
   assert.equal(posthogCaptureExceptionImmediate.mock.calls.length, 1);
   assert.equal(posthogCaptureExceptionImmediate.mock.calls[0][0], error);
-  assert.equal(
-    posthogCaptureExceptionImmediate.mock.calls[0][1],
-    "metagraphed-infra",
-  );
-  assert.deepEqual(posthogCaptureExceptionImmediate.mock.calls[0][2], {
-    component: "refresh-og-image",
+  assert.deepEqual(posthogCaptureExceptionImmediate.mock.calls[0][1], {
+    distinctId: "metagraphed-infra",
+    properties: { component: "refresh-og-image" },
   });
   assert.equal(exitSpy.mock.calls.length, 0);
   exitSpy.mockRestore();

@@ -213,7 +213,11 @@ describe("the task store", () => {
 describe("tasks on the served path", () => {
   const SESSION = "11111111-2222-4333-8444-555555555555";
 
-  async function rpc(body: Row, session: string | null = SESSION) {
+  async function rpc(
+    body: Row,
+    session: string | null = SESSION,
+    deps: Row = {},
+  ) {
     const res = await handleMcpRequest(
       new Request("https://api.metagraph.sh/mcp", {
         method: "POST",
@@ -225,7 +229,7 @@ describe("tasks on the served path", () => {
         body: JSON.stringify(body),
       }),
       {} as unknown as Env,
-      {},
+      deps,
     );
     return (await res.json()) as Row;
   }
@@ -288,6 +292,35 @@ describe("tasks on the served path", () => {
         (t) => t.taskId === task.taskId,
       ),
     );
+  });
+
+  test("a task-augmented call preserves request-scoped analytics metadata", async () => {
+    const events: Row[] = [];
+    const meta = {
+      "io.modelcontextprotocol/clientCapabilities": {
+        elicitation: { form: {} },
+      },
+    };
+    const created = await rpc(
+      search({ task: { ttl: 60_000 }, _meta: meta }),
+      SESSION,
+      {
+        recordMcpToolCallEvent: (_env: unknown, event: Row) => {
+          events.push(event);
+          return true;
+        },
+      },
+    );
+    assert.ok(created.result.task);
+    await rpc({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tasks/result",
+      params: { taskId: created.result.task.taskId },
+    });
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0].requestMeta, meta);
+    assert.equal(events[0].toolName, "search_tools");
   });
 
   test("another session cannot read the task, and an unknown id is -32602", async () => {

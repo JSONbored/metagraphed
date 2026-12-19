@@ -11,6 +11,8 @@ import {
   USAGE_EVENT_DISTINCT_ID,
   admitMcpRefusalCapture,
   recordMcpToolCallEvent,
+  recordMcpUnknownToolEvent,
+  recordMcpInputRequiredEvent,
   recordMcpMissingCapabilityEvent,
 } from "../src/usage-telemetry.ts";
 import { acceptedMcpConversationId } from "../src/mcp-conversation.ts";
@@ -212,6 +214,7 @@ describe("MCP tool-dispatch usage telemetry", () => {
       {
         executionCtx: fakeExecutionCtx(),
         recordUsageEvent: spy.recordUsageEvent,
+        recordMcpUnknownToolEvent: async () => true,
       },
     );
 
@@ -2305,6 +2308,14 @@ describe("native MCP conversation continuity", () => {
         env: Env,
         event: Parameters<typeof recordMcpToolCallEvent>[1],
       ) => recordMcpToolCallEvent(env, event, captureDeps),
+      recordMcpUnknownToolEvent: (
+        env: Env,
+        event: Parameters<typeof recordMcpUnknownToolEvent>[1],
+      ) => recordMcpUnknownToolEvent(env, event, captureDeps),
+      recordMcpInputRequiredEvent: (
+        env: Env,
+        event: Parameters<typeof recordMcpInputRequiredEvent>[1],
+      ) => recordMcpInputRequiredEvent(env, event, captureDeps),
       recordMcpMissingCapabilityEvent: (
         env: Env,
         event: Parameters<typeof recordMcpMissingCapabilityEvent>[1],
@@ -2353,10 +2364,10 @@ describe("native MCP conversation continuity", () => {
       assert.equal(properties.$mcp_protocol_session_id, undefined);
       assert.equal(properties.$process_person_profile, false);
       assert.deepEqual(properties.$mcp_parameters, {});
-      assert.deepEqual(
-        properties.$mcp_response,
-        result.result.structuredContent,
-      );
+      assert.deepEqual(properties.$mcp_response, {
+        ...result.result,
+        content: result.result.content.slice(0, -1),
+      });
     }
   });
 
@@ -2399,7 +2410,8 @@ describe("native MCP conversation continuity", () => {
       const id = JSON.parse(result.result.content.at(-1).text).conversation_id;
       assert.notEqual(id, "chat-1");
       assert.equal(deps.events[0].properties.$mcp_conversation_id, id);
-      assert.equal(deps.events[0].properties.$session_id, undefined);
+      assert.match(deps.events[0].properties.$session_id, /^ses_/);
+      assert.equal(deps.events[0].properties.$mcp_session_source, "generated");
       handles.push(id);
     }
     assert.notEqual(handles[0], handles[1]);
@@ -2414,9 +2426,12 @@ describe("native MCP conversation continuity", () => {
       const result = await callMcp(toolCall(name, args), CONFIGURED_ENV, deps);
       await Promise.all(deps.executionCtx.scheduled);
       assert.equal(result.result.isError, true);
-      const properties = deps.events[0].properties;
-      assert.equal(properties.$mcp_is_error, true);
+      const event = deps.events[0];
+      const properties = event.properties;
+      assert.equal(event.event, known ? "$mcp_tool_call" : "$mcp_unknown_tool");
+      assert.equal(properties.$mcp_is_error, known ? true : undefined);
       assert.equal(typeof properties.$mcp_conversation_id === "string", known);
+      assert.match(properties.$session_id, /^ses_/);
       if (!known) assert.equal(result.result.content.length, 1);
     }
   });

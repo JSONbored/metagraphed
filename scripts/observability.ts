@@ -39,8 +39,9 @@ async function handleFatal(error: unknown, exitCode: number): Promise<void> {
     // PostHog equivalent to Sentry's setTag("component", component), so a
     // fatal from any of the eight callers is still filterable by which
     // script produced it.
-    await posthogClient.captureExceptionImmediate(error, POSTHOG_DISTINCT_ID, {
-      component: currentComponent,
+    await posthogClient.captureExceptionImmediate(error, {
+      distinctId: POSTHOG_DISTINCT_ID,
+      properties: { component: currentComponent },
     });
     await posthogClient.shutdown();
   }
@@ -104,7 +105,8 @@ export async function captureExceptionAndContinue(
   error: unknown,
 ): Promise<void> {
   if (!posthogClient) return;
-  await posthogClient.captureExceptionImmediate(error, POSTHOG_DISTINCT_ID, {
-    component: currentComponent,
+  await posthogClient.captureExceptionImmediate(error, {
+    distinctId: POSTHOG_DISTINCT_ID,
+    properties: { component: currentComponent },
   });
 }

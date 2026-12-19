@@ -112,8 +112,10 @@ describe("analytics (PostHog web analytics)", () => {
       expect(options.api_host).toBe("/ingest");
       expect(options.ui_host).toBe("https://us.posthog.com");
       expect(options.capture_pageview).toBe(false);
-      expect(typeof options.defaults).toBe("string");
-      expect(options.defaults.length).toBeGreaterThan(0);
+      expect(options.defaults).toBe("2026-08-30");
+      expect(options.autocapture).toBe(true);
+      expect(options.capture_exceptions).toBe(true);
+      expect(options.person_profiles).toBe("identified_only");
     });
 
     // The browser half was the only surface whose events carried no
