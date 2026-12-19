@@ -3281,7 +3281,11 @@ test("verify on the native store signs the wallet's user in, and opens a session
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as Row;
-  assert.deepEqual(body.account, { id: 77, ss58: wallet.ss58, tier: "community" });
+  assert.deepEqual(body.account, {
+    id: 77,
+    ss58: wallet.ss58,
+    tier: "community",
+  });
   // The users table, never the old sign-in table and never a SQL runner.
   assert.match(statements[0]!.text, /^INSERT INTO app\.users /);
   assert.equal(sqlCalls.length, 0);
