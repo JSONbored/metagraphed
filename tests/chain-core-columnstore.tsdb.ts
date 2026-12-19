@@ -449,8 +449,14 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       apart_pages: apartSparse,
     };
     await plan("sparse-render", sparse.sql, sparse.params);
+    // The exact-VALUES read must never cost more than one lookup a key: it
+    // renders the same rows in one statement, so a shared plan can only save
+    // the lookups whose values repeat. These keys sit 100 blocks apart in the
+    // open chunks, where no two share a heap page, index leaf or compressed
+    // batch, so the burst's 2x win has nothing to share into and a 2x bar is
+    // invalid for this fixture (#14212).
     assert.ok(
-      togetherSparse.pages * 2 < apartSparse,
+      togetherSparse.pages <= apartSparse,
       `exact sparse keys ${togetherSparse.pages} pages, one lookup a key ${apartSparse}`,
     );
   });

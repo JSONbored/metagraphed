@@ -6,6 +6,7 @@ import {
   CHAIN_CORE_CALL_SPAN,
   CHAIN_CORE_EXTRINSIC_ROW,
   chainCoreExtrinsicKeys,
+  chainCoreExtrinsicRows,
   type ChainCoreExtrinsicFeed,
 } from "../src/chain-core-read.ts";
 import {
@@ -371,4 +372,70 @@ test("a rendered row is the view's row, column for column", async () => {
   // AdminUtils call in the middle of each of the 15 spans.
   assert.equal(view.rows.length, 15 * CHAIN_CORE_CALL_SPAN + 1 + 15);
   assert.deepEqual(rendered.rows, view.rows);
+});
+
+test("sparse exact-key rows and nearby burst reads agree (#14212)", async () => {
+  // Six runs -- a burst of adjacent blocks and five lone keys far apart --
+  // take the sparse exact-VALUES path, whose key relation once exposed a
+  // block_number beside the row's and failed the unqualified projection as
+  // ambiguous. The burst reads through its one-range lookup, the lone keys
+  // one lookup each; every path renders the same rows.
+  const columns =
+    "block_number, extrinsic_index, extrinsic_hash, signer, call_module, call_function";
+  const burst: [number, number][] = [
+    [BASE + 303, 0],
+    [BASE + 302, 0],
+    [BASE + 301, 0],
+    [BASE + 300, 0],
+  ];
+  const lone: [number, number][] = [
+    [BASE + 1000, 0],
+    [BASE + 2500, 0],
+    [BASE + 4000, 0],
+    [BASE + 5500, 0],
+    [BASE + 6900, 0],
+  ];
+  const keys = [...burst, ...lone];
+  const sparse = chainCoreExtrinsicRows(columns, "finney", keys);
+  // The discriminating shape: exact VALUES keys, no UNION arm.
+  assert.match(sparse.sql, /FROM \(VALUES /);
+  assert.equal(sparse.sql.split(" UNION ALL ").length, 1);
+  const rendered = await db.query(
+    toPositionalPlaceholders(sparse.sql),
+    sparse.params,
+  );
+  const apart: Record<string, unknown>[] = [];
+  const together = chainCoreExtrinsicRows(columns, "finney", burst);
+  apart.push(
+    ...(
+      await db.query<Record<string, unknown>>(
+        toPositionalPlaceholders(together.sql),
+        together.params,
+      )
+    ).rows,
+  );
+  for (const key of lone) {
+    const one = chainCoreExtrinsicRows(columns, "finney", [key]);
+    apart.push(
+      ...(
+        await db.query<Record<string, unknown>>(
+          toPositionalPlaceholders(one.sql),
+          one.params,
+        )
+      ).rows,
+    );
+  }
+  apart.sort(
+    (a, b) =>
+      Number(b.block_number) - Number(a.block_number) ||
+      Number(b.extrinsic_index) - Number(a.extrinsic_index),
+  );
+  assert.deepEqual(
+    rendered.rows.map((row) => {
+      const { block_number, extrinsic_index } = row as Record<string, unknown>;
+      return [block_number, extrinsic_index].map(Number);
+    }),
+    [...keys].sort((a, b) => b[0] - a[0] || b[1] - a[1]),
+  );
+  assert.deepEqual(rendered.rows, apart);
 });
