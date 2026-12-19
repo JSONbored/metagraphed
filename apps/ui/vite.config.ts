@@ -1,14 +1,15 @@
-// @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
-// or the app will break with duplicate plugins:
-//   - tanstackStart, viteReact, tailwindcss, tsConfigPaths, nitro (build-only; its Cloudflare default is overridden below),
-//     componentTagger (dev-only), VITE_* env injection, @ path alias, React/TanStack dedupe,
-//     error logger plugins, and sandbox detection (port/host/strictPort).
-// You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
-import { defineConfig, type LovableViteTanstackOptions } from "@lovable.dev/vite-tanstack-config";
-import type { NitroPluginConfig } from "nitro/vite";
-import type { NormalizedOutputOptions, OutputBundle, Plugin, PluginContext } from "rollup";
-import type { Plugin as VitePlugin } from "vite";
+// Plain Vite config for the TanStack Start app (the former Lovable preset was
+// removed -- nothing here depends on Lovable). It wires the plugins the app
+// needs directly: Tailwind, tsconfig paths, TanStack Start, Nitro (build only,
+// node-server output), React, fumadocs-mdx, and the local PostHog/OG plugins.
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import mdx from "fumadocs-mdx/vite";
+import { nitro, type NitroPluginConfig } from "nitro/vite";
+import type { NormalizedOutputOptions, OutputBundle, Plugin, PluginContext } from "rollup";
+import { defineConfig, loadEnv, type PluginOption, type Plugin as VitePlugin } from "vite";
+import tsConfigPaths from "vite-tsconfig-paths";
 import { withoutTypesOnlyMdxDeps } from "./src/lib/vite-optimize-deps";
 // OPTIONAL AT INSTALL TIME (#10916), so this import must tolerate absence.
 // `@posthog/cli` -- which this plugin pulls in -- downloads a platform binary
@@ -212,26 +213,99 @@ const stripTypesOnlyMdxOptimizeDeps = (): VitePlugin => ({
   },
 });
 
-export default defineConfig({
-  tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
-    server: { entry: "server" },
+// `satisfies NitroPluginConfig` type-checks this against Nitro's own config
+// shape, including the `rollup:before` hook.
+const nitroConfig = {
+  preset: "node-server",
+  output: {
+    dir: "dist/native",
+    serverDir: "dist/native/server",
+    publicDir: "dist/native/public",
   },
-  // fumadocs-mdx's Vite plugin is added via the top-level `plugins` option
-  // (not nested inside `vite: { plugins: [...] }`) -- the preset appends
-  // `options.plugins` to its own internal plugin list before the `vite`
-  // passthrough is merged in, so this is the documented extension point for
-  // genuinely new plugins, as opposed to the ones already registered by the
-  // preset itself (see the header comment above). Pattern proven working
-  // (dev + a real Cloudflare production build) in JSONbored/loopover's
-  // identical @lovable.dev/vite-tanstack-config setup, PR #6271.
-  //
-  // sentryVitePlugin (build-time sourcemap upload) was removed here once
-  // PostHog's posthogRollupPlugin below became the sole sourcemap uploader
-  // (Sentry's own runtime error capture, src/lib/error-reporting.ts's
-  // `@sentry/browser` sink, is also fully removed now -- #7766).
-  plugins: [
+  plugins: ["./src/native-assets.plugin.ts"],
+  hooks: {
+    "rollup:before": (_nitro, rollupConfig) => {
+      const prevExternal = rollupConfig.external;
+      rollupConfig.external = (id: string, parentId: string | undefined, isResolved: boolean) => {
+        if (id.startsWith("@polkadot/")) return true;
+        if (typeof prevExternal === "function") return prevExternal(id, parentId, isResolved);
+        if (Array.isArray(prevExternal)) return prevExternal.includes(id);
+        return false;
+      };
+
+      // #6210/#6257: fumadocs-openapi and its @fumadocs/api-docs dependency
+      // each vendor their own copies of small CJS deps (@fastify/deepmerge,
+      // xml-js, fast-content-type-parse, ...) under their own dist/
+      // node_modules, built by rolldown with a shared per-package
+      // "_virtual/_rolldown/runtime.js" CJS-interop helper (__commonJSMin)
+      // that the vendored deps' wrapper functions call back into. Nitro's
+      // default manualChunks puts every node_modules package in its own
+      // chunk by name, splitting each vendored dep from the runtime helper
+      // it depends on. Under Node/`vite preview` this happened to still
+      // work; under workerd's strict ESM evaluation order it doesn't --
+      // whichever chunk evaluates second sees the other's export as
+      // undefined, throwing "__commonJSMin is not a function" and crashing
+      // worker init for every route (this actually shipped to production
+      // and took the whole site down -- see the #6257 incident writeup).
+      // Force this entire package tree into one physical chunk so no
+      // cross-chunk split between a vendored dep and its interop helper can
+      // happen; every other package keeps its default per-package chunk.
+      const outputConfig = rollupConfig.output;
+      const prevManualChunks =
+        outputConfig && !Array.isArray(outputConfig) ? outputConfig.manualChunks : undefined;
+      if (
+        outputConfig &&
+        !Array.isArray(outputConfig) &&
+        typeof prevManualChunks === "function"
+      ) {
+        outputConfig.manualChunks = (id: string, meta) => {
+          // Keep the compiled MDX bodies out of Nitro's sitewide shared
+          // server chunk (#11756). The default chunker groups app-owned
+          // modules together; because fumadocs also contributes tiny path
+          // helpers to that group, every explorer route ended up importing
+          // the same 4.27 MB module as all 652 docs/news pages. These two
+          // boundaries leave the route-owned import.meta.glob() loaders
+          // lazy on the server just as they already are in the client build.
+          //
+          // Normalize for Windows builders even though production builds on
+          // Linux and local verification is commonly macOS. Query suffixes
+          // on virtualized MDX ids are intentionally harmless: the stable
+          // directory segment still matches before the suffix.
+          const contentChunk = contentServerChunk(id);
+          if (contentChunk) return contentChunk;
+          if (id.includes("/fumadocs-openapi/") || id.includes("/@fumadocs/api-docs/")) {
+            return "_libs/fumadocs-openapi-vendor";
+          }
+          return prevManualChunks(id, meta);
+        };
+      }
+    },
+  },
+} satisfies NitroPluginConfig;
+
+// Nitro runs on production builds only. The app ships the Node server the
+// native image serves (`node-server` -> dist/native), so the former preset's
+// Cloudflare default is only a fallback if a caller removes the explicit preset.
+export default defineConfig(async ({ command, mode }) => {
+  const plugins: PluginOption[] = [
+    tailwindcss(),
+    tsConfigPaths({ projects: ["./tsconfig.json"] }),
+    tanstackStart({
+      importProtection: {
+        behavior: "error",
+        client: { files: ["**/server/**"], specifiers: ["server-only"] },
+      },
+      // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
+      // nitro/vite builds from this.
+      server: { entry: "server" },
+    }),
+    ...(command === "build"
+      ? nitro({ defaultPreset: "cloudflare-module", ...nitroConfig } as NitroPluginConfig)
+      : []),
+    react(),
+    // App-specific plugins: MDX content collections, the optimizer fix for
+    // fumadocs-mdx's types-only @types/mdx include, the OG renderer preamble
+    // and PostHog source-map upload.
     ...mdx(),
     stripTypesOnlyMdxOptimizeDeps(),
     {
@@ -278,21 +352,51 @@ export default defineConfig({
           ),
         ]
       : []),
-  ],
-  // `vite: { ... }` is this preset's own documented passthrough for plain
-  // Vite options beyond plugins (see the header comment above) --
-  // sourcemap generation must be on for posthogRollupPlugin to have anything
-  // to upload. metagraphed#7766: the `define` block that used to bridge
-  // WORKERS_CI_COMMIT_SHA into import.meta.env.VITE_SENTRY_RELEASE for the
-  // runtime Sentry SDK's release tag is gone; posthogRelease above now feeds
-  // both the runtime PostHog release (via the VITE_POSTHOG_RELEASE env var)
-  // and posthogRollupPlugin's releaseVersion.
-  vite: {
+  ];
+
+  const loadedEnv = loadEnv(mode, process.cwd(), "VITE_");
+  const envDefine: Record<string, string> = {};
+  for (const [key, value] of Object.entries(loadedEnv)) {
+    envDefine[`import.meta.env.${key}`] = JSON.stringify(value);
+  }
+
+  return {
+    define: envDefine,
+    ...(command === "build" && mode === "development"
+      ? {
+          environments: {
+            client: { define: { "process.env.NODE_ENV": JSON.stringify("development") } },
+          },
+          esbuild: { keepNames: true },
+        }
+      : {}),
+    css: { transformer: "lightningcss" as const },
+    resolve: {
+      alias: { "@": `${process.cwd()}/src` },
+      dedupe: [
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "@tanstack/react-query",
+        "@tanstack/query-core",
+      ],
+    },
+    optimizeDeps: {
+      include: [
+        "react",
+        "react-dom",
+        "react-dom/client",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+      ],
+      ignoreOutdatedRequests: true,
+    },
+    plugins,
     build: { sourcemap: true },
-    // The preset names TanStack Start's server-rendering environment `ssr`.
-    // Split content HERE, before Nitro consumes that environment's output;
-    // doing it only in `rollup:before` is too late because the 652 MDX modules
-    // have already been coalesced by then.
+    // Split content in Vite's SSR environment before Nitro consumes its
+    // output; doing it only in `rollup:before` is too late because the 652
+    // MDX modules have already been coalesced by then.
     environments: {
       ssr: {
         build: {
@@ -304,117 +408,12 @@ export default defineConfig({
         },
       },
     },
-  },
-  // Every build is the Node server the native application image serves:
-  // Nitro's `node-server` preset into dist/native, with the local logo-asset
-  // plugin. The wrapper's Cloudflare default is never built; the Worker that
-  // deployed it is retired.
-  //
-  // #5236: @polkadot/extension-dapp is only ever reached via a dynamic
-  // import() inside a client-only function body (lib/metagraphed/
-  // wallet-injected.ts), guarded by `typeof window === "undefined"` — never
-  // executed during SSR or in the actual Nitro build output. But Nitro drives
-  // its OWN Rollup build for the deployed server bundle (a third Vite
-  // "environment" alongside client/ssr, confirmed via node_modules/nitro/dist/
-  // vite.mjs), which still walks the dynamic-import graph to resolve it for
-  // chunking purposes — and one of its transitive deps
-  // (@polkadot/x-textdecoder) has a package exports map Rollup's resolver
-  // can't parse, hard-failing the build (confirmed live 2026-07-14) even
-  // though the code path is unreachable at runtime. A top-level
-  // `vite: { ssr: { external } }` does NOT reach this Nitro-specific build
-  // step (confirmed by testing — same failure persisted).
-  //
-  // A plain top-level `nitro: { rollupConfig: { external: fn } }` also isn't
-  // safe here: a Nitro preset sets up its OWN externals in its hooks, and a
-  // raw config-level `external` fully REPLACES them rather than composing with
-  // them. The `rollup:before` hook fires immediately before the actual Rollup
-  // call, once every preset/module hook has already finished configuring
-  // `rollupConfig.external` — wrapping the value already sitting there at that
-  // point, instead of setting it earlier, preserves everything Nitro itself
-  // needs while adding the one exception this feature needs.
-  // Matching by prefix rather than an explicit package list so a transitive
-  // @polkadot/* addition later (e.g. #5237's own @polkadot/api usage) doesn't
-  // silently reintroduce this same failure.
-  //
-  // @lovable.dev/vite-tanstack-config's own `nitro` option type is a
-  // deliberately narrow subset (preset/output/cloudflare only — see its own
-  // doc comment: "File an issue if you need more") that doesn't expose
-  // `hooks`, even though the value is passed straight through to nitro/vite's
-  // real `nitro()` plugin, which does support it. Cast through the actual
-  // upstream `NitroPluginConfig` type rather than `any` so this stays
-  // type-checked against Nitro's real config shape.
-  nitro: {
-    preset: "node-server",
-    output: {
-      dir: "dist/native",
-      serverDir: "dist/native/server",
-      publicDir: "dist/native/public",
-    },
-    plugins: ["./src/native-assets.plugin.ts"],
-    hooks: {
-      "rollup:before": (_nitro, rollupConfig) => {
-        const prevExternal = rollupConfig.external;
-        rollupConfig.external = (id: string, parentId: string | undefined, isResolved: boolean) => {
-          if (id.startsWith("@polkadot/")) return true;
-          if (typeof prevExternal === "function") return prevExternal(id, parentId, isResolved);
-          if (Array.isArray(prevExternal)) return prevExternal.includes(id);
-          return false;
-        };
-
-        // #6210/#6257: fumadocs-openapi and its @fumadocs/api-docs dependency
-        // each vendor their own copies of small CJS deps (@fastify/deepmerge,
-        // xml-js, fast-content-type-parse, ...) under their own dist/
-        // node_modules, built by rolldown with a shared per-package
-        // "_virtual/_rolldown/runtime.js" CJS-interop helper (__commonJSMin)
-        // that the vendored deps' wrapper functions call back into. Nitro's
-        // default manualChunks puts every node_modules package in its own
-        // chunk by name, splitting each vendored dep from the runtime helper
-        // it depends on. Under Node/`vite preview` this happened to still
-        // work; under workerd's strict ESM evaluation order it doesn't --
-        // whichever chunk evaluates second sees the other's export as
-        // undefined, throwing "__commonJSMin is not a function" and crashing
-        // worker init for every route (this actually shipped to production
-        // and took the whole site down -- see the #6257 incident writeup).
-        // Force this entire package tree into one physical chunk so no
-        // cross-chunk split between a vendored dep and its interop helper can
-        // happen; every other package keeps its default per-package chunk.
-        const outputConfig = rollupConfig.output;
-        const prevManualChunks =
-          outputConfig && !Array.isArray(outputConfig) ? outputConfig.manualChunks : undefined;
-        if (
-          outputConfig &&
-          !Array.isArray(outputConfig) &&
-          typeof prevManualChunks === "function"
-        ) {
-          outputConfig.manualChunks = (id: string, meta) => {
-            // Keep the compiled MDX bodies out of Nitro's sitewide shared
-            // server chunk (#11756). The default chunker groups app-owned
-            // modules together; because fumadocs also contributes tiny path
-            // helpers to that group, every explorer route ended up importing
-            // the same 4.27 MB module as all 652 docs/news pages. These two
-            // boundaries leave the route-owned import.meta.glob() loaders
-            // lazy on the server just as they already are in the client build.
-            //
-            // Normalize for Windows builders even though production builds on
-            // Linux and local verification is commonly macOS. Query suffixes
-            // on virtualized MDX ids are intentionally harmless: the stable
-            // directory segment still matches before the suffix.
-            const contentChunk = contentServerChunk(id);
-            if (contentChunk) return contentChunk;
-            if (id.includes("/fumadocs-openapi/") || id.includes("/@fumadocs/api-docs/")) {
-              return "_libs/fumadocs-openapi-vendor";
-            }
-            return prevManualChunks(id, meta);
-          };
-        }
+    server: {
+      host: "::",
+      port: 8080,
+      watch: {
+        awaitWriteFinish: { stabilityThreshold: 1000, pollInterval: 100 },
       },
     },
-    // `satisfies NitroPluginConfig` is the real check and it runs first: this
-    // object is validated against nitro's own config type, `hooks` and all.
-    // The assertion only bridges to the WRAPPER's `nitro` option, which is
-    // declared as a three-key subset (preset/output/cloudflare) and does not
-    // admit `hooks` even though nitro does. One hop, not two -- `as unknown as`
-    // would have discarded the satisfies check's guarantee at the same time,
-    // so a genuinely malformed nitro config would have compiled.
-  } satisfies NitroPluginConfig as LovableViteTanstackOptions["nitro"],
+  };
 });

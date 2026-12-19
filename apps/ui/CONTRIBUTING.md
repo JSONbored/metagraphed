@@ -112,13 +112,13 @@ budget — keep new dependencies/imports lean.
 
 - Keep diffs focused. Don't reformat or refactor unrelated files in a feature PR.
 
-## Lovable-managed surface
+## Build config
 
-Parts of the build are managed by [Lovable](https://lovable.dev). **Do not edit**
-`vite.config.ts`, the Vite plugin wiring, or the Nitro preset config without a reason
-the build needs: every build is the Node server described in [DEPLOY.md](./DEPLOY.md),
-and keeping that config stable keeps Lovable's visual edits non-conflicting. App code
-under `src/` is fair game.
+`vite.config.ts` is a plain Vite config (TanStack Start, Tailwind, tsconfig paths,
+React, Nitro `node-server` for production builds, plus the local OG/PostHog plugins) —
+there is no Lovable preset or editor surface anymore. Keep edits to it tied to a build
+or plugin change and keep every build the Node server described in
+[DEPLOY.md](./DEPLOY.md).
 
 ## Screenshot contract (required for any visual change)
 

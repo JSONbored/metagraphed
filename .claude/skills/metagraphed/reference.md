@@ -530,8 +530,8 @@ SDK` commit, so a hand-bump here is redundant at best and a conflicting version 
   build log, ~470 vs. a full install's ~560), which never touches root's own devDependencies. Without
   `vite` declared at root, nothing gives npm a reason to hoist `apps/ui`'s own `vite` up to the bare
   root `node_modules` during that scoped install, so anything ALSO hoisted to root with only a _peer_
-  (not direct) range on vite — e.g. `@lovable.dev/vite-tanstack-config`, which `vite.config.ts` needs —
-  can't find it (`Error: Cannot find module 'vite'`, real Workers Builds failure, #3183). A worktree
+  (not direct) range on vite — e.g. a root-level Vite plugin — can't find it
+  (`Error: Cannot find module 'vite'`, real Workers Builds failure, #3183). A worktree
   nested under the main checkout can mask this locally: Node's resolution silently falls back to a
   stray `node_modules/vite` in an ancestor directory outside the repo, so a real reproduction needs a
   genuinely isolated clone (no parent `node_modules` anywhere in its ancestry) plus the exact
