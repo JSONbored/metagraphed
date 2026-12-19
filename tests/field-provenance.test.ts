@@ -472,15 +472,19 @@ describe("economics provenance is selected per serving tier", () => {
   test("no live-tier field claims the bulk call", () => {
     // The bulk metagraph runtime API this lane never calls. An entry naming it
     // would be provenance for a read that did not happen. (The price's
-    // SwapRuntimeApi call is one this lane does make.)
+    // SwapRuntimeApi call and the runtime 600 gate inspection call are ones
+    // this lane does make.)
+    const bulk = "SubnetInfoRuntimeApi.get_all_metagraphs_info";
     const claimed = Object.entries(
       ECONOMICS_FIELD_SOURCES_LIVE_KV as FieldSources,
     )
-      .filter(([, source]) =>
-        source.storage?.startsWith("SubnetInfoRuntimeApi"),
-      )
+      .filter(([, source]) => source.storage === bulk)
       .map(([field]) => field);
     assert.deepEqual(claimed, []);
+    assert.equal(
+      ECONOMICS_FIELD_SOURCES_LIVE_KV.emission_effective_price.storage,
+      "SubnetInfoRuntimeApi.get_all_emission_gate_info",
+    );
   });
 
   test("no live-tier field claims the capture instant", () => {
