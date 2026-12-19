@@ -46,7 +46,7 @@ import {
   resolveDeployment,
   resolvePostHogHost,
   type TelemetryEnv,
-} from "./usage-telemetry.js";
+} from "./usage-telemetry.ts";
 import { sha256Hex } from "./sha256-hex.ts";
 import { PostHogFlagsResponseSchema } from "../schemas-src/foreign-wire.ts";
 
