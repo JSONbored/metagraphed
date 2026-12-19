@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
+  MAX_FEATURE_FLAG_SNAPSHOT_FLAGS,
   POSTHOG_CAPTURE_PATH,
   POSTHOG_EXCEPTION_STORM_WINDOW_MS_ENV,
   POSTHOG_HOST_ENV,
@@ -10,6 +11,7 @@ import {
   admitExceptionCapture,
   admitExceptionCaptureShared,
   EXCEPTION_STORM_KV_PREFIX,
+  featureFlagSnapshotProperties,
   isBenignPlatformMessage,
   MCP_PING_ROUTE,
   MCP_PROTOCOL_ROUTE_PREFIX,
@@ -206,6 +208,89 @@ describe("usageEventProperties", () => {
       86_400_000,
     );
   });
+
+  // #14205: the caller's memoized feature-flag snapshot rides the event in
+  // PostHog's $feature/<key> + $active_feature_flags convention.
+  test("projects featureFlags as $feature/<key> properties with the active list", () => {
+    assert.deepEqual(
+      usageEventProperties({
+        route: "native-loop:rpc-flush",
+        ok: true,
+        durationMs: 5,
+        featureFlags: {
+          "native-background-telemetry": true,
+          "some-other-rollout": false,
+        },
+      }),
+      {
+        route: "native-loop:rpc-flush",
+        ok: true,
+        duration_ms: 5,
+        "$feature/native-background-telemetry": true,
+        "$feature/some-other-rollout": false,
+        $active_feature_flags: ["native-background-telemetry"],
+      },
+    );
+  });
+
+  test("an absent, null or empty snapshot attaches nothing", () => {
+    for (const featureFlags of [undefined, null, {}]) {
+      assert.deepEqual(
+        usageEventProperties({ ok: true, durationMs: 5, featureFlags }),
+        { ok: true, duration_ms: 5 },
+      );
+    }
+  });
+});
+
+describe("featureFlagSnapshotProperties", () => {
+  test("projects the PostHog event-property convention", () => {
+    assert.deepEqual(
+      featureFlagSnapshotProperties({
+        "flag-b": true,
+        "flag-a": false,
+        "flag-c": true,
+      }),
+      {
+        "$feature/flag-b": true,
+        "$feature/flag-a": false,
+        "$feature/flag-c": true,
+        $active_feature_flags: ["flag-b", "flag-c"],
+      },
+    );
+  });
+
+  test("drops unusable entries and caps the count", () => {
+    const snapshot: Record<string, unknown> = {
+      "  trim  ": true,
+      "": false,
+      over: "not-a-boolean",
+      ["x".repeat(300)]: true,
+    };
+    for (let index = 0; index < MAX_FEATURE_FLAG_SNAPSHOT_FLAGS + 5; index++) {
+      snapshot[`bulk-${index}`] = false;
+    }
+    const properties = featureFlagSnapshotProperties(snapshot);
+    assert.equal(
+      Object.keys(properties).filter((key) => key.startsWith("$feature/"))
+        .length,
+      MAX_FEATURE_FLAG_SNAPSHOT_FLAGS,
+    );
+    assert.equal(properties["$feature/trim"], true);
+    // "trim" evaluated on; everything else that survived the cap is off.
+    assert.deepEqual(properties.$active_feature_flags, ["trim"]);
+  });
+
+  test("an absent snapshot yields no properties", () => {
+    assert.deepEqual(featureFlagSnapshotProperties(null), {});
+    assert.deepEqual(featureFlagSnapshotProperties(undefined), {});
+    assert.deepEqual(
+      featureFlagSnapshotProperties(
+        "nope" as unknown as Record<string, unknown>,
+      ),
+      {},
+    );
+  });
 });
 
 describe("resolvePostHogHost", () => {
@@ -300,6 +385,50 @@ describe("recordUsageEvent — configured", () => {
       timestamp: calls[0].body.timestamp,
     });
     assert.equal(Number.isNaN(Date.parse(calls[0].body.timestamp)), false);
+  });
+
+  // #14205: the memoized flag snapshot survives the whole path -- sampling
+  // gate, deployment stamping, capture -- and lands on the posted event.
+  test("carries the caller's feature-flag snapshot onto the posted usage_event", async () => {
+    const calls: Row[] = [];
+    const recorded = await recordUsageEvent(
+      { [POSTHOG_PROJECT_TOKEN_ENV]: "phc_token" } as unknown as Env,
+      {
+        route: "native-cron:api",
+        ok: true,
+        durationMs: 12,
+        featureFlags: { "native-background-telemetry": true },
+      },
+      { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+    );
+
+    assert.equal(recorded, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.event, USAGE_EVENT_NAME);
+    assert.equal(
+      calls[0].body.properties["$feature/native-background-telemetry"],
+      true,
+    );
+    assert.deepEqual(calls[0].body.properties.$active_feature_flags, [
+      "native-background-telemetry",
+    ]);
+  });
+
+  test("an event without a snapshot posts the unchanged property shape", async () => {
+    const calls: Row[] = [];
+    await recordUsageEvent(
+      { [POSTHOG_PROJECT_TOKEN_ENV]: "phc_token" } as unknown as Env,
+      { route: "native-cron:api", ok: true, durationMs: 12 },
+      { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
+    );
+
+    assert.equal(calls.length, 1);
+    assert.equal(
+      Object.keys(calls[0].body.properties).some((key) =>
+        key.startsWith("$feature"),
+      ),
+      false,
+    );
   });
 
   test("defaults host to PostHog US cloud when POSTHOG_HOST is unset", async () => {

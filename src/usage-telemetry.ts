@@ -561,6 +561,18 @@ export interface UsageEvent {
    */
   queryKind?: string;
   queryShape?: string;
+  /**
+   * #14205: an ALREADY-EVALUATED feature-flag snapshot (flag key -> boolean),
+   * attached to the event in PostHog's `$feature/<key>` +
+   * `$active_feature_flags` convention so a rollout can be broken down by the
+   * flag state it ran under. This module only PROJECTS the verdict -- it
+   * never evaluates one: evaluation is feature-flags.ts's coarse per-process
+   * memo, resolved by the caller before the event exists. Bounded by
+   * featureFlagSnapshotProperties (count and key length capped, non-boolean
+   * values dropped), so the attachment cannot become a high-cardinality
+   * channel.
+   */
+  featureFlags?: Record<string, boolean> | null;
 }
 
 /** Public capture endpoint, appended to the resolved PostHog host. */
@@ -659,13 +671,70 @@ export function isUsageTelemetryConfigured(
   return typeof token === "string" && token.trim().length > 0;
 }
 
+// ─── $feature/* event-property convention (#14205) ──────────────────────────
+//
+// The projection of an evaluated feature-flag snapshot onto PostHog's own
+// event-property convention lives HERE, not in feature-flags.ts, because this
+// module owns event-property assembly for every capture (see the header:
+// nothing outside this file constructs a raw PostHog event). feature-flags.ts
+// -- the convention's other consumer, for its $feature_flag_called report --
+// already depends on this module, so it imports the projection like any other
+// caller; the reverse import would cycle.
+
+/** Ceiling on a flag key's length wherever one crosses a boundary here --
+ * snapshot inputs, $feature/* property names. Matches the label cap this
+ * module applies to every identifier it ships (MAX_LABEL_CHARS). */
+export const MAX_FEATURE_FLAG_KEY_CHARS = 256;
+
+/** Ceiling on how many flags one evaluated snapshot carries. A snapshot is
+ * attached to analytics as one $feature/<key> property per flag, so an
+ * unbounded request would ship an unbounded payload on every event. */
+export const MAX_FEATURE_FLAG_SNAPSHOT_FLAGS = 32;
+
+/**
+ * Project an evaluated snapshot onto PostHog's event-property convention:
+ * one `$feature/<flagKey>` property per flag, plus `$active_feature_flags`
+ * naming the ones that evaluated on. That is the shape PostHog's own SDKs
+ * stamp on captured events and the shape its rollout analysis reads, so any
+ * event carrying these properties can be broken down by flag state without
+ * inventing a vocabulary. Bounded like the snapshot itself -- keys and count
+ * are capped, non-boolean values dropped -- so attaching it can never ship an
+ * unbounded or caller-shaped payload.
+ */
+export function featureFlagSnapshotProperties(
+  snapshot: Record<string, unknown> | null | undefined,
+): Record<string, boolean | string[]> {
+  const properties: Record<string, boolean | string[]> = {};
+  if (snapshot === null || typeof snapshot !== "object") return properties;
+  const active: string[] = [];
+  let kept = 0;
+  for (const [rawKey, value] of Object.entries(snapshot)) {
+    if (kept >= MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) break;
+    const key = rawKey.trim();
+    if (
+      !key ||
+      key.length > MAX_FEATURE_FLAG_KEY_CHARS ||
+      typeof value !== "boolean"
+    ) {
+      continue;
+    }
+    properties[`$feature/${key}`] = value;
+    if (value) active.push(key);
+    kept += 1;
+  }
+  if (active.length > 0) {
+    properties.$active_feature_flags = active.sort();
+  }
+  return properties;
+}
+
 /**
  * Build the allowlisted PostHog properties object, or null when the event is
  * too malformed to record (missing ok / non-finite duration).
  */
 export function usageEventProperties(
   event: UsageEvent | null | undefined,
-): Record<string, string | number | boolean> | null {
+): Record<string, string | number | boolean | string[]> | null {
   if (!event || typeof event !== "object") return null;
   if (typeof event.ok !== "boolean") return null;
   if (
@@ -676,7 +745,7 @@ export function usageEventProperties(
     return null;
   }
 
-  const properties: Record<string, string | number | boolean> = {
+  const properties: Record<string, string | number | boolean | string[]> = {
     ok: event.ok,
     // Coarse integer ms — drop sub-ms noise; clamp absurd values at 24h.
     duration_ms: Math.min(Math.round(event.durationMs), 86_400_000),
@@ -740,6 +809,12 @@ export function usageEventProperties(
 
   const queryShape = sanitizeLabel(event.queryShape);
   if (queryShape !== undefined) properties.query_shape = queryShape;
+
+  // #14205: the caller's memoized feature-flag snapshot, attached in the
+  // $feature/<key> + $active_feature_flags convention. Same omitted-not-
+  // defaulted contract as every field above: an event with no snapshot
+  // (absent, null, or an empty/degraded one) is byte-for-byte unchanged.
+  Object.assign(properties, featureFlagSnapshotProperties(event.featureFlags));
 
   return properties;
 }

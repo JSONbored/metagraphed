@@ -158,44 +158,52 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
   let telemetrySnapshot: Record<string, boolean> | undefined;
   let telemetrySnapshotAt = Number.NEGATIVE_INFINITY;
   let telemetryRefreshing: Promise<Record<string, boolean>> | undefined;
-  const telemetryAdmitted: (() => Promise<boolean>) | undefined = telemetry
-    ? async () => {
-        const now = Date.now();
-        if (
-          telemetrySnapshot !== undefined &&
-          now - telemetrySnapshotAt < TELEMETRY_FLAG_MEMO_MS
-        ) {
-          return nativeBackgroundTelemetryEnabled(telemetrySnapshot);
-        }
-        telemetryRefreshing ??= evaluateNativeBackgroundTelemetrySnapshot(
-          telemetry.env,
-          telemetry.deps ?? {},
-        )
-          .then(
-            (snapshot) => {
-              telemetrySnapshot = snapshot;
-              telemetrySnapshotAt = Date.now();
-              return snapshot;
-            },
-            () => {
-              // An evaluation that somehow threw must neither wedge the
-              // single-flight slot nor flip the gate: the declared default
-              // (ON) holds, memoized for this window so a failing PostHog is
-              // asked at most once per window rather than once per turn.
-              const fallback: Record<string, boolean> = {};
-              telemetrySnapshot = fallback;
-              telemetrySnapshotAt = Date.now();
-              return fallback;
-            },
-            // The slot is per-evaluation, not per-process: once a read
-            // settles (either way), the next expired memo window evaluates
-            // again.
+  // The memoized SNAPSHOT accessor: the one read every telemetry consumer
+  // shares -- the loops' turn gate, the cron dispatcher's run gate, and the
+  // $feature/* attachment on every emitted event -- so a window of events
+  // costs at most one evaluation, never one per event or per consumer.
+  const telemetryFlags: (() => Promise<Record<string, boolean>>) | undefined =
+    telemetry
+      ? async () => {
+          const now = Date.now();
+          if (
+            telemetrySnapshot !== undefined &&
+            now - telemetrySnapshotAt < TELEMETRY_FLAG_MEMO_MS
+          ) {
+            return telemetrySnapshot;
+          }
+          telemetryRefreshing ??= evaluateNativeBackgroundTelemetrySnapshot(
+            telemetry.env,
+            telemetry.deps ?? {},
           )
-          .finally(() => {
-            telemetryRefreshing = undefined;
-          });
-        return nativeBackgroundTelemetryEnabled(await telemetryRefreshing);
-      }
+            .then(
+              (snapshot) => {
+                telemetrySnapshot = snapshot;
+                telemetrySnapshotAt = Date.now();
+                return snapshot;
+              },
+              () => {
+                // An evaluation that somehow threw must neither wedge the
+                // single-flight slot nor flip the gate: the declared default
+                // (ON) holds, memoized for this window so a failing PostHog is
+                // asked at most once per window rather than once per turn.
+                const fallback: Record<string, boolean> = {};
+                telemetrySnapshot = fallback;
+                telemetrySnapshotAt = Date.now();
+                return fallback;
+              },
+              // The slot is per-evaluation, not per-process: once a read
+              // settles (either way), the next expired memo window evaluates
+              // again.
+            )
+            .finally(() => {
+              telemetryRefreshing = undefined;
+            });
+          return telemetryRefreshing;
+        }
+      : undefined;
+  const telemetryAdmitted: (() => Promise<boolean>) | undefined = telemetryFlags
+    ? async () => nativeBackgroundTelemetryEnabled(await telemetryFlags())
     : undefined;
   const loops: Loop[] = [];
   let register: ((boundary: number) => Promise<unknown>) | undefined;
@@ -216,6 +224,7 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
             deps: telemetry?.deps,
             label: telemetry?.cronLabel,
             admitted: telemetryAdmitted,
+            snapshot: telemetryFlags,
           }
         : undefined,
     );
@@ -297,14 +306,21 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
     failed = 0;
   const active = new Set<Promise<unknown>>();
   // One bounded usage event per loop turn (#14205): the loop name as route,
-  // the turn's settle as ok, and its wall-clock duration. Failures are never
-  // sampled and successes ride the deployment's usage sample rate, the same
-  // posture every other usage event already takes. Gated by the telemetry
-  // rollout flag's memoized verdict -- never evaluated per turn.
+  // the turn's settle as ok, its wall-clock duration, and the memoized
+  // feature-flag snapshot attached as $feature/<key> properties so a rollout
+  // can be broken down by the flag state the turn ran under. Failures are
+  // never sampled and successes ride the deployment's usage sample rate, the
+  // same posture every other usage event already takes. Gated by the
+  // telemetry rollout flag's memoized verdict -- never evaluated per turn:
+  // one memo read serves both the gate and the attachment, and the
+  // evaluation's own $feature_flag_called report posts straight to the
+  // capture endpoint rather than through this path, so telemetry cannot
+  // recurse.
   const recordTurn = (name: string, ok: boolean, startedAt: number) => {
-    if (!telemetryAdmitted) return;
+    if (!telemetryFlags) return;
     void (async () => {
-      if (!(await telemetryAdmitted())) return;
+      const snapshot = await telemetryFlags();
+      if (!nativeBackgroundTelemetryEnabled(snapshot)) return;
       await recordUsageEvent(
         telemetry!.env,
         {
@@ -312,6 +328,7 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
           ok,
           durationMs: Math.max(0, Date.now() - startedAt),
           ...(ok ? {} : { errorCode: "loop-failed" }),
+          featureFlags: snapshot,
         },
         telemetry!.deps ?? {},
       );

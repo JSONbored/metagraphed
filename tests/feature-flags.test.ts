@@ -2,18 +2,17 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "vitest";
 import {
-  MAX_FEATURE_FLAG_SNAPSHOT_FLAGS,
   NATIVE_BACKGROUND_TELEMETRY_FLAG,
   POSTHOG_FLAGS_PATH,
   evaluateFeatureFlag,
   evaluateFeatureFlagSnapshot,
   evaluateNativeBackgroundTelemetrySnapshot,
-  featureFlagSnapshotProperties,
   nativeBackgroundTelemetryEnabled,
   type EvaluateFeatureFlagDeps,
   type FeatureFlagSnapshotRequest,
 } from "../src/feature-flags.ts";
 import {
+  MAX_FEATURE_FLAG_SNAPSHOT_FLAGS,
   POSTHOG_CAPTURE_PATH,
   POSTHOG_PROJECT_TOKEN_ENV,
 } from "../src/usage-telemetry.ts";
@@ -703,55 +702,9 @@ describe("evaluateFeatureFlagSnapshot", () => {
   });
 });
 
-describe("featureFlagSnapshotProperties", () => {
-  test("projects the PostHog event-property convention", () => {
-    assert.deepEqual(
-      featureFlagSnapshotProperties({
-        "flag-b": true,
-        "flag-a": false,
-        "flag-c": true,
-      }),
-      {
-        "$feature/flag-b": true,
-        "$feature/flag-a": false,
-        "$feature/flag-c": true,
-        $active_feature_flags: ["flag-b", "flag-c"],
-      },
-    );
-  });
-
-  test("drops unusable entries and caps the count", () => {
-    const snapshot: Record<string, unknown> = {
-      "  trim  ": true,
-      "": false,
-      over: "not-a-boolean",
-      ["x".repeat(300)]: true,
-    };
-    for (let index = 0; index < MAX_FEATURE_FLAG_SNAPSHOT_FLAGS + 5; index++) {
-      snapshot[`bulk-${index}`] = false;
-    }
-    const properties = featureFlagSnapshotProperties(snapshot);
-    assert.equal(
-      Object.keys(properties).filter((key) => key.startsWith("$feature/"))
-        .length,
-      MAX_FEATURE_FLAG_SNAPSHOT_FLAGS,
-    );
-    assert.equal(properties["$feature/trim"], true);
-    // "trim" evaluated on; everything else that survived the cap is off.
-    assert.deepEqual(properties.$active_feature_flags, ["trim"]);
-  });
-
-  test("an absent snapshot yields no properties", () => {
-    assert.deepEqual(featureFlagSnapshotProperties(null), {});
-    assert.deepEqual(featureFlagSnapshotProperties(undefined), {});
-    assert.deepEqual(
-      featureFlagSnapshotProperties(
-        "nope" as unknown as Record<string, unknown>,
-      ),
-      {},
-    );
-  });
-});
+// The featureFlagSnapshotProperties tests live in usage-telemetry.test.ts,
+// with the helper itself (#14205 moved the $feature/* projection to the
+// module that owns event-property assembly).
 
 describe("native background telemetry switch", () => {
   test("the switch is default-enabled and admits everything the evaluation cannot answer", () => {

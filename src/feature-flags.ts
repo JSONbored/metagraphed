@@ -38,10 +38,13 @@
 // fallback, which is why the fallback is keyed the same way.
 
 import {
+  MAX_FEATURE_FLAG_KEY_CHARS,
+  MAX_FEATURE_FLAG_SNAPSHOT_FLAGS,
   POSTHOG_CAPTURE_PATH,
   POSTHOG_PROJECT_TOKEN_ENV,
   USAGE_EVENT_DISTINCT_ID,
   assignUsagePersonProcessing,
+  featureFlagSnapshotProperties,
   isUsageTelemetryConfigured,
   resolveDeployment,
   resolvePostHogHost,
@@ -70,15 +73,14 @@ const CACHE_FRESH_MS = 30_000;
 // any flag count this system will ever have, and keeps the key short.
 const CACHE_IDENTITY_HEX_LENGTH = 16;
 
-/** Ceiling on a flag key's length wherever one crosses a boundary here --
- * snapshot inputs, $feature/* property names. Matches the label cap the
- * telemetry module applies to every identifier it ships. */
-export const MAX_FEATURE_FLAG_KEY_CHARS = 256;
-
-/** Ceiling on how many flags one evaluated snapshot carries. A snapshot is
- * attached to analytics as one $feature/<key> property per flag, so an
- * unbounded request would ship an unbounded payload on every event. */
-export const MAX_FEATURE_FLAG_SNAPSHOT_FLAGS = 32;
+// The $feature/* event-property projection (featureFlagSnapshotProperties)
+// and its two bounds (MAX_FEATURE_FLAG_KEY_CHARS,
+// MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) live in usage-telemetry.ts, which owns
+// event-property assembly for every capture; this module imports them like
+// any other consumer. They were born here (#14211) and moved when
+// usage_event itself grew the attachment (#14205) -- hosting them here would
+// cycle the import graph, since this module already depends on
+// usage-telemetry.ts.
 
 /** PostHog's own event name for "this flag was evaluated for this identity"
  * -- what its feature-flag rollout reports read. */
@@ -360,43 +362,6 @@ export async function evaluateFeatureFlagSnapshot(
   return Object.fromEntries(
     requests.map((flag, index) => [flag.key, values[index] === true]),
   );
-}
-
-/**
- * Project an evaluated snapshot onto PostHog's event-property convention:
- * one `$feature/<flagKey>` property per flag, plus `$active_feature_flags`
- * naming the ones that evaluated on. That is the shape PostHog's own SDKs
- * stamp on captured events and the shape its rollout analysis reads, so any
- * event carrying these properties can be broken down by flag state without
- * inventing a vocabulary. Bounded like the snapshot itself -- keys and count
- * are capped, non-boolean values dropped -- so attaching it can never ship an
- * unbounded or caller-shaped payload.
- */
-export function featureFlagSnapshotProperties(
-  snapshot: Record<string, unknown> | null | undefined,
-): Record<string, boolean | string[]> {
-  const properties: Record<string, boolean | string[]> = {};
-  if (snapshot === null || typeof snapshot !== "object") return properties;
-  const active: string[] = [];
-  let kept = 0;
-  for (const [rawKey, value] of Object.entries(snapshot)) {
-    if (kept >= MAX_FEATURE_FLAG_SNAPSHOT_FLAGS) break;
-    const key = rawKey.trim();
-    if (
-      !key ||
-      key.length > MAX_FEATURE_FLAG_KEY_CHARS ||
-      typeof value !== "boolean"
-    ) {
-      continue;
-    }
-    properties[`$feature/${key}`] = value;
-    if (value) active.push(key);
-    kept += 1;
-  }
-  if (active.length > 0) {
-    properties.$active_feature_flags = active.sort();
-  }
-  return properties;
 }
 
 // ─── The telemetry rollout flag (#14205) ────────────────────────────────────

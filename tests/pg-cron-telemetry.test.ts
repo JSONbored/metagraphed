@@ -4,6 +4,7 @@ import {
   NATIVE_CRON_RUN_ROUTE_PREFIX,
   createPgCronDispatcher,
   type NativeCronRunResult,
+  type NativeCronTelemetry,
 } from "../src/pg-cron.ts";
 import { POSTHOG_PROJECT_TOKEN_ENV } from "../src/usage-telemetry.ts";
 
@@ -232,6 +233,127 @@ describe("native cron run telemetry", () => {
       },
     });
     assert.deepEqual(posted, []);
+  });
+
+  test("the memoized snapshot attaches to the run event as $feature/* properties", async () => {
+    const posted: PostedCall[] = [];
+    await dispatch(completed(), {
+      env: envWithToken,
+      deps: { fetch: capturingFetch(posted) },
+      admitted: () => true,
+      snapshot: () => ({
+        "native-background-telemetry": true,
+        "some-other-rollout": false,
+      }),
+    });
+    assert.equal(posted.length, 1);
+    assert.equal(
+      posted[0]!.body.properties["$feature/native-background-telemetry"],
+      true,
+    );
+    assert.equal(
+      posted[0]!.body.properties["$feature/some-other-rollout"],
+      false,
+    );
+    assert.deepEqual(posted[0]!.body.properties.$active_feature_flags, [
+      "native-background-telemetry",
+    ]);
+  });
+
+  test("the lease-exhausted event carries the same attachment", async () => {
+    const posted: PostedCall[] = [];
+    await dispatch(
+      {
+        status: "lease-exhausted",
+        owner: "data",
+        cron: "0 * * * *",
+        scheduledTime: 2000,
+      } as NativeCronRunResult,
+      {
+        env: envWithToken,
+        deps: { fetch: capturingFetch(posted) },
+        snapshot: async () => ({ "native-background-telemetry": true }),
+      },
+    );
+    assert.equal(posted.length, 1);
+    assert.equal(
+      posted[0]!.body.properties["$feature/native-background-telemetry"],
+      true,
+    );
+  });
+
+  test("no snapshot accessor -- or a nullish one -- attaches nothing", async () => {
+    const telemetries: NativeCronTelemetry[] = [
+      { env: envWithToken },
+      { env: envWithToken, snapshot: () => undefined },
+      { env: envWithToken, snapshot: async () => null },
+    ];
+    for (const telemetry of telemetries) {
+      const posted: PostedCall[] = [];
+      await dispatch(completed(), {
+        ...telemetry,
+        deps: { fetch: capturingFetch(posted) },
+      });
+      assert.equal(posted.length, 1);
+      assert.equal(
+        Object.keys(posted[0]!.body.properties).some((key) =>
+          key.startsWith("$feature"),
+        ),
+        false,
+      );
+    }
+  });
+
+  test("a throwing snapshot accessor costs the attachment, never the event", async () => {
+    const posted: PostedCall[] = [];
+    const run = await dispatch(completed(), {
+      env: envWithToken,
+      deps: { fetch: capturingFetch(posted) },
+      snapshot: () => {
+        throw new Error("broken snapshot");
+      },
+    });
+    assert.deepEqual(run, completed());
+    assert.equal(posted.length, 1);
+    assert.equal(
+      Object.keys(posted[0]!.body.properties).some((key) =>
+        key.startsWith("$feature"),
+      ),
+      false,
+    );
+  });
+
+  test("the gate and the attachment read one shared memo -- no duplicate evaluation", async () => {
+    const posted: PostedCall[] = [];
+    let evaluations = 0;
+    let cached: Record<string, boolean> | undefined;
+    // A stand-in for the loops' coarse memo: the first read "evaluates",
+    // every later read replays the verdict.
+    const memo = () => {
+      if (cached === undefined) {
+        evaluations += 1;
+        cached = { "native-background-telemetry": true };
+      }
+      return cached;
+    };
+    const telemetry = {
+      env: envWithToken,
+      deps: { fetch: capturingFetch(posted) },
+      admitted: async () => memo()["native-background-telemetry"] !== false,
+      snapshot: async () => memo(),
+    };
+    await dispatch(completed(), telemetry);
+    await dispatch(completed(), telemetry);
+    assert.equal(posted.length, 2);
+    // Two run events, each consulting the memo for both the gate and the
+    // attachment -- and still exactly one evaluation behind it all.
+    assert.equal(evaluations, 1);
+    for (const call of posted) {
+      assert.equal(
+        call.body.properties["$feature/native-background-telemetry"],
+        true,
+      );
+    }
   });
 
   test("no telemetry wiring records nothing", async () => {
