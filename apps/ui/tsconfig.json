@@ -3,6 +3,8 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "scripts/build-native.ts",
+    "scripts/posthog-release.ts",
+    "scripts/posthog-release.test.ts",
     "tests/e2e/native-runtime*.ts",
     "vite.config.ts",
     "eslint.config.ts",

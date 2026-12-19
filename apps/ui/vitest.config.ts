@@ -24,7 +24,7 @@ export default defineConfig({
     // testDir to ./tests/e2e, and Playwright's default testMatch claims BOTH
     // *.spec.ts and *.test.ts -- so a .test.ts here would be collected by
     // Playwright as an e2e test with no test() calls in it.
-    include: ["src/**/*.test.{ts,tsx}", "tests/e2e/**/*.unit.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts", "tests/e2e/**/*.unit.ts"],
   },
   resolve: {
     alias: {

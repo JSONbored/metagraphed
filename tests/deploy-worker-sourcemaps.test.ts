@@ -1,4 +1,5 @@
-// The Worker deploy script's FAILURE POSTURE (#11421).
+// The Worker deploy script's FAILURE POSTURE (#11421) and its PostHog release
+// identity (#14208).
 //
 // `scripts/deploy-worker-with-sourcemaps.sh` ships the production Worker, and
 // it had no test. On 2026-08-17 every Workers Build in the account failed
@@ -13,6 +14,13 @@
 // observability loss; a Worker that did not deploy is an outage." It simply
 // was not applied to the cli FAILING. These tests pin both halves, plus the one
 // failure that must stay fatal.
+//
+// #14208 adds the other half of the contract: the runtime reads its release
+// from the Cloudflare version tag (`CF_VERSION_METADATA.tag`), while the maps
+// upload under `--release-version`. Both must be the one exact value the
+// script computes, or PostHog can never line a captured exception up with its
+// uploaded map. And the credentials come from the secret-backed
+// HOG_PERSONAL_API_KEY/HOG_PROJECT_ID contract, never printed.
 //
 // Driven through a stubbed PATH rather than mocked internals: the thing under
 // test is a bash script's control flow under `set -euo pipefail`, and the only
@@ -37,6 +45,10 @@ const SCRIPT = join(
   "deploy-worker-with-sourcemaps.sh",
 );
 
+const COMMIT_SHA = "1111111111111111111111111111111111111111";
+const CANARY_KEY = "phc_canary_secret_value_do_not_print";
+const CANARY_PROJECT = "canary-project-id";
+
 /**
  * A sandbox whose `npx` and `git` are shell stubs that log every invocation.
  *
@@ -48,6 +60,7 @@ function sandbox({
   failUpload = false,
   emitBundles = 1,
   customModules = false,
+  sha = COMMIT_SHA,
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "deploy-sourcemaps-"));
   const bin = join(dir, "bin");
@@ -95,7 +108,7 @@ esac
   writeFileSync(
     join(bin, "git"),
     `#!/usr/bin/env bash
-echo "0000000000000000000000000000000000000000"
+echo "${sha}"
 `,
     { mode: 0o755 },
   );
@@ -104,28 +117,65 @@ echo "0000000000000000000000000000000000000000"
   return { dir, bin, log };
 }
 
+type Credentials =
+  | "hog"
+  | "hog-aliases"
+  | "legacy-aliases"
+  | "none"
+  | "key-only"
+  | "project-only";
+
+const CREDENTIALS: Record<Credentials, Record<string, string>> = {
+  hog: { HOG_PERSONAL_API_KEY: CANARY_KEY, HOG_PROJECT_ID: CANARY_PROJECT },
+  "hog-aliases": {
+    POSTHOG_CLI_API_KEY: CANARY_KEY,
+    POSTHOG_CLI_PROJECT_ID: CANARY_PROJECT,
+  },
+  "legacy-aliases": {
+    HOG_PERSONAL_API_KEY: CANARY_KEY,
+    POSTHOG_CLI_PROJECT_ID: CANARY_PROJECT,
+  },
+  none: {},
+  "key-only": { HOG_PERSONAL_API_KEY: CANARY_KEY },
+  "project-only": { HOG_PROJECT_ID: CANARY_PROJECT },
+};
+
 function run(
-  opts: Parameters<typeof sandbox>[0] & { preview?: boolean } = {},
-): { calls: string[]; failed: boolean } {
+  opts: Parameters<typeof sandbox>[0] & {
+    preview?: boolean;
+    credentials?: Credentials;
+  } = {},
+): { calls: string[]; failed: boolean; output: string } {
   const { dir, bin, log } = sandbox(opts);
   const args = [
     opts.customModules ? "wrangler.jsonc" : "fake.jsonc",
     ...(opts.preview ? ["--preview"] : []),
   ];
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of [
+    "HOG_PERSONAL_API_KEY",
+    "HOG_PROJECT_ID",
+    "POSTHOG_CLI_API_KEY",
+    "POSTHOG_CLI_PROJECT_ID",
+  ]) {
+    delete env[name];
+  }
+  Object.assign(env, CREDENTIALS[opts.credentials ?? "hog-aliases"], {
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
+  });
   let failed = false;
+  let output: string;
   try {
-    execFileSync("bash", [SCRIPT, ...args], {
+    output = execFileSync("bash", [SCRIPT, ...args], {
       cwd: dir,
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH ?? ""}`,
-        POSTHOG_CLI_API_KEY: "phc_test",
-        POSTHOG_CLI_PROJECT_ID: "220683",
-      },
-      stdio: "pipe",
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
     });
-  } catch {
+  } catch (error) {
     failed = true;
+    const caught = error as { stdout?: string; stderr?: string };
+    output = `${caught.stdout ?? ""}${caught.stderr ?? ""}`;
   }
   // The log is absent only if the script died before its first stub call --
   // itself a result worth reporting as "no calls" rather than a throw here.
@@ -135,12 +185,22 @@ function run(
   } catch {
     calls = [];
   }
-  return { calls, failed };
+  return { calls, failed, output };
 }
 
 /** Did a wrangler call that actually SHIPS (not `--dry-run`) happen? */
 const shipped = (calls: string[]) =>
   calls.some((c) => c.includes("wrangler") && !c.includes("--dry-run"));
+
+/** The calls that actually ship the Worker (deploy or versions upload). */
+const shippingCalls = (calls: string[]) =>
+  calls.filter((c) => c.includes("wrangler") && !c.includes("--dry-run"));
+
+/** Pull `--flag value` out of a logged npx invocation. */
+function flag(call: string, name: string): string | undefined {
+  const match = call.match(new RegExp(`${name} (\\S+)`));
+  return match?.[1];
+}
 
 describe("the deploy survives PostHog being unreachable (#11421)", () => {
   test("a healthy run injects, uploads, and ships the injected bundle", () => {
@@ -210,5 +270,100 @@ describe("the deploy survives PostHog being unreachable (#11421)", () => {
     const { calls, failed } = run({ failInject: true, preview: true });
     assert.equal(failed, false);
     assert.ok(calls.some((c) => c.includes("versions upload")));
+  });
+});
+
+describe("PostHog credentials come from the secret-backed environment (#14208)", () => {
+  test.each<Credentials>(["hog", "hog-aliases", "legacy-aliases"])(
+    "the %s credential shape enables inject and upload",
+    (credentials) => {
+      const { calls, failed } = run({ credentials });
+      assert.equal(failed, false);
+      assert.ok(calls.some((c) => c.includes("error-tracking inject")));
+      assert.ok(calls.some((c) => c.includes("error-tracking upload")));
+    },
+  );
+
+  test.each<Credentials>(["none", "key-only", "project-only"])(
+    "the %s shape leaves the deploy inert -- no PostHog CLI calls, still ships",
+    (credentials) => {
+      const { calls, failed, output } = run({ credentials });
+      assert.equal(failed, false);
+      assert.ok(shipped(calls), "the Worker still shipped");
+      assert.ok(!calls.some((c) => c.includes("hog")));
+      assert.ok(!calls.some((c) => c.includes("error-tracking")));
+      // The runtime release tag is still commit-derived even with upload off.
+      assert.equal(
+        flag(shippingCalls(calls)[0], "--tag"),
+        COMMIT_SHA,
+        "runtime release identity does not depend on PostHog being configured",
+      );
+      assert.ok(!output.includes("warning: hog"));
+    },
+  );
+
+  test("the API key and project ID are never printed or passed on argv", () => {
+    const { calls, output } = run({ credentials: "hog" });
+    assert.ok(!output.includes(CANARY_KEY), "key must not be printed");
+    assert.ok(
+      !output.includes(CANARY_PROJECT),
+      "project id must not be printed",
+    );
+    assert.ok(
+      !calls.some((c) => c.includes(CANARY_KEY) || c.includes(CANARY_PROJECT)),
+      "credentials travel through the environment, never argv",
+    );
+  });
+});
+
+describe("runtime release identity and uploaded map release agree exactly (#14208)", () => {
+  test("production tags the shipped version with the same release version the maps upload under", () => {
+    const { calls, failed } = run();
+    assert.equal(failed, false);
+    const inject = calls.find((c) => c.includes("error-tracking inject"));
+    const upload = calls.find((c) => c.includes("error-tracking upload"));
+    const ship = shippingCalls(calls);
+    assert.equal(ship.length, 1);
+    assert.equal(flag(inject!, "--release-name"), "metagraphed-fake");
+    assert.equal(flag(upload!, "--release-name"), "metagraphed-fake");
+    assert.equal(flag(inject!, "--release-version"), COMMIT_SHA);
+    assert.equal(flag(upload!, "--release-version"), COMMIT_SHA);
+    // The runtime reads `CF_VERSION_METADATA.tag` (src/usage-telemetry.ts
+    // resolveDeployment), which --tag sets on the uploaded version.
+    assert.equal(
+      flag(ship[0], "--tag"),
+      flag(upload!, "--release-version"),
+      "runtime tag and uploaded release version must be the one exact value",
+    );
+    assert.equal(flag(ship[0], "--message"), COMMIT_SHA);
+  });
+
+  test("preview derives both from `<sha>-preview`, never the bare commit", () => {
+    const { calls, failed } = run({ preview: true });
+    assert.equal(failed, false);
+    const inject = calls.find((c) => c.includes("error-tracking inject"));
+    const upload = calls.find((c) => c.includes("error-tracking upload"));
+    const ship = shippingCalls(calls);
+    assert.equal(ship.length, 1);
+    assert.ok(ship[0].includes("versions upload"));
+    assert.equal(flag(inject!, "--release-version"), `${COMMIT_SHA}-preview`);
+    assert.equal(flag(upload!, "--release-version"), `${COMMIT_SHA}-preview`);
+    assert.equal(
+      flag(ship[0], "--tag"),
+      `${COMMIT_SHA}-preview`,
+      "preview runtime identity is the tagged preview release, not a UUID",
+    );
+  });
+
+  test("the fallback deploy tags the version even when injection was skipped", () => {
+    const { calls, failed } = run({ failInject: true });
+    assert.equal(failed, false);
+    const ship = shippingCalls(calls);
+    assert.equal(ship.length, 1);
+    assert.equal(
+      flag(ship[0], "--tag"),
+      COMMIT_SHA,
+      "a PostHog outage must not change the runtime release identity",
+    );
   });
 });
