@@ -7,7 +7,9 @@
 import { defineConfig, type LovableViteTanstackOptions } from "@lovable.dev/vite-tanstack-config";
 import type { NitroPluginConfig } from "nitro/vite";
 import type { NormalizedOutputOptions, OutputBundle, Plugin, PluginContext } from "rollup";
+import type { Plugin as VitePlugin } from "vite";
 import mdx from "fumadocs-mdx/vite";
+import { withoutTypesOnlyMdxDeps } from "./src/lib/vite-optimize-deps";
 // OPTIONAL AT INSTALL TIME (#10916), so this import must tolerate absence.
 // `@posthog/cli` -- which this plugin pulls in -- downloads a platform binary
 // from GitHub's release CDN in its postinstall, and that download fails
@@ -198,6 +200,18 @@ function contentServerChunk(id: string): string | undefined {
   return undefined;
 }
 
+// fumadocs-mdx's dependency crawl adds types-only `@types/mdx` entries to
+// `optimizeDeps.include`; esbuild cannot pre-bundle them, which breaks `vite
+// dev` dependency optimization entirely (see the helper's own comment).
+// `enforce: "post"` makes this config hook run after fumadocs-mdx adds them.
+const stripTypesOnlyMdxOptimizeDeps = (): VitePlugin => ({
+  name: "metagraphed-strip-types-only-optimize-deps",
+  enforce: "post",
+  config(config) {
+    return withoutTypesOnlyMdxDeps(config);
+  },
+});
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
@@ -219,6 +233,7 @@ export default defineConfig({
   // `@sentry/browser` sink, is also fully removed now -- #7766).
   plugins: [
     ...mdx(),
+    stripTypesOnlyMdxOptimizeDeps(),
     {
       name: "metagraphed-og-initialization",
       enforce: "pre",

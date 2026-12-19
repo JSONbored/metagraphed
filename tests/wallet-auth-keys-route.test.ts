@@ -402,7 +402,7 @@ test("verify: 200 issues a session + upserts the account on a valid signature", 
   assert.equal(res.status, 200);
   const body = (await res.json()) as Row;
   assert.ok(body.session_token);
-  assert.deepEqual(body.account, { ss58: wallet.ss58, tier: "free" });
+  assert.deepEqual(body.account, { id: 42, ss58: wallet.ss58, tier: "free" });
   assert.ok(sqlCalls.some((c) => /INSERT INTO rpc_accounts/.test(c.text)));
 });
 
@@ -3281,7 +3281,7 @@ test("verify on the native store signs the wallet's user in, and opens a session
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as Row;
-  assert.deepEqual(body.account, { ss58: wallet.ss58, tier: "community" });
+  assert.deepEqual(body.account, { id: 77, ss58: wallet.ss58, tier: "community" });
   // The users table, never the old sign-in table and never a SQL runner.
   assert.match(statements[0]!.text, /^INSERT INTO app\.users /);
   assert.equal(sqlCalls.length, 0);

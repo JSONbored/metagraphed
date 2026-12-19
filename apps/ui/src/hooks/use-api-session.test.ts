@@ -10,7 +10,6 @@ vi.mock("@/lib/analytics", async (importOriginal) => ({
 }));
 
 import {
-  decodeSessionTokenPayload,
   performWalletSignIn,
   readStoredSession,
   syncSessionAnalytics,
@@ -140,7 +139,7 @@ describe("performWalletSignIn", () => {
         data: {
           session_token: "tok-xyz",
           expires_in_seconds: 900,
-          account: { ss58: WALLET.address, tier: "pro" },
+          account: { id: 42, ss58: WALLET.address, tier: "pro" },
         },
       };
     };
@@ -163,6 +162,7 @@ describe("performWalletSignIn", () => {
       ss58: WALLET.address,
       tier: "pro",
       expiresAtMs: 1_000_000 + 900 * 1000,
+      accountId: "42",
     });
 
     const calls = (
@@ -193,32 +193,9 @@ describe("performWalletSignIn", () => {
 });
 
 describe("syncSessionAnalytics (#14206)", () => {
-  function sessionToken(payload: unknown, signature = "0xsig"): string {
-    const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-    return `${encoded}.${signature}`;
-  }
-
-  function validSession(overrides: Partial<{ token: string; ss58: string; tier: string }> = {}) {
-    const token =
-      overrides.token ?? sessionToken({ account_id: 42, ss58: WALLET.address, exp: 1_900_000_000 });
-    return {
-      token,
-      ss58: overrides.ss58 ?? WALLET.address,
-      tier: overrides.tier ?? "pro",
-      expiresAtMs: Date.now() + 60_000,
-    };
-  }
-
-  it("joins the API's account:<accountId> identity from the session token payload", () => {
+  it("joins the API's account:<accountId> identity from the session's verify response id", () => {
     syncAccountAnalytics.mockClear();
-    syncSessionAnalytics(validSession());
-    expect(syncAccountAnalytics).toHaveBeenCalledWith("42", "pro");
-  });
-
-  it("accepts a string numeric account_id claim", () => {
-    syncAccountAnalytics.mockClear();
-    const token = sessionToken({ account_id: "42", ss58: WALLET.address });
-    syncSessionAnalytics(validSession({ token }));
+    syncSessionAnalytics({ accountId: "42", tier: "pro" });
     expect(syncAccountAnalytics).toHaveBeenCalledWith("42", "pro");
   });
 
@@ -228,58 +205,88 @@ describe("syncSessionAnalytics (#14206)", () => {
     expect(syncAccountAnalytics).toHaveBeenCalledWith(null, null);
   });
 
-  it("never forwards the session token or signature", () => {
+  it("fails closed for a session stored before accountId was returned", () => {
     syncAccountAnalytics.mockClear();
-    const session = validSession({
-      token: sessionToken({ account_id: 42, ss58: WALLET.address }, "signature-abc"),
-    });
-    syncSessionAnalytics(session);
-    expect(syncAccountAnalytics).toHaveBeenCalledWith("42", "pro");
-    const sent = JSON.stringify(syncAccountAnalytics.mock.calls);
-    expect(sent).not.toContain(session.token);
-    expect(sent).not.toContain("signature-abc");
-    expect(sent).not.toContain(WALLET.address);
-  });
-
-  it("rejects a token whose ss58 claim disagrees with the session address", () => {
-    syncAccountAnalytics.mockClear();
-    const token = sessionToken({ account_id: 42, ss58: OTHER_SS58 });
-    syncSessionAnalytics(validSession({ token }));
+    syncSessionAnalytics({ tier: "pro" });
     expect(syncAccountAnalytics).toHaveBeenCalledWith(null, null);
   });
 
   it.each([
-    ["missing id", { ss58: WALLET.address }],
-    ["zero id", { account_id: 0, ss58: WALLET.address }],
-    ["negative id", { account_id: -5, ss58: WALLET.address }],
-    ["fractional id", { account_id: 1.5, ss58: WALLET.address }],
-    ["non-numeric id", { account_id: "abc", ss58: WALLET.address }],
-    ["injection id", { account_id: "42;drop", ss58: WALLET.address }],
-  ])("drops a session with a %s claim", (_label, payload) => {
+    ["empty", ""],
+    ["zero", "0"],
+    ["negative", "-5"],
+    ["fractional", "1.5"],
+    ["non-numeric", "abc"],
+    ["injection", "42;drop"],
+    ["too long", "1".repeat(21)],
+  ])("drops a session with a %s account id", (_label, accountId) => {
     syncAccountAnalytics.mockClear();
-    syncSessionAnalytics(validSession({ token: sessionToken(payload) }));
+    syncSessionAnalytics({ accountId, tier: "pro" });
     expect(syncAccountAnalytics).toHaveBeenCalledWith(null, null);
   });
 
-  it("drops malformed tokens without throwing", () => {
+  it("never forwards the session token, signature, ss58, or expiry", () => {
     syncAccountAnalytics.mockClear();
-    for (const token of [
-      "not-a-token",
-      ".signature",
-      "!!!.sig",
-      `${Buffer.from("{not json").toString("base64url")}.sig`,
-      `${Buffer.from("[1,2]").toString("base64url")}.sig`,
-    ]) {
-      syncSessionAnalytics(validSession({ token }));
-    }
-    for (let i = 0; i < 5; i += 1) {
-      expect(syncAccountAnalytics).toHaveBeenNthCalledWith(i + 1, null, null);
-    }
+    const session = {
+      token: "session-token-value.signature-abc",
+      signature: "signature-abc",
+      ss58: WALLET.address,
+      tier: "pro",
+      expiresAtMs: Date.now() + 60_000,
+      accountId: "42",
+    };
+    syncSessionAnalytics(session);
+    expect(syncAccountAnalytics).toHaveBeenCalledWith("42", "pro");
+    const sent = JSON.stringify(syncAccountAnalytics.mock.calls);
+    expect(sent).not.toContain("session-token-value");
+    expect(sent).not.toContain("signature-abc");
+    expect(sent).not.toContain(WALLET.address);
+    expect(sent).not.toContain("expiresAtMs");
+  });
+});
+
+describe("performWalletSignIn account id (#14206)", () => {
+  function verifyResponse(account: Record<string, unknown>) {
+    return async (path: string) => {
+      if (path.endsWith("/challenge")) {
+        return { data: { message: "sign-this", expires_in_seconds: 60 } };
+      }
+      return {
+        data: {
+          session_token: "tok-1",
+          expires_in_seconds: 900,
+          account: { ss58: WALLET.address, tier: "pro", ...account },
+        },
+      };
+    };
+  }
+
+  it("stores the numeric account id returned by verify", async () => {
+    const session = await performWalletSignIn(WALLET, {
+      apiFetch: verifyResponse({ id: 42 }) as never,
+      signMessage: async () => "0xsig",
+      now: () => 1_000_000,
+    });
+    expect(session.accountId).toBe("42");
   });
 
-  it("decodes the payload claim without touching the signature", () => {
-    const token = sessionToken({ account_id: 7, ss58: WALLET.address }, "unsigned");
-    expect(decodeSessionTokenPayload(token)).toEqual({ account_id: 7, ss58: WALLET.address });
-    expect(decodeSessionTokenPayload("")).toBeNull();
+  it("normalizes a string account id from an older driver", async () => {
+    const session = await performWalletSignIn(WALLET, {
+      apiFetch: verifyResponse({ id: "42" }) as never,
+      signMessage: async () => "0xsig",
+      now: () => 1_000_000,
+    });
+    expect(session.accountId).toBe("42");
+  });
+
+  it("omits accountId when the response has no usable id, so analytics fails closed", async () => {
+    for (const id of [undefined, 0, -1, 1.5, "abc", "42;drop"]) {
+      const session = await performWalletSignIn(WALLET, {
+        apiFetch: verifyResponse({ id }) as never,
+        signMessage: async () => "0xsig",
+        now: () => 1_000_000,
+      });
+      expect(session.accountId).toBeUndefined();
+    }
   });
 });

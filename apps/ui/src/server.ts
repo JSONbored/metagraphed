@@ -43,8 +43,7 @@ declare const HTMLRewriter: {
 // The backend (api.metagraph.sh) canonically generates every agent-discovery resource; the apex
 // (metagraph.sh — this Worker) must expose them too, since agents hit the human-facing domain. We
 // PROXY the backend's resources (DRY + always current) and advertise them via a Link header on every
-// HTML page. Lives in the Worker entry (infra), never in Lovable's UI code, so it survives Lovable
-// regenerations.
+// HTML page. Lives in the Worker entry (infra), not in client code, so it survives UI bundle changes.
 
 // Resources the backend serves canonically. The apex proxies them with a tight
 // response-header and media-type policy so API-origin cookies or active content

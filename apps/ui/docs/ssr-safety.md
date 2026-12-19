@@ -29,7 +29,7 @@ The blank-screen watchdog (`src/lib/blank-screen-watchdog.ts`) plus the
 `GlobalErrorBoundary` (`src/components/metagraphed/global-error-boundary.tsx`,
 mounted in `src/routes/__root.tsx`) catch runtime regressions in production —
 window error/rejection handlers and a rendered-height check report through
-`reportLovableError`. The eslint `no-restricted-syntax` rules in
+`reportError` (PostHog). The eslint `no-restricted-syntax` rules in
 `eslint.config.ts` block the two most common regressions (reading
 `localStorage`/`matchMedia` inside a `useState` initializer) at PR time.
 

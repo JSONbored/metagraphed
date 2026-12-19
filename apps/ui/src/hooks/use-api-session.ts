@@ -11,6 +11,9 @@ interface StoredSession {
   ss58: string;
   tier: string;
   expiresAtMs: number;
+  /** rpc_accounts id from the verify response, used only as the analytics
+   * `account:<id>` distinct id; absent on sessions stored before it shipped. */
+  accountId?: string;
 }
 
 export type ApiSessionStatus = "idle" | "signing-in" | "active" | "error";
@@ -23,7 +26,7 @@ interface WalletChallengeResponse {
 interface WalletVerifyResponse {
   session_token: string;
   expires_in_seconds: number;
-  account: { ss58: string; tier: string };
+  account: { id?: number | string; ss58: string; tier: string };
 }
 
 export function readStoredSession(ss58: string): StoredSession | null {
@@ -84,73 +87,51 @@ export async function performWalletSignIn(
       body: JSON.stringify({ ss58: wallet.address, signature }),
     },
   });
+  const accountId = normalizedAccountId(verify.data.account.id);
   return {
     token: verify.data.session_token,
     ss58: wallet.address,
     tier: verify.data.account.tier,
     expiresAtMs: now() + verify.data.expires_in_seconds * 1000,
+    ...(accountId ? { accountId } : {}),
   };
 }
 
-/**
- * Read the JSON payload claim of a wallet session token locally.
- *
- * The token is `base64url(JSON).signature` (src/wallet-auth.ts); this reads
- * the payload only so analytics can name the account the same way the API
- * already does. The signature is never inspected or sent anywhere.
- */
-export function decodeSessionTokenPayload(token: string): Record<string, unknown> | null {
-  if (typeof token !== "string" || !token) return null;
-  const dot = token.lastIndexOf(".");
-  if (dot <= 0) return null;
-  try {
-    const encoded = token.slice(0, dot).replace(/-/g, "+").replace(/_/g, "/");
-    const padded = encoded + "=".repeat((4 - (encoded.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
+function normalizedAccountId(value: unknown): string | undefined {
+  const accountId =
+    typeof value === "number" && Number.isSafeInteger(value) && value > 0
+      ? String(value)
+      : typeof value === "string"
+        ? value
+        : "";
+  return isValidAnalyticsAccountId(accountId) ? accountId : undefined;
 }
 
 /**
  * The analytics identity for a wallet session (#14206).
  *
  * The API records authenticated usage under PostHog distinct id
- * `account:<accountId>` (`USAGE_ACCOUNT_NAMESPACE`, numeric `rpc_accounts`
- * id). The verify response only exposes ss58, so this reads the signed
- * token's `account_id` claim locally to join browser events onto that same
- * API person. Only the numeric id and tier leave this function -- never the
- * token, signature, or expiry. A token whose own `ss58` claim disagrees with
- * the stored session address is rejected rather than misattributing.
+ * `account:<accountId>` (numeric `rpc_accounts` id), and the wallet verify
+ * response returns that same id as `account.id`. Only the numeric id and tier
+ * leave this function -- never the token, signature, or expiry. A session
+ * stored before the response carried `id` simply does not identify until the
+ * next sign-in rather than guessing from the token.
  */
 export function sessionAnalyticsIdentity(
-  session: Pick<StoredSession, "token" | "ss58" | "tier"> | null,
+  session: Pick<StoredSession, "accountId" | "tier"> | null,
 ): { accountId: string; tier: string | null } | null {
   if (!session) return null;
-  const claims = decodeSessionTokenPayload(session.token);
-  if (!claims) return null;
-  if (typeof claims.ss58 === "string" && claims.ss58 !== session.ss58) return null;
-  const rawId = claims.account_id;
-  const accountId =
-    typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0
-      ? String(rawId)
-      : typeof rawId === "string"
-        ? rawId
-        : "";
+  const accountId = session.accountId;
   if (!isValidAnalyticsAccountId(accountId)) return null;
   return { accountId, tier: session.tier };
 }
 
 /** Join browser analytics to the authenticated API identity (#14206), or
  * reset it when the session ends. Deliberately separate from
- * `performWalletSignIn`, which stays a pure challenge/sign/verify function. */
+ * `performWalletSignIn`'s challenge/sign/verify flow, which exposes only the
+ * response's public account id to this function. */
 export function syncSessionAnalytics(
-  session: Pick<StoredSession, "token" | "ss58" | "tier"> | null,
+  session: Pick<StoredSession, "accountId" | "tier"> | null,
 ): void {
   const identity = sessionAnalyticsIdentity(session);
   syncAccountAnalytics(identity?.accountId ?? null, identity?.tier ?? null);
