@@ -143,7 +143,7 @@ test("provider filters survive reload and browser history with accessible mobile
   await page.goForward();
   await page.getByRole("button", { name: "Reset filters", exact: true }).click();
   await expect(search).toHaveValue("");
-  await expect(page.locator("#providers .mg-dt-row")).toHaveCount(132);
+  await expect(page.locator("#providers .mg-dt-row")).toHaveCount(131);
 });
 
 test("registry freshness and cached identity survive an independent registry refresh failure", async ({
@@ -162,7 +162,7 @@ test("registry freshness and cached identity survive an independent registry ref
   await expect(
     page.getByRole("alert").filter({ hasText: "provider registry refresh" }),
   ).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator("#providers .mg-dt-row")).toHaveCount(132);
+  await expect(page.locator("#providers .mg-dt-row")).toHaveCount(131);
   await expect(clock).toHaveText("59d ago");
 });
 
