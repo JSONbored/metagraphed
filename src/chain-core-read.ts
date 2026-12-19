@@ -737,7 +737,7 @@ export function chainCoreExtrinsicRows(
         `SELECT ${columns} FROM (VALUES ${tuples.join(", ")}) AS k (block_number, extrinsic_index) ` +
         `CROSS JOIN LATERAL (${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? ` +
         `AND x.block_number = k.block_number AND x.extrinsic_index = k.extrinsic_index${check}) r ` +
-        "ORDER BY r.block_number DESC, r.extrinsic_index DESC",
+        "ORDER BY k.block_number DESC, k.extrinsic_index DESC",
       params,
     };
   }

@@ -444,7 +444,10 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       );
     }
     assert.deepEqual(sparseRead, expectedSparse);
-    measured.sparse_render = { together: togetherSparse, apart_pages: apartSparse };
+    measured.sparse_render = {
+      together: togetherSparse,
+      apart_pages: apartSparse,
+    };
     await plan("sparse-render", sparse.sql, sparse.params);
     assert.ok(
       togetherSparse.pages * 2 < apartSparse,
