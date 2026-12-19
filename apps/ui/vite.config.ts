@@ -253,11 +253,7 @@ const nitroConfig = {
       const outputConfig = rollupConfig.output;
       const prevManualChunks =
         outputConfig && !Array.isArray(outputConfig) ? outputConfig.manualChunks : undefined;
-      if (
-        outputConfig &&
-        !Array.isArray(outputConfig) &&
-        typeof prevManualChunks === "function"
-      ) {
+      if (outputConfig && !Array.isArray(outputConfig) && typeof prevManualChunks === "function") {
         outputConfig.manualChunks = (id: string, meta) => {
           // Keep the compiled MDX bodies out of Nitro's sitewide shared
           // server chunk (#11756). The default chunker groups app-owned
