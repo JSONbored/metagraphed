@@ -656,7 +656,7 @@ describe("pre-dispatch refusal identity and suppression accounting", () => {
         await run(
           new Request("https://api.metagraph.sh/mcp", {
             method: "POST",
-            headers,
+            headers: new Headers(headers),
           }),
           salted,
         );
