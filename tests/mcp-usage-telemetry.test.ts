@@ -2429,7 +2429,11 @@ describe("native MCP conversation continuity", () => {
       const event = deps.events[0];
       const properties = event.properties;
       assert.equal(event.event, known ? "$mcp_tool_call" : "$mcp_unknown_tool");
-      assert.equal(properties.$mcp_is_error, known ? true : undefined);
+      assert.equal(properties.$mcp_is_error, true);
+      if (!known) {
+        assert.equal(properties.$mcp_error_code, "unknown_tool");
+        assert.equal(properties.$mcp_error_type, "validation");
+      }
       assert.equal(typeof properties.$mcp_conversation_id === "string", known);
       assert.match(properties.$session_id, /^ses_/);
       if (!known) assert.equal(result.result.content.length, 1);

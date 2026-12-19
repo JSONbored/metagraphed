@@ -325,6 +325,10 @@ export async function withRequestUsageTelemetry(
       error,
       route,
       errorCode: "internal_error",
+      // Rethrown below to the runtime: this is an uncaught boundary failure,
+      // not a caught error the route answered. PostHog's Error Tracking
+      // separates the two on mechanism.handled.
+      handled: false,
     });
     throw error;
   } finally {

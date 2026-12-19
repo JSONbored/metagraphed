@@ -195,6 +195,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@noble/hashes": "^2.2.0",
     "@posthog/core": "^1.74.0",
+    "@posthog/mcp": "^1.16.2",
     "@resvg/resvg-js": "^2.6.2",
     "@scure/sr25519": "^0.2.0",
     "graphql": "^17.0.2",

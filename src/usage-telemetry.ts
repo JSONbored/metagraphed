@@ -1,8 +1,5 @@
 import { sha256Hex } from "./sha256-hex.ts";
-import {
-  acceptedMcpConversationId,
-  mcpConversationHandle,
-} from "./mcp-conversation.ts";
+import { acceptedMcpConversationId } from "./mcp-conversation.ts";
 import type { TimingMark } from "./request-timing.ts";
 // Typed PostHog usage-event wrapper for the Worker backend (#6030 / #366).
 //
@@ -37,6 +34,19 @@ import type { TimingMark } from "./request-timing.ts";
 
 import { asJsonObject } from "../schemas-src/json-request.ts";
 
+// PostHog's official MCP Analytics contract constants and session helper are
+// imported so canonical event/property names and generated session ids cannot
+// drift. The transport below stays a single capture-per-event fetch on purpose:
+// posthog-node batches for a long-lived process, which a Workers isolate cannot
+// rely on, while PostHogMCP's custom-dispatcher payload semantics are mirrored
+// by the shared capture pipeline. Event families the official SDK has no event
+// for (task lifecycle) use clearly named non-$ custom events below.
+import {
+  POSTHOG_MCP_ANALYTICS_SOURCE,
+  PostHogMCPAnalyticsEvent,
+  PostHogMCPAnalyticsProperty,
+  newSessionId,
+} from "@posthog/mcp";
 import { ErrorTracking } from "@posthog/core";
 import { z } from "zod";
 
@@ -236,6 +246,8 @@ registerModuleStateReset("src/usage-telemetry.ts", () => {
   mcpRefusalThrottle.clear();
   // And for the unreported-fault line (logUnreportedException below).
   unreportedThrottle.clear();
+  // Throttle for bounded capture-delivery failure diagnostics.
+  captureFailureThrottle.clear();
 });
 
 function parseRate(value: unknown): number | undefined {
@@ -506,6 +518,17 @@ export interface UsageEvent {
    * are `ok: false`.
    */
   expected?: boolean;
+  /** Outcome of an earlier single-exec wrapper bridge, when a raw registered
+   * tool (invoke_tool / invoke_read_tool) dispatched another effective tool. */
+  execToolCallName?: string;
+  /** Task correlation for calls executed under MCP 2025-11-25 tasks. */
+  taskId?: string;
+  /**
+   * Occurrences of this same refusal suppressed by the storm guard since the
+   * previous emission (#9639). Carried on the event that gets through so the
+   * suppressed volume stays measurable instead of disappearing.
+   */
+  suppressedOccurrences?: number;
   /**
    * #9900: query attribution carried over from `ExceptionEvent` when an
    * expected query-engine failure is recorded here instead of as an
@@ -661,6 +684,25 @@ export function usageEventProperties(
   const authTier = sanitizeLabel(event.authTier);
   if (authTier !== undefined) properties.auth_tier = authTier;
 
+  const execToolCallName = sanitizeLabel(event.execToolCallName);
+  if (execToolCallName !== undefined) {
+    properties.exec_tool_call_name = execToolCallName;
+  }
+
+  const taskId = sanitizeLabel(event.taskId);
+  if (taskId !== undefined) properties.task_id = taskId;
+
+  if (
+    typeof event.suppressedOccurrences === "number" &&
+    Number.isInteger(event.suppressedOccurrences) &&
+    event.suppressedOccurrences > 0
+  ) {
+    properties.suppressed_occurrences = Math.min(
+      event.suppressedOccurrences,
+      1_000_000_000,
+    );
+  }
+
   // #9900 dimensions. Same omitted-not-defaulted contract as everything
   // above: an ordinary usage event's payload is byte-for-byte unchanged, so
   // every pre-existing query keeps working.
@@ -738,20 +780,19 @@ async function capturePostHogEvent(
   properties["$process_person_profile"] = isUsagePerson(deps.distinctId);
   const nativeMcpEvent = eventName.startsWith("$mcp_");
   if (nativeMcpEvent) {
-    properties["$mcp_interface"] = "mcp";
+    properties[PostHogMCPAnalyticsProperty.Interface] = "mcp";
     // PostHog requires a session on every MCP event. Prefer the protocol or
     // conversation session assigned above; a stateless request with neither
     // gets a fresh UUIDv7 session rather than disappearing from the required-
     // field checks and session dashboards.
     if (sanitizeLabel(properties["$session_id"]) === undefined) {
-      properties["$session_id"] =
-        `ses_${mcpConversationHandle(undefined).conversationId}`;
-      properties["$mcp_session_source"] = "generated";
+      properties["$session_id"] = newSessionId();
+      properties[PostHogMCPAnalyticsProperty.SessionSource] = "generated";
     } else if (properties["$mcp_session_source"] === undefined) {
       properties["$mcp_session_source"] = "transport";
     }
     if (typeof properties.release === "string") {
-      properties["$mcp_server_build"] = properties.release;
+      properties[PostHogMCPAnalyticsProperty.ServerBuild] = properties.release;
     }
   }
   // Keep verified first-party checks observable without including them in
@@ -767,23 +808,77 @@ async function capturePostHogEvent(
     timestampMs >= 0
       ? Math.min(timestampMs, 8_640_000_000_000_000)
       : Date.now();
-  const response = await doFetch(
-    `${resolvePostHogHost(env)}${POSTHOG_CAPTURE_PATH}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        api_key: String(env?.[POSTHOG_PROJECT_TOKEN_ENV]).trim(),
-        event: eventName,
-        distinct_id: deps.distinctId ?? USAGE_EVENT_DISTINCT_ID,
-        properties,
-        timestamp: new Date(startedAtMs).toISOString(),
-      }),
-    },
-  );
+  let response: Response | undefined;
+  try {
+    response = await doFetch(
+      `${resolvePostHogHost(env)}${POSTHOG_CAPTURE_PATH}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          api_key: String(env?.[POSTHOG_PROJECT_TOKEN_ENV]).trim(),
+          event: eventName,
+          distinct_id: deps.distinctId ?? USAGE_EVENT_DISTINCT_ID,
+          properties,
+          timestamp: new Date(startedAtMs).toISOString(),
+        }),
+      },
+    );
+  } catch {
+    logTelemetryDeliveryFailure(eventName, "network_error");
+    return false;
+  }
   // A rejected capture is PostHog's problem, not the caller's -- reported as
   // not-recorded rather than thrown, exactly as each copy did.
-  return response?.ok === true;
+  if (response?.ok !== true) {
+    logTelemetryDeliveryFailure(
+      eventName,
+      "http_error",
+      statusClassOf(response?.status),
+    );
+    return false;
+  }
+  return true;
+}
+
+const CAPTURE_FAILURE_WINDOW_MS = 60_000;
+const CAPTURE_FAILURE_KEYS = 128;
+const captureFailureThrottle = new Map<string, number>();
+
+/**
+ * Make capture-delivery failures observable without sending another PostHog
+ * event, leaking credentials, or minting unbounded log dimensions.
+ *
+ * The line carries only the fixed recorder event name, a closed outcome
+ * vocabulary and the HTTP status class; never a URL, token, distinct id,
+ * payload or exception message. Throttled per event/outcome so an outage
+ * cannot turn every failed request into a log storm on the free tier.
+ */
+function logTelemetryDeliveryFailure(
+  eventName: string,
+  outcome: "network_error" | "http_error",
+  statusClass?: string,
+): void {
+  const safeEvent = sanitizeLabel(eventName) ?? "unknown";
+  const key = `${safeEvent}\u0000${outcome}\u0000${statusClass ?? ""}`;
+  const now = Date.now();
+  const last = captureFailureThrottle.get(key);
+  if (last !== undefined && now - last < CAPTURE_FAILURE_WINDOW_MS) return;
+  if (
+    !captureFailureThrottle.has(key) &&
+    captureFailureThrottle.size >= CAPTURE_FAILURE_KEYS
+  ) {
+    captureFailureThrottle.clear();
+  }
+  captureFailureThrottle.set(key, now);
+  console.error(
+    JSON.stringify({
+      event: "telemetry_delivery_failed",
+      capture_event: safeEvent,
+      outcome,
+      ...(statusClass ? { status_class: statusClass } : {}),
+    }),
+  );
 }
 
 /**
@@ -959,11 +1054,14 @@ export const MCP_ERROR_TYPE_BY_CODE: Record<string, McpErrorType> = {
   // Claude clients in a week under one label that said only "something was
   // wrong with your POST".
   invalid_json: "validation",
+  invalid_request: "validation",
   unsupported_protocol_version: "validation",
   empty_batch: "validation",
   batch_too_large: "validation",
   blocked: "permission",
   body_too_large: "validation",
+  // A write surface elicitation round the caller explicitly declined/cancelled.
+  confirmation_declined: "permission",
   daily_quota: "rate_limited",
   method_not_allowed: "validation",
   // A duplicate SSE stream on one session. `validation` rather than a 4xx
@@ -1060,7 +1158,7 @@ export function classifyMcpErrorType(code: unknown): McpErrorType {
  * from everything else in a mixed project, so this hand-rolled emitter must
  * carry it too or a `$mcp_source`-scoped query silently excludes this server.
  */
-export const MCP_ANALYTICS_SOURCE = "posthog_mcp_analytics";
+export const MCP_ANALYTICS_SOURCE = POSTHOG_MCP_ANALYTICS_SOURCE;
 
 export const MCP_CLIENT_CAPABILITIES_META_KEY =
   "io.modelcontextprotocol/clientCapabilities";
@@ -1490,6 +1588,20 @@ export interface McpToolCallEvent extends McpServerIdentity {
   /** Transport refusals are operational events, never tools/call events. */
   requestStage?: "refused";
   toolName?: string;
+  /**
+   * Effective inner tool of a single-exec wrapper bridge (`invoke_tool` /
+   * `invoke_read_tool`) → `$mcp_exec_tool_call_name`.
+   *
+   * `$mcp_tool_name` keeps the raw registered wrapper name. PostHog's native
+   * tool-quality queries coalesce `$mcp_exec_tool_call_name` over
+   * `$mcp_tool_name`, so the wrapper stays distinguishable while the effective
+   * tool's quality rolls up on its own name.
+   */
+  execToolCallName?: string;
+  /** Task ID for a call run under the MCP 2025-11-25 tasks flow → `$mcp_task_id`. */
+  taskId?: string;
+  /** Suppressed repetitions carried by the MCP refusal storm guard. */
+  suppressedOccurrences?: number;
   /** Actual argument names; names outside the published schema are redacted. */
   inputKeys?: string[];
   /** `alias:canonical` entries resolved by the tool's input normalizer. */
@@ -1510,11 +1622,10 @@ export interface McpToolCallEvent extends McpServerIdentity {
   toolDescription?: string;
   isError: boolean;
   /**
-   * Elapsed wall-clock ms. Cloudflare Workers freeze Date.now() between I/O
-   * operations, so a call that rejects before performing any I/O measures
-   * exactly 0 — indistinguishable from a genuinely instant call. Pass the
-   * measured value; recordMcpToolCallEvent OMITS the property when it is 0
-   * rather than reporting a fabricated zero (see JSONbored/loopover#10279).
+   * Elapsed wall-clock ms. Every completed or failed call carries this as a
+   * numeric `$mcp_duration_ms`; a validation/unknown-argument failure that
+   * completes before doing I/O legitimately measures 0 and keeps 0 rather
+   * than becoming a null in native latency queries.
    */
   durationMs: number;
   /**
@@ -1617,6 +1728,8 @@ export type McpCallContext = McpServerIdentity & {
 } & Pick<
     McpToolCallEvent,
     | "toolName"
+    | "execToolCallName"
+    | "taskId"
     | "toolDescription"
     | "inputKeys"
     | "inputAliasesUsed"
@@ -1641,7 +1754,15 @@ function assignMcpCallContext(
   const toolName = sanitizeLabel(event.toolName);
   if (toolName !== undefined) {
     properties["$mcp_tool_name"] = toolName;
-    properties["$mcp_resource_name"] = toolName;
+    properties[PostHogMCPAnalyticsProperty.ResourceName] = toolName;
+  }
+  const execToolCallName = sanitizeLabel(event.execToolCallName);
+  if (execToolCallName !== undefined) {
+    properties.$mcp_exec_tool_call_name = execToolCallName;
+  }
+  const taskId = sanitizeLabel(event.taskId);
+  if (taskId !== undefined) {
+    properties.$mcp_task_id = taskId;
   }
 
   const model = normalizeMcpLlmModel(event.llmModel);
@@ -1810,13 +1931,14 @@ export async function recordMcpToolCallEvent(
       $mcp_is_error: event.isError,
     };
 
-    // Duration honesty (#8963): a 0 here means Date.now() never advanced,
-    // which on Workers means no I/O happened — the call is unmeasurable, not
-    // instantaneous. Omit the property entirely so percentile math and the
-    // "fast call" bucket are computed only over real measurements. See the
-    // durationMs doc comment on McpToolCallEvent.
-    const durationMs = Math.min(Math.round(event.durationMs), 86_400_000);
-    if (durationMs > 0) properties["$mcp_duration_ms"] = durationMs;
+    // Every completed or failed tool call carries a numeric duration, even
+    // when a fast validation failure or frozen clock measures 0. Omitting a
+    // measured zero made native queries see null latency on validation and
+    // unknown-argument failures (live acceptance finding).
+    properties[PostHogMCPAnalyticsProperty.DurationMs] = Math.min(
+      Math.round(event.durationMs),
+      86_400_000,
+    );
 
     // Fixed custom dimensions complement PostHog's native elapsed duration.
     // Never emit arbitrary boundary names or pretend an unmeasured zero is a
@@ -1883,6 +2005,16 @@ export async function recordMcpToolCallEvent(
     if (requestPath !== undefined) {
       properties["$mcp_request_path"] = requestPath;
     }
+    if (
+      typeof event.suppressedOccurrences === "number" &&
+      Number.isInteger(event.suppressedOccurrences) &&
+      event.suppressedOccurrences > 0
+    ) {
+      properties.suppressed_occurrences = Math.min(
+        event.suppressedOccurrences,
+        1_000_000_000,
+      );
+    }
 
     // Failure classification (#8963). Emitted only on failure: an
     // $mcp_error_type on a successful call would poison every breakdown.
@@ -1936,7 +2068,7 @@ export async function recordMcpToolCallEvent(
       env,
       event.requestStage === "refused"
         ? "mcp_request_refused"
-        : "$mcp_tool_call",
+        : PostHogMCPAnalyticsEvent.ToolCall,
       properties,
       deps,
       event.timestampMs,
@@ -1946,7 +2078,22 @@ export async function recordMcpToolCallEvent(
   }
 }
 
-export type McpUnknownToolEvent = McpCallContext;
+export interface McpUnknownToolEvent extends McpCallContext {
+  /**
+   * The caller-supplied name of the missing tool. It never replaces the
+   * bounded `$mcp_tool_name` bucket; it rides as `$mcp_requested_tool_name`,
+   * sanitized and capped like every other label so an unknown name cannot
+   * become an unbounded payload or credential channel.
+   */
+  requestedToolName?: string;
+  durationMs?: number;
+  isError?: boolean;
+  errorCode?: string;
+  errorMessage?: string;
+  parameters?: unknown;
+  response?: unknown;
+  suppressedOccurrences?: number;
+}
 
 /** Emit `$mcp_unknown_tool`, which is not a call to a real advertised tool. */
 export async function recordMcpUnknownToolEvent(
@@ -1959,13 +2106,71 @@ export async function recordMcpUnknownToolEvent(
     if (sanitizeLabel(event.toolName) === undefined) return false;
     const properties: Record<string, unknown> = {};
     assignMcpCallContext(properties, event);
+    const requestedToolName = trimToLength(
+      typeof event.requestedToolName === "string"
+        ? redactMcpFreeText(event.requestedToolName)
+        : event.requestedToolName,
+      MAX_LABEL_CHARS,
+    );
+    if (requestedToolName !== undefined) {
+      properties.$mcp_requested_tool_name = requestedToolName;
+    }
+    if (
+      typeof event.durationMs === "number" &&
+      Number.isFinite(event.durationMs) &&
+      event.durationMs >= 0
+    ) {
+      properties[PostHogMCPAnalyticsProperty.DurationMs] = Math.min(
+        Math.round(event.durationMs),
+        86_400_000,
+      );
+    }
+    if (typeof event.isError === "boolean") {
+      properties[PostHogMCPAnalyticsProperty.IsError] = event.isError;
+    }
+    if (event.isError === true) {
+      const errorCode = sanitizeLabel(event.errorCode);
+      if (errorCode !== undefined) {
+        properties["$mcp_error_code"] = errorCode;
+      }
+      properties[PostHogMCPAnalyticsProperty.ErrorType] = classifyMcpErrorType(
+        event.errorCode ?? "unknown_tool",
+      );
+      const errorMessage = trimToLength(
+        typeof event.errorMessage === "string"
+          ? redactMcpFreeText(event.errorMessage)
+          : event.errorMessage,
+        MAX_MCP_INTENT_CHARS,
+      );
+      if (errorMessage !== undefined) {
+        properties[PostHogMCPAnalyticsProperty.ErrorMessage] = errorMessage;
+      }
+    }
+    const parameters = boundedMcpPayload(event.parameters);
+    if (parameters !== undefined) {
+      properties[PostHogMCPAnalyticsProperty.Parameters] = parameters;
+    }
+    const response = boundedMcpPayload(event.response);
+    if (response !== undefined) {
+      properties[PostHogMCPAnalyticsProperty.Response] = response;
+    }
+    if (
+      typeof event.suppressedOccurrences === "number" &&
+      Number.isInteger(event.suppressedOccurrences) &&
+      event.suppressedOccurrences > 0
+    ) {
+      properties.suppressed_occurrences = Math.min(
+        event.suppressedOccurrences,
+        1_000_000_000,
+      );
+    }
     assignMcpAttribution(properties, event);
     assignMcpPersonProcessing(properties, deps, event.authTier);
     await assignMcpConversation(properties, event);
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      "$mcp_unknown_tool",
+      PostHogMCPAnalyticsEvent.UnknownTool,
       properties,
       deps,
       event.timestampMs,
@@ -2011,7 +2216,7 @@ export async function recordMcpInitializeEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      "$mcp_initialize",
+      PostHogMCPAnalyticsEvent.Initialize,
       properties,
       deps,
       event.timestampMs,
@@ -2071,7 +2276,7 @@ export async function recordMcpToolsListEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      "$mcp_tools_list",
+      PostHogMCPAnalyticsEvent.ToolsList,
       properties,
       deps,
       event.timestampMs,
@@ -2141,7 +2346,7 @@ async function postMcpResourceEvent(
     assignMcpResourceName(
       properties,
       event.resourceName,
-      eventName === "$mcp_resource_read",
+      eventName === PostHogMCPAnalyticsEvent.ResourceRead,
     );
     assignMcpProtocolOutcome(properties, event);
     assignMcpAttribution(properties, event);
@@ -2153,7 +2358,7 @@ async function postMcpResourceEvent(
 
     // PostHog's resource-read contract explicitly excludes bodies. Do not
     // even traverse one: it may contain secrets or a multi-megabyte catalogue.
-    if (eventName !== "$mcp_resource_read") {
+    if (eventName !== PostHogMCPAnalyticsEvent.ResourceRead) {
       const responseBody = boundedMcpPayload(event.response);
       if (responseBody !== undefined)
         properties["$mcp_response"] = responseBody;
@@ -2180,7 +2385,12 @@ export async function recordMcpResourcesListEvent(
   event: McpResourceEvent,
   deps: RecordUsageEventDeps = {},
 ): Promise<boolean> {
-  return postMcpResourceEvent(env, "$mcp_resources_list", event, deps);
+  return postMcpResourceEvent(
+    env,
+    PostHogMCPAnalyticsEvent.ResourcesList,
+    event,
+    deps,
+  );
 }
 
 /** Emit `$mcp_resource_read`. Same no-throw contract as recordUsageEvent. */
@@ -2189,7 +2399,12 @@ export async function recordMcpResourceReadEvent(
   event: McpResourceEvent,
   deps: RecordUsageEventDeps = {},
 ): Promise<boolean> {
-  return postMcpResourceEvent(env, "$mcp_resource_read", event, deps);
+  return postMcpResourceEvent(
+    env,
+    PostHogMCPAnalyticsEvent.ResourceRead,
+    event,
+    deps,
+  );
 }
 
 /** Emit `$mcp_prompts_list`. Same no-throw contract as recordUsageEvent. */
@@ -2198,7 +2413,12 @@ export async function recordMcpPromptsListEvent(
   event: McpResourceEvent,
   deps: RecordUsageEventDeps = {},
 ): Promise<boolean> {
-  return postMcpResourceEvent(env, "$mcp_prompts_list", event, deps);
+  return postMcpResourceEvent(
+    env,
+    PostHogMCPAnalyticsEvent.PromptsList,
+    event,
+    deps,
+  );
 }
 
 /** Emit `$mcp_prompt_get`. Same no-throw contract as recordUsageEvent. */
@@ -2207,7 +2427,12 @@ export async function recordMcpPromptGetEvent(
   event: McpResourceEvent,
   deps: RecordUsageEventDeps = {},
 ): Promise<boolean> {
-  return postMcpResourceEvent(env, "$mcp_prompt_get", event, deps);
+  return postMcpResourceEvent(
+    env,
+    PostHogMCPAnalyticsEvent.PromptGet,
+    event,
+    deps,
+  );
 }
 
 /** Inputs for `$mcp_missing_capability`. */
@@ -2384,12 +2609,10 @@ export async function recordMcpInputRequiredEvent(
     // A round names the tool but is not a tool result, so it has no resource-name
     // duplicate and no error flag.
     delete properties["$mcp_resource_name"];
-    if (event.durationMs > 0) {
-      properties["$mcp_duration_ms"] = Math.min(
-        Math.round(event.durationMs),
-        86_400_000,
-      );
-    }
+    properties[PostHogMCPAnalyticsProperty.DurationMs] = Math.min(
+      Math.round(event.durationMs),
+      86_400_000,
+    );
     const requests = normalizeMcpInputRequests(event.inputRequests);
     properties["$mcp_input_requests"] = boundedMcpPayload(requests) ?? {};
     properties["$mcp_input_request_methods"] = mcpInputRequestMethods(requests);
@@ -2405,7 +2628,7 @@ export async function recordMcpInputRequiredEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      "$mcp_input_required",
+      PostHogMCPAnalyticsEvent.InputRequired,
       properties,
       deps,
       event.timestampMs,
@@ -2455,7 +2678,151 @@ export async function recordMcpMissingCapabilityEvent(
     assignDeployment(properties, env);
     return await capturePostHogEvent(
       env,
-      "$mcp_missing_capability",
+      PostHogMCPAnalyticsEvent.MissingCapability,
+      properties,
+      deps,
+      event.timestampMs,
+    );
+  } catch {
+    return false;
+  }
+}
+
+// ─── MCP task lifecycle (protocol 2025-11-25) ──────────────────────────────
+//
+// PostHog's official MCP Analytics event contract has no task lifecycle event,
+// and PostHog reserves the `$` prefix for its own event names. These are
+// therefore deliberate custom product events with non-`$` names, carrying the
+// same `$mcp_*` contract properties (source, server/client attribution,
+// session, conversation, person handling) so they join the canonical
+// `$mcp_tool_call`/`$mcp_input_required` rows on `$mcp_task_id`/`$session_id`.
+//
+// They fire only when the client actually uses the task flow (bounded at the
+// store's task ceiling), never for ordinary calls, so they add no unbounded
+// volume to the free-tier budget.
+
+/** Lifecycle phases of one MCP task. */
+export type McpTaskPhase = "created" | "settled" | "cancelled" | "result";
+
+const MCP_TASK_EVENT_NAMES: Record<McpTaskPhase, string> = {
+  created: "mcp_task_created",
+  settled: "mcp_task_settled",
+  cancelled: "mcp_task_cancelled",
+  result: "mcp_task_result",
+};
+
+export interface McpTaskEvent extends McpCallContext {
+  phase: McpTaskPhase;
+  taskId: string;
+  status: string;
+  /** Storage owner scope only; never the account/session identifier itself. */
+  ownerScope?: "account" | "session" | "unbound";
+  ttlMs?: number;
+  queueDurationMs?: number;
+  resultDurationMs?: number;
+  resultWaitMs?: number;
+  elapsedMs?: number;
+  cancelledWhileRunning?: boolean;
+  isError?: boolean;
+  errorCode?: string;
+  resultType?: string;
+  parameters?: unknown;
+  response?: unknown;
+}
+
+function assignTaskDuration(
+  properties: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): void {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return;
+  }
+  properties[key] = Math.min(Math.round(value), 86_400_000);
+}
+
+/** Emit one bounded custom task-lifecycle event. Never throws. */
+export async function recordMcpTaskEvent(
+  env: TelemetryEnv | null | undefined,
+  event: McpTaskEvent,
+  deps: RecordUsageEventDeps = {},
+): Promise<boolean> {
+  try {
+    if (!isUsageTelemetryConfigured(env)) return false;
+    const phase = event?.phase;
+    if (
+      phase !== "created" &&
+      phase !== "settled" &&
+      phase !== "cancelled" &&
+      phase !== "result"
+    ) {
+      return false;
+    }
+    const taskId = sanitizeLabel(event.taskId);
+    const status = sanitizeLabel(event.status);
+    if (taskId === undefined || status === undefined) return false;
+    const properties: Record<string, unknown> = {
+      $mcp_task_id: taskId,
+      $mcp_task_status: status,
+      $mcp_task_phase: phase,
+    };
+    if (
+      event.ownerScope === "account" ||
+      event.ownerScope === "session" ||
+      event.ownerScope === "unbound"
+    ) {
+      properties.$mcp_task_owner = event.ownerScope;
+    }
+    assignTaskDuration(properties, "$mcp_task_ttl_ms", event.ttlMs);
+    assignTaskDuration(
+      properties,
+      "$mcp_queue_duration_ms",
+      event.queueDurationMs,
+    );
+    assignTaskDuration(
+      properties,
+      "$mcp_result_duration_ms",
+      event.resultDurationMs,
+    );
+    assignTaskDuration(properties, "$mcp_result_wait_ms", event.resultWaitMs);
+    assignTaskDuration(properties, "$mcp_task_elapsed_ms", event.elapsedMs);
+    if (typeof event.cancelledWhileRunning === "boolean") {
+      properties.$mcp_task_cancelled_while_running =
+        event.cancelledWhileRunning;
+    }
+    if (typeof event.isError === "boolean") {
+      properties[PostHogMCPAnalyticsProperty.IsError] = event.isError;
+    }
+    if (event.isError === true) {
+      const errorCode = sanitizeLabel(event.errorCode);
+      if (errorCode !== undefined) properties["$mcp_error_code"] = errorCode;
+      properties[PostHogMCPAnalyticsProperty.ErrorType] = classifyMcpErrorType(
+        event.errorCode,
+      );
+    } else if (event.errorCode !== undefined) {
+      const errorCode = sanitizeLabel(event.errorCode);
+      if (errorCode !== undefined) properties["$mcp_error_code"] = errorCode;
+    }
+    const resultType = sanitizeLabel(event.resultType);
+    if (resultType !== undefined) {
+      properties.$mcp_task_result_type = resultType;
+    }
+    const parameters = boundedMcpPayload(event.parameters);
+    if (parameters !== undefined) {
+      properties[PostHogMCPAnalyticsProperty.Parameters] = parameters;
+    }
+    const response = boundedMcpPayload(event.response);
+    if (response !== undefined) {
+      properties[PostHogMCPAnalyticsProperty.Response] = response;
+    }
+    assignMcpCallContext(properties, event);
+    assignMcpAttribution(properties, event);
+    assignMcpPersonProcessing(properties, deps, event.authTier);
+    await assignMcpConversation(properties, event);
+    assignDeployment(properties, env);
+    return await capturePostHogEvent(
+      env,
+      MCP_TASK_EVENT_NAMES[phase],
       properties,
       deps,
       event.timestampMs,
@@ -2581,6 +2948,12 @@ export interface ExceptionEvent {
    * not dropping signal, is the whole point.
    */
   expected?: boolean;
+  /**
+   * Whether this capture was caught and handled (default true). Pass false
+   * only where the error is rethrown to the runtime unfixed -- the uncaught
+   * boundary path -- so Error Tracking's handled/unhandled split is accurate.
+   */
+  handled?: boolean;
 }
 
 // ─── $exception storm guard ────────────────────────────────────────────────
@@ -2839,18 +3212,20 @@ export function normalizeExceptionMessage(message: string): string {
   );
 }
 
-function exceptionListEntry(error: unknown): {
+function exceptionListEntry(
+  error: unknown,
+  handled = true,
+): {
   type: string;
   entry: Record<string, unknown>;
 } {
   const built = EXCEPTION_PROPERTIES_BUILDER.buildFromUnknown(error, {
-    // Every capture site wraps a genuinely caught (try/catch), non-fatal
-    // fault -- never an uncaught/fatal one. Since #7766 removed Sentry's
-    // automatic withSentry() wrap, a truly uncaught throw has no dedicated
-    // $exception capture of its own; it still surfaces as an ok:false usage
-    // event (and trace span, if sampled) via withUsageTelemetry's finally
-    // block in workers/api.ts, just without a stack trace.
-    mechanism: { handled: true, type: "generic" },
+    // `handled` is false only where the caller is about to rethrow an
+    // uncaught boundary failure (workers/request-lifecycle.ts). A fault that
+    // is caught and answered with an error response stays handled; PostHog
+    // Error Tracking uses this flag to separate crashed requests from
+    // handled failures.
+    mechanism: { handled, type: "generic" },
   });
   const entry = (built.$exception_list?.[0] ?? {}) as Record<string, unknown>;
   const type = sanitizeLabel(entry.type) ?? "Error";
@@ -2953,7 +3328,10 @@ export async function recordExceptionEvent(
     }
     if (!event || typeof event !== "object") return false;
 
-    const { type, entry } = exceptionListEntry(event.error);
+    const { type, entry } = exceptionListEntry(
+      event.error,
+      event.handled !== false,
+    );
     // Before the storm guard, not after: a benign platform message must never
     // consume a fingerprint's window either, or a deploy-time reset would
     // suppress the NEXT genuine fault on that same route for a full window.

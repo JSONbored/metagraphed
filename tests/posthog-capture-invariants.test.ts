@@ -133,6 +133,17 @@ const SAMPLES: Record<string, (deps: Row) => Promise<unknown>> = {
       { intent: "sampling" },
       deps as never,
     ),
+  recordMcpTaskEvent: (deps) =>
+    telemetry.recordMcpTaskEvent(
+      CONFIGURED as never,
+      {
+        phase: "created",
+        toolName: "get_subnet",
+        taskId: "task-1",
+        status: "working",
+      },
+      deps as never,
+    ),
   recordExceptionEvent: (deps) =>
     telemetry.recordExceptionEvent(
       CONFIGURED as never,

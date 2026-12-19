@@ -118,9 +118,13 @@ describe("unregistered tool names are bucketed, not recorded verbatim", () => {
     const { mcp, usage, body } = await capture("nope_not_a_tool");
 
     // PostHog's dedicated event counts the guess without pretending it was a
-    // completed call to a real tool; usage_event retains the failure code.
-    assert.equal(mcp[0].errorCode, undefined);
-    assert.equal(mcp[0].isError, undefined);
+    // completed call to a real tool; the bounded bucket stays in toolName and
+    // the safe requested name rides separately with outcome/timing metadata.
+    assert.equal(mcp[0].toolName, UNREGISTERED);
+    assert.equal(mcp[0].requestedToolName, "nope_not_a_tool");
+    assert.equal(mcp[0].errorCode, "unknown_tool");
+    assert.equal(mcp[0].isError, true);
+    assert.equal(typeof mcp[0].durationMs, "number");
     assert.equal(usage[0].errorCode, "unknown_tool");
     // And the caller still gets the name it got wrong, in the tool result --
     // the bucketing is an analytics concern, not a response change.
