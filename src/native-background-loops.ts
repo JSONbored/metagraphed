@@ -101,8 +101,8 @@ export const NATIVE_LOOP_ROUTE_PREFIX = "native-loop:";
  * bounded, and a no-op entirely when no PostHog token is configured.
  */
 export const TELEMETRY_FLAG_MEMO_MS = 300_000;
-type TelemetryFlagsAccessor = () =>
-  Promise<NativeBackgroundTelemetryEvaluation>;
+type TelemetryFlagsAccessor =
+  () => Promise<NativeBackgroundTelemetryEvaluation>;
 type ResolvedFlagsAccessor = () => Promise<Record<string, boolean>>;
 interface Loop {
   name: string;
@@ -162,8 +162,7 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
   let telemetryEvaluation: NativeBackgroundTelemetryEvaluation | undefined;
   let telemetryEvaluationAt = Number.NEGATIVE_INFINITY;
   let telemetryRefreshing:
-    | Promise<NativeBackgroundTelemetryEvaluation>
-    | undefined;
+    Promise<NativeBackgroundTelemetryEvaluation> | undefined;
   // The memoized EVALUATION accessor: the one read every telemetry consumer
   // shares -- the loops' turn gate, the cron dispatcher's run gate, and the
   // $feature/* attachment on every emitted event -- so a window of events
