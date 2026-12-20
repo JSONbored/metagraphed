@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { LineWithWindow } from "@jsonbored/ui-kit";
 import { isChecksumValidSs58, isValidSs58 } from "@/lib/metagraphed/accounts";
 import { alphaPoolHistoryQuery } from "@/lib/metagraphed/queries";
 import {
@@ -68,6 +69,13 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
   const next = page?.next_before;
   const first = page?.oldest_block;
   const latest = page?.newest_block;
+  const historyPoints = (page?.history ?? [])
+    .flatMap((point) =>
+      point.alpha_per_share === null
+        ? []
+        : [{ t: point.block_number, v: point.alpha_per_share }],
+    )
+    .sort((a, b) => a.t - b.t);
   return (
     <section aria-label="Pool epoch history" className="grid min-w-0 gap-2 text-13">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -130,6 +138,25 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
               netuid={netuid}
               hotkey={hotkey}
               block={page.history[0].block_number}
+            />
+          ) : null}
+          {historyPoints.length > 1 ? (
+            <LineWithWindow
+              id={`sn-${netuid}-pool-history-${hotkey}`}
+              points={historyPoints}
+              window={{
+                from: historyPoints[0]!.t,
+                to: historyPoints[historyPoints.length - 1]!.t,
+              }}
+              unit="atomic α per share"
+              formatValue={(value) => formatDecimal(value, 6)}
+              formatDate={(block) => `Block ${formatNumber(block)}`}
+              formatRange={(from, to) =>
+                `Blocks ${formatNumber(from)} to ${formatNumber(to)}`
+              }
+              ariaLabel={`Pool value per share on subnet ${netuid}`}
+              source={`sn-${netuid}-pool-history`}
+              step
             />
           ) : null}
           <ol className="grid max-h-96 min-w-0 overflow-y-auto" aria-label="Recorded epochs">

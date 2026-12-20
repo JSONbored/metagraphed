@@ -10,6 +10,7 @@ import {
   Fact,
   FactSentence,
   LineWithWindow,
+  RankedRails,
   Raw,
   type DataTableColumn,
   type FactCells,
@@ -270,33 +271,69 @@ export function SubnetHoldersPage() {
           name="Holders"
           question="The largest holders of the subnet's alpha."
           visual={
-            <DataTable
-              rows={rows}
-              columns={columns}
-              rowKey={(row) => row.coldkey}
-              caption={`SN${netuid} top holders`}
-              captionCount={null}
-              link={RouterLink}
-              loading={holders.isPending}
-              error={
-                holders.isError ? (
-                  <ErrorState
-                    error={holders.error}
-                    onRetry={() => void holders.refetch()}
-                    context="subnet holders"
-                  />
-                ) : answer?.degraded ? (
-                  <p className="mg-section-empty">
-                    Holders are unavailable while the position ledger is unproven (
-                    {answer.degraded.reason}).
-                  </p>
-                ) : undefined
-              }
-              empty="No alpha holders recorded on this subnet."
-              pageSize={25}
-              mobile="cards"
-              source={`sn-${netuid}-holder`}
-            />
+            <div className="space-y-3">
+              {rows.length > 0 ? (
+                <RankedRails
+                  items={rows.slice(0, 10).map((row) => ({
+                    key: row.coldkey,
+                    label: shortKey(row.coldkey),
+                    value: row.alpha,
+                    ...(row.share_of_total === null
+                      ? {}
+                      : { secondary: row.share_of_total }),
+                    href: `/accounts/${row.coldkey}`,
+                    detail: [
+                      { key: "held", label: "Held", value: `${taoCompact(row.alpha)} ${unit}` },
+                      { key: "share", label: "Share", value: formatPct(row.share_of_total, 2) },
+                      {
+                        key: "hotkeys",
+                        label: "Through hotkeys",
+                        value: formatNumber(row.hotkey_count),
+                      },
+                    ],
+                  }))}
+                  formatValue={taoCompact}
+                  formatSecondary={(value) => formatPct(value, 2)}
+                  scale="sqrt"
+                  secondaryScale="own"
+                  columns={{
+                    value: `Held (${unit})`,
+                    name: "Coldkey",
+                    track: "Relative",
+                    secondary: "Share",
+                  }}
+                  ariaLabel={`Largest holders on subnet ${netuid}`}
+                  source={`sn-${netuid}-holder-rails`}
+                />
+              ) : null}
+              <DataTable
+                rows={rows}
+                columns={columns}
+                rowKey={(row) => row.coldkey}
+                caption={`SN${netuid} top holders`}
+                captionCount={null}
+                link={RouterLink}
+                loading={holders.isPending}
+                error={
+                  holders.isError ? (
+                    <ErrorState
+                      error={holders.error}
+                      onRetry={() => void holders.refetch()}
+                      context="subnet holders"
+                    />
+                  ) : answer?.degraded ? (
+                    <p className="mg-section-empty">
+                      Holders are unavailable while the position ledger is unproven (
+                      {answer.degraded.reason}).
+                    </p>
+                  ) : undefined
+                }
+                empty="No alpha holders recorded on this subnet."
+                pageSize={25}
+                mobile="cards"
+                source={`sn-${netuid}-holder`}
+              />
+            </div>
           }
           footnote={
             rest != null

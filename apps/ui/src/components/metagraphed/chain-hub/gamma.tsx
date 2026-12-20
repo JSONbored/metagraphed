@@ -5,6 +5,7 @@ import {
   DataTable,
   FilterField,
   FilterSelect,
+  RankedRails,
   SectionHead,
   type DataTableColumn,
 } from "@jsonbored/ui-kit";
@@ -14,7 +15,12 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { chainGammaQuery, gammaDepositsQuery, gammaSpendsQuery } from "@/lib/metagraphed/queries";
-import { formatAtomicAmount, formatGammaUsd, formatTaoPerAlpha } from "@/lib/metagraphed/format";
+import {
+  formatAtomicAmount,
+  formatGammaUsd,
+  formatTaoPerAlpha,
+  formatUsd,
+} from "@/lib/metagraphed/format";
 import { atomicToWhole, u64f64ToNumber } from "@/lib/metagraphed/units";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import type { ChainGammaSubnet, GammaDeposit, GammaSpend } from "@/lib/metagraphed/types";
@@ -281,19 +287,60 @@ function GammaDepositsEvidence({ nameOf, open }: PanelProps) {
         </div>
       ) : rows.length > 0 ? (
         <div className="mg-section-visual">
-          <DataTable
-            rows={rows}
-            columns={columns}
-            rowKey={(row) => `${row.netuid}:${row.hotkey}`}
-            caption="Gamma deposits, largest first"
-            link={RouterLink}
-            source="gamma-deposits"
-            pageSize={10}
-            // Rows on a phone too, for the same reason as the gamma table.
-            mobile="scroll"
-            dense
-            storageKey="gamma-deposits-columns"
-          />
+          <div className="space-y-3">
+            <RankedRails
+              items={rows.slice(0, 10).map((row) => ({
+                key: `${row.netuid}:${row.hotkey}`,
+                label: `${nameOf(row.netuid)} · ${shortHash(row.hotkey) ?? row.hotkey}`,
+                value: atomicToWhole(row.balance) ?? 0,
+                ...(row.daily_cap === null
+                  ? {}
+                  : { secondary: atomicToWhole(row.daily_cap) ?? 0 }),
+                href: `/accounts/${row.hotkey}`,
+                detail: [
+                  {
+                    key: "balance",
+                    label: "Balance",
+                    value: formatGammaUsd(row.balance),
+                  },
+                  {
+                    key: "cap",
+                    label: "Daily cap",
+                    value: depositCapLabel(row.daily_cap),
+                  },
+                  {
+                    key: "state",
+                    label: "State",
+                    value: depositClosedLabel(row.closed_at),
+                  },
+                ],
+              }))}
+              formatValue={formatUsd}
+              formatSecondary={formatUsd}
+              scale="sqrt"
+              columns={{
+                value: "Balance",
+                name: "Deposit",
+                track: "Relative",
+                secondary: "Daily cap",
+              }}
+              ariaLabel="Largest gamma deposits"
+              source="gamma-deposit-rails"
+            />
+            <DataTable
+              rows={rows}
+              columns={columns}
+              rowKey={(row) => `${row.netuid}:${row.hotkey}`}
+              caption="Gamma deposits, largest first"
+              link={RouterLink}
+              source="gamma-deposits"
+              pageSize={10}
+              // Rows on a phone too, for the same reason as the gamma table.
+              mobile="scroll"
+              dense
+              storageKey="gamma-deposits-columns"
+            />
+          </div>
         </div>
       ) : null}
       <p className="mg-section-note">
@@ -379,18 +426,45 @@ function GammaSpendsEvidence({ nameOf, open }: PanelProps) {
         </div>
       ) : rows.length > 0 ? (
         <div className="mg-section-visual">
-          <DataTable
-            rows={rows}
-            columns={columns}
-            rowKey={(row) => `${row.netuid}:${row.service}:${row.hotkey}`}
-            caption="Gamma spend totals, largest first"
-            link={RouterLink}
-            source="gamma-spends"
-            pageSize={10}
-            mobile="scroll"
-            dense
-            storageKey="gamma-spends-columns"
-          />
+          <div className="space-y-3">
+            <RankedRails
+              items={rows.slice(0, 10).map((row) => ({
+                key: `${row.netuid}:${row.service}:${row.hotkey}`,
+                label: `${nameOf(row.netuid)} · ${shortHash(row.hotkey) ?? row.hotkey}`,
+                value: atomicToWhole(row.amount) ?? 0,
+                href: `/accounts/${row.hotkey}`,
+                detail: [
+                  {
+                    key: "spent",
+                    label: "Spent",
+                    value: formatGammaUsd(row.amount),
+                  },
+                  {
+                    key: "service",
+                    label: "Service",
+                    value: shortHash(row.service) ?? row.service,
+                  },
+                ],
+              }))}
+              formatValue={formatUsd}
+              scale="sqrt"
+              columns={{ value: "Spent", name: "Spender", track: "Relative" }}
+              ariaLabel="Largest gamma spends"
+              source="gamma-spend-rails"
+            />
+            <DataTable
+              rows={rows}
+              columns={columns}
+              rowKey={(row) => `${row.netuid}:${row.service}:${row.hotkey}`}
+              caption="Gamma spend totals, largest first"
+              link={RouterLink}
+              source="gamma-spends"
+              pageSize={10}
+              mobile="scroll"
+              dense
+              storageKey="gamma-spends-columns"
+            />
+          </div>
         </div>
       ) : null}
       <p className="mg-section-note">
