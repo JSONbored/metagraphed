@@ -462,6 +462,17 @@ describe("formatAmount / formatAmountFixed / formatSignedAmount", () => {
     }
   });
 
+  it("preserves nonzero amounts in fixed and compact account readings", () => {
+    expect(formatAmountFixed(1e-9, 4)).toBe("<0.0001τ");
+    expect(formatAmountFixed(-1e-9, 2, "α")).toBe("-<0.01 α");
+    expect(formatAmountFixed(0.25, 0)).toBe("<1τ");
+    expect(formatAmountFixed(0.5, 0)).toBe("1τ");
+    expect(formatAmountFixed(0, 4)).toBe("0.0000τ");
+    expect(formatCompactAmount(1e-9)).toBe("<0.0001");
+    expect(formatCompactAmount(-1e-9)).toBe("-<0.0001");
+    expect(formatCompactAmount(0)).toBe("0.0000");
+  });
+
   it("formatAmountFixed keeps the caller's precision and unit", () => {
     expect(formatAmountFixed(12.5, 2)).toBe("12.50τ");
     expect(formatAmountFixed(12.5, 0, "α")).toBe("13 α");

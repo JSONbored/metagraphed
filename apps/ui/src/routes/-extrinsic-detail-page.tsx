@@ -32,6 +32,7 @@ import type { AccountEvent, ChainEvent, Extrinsic } from "@/lib/metagraphed/type
 import {
   argDisplay,
   argRows,
+  confirmedSummary,
   eventHref,
   eventLabel,
   extrinsicEventsEmpty,
@@ -80,6 +81,7 @@ export function ExtrinsicDetailPage() {
   // unwraps it. Reading the envelope shape yields `undefined` for every field
   // and renders a page about an extrinsic signed by nobody.
   const extrinsic = useSuspenseQuery(extrinsicQuery(hash)).data.data as Extrinsic | null;
+  const summary = confirmedSummary(extrinsic);
   const block = extrinsic?.block_number ?? null;
   const index = extrinsic?.extrinsic_index ?? null;
   // The block's extrinsic count bounds the "next" link; a reader arriving
@@ -169,7 +171,7 @@ export function ExtrinsicDetailPage() {
       label: "Value",
       value: (row) => row.value,
       render: (row) => {
-        const shown = argDisplay(row.value);
+        const shown = argDisplay(row.value, row.type);
         return (
           <span className="mg-dt-id" title={row.value}>
             <span>{shown.identifier ? truncateIdentifier(row.value) : shown.text}</span>
@@ -349,6 +351,7 @@ export function ExtrinsicDetailPage() {
         }
         sentence={
           <FactSentence>
+            {summary ? <span className="wrap-anywhere">{summary} </span> : null}
             {truncateIdentifier(hash)}, signed by{" "}
             <AddressDisplay
               ss58={extrinsic?.signer}

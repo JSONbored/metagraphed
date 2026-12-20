@@ -168,15 +168,7 @@ export async function chainDetailHead(env: unknown): Promise<number | null> {
   return (await chainDetailCoverage(env))?.head ?? null;
 }
 
-/**
- * The height a `ref` names IF the hot tier covers it: the number itself for a
- * numeric ref, or the height a block hash resolves to.
- *
- * A hash the register does not carry resolves to null, and the caller falls
- * through to the lakehouse's own hash resolution -- there is no "unknown hash"
- * answer here, because the hot tier only ever knows about a few thousand
- * blocks and absence proves nothing about the other 8.7 million.
- */
+/** Resolve a block reference separately from its detail coverage. */
 async function resolveHotRef(
   env: unknown,
   ref: string,
@@ -189,6 +181,18 @@ async function resolveHotRef(
       sql: CHAIN_CORE_DETAIL.coveredHeight,
       params: [CORE_NETWORK, asNumber],
     });
+    // Only an uncovered height needs a second read. Detail can trail the
+    // headers, so a height above the detail window alone is still a gap.
+    // A height beyond the last indexed header is an unknown ref for now.
+    // Preserve the gap on either failed read or an empty header store.
+    if (rows?.length === 0) {
+      const headers = await read(env, {
+        sql: CHAIN_CORE_DETAIL.head,
+        params: [CORE_NETWORK],
+      });
+      const head = safeBlockNumber(headers?.[0]?.head);
+      if (head !== null && asNumber > head) return null;
+    }
     return { height: asNumber, covered: Boolean(rows?.length) };
   }
   if (!BLOCK_HASH.test(String(ref).trim())) return null;
@@ -995,8 +999,8 @@ export type ChainDetailAnswer<T> =
  * `hot` is called only for a block every detail family covers, so its answer
  * -- including an EMPTY one -- is a measurement. A height the core does not
  * cover, or whose read failed, is a gap. A ref that names nothing the core
- * holds (an unknown hash, or neither a height nor a hash) is a miss, and so is
- * every ref off mainnet, where no chain core holds detail.
+ * holds (an unknown hash, a future height or an invalid ref) is a miss, as
+ * is every ref off mainnet, where no chain core holds detail.
  */
 export async function answerBlockDetail<T>(
   env: unknown,

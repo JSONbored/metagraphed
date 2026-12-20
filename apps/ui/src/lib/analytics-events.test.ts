@@ -7,6 +7,7 @@ vi.mock("./analytics", () => ({ captureEvent }));
 import {
   MAX_PRODUCT_EVENT_STRING_LENGTH,
   captureProductEvent,
+  captureSearchOutcome,
   isMcpHarness,
   type ProductEventProperties,
 } from "./analytics-events";
@@ -83,6 +84,24 @@ describe("typed product events (#14206)", () => {
 });
 
 describe("search, export and comparison events (#14231)", () => {
+  it("keeps measured zeroes distinct from failed searches and partial matches", () => {
+    captureSearchOutcome("home", 8, 0, true);
+    captureSearchOutcome("palette", 0, 0, false);
+    expect(captureEvent).not.toHaveBeenCalled();
+    captureSearchOutcome("home", 8, 0, false);
+    captureSearchOutcome("palette", 5, 2, true);
+    expect(captureEvent).toHaveBeenNthCalledWith(1, "search_settled", {
+      surface: "home",
+      query_length: 8,
+      result_count: 0,
+    });
+    expect(captureEvent).toHaveBeenNthCalledWith(2, "search_settled", {
+      surface: "palette",
+      query_length: 5,
+      result_count: 2,
+    });
+  });
+
   it("a settled search carries its length and result count, never its text", () => {
     const properties: ProductEventProperties["search_settled"] = {
       surface: "palette",

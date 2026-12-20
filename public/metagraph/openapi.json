@@ -20999,6 +20999,13 @@
               }
             ]
           },
+          "from": {
+            "description": "Address that sent the native TAO in this Transfer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "hotkey": {
             "type": [
               "string",
@@ -21047,6 +21054,13 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "to": {
+            "description": "Address that received the native TAO in this Transfer.",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "uid": {

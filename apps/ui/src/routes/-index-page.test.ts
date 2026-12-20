@@ -33,7 +33,7 @@ describe("homepage masthead", () => {
     expect(masthead).toContain('label="Install"');
     expect(masthead).toContain("value={MCP_INSTALL_COMMAND}");
     expect(masthead).not.toContain("truncate={false}");
-    expect(masthead).toContain("Bittensor in a box");
+    expect(masthead).toContain("Free sign-in required");
     expect(homepage).toContain(
       '"claude mcp add --transport http metagraphed https://api.metagraph.sh/mcp"',
     );

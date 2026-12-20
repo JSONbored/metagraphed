@@ -172,10 +172,13 @@ test("a response is served only to a request matching what it varies on", async 
     "{}",
   );
 
-  // Deleting one variant forgets what the URL varies on, so the other is
-  // unreachable until the next store names the headers again.
+  // Deleting one representation must leave its siblings reachable.
   assert.equal(await cache.delete(asking("text/csv")), true);
-  assert.equal(await cache.match(asking("application/json")), undefined);
+  assert.equal(await cache.match(asking("text/csv")), undefined);
+  assert.equal(
+    await (await cache.match(asking("application/json")))?.text(),
+    "{}",
+  );
   await cache.put(asking("text/csv"), varying("c,d"));
   assert.equal(
     await (await cache.match(asking("application/json")))?.text(),
@@ -189,6 +192,47 @@ test("a response is served only to a request matching what it varies on", async 
     "plain",
   );
   assert.equal(await (await cache.match(KEY))?.text(), "plain");
+});
+
+test("expiry and eviction keep live variants reachable", async () => {
+  let now = 0;
+  const ask = (accept: string) => new Request(KEY, { headers: { accept } });
+  const reply = (value: string, age = 60) => {
+    const response = cacheable(value, `max-age=${age}`);
+    response.headers.set("vary", "Accept");
+    return response;
+  };
+  const sizing = createProcessEdgeCache();
+  await sizing.put(ask("a"), reply("A"));
+  const cache = createProcessEdgeCache({
+    maxBytes: sizing.bytes * 2,
+    now: () => now,
+  });
+  await cache.put(ask("a"), reply("A"));
+  await cache.put(ask("b"), reply("B", 1));
+  await cache.put(ask("c"), reply("C"));
+  assert.equal(await cache.match(ask("a")), undefined);
+  assert.equal(await (await cache.match(ask("b")))?.text(), "B");
+  now = 1000;
+  assert.equal(await cache.match(ask("b")), undefined);
+  assert.equal(await (await cache.match(ask("c")))?.text(), "C");
+  assert.equal(cache.bytes, sizing.bytes);
+});
+
+test("a Vary change cannot resurrect obsolete responses", async () => {
+  const cache = createProcessEdgeCache();
+  const csv = new Request(KEY, { headers: { accept: "text/csv" } });
+  const varying = cacheable("csv");
+  varying.headers.set("vary", "Accept");
+  await cache.put(KEY, cacheable("old"));
+  await cache.put(csv, varying);
+  assert.equal(await cache.delete(csv), true);
+  assert.equal(await cache.match(KEY), undefined);
+  assert.equal(cache.bytes, 0);
+  const wildcard = cacheable("private");
+  wildcard.headers.set("vary", "Accept, *");
+  await cache.put(csv, wildcard);
+  assert.equal(cache.bytes, 0);
 });
 
 test("a CSV answer is not handed to the JSON caller of the same route", async () => {

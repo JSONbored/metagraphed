@@ -24,7 +24,7 @@ test.describe("homepage secondary analytics", () => {
     await expect.poll(() => blockFeedRequests).toBe(1);
 
     await expect(page.getByRole("combobox", { name: "Search the registry" })).toBeVisible();
-    await expect(page.getByText("Bittensor in a box.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Free sign-in required.", { exact: true })).toBeVisible();
 
     // Stable selector: the button's accessible name intentionally changes to
     // "Copied" for 1.4s, so a role locator filtered by its old name would

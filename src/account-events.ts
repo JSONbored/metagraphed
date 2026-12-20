@@ -464,6 +464,9 @@ function eventKindCategory(kind: string): string {
 }
 
 export interface AccountEvent {
+  /** Native Balances.Transfer participants, also exposed by the transfer feed. */
+  from?: string | null;
+  to?: string | null;
   block_number: number | null;
   event_index: number | null;
   event_kind: string | null;
@@ -486,12 +489,15 @@ export function formatAccountEvent(
   row: Record<string, unknown> | null | undefined,
 ): AccountEvent | null {
   if (!row || typeof row !== "object") return null;
+  const hotkey = (row.hotkey as string | null | undefined) ?? null;
+  const coldkey = (row.coldkey as string | null | undefined) ?? null;
   return {
     block_number: toBlockNumber(row.block_number),
     event_index: toBlockNumber(row.event_index),
     event_kind: (row.event_kind as string | null | undefined) ?? null,
-    hotkey: (row.hotkey as string | null | undefined) ?? null,
-    coldkey: (row.coldkey as string | null | undefined) ?? null,
+    hotkey,
+    coldkey,
+    ...(row.event_kind === "Transfer" ? { from: hotkey, to: coldkey } : {}),
     // Coerce netuid / uid (D1 INTEGER columns, can return as numeric strings)
     // through toBlockNumber so a bare `?? null` pass-through never leaks the
     // string form into the API payload. Same shape as the coercion applied to

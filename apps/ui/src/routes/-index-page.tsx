@@ -44,7 +44,7 @@ import {
   economicsQuery,
   subnetMoversQuery,
 } from "@/lib/metagraphed/queries";
-import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatTao, formatUsd } from "@/lib/metagraphed/format";
 import { useRelativeTime } from "@/hooks/use-time-format";
 
 const SECTIONS = [
@@ -159,6 +159,7 @@ export function OverviewPage() {
   }, [economics.data]);
 
   const rows = economics.data;
+  const figures = economics.figures;
   // The masthead tells the first, immediate story: the leading five named
   // subnet shares plus the rest of the network. Keeping that in the same
   // economics projection as the rest of the page avoids making a second,
@@ -242,6 +243,22 @@ export function OverviewPage() {
                 <p className="mg-home-lede">
                   Public, source-linked Bittensor data for people—and the same registry for agents.
                 </p>
+                {figures && (
+                  <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-13 text-ink-muted">
+                    <div title={figures.priceAt ?? undefined}>
+                      <dt>TAO price</dt>
+                      <dd className="text-16 text-ink-strong">{formatUsd(figures.price)}</dd>
+                    </div>
+                    <div title={economics.capturedAt ?? undefined}>
+                      <dt>Issued</dt>
+                      <dd className="text-16 text-ink-strong">{formatTao(figures.issued)}</dd>
+                    </div>
+                    <div title={economics.capturedAt ?? undefined}>
+                      <dt>Root stake</dt>
+                      <dd className="text-16 text-ink-strong">{formatTao(figures.rootStake)}</dd>
+                    </div>
+                  </dl>
+                )}
                 <SearchBox variant="landing" />
                 <aside className="mg-home-mcp-install" aria-labelledby="home-mcp-title">
                   <div className="mg-home-mcp-head">
@@ -251,7 +268,7 @@ export function OverviewPage() {
                       </span>
                       <div>
                         <p id="home-mcp-title">Metagraphed MCP</p>
-                        <p>Bittensor in a box.</p>
+                        <p>Free sign-in required.</p>
                       </div>
                     </div>
                     <Link to="/agents">

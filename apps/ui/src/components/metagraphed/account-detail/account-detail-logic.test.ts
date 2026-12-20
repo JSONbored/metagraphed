@@ -9,6 +9,7 @@ import type {
   AccountStakeFlowSubnet,
 } from "@/lib/metagraphed/types";
 import {
+  accountEventPeer,
   counterpartyRail,
   eventKindOptions,
   eventSubnetOptions,
@@ -174,6 +175,28 @@ describe("counterpartyRail", () => {
 
   it("honours the limit", () => {
     expect(counterpartyRail(parties, 1)).toHaveLength(1);
+  });
+});
+
+describe("account event participants", () => {
+  const row = { event_kind: "Transfer", hotkey: "A", coldkey: "B" };
+
+  it("shows direction and links the other account, including a self-transfer", () => {
+    expect(accountEventPeer(row, "A")).toEqual({ kind: "Sent TAO", address: "B" });
+    expect(accountEventPeer(row, "B")).toEqual({ kind: "Received TAO", address: "A" });
+    expect(accountEventPeer({ ...row, coldkey: "A" }, "A")).toEqual({
+      kind: "Self-transfer",
+      address: "A",
+    });
+    expect(accountEventPeer(row, "C")).toEqual({ kind: "Transfer", address: null });
+  });
+
+  it("leaves stake events in their own roles", () => {
+    const event_kind = "StakeTransferred";
+    expect(accountEventPeer({ ...row, event_kind }, "B")).toEqual({
+      kind: event_kind,
+      address: "A",
+    });
   });
 });
 

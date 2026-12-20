@@ -26,6 +26,22 @@ import { parseJsonBody, type Row } from "./row-type.ts";
 
 // ---- Pure module (#1345) ---------------------------------------------------
 
+test("only confirmed calls get completed-action summaries", () => {
+  const call = { call_module: "Timestamp", call_function: "set" };
+  for (const success of [false, 0, "0", null, undefined]) {
+    const row = formatExtrinsic({ ...call, success })!;
+    assert.equal(row.summary, null);
+    assert.equal(row.call_function, "set");
+  }
+  for (const success of [true, 1, "1"]) {
+    assert.equal(
+      formatExtrinsic({ ...call, success })!.summary,
+      "Set the chain timestamp.",
+    );
+  }
+  assert.equal(formatExtrinsic({ success: 1 })!.summary, null);
+});
+
 test("formatExtrinsic maps a store row to an API extrinsic (ISO time, bool success)", () => {
   const out = formatExtrinsic({
     block_number: 1000,

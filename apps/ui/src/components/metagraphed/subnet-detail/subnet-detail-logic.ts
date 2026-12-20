@@ -5,7 +5,7 @@
  * sections stay declarative and the arithmetic that decides what a reader
  * sees -- a rank, a delta, a residual -- is testable without a DOM.
  */
-import type { FactCellData, FactCells } from "@jsonbored/ui-kit";
+import { safeExternalUrl, type FactCellData, type FactCells } from "@jsonbored/ui-kit";
 import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import type {
   CommitmentField,
@@ -621,6 +621,42 @@ export function gammaNote(
 /** `Swap.FeeRate` is in parts of 65,535: 33 is about 0.05% of a swap. */
 export function swapFeeShare(feeRate: number | null): number | null {
   return feeRate === null ? null : feeRate / 65_535;
+}
+
+/** One of a subnet's own outbound links, as the hero names it. */
+export interface SubnetHeroLink {
+  label: string;
+  href: string;
+}
+
+/**
+ * The subnet's own places, in the order a reader looks for them. A profile
+ * often publishes one address as both its website and its homepage, or its
+ * repository as its docs: each address is offered once, under its first name.
+ */
+export function subnetHeroLinks(profile: {
+  website?: string;
+  homepage?: string;
+  docs?: string;
+  repo?: string;
+  dashboard?: string;
+}): SubnetHeroLink[] {
+  const candidates: [string, string | undefined][] = [
+    ["Website", safeExternalUrl(profile.website) ? profile.website : profile.homepage],
+    ["Docs", profile.docs],
+    ["Repository", profile.repo],
+    ["Dashboard", profile.dashboard],
+  ];
+  const seen = new Set<string>();
+  const links: SubnetHeroLink[] = [];
+  for (const [label, href] of candidates) {
+    const address = href?.trim();
+    const url = safeExternalUrl(address);
+    if (!address || !url || seen.has(url)) continue;
+    seen.add(url);
+    links.push({ label, href: address });
+  }
+  return links;
 }
 
 /**

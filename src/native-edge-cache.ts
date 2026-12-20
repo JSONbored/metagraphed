@@ -62,7 +62,7 @@ export const DEFAULT_MAX_ENTRY_BYTES = 2 * 1024 * 1024;
  */
 export function sharedLifetimeSeconds(headers: Headers): number {
   if (headers.has("set-cookie")) return 0;
-  if ((headers.get("vary") ?? "").trim() === "*") return 0;
+  if (varyNames(headers).includes("*")) return 0;
   const directives = new Map<string, string>();
   for (const part of (headers.get("cache-control") ?? "").split(",")) {
     const [name, value = ""] = part.trim().toLowerCase().split("=", 2);
@@ -112,7 +112,7 @@ export function createProcessEdgeCache(
   const entries = new Map<string, Entry>();
   // The header names the stored response for a URL varies on. Present only
   // while at least one of its variants is held, so it cannot outgrow them.
-  const varies = new Map<string, string[]>();
+  const variants = new Map<string, { names: string[]; keys: Set<string> }>();
   let bytes = 0;
 
   const urlOf = (request: RequestInfo | URL): string =>
@@ -137,9 +137,9 @@ export function createProcessEdgeCache(
     const entry = entries.get(key);
     if (!entry) return false;
     entries.delete(key);
-    // Other variants of this URL become unreachable until the next put names
-    // the headers again; they age out of the budget like any unused entry.
-    varies.delete(entry.url);
+    const group = variants.get(entry.url)!;
+    group.keys.delete(key);
+    if (!group.keys.size) variants.delete(entry.url);
     bytes -= entry.cost;
     return true;
   };
@@ -149,7 +149,8 @@ export function createProcessEdgeCache(
       return bytes;
     },
     async match(request) {
-      const key = keyOf(request, varies.get(urlOf(request)) ?? []);
+      const group = variants.get(urlOf(request));
+      const key = keyOf(request, group?.names ?? []);
       const entry = entries.get(key);
       if (!entry) return undefined;
       if (entry.expiresAt <= now()) {
@@ -174,11 +175,17 @@ export function createProcessEdgeCache(
         return;
       }
       const url = urlOf(request);
-      const names = varyNames(response.headers);
+      const names = varyNames(response.headers).sort();
       const key = keyOf(request, names);
       const headers = [...response.headers];
       const body = await response.arrayBuffer();
       if (body.byteLength > maxEntryBytes) return;
+      // When the representation policy changes, remove every obsolete
+      // key. An older response must never reappear after a later eviction.
+      const current = variants.get(url);
+      if (current && current.names.join(",") !== names.join(",")) {
+        for (const oldKey of current.keys) drop(oldKey);
+      }
       drop(key);
       const cost = entryCostBytes(key, headers, body.byteLength);
       entries.set(key, {
@@ -190,8 +197,9 @@ export function createProcessEdgeCache(
         expiresAt: now() + lifetime * 1000,
         cost,
       });
-      if (names.length) varies.set(url, names);
-      else varies.delete(url);
+      const group = variants.get(url) ?? { names, keys: new Set<string>() };
+      group.keys.add(key);
+      variants.set(url, group);
       bytes += cost;
       for (const oldest of entries.keys()) {
         if (bytes <= maxBytes) break;
@@ -199,7 +207,8 @@ export function createProcessEdgeCache(
       }
     },
     async delete(request) {
-      return drop(keyOf(request, varies.get(urlOf(request)) ?? []));
+      const group = variants.get(urlOf(request));
+      return drop(keyOf(request, group?.names ?? []));
     },
   };
 }

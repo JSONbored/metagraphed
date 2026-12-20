@@ -83,10 +83,12 @@ function chainEventRow(index = 0) {
  */
 function envWith({
   covered,
+  headerHead,
   window,
   rows,
 }: {
   covered: number[];
+  headerHead?: number;
   window?: { floor: number; head: number } | null;
   rows?: ChainDetailSyncRows;
 }) {
@@ -104,6 +106,7 @@ function envWith({
   };
   const query = async (text: string, values: unknown[] = []) => {
     const sql = text.replace(/\s+/g, " ").trim();
+    if (sql === CHAIN_CORE_DETAIL.head) return [{ head: headerHead }];
     if (sql === CHAIN_CORE_DETAIL.coverage)
       return coreWindow ? [{ ...coreWindow, observed: 1_785_800_000_000 }] : [];
     if (sql === CHAIN_CORE_DETAIL.eventsCoverage) return [events];
@@ -156,6 +159,27 @@ describe("REST drill-down above the decode seam", () => {
     );
     assert.equal(res.status, 200);
     assert.equal((await json(res)).data.event_count, 1);
+  });
+
+  test("future heights return the unknown block shape even when detail lags", async () => {
+    for (const path of ["extrinsics", "events"] as const) {
+      const env = envWith({ covered: [RECENT - 1], headerHead: RECENT });
+      const future = await handleRequest(
+        req(`/api/v1/blocks/${RECENT + 1}/${path}`),
+        env,
+        {} as never,
+      );
+      assert.equal(future.status, 200);
+      const body = await json(future);
+      assert.equal(body.data.block_number, null);
+      assert.deepEqual(body.data[path], []);
+      const lagging = await handleRequest(
+        req(`/api/v1/blocks/${RECENT}/${path}`),
+        env,
+        {} as never,
+      );
+      assert.equal(lagging.status, 503);
+    }
   });
 
   test("a GAP declines with a typed 503 naming both boundaries", async () => {

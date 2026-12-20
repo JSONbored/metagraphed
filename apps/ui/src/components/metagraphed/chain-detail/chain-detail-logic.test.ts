@@ -9,6 +9,7 @@ import {
   blockFacts,
   cadencePoints,
   cadenceRange,
+  confirmedSummary,
   eventArgRows,
   extrinsicEventsEmpty,
   eventExtrinsicHref,
@@ -160,7 +161,30 @@ describe("argRows", () => {
   });
 });
 
+describe("confirmedSummary", () => {
+  it("does not describe a failed or undecoded transfer as completed", () => {
+    const call = { summary: "Transferred funds." } as Extrinsic;
+    expect(confirmedSummary({ ...call, success: true })).toBe(call.summary);
+    expect(confirmedSummary({ ...call, success: false })).toBeNull();
+    expect(confirmedSummary(call)).toBeNull();
+    expect(confirmedSummary(null)).toBeNull();
+  });
+});
+
 describe("argDisplay", () => {
+  it("shows all nine balance decimals when needed, including beyond safe integers", () => {
+    expect(argDisplay("1", "TaoBalance").text).toBe("0.000000001τ");
+    expect(argDisplay("9007199254740993", "Compact<TaoBalance>").text).toBe("9007199.254740993τ");
+    expect(argDisplay("2500000000", "AlphaBalance").text).toBe("2.5 α");
+    expect(argDisplay("0", "Compact<AlphaBalance>").text).toBe("0 α");
+  });
+
+  it("leaves untyped, invalid and unrelated values alone", () => {
+    expect(argDisplay("1000000000", "u64").text).toBe("1000000000");
+    expect(argDisplay("-1", "AlphaBalance").text).toBe("-1");
+    expect(argDisplay("18446744073709551616", "TaoBalance").text).toBe("18446744073709551616");
+  });
+
   it("summarises a list by its length and first items instead of cutting through it", () => {
     const dests = JSON.stringify(Array.from({ length: 200 }, (_, i) => i * 3));
     expect(argDisplay(dests)).toEqual({

@@ -45,8 +45,14 @@ export function formatTao(v?: number | null): string {
   return formatAmount(v, "τ");
 }
 
-/** The smallest amount the four-decimal tier can show. */
-const DUST_FLOOR = 0.0001;
+/** Test the displayed digits so a rounding boundary follows toFixed even
+ * when the decimal halfway value is not exactly representable. */
+function amountDigits(value: number, places: number): string {
+  const digits = value.toFixed(places);
+  if (value === 0 || Number(digits) !== 0) return digits;
+  const floor = (10 ** -places).toFixed(places);
+  return `${value < 0 ? "-" : ""}<${floor}`;
+}
 
 /**
  * {@link formatTao} for any unit: the same magnitude tiering with the caller's
@@ -63,13 +69,7 @@ export function formatAmount(v: number | null | undefined, unit: string): string
   if (magnitude >= 1_000_000) return joinAmountUnit(`${(v / 1_000_000).toFixed(2)}M`, unit);
   if (magnitude >= 1_000) return joinAmountUnit(`${(v / 1_000).toFixed(1)}k`, unit);
   if (magnitude >= 1) return joinAmountUnit(v.toFixed(2), unit);
-  // Dust is not nothing. A real amount under half the last shown place used
-  // to round to "0.0000τ", the same string as an exact zero, so a fee or a
-  // transfer of a few rao read as free or empty.
-  if (magnitude > 0 && magnitude < DUST_FLOOR / 2) {
-    return joinAmountUnit(`${v < 0 ? "-" : ""}<${DUST_FLOOR.toFixed(4)}`, unit);
-  }
-  return joinAmountUnit(v.toFixed(4), unit);
+  return joinAmountUnit(amountDigits(v, 4), unit);
 }
 
 /**
@@ -105,7 +105,7 @@ export function formatCompactAmount(v: number | null | undefined): string {
   if (magnitude >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
   if (magnitude >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
   if (magnitude >= 1) return v.toFixed(2);
-  return v.toFixed(4);
+  return amountDigits(v, 4);
 }
 
 /**
@@ -132,7 +132,7 @@ export function formatCompactDelta(v: number | null | undefined): string {
 /** An amount at a fixed precision with its unit: `12.50τ`. */
 export function formatAmountFixed(v: number | null | undefined, places = 2, unit = "τ"): string {
   if (v == null || !Number.isFinite(v)) return "—";
-  return joinAmountUnit(v.toFixed(places), unit);
+  return joinAmountUnit(amountDigits(v, places), unit);
 }
 
 /**
