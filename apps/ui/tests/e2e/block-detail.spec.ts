@@ -94,6 +94,8 @@ test.describe("block detail progressive technical record", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await gotoThroughRestart(page, "/chain/blocks");
 
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+
     const fixture = await page.request.get("http://127.0.0.1:8081/api/v1/blocks/8713384");
     expect(fixture.ok()).toBe(true);
     const body = await fixture.body();
@@ -107,11 +109,14 @@ test.describe("block detail progressive technical record", () => {
     const href = await target.getAttribute("href");
     expect(href).toMatch(/^\/blocks\/\d+$/);
     const blockNumber = href!.replace("/blocks/", "");
+    // Intent preloading can start the request before the click. Keep it
+    // pending until the browser has actually measured the placeholder.
+    let releaseHeader!: () => void;
+    const headerReady = new Promise<void>((resolve) => {
+      releaseHeader = resolve;
+    });
     await page.route(new RegExp(`/api/v1/blocks/${blockNumber}(?:\\?.*)?$`), async (route) => {
-      // The router intentionally waits before presenting its pending document.
-      // Leave enough time after that threshold to inspect the pending table on
-      // slower CI runners rather than racing the fulfilled detail response.
-      await new Promise((resolve) => setTimeout(resolve, 4_000));
+      await headerReady;
       await route.fulfill({
         status: fixture.status(),
         contentType: fixture.headers()["content-type"] ?? "application/json",
@@ -126,29 +131,32 @@ test.describe("block detail progressive technical record", () => {
       });
     });
 
-    await target.click();
     const pending = page.getByRole("status", { name: "Loading block detail" });
-    await expect(pending).toBeVisible();
-    // Placeholder geometry is deliberately hidden from the accessibility tree;
-    // the outer live status is the single pending announcement.
-    await expect(pending.locator("table")).toBeVisible();
+    try {
+      await page.locator(`#blocks .mg-dt-rowlink[href="${href}"]`).first().click();
+      await expect(pending).toBeVisible();
+      // Placeholder geometry is deliberately hidden from the accessibility tree;
+      // the outer live status is the single pending announcement.
+      await expect(pending.locator("table")).toBeVisible();
 
-    const layout = await pending
-      .locator(".mg-dt-skeleton")
-      .first()
-      .evaluate((row) => {
-        const lead = row.querySelector<HTMLElement>('[data-mobile-lead="true"]');
-        return {
-          viewport: window.innerWidth,
-          document: document.documentElement.scrollWidth,
-          leadDisplay: lead ? getComputedStyle(lead).display : null,
-          leadColumn: lead ? getComputedStyle(lead).gridColumn : null,
-        };
-      });
-    expect(layout.document).toBeLessThanOrEqual(layout.viewport);
-    expect(layout.leadDisplay).toBe("flex");
-    expect(layout.leadColumn).toBe("1 / -1");
-
+      const layout = await pending
+        .locator(".mg-dt-skeleton")
+        .first()
+        .evaluate((row) => {
+          const lead = row.querySelector<HTMLElement>('[data-mobile-lead="true"]');
+          return {
+            viewport: window.innerWidth,
+            document: document.documentElement.scrollWidth,
+            leadDisplay: lead ? getComputedStyle(lead).display : null,
+            leadColumn: lead ? getComputedStyle(lead).gridColumn : null,
+          };
+        });
+      expect(layout.document).toBeLessThanOrEqual(layout.viewport);
+      expect(layout.leadDisplay).toBe("flex");
+      expect(layout.leadColumn).toBe("1 / -1");
+    } finally {
+      releaseHeader();
+    }
     await expect(pending).toBeHidden();
   });
 
