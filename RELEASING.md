@@ -48,7 +48,7 @@ resources or `server.json` metadata** so the listings reflect the live server:
 2. **Smithery** — `smithery.ai/servers/metagraphed/metagraphed`
    - Actions → **Publish to Smithery** (`smithery-publish.yml`). Uses the
      `SMITHERY_API_KEY` secret scoped to the `smithery` deployment environment.
-3. **mcp.so** — `mcp.so/server/metagraphed---bittensor-subnet-registry/JSONbored`
+3. **mcp.so** — `mcp.so/servers/metagraphed`
    - Community directory; manual UI edit, only on notable changes.
 
 Both #1 and #2 are `workflow_dispatch` — run them **together** so the canonical
