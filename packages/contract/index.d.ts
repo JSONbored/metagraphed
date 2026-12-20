@@ -7291,6 +7291,8 @@ export interface components {
             /** @description Address that sent the native TAO in this Transfer. */
             from?: string | null;
             hotkey?: string | null;
+            /** @description On an account summary or event feed, the fields matching the queried address. Native transfers use from and to. Other events use hotkey or coldkey. Both fields can match. */
+            matched_fields?: string[];
             netuid?: number | null;
             observed_at?: string | null;
             price_at_tx?: number | null;
@@ -8048,13 +8050,14 @@ export interface components {
             subnets: {
                 active: boolean;
                 netuid: number;
+                /** @description Legacy name for this registration's metagraph voting weight. It cannot establish an independent TAO holding. */
                 stake_tao: number | null;
                 uid: number | null;
                 validator_permit: boolean;
             }[];
         };
         AccountSummaryArtifact: {
-            /** @description Signing activity matched by signer only. The block bounds `indexed_from_block` and `indexed_through_block` qualify `tx_count` and the latest signed transaction. `tx_count_capped` marks a lower bound inside that range. The signer index provides no fee or pallet data, so `total_fee_tao` is null and `modules_called_capped` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement. */
+            /** @description Extrinsics signed by the queried address. */
             activity?: {
                 indexed_from_block?: number;
                 indexed_through_block?: number;
@@ -8088,10 +8091,11 @@ export interface components {
             last_block?: number | null;
             last_seen_at?: string | null;
             recent_events?: components["schemas"]["AccountEvent"][];
-            /** @description Where this hotkey is currently registered + staked (the live cross-subnet footprint). */
+            /** @description Current subnet registrations where the queried address is the hotkey. */
             registrations: {
                 active: boolean;
                 netuid: number;
+                /** @description Legacy name for this registration's metagraph voting weight. It cannot establish an independent TAO holding. */
                 stake_tao: number | null;
                 uid: number | null;
                 validator_permit: boolean;
