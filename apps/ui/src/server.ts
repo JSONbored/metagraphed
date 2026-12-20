@@ -1051,7 +1051,12 @@ async function normalizeCatastrophicSsrResponse(
   // A browser closing its connection during streaming is not an SSR failure.
   // Match only the observed Node server-socket signature; upstream faults and
   // generic ECONNRESET errors still report through the normal exception seam.
-  if (isClientDisconnectError(error)) return response;
+  // The generic fallback can lose the original cause, so an aborted request is
+  // the second guard -- and only for this generic h3 error, never other faults.
+  const genericH3Error = error instanceof Error && error.message === "h3 swallowed SSR error";
+  if (isClientDisconnectError(error) || (genericH3Error && request.signal?.aborted)) {
+    return response;
+  }
   console.error(error);
   reportServerFailure(
     error,
