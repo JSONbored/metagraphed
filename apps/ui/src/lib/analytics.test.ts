@@ -374,7 +374,7 @@ describe("analytics (PostHog web analytics)", () => {
 
     it("admitClientException re-admits a signature once its window elapses, and enforces the page cap (#9451)", async () => {
       vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "phc_test_token");
-      const { admitClientException } = await import("./analytics");
+      const { admitClientException } = await import("./analytics-client");
       expect(admitClientException("Error:boom", 0)).toBe(true);
       expect(admitClientException("Error:boom", 59_999)).toBe(false);
       expect(admitClientException("Error:boom", 60_000)).toBe(true);
