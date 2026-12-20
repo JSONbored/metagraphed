@@ -5,6 +5,7 @@
 // `applyQueryFilters` is the main public entry. It TRANSFORMS only: validation
 // belongs to the router's single parse against the route's Zod schema
 // (src/route-query.ts, #10218), which runs before any handler.
+import { SubnetEconomicsSchema } from "../schemas-src/shared.ts";
 import { API_QUERY_COLLECTIONS } from "../src/contracts.ts";
 import { boundedHistoryJsonSha256 } from "../src/history-sha256.ts";
 import {
@@ -515,7 +516,12 @@ function applyListTransform(
   },
 ): ApplyQueryFiltersResult {
   const key = config.data_key;
-  const projection = parseProjection(params, data[key] as Row[], key);
+  const projection = parseProjection(
+    params,
+    data[key] as Row[],
+    key,
+    options.snapshotScope[0],
+  );
   if (projection.error) {
     return { error: projection.error };
   }
@@ -770,18 +776,19 @@ function paginateRows(
   };
 }
 
-// A field is "known" here if it appears on at least one row: an artifact
-// collection can be heterogeneous and has no single row schema to ask.
-// src/field-projection.ts owns the parse, the messages, and the projector --
-// this passes it the row-union resolver, so list routes behave exactly as they
-// did while the neuron routes (#9082) get the same parameter with the same
-// syntax and the same errors, from the same code.
+// Economics captures can predate an optional measurement or carry extra
+// producer fields. Accept both vocabularies, scoped to the collection since
+// other routes also use the "subnets" data key.
+const economicsFields = Object.keys(SubnetEconomicsSchema.shape);
+
 function parseProjection(
   params: URLSearchParams,
   rows: Row[],
   dataKey: string,
+  collection: string,
 ): FieldProjectionResult {
-  return parseFieldsParam(params, unknownAgainstRows(rows), dataKey);
+  const declared = collection === "economics" ? economicsFields : [];
+  return parseFieldsParam(params, unknownAgainstRows(rows, declared), dataKey);
 }
 
 /**
