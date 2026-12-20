@@ -20999,6 +20999,13 @@
               }
             ]
           },
+          "from": {
+            "description": "Native TAO Transfer sender, also returned as hotkey.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "hotkey": {
             "type": [
               "string",
@@ -21047,6 +21054,13 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "to": {
+            "description": "Native TAO Transfer recipient, also returned as coldkey.",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "uid": {
