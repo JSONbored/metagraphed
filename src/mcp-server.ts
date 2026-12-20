@@ -7961,7 +7961,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "each halving from the start through halving 8 with the issuance it " +
       "begins at (21M x (1 - 2^-n)) and its emission. `next_halving` gives the " +
       "TAO still to issue and `earliest_at`, the date if every block issued " +
-      "the current emission: recycled and burned TAO leaves the issuance, so " +
+      "the current emission: recycled TAO leaves the issuance, so " +
       "the halving comes no earlier and usually later. `holdings` splits the " +
       "issued TAO into the subnets' pool reserves (SubnetTAO), root's reserve " +
       "and the TAO in no reserve, summing to the issuance; null when a subnet's " +

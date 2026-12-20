@@ -7218,6 +7218,16 @@ type EmissionPipelineChainState {
   emission_price_maturity_lambda: Float
 
   """
+  How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures.
+  """
+  tao_removal: ChainStateTaoRemoval
+
+  """
+  SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures.
+  """
+  pool_liquidity_tax_bps: Int
+
+  """
   Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
   """
   lending: ChainStateLending
@@ -7253,6 +7263,26 @@ type EmissionPipelineChainState {
   SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed.
   """
   network_immunity_period: Int
+}
+
+"""
+How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures.
+"""
+type ChainStateTaoRemoval {
+  """
+  SubtensorModule.RemovalMode. \`burn\`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. \`recycle\`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know.
+  """
+  mode: String
+
+  """
+  SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance.
+  """
+  burned_tao: Float
+
+  """
+  SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance.
+  """
+  recycled_tao: Float
 }
 
 """
@@ -11433,9 +11463,14 @@ type ChainTokenomics {
   max_supply_tao: Float!
 
   """
-  SubtensorModule.TotalIssuance at \`block\`: every TAO issued, less what has been recycled or burned.
+  SubtensorModule.TotalIssuance at \`block\`: every TAO issued, less what has been recycled. Since runtime 508 a burn under the chain's burn mode stays counted here (see tao_removal); earlier burns and recycles are already excluded.
   """
   total_issuance_tao: Float!
+
+  """
+  How the chain destroys TAO at \`block\` and the running burned and recycled totals. Under burn mode, total_issuance_tao less burned_tao is the issued TAO that has not been burned since the count began. Null when the capture predates runtime 508.
+  """
+  tao_removal: ChainTokenomicsArtifactTaoRemoval
 
   """max_supply_tao less total_issuance_tao."""
   unissued_tao: Float!
@@ -11479,6 +11514,23 @@ type ChainTokenomics {
   issued_value_usd: Float
 }
 
+type ChainTokenomicsArtifactTaoRemoval {
+  """
+  SubtensorModule.RemovalMode. \`burn\`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. \`recycle\`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know.
+  """
+  mode: String
+
+  """
+  SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance.
+  """
+  burned_tao: Float
+
+  """
+  SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance.
+  """
+  recycled_tao: Float
+}
+
 """The next halving and the earliest it can begin."""
 type NextHalving {
   """The next halving's number."""
@@ -11496,7 +11548,7 @@ type NextHalving {
   blocks_at_current_rate: Int
 
   """
-  captured_at plus blocks_at_current_rate 12-second blocks. Recycled and burned TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is.
+  captured_at plus blocks_at_current_rate 12-second blocks. Recycled TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is.
   """
   earliest_at: String
 }

@@ -2653,7 +2653,7 @@ export interface paths {
         };
         /**
          * Fetch TAO supply, emission and halving schedule
-         * @description Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled and burned TAO leaves the issuance, so the halving comes no earlier and usually later. holdings splits the issued TAO into the subnets' pool reserves (SubnetTAO summed over every netuid but root), root's reserve and the TAO in no reserve, the three summing to the issuance; null when a subnet's reserve is missing from the capture. Returns 503 when the capture carries no block or total issuance.
+         * @description Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled TAO leaves the issuance, so the halving comes no earlier and usually later. tao_removal gives the chain's removal mode and its running burned and recycled totals (runtime 508+): under burn mode the burned TAO stays in total_issuance_tao. holdings splits the issued TAO into the subnets' pool reserves (SubnetTAO summed over every netuid but root), root's reserve and the TAO in no reserve, the three summing to the issuance; null when a subnet's reserve is missing from the capture. Returns 503 when the capture carries no block or total issuance.
          */
         get: operations["chainTokenomics"];
         put?: never;
@@ -10344,6 +10344,8 @@ export interface components {
             };
             /** @description SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
             network_immunity_period?: number | null;
+            /** @description SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures. */
+            pool_liquidity_tax_bps?: number | null;
             /** @description Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal. */
             pruning_required?: boolean | null;
             /** @description Registrations waiting in NetworkRegistrationQueue at this block. */
@@ -10352,6 +10354,15 @@ export interface components {
             subnet_limit?: number | null;
             /** @description Dissolved registrations whose slots remain occupied during cleanup. */
             subnets_in_cleanup?: number;
+            /** @description How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures. */
+            tao_removal?: {
+                /** @description SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
+                burned_tao: number | null;
+                /** @description SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
+                mode: ("burn" | "recycle") | null;
+                /** @description SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
+                recycled_tao: number | null;
+            };
             total_issuance_tao: number;
         };
         /** @description Finney subnet activity, newest first. For a shared block, subnets ascend and each timeline runs in reverse. Observed changes without proof have block_exact=false. */
@@ -10452,7 +10463,7 @@ export interface components {
             next_halving: {
                 /** @description Blocks until it begins if every block issues the current block emission; null when the emission is zero. */
                 blocks_at_current_rate: number | null;
-                /** @description captured_at plus blocks_at_current_rate 12-second blocks. Recycled and burned TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is. */
+                /** @description captured_at plus blocks_at_current_rate 12-second blocks. Recycled TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is. */
                 earliest_at: string | null;
                 /** @description The next halving's number. */
                 halving: number;
@@ -10467,7 +10478,16 @@ export interface components {
             schedule: components["schemas"]["ChainTokenomicsHalving"][];
             /** @description The artifact's schema version. */
             schema_version: number;
-            /** @description SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled or burned. */
+            /** @description How the chain destroys TAO at `block` and the running burned and recycled totals. Under burn mode, total_issuance_tao less burned_tao is the issued TAO that has not been burned since the count began. Null when the capture predates runtime 508. */
+            tao_removal: {
+                /** @description SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
+                burned_tao: number | null;
+                /** @description SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
+                mode: ("burn" | "recycle") | null;
+                /** @description SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
+                recycled_tao: number | null;
+            } | null;
+            /** @description SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled. Since runtime 508 a burn under the chain's burn mode stays counted here (see tao_removal); earlier burns and recycles are already excluded. */
             total_issuance_tao: number;
             /** @description max_supply_tao less total_issuance_tao. */
             unissued_tao: number;
@@ -23523,10 +23543,16 @@ export interface operations {
                      *             "total_positions": 1
                      *           },
                      *           "network_immunity_period": 1,
+                     *           "pool_liquidity_tax_bps": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
+                     *           "tao_removal": {
+                     *             "burned_tao": 0.5,
+                     *             "mode": "burn",
+                     *             "recycled_tao": 0.5
+                     *           },
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "contract_version": "2026-06-29.1",
@@ -35524,10 +35550,16 @@ export interface operations {
                      *             "total_positions": 1
                      *           },
                      *           "network_immunity_period": 1,
+                     *           "pool_liquidity_tax_bps": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
+                     *           "tao_removal": {
+                     *             "burned_tao": 0.5,
+                     *             "mode": "burn",
+                     *             "recycled_tao": 0.5
+                     *           },
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "field_sources": {
@@ -36044,10 +36076,16 @@ export interface operations {
                      *             "total_positions": 1
                      *           },
                      *           "network_immunity_period": 1,
+                     *           "pool_liquidity_tax_bps": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
+                     *           "tao_removal": {
+                     *             "burned_tao": 0.5,
+                     *             "mode": "burn",
+                     *             "recycled_tao": 0.5
+                     *           },
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "field_sources": {
@@ -39348,6 +39386,11 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
+                     *         "tao_removal": {
+                     *           "burned_tao": 0.5,
+                     *           "mode": "burn",
+                     *           "recycled_tao": 0.5
+                     *         },
                      *         "total_issuance_tao": 0.5,
                      *         "unissued_tao": 0.5,
                      *         "usd_per_tao": 0.5
@@ -42124,10 +42167,16 @@ export interface operations {
                      *             "total_positions": 1
                      *           },
                      *           "network_immunity_period": 1,
+                     *           "pool_liquidity_tax_bps": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
+                     *           "tao_removal": {
+                     *             "burned_tao": 0.5,
+                     *             "mode": "burn",
+                     *             "recycled_tao": 0.5
+                     *           },
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "contract_version": "2026-06-29.1",

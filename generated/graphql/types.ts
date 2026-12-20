@@ -2679,6 +2679,17 @@ export type ChainStateLendingTerms = {
   short_rate_cap_bps: Scalars['Float']['output'];
 };
 
+/** How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures. */
+export type ChainStateTaoRemoval = {
+  __typename?: 'ChainStateTaoRemoval';
+  /** SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
+  burned_tao?: Maybe<Scalars['Float']['output']>;
+  /** SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
+  mode?: Maybe<Scalars['String']['output']>;
+  /** SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
+  recycled_tao?: Maybe<Scalars['Float']['output']>;
+};
+
 export type ChainSubnetChange = {
   __typename?: 'ChainSubnetChange';
   /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
@@ -2770,12 +2781,24 @@ export type ChainTokenomics = {
   schedule: Array<ChainTokenomicsHalving>;
   /** The artifact's schema version. */
   schema_version: Scalars['Int']['output'];
-  /** SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled or burned. */
+  /** How the chain destroys TAO at `block` and the running burned and recycled totals. Under burn mode, total_issuance_tao less burned_tao is the issued TAO that has not been burned since the count began. Null when the capture predates runtime 508. */
+  tao_removal?: Maybe<ChainTokenomicsArtifactTaoRemoval>;
+  /** SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled. Since runtime 508 a burn under the chain's burn mode stays counted here (see tao_removal); earlier burns and recycles are already excluded. */
   total_issuance_tao: Scalars['Float']['output'];
   /** max_supply_tao less total_issuance_tao. */
   unissued_tao: Scalars['Float']['output'];
   /** The capture's TAO/USD price; null when it carries none. */
   usd_per_tao?: Maybe<Scalars['Float']['output']>;
+};
+
+export type ChainTokenomicsArtifactTaoRemoval = {
+  __typename?: 'ChainTokenomicsArtifactTaoRemoval';
+  /** SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
+  burned_tao?: Maybe<Scalars['Float']['output']>;
+  /** SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
+  mode?: Maybe<Scalars['String']['output']>;
+  /** SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
+  recycled_tao?: Maybe<Scalars['Float']['output']>;
 };
 
 /** One step of TAO's halving schedule. */
@@ -3836,6 +3859,8 @@ export type EmissionPipelineChainState = {
   lending?: Maybe<ChainStateLending>;
   /** SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
   network_immunity_period?: Maybe<Scalars['Int']['output']>;
+  /** SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures. */
+  pool_liquidity_tax_bps?: Maybe<Scalars['Int']['output']>;
   /** Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal. */
   pruning_required?: Maybe<Scalars['Boolean']['output']>;
   /** Registrations waiting in NetworkRegistrationQueue at this block. */
@@ -3844,6 +3869,8 @@ export type EmissionPipelineChainState = {
   subnet_limit?: Maybe<Scalars['Int']['output']>;
   /** Dissolved registrations whose slots remain occupied during cleanup. */
   subnets_in_cleanup?: Maybe<Scalars['Int']['output']>;
+  /** How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures. */
+  tao_removal?: Maybe<ChainStateTaoRemoval>;
   total_issuance_tao: Scalars['Float']['output'];
 };
 
@@ -4996,7 +5023,7 @@ export type NextHalving = {
   __typename?: 'NextHalving';
   /** Blocks until it begins if every block issues the current block emission; null when the emission is zero. */
   blocks_at_current_rate?: Maybe<Scalars['Int']['output']>;
-  /** captured_at plus blocks_at_current_rate 12-second blocks. Recycled and burned TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is. */
+  /** captured_at plus blocks_at_current_rate 12-second blocks. Recycled TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is. */
   earliest_at?: Maybe<Scalars['String']['output']>;
   /** The next halving's number. */
   halving: Scalars['Int']['output'];
@@ -12190,10 +12217,12 @@ export type ResolversTypes = ResolversObject<{
   ChainStakeTransfersSubnet: ResolverTypeWrapper<ChainStakeTransfersSubnet>;
   ChainStateLending: ResolverTypeWrapper<ChainStateLending>;
   ChainStateLendingTerms: ResolverTypeWrapper<ChainStateLendingTerms>;
+  ChainStateTaoRemoval: ResolverTypeWrapper<ChainStateTaoRemoval>;
   ChainSubnetChange: ResolverTypeWrapper<ChainSubnetChange>;
   ChainSubnetChanges: ResolverTypeWrapper<ChainSubnetChanges>;
   ChainSubnetLifecycle: ResolverTypeWrapper<ChainSubnetLifecycle>;
   ChainTokenomics: ResolverTypeWrapper<ChainTokenomics>;
+  ChainTokenomicsArtifactTaoRemoval: ResolverTypeWrapper<ChainTokenomicsArtifactTaoRemoval>;
   ChainTokenomicsHalving: ResolverTypeWrapper<ChainTokenomicsHalving>;
   ChainTransferDay: ResolverTypeWrapper<ChainTransferDay>;
   ChainTransferPair: ResolverTypeWrapper<ChainTransferPair>;
@@ -12836,10 +12865,12 @@ export type ResolversParentTypes = ResolversObject<{
   ChainStakeTransfersSubnet: ChainStakeTransfersSubnet;
   ChainStateLending: ChainStateLending;
   ChainStateLendingTerms: ChainStateLendingTerms;
+  ChainStateTaoRemoval: ChainStateTaoRemoval;
   ChainSubnetChange: ChainSubnetChange;
   ChainSubnetChanges: ChainSubnetChanges;
   ChainSubnetLifecycle: ChainSubnetLifecycle;
   ChainTokenomics: ChainTokenomics;
+  ChainTokenomicsArtifactTaoRemoval: ChainTokenomicsArtifactTaoRemoval;
   ChainTokenomicsHalving: ChainTokenomicsHalving;
   ChainTransferDay: ChainTransferDay;
   ChainTransferPair: ChainTransferPair;
@@ -15226,6 +15257,12 @@ export type ChainStateLendingTermsResolvers<ContextType = GqlContext, ParentType
   short_rate_cap_bps?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
+export type ChainStateTaoRemovalResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainStateTaoRemoval'] = ResolversParentTypes['ChainStateTaoRemoval']> = ResolversObject<{
+  burned_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  recycled_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
 export type ChainSubnetChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSubnetChange'] = ResolversParentTypes['ChainSubnetChange']> = ResolversObject<{
   block_exact?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -15283,9 +15320,16 @@ export type ChainTokenomicsResolvers<ContextType = GqlContext, ParentType extend
   root_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schedule?: Resolver<Array<ResolversTypes['ChainTokenomicsHalving']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tao_removal?: Resolver<Maybe<ResolversTypes['ChainTokenomicsArtifactTaoRemoval']>, ParentType, ContextType>;
   total_issuance_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   unissued_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   usd_per_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type ChainTokenomicsArtifactTaoRemovalResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTokenomicsArtifactTaoRemoval'] = ResolversParentTypes['ChainTokenomicsArtifactTaoRemoval']> = ResolversObject<{
+  burned_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  recycled_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type ChainTokenomicsHalvingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTokenomicsHalving'] = ResolversParentTypes['ChainTokenomicsHalving']> = ResolversObject<{
@@ -16077,10 +16121,12 @@ export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, Parent
   emission_price_maturity_lambda?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   lending?: Resolver<Maybe<ResolversTypes['ChainStateLending']>, ParentType, ContextType>;
   network_immunity_period?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pool_liquidity_tax_bps?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pruning_required?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   queued_registrations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   subnet_limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   subnets_in_cleanup?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  tao_removal?: Resolver<Maybe<ResolversTypes['ChainStateTaoRemoval']>, ParentType, ContextType>;
   total_issuance_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
@@ -20743,10 +20789,12 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ChainStakeTransfersSubnet?: ChainStakeTransfersSubnetResolvers<ContextType>;
   ChainStateLending?: ChainStateLendingResolvers<ContextType>;
   ChainStateLendingTerms?: ChainStateLendingTermsResolvers<ContextType>;
+  ChainStateTaoRemoval?: ChainStateTaoRemovalResolvers<ContextType>;
   ChainSubnetChange?: ChainSubnetChangeResolvers<ContextType>;
   ChainSubnetChanges?: ChainSubnetChangesResolvers<ContextType>;
   ChainSubnetLifecycle?: ChainSubnetLifecycleResolvers<ContextType>;
   ChainTokenomics?: ChainTokenomicsResolvers<ContextType>;
+  ChainTokenomicsArtifactTaoRemoval?: ChainTokenomicsArtifactTaoRemovalResolvers<ContextType>;
   ChainTokenomicsHalving?: ChainTokenomicsHalvingResolvers<ContextType>;
   ChainTransferDay?: ChainTransferDayResolvers<ContextType>;
   ChainTransferPair?: ChainTransferPairResolvers<ContextType>;

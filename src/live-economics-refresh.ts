@@ -195,6 +195,14 @@ export const ECONOMICS_STORAGE_VALUES = {
   flow_price_maturity_lambda: "9b24bb18707a6bd091cf9df29f2361f2",
   /** SubtensorModule.TotalIssuance -- u64 rao. */
   total_issuance: "57c875e4cff74148e4628f264b974c80",
+  /** SubtensorModule.RemovalMode -- enum, 0 Burn / 1 Recycle; absent means Burn. */
+  tao_removal_mode: "c85fdcb5bca625dcbfbc4618b50fd8cd",
+  /** SubtensorModule.TotalTaoBurned -- u64 rao, absent means 0. */
+  total_tao_burned: "4c64018ba8475248d0e12a4c69d89bac",
+  /** SubtensorModule.TotalTaoRecycled -- u64 rao, absent means 0. */
+  total_tao_recycled: "5ebed771c1b5aa7118785d812b018b98",
+  /** SubtensorModule.PoolLiquidityTaxBps -- u16, absent means 0 (off). */
+  pool_liquidity_tax_bps: "4df25233a2007b4979f87ea9f5743bd7",
   /** SubtensorModule.EmissionGateBar -- U64F64 (theta). */
   emission_gate_bar: "7c9b0d2964cc73e7519676c3cc4d5df9",
   /** SubtensorModule.EmissionBarQuantile -- U64F64. */
@@ -265,6 +273,40 @@ export function decodeOptionalBool(
   if (raw === "0x00") return false;
   if (raw === "0x01") return true;
   return fallback;
+}
+
+/** First runtime with TAO removal accounting and the pool liquidity tax. */
+export const TAO_REMOVAL_FROM_SPEC = 508;
+
+/**
+ * SubtensorModule.RemovalMode. Absent is the runtime default, Burn: removed
+ * TAO leaves Balances issuance while TotalIssuance keeps counting it. Null
+ * for a byte the enum does not define, so a new mode is never read as an old
+ * one.
+ */
+export function decodeTaoRemovalMode(
+  raw: string | null | undefined,
+): "burn" | "recycle" | null {
+  if (raw === undefined || raw === null || raw === "0x00") return "burn";
+  return raw === "0x01" ? "recycle" : null;
+}
+
+/** A ValueQuery u64 rao total as TAO: absent is the chain's own zero, and a
+ * value of another width is null rather than a guess. */
+export function decodeRaoTotal(raw: string | null | undefined): number | null {
+  if (raw === undefined || raw === null) return 0;
+  const rao = decodeLeU64(raw);
+  return rao === null ? null : raoBigToTao(rao);
+}
+
+/** SubtensorModule.PoolLiquidityTaxBps, a little-endian u16. Absent is the
+ * runtime default 0 (off). */
+export function decodePoolLiquidityTaxBps(
+  raw: string | null | undefined,
+): number | null {
+  if (raw === undefined || raw === null) return 0;
+  if (!/^0x[0-9a-fA-F]{4}$/.test(raw)) return null;
+  return Number.parseInt(raw.slice(4, 6) + raw.slice(2, 4), 16);
 }
 
 /** AccountId32 storage value -> SS58, or null when absent/malformed. */
@@ -815,6 +857,21 @@ export async function refreshLiveEconomics(
                       maturityLambdaRaw === null
                         ? null
                         : u64f64U128ToFloat(maturityLambdaRaw),
+                  }
+                : {}),
+              // Since runtime 508 a removal either burns (TotalIssuance keeps
+              // counting the TAO) or recycles (it leaves). Without the mode
+              // and the totals, total_issuance_tao cannot be read as supply.
+              ...(runtimeSpec !== null && runtimeSpec >= TAO_REMOVAL_FROM_SPEC
+                ? {
+                    tao_removal: {
+                      mode: decodeTaoRemovalMode(values.tao_removal_mode),
+                      burned_tao: decodeRaoTotal(values.total_tao_burned),
+                      recycled_tao: decodeRaoTotal(values.total_tao_recycled),
+                    },
+                    pool_liquidity_tax_bps: decodePoolLiquidityTaxBps(
+                      values.pool_liquidity_tax_bps,
+                    ),
                   }
                 : {}),
               // UNSET IS NOT ZERO. Absent means the runtime default h = 3

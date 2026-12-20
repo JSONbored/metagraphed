@@ -626,6 +626,31 @@ export const SocialLinksSchema = z
   })
   .strict();
 
+export const TaoRemovalSchema = z
+  .object({
+    mode: z
+      .enum(["burn", "recycle"])
+      .nullable()
+      .describe(
+        "SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know.",
+      ),
+    burned_tao: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        "SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance.",
+      ),
+    recycled_tao: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        "SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance.",
+      ),
+  })
+  .strict();
+
 export const ChainStateSchema = z
   .object({
     block: z.int().min(0),
@@ -681,6 +706,18 @@ export const ChainStateSchema = z
       .optional()
       .describe(
         "SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0.",
+      ),
+    tao_removal: TaoRemovalSchema.optional().describe(
+      "How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures.",
+    ),
+    pool_liquidity_tax_bps: z
+      .int()
+      .min(0)
+      .max(65535)
+      .nullable()
+      .optional()
+      .describe(
+        "SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures.",
       ),
     lending: z
       .object({
