@@ -1,6 +1,7 @@
 /**
  * The derivations behind /accounts (#11615).
  */
+import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import type { AccountHolderDirectoryEntry, ChainSignerEntry } from "@/lib/metagraphed/types";
 import { formatAmount, formatPct } from "@/lib/metagraphed/format";
 
@@ -31,8 +32,7 @@ export function holderMetrics(pools: boolean): readonly { value: HolderMetric; l
 export const plural = (count: number | null, singular: string, plural = `${singular}s`): string =>
   `${count ?? "—"} ${count === 1 ? singular : plural}`;
 
-export const shortAddress = (address: string): string =>
-  address.length > 14 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
+export const shortAddress = (address: string): string => truncateSs58(address);
 
 export const fmtTaoCompact = (value: number | null | undefined): string => formatAmount(value, "τ");
 

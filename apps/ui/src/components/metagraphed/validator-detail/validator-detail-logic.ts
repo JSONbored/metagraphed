@@ -1,6 +1,7 @@
 /**
  * The derivations behind /validators/$hotkey (#11617).
  */
+import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import type {
   ValidatorBasketLive,
   ValidatorBasketReturns,
@@ -17,8 +18,7 @@ import {
 } from "@/lib/metagraphed/format";
 import { atomicToWhole } from "@/lib/metagraphed/units";
 
-export const shortKey = (key: string): string =>
-  key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : key;
+export const shortKey = (key: string): string => truncateSs58(key);
 
 export const fmtStake = (value: number | null | undefined): string => formatAmount(value, "τ");
 

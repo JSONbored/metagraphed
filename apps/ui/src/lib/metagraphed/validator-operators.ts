@@ -1,3 +1,4 @@
+import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import type { OperatorValidator } from "./types";
 
 /**
@@ -73,8 +74,7 @@ const declaredName = (validator: OperatorValidator): string | null => {
   return trimmed.length > 0 ? trimmed : null;
 };
 
-export const shortKey = (key: string): string =>
-  key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : key;
+export const shortKey = (key: string): string => truncateSs58(key);
 
 /**
  * Validator keys grouped by observed ownership, ordered by hotkey.

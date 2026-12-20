@@ -51,7 +51,7 @@ describe("formatters", () => {
   it("scores to three places and truncates only long keys", () => {
     expect(fmtScore(0.9773456)).toBe("0.977");
     expect(fmtScore(null)).toBe("—");
-    expect(shortKey("5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u")).toBe("5E2LP6…eZ5u");
+    expect(shortKey("5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u")).toBe("5E2LP6…TKeZ5u");
     expect(shortKey("5E2L")).toBe("5E2L");
   });
 });

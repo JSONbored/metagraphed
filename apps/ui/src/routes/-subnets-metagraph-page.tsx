@@ -1,3 +1,4 @@
+import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -44,9 +45,6 @@ const SECTIONS = [
   { id: "incentive", name: "Incentive" },
   { id: "owners", name: "Owners" },
 ] as const;
-
-const shortKey = (key?: string | null) =>
-  typeof key === "string" && key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : (key ?? "—");
 
 function ApiSources({ paths }: { paths: string[] }) {
   useRegisterApiSource(paths);

@@ -1,3 +1,4 @@
+import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
@@ -75,9 +76,6 @@ const RULE_COLUMNS: DataTableColumn<RuleRow>[] = [
 
 const blocks = (value: number | null | undefined) =>
   typeof value === "number" ? `${formatNumber(value)} blocks (${tenureDays(value)})` : "—";
-
-const shortKey = (key?: string | null) =>
-  typeof key === "string" && key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : (key ?? "—");
 
 function ApiSources({ paths }: { paths: string[] }) {
   useRegisterApiSource(paths);

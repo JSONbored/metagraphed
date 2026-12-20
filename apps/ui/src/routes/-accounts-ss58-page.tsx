@@ -1,3 +1,4 @@
+import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
@@ -82,8 +83,6 @@ function ApiSources({ paths }: { paths: string[] }) {
   return null;
 }
 
-const short = (ss58: string) => `${ss58.slice(0, 6)}…${ss58.slice(-6)}`;
-
 export function AccountDetailPage() {
   const formatRelative = useRelativeTime();
   const { network } = useNetwork();
@@ -131,7 +130,7 @@ export function AccountDetailPage() {
   const subnetCount = held ? new Set(held.map((position) => position.netuid)).size : null;
   const positionCount = held === null ? null : (positions.data?.data.position_count ?? null);
   const scanCapped = Boolean(summary?.event_scan_capped);
-  const name = identity.data?.data.name?.trim() || short(ss58);
+  const name = identity.data?.data.name?.trim() || truncateSs58(ss58);
 
   // The sentence dates the account; the strip counts it (#11693). Balance,
   // the subnet count and the net flow were chips AND cells, so four of six
@@ -260,7 +259,7 @@ export function AccountDetailPage() {
           <section id="overview" aria-label="Overview" className="scroll-mt-(--mg-sticky-offset)">
             <EntityHero
               className="mg-hero--entity"
-              crumbs={[{ label: "Accounts", href: "/accounts" }, { label: short(ss58) }]}
+              crumbs={[{ label: "Accounts", href: "/accounts" }, { label: truncateSs58(ss58) }]}
               name={name}
               secondary={
                 <>

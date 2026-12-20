@@ -21,6 +21,11 @@ export function truncateSs58(ss58: string, keep = 6): string {
   return `${ss58.slice(0, keep)}…${ss58.slice(-keep)}`;
 }
 
+/** Compact table label for a key that may be missing from the response. */
+export function shortKey(key?: string | null): string {
+  return key ? truncateSs58(key) : "—";
+}
+
 export function resolveAddress(
   ss58: string,
   {

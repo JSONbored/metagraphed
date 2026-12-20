@@ -68,6 +68,6 @@ describe("stakeRankingName", () => {
         }),
       ),
     ).toBe("tao.bot");
-    expect(stakeRankingName(validator({ hotkey }))).toBe("5E2LP6…eZ5u");
+    expect(stakeRankingName(validator({ hotkey }))).toBe("5E2LP6…TKeZ5u");
   });
 });
