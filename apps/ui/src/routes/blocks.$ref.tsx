@@ -91,7 +91,7 @@ export const Route = createFileRoute("/blocks/$ref")({
       <EmptyState
         title="Block not found"
         description="No indexed block matches this reference. It may not be indexed yet, or the reference may be malformed — use a decimal block number or a 0x-prefixed hexadecimal block hash."
-        action={{ label: "Back to blocks", href: "/blocks" }}
+        action={{ label: "Back to blocks", href: "/chain/blocks" }}
       />
     </AppShell>
   ),

@@ -20,6 +20,7 @@ import { ErrorState } from "@/components/metagraphed/states";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { API_BASE } from "@/lib/metagraphed/config";
 import { formatNumber } from "@/lib/metagraphed/format";
+import { GITHUB_REPO_URL } from "@/lib/metagraphed/identity";
 import { coverageQuery, gapsQuery } from "@/lib/metagraphed/queries";
 import {
   contributeFacts,
@@ -174,9 +175,13 @@ export function GapsPage() {
         className="mg-hero--directory"
         name="Contribute"
         action={
-          <RouterLink href="/docs/contributing" className="mg-hero-action">
+          <a
+            href={`${GITHUB_REPO_URL}/blob/main/CONTRIBUTING.md`}
+            className="mg-hero-action"
+            rel="noreferrer"
+          >
             Read the guide
-          </RouterLink>
+          </a>
         }
         sentence={<FactSentence>What is missing, in the order the registry ranks it.</FactSentence>}
         // A STRIP, not chips (#11696). This page's subject is a table, and its

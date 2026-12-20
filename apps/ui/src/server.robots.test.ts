@@ -62,6 +62,7 @@ describe("apex robots.txt withholds only the unbounded spaces (#11002)", () => {
       "/blocks/0x093fa22c78426e23dd70e69ab9403f792b125b289402fe67f19f96af9392dd0a",
       "/extrinsics/0x58e19156f8fdadbf60f70aaf664e80aa80c9ebb705dffe6a919048798c5c7af0",
       "/accounts/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+      "/events/8544380/12",
     ]) {
       expect(isCrawlable(CANONICAL, path), path).toBe(false);
     }

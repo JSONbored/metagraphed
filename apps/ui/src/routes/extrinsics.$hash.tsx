@@ -85,7 +85,7 @@ export const Route = createFileRoute("/extrinsics/$hash")({
       <EmptyState
         title="Extrinsic not found"
         description="No indexed extrinsic matches this reference. It may not be indexed yet, or the reference may be malformed — use a 0x-prefixed hexadecimal extrinsic hash or a block#index label (e.g. 123456-2)."
-        action={{ label: "Back to extrinsics", href: "/extrinsics" }}
+        action={{ label: "Back to extrinsics", href: "/chain/extrinsics" }}
       />
     </AppShell>
   ),
