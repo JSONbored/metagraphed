@@ -59,6 +59,7 @@ import {
   type NativeBackgroundOptions,
 } from "./native-background-loops.ts";
 import type { NativeOAuthModule } from "./native-oauth-provider.ts";
+import { installProcessEdgeCache } from "./native-edge-cache.ts";
 import { NATIVE_CONFORMANCE_CONTRACT } from "./native-conformance-contract.ts";
 
 type Application = Awaited<ReturnType<typeof createNativeApplication>>;
@@ -313,6 +314,11 @@ export async function createNativeEnvironment(
         const app = nativeSource(providers.sources, "app");
         const decoder = createSqliteDocumentDecoder(decoderOptions);
         own(async () => decoder.close());
+        // Every cached read reaches its store through `caches.default`, which
+        // only the Workers runtime provides; without this each request is a
+        // rebuild. Released with the process so nothing outlives its owner.
+        const releaseEdgeCache = installProcessEdgeCache();
+        own(async () => releaseEdgeCache());
         const state = createNativeStateBindings(
           providers.sources,
           decoder,
