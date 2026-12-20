@@ -70,9 +70,17 @@ export const GLOBAL_VALIDATOR_LIMIT_MAX = 2000;
 export const LEADERBOARDS_LIMIT_DEFAULT = 20;
 export const LEADERBOARDS_LIMIT_MAX = 100;
 
-/** `/api/v1/subnets/movers` -- cross-subnet momentum leaderboard. */
+/**
+ * `/api/v1/subnets/movers` -- cross-subnet momentum leaderboard.
+ *
+ * One row per subnet and no offset, so the max is the only way to read the
+ * whole ranking. It was 100, which covered 128 subnets poorly and covers the
+ * chain's raised limit (160 at runtime 600) worse: every subnet past the
+ * hundredth had no delta at all. Above the network for the same reason as
+ * `VALIDATOR_ECONOMICS_LIMIT_MAX` below.
+ */
 export const MOVERS_LIMIT_DEFAULT = 20;
-export const MOVERS_LIMIT_MAX = 100;
+export const MOVERS_LIMIT_MAX = 512;
 
 /**
  * `/api/v1/validators/economics` -- cross-subnet cost-to-validate ranking (#9324).
@@ -85,9 +93,13 @@ export const MOVERS_LIMIT_MAX = 100;
 export const VALIDATOR_ECONOMICS_LIMIT_DEFAULT = 50;
 export const VALIDATOR_ECONOMICS_LIMIT_MAX = 512;
 
-/** `/api/v1/chain/turnover` -- network-wide turnover leaderboard. */
+/**
+ * `/api/v1/chain/turnover` -- network-wide turnover leaderboard. One row per
+ * subnet, so the max sits above the network: at 100 a caller could not read
+ * every subnet in one page once the chain allowed more than that.
+ */
 export const CHAIN_TURNOVER_LIMIT_DEFAULT = 20;
-export const CHAIN_TURNOVER_LIMIT_MAX = 100;
+export const CHAIN_TURNOVER_LIMIT_MAX = 512;
 
 /** `/api/v1/accounts/top-holders` -- balance-based top-holder leaderboard. */
 export const TOP_HOLDERS_LIMIT_DEFAULT = 20;
