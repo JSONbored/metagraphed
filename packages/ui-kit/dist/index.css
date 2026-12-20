@@ -845,9 +845,9 @@
     font-size: 13px;
     line-height: 1.45;
   }
-  .mg-hero--subnet .mg-fact-chip + .mg-fact-chip {
-    border-inline-start: 1px solid var(--rule-strong);
-    padding-inline-start: 8px;
+  .mg-hero--subnet .mg-fact-chip + .mg-fact-chip::before {
+    content: "\b7";
+    margin-inline-end: 8px;
   }
   .mg-hero--entity .mg-facts {
     gap: 0;
