@@ -47,6 +47,7 @@ describe("route performance projections", () => {
   it("preserves every field requested by the directory projection", async () => {
     mockedApiFetch.mockResolvedValue({
       data: {
+        captured_at: "2026-12-19T09:00:00Z",
         subnets: [
           {
             netuid: 19,
@@ -68,6 +69,7 @@ describe("route performance projections", () => {
 
     const result = await runQuery(economicsQuery({ fields: "directory" }));
 
+    expect(result.capturedAt).toBe("2026-12-19T09:00:00Z");
     expect(result.data).toEqual([
       {
         netuid: 19,
@@ -82,6 +84,20 @@ describe("route performance projections", () => {
       },
     ]);
   });
+
+  it.each([undefined, "invalid", "1970-01-01T00:00:00Z"])(
+    "does not substitute publication time for an unusable market capture (%s)",
+    async (captured_at) => {
+      mockedApiFetch.mockResolvedValue({
+        data: { subnets: [], captured_at },
+        meta: { published_at: "2026-12-19T09:05:00Z" } as ApiResult<unknown>["meta"],
+        url: "/api/v1/economics",
+      });
+
+      const result = await runQuery(economicsQuery({ fields: "directory" }));
+      expect(result.capturedAt).toBeNull();
+    },
+  );
 
   it("requests only profile metadata and cannot dehydrate duplicate collections", async () => {
     mockedApiFetch.mockResolvedValue({
