@@ -157,10 +157,14 @@ test("Lending holder filters keep policy and transfer totals separate", () => {
   const kinds = INGESTED_EVENT_KINDS.filter(
     (kind) => EVENT_KIND_CATEGORIES[kind] === "lending",
   );
-  assert.equal(new Set(kinds).size, 23);
+  assert.equal(kinds.length, 26);
+  assert.equal(new Set(kinds).size, kinds.length);
   assert.ok(kinds.includes("PositionClosed"));
   assert.ok(kinds.includes("LongOpened"));
   assert.ok(kinds.includes("BuyLongDefaulted"));
+  assert.ok(kinds.includes("ShortRootCollateralLocked"));
+  assert.ok(kinds.includes("ShortRootCollateralDrawn"));
+  assert.ok(kinds.includes("ShortRootCollateralReleased"));
   assert.ok(!INGESTED_EVENT_KINDS.includes("ShortFundingSet"));
   const out = buildSubnetEventSummary(
     kinds.map((event_kind) => ({ event_kind, event_count: 1 })),
@@ -169,7 +173,7 @@ test("Lending holder filters keep policy and transfer totals separate", () => {
   );
   assert.equal(out.categories.length, 1);
   assert.equal(out.categories[0].category, "lending");
-  assert.equal(out.categories[0].event_count, 23);
+  assert.equal(out.categories[0].event_count, kinds.length);
   assert.equal(out.categories[0].amount_tao, 0);
 });
 
