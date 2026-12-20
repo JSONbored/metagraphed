@@ -16,6 +16,12 @@ export const AccountEventSchema = z
     block_number: z.int().nullable(),
     event_index: z.int().nullable().optional(),
     event_kind: z.string().nullable(),
+    matched_fields: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "On an account summary or event feed, the fields matching the queried address. Native transfers use from and to. Other events use hotkey or coldkey. Both fields can match.",
+      ),
     hotkey: z.string().nullable().optional(),
     coldkey: z.string().nullable().optional(),
     from: z

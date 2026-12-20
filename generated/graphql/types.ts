@@ -14,7 +14,7 @@ export type Scalars = {
   JSON: { input: unknown; output: unknown; }
 };
 
-/** Signing activity matched by signer only. The block bounds `indexed_from_block` and `indexed_through_block` qualify `tx_count` and the latest signed transaction. `tx_count_capped` marks a lower bound inside that range. The signer index provides no fee or pallet data, so `total_fee_tao` is null and `modules_called_capped` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement. */
+/** Extrinsics signed by the queried address. */
 export type AccountActivity = {
   __typename?: 'AccountActivity';
   indexed_from_block?: Maybe<Scalars['Int']['output']>;
@@ -388,6 +388,8 @@ export type AccountEvent = {
   /** Address that sent the native TAO in this Transfer. */
   from?: Maybe<Scalars['String']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
+  /** On an account summary or event feed, the fields matching the queried address. Native transfers use from and to. Other events use hotkey or coldkey. Both fields can match. */
+  matched_fields?: Maybe<Array<Scalars['String']['output']>>;
   netuid?: Maybe<Scalars['Int']['output']>;
   observed_at?: Maybe<Scalars['String']['output']>;
   price_at_tx?: Maybe<Scalars['Float']['output']>;
@@ -927,6 +929,7 @@ export type AccountRegistration = {
   __typename?: 'AccountRegistration';
   active: Scalars['Boolean']['output'];
   netuid: Scalars['Int']['output'];
+  /** Legacy name for this registration's metagraph voting weight. It cannot establish an independent TAO holding. */
   stake_tao?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
   validator_permit: Scalars['Boolean']['output'];
@@ -1153,7 +1156,7 @@ export type AccountSubnets = {
 
 export type AccountSummary = {
   __typename?: 'AccountSummary';
-  /** Signing activity matched by signer only. The block bounds `indexed_from_block` and `indexed_through_block` qualify `tx_count` and the latest signed transaction. `tx_count_capped` marks a lower bound inside that range. The signer index provides no fee or pallet data, so `total_fee_tao` is null and `modules_called_capped` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement. */
+  /** Extrinsics signed by the queried address. */
   activity?: Maybe<AccountActivity>;
   event_count: Scalars['Int']['output'];
   event_kinds?: Maybe<Array<AccountEventKind>>;
@@ -1165,7 +1168,7 @@ export type AccountSummary = {
   last_block?: Maybe<Scalars['Int']['output']>;
   last_seen_at?: Maybe<Scalars['String']['output']>;
   recent_events?: Maybe<Array<AccountEvent>>;
-  /** Where this hotkey is currently registered + staked (the live cross-subnet footprint). */
+  /** Current subnet registrations where the queried address is the hotkey. */
   registrations: Array<AccountRegistration>;
   schema_version: Scalars['Int']['output'];
   ss58: Scalars['String']['output'];
@@ -13602,6 +13605,7 @@ export type AccountEventResolvers<ContextType = GqlContext, ParentType extends R
   extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  matched_fields?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   price_at_tx?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;

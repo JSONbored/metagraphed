@@ -3104,6 +3104,11 @@ type AccountEvent {
   block_number: Int
   event_index: Int
   event_kind: String
+
+  """
+  On an account summary or event feed, the fields matching the queried address. Native transfers use from and to. Other events use hotkey or coldkey. Both fields can match.
+  """
+  matched_fields: [String!]
   hotkey: String
   coldkey: String
 
@@ -9753,15 +9758,11 @@ type AccountSummary {
   event_scan_capped: Boolean
   event_kinds: [AccountEventKind!]
 
-  """
-  Where this hotkey is currently registered + staked (the live cross-subnet footprint).
-  """
+  """Current subnet registrations where the queried address is the hotkey."""
   registrations: [AccountRegistration!]!
   recent_events: [AccountEvent!]
 
-  """
-  Signing activity matched by signer only. The block bounds \`indexed_from_block\` and \`indexed_through_block\` qualify \`tx_count\` and the latest signed transaction. \`tx_count_capped\` marks a lower bound inside that range. The signer index provides no fee or pallet data, so \`total_fee_tao\` is null and \`modules_called_capped\` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement.
-  """
+  """Extrinsics signed by the queried address."""
   activity: AccountActivity
   labels: [AccountLabel!]
 }
@@ -9774,14 +9775,16 @@ type AccountEventKind {
 type AccountRegistration {
   netuid: Int!
   uid: Int
+
+  """
+  Legacy name for this registration's metagraph voting weight. It cannot establish an independent TAO holding.
+  """
   stake_tao: Float
   validator_permit: Boolean!
   active: Boolean!
 }
 
-"""
-Signing activity matched by signer only. The block bounds \`indexed_from_block\` and \`indexed_through_block\` qualify \`tx_count\` and the latest signed transaction. \`tx_count_capped\` marks a lower bound inside that range. The signer index provides no fee or pallet data, so \`total_fee_tao\` is null and \`modules_called_capped\` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement.
-"""
+"""Extrinsics signed by the queried address."""
 type AccountActivity {
   tx_count: Int!
   last_tx_block: Int
