@@ -43,9 +43,11 @@ export interface ProductEventProperties {
    * never the text. A `result_count` of 0 is the zero-result signal.
    */
   search_settled: { surface: SearchSurface; query_length: number; result_count: number };
+  /** A lookup failed or was paused and no usable matches were available. */
+  search_incomplete: { surface: SearchSurface; query_length: number };
   /** A reader opened a search result, by the result's kind. */
   search_result_selected: { surface: SearchSurface; kind: string; external: boolean };
-  /** A reader downloaded a catalog as CSV. */
+  /** A reader initiated a CSV export. */
   csv_exported: { row_count: number };
   /** A comparison with at least two entities was shown. */
   comparison_viewed: { kind: ComparisonKind; entity_count: number };
@@ -66,6 +68,7 @@ const allowedFields: { [K in ProductEventName]: readonly (keyof ProductEventProp
   star_added: ["kind", "watched_count"],
   star_removed: ["kind", "watched_count"],
   search_settled: ["surface", "query_length", "result_count"],
+  search_incomplete: ["surface", "query_length"],
   search_result_selected: ["surface", "kind", "external"],
   csv_exported: ["row_count"],
   comparison_viewed: ["kind", "entity_count"],
@@ -109,7 +112,11 @@ export function captureSearchOutcome(
   resultCount: number,
   incomplete: boolean,
 ): void {
-  if (queryLength === 0 || (incomplete && resultCount === 0)) return;
+  if (queryLength === 0) return;
+  if (incomplete && resultCount === 0) {
+    captureProductEvent("search_incomplete", { surface, query_length: queryLength });
+    return;
+  }
   captureProductEvent("search_settled", {
     surface,
     query_length: queryLength,

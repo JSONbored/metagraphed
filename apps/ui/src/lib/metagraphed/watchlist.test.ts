@@ -1,5 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { exportWatchlists, importWatchlists, WATCHLIST_SCHEMA_VERSION } from "./watchlist";
+import { captureEvent } from "@/lib/analytics";
+import {
+  toggleWatchlistEntry,
+  exportWatchlists,
+  importWatchlists,
+  WATCHLIST_SCHEMA_VERSION,
+} from "./watchlist";
 
 vi.mock("@/lib/analytics", () => ({ captureEvent: vi.fn() }));
 
@@ -56,6 +62,7 @@ afterAll(() => {
 beforeEach(() => {
   store.clear();
   listeners.clear();
+  vi.mocked(captureEvent).mockClear();
 });
 
 describe("watchlist storage schema (#8256)", () => {
@@ -128,5 +135,54 @@ describe("watchlist storage schema (#8256)", () => {
     );
     win().removeEventListener("storage", onStorage);
     expect(seen).toContain(KEY("subnet"));
+  });
+});
+
+describe("watchlist telemetry", () => {
+  it("counts a committed change once across two subscribers and omits the entity", () => {
+    const seen: string[][] = [];
+    for (let i = 0; i < 2; i++) {
+      win().addEventListener("storage", () => seen.push(exportWatchlists().watchlists.account));
+    }
+    toggleWatchlistEntry("account", "example");
+    toggleWatchlistEntry("account", "example");
+    expect(seen).toEqual([["example"], ["example"], [], []]);
+    expect(vi.mocked(captureEvent).mock.calls).toEqual([
+      ["star_added", { kind: "account", watched_count: 1 }],
+      ["star_removed", { kind: "account", watched_count: 0 }],
+    ]);
+  });
+
+  it("does not overwrite existing stars after a read failure", () => {
+    store.set(KEY("subnet"), '["7"]');
+    const read = vi.spyOn(win().localStorage, "getItem").mockImplementation(() => {
+      throw new Error("storage disabled");
+    });
+    try {
+      toggleWatchlistEntry("subnet", 1);
+      expect(() => importWatchlists(JSON.stringify({ watchlists: { subnet: [1] } }))).toThrow(
+        /read/,
+      );
+      expect(captureEvent).not.toHaveBeenCalled();
+      expect(store.get(KEY("subnet"))).toBe('["7"]');
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("does not claim a blocked write or import succeeded", () => {
+    const write = vi.spyOn(win().localStorage, "setItem").mockImplementation(() => {
+      throw new Error("storage full");
+    });
+    try {
+      toggleWatchlistEntry("subnet", 1);
+      expect(captureEvent).not.toHaveBeenCalled();
+      expect(() => importWatchlists(JSON.stringify({ watchlists: { subnet: [1] } }))).toThrow(
+        /save/,
+      );
+      expect(exportWatchlists().watchlists.subnet).toEqual([]);
+    } finally {
+      write.mockRestore();
+    }
   });
 });
