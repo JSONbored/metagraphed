@@ -200,6 +200,72 @@ beforeEach(async () => {
   core = createPgChainCore(database, (line) => void logged.push(line));
 });
 
+const upgrade509 =
+  "0xbd9bc2228e256eec5071be3a1dc571fde49c36a173bfb426ed7c6421a68766bc";
+
+test("the 509 correction changes only the matching Finney header and is idempotent", async () => {
+  const fix = readFileSync(
+    new URL(
+      "../migrations/postgres/0141_finney_509_post_state.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const apply = () => db.exec(`BEGIN; ${fix} COMMIT;`);
+  await apply();
+  await db.exec(`
+    INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+      extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+    SELECT net, 9750433, decode('${upgrade509.slice(2)}', 'hex'), 508, 3, 500, 7, 9, now()
+    FROM (VALUES ('finney'), ('testnet')) t(net);
+  `);
+  const versions = async () =>
+    (
+      await db.query(
+        "SELECT spec_version FROM chain.blocks ORDER BY network_id",
+      )
+    ).rows;
+  await apply();
+  await apply();
+  assert.deepEqual(await versions(), [
+    { spec_version: 509 },
+    { spec_version: 508 },
+  ]);
+  await db.exec("UPDATE chain.blocks SET spec_version = 507");
+  await apply();
+  assert.deepEqual(await versions(), [
+    { spec_version: 507 },
+    { spec_version: 507 },
+  ]);
+  await db.exec(
+    "UPDATE chain.blocks SET spec_version = 508, block_hash = sha256('wrong'::bytea)",
+  );
+  await apply();
+  assert.deepEqual(await versions(), [
+    { spec_version: 508 },
+    { spec_version: 508 },
+  ]);
+});
+
+test("a fresh import and replay preserve the verified upgrade post-state", async () => {
+  const height = 9_750_433;
+  const rows = batch([height - 1, height], {
+    hash: (n) => (n === height ? upgrade509 : hash(n)),
+  });
+  for (const row of rows.blockRows) row.spec_version = 508;
+  await core.write("finney", rows);
+  await core.write("finney", rows);
+  assert.equal(rows.blockRows[1]!.spec_version, 508);
+  assert.deepEqual(
+    (
+      await db.query(
+        "SELECT spec_version FROM chain.blocks ORDER BY block_number",
+      )
+    ).rows,
+    [{ spec_version: 508 }, { spec_version: 509 }],
+  );
+});
+
 test("early stake totals are recovered once from covered raw events", async () => {
   await db.exec(`
     SELECT chain.ensure_partitions('finney', 3014339, 3014341);
