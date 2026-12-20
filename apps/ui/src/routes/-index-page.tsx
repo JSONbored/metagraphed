@@ -244,7 +244,7 @@ export function OverviewPage() {
                   Public, source-linked Bittensor data for people—and the same registry for agents.
                 </p>
                 {figures && (
-                  <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-13 text-ink-muted">
+                  <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-13 text-ink-muted">
                     <div title={figures.priceAt ?? undefined}>
                       <dt>TAO price</dt>
                       <dd className="text-16 text-ink-strong">{formatUsd(figures.price)}</dd>
