@@ -4561,7 +4561,7 @@
 
   /* ------------------------------------------------------------------
      DataTable (#11610): the one table. Caption row, a head that pins inside
-     a bounded viewport, 50px rows (36px dense), and a card layout through
+     a bounded viewport, 50px rows (44px dense), and a card layout through
      tablet built from the SAME markup (`td::before` reads `data-label`), so
      the server-rendered HTML always carries every row and every row link. */
   .mg-dt {
@@ -4574,7 +4574,7 @@
     background: var(--surface-card);
   }
   .mg-dt[data-dense="true"] {
-    --mg-dt-row-h: 36px;
+    --mg-dt-row-h: 44px;
   }
   /* Wraps at every width: the tools row carries a search box, up to three
      filters and the menu, and a caption that could not wrap pushed all of
@@ -4999,7 +4999,8 @@
        eye had nothing to land on. The lead cell is the row's subject, the
        figures are the answer, and a demoted column is context (#11695). */
     height: var(--mg-dt-row-h);
-    padding: 12px 16px;
+    /* A 44px control plus both insets and the rule fits in a 51px row. */
+    padding: 3px 16px;
     border-bottom: 1px solid var(--rule);
     color: var(--ink-muted);
     vertical-align: middle;

@@ -62,6 +62,9 @@ test("compact card labels follow the table breakpoint when the viewport resizes"
     } else {
       expect(labels.every((label) => label === "none" || label === "normal")).toBe(true);
       await expect(table.locator("thead")).toBeVisible();
+      const height = await cells.first().evaluate((cell) => cell.getBoundingClientRect().height);
+      expect(height).toBeGreaterThanOrEqual(44);
+      expect(height).toBeLessThanOrEqual(52);
     }
     const dimensions = await page.evaluate(() => ({
       viewport: innerWidth,
