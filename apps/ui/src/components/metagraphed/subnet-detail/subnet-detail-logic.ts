@@ -623,6 +623,41 @@ export function swapFeeShare(feeRate: number | null): number | null {
   return feeRate === null ? null : feeRate / 65_535;
 }
 
+/** One of a subnet's own outbound links, as the hero names it. */
+export interface SubnetHeroLink {
+  label: string;
+  href: string;
+}
+
+/**
+ * The subnet's own places, in the order a reader looks for them. A profile
+ * often publishes one address as both its website and its homepage, or its
+ * repository as its docs: each address is offered once, under its first name.
+ */
+export function subnetHeroLinks(profile: {
+  website?: string;
+  homepage?: string;
+  docs?: string;
+  repo?: string;
+  dashboard?: string;
+}): SubnetHeroLink[] {
+  const candidates: [string, string | undefined][] = [
+    ["Website", profile.website ?? profile.homepage],
+    ["Docs", profile.docs],
+    ["Repository", profile.repo],
+    ["Dashboard", profile.dashboard],
+  ];
+  const seen = new Set<string>();
+  const links: SubnetHeroLink[] = [];
+  for (const [label, href] of candidates) {
+    const address = href?.trim();
+    if (!address || seen.has(address)) continue;
+    seen.add(address);
+    links.push({ label, href: address });
+  }
+  return links;
+}
+
 /**
  * What the pool evidence holds, in a line. Each capture declines on its own,
  * so a subnet with alpha accounting and no balancer reading says exactly that

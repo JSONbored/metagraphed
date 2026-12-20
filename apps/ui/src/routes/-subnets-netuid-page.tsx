@@ -36,6 +36,7 @@ import { WeightDelegatesEvidence } from "@/components/metagraphed/subnet-detail/
 import { WeightSimilarityEvidence } from "@/components/metagraphed/subnet-detail/weight-similarity";
 import { GammaEvidence } from "@/components/metagraphed/subnet-detail/gamma";
 import { PoolEvidence } from "@/components/metagraphed/subnet-detail/pool";
+import { SubnetAbout } from "@/components/metagraphed/subnet-detail/about";
 import { TreasuryEvidence } from "@/components/metagraphed/subnet-detail/treasury";
 import { ServicesEvidence } from "@/components/metagraphed/subnet-detail/services";
 import { BasketsEvidence } from "@/components/metagraphed/subnet-detail/baskets";
@@ -49,6 +50,7 @@ import { OwnershipSection } from "@/components/metagraphed/subnet-detail/ownersh
 import {
   emissionNotStarted,
   emissionRank,
+  subnetHeroLinks,
   subnetUptimePct,
   topValidator,
   uptimeSentence,
@@ -361,6 +363,7 @@ export function SubnetDetailPage() {
                   void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
               }}
             />
+            <SubnetAbout description={profile.description} links={subnetHeroLinks(profile)} />
             <SubnetNavigation netuid={netuid} />
           </section>
         }
@@ -412,7 +415,6 @@ export function SubnetDetailPage() {
           <RawCode label="Uptime badge">
             {`[![SN${netuid} uptime](${API_BASE}/api/v1/subnets/${netuid}/badge.svg)](https://metagraph.sh/subnets/${netuid})`}
           </RawCode>
-          {profile.description ? <p className="mg-raw-prose">{profile.description}</p> : null}
           <OwnershipHistory netuid={netuid} />
         </Raw>
       </AnalyticsPage>
