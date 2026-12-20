@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { truncateSs58 } from "../../src/lib/metagraphed/resolve-address";
 import { gotoThroughRestart } from "./server-restart.ts";
 
 const owner = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
@@ -139,8 +140,8 @@ test.describe("subnet ownership", () => {
     await expect(row).toContainText("Support moved");
     expect(calls).toEqual([]);
     await row.locator("summary").press("Enter");
-    await expect(row).toContainText(`From · ${owner}`);
-    await expect(row).toContainText(`To · ${leader}`);
+    await expect(row).toContainText(`From · ${truncateSs58(owner)}`);
+    await expect(row).toContainText(`To · ${truncateSs58(leader)}`);
     await expect(row.locator('a[href="/events/200/5"]')).toBeVisible();
     await expect(row.locator('a[href="/extrinsics/200-4"]')).toBeVisible();
     await expect(row).toContainText("without specifying an amount");
