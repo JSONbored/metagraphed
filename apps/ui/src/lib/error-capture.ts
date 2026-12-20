@@ -27,3 +27,15 @@ export function consumeLastCapturedError(): unknown {
   lastCapturedError = undefined;
   return error;
 }
+
+/** The client closed its socket during SSR; this is not an application fault. */
+export function isClientDisconnectError(error: unknown): boolean {
+  let current = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (typeof current !== "object") return false;
+    const row = current as { code?: unknown; message?: unknown; cause?: unknown };
+    if (row.code === "ECONNRESET" && row.message === "aborted") return true;
+    current = row.cause;
+  }
+  return false;
+}

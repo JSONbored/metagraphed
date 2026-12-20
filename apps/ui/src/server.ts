@@ -1,6 +1,6 @@
 import "./lib/error-capture";
 
-import { consumeLastCapturedError } from "./lib/error-capture";
+import { consumeLastCapturedError, isClientDisconnectError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleOgImage } from "./lib/og-image";
 import { ogImageMeta, routeOwnsOgImage } from "./lib/metagraphed/og-card";
@@ -1048,6 +1048,10 @@ async function normalizeCatastrophicSsrResponse(
   // captured error is reported with bounded metadata through the SSR
   // PostHog exception seam (#14206).
   const error = consumeLastCapturedError() ?? new Error("h3 swallowed SSR error");
+  // A browser closing its connection during streaming is not an SSR failure.
+  // Match only the observed Node server-socket signature; upstream faults and
+  // generic ECONNRESET errors still report through the normal exception seam.
+  if (isClientDisconnectError(error)) return response;
   console.error(error);
   reportServerFailure(
     error,
