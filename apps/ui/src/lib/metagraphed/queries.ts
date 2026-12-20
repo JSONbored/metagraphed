@@ -11092,6 +11092,7 @@ export function normalizeChainTokenomics(raw: unknown): ChainTokenomics | null {
   if (block === undefined || issued === undefined || max === undefined || max <= 0) return null;
   const next = isRecord(raw.next_halving) ? raw.next_halving : {};
   const holdings = isRecord(raw.holdings) ? raw.holdings : null;
+  const removal = raw.tao_removal;
   const num = (value: unknown) => coerceFiniteNumber(value) ?? null;
   const schedule = (Array.isArray(raw.schedule) ? raw.schedule : [])
     .map((row): ChainTokenomicsHalving | null => {
@@ -11144,6 +11145,13 @@ export function normalizeChainTokenomics(raw: unknown): ChainTokenomics | null {
     root_stake_tao: num(raw.root_stake_tao),
     usd_per_tao: num(raw.usd_per_tao),
     issued_value_usd: num(raw.issued_value_usd),
+    tao_removal: isRecord(removal)
+      ? {
+          mode: removal.mode === "burn" || removal.mode === "recycle" ? removal.mode : null,
+          burned_tao: num(removal.burned_tao),
+          recycled_tao: num(removal.recycled_tao),
+        }
+      : null,
   };
 }
 

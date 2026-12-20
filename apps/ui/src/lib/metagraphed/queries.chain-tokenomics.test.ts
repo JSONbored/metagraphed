@@ -99,6 +99,7 @@ describe("normalizeChainTokenomics", () => {
       root_stake_tao: null,
       usd_per_tao: null,
       issued_value_usd: null,
+      tao_removal: null,
     });
     expect(
       normalizeChainTokenomics({
@@ -113,6 +114,26 @@ describe("normalizeChainTokenomics", () => {
       outside_reserves_tao: 1,
       subnet_count: 0,
     });
+  });
+});
+
+describe("normalizeChainTokenomics removal accounting", () => {
+  it("keeps the mode and totals, and nulls what it cannot read", () => {
+    const read = (tao_removal: unknown) =>
+      normalizeChainTokenomics({ ...BODY, tao_removal })?.tao_removal;
+    expect(read({ mode: "burn", burned_tao: 3_677, recycled_tao: "1.5" })).toEqual({
+      mode: "burn",
+      burned_tao: 3_677,
+      recycled_tao: 1.5,
+    });
+    expect(read({ mode: "recycle" })).toEqual({
+      mode: "recycle",
+      burned_tao: null,
+      recycled_tao: null,
+    });
+    expect(read({ mode: "melt" })?.mode).toBeNull();
+    expect(read("burn")).toBeNull();
+    expect(read(undefined)).toBeNull();
   });
 });
 

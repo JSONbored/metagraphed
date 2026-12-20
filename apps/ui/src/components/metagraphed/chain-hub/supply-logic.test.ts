@@ -44,6 +44,7 @@ function tokenomics(overrides: Partial<ChainTokenomics> = {}): ChainTokenomics {
     root_stake_tao: 6_619_000,
     usd_per_tao: 400,
     issued_value_usd: 4_720_000_000,
+    tao_removal: null,
     ...overrides,
   };
 }
@@ -132,5 +133,21 @@ describe("supply", () => {
     expect(supplyNote(tokenomics({ holdings: null, issued_value_usd: null }))).toBe(
       "TotalIssuance at block 9,669,827 · reserves not split: a subnet's reserve is missing from the capture · the halving date assumes every block emits the current rate; recycled TAO pushes it later · chain-direct",
     );
+  });
+
+  it("says how much burned TAO the issued figure still counts", () => {
+    const note = (tao_removal: ChainTokenomics["tao_removal"]) =>
+      supplyNote(tokenomics({ tao_removal }));
+    expect(note({ mode: "burn", burned_tao: 3_677, recycled_tao: 0 })).toContain(
+      " · 3.7kτ burned since runtime 508 and still counted as issued · the halving date",
+    );
+    // Recycled TAO has already left the issuance, and an unread total says nothing.
+    for (const removal of [
+      { mode: "recycle", burned_tao: 3_677, recycled_tao: 5 },
+      { mode: "burn", burned_tao: null, recycled_tao: 0 },
+      { mode: null, burned_tao: 3_677, recycled_tao: 0 },
+    ] as const) {
+      expect(note(removal)).not.toContain("burned");
+    }
   });
 });

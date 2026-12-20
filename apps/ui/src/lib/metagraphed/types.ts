@@ -4758,6 +4758,13 @@ export interface ChainTokenomics {
   root_stake_tao: number | null;
   usd_per_tao: number | null;
   issued_value_usd: number | null;
+  /** How the chain destroys TAO (runtime 508+). Under `burn`, burned TAO stays
+   * in total issuance. Null when the route sends none. */
+  tao_removal: {
+    mode: "burn" | "recycle" | null;
+    burned_tao: number | null;
+    recycled_tao: number | null;
+  } | null;
 }
 
 /** Network-wide stake/emission concentration from GET /api/v1/chain/concentration. */
