@@ -10729,6 +10729,21 @@ export const subnetInsiderScoreQuery = (netuid: number) =>
           coverage: firstFiniteNumber(d.coverage) ?? null,
           withheld_reason: coerceString(d.withheld_reason) ?? null,
           young: booleanValue(d.young) ?? false,
+          factors: (Array.isArray(d.factors) ? d.factors : []).flatMap((raw) => {
+            const f = isRecord(raw) ? raw : {};
+            return [
+              {
+                id: coerceString(f.id) ?? "",
+                group: coerceString(f.group) ?? "",
+                label: coerceString(f.label) ?? "",
+                value: firstFiniteNumber(f.value) ?? null,
+                weight: firstFiniteNumber(f.weight) ?? null,
+                low: firstFiniteNumber(f.low) ?? null,
+                high: firstFiniteNumber(f.high) ?? null,
+                points: firstFiniteNumber(f.points) ?? null,
+              },
+            ];
+          }),
         },
         meta: res.meta,
         url: res.url,

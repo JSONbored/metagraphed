@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { SectionHead } from "@jsonbored/ui-kit";
+import { CompositionBreakdown, LineWithWindow, MarkerRail, SectionHead } from "@jsonbored/ui-kit";
 import {
   insiderScoreStandingQuery,
   subnetInsiderScoreHistoryQuery,
@@ -13,7 +12,8 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
-import type { InsiderSignalRow, OwnerLinkedAccountRow } from "@/lib/metagraphed/types";
+import type { InsiderScoreFactor, InsiderSignalRow, OwnerLinkedAccountRow } from "@/lib/metagraphed/types";
+import { AddressDisplay } from "../address-display";
 
 /** The linked accounts an opened subnet lists; the count says how many. */
 const ACCOUNTS_SHOWN = 20;
@@ -54,15 +54,63 @@ function InsiderScoreLine({ netuid, enabled }: { netuid: number; enabled: boolea
   const score = data?.data;
   if (isError || !score || !score.method) return null;
   return (
-    <p>
-      {score.score === null
-        ? `Insider score withheld · ${score.withheld_reason ?? "not measured"}`
-        : `Insider score ${formatDecimal(score.score, 1)} · ${score.band ?? ""} · ${
-            score.method
-          } · ${formatPct(score.coverage, 0)} of its weight measured${
-            score.young ? " · control weighs half on a young subnet" : ""
-          }`}
-    </p>
+    <>
+      <p>
+        {score.score === null
+          ? `Insider score withheld · ${score.withheld_reason ?? "not measured"}`
+          : `Insider score ${formatDecimal(score.score, 1)} · ${score.band ?? ""} · ${
+              score.method
+            } · ${formatPct(score.coverage, 0)} of its weight measured${
+              score.young ? " · control weighs half on a young subnet" : ""
+            }`}
+      </p>
+      {score.factors.length > 0 ? <InsiderScoreFactors factors={score.factors} netuid={netuid} /> : null}
+    </>
+  );
+}
+
+/** The weighted factors that make up the current insider score, grouped by
+ * what they measure. The bars are the points each group contributes; every
+ * factor keeps its value, weight and low/high anchors visible below. */
+function InsiderScoreFactors({ factors, netuid }: { factors: InsiderScoreFactor[]; netuid: number }) {
+  const groups = new Map<string, number>();
+  for (const factor of factors) {
+    groups.set(factor.group, (groups.get(factor.group) ?? 0) + (factor.points ?? 0));
+  }
+  return (
+    <div className="grid min-w-0 gap-2">
+      <CompositionBreakdown
+        segments={[...groups].map(([group, points]) => ({
+          key: group,
+          label: group.replaceAll("_", " "),
+          value: points,
+        }))}
+        formatValue={(value) => `${formatDecimal(value, 2)} pts`}
+        legendCols={5}
+        ariaLabel={`Subnet ${netuid} insider score by factor group`}
+        source={`sn-${netuid}-insider-factors`}
+      />
+      <dl className="grid gap-1">
+        {factors.map((factor) => (
+          <div key={factor.id} className="flex flex-wrap justify-between gap-x-3">
+            <dt>
+              {factor.id} · {factor.label}
+            </dt>
+            <dd className="tabular-nums text-ink-muted">
+              {factor.value === null
+                ? "not measured"
+                : factor.id === "D3"
+                  ? `${formatDecimal(factor.value)}× lift`
+                  : formatPct(factor.value)}
+              {factor.weight !== null ? ` · weight ${formatNumber(factor.weight)}` : ""}
+              {factor.low !== null || factor.high !== null
+                ? ` · anchors ${factor.low ?? "—"}–${factor.high ?? "—"}`
+                : ""}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -90,11 +138,28 @@ function InsiderScoreTrend({ netuid, enabled }: { netuid: number; enabled: boole
     retry: 0,
   });
   const scored = (history.data?.data.points ?? []).filter((point) => point.score !== null);
+  const rank = standing.data?.data;
+  const points = scored.map((point) => ({
+    t: Date.parse(`${point.day}T00:00:00Z`),
+    v: point.score!,
+  }));
   const first = scored[0];
   const last = scored.at(-1);
-  const rank = standing.data?.data;
   return (
-    <>
+    <div className="grid min-w-0 gap-3">
+      {points.length > 1 ? (
+        <LineWithWindow
+          id={`sn-${netuid}-insider-score`}
+          points={points}
+          daily
+          window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
+          unit="score"
+          formatValue={(value) => formatDecimal(value, 1)}
+          ariaLabel={`Subnet ${netuid} insider score by day`}
+          source={`sn-${netuid}-insider-score`}
+          zeroBaseline
+        />
+      ) : null}
       {first && last && first.day !== last.day ? (
         <p>
           {`Score ${formatDecimal(first.score, 1)} on ${first.day} → ${formatDecimal(
@@ -112,7 +177,7 @@ function InsiderScoreTrend({ netuid, enabled }: { netuid: number; enabled: boole
           )} scored subnets on ${rank.day ?? "the newest day"}, highest first`}
         </p>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -131,22 +196,47 @@ function InsiderSignalsList({ netuid, enabled }: { netuid: number; enabled: bool
   });
   const signals = data?.data.signals ?? [];
   if (isError || signals.length === 0) return null;
+  const shares = signals.filter((row) => row.unit === "share" && row.value !== null);
+  const other = signals.filter((row) => row.unit !== "share" || row.value === null);
   return (
-    <dl className="flex flex-col gap-1" aria-label="Insider signals">
-      {signals.map((row) => (
-        <div key={row.id} className="flex flex-wrap gap-x-2">
-          <dt>
-            {row.id} · {row.label}
-          </dt>
-          <dd title={row.basis}>
-            {signalValue(row)}
-            {row.window_days ? ` · ${formatNumber(row.window_days)} days` : " · now"}
-            {row.display_only ? " · shown, not scored" : ""}
-            {row.missing ? ` · ${row.missing}` : ""}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="grid min-w-0 gap-3">
+      {shares.length > 0 ? (
+        <MarkerRail
+          items={shares.map((row) => ({
+            key: row.id,
+            label: `${row.id} · ${row.label}`,
+            value: row.value,
+            tag: row.display_only
+              ? "shown"
+              : row.window_days
+                ? `${formatNumber(row.window_days)}d`
+                : "now",
+          }))}
+          max={100}
+          formatValue={(value) => formatPct(value)}
+          columns={{ ratio: "Share", name: "Owner-linked signal", scale: "0–100%" }}
+          ariaLabel={`Subnet ${netuid} insider signals by share`}
+          source={`sn-${netuid}-insider-signals`}
+        />
+      ) : null}
+      {other.length > 0 ? (
+        <dl className="flex flex-col gap-1" aria-label="Other insider signals">
+          {other.map((row) => (
+            <div key={row.id} className="flex flex-wrap gap-x-2">
+              <dt>
+                {row.id} · {row.label}
+              </dt>
+              <dd title={row.basis}>
+                {signalValue(row)}
+                {row.window_days ? ` · ${formatNumber(row.window_days)} days` : " · now"}
+                {row.display_only ? " · shown, not scored" : ""}
+                {row.missing ? ` · ${row.missing}` : ""}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
   );
 }
 
@@ -184,62 +274,63 @@ export function OwnerInsidersEvidence({ netuid }: { netuid: number }) {
         question="Which keys the owner holds here, and which accounts the chain links to them."
       />
       <div className="mg-section-visual" ref={ref}>
-        {!nearViewport || loading ? null : isError ? (
-          <ErrorState error={error} onRetry={() => void refetch()} context="owner links" />
-        ) : links && links.owner_coldkey ? (
-          <div className="flex flex-col gap-2 text-11">
-            <p>
-              Owner coldkey{" "}
-              <Link to="/accounts/$ss58" params={{ ss58: links.owner_coldkey }}>
-                {links.owner_coldkey}
-              </Link>
-            </p>
-            <ol className="flex flex-col gap-1">
-              {links.owner_hotkeys.map((key) => (
-                <li key={key.hotkey}>
-                  <Link to="/accounts/$ss58" params={{ ss58: key.hotkey }}>
-                    {key.hotkey}
-                  </Link>
-                  {key.uids.length > 0
-                    ? ` · UID ${key.uids.map((uid) => formatNumber(uid)).join(", ")}`
-                    : " · no UID"}
-                </li>
-              ))}
-            </ol>
-            {links.accounts.length > 0 ? (
-              <ol className="flex flex-col gap-1">
-                {links.accounts.slice(0, ACCOUNTS_SHOWN).map((row) => (
-                  <li key={row.coldkey}>
-                    <Link to="/accounts/$ss58" params={{ ss58: row.coldkey }}>
-                      {row.coldkey}
-                    </Link>
-                    {` · ${holds(row)}`}
-                    {row.links.map((link) => (
-                      <span key={`${link.relation}-${link.block_number}`}>
-                        {" · "}
-                        <a href={link.source_url}>
-                          {RELATION_LABEL[link.relation] ?? link.relation}, block{" "}
-                          {formatNumber(link.block_number)}
-                        </a>
-                      </span>
+        {!nearViewport || loading ? null : (
+          <div className="grid min-w-0 gap-5 lg:grid-cols-2">
+            <div className="grid min-w-0 content-start gap-3">
+              <InsiderScoreLine netuid={netuid} enabled={nearViewport} />
+              <InsiderScoreTrend netuid={netuid} enabled={nearViewport} />
+              <InsiderSignalsList netuid={netuid} enabled={nearViewport} />
+            </div>
+            <div className="grid min-w-0 content-start gap-2 text-11">
+              {isError ? (
+                <ErrorState error={error} onRetry={() => void refetch()} context="owner links" />
+              ) : links && links.owner_coldkey ? (
+                <>
+                  <p>
+                    Owner coldkey <AddressDisplay ss58={links.owner_coldkey} fallback={links.owner_coldkey} />
+                  </p>
+                  <ol className="flex flex-col gap-1">
+                    {links.owner_hotkeys.map((key) => (
+                      <li key={key.hotkey}>
+                        <AddressDisplay ss58={key.hotkey} fallback={key.hotkey} />
+                        {key.uids.length > 0
+                          ? ` · UID ${key.uids.map((uid) => formatNumber(uid)).join(", ")}`
+                          : " · no UID"}
+                      </li>
                     ))}
-                  </li>
-                ))}
-                {links.accounts.length > ACCOUNTS_SHOWN ? (
-                  <li className="text-ink-muted">
-                    and {formatNumber(links.accounts.length - ACCOUNTS_SHOWN)} more accounts
-                  </li>
-                ) : null}
-              </ol>
-            ) : (
-              <p className="mg-section-empty">No account is linked to the owner on chain.</p>
-            )}
-            <InsiderScoreLine netuid={netuid} enabled={nearViewport} />
-            <InsiderScoreTrend netuid={netuid} enabled={nearViewport} />
-            <InsiderSignalsList netuid={netuid} enabled={nearViewport} />
+                  </ol>
+                  {links.accounts.length > 0 ? (
+                    <ol className="flex flex-col gap-1">
+                      {links.accounts.slice(0, ACCOUNTS_SHOWN).map((row) => (
+                        <li key={row.coldkey}>
+                          <AddressDisplay ss58={row.coldkey} fallback={row.coldkey} />
+                          {` · ${holds(row)}`}
+                          {row.links.map((link) => (
+                            <span key={`${link.relation}-${link.block_number}`}>
+                              {" · "}
+                              <a href={link.source_url}>
+                                {RELATION_LABEL[link.relation] ?? link.relation}, block{" "}
+                                {formatNumber(link.block_number)}
+                              </a>
+                            </span>
+                          ))}
+                        </li>
+                      ))}
+                      {links.accounts.length > ACCOUNTS_SHOWN ? (
+                        <li className="text-ink-muted">
+                          and {formatNumber(links.accounts.length - ACCOUNTS_SHOWN)} more accounts
+                        </li>
+                      ) : null}
+                    </ol>
+                  ) : (
+                    <p className="mg-section-empty">No account is linked to the owner on chain.</p>
+                  )}
+                </>
+              ) : (
+                <p className="mg-section-empty">No owner capture observed yet.</p>
+              )}
+            </div>
           </div>
-        ) : (
-          <p className="mg-section-empty">No owner capture observed yet.</p>
         )}
       </div>
       <p className="mg-section-note">
