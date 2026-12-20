@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { EntityHero, FactSentence, Raw, type RawRow } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { ChainNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { EmptyState } from "@/components/metagraphed/states";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { API_BASE } from "@/lib/metagraphed/config";
@@ -86,6 +87,7 @@ export function StreamShell({
         cells={factCells(facts) ?? undefined}
         live={{ updatedAt, source: "chain-direct", onRefresh, refreshing }}
       />
+      <ChainNavigation />
       <div className="mg-chain-stream-content">{children}</div>
       <Raw rows={rawRows} />
     </AppShell>

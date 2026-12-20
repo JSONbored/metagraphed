@@ -16,6 +16,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { WeightDelegatesEvidence } from "@/components/metagraphed/subnet-detail/weight-delegates";
@@ -200,39 +201,42 @@ export function SubnetWeightsPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[
-              { label: "Subnets", href: "/subnets" },
-              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
-              { label: "Weights" },
-            ]}
-            name={`SN${netuid} weights`}
-            sentence={
-              <FactSentence>
-                The validators that set weights on the subnet, and how closely they keep up.{" "}
-                <Fact>
-                  {loading
-                    ? "loading setters"
-                    : `${formatNumber(answer?.distinct_setters ?? 0)} validators set weights over ${window}`}
-                </Fact>{" "}
-                <Fact>
-                  {loading
-                    ? "loading cadence"
-                    : overdueCount > 0
-                      ? `${formatNumber(overdueCount)} overdue`
-                      : "none overdue"}
-                </Fact>
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              updatedAt: answer?.observed_at ?? null,
-              source: "chain-direct WeightsSet events",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <>
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[
+                { label: "Subnets", href: "/subnets" },
+                { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+                { label: "Weights" },
+              ]}
+              name={`SN${netuid} weights`}
+              sentence={
+                <FactSentence>
+                  The validators that set weights on the subnet, and how closely they keep up.{" "}
+                  <Fact>
+                    {loading
+                      ? "loading setters"
+                      : `${formatNumber(answer?.distinct_setters ?? 0)} validators set weights over ${window}`}
+                  </Fact>{" "}
+                  <Fact>
+                    {loading
+                      ? "loading cadence"
+                      : overdueCount > 0
+                        ? `${formatNumber(overdueCount)} overdue`
+                        : "none overdue"}
+                  </Fact>
+                </FactSentence>
+              }
+              cells={cells}
+              live={{
+                updatedAt: answer?.observed_at ?? null,
+                source: "chain-direct WeightsSet events",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+            <SubnetNavigation netuid={netuid} />
+          </>
         }
       >
         <AnalyticsSection

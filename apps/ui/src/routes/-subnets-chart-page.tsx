@@ -15,6 +15,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { HistoryPageControls } from "@/components/metagraphed/history-page-controls";
 import { ErrorState } from "@/components/metagraphed/states";
 import { CandleChart } from "@/components/metagraphed/subnet-chart/candle-chart";
@@ -286,42 +287,45 @@ export function SubnetChartPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[
-              { label: "Subnets", href: "/subnets" },
-              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
-              { label: "Chart" },
-            ]}
-            name={`SN${netuid} price chart`}
-            sentence={
-              <FactSentence>
-                The subnet&apos;s alpha price in {unit === "usd" ? "US dollars" : "TAO"}, candle by
-                candle, with what traded.{" "}
-                <Fact>
-                  {loading
-                    ? "loading candles"
-                    : last
-                      ? `${formatNumber(candles.length)} ${interval} candles`
-                      : chartEmpty}
-                </Fact>{" "}
-                {summary ? (
-                  <Fact>{signedPct(summary.change)} over the displayed candles</Fact>
-                ) : null}
-              </FactSentence>
-            }
-            cells={cells}
-            live={
-              before
-                ? undefined
-                : {
-                    updatedAt: last ? new Date(last.t).toISOString() : null,
-                    source: "chain-direct stake events",
-                    onRefresh: () =>
-                      void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-                  }
-            }
-          />
+          <>
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[
+                { label: "Subnets", href: "/subnets" },
+                { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+                { label: "Chart" },
+              ]}
+              name={`SN${netuid} price chart`}
+              sentence={
+                <FactSentence>
+                  The subnet&apos;s alpha price in {unit === "usd" ? "US dollars" : "TAO"}, candle
+                  by candle, with what traded.{" "}
+                  <Fact>
+                    {loading
+                      ? "loading candles"
+                      : last
+                        ? `${formatNumber(candles.length)} ${interval} candles`
+                        : chartEmpty}
+                  </Fact>{" "}
+                  {summary ? (
+                    <Fact>{signedPct(summary.change)} over the displayed candles</Fact>
+                  ) : null}
+                </FactSentence>
+              }
+              cells={cells}
+              live={
+                before
+                  ? undefined
+                  : {
+                      updatedAt: last ? new Date(last.t).toISOString() : null,
+                      source: "chain-direct stake events",
+                      onRefresh: () =>
+                        void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+                    }
+              }
+            />
+            <SubnetNavigation netuid={netuid} />
+          </>
         }
       >
         <AnalyticsSection

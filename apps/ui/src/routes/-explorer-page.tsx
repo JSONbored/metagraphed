@@ -23,6 +23,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { ChainNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { HubSections } from "@/components/metagraphed/hub-prose";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
@@ -433,22 +434,25 @@ export function ExplorerPage() {
         className="mg-page--chain-story"
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--operational mg-hero--chain"
-            name="Chain"
-            sentence={
-              <FactSentence>
-                What the chain is doing right now, and what it charged for it. {sentence}
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              updatedAt: activity.data?.data.observed_at ?? null,
-              source: "chain-direct",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <>
+            <EntityHero
+              className="mg-hero--operational mg-hero--chain"
+              name="Chain"
+              sentence={
+                <FactSentence>
+                  What the chain is doing right now, and what it charged for it. {sentence}
+                </FactSentence>
+              }
+              cells={cells}
+              live={{
+                updatedAt: activity.data?.data.observed_at ?? null,
+                source: "chain-direct",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+            <ChainNavigation inline />
+          </>
         }
       >
         <AnalyticsSection

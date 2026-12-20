@@ -18,6 +18,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { EmptyState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
@@ -254,33 +255,36 @@ export function SubnetMetagraphPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[
-              { label: "Subnets", href: "/subnets" },
-              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
-              { label: "Metagraph" },
-            ]}
-            name={`SN${netuid} metagraph`}
-            sentence={
-              <FactSentence>
-                Every UID on the subnet, as the chain holds it.{" "}
-                <Fact>{formatNumber(summary.uids)} UIDs</Fact>{" "}
-                <Fact>{formatNumber(summary.active)} active</Fact>{" "}
-                <Fact>{formatNumber(summary.immune)} in immunity</Fact>{" "}
-                {metagraph.block_number != null ? (
-                  <Fact>at block #{formatNumber(metagraph.block_number)}</Fact>
-                ) : null}
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              updatedAt: metagraph.captured_at ?? result.meta?.generated_at ?? null,
-              source: "chain-direct metagraph",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <>
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[
+                { label: "Subnets", href: "/subnets" },
+                { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+                { label: "Metagraph" },
+              ]}
+              name={`SN${netuid} metagraph`}
+              sentence={
+                <FactSentence>
+                  Every UID on the subnet, as the chain holds it.{" "}
+                  <Fact>{formatNumber(summary.uids)} UIDs</Fact>{" "}
+                  <Fact>{formatNumber(summary.active)} active</Fact>{" "}
+                  <Fact>{formatNumber(summary.immune)} in immunity</Fact>{" "}
+                  {metagraph.block_number != null ? (
+                    <Fact>at block #{formatNumber(metagraph.block_number)}</Fact>
+                  ) : null}
+                </FactSentence>
+              }
+              cells={cells}
+              live={{
+                updatedAt: metagraph.captured_at ?? result.meta?.generated_at ?? null,
+                source: "chain-direct metagraph",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+            <SubnetNavigation netuid={netuid} />
+          </>
         }
       >
         <AnalyticsSection
