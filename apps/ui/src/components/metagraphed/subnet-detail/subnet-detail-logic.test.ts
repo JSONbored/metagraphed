@@ -20,6 +20,7 @@ import {
   poolNote,
   swapFeeShare,
   stakerYieldShare,
+  subnetHeroLinks,
   swapQuoteFacts,
   swapQuoteNote,
   mechanismShareRows,
@@ -603,6 +604,38 @@ describe("gamma evidence", () => {
 
   it("says when the price history did not load", () => {
     expect(gammaNote(state(), 322, true)).toContain("· price history unavailable · chain-direct");
+  });
+});
+
+describe("subnetHeroLinks", () => {
+  it("names each published address once, in reading order", () => {
+    expect(
+      subnetHeroLinks({
+        website: "https://example.com",
+        homepage: "https://example.com/home",
+        docs: "https://docs.example.com",
+        repo: "https://github.com/example/subnet",
+        dashboard: "https://dash.example.com",
+      }),
+    ).toEqual([
+      { label: "Website", href: "https://example.com" },
+      { label: "Docs", href: "https://docs.example.com" },
+      { label: "Repository", href: "https://github.com/example/subnet" },
+      { label: "Dashboard", href: "https://dash.example.com" },
+    ]);
+  });
+
+  it("falls back to the homepage and drops a repeated or blank address", () => {
+    expect(
+      subnetHeroLinks({
+        website: "  ",
+        homepage: "https://example.com",
+        docs: " https://example.com ",
+        repo: "   ",
+        dashboard: "not a URL",
+      }),
+    ).toEqual([{ label: "Website", href: "https://example.com" }]);
+    expect(subnetHeroLinks({})).toEqual([]);
   });
 });
 
