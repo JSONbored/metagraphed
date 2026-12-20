@@ -293,9 +293,7 @@ function GammaDepositsEvidence({ nameOf, open }: PanelProps) {
                 key: `${row.netuid}:${row.hotkey}`,
                 label: `${nameOf(row.netuid)} · ${shortHash(row.hotkey) ?? row.hotkey}`,
                 value: atomicToWhole(row.balance) ?? 0,
-                ...(row.daily_cap === null
-                  ? {}
-                  : { secondary: atomicToWhole(row.daily_cap) ?? 0 }),
+                ...(row.daily_cap === null ? {} : { secondary: atomicToWhole(row.daily_cap) ?? 0 }),
                 href: `/accounts/${row.hotkey}`,
                 detail: [
                   {

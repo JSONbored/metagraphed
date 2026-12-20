@@ -278,9 +278,7 @@ export function SubnetHoldersPage() {
                     key: row.coldkey,
                     label: shortKey(row.coldkey),
                     value: row.alpha,
-                    ...(row.share_of_total === null
-                      ? {}
-                      : { secondary: row.share_of_total }),
+                    ...(row.share_of_total === null ? {} : { secondary: row.share_of_total }),
                     href: `/accounts/${row.coldkey}`,
                     detail: [
                       { key: "held", label: "Held", value: `${taoCompact(row.alpha)} ${unit}` },

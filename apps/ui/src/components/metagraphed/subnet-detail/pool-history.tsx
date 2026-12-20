@@ -71,9 +71,7 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
   const latest = page?.newest_block;
   const historyPoints = (page?.history ?? [])
     .flatMap((point) =>
-      point.alpha_per_share === null
-        ? []
-        : [{ t: point.block_number, v: point.alpha_per_share }],
+      point.alpha_per_share === null ? [] : [{ t: point.block_number, v: point.alpha_per_share }],
     )
     .sort((a, b) => a.t - b.t);
   return (
@@ -151,9 +149,7 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
               unit="atomic α per share"
               formatValue={(value) => formatDecimal(value, 6)}
               formatDate={(block) => `Block ${formatNumber(block)}`}
-              formatRange={(from, to) =>
-                `Blocks ${formatNumber(from)} to ${formatNumber(to)}`
-              }
+              formatRange={(from, to) => `Blocks ${formatNumber(from)} to ${formatNumber(to)}`}
               ariaLabel={`Pool value per share on subnet ${netuid}`}
               source={`sn-${netuid}-pool-history`}
               step

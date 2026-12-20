@@ -164,9 +164,7 @@ export function AlphaPoolsEvidence({
                   key: row.hotkey,
                   label: shortKey(row.hotkey),
                   value: Number(row.alpha),
-                  ...(row.share_of_subnet === null
-                    ? {}
-                    : { secondary: row.share_of_subnet }),
+                  ...(row.share_of_subnet === null ? {} : { secondary: row.share_of_subnet }),
                   href: `/accounts/${row.hotkey}`,
                   detail: [
                     {

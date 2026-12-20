@@ -181,10 +181,7 @@ export function PositionsSection({
                       formatValue={(value) => joinAmountUnit(formatNumber(value), "τ")}
                       formatSecondary={(value) => joinAmountUnit(formatNumber(value), "α")}
                       scale="sqrt"
-                      max={Math.max(
-                        0,
-                        ...stake.subnets.map((row) => row.stake_tao ?? 0),
-                      )}
+                      max={Math.max(0, ...stake.subnets.map((row) => row.stake_tao ?? 0))}
                       secondaryScale="own"
                       columns={{
                         value: "Value",
