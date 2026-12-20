@@ -10,6 +10,7 @@ import {
   type CompareEntity,
   type CompareGroup,
 } from "@jsonbored/ui-kit";
+import { ComparePicker } from "@/components/metagraphed/compare-picker";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { captureProductEvent } from "@/lib/analytics-events";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
@@ -56,8 +57,11 @@ function ApiSources() {
 export function ComparePage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const subnets = useMemo(() => parseNetuids(search.subnets), [search.subnets]);
-  const validators = useMemo(() => parseHotkeys(search.validators), [search.validators]);
+  const subnets = useMemo(() => [...new Set(parseNetuids(search.subnets))], [search.subnets]);
+  const validators = useMemo(
+    () => [...new Set(parseHotkeys(search.validators))],
+    [search.validators],
+  );
   const kind =
     search.kind || (validators.length > 0 && subnets.length === 0 ? "validators" : "subnets");
   const comparisonKind = kind === "validators" ? "validators" : "subnets";
@@ -112,6 +116,21 @@ export function ComparePage() {
               })
             }
           />
+        }
+      />
+      <ComparePicker
+        key={kind}
+        validators={kind === "validators"}
+        selected={kind === "validators" ? validators : subnets.map(String)}
+        onChange={(values) =>
+          navigate({
+            to: "/compare",
+            search:
+              kind === "validators"
+                ? { kind, subnets: "", validators: values.join(",") }
+                : { kind: "subnets", subnets: values.join(","), validators: "" },
+            resetScroll: false,
+          })
         }
       />
       {kind === "validators" ? (
@@ -268,8 +287,8 @@ function SubnetLedger({ netuids }: { netuids: number[] }) {
           title={netuids.length === 1 ? "Add one more subnet" : "Pick two subnets"}
           description={
             netuids.length === 1
-              ? "Choose one more subnet from the directory to unlock the comparison."
-              : "Choose any two subnets from the directory to see their published facts side by side."
+              ? "Choose one more subnet above to unlock the comparison."
+              : "Choose any two subnets above to see their published facts side by side."
           }
           action={{ label: "Browse subnets", href: "/subnets" }}
         />
@@ -407,8 +426,8 @@ function ValidatorLedger({ hotkeys }: { hotkeys: string[] }) {
           title={hotkeys.length === 1 ? "Add one more validator" : "Pick two validators"}
           description={
             hotkeys.length === 1
-              ? "Choose one more validator from the directory to unlock the comparison."
-              : "Choose any two validators from the directory to see their published facts side by side."
+              ? "Choose one more validator above to unlock the comparison."
+              : "Choose any two validators above to see their published facts side by side."
           }
           action={{ label: "Browse validators", href: "/validators" }}
         />

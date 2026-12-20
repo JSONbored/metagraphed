@@ -5,6 +5,39 @@ const ALICE = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
 const BOB = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
 
 test.describe("comparison mode", () => {
+  test("adds a subnet by name and removes it from a shared comparison", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.route("**/api/v1/subnets?**", (route) =>
+      route.fulfill({
+        json: { ok: true, data: { subnets: [{ netuid: 19, name: "Inference" }] }, meta: {} },
+      }),
+    );
+    await gotoThroughRestart(page, "/compare?subnets=1");
+    const find = page.getByRole("searchbox", { name: "Find a subnet" });
+    await find.fill("infer");
+    await page.getByRole("button", { name: "Add SN19 · Inference" }).click();
+    await expect(page.getByRole("button", { name: "Remove SN19" })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("subnets")).toBe("1,19");
+    await find.fill("SN1");
+    await expect(page.getByText("Already selected.")).toBeVisible();
+    await page.getByRole("button", { name: "Remove SN1", exact: true }).click();
+    await expect(page.getByText("Add one more subnet", { exact: true })).toBeVisible();
+    // A numeric-looking CSV string can be JSON-quoted by the router. Verify
+    // the actual shared link restores the one remaining selection.
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Remove SN19" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove SN1", exact: true })).toHaveCount(0);
+  });
+
+  test("accepts a pasted validator hotkey when the directory fails", async ({ page }) => {
+    await page.route("**/api/v1/validators/operators*", (route) => route.abort());
+    await gotoThroughRestart(page, "/compare?kind=validators");
+    await page.getByRole("searchbox", { name: "Find a validator" }).fill(ALICE);
+    await page.getByRole("button", { name: /^Add 5Grwva/ }).click();
+    await expect(page.getByText("Add one more validator", { exact: true })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("validators")).toBe(ALICE);
+  });
+
   for (const width of [375, 1280]) {
     test(`preserves an empty validator comparison through reload and browser history at ${width}px`, async ({
       page,
