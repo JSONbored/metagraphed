@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applySignedBrowserAnalyticsPolicy } from "./signed-browser-analytics";
+import { chainDocumentHeaders } from "./metagraphed/chain-document";
 
 const html = (headers: Record<string, string> = {}) =>
   new Response("<html><head></head><body>Registry</body></html>", {
@@ -13,6 +14,47 @@ const varyFields = (response: Response) =>
     .split(",")
     .map((field) => field.trim());
 const variantFields = ["signature", "signature-input", "signature-agent", "accept"];
+
+describe("indexed chain documents", () => {
+  const marker = chainDocumentHeaders({ loaderData: { blockNumber: 123 } });
+  const url = "https://metagraph.sh/blocks/123";
+
+  it("only opts successful lookups into shared reuse", () => {
+    expect(chainDocumentHeaders({ loaderData: null })).toBeUndefined();
+    expect(chainDocumentHeaders({ loaderData: { rateLimited: true } })).toBeUndefined();
+    const response = applySignedBrowserAnalyticsPolicy(html(marker), new Request(url));
+    expect(response.headers.has("x-metagraph-indexed-document")).toBe(false);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=300");
+    expect(response.headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
+    expect(varyFields(response)).toEqual([...variantFields, "cookie", "authorization"]);
+  });
+
+  it.each([
+    new Request(url, { headers: { signature: "test" } }),
+    new Request(url, { headers: { cookie: "theme=dark" } }),
+    new Request(url, { headers: { authorization: "test" } }),
+    new Request(url, { headers: { accept: "text/markdown" } }),
+    new Request(url, { method: "POST" }),
+    new Request(url + "?page=2"),
+  ])("excludes signed, personalized and alternate requests", (input) => {
+    const response = applySignedBrowserAnalyticsPolicy(html(marker), input);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("does not cache errors, cookies or wildcard variants or relax an origin policy", () => {
+    for (const response of [
+      html({ ...marker, "set-cookie": "theme=dark" }),
+      html({ ...marker, vary: "*" }),
+      new Response("", { status: 500, headers: { ...marker, "content-type": "text/html" } }),
+    ]) {
+      const result = applySignedBrowserAnalyticsPolicy(response, new Request(url));
+      expect(result.headers.get("cache-control")).toBe("no-store");
+    }
+    const original = html({ ...marker, "cache-control": "private" });
+    const result = applySignedBrowserAnalyticsPolicy(original, new Request(url));
+    expect(result.headers.get("cache-control")).toBe("private");
+  });
+});
 
 describe("signed browser analytics compatibility (#12890)", () => {
   it.each(["Signature", "sIgNaTuRe", "Signature-Input", "Signature-Agent"])(

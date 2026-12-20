@@ -1,3 +1,4 @@
+import { chainDocumentHeaders } from "@/lib/metagraphed/chain-document";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ogImageMeta } from "@/lib/metagraphed/og-card";
 import { extrinsicOgContent } from "@/lib/metagraphed/og-entity-content";
@@ -51,6 +52,7 @@ export const Route = createFileRoute("/extrinsics/$hash")({
     if (!result.data) throw notFound();
     return { call: extrinsicCall(result.data.call_module, result.data.call_function) };
   },
+  headers: chainDocumentHeaders,
   head: ({ params, loaderData, match }) => {
     if (isNotFoundMatch(match)) {
       return entityNotFoundMeta(
