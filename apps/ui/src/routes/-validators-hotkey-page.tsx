@@ -51,10 +51,10 @@ import { Route } from "./validators.$hotkey";
 const KEY_LINK = "underline underline-offset-2";
 
 const SECTIONS = [
-  { id: "scope", name: "Data scope" },
   { id: "memberships", name: "Per-subnet" },
   { id: "nominators", name: "Nominators" },
   { id: "basket", name: "Basket" },
+  { id: "scope", name: "Data scope" },
 ] as const;
 
 // The first membership ledger needs a subnet's identity only. Keep the
@@ -283,38 +283,6 @@ export function ValidatorDetailPage() {
         }
       >
         <AnalyticsSection
-          id="scope"
-          name="Data scope"
-          question="What the source establishes."
-          visual={
-            <div className="space-y-3">
-              <FactStrip>
-                <FactCell
-                  label="Root stake"
-                  value={fmtStake(detail.root_stake_tao)}
-                  hint="Stake in Root pools, denominated in TAO."
-                />
-                <FactCell
-                  label="Validator take"
-                  value={formatPct(detail.take, 2)}
-                  hint="The observed share of staking rewards kept by this validator."
-                />
-              </FactStrip>
-              <p className="max-w-prose text-13 text-ink-muted">
-                {validatorCapitalNote(detail.capital_source)}{" "}
-                {pools && detail.alpha_stake_tao != null
-                  ? `Subnet alpha is worth ${fmtStake(detail.alpha_stake_tao)} at pool prices${detail.stake_priced_at ? ` (priced ${detail.stake_priced_at.slice(0, 16).replace("T", " ")} UTC)` : ""}. `
-                  : ""}
-                Historical capital and yield charts are not published yet. Membership weights are
-                shown per subnet without a currency unit. Native emission uses each subnet's own
-                units: TAO on Root and native alpha on other subnets. Those units are not
-                interchangeable. Trust, dividends and permits describe operation, not an investment
-                return.
-              </p>
-            </div>
-          }
-        />
-        <AnalyticsSection
           id="memberships"
           name="Per-subnet"
           question="Every membership in subnet order."
@@ -402,6 +370,38 @@ export function ValidatorDetailPage() {
           }
         />
         <BasketSection hotkey={hotkey} />
+        <AnalyticsSection
+          id="scope"
+          name="Data scope"
+          question="What the source establishes."
+          visual={
+            <div className="space-y-3">
+              <FactStrip>
+                <FactCell
+                  label="Root stake"
+                  value={fmtStake(detail.root_stake_tao)}
+                  hint="Stake in Root pools, denominated in TAO."
+                />
+                <FactCell
+                  label="Validator take"
+                  value={formatPct(detail.take, 2)}
+                  hint="The observed share of staking rewards kept by this validator."
+                />
+              </FactStrip>
+              <p className="max-w-prose text-13 text-ink-muted">
+                {validatorCapitalNote(detail.capital_source)}{" "}
+                {pools && detail.alpha_stake_tao != null
+                  ? `Subnet alpha is worth ${fmtStake(detail.alpha_stake_tao)} at pool prices${detail.stake_priced_at ? ` (priced ${detail.stake_priced_at.slice(0, 16).replace("T", " ")} UTC)` : ""}. `
+                  : ""}
+                Historical capital and yield charts are not published yet. Membership weights are
+                shown per subnet without a currency unit. Native emission uses each subnet's own
+                units: TAO on Root and native alpha on other subnets. Those units are not
+                interchangeable. Trust, dividends and permits describe operation, not an investment
+                return.
+              </p>
+            </div>
+          }
+        />
         <Raw rows={rawRows} title="Validator identifiers and API" />
       </AnalyticsPage>
     </AppShell>

@@ -704,6 +704,7 @@ test.describe("account detail query states", () => {
     await gotoThroughRestart(page, `/accounts/${ss58}`);
     const positions = page.locator("#positions");
     await expect(positions.getByText(/Stake snapshot .*No subnet stake/)).toBeVisible();
+    await expect(page.locator("#activity, #positions").first()).toHaveId("activity");
     await expect(
       positions.getByText("No position relationships recorded in this response."),
     ).toBeVisible();
@@ -746,6 +747,7 @@ test.describe("account detail query states", () => {
     await expect(page.locator("#positions").getByRole("status")).toHaveText(
       "Position relationship coverage is unavailable.",
     );
+    await expect(page.locator("#activity, #positions").first()).toHaveId("positions");
     await expect(
       page.locator(".mg-fact").filter({ hasText: "Recorded ties / subnets" }),
     ).toContainText("—");

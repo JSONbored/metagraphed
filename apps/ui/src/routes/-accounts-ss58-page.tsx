@@ -46,12 +46,12 @@ import { isPoolCapital } from "@/lib/metagraphed/validator-principal";
 import { useWatchlist } from "@/lib/metagraphed/watchlist";
 import { Route } from "./accounts.$ss58";
 
-const SECTIONS = [
-  { id: "overview", name: "Overview" },
-  { id: "positions", name: "Positions" },
-  { id: "activity", name: "Activity" },
-  { id: "keys", name: "Participation" },
-] as const;
+const overview = { id: "overview", name: "Overview" };
+const holdings = { id: "positions", name: "Positions" };
+const activity = { id: "activity", name: "Activity" };
+const participation = { id: "keys", name: "Participation" };
+const SECTIONS = [overview, holdings, activity, participation];
+const ACTIVITY_FIRST = [overview, activity, holdings, participation];
 
 // Account detail only needs the display name for position and flow labels.
 // Fetching the directory's complete registry record here adds fields that
@@ -218,11 +218,43 @@ export function AccountDetailPage() {
     })),
   ];
 
+  // Keep failed or incomplete reads visible. Only two confirmed empty
+  // snapshots move activity ahead of the holdings tables.
+  const stake = stakePortfolio?.stake_breakdown;
+  const activityFirst =
+    !positions.isError &&
+    !portfolio.isError &&
+    held?.length === 0 &&
+    positionCount === 0 &&
+    stake?.root_stake_tao === 0 &&
+    stake.alpha_stake_tao === 0 &&
+    stake.subnets.length === 0;
+  const positionSection = (
+    <PositionsSection
+      key="positions"
+      ss58={ss58}
+      nameOf={nameOf}
+      stakePortfolio={stakePortfolio}
+      stakePending={portfolio.isPending}
+    />
+  );
+  const activitySection = (
+    <ActivitySection
+      key="activity"
+      ss58={ss58}
+      nameOf={nameOf}
+      kinds={summary?.event_kinds ?? []}
+      eventCount={summary?.event_count ?? null}
+      summaryPending={summaryQuery.isPending}
+      scanCapped={scanCapped}
+    />
+  );
+
   return (
     <AppShell>
       <ApiSources paths={paths} />
       <AnalyticsPage
-        sections={SECTIONS}
+        sections={activityFirst ? ACTIVITY_FIRST : SECTIONS}
         hero={
           <section id="overview" aria-label="Overview" className="scroll-mt-(--mg-sticky-offset)">
             <EntityHero
@@ -280,21 +312,8 @@ export function AccountDetailPage() {
           </section>
         }
       >
-        <PositionsSection
-          ss58={ss58}
-          nameOf={nameOf}
-          stakePortfolio={stakePortfolio}
-          stakePending={portfolio.isPending}
-        />
+        {activityFirst ? [activitySection, positionSection] : [positionSection, activitySection]}
         <BasketsSection ss58={ss58} />
-        <ActivitySection
-          ss58={ss58}
-          nameOf={nameOf}
-          kinds={summary?.event_kinds ?? []}
-          eventCount={summary?.event_count ?? null}
-          summaryPending={summaryQuery.isPending}
-          scanCapped={scanCapped}
-        />
         <FlowSection
           ss58={ss58}
           window={window}
