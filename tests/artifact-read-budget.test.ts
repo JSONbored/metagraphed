@@ -7,7 +7,14 @@ import { archiveObjectStore } from "../src/archive-object-store.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 
 const budgets: ArtifactReadBudget[] = [];
-beforeEach(() => vi.useFakeTimers({ now: 1_000 }));
+beforeEach(() => {
+  // Match the archive store suite. Count the budget's deadlines while
+  // leaving the stream implementation's immediate callbacks on Node's clock.
+  vi.useFakeTimers({
+    now: 1_000,
+    toFake: ["Date", "setTimeout", "clearTimeout"],
+  });
+});
 afterEach(() => {
   for (const budget of budgets.splice(0)) budget.close();
   vi.restoreAllMocks();
@@ -190,11 +197,13 @@ describe("native archive's budget-aware read port", () => {
     });
     const fixture = legacyFixture(new Response(source));
     const deadline = budget();
+    expect(vi.getTimerCount()).toBe(1);
     const value = await fixture.store.getWithBudget(KEY, deadline);
     await vi.advanceTimersByTimeAsync(0);
     expect(source.locked).toBe(true);
     expect(cancel).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(20);
+    expect(deadline.signal.aborted).toBe(true);
     expect(cancel).toHaveBeenCalledOnce();
     expect(source.locked).toBe(false);
     await expect(value!.json()).rejects.toBeInstanceOf(
