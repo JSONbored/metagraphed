@@ -34,6 +34,13 @@ export const SearchToolsInputSchema = z
         "Exact tool name or words describing the task, for example account history.",
       )
       .meta({ examples: ["get_account_history"] }),
+    compact: z
+      .boolean()
+      .optional()
+      .describe(
+        "Set true for call inputs and permissions without output schemas or optional analytics fields.",
+      )
+      .meta({ examples: [true] }),
     cursor: CursorSchema.optional()
       .describe(
         "Unchanged next_cursor from the previous page; omit to start a search.",

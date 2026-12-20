@@ -52,6 +52,12 @@ test.describe("Subnet candle history", () => {
         });
         await gotoThroughRestart(page, "/subnets/7/chart?interval=5m&range=3d");
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        // A server-rendered candle page can already be fresh at hydration.
+        // Refresh through the browser fixture before following its gap cursor.
+        await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+        await page.getByRole("button", { name: "refresh", exact: true }).click();
+        await expect.poll(() => requested.includes(null)).toBe(true);
+        await expect(page.getByText("1 5m candle", { exact: true })).toBeVisible();
         const next = page.getByRole("button", { name: "Older candles" });
         await next.focus();
         await page.keyboard.press("Enter");

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   DataTable,
@@ -32,6 +33,38 @@ type NameOf = (netuid: number) => string;
 
 const alpha = (units: string | null) => formatAtomicAmount(units, "α");
 
+type PanelProps = { nameOf: NameOf; open: boolean };
+
+export function GammaDetails({ nameOf }: { nameOf: NameOf }) {
+  const panel = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  const hash = useRouterState({ select: (state) => state.location.hash });
+
+  // Router navigation can target a closed panel after the initial document load.
+  useEffect(() => {
+    const target = hash && document.getElementById(hash);
+    if (!target || !panel.current?.contains(target)) return;
+    panel.current.open = true;
+    setOpen(true);
+    target.scrollIntoView();
+  }, [hash]);
+
+  return (
+    <details
+      ref={panel}
+      className="mt-2 min-w-0 border-t border-rule"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="mg-focus-ring min-h-11 cursor-pointer py-3 text-13">
+        Gamma settings, deposits and spending
+      </summary>
+      <ChainGammaEvidence nameOf={nameOf} open={open} />
+      <GammaDepositsEvidence nameOf={nameOf} open={open} />
+      <GammaSpendsEvidence nameOf={nameOf} open={open} />
+    </details>
+  );
+}
+
 /**
  * Which subnets mint gamma, and the highest price each one's alpha mints it
  * at (`SubtensorModule.SubnetGamma*`, with the global `GammaEnabled`). The
@@ -42,8 +75,9 @@ const alpha = (units: string | null) => formatAtomicAmount(units, "α");
  * -- not an eighth page question. Nothing is fetched until the block nears
  * the viewport, and a route that has observed no capture says so.
  */
-export function ChainGammaEvidence({ nameOf }: { nameOf: NameOf }) {
-  const { ref, nearViewport } = useNearViewport<HTMLElement>();
+function ChainGammaEvidence({ nameOf, open }: PanelProps) {
+  const { ref, nearViewport: near } = useNearViewport<HTMLElement>(undefined, open);
+  const nearViewport = open && near;
   useRegisterApiSource(nearViewport ? ["/api/v1/chain/gamma"] : []);
   const [scope, setScope] = useState<GammaScope>("gamma");
   const { data, isPending, isError, error, refetch } = useQuery({
@@ -168,8 +202,9 @@ export function ChainGammaEvidence({ nameOf }: { nameOf: NameOf }) {
  * units are one dollar), with its daily spend cap and whether it has closed.
  * Each account links to its own page.
  */
-export function GammaDepositsEvidence({ nameOf }: { nameOf: NameOf }) {
-  const { ref, nearViewport } = useNearViewport<HTMLElement>();
+function GammaDepositsEvidence({ nameOf, open }: PanelProps) {
+  const { ref, nearViewport: near } = useNearViewport<HTMLElement>(undefined, open);
+  const nearViewport = open && near;
   useRegisterApiSource(nearViewport ? ["/api/v1/gamma/deposits"] : []);
   const { data, isPending, isError, error, refetch } = useQuery({
     ...gammaDepositsQuery(),
@@ -279,8 +314,9 @@ export function GammaDepositsEvidence({ nameOf }: { nameOf: NameOf }) {
  * hotkey has spent at each service on a subnet, read as US dollars. Each
  * hotkey and service links to its own page, where its gamma is itemised.
  */
-export function GammaSpendsEvidence({ nameOf }: { nameOf: NameOf }) {
-  const { ref, nearViewport } = useNearViewport<HTMLElement>();
+function GammaSpendsEvidence({ nameOf, open }: PanelProps) {
+  const { ref, nearViewport: near } = useNearViewport<HTMLElement>(undefined, open);
+  const nearViewport = open && near;
   useRegisterApiSource(nearViewport ? ["/api/v1/gamma/spends"] : []);
   const { data, isPending, isError, error, refetch } = useQuery({
     ...gammaSpendsQuery(),

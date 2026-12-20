@@ -28,11 +28,7 @@ import { ChainNavigation } from "@/components/metagraphed/family-nav/family-navi
 import { HubSections } from "@/components/metagraphed/hub-prose";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
-import {
-  ChainGammaEvidence,
-  GammaDepositsEvidence,
-  GammaSpendsEvidence,
-} from "@/components/metagraphed/chain-hub/gamma";
+import { GammaDetails } from "@/components/metagraphed/chain-hub/gamma";
 import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
 import { ChainSupplyEvidence } from "@/components/metagraphed/chain-hub/supply";
 import { ChainLendingEvidence } from "@/components/metagraphed/chain-hub/lending";
@@ -933,9 +929,7 @@ export function ExplorerPage() {
           after={
             <>
               <ChainEconomicsEvidence />
-              <ChainGammaEvidence nameOf={nameOf} />
-              <GammaDepositsEvidence nameOf={nameOf} />
-              <GammaSpendsEvidence nameOf={nameOf} />
+              <GammaDetails nameOf={nameOf} />
             </>
           }
         />

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "@tanstack/react-router";
 import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
@@ -31,17 +32,12 @@ import { RevenueSection } from "@/components/metagraphed/subnet-detail/revenue";
 import { ValidatorsSection } from "@/components/metagraphed/subnet-detail/validators";
 import { SurfacesSection } from "@/components/metagraphed/subnet-detail/surfaces";
 import { CommitmentsEvidence } from "@/components/metagraphed/subnet-detail/commitments";
-import { MechanismsEvidence } from "@/components/metagraphed/subnet-detail/mechanisms";
-import { WeightDelegatesEvidence } from "@/components/metagraphed/subnet-detail/weight-delegates";
-import { WeightSimilarityEvidence } from "@/components/metagraphed/subnet-detail/weight-similarity";
-import { GammaEvidence } from "@/components/metagraphed/subnet-detail/gamma";
 import { PoolEvidence } from "@/components/metagraphed/subnet-detail/pool";
 import { SubnetAbout } from "@/components/metagraphed/subnet-detail/about";
 import { TreasuryEvidence } from "@/components/metagraphed/subnet-detail/treasury";
 import { ServicesEvidence } from "@/components/metagraphed/subnet-detail/services";
 import { BasketsEvidence } from "@/components/metagraphed/subnet-detail/baskets";
 import { AlphaPoolsEvidence } from "@/components/metagraphed/subnet-detail/alpha-pools";
-import { OwnerInsidersEvidence } from "@/components/metagraphed/subnet-detail/owner-insiders";
 import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity";
 import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
@@ -84,6 +80,14 @@ const apiPaths = (netuid: number) => [
   `/api/v1/subnets/${netuid}/ownership-history`,
   `/api/v1/economics`,
 ];
+
+const EVIDENCE_LINKS = [
+  ["mechanisms", "statistics", "Mechanisms"],
+  ["gamma", "statistics", "Gamma"],
+  ["weight-delegates", "weights", "Weight delegates"],
+  ["weight-similarity", "weights", "Weight similarity"],
+  ["owner-insiders", "holders", "Owner & insiders"],
+] as const;
 
 /** Reader tasks linked through the section anchors. */
 const SECTIONS = [
@@ -379,14 +383,23 @@ export function SubnetDetailPage() {
           <AlphaPoolsEvidence netuid={netuid} notStarted={emissionNotStarted(row, netuid)} />
         </MomentumSection>
         <EmissionSplitSection netuid={netuid} window={window}>
-          <MechanismsEvidence netuid={netuid} />
-          <WeightDelegatesEvidence netuid={netuid} />
-          <WeightSimilarityEvidence netuid={netuid} />
-          <GammaEvidence netuid={netuid} />
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-13" aria-label="Related subnet data">
+            {EVIDENCE_LINKS.map(([id, page, label]) => (
+              <li key={id} id={id}>
+                <Link
+                  to={`/subnets/$netuid/${page}`}
+                  params={{ netuid }}
+                  hash={id}
+                  className="text-ink-strong underline underline-offset-4"
+                >
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
           {/* Root is emitted no TAO, so a revenue-against-emission ledger has
               nothing to measure there and could only ever read "Unavailable". */}
           {isRoot ? null : <RevenueSection netuid={netuid} />}
-          <OwnerInsidersEvidence netuid={netuid} />
         </EmissionSplitSection>
         <PeersSection
           netuid={netuid}

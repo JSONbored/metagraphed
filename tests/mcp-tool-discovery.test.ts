@@ -202,6 +202,36 @@ describe("bounded tool discovery", () => {
     );
   });
 
+  test("compact discovery preserves call constraints, permissions and pagination", async () => {
+    for (const query of ["account", "get_account_history", "search_tools"]) {
+      const read = async (compact: boolean) => {
+        const { body } = await call("search_tools", { query, compact });
+        assert.equal(body.result.isError, false);
+        return body.result.structuredContent;
+      };
+      const full = await read(false);
+      const compact = await read(true);
+      assert.equal(compact.total, full.total);
+      assert.deepEqual(compact.next_cursor, full.next_cursor);
+      assert.ok(compact.tools.length > 0);
+      assert.equal(compact.tools.length, full.tools.length);
+      for (const [index, original] of full.tools.entries()) {
+        const expected = structuredClone(original);
+        delete expected.outputSchema;
+        const schema = expected.inputSchema;
+        delete schema.properties.context;
+        delete schema.properties.conversation_id;
+        delete schema.properties.llm_model;
+        schema.required = schema.required.filter(
+          (field: string) => field !== "context",
+        );
+        assert.deepEqual(compact.tools[index], expected);
+      }
+      assert.ok(JSON.stringify(compact).length < JSON.stringify(full).length);
+      assert.deepEqual(await read(false), full);
+    }
+  });
+
   test("keyword pagination reaches every match without altering definitions", () => {
     const full = listToolDefinitions();
     const expected = full.filter((tool) =>
@@ -332,6 +362,7 @@ describe("bounded tool discovery", () => {
         cursor: { version: "x", query: "account", offset: 10001 },
       },
       { query: "account", unexpected: true },
+      { query: "account", compact: "true" },
     ]) {
       const { body } = await call("search_tools", args);
       assert.equal(body.result.isError, true);

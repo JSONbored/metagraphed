@@ -17,6 +17,7 @@ import {
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
+import { OwnerInsidersEvidence } from "@/components/metagraphed/subnet-detail/owner-insiders";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
@@ -27,6 +28,7 @@ import {
 } from "@/components/metagraphed/subnet-metagraph/holders-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import {
+  HOLDER_LIMIT,
   subnetConcentrationHistoryQuery,
   subnetConcentrationQuery,
   subnetHoldersQuery,
@@ -40,10 +42,8 @@ const SECTIONS = [
   { id: "holders", name: "Holders" },
   { id: "concentration", name: "Concentration" },
   { id: "drift", name: "Drift" },
+  { id: "owner-insiders", name: "Owner & insiders" },
 ] as const;
-
-/** The holders route's own ceiling (its `limit` maximum). */
-const HOLDER_LIMIT = 100;
 
 const share = (value: unknown) => (typeof value === "number" ? formatPct(value, 2) : "—");
 
@@ -371,6 +371,7 @@ export function SubnetHoldersPage() {
           }
           footnote={`stake Gini by UID, one reading a day · ${formatNumber(points.length)} days`}
         />
+        <OwnerInsidersEvidence netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} holder API`} />
       </AnalyticsPage>
     </AppShell>

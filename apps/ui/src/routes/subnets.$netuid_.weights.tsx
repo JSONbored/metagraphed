@@ -27,6 +27,14 @@ export const Route = createFileRoute("/subnets/$netuid_/weights")({
   search: { middlewares: [stripDefaultSearchParams(subnetWeightsSearchSchema)] },
   parseParams: parseSubnetParams,
   stringifyParams: stringifySubnetParams,
+  loaderDeps: ({ search }) => ({ window: search.window }),
+  loader: async ({ context, params, deps }) => {
+    if (!import.meta.env.SSR) return;
+    const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
+    const { subnetWeightSettersQuery } = await import("@/lib/metagraphed/queries");
+    const options = subnetWeightSettersQuery(params.netuid, deps.window);
+    await prefetchOpeningQuery(context.queryClient, options);
+  },
   head: ({ params, match }) => {
     const title = `SN${params.netuid} weights — who sets them, how often, and who agrees | Metagraphed`;
     const description = `The validators setting weights on Bittensor subnet ${params.netuid}: each one's share of weight sets, the gap since its last set in tempos, which are overdue, and how alike their weight vectors are.`;
