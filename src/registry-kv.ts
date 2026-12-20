@@ -125,7 +125,7 @@ async function readGeneration<T>(
           ok: false,
           status: 404,
           code: "artifact_not_found",
-          message: `Artifact not found in registry: ${artifactPath}`,
+          message: "The requested resource was not found.",
         };
       }
       const value = await load(entry);

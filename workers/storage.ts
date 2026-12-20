@@ -280,7 +280,7 @@ export async function readAsset(
       ok: false,
       status: response.status,
       code: "artifact_not_found",
-      message: `Artifact not found in static assets: ${artifactPath}`,
+      message: "The requested resource was not found.",
     };
   }
 
@@ -394,7 +394,7 @@ export async function readR2Object(
       ok: false,
       status: 504,
       code: "r2_timeout",
-      message: `R2 read timed out: ${key}`,
+      message: "The requested resource took too long to load.",
     };
   }
   if (!object) {
@@ -444,7 +444,7 @@ export async function readR2Object(
       ok: false,
       status: 404,
       code: "artifact_not_found",
-      message: `Artifact not found in R2: ${key}`,
+      message: "The requested resource was not found.",
     };
   }
 

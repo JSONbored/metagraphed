@@ -86,6 +86,17 @@ test("readArtifact surfaces the asset error when both tiers miss and the asset w
   assert.equal(result.code, "artifact_not_found");
 });
 
+test("a missing static resource does not echo the lookup path", async () => {
+  const result = await readAsset(
+    { ASSETS: assetsMiss() } as unknown as Env,
+    "/metagraph/unknown-file.json",
+    "git",
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 404);
+  assert.equal(result.message, "The requested resource was not found.");
+});
+
 test("readAsset returns asset_binding_missing when no ASSETS binding is configured (line 105)", async () => {
   const result = await readAsset(
     {} as unknown as Env,
@@ -135,6 +146,7 @@ test("readR2Object returns artifact_not_found when the R2 object is cold", async
   assert.equal(result.ok, false);
   assert.equal(result.status, 404);
   assert.equal(result.code, "artifact_not_found");
+  assert.equal(result.message, "The requested resource was not found.");
 });
 
 test("readR2Object returns r2_timeout when the R2 read hangs", async () => {
@@ -150,6 +162,7 @@ test("readR2Object returns r2_timeout when the R2 read hangs", async () => {
   assert.equal(result.ok, false);
   assert.equal(result.status, 504);
   assert.equal(result.code, "r2_timeout");
+  assert.equal(result.message, "The requested resource took too long to load.");
 });
 
 test("readR2Object returns the raw R2Object unparsed on a hit", async () => {

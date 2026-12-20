@@ -10927,9 +10927,7 @@ async function handleApiRequest(
   }
 
   if (!artifact.ok && !live) {
-    return errorResponse(artifact.code, artifact.message, artifact.status, {
-      artifact_path: artifactPath,
-    });
+    return errorResponse(artifact.code, artifact.message, artifact.status);
   }
 
   /**
