@@ -190,6 +190,22 @@ export function counterpartyRail(
     .slice(0, limit);
 }
 
+/** Native transfers use the two legacy index slots for sender and recipient.
+ * A stake move or a Gamma transfer has its own field meanings. */
+export function accountEventPeer(
+  row: Pick<AccountEvent, "event_kind" | "hotkey" | "coldkey">,
+  ss58: string,
+) {
+  const kind = row.event_kind ?? "—";
+  if (kind !== "Transfer") return { kind, address: row.hotkey };
+  const sender = row.hotkey;
+  const recipient = row.coldkey;
+  if (sender === ss58 && recipient === ss58) return { kind: "Self-transfer", address: ss58 };
+  if (sender === ss58) return { kind: "Sent TAO", address: recipient };
+  if (recipient === ss58) return { kind: "Received TAO", address: sender };
+  return { kind, address: null };
+}
+
 /** The distinct event kinds present, busiest first, for the activity filter. */
 export function eventKindOptions(
   kinds: readonly { kind: string; count: number }[],
