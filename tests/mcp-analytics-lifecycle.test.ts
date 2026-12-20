@@ -2439,6 +2439,19 @@ describe("monotonic timing and safe diagnostics", () => {
     assert.ok(second >= first);
   });
 
+  test("mcpMonotonicNow falls back to wall time without a monotonic clock", () => {
+    const originalDateNow = Date.now;
+    const originalPerformance = globalThis.performance;
+    Date.now = () => 1_700_000_000_000;
+    globalThis.performance = {} as Performance;
+    try {
+      assert.equal(mcpMonotonicNow(), 1_700_000_000_000);
+    } finally {
+      Date.now = originalDateNow;
+      globalThis.performance = originalPerformance;
+    }
+  });
+
   test("mcpSafeErrorSummary keeps the error identity without its arguments", () => {
     const summary = mcpSafeErrorSummary({
       name: "ZodError",
@@ -2448,6 +2461,12 @@ describe("monotonic timing and safe diagnostics", () => {
     assert.equal(summary, "ZodError: internal_error");
     assert.ok(!summary.includes("secret-argument-value"));
     assert.equal(mcpSafeErrorSummary(new Error("boom")), "Error");
+    assert.equal(mcpSafeErrorSummary(null), "Error");
+    assert.equal(
+      mcpSafeErrorSummary({ code: "invalid_params" }),
+      "Error: invalid_params",
+    );
+    assert.equal(mcpSafeErrorSummary({ name: "Error", code: "" }), "Error");
   });
 
   test("batched tool calls each carry a finite duration, including failures", async () => {
@@ -2478,7 +2497,9 @@ describe("monotonic timing and safe diagnostics", () => {
             call.properties.$mcp_duration_ms >= 0,
         );
       }
-      const unknown = posted.find((event) => event.event === "$mcp_unknown_tool");
+      const unknown = posted.find(
+        (event) => event.event === "$mcp_unknown_tool",
+      );
       assert.ok(unknown);
       assert.equal(unknown.properties.$mcp_error_code, "unknown_tool");
       assert.equal(typeof unknown.properties.$mcp_duration_ms, "number");

@@ -19399,11 +19399,7 @@ export function mcpMonotonicNow(): number {
 export function mcpSafeErrorSummary(error: unknown): string {
   const row = rowOf(error);
   const name =
-    typeof row?.name === "string" && row.name.length > 0
-      ? row.name
-      : error instanceof Error
-        ? error.name
-        : "Error";
+    typeof row?.name === "string" && row.name.length > 0 ? row.name : "Error";
   const code =
     typeof row?.code === "string" && row.code.length > 0 ? row.code : undefined;
   return code ? `${name}: ${code}` : name;
@@ -20639,7 +20635,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
       ctx,
       method,
       dispatchOk,
-      Date.now() - startedAt,
+      Math.max(0, mcpMonotonicNow() - startedMonotonic),
       protocolErrorCode,
     );
   }
