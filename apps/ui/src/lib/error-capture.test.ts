@@ -41,4 +41,21 @@ describe("consumeLastCapturedError", () => {
     vi.advanceTimersByTime(5_000);
     expect(consumeLastCapturedError()).toBe(err);
   });
+
+  it("recognizes nested client disconnects without hiding upstream failures", async () => {
+    const { isClientDisconnectError } = await loadModule();
+    const withReset = (message: string) =>
+      Object.assign(new Error(message), { code: "ECONNRESET" });
+    const nested = Object.assign(new Error("h3 swallowed SSR error"), {
+      cause: withReset("aborted"),
+    });
+    expect(isClientDisconnectError(nested)).toBe(true);
+    expect(isClientDisconnectError(withReset("aborted"))).toBe(true);
+    expect(isClientDisconnectError(withReset("read ECONNRESET"))).toBe(false);
+    expect(isClientDisconnectError(new Error("aborted"))).toBe(false);
+    expect(isClientDisconnectError(new Error("ordinary SSR failure"))).toBe(false);
+    expect(isClientDisconnectError(Object.assign(new Error("wrapper"), { cause: "aborted" }))).toBe(
+      false,
+    );
+  });
 });

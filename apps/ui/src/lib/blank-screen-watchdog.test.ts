@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   isBlank,
   measureRenderedHeight,
+  mountBlankScreenWatchdog,
   PRE_HYDRATION_RECOVERY_SCRIPT,
 } from "./blank-screen-watchdog";
 
@@ -57,5 +58,83 @@ describe("watchdog module surface", () => {
     expect(PRE_HYDRATION_RECOVERY_SCRIPT).toContain("unhandledrejection");
     expect(PRE_HYDRATION_RECOVERY_SCRIPT).toContain("location.reload()");
     expect(PRE_HYDRATION_RECOVERY_SCRIPT).not.toContain("document.body.innerHTML");
+  });
+});
+
+describe("mountBlankScreenWatchdog", () => {
+  let cleanup: (() => void) | undefined;
+
+  afterEach(() => {
+    cleanup?.();
+    cleanup = undefined;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  function mountWatchdog() {
+    vi.useFakeTimers();
+    const stored = new Map<string, string>();
+    class FakeHTMLElement {
+      height = 0;
+      childElementCount = 0;
+      parentElement: FakeHTMLElement | null = null;
+      getBoundingClientRect() {
+        return { height: this.height } as DOMRect;
+      }
+    }
+    const root = new FakeHTMLElement();
+    const reload = vi.fn();
+    vi.stubGlobal("HTMLElement", FakeHTMLElement);
+    vi.stubGlobal("window", {
+      getComputedStyle: () => ({
+        display: "block",
+        visibility: "visible",
+        opacity: "1",
+      }),
+      location: { reload },
+    });
+    vi.stubGlobal("document", {
+      visibilityState: "visible",
+      querySelector: () => root,
+      getElementById: () => root,
+      body: root,
+    });
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        stored.set(key, value);
+      },
+      removeItem: (key: string) => {
+        stored.delete(key);
+      },
+    });
+    const onReport = vi.fn();
+    cleanup = mountBlankScreenWatchdog({ onReport });
+    return { root, onReport, reload };
+  }
+
+  it("does not report a first blank measurement that recovers before confirmation", () => {
+    const { root, onReport, reload } = mountWatchdog();
+    vi.advanceTimersByTime(1_500);
+    expect(onReport).not.toHaveBeenCalled();
+    root.height = 100;
+    root.childElementCount = 1;
+    vi.advanceTimersByTime(1_500);
+    expect(onReport).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reports and reloads only after a second measurement confirms blank", () => {
+    const { onReport, reload } = mountWatchdog();
+    vi.advanceTimersByTime(1_500);
+    expect(onReport).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_500);
+    expect(onReport).toHaveBeenCalledWith({
+      visibleHeight: 0,
+      childCount: 0,
+      visuallyHidden: false,
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
