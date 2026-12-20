@@ -11,12 +11,17 @@
 /** "1.23M τ" / "4.5k τ" / "1.23 τ" / "0.1234 τ" -- same thresholds as
  * apps/ui's formatTao. */
 export function formatTao(v?: number | null): string {
+  return formatBalance(v, "τ");
+}
+
+export function formatBalance(v: number | null | undefined, unit: "τ" | "α"): string {
   if (v == null || !Number.isFinite(v)) return "—";
   const magnitude = Math.abs(v);
-  if (magnitude >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M τ`;
-  if (magnitude >= 1_000) return `${(v / 1_000).toFixed(1)}k τ`;
-  if (magnitude >= 1) return `${v.toFixed(2)} τ`;
-  return `${v.toFixed(4)} τ`;
+  if (magnitude >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M ${unit}`;
+  if (magnitude >= 1_000) return `${(v / 1_000).toFixed(1)}k ${unit}`;
+  if (magnitude >= 1) return `${v.toFixed(2)} ${unit}`;
+  if (magnitude > 0 && magnitude < 0.00005) return `${v < 0 ? "-" : ""}<0.0001 ${unit}`;
+  return `${v.toFixed(4)} ${unit}`;
 }
 
 /**

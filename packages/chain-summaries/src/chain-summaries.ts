@@ -13,7 +13,7 @@
 
 import { asDecodedCall, callArgValue, type DecodedCall } from "./extrinsics";
 import { summarizeChainEvent } from "./chain-event-summary";
-import { formatTao, shortHash } from "./format";
+import { formatBalance, formatTao, shortHash } from "./format";
 
 export interface SummaryContext {
   /** The extrinsic's signer, or the account that authored a chain event. */
@@ -49,11 +49,11 @@ function addressLabel(ss58: unknown): string {
   return shortHash(ss58) ?? ss58;
 }
 
-/** Rao (the chain's base unit) → a formatted τ amount, or null when unreadable. */
-function amountLabel(rao: unknown): string | null {
+/** Both TAO and subnet alpha balances use nine decimal places. */
+function amountLabel(rao: unknown, unit: "τ" | "α" = "τ"): string | null {
   const n = typeof rao === "number" ? rao : typeof rao === "string" ? Number(rao) : null;
   if (n == null || !Number.isFinite(n)) return null;
-  return formatTao(n / 1e9);
+  return formatBalance(n / 1e9, unit);
 }
 
 function fmtNumber(value: unknown): string | null {
@@ -67,7 +67,13 @@ type CallTemplate = (args: unknown, ctx: SummaryContext) => string | null;
 function stakeMoveTemplate(verb: string, prep: string, amountKey: string): CallTemplate {
   return (callArgs, ctx) => {
     const netuid = subnetLabel(callArgValue(callArgs, "netuid"));
-    const amount = amountLabel(callArgValue(callArgs, amountKey));
+    // Modern removals take alpha. Older calls can carry a TAO amount
+    // under the same name, so read the descriptor of this argument.
+    const type = Array.isArray(callArgs)
+      ? callArgs.find((arg) => arg?.name === amountKey)?.type
+      : undefined;
+    const unit = type === "AlphaBalance" || type === "Compact<AlphaBalance>" ? "α" : "τ";
+    const amount = amountLabel(callArgValue(callArgs, amountKey), unit);
     const hotkey = callArgValue(callArgs, "hotkey");
     if (!netuid || !amount) return null;
     return `${addressLabel(ctx.signer)} ${verb} ${amount} ${prep} ${addressLabel(hotkey)} on ${netuid}.`;
@@ -484,6 +490,9 @@ const EVENT_TEMPLATES: Record<string, EventTemplate> = {
   "Lending.PositionClosed": lendingEvent("Short closed"),
   "Lending.InterestCharged": lendingEvent("Short interest charged"),
   "Lending.ShortDefaulted": lendingEvent("Short defaulted"),
+  "Lending.ShortRootCollateralLocked": lendingEvent("Root collateral locked for a short"),
+  "Lending.ShortRootCollateralDrawn": lendingEvent("Root collateral drawn for a short"),
+  "Lending.ShortRootCollateralReleased": lendingEvent("Root collateral released from a short"),
   "Lending.ShortExpired": lendingEvent("Short expired"),
   "Lending.ShortOverdue": lendingEvent("Short overdue"),
   "Lending.ShortSettledOnDissolution": lendingEvent("Short settled at dissolution"),
