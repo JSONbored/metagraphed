@@ -253,6 +253,8 @@ test.describe("homepage secondary analytics", () => {
 
     const economicReading = page.locator(".mg-live-block-value").first();
     await expect(economicReading).toBeVisible();
+    await expect(economicReading).toHaveCSS("font-size", "13px");
+    await expect(page.locator(".mg-home-pulse-head > span")).toHaveCSS("font-size", "13px");
     const valueLayout = await economicReading.evaluate((element) => {
       const styles = getComputedStyle(element);
       return {
