@@ -54,8 +54,8 @@ describe("consumeLastCapturedError", () => {
     expect(isClientDisconnectError(withReset("read ECONNRESET"))).toBe(false);
     expect(isClientDisconnectError(new Error("aborted"))).toBe(false);
     expect(isClientDisconnectError(new Error("ordinary SSR failure"))).toBe(false);
-    expect(
-      isClientDisconnectError(Object.assign(new Error("wrapper"), { cause: "aborted" })),
-    ).toBe(false);
+    expect(isClientDisconnectError(Object.assign(new Error("wrapper"), { cause: "aborted" }))).toBe(
+      false,
+    );
   });
 });
