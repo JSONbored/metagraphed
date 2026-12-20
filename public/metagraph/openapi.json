@@ -21000,7 +21000,7 @@
             ]
           },
           "from": {
-            "description": "Native TAO Transfer sender, also returned as hotkey.",
+            "description": "Address that sent the native TAO in this Transfer.",
             "type": [
               "string",
               "null"
@@ -21057,7 +21057,7 @@
             ]
           },
           "to": {
-            "description": "Native TAO Transfer recipient, also returned as coldkey.",
+            "description": "Address that received the native TAO in this Transfer.",
             "type": [
               "string",
               "null"

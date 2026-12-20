@@ -3107,10 +3107,10 @@ type AccountEvent {
   hotkey: String
   coldkey: String
 
-  """Native TAO Transfer sender, also returned as hotkey."""
+  """Address that sent the native TAO in this Transfer."""
   from: String
 
-  """Native TAO Transfer recipient, also returned as coldkey."""
+  """Address that received the native TAO in this Transfer."""
   to: String
   netuid: Int
   uid: Int

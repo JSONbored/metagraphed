@@ -385,14 +385,14 @@ export type AccountEvent = {
   event_index?: Maybe<Scalars['Int']['output']>;
   event_kind?: Maybe<Scalars['String']['output']>;
   extrinsic_index?: Maybe<Scalars['Int']['output']>;
-  /** Native TAO Transfer sender, also returned as hotkey. */
+  /** Address that sent the native TAO in this Transfer. */
   from?: Maybe<Scalars['String']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
   netuid?: Maybe<Scalars['Int']['output']>;
   observed_at?: Maybe<Scalars['String']['output']>;
   price_at_tx?: Maybe<Scalars['Float']['output']>;
   price_basis?: Maybe<Scalars['String']['output']>;
-  /** Native TAO Transfer recipient, also returned as coldkey. */
+  /** Address that received the native TAO in this Transfer. */
   to?: Maybe<Scalars['String']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
   usd_at_tx?: Maybe<Scalars['Float']['output']>;
