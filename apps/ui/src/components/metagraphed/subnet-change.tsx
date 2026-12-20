@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { FilterSelect } from "@jsonbored/ui-kit";
 import { formatAbsoluteTime, formatNumber } from "@/lib/metagraphed/format";
 import type { SubnetTimelineEntry } from "@/lib/metagraphed/types";
+import { AddressDisplay } from "./address-display";
 
 const labels: Record<string, string> = {
   registered: "Registration",
@@ -45,11 +46,7 @@ export function ChangeKind({
 }
 
 export function Account({ ss58 }: { ss58: string }) {
-  return (
-    <Link className="break-all underline underline-offset-2" to="/accounts/$ss58" params={{ ss58 }}>
-      {ss58}
-    </Link>
-  );
+  return <AddressDisplay ss58={ss58} fallback={ss58} />;
 }
 
 export function Block({ height }: { height: number }) {
