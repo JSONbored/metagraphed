@@ -30,6 +30,14 @@ export const Route = createFileRoute("/subnets/$netuid_/registrations")({
   search: { middlewares: [stripDefaultSearchParams(subnetRegistrationsSearchSchema)] },
   parseParams: parseSubnetParams,
   stringifyParams: stringifySubnetParams,
+  loaderDeps: ({ search }) => ({ window: search.window }),
+  loader: async ({ context, params, deps }) => {
+    if (!import.meta.env.SSR) return;
+    const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
+    const { subnetRegistrationsQuery } = await import("@/lib/metagraphed/queries");
+    const options = subnetRegistrationsQuery(params.netuid, deps.window);
+    await prefetchOpeningQuery(context.queryClient, options);
+  },
   head: ({ params, match }) => {
     const title = `SN${params.netuid} registrations — cost, arrivals and evictions | Metagraphed`;
     const description = `What it costs to register on Bittensor subnet ${params.netuid}, every recent registration, and the UIDs each one displaced with how long they held their slot.`;

@@ -29,6 +29,14 @@ export const Route = createFileRoute("/subnets/$netuid_/statistics")({
   search: { middlewares: [stripDefaultSearchParams(subnetStatisticsSearchSchema)] },
   parseParams: parseSubnetParams,
   stringifyParams: stringifySubnetParams,
+  loaderDeps: ({ search }) => ({ window: search.window }),
+  loader: async ({ context, params, deps }) => {
+    if (!import.meta.env.SSR) return;
+    const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
+    const { subnetHistoryQuery } = await import("@/lib/metagraphed/queries");
+    const options = subnetHistoryQuery(params.netuid, deps.window);
+    await prefetchOpeningQuery(context.queryClient, options);
+  },
   head: ({ params, match }) => {
     const title = `SN${params.netuid} statistics — stake, price, pool and distribution by day | Metagraphed`;
     const description = `Bittensor subnet ${params.netuid} day by day: total stake, emission, alpha price, TAO in pool, emission share, validators, active UIDs, incentive and dividend inequality, yield and the permit floor, with every hyperparameter change.`;

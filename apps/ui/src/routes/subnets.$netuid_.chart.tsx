@@ -39,6 +39,22 @@ export const Route = createFileRoute("/subnets/$netuid_/chart")({
   search: { middlewares: [stripDefaultSearchParams(subnetChartSearchSchema)] },
   parseParams: parseSubnetParams,
   stringifyParams: stringifySubnetParams,
+  loaderDeps: ({ search: { interval, range, before } }) => ({ interval, range, before }),
+  loader: async ({ context, params, deps }) => {
+    if (!import.meta.env.SSR) return;
+    const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
+    const { rangeDays, resolveRange } =
+      await import("@/components/metagraphed/subnet-chart/chart-logic");
+    const { historyCursor } = await import("@/lib/metagraphed/history-cursor");
+    const { subnetOhlcQuery } = await import("@/lib/metagraphed/subnet-ohlc-query");
+    const { interval, range, before } = deps;
+    const options = subnetOhlcQuery(params.netuid, {
+      interval,
+      days: rangeDays(resolveRange(interval, range)),
+      before: historyCursor.parse(before) || undefined,
+    });
+    await prefetchOpeningQuery(context.queryClient, options);
+  },
   head: ({ params, match }) => {
     const title = `SN${params.netuid} price chart — alpha candles and volume | Metagraphed`;
     const description = `Open, high, low and close of Bittensor subnet ${params.netuid}'s alpha price in five-minute to weekly candles, in TAO or US dollars, with what traded in each, from the chain's stake events.`;
