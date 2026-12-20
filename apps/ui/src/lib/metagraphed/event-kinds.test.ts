@@ -12,8 +12,12 @@ describe("eventKindCategory", () => {
     expect(eventKindCategory("StakeAdded")).toBe("stake");
     expect(eventKindCategory("AxonServed")).toBe("serving");
     expect(eventKindCategory("Transfer")).toBe("transfer");
-    expect(Object.keys(EVENT_KIND_CATEGORIES)).toHaveLength(134);
+    expect(Object.keys(EVENT_KIND_CATEGORIES)).toHaveLength(137);
     expect(eventKindCategory("PositionClosed")).toBe("lending");
+    expect(eventKindCategory("ShortRootCollateralDrawn")).toBe("lending");
+    expect(eventKindLabel("ShortRootCollateralLocked")).toBe(
+      "Root stake locked as short collateral",
+    );
     expect(eventKindCategoryLabel("lending")).toBe("Lending");
     expect(eventKindLabel("PositionClosed")).toBe("Short closed");
   });

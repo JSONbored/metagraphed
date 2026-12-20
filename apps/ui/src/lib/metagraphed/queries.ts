@@ -549,6 +549,7 @@ function normalizeEconomicsSubnets(value: unknown): SubnetEconomics[] {
         alpha_market_cap_tao: optionalNumber(item.alpha_market_cap_tao),
         alpha_fdv_tao: optionalNumber(item.alpha_fdv_tao),
         registration_allowed: booleanValue(item.registration_allowed),
+        staker_yield_bps: optionalNumber(item.staker_yield_bps),
       } satisfies SubnetEconomics,
     ];
   });
@@ -972,6 +973,7 @@ const ECONOMICS_DETAIL_FIELDS = [
   "owner_coldkey",
   "owner_hotkey",
   "first_emission_block",
+  "staker_yield_bps",
 ] as const;
 
 type EconomicsFields = "all" | "detail" | "directory" | "identity";
@@ -1017,14 +1019,16 @@ export const economicsQuery = ({ fields = "all" }: { fields?: EconomicsFields } 
   queryOptions({
     queryKey: k("economics", fields),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<{ subnets?: unknown; chain_state?: unknown }>(
-        "/api/v1/economics",
-        {
-          params: fields === "all" ? undefined : { fields: ECONOMICS_FIELDS[fields].join(",") },
-          signal,
-        },
-      );
+      const res = await apiFetch<{
+        subnets?: unknown;
+        chain_state?: unknown;
+        captured_at?: unknown;
+      }>("/api/v1/economics", {
+        params: fields === "all" ? undefined : { fields: ECONOMICS_FIELDS[fields].join(",") },
+        signal,
+      });
       const rows = normalizeEconomicsSubnets(res.data?.subnets);
+      const capturedAt = optionalString(res.data?.captured_at);
       return {
         data:
           fields === "all"
@@ -1033,9 +1037,13 @@ export const economicsQuery = ({ fields = "all" }: { fields?: EconomicsFields } 
                 Object.fromEntries(ECONOMICS_FIELDS[fields].map((field) => [field, row[field]])),
               ),
         capacity: subnetCapacity(res.data?.chain_state),
+        capturedAt: isUsableTimestamp(capturedAt) ? capturedAt : null,
         meta: res.meta,
         url: res.url,
-      } as ApiResult<SubnetEconomics[]> & { capacity: SubnetCapacity | null };
+      } as ApiResult<SubnetEconomics[]> & {
+        capacity: SubnetCapacity | null;
+        capturedAt: string | null;
+      };
     },
     staleTime: STALE_MED,
   });

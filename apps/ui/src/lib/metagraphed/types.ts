@@ -1770,6 +1770,12 @@ export interface SubnetEconomics {
    * forms (alpha pools, dividends, incentive) exists for it yet.
    */
   first_emission_block?: number | null;
+  /**
+   * The chain's own trailing measurement of what alpha stakers earn, in basis
+   * points a year (`SubnetStakerYieldEma`, runtime 508+). Absent before a
+   * subnet's first sample.
+   */
+  staker_yield_bps?: number;
   /** Proxy metrics (#3361): alpha_price × total_stake, and alpha_price × ALPHA_MAX_SUPPLY. */
   alpha_market_cap_tao?: number;
   alpha_fdv_tao?: number;

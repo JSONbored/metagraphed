@@ -45,6 +45,9 @@ export function formatTao(v?: number | null): string {
   return formatAmount(v, "τ");
 }
 
+/** The smallest amount the four-decimal tier can show. */
+const DUST_FLOOR = 0.0001;
+
 /**
  * {@link formatTao} for any unit: the same magnitude tiering with the caller's
  * symbol.
@@ -60,6 +63,12 @@ export function formatAmount(v: number | null | undefined, unit: string): string
   if (magnitude >= 1_000_000) return joinAmountUnit(`${(v / 1_000_000).toFixed(2)}M`, unit);
   if (magnitude >= 1_000) return joinAmountUnit(`${(v / 1_000).toFixed(1)}k`, unit);
   if (magnitude >= 1) return joinAmountUnit(v.toFixed(2), unit);
+  // Dust is not nothing. A real amount under half the last shown place used
+  // to round to "0.0000τ", the same string as an exact zero, so a fee or a
+  // transfer of a few rao read as free or empty.
+  if (magnitude > 0 && magnitude < DUST_FLOOR / 2) {
+    return joinAmountUnit(`${v < 0 ? "-" : ""}<${DUST_FLOOR.toFixed(4)}`, unit);
+  }
   return joinAmountUnit(v.toFixed(4), unit);
 }
 

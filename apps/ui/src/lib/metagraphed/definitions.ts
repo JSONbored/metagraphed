@@ -70,6 +70,8 @@ export const DEFINITIONS = {
   "Unconverted gamma": "Alpha minted for gamma that has not been converted yet.",
   "Swap fee":
     "The share of each swap this subnet's pool keeps, from the chain's rate in parts of 65,535.",
+  "Staker yield":
+    "What alpha stakers earned a year after validator take, as the chain measures it: a trailing average, not a forecast.",
   "Total stake": "All TAO and alpha staked to this subnet's validators, valued in TAO.",
   "Stake value (τ)": "All TAO and alpha staked to this validator, valued in TAO.",
   "Validator take": "The share of rewards a validator keeps before paying its nominators.",
