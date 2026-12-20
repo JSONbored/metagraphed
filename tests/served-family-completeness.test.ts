@@ -1426,6 +1426,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/blocks.ts", symbol: "economic_activity_tao" },
     ],
   },
+  "0141_finney_509_post_state.sql": {
+    // One finalized header correction, no new relations.
+    tables: [],
+    anchors: [],
+  },
   "0140_chain_accounts_cover_ss58.sql": {
     // A covering index so the row render's signer lateral answers ss58 from
     // the index alone; no table and no surface change, the read it serves
