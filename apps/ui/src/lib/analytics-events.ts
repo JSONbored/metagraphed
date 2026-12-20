@@ -15,7 +15,7 @@ export type McpHarness = "claude" | "cursor" | "curl";
 export type McpInstallSurface = "home" | "agents";
 export type RegistrySnippetLanguage = "url" | "curl" | "js" | "python";
 export type RegistryWatchlistKind = "subnet" | "validator" | "account";
-export type SearchSurface = "palette";
+export type SearchSurface = "palette" | "home";
 export type ComparisonKind = "subnets" | "validators";
 
 export const MCP_HARNESSES: readonly McpHarness[] = ["claude", "cursor", "curl"];
@@ -39,7 +39,7 @@ export interface ProductEventProperties {
   star_added: { kind: RegistryWatchlistKind; watched_count: number };
   star_removed: { kind: RegistryWatchlistKind; watched_count: number };
   /**
-   * A palette search settled -- its length and how many results it found,
+   * A search settled -- its length and how many results it found,
    * never the text. A `result_count` of 0 is the zero-result signal.
    */
   search_settled: { surface: SearchSurface; query_length: number; result_count: number };
@@ -79,4 +79,19 @@ export function captureProductEvent<K extends ProductEventName>(
   properties: ProductEventProperties[K],
 ): void {
   captureEvent(name, boundedProperties(properties));
+}
+
+/** Failures must not count as zero matches. Only counts reach analytics. */
+export function captureSearchOutcome(
+  surface: SearchSurface,
+  queryLength: number,
+  resultCount: number,
+  incomplete: boolean,
+): void {
+  if (queryLength === 0 || (incomplete && resultCount === 0)) return;
+  captureProductEvent("search_settled", {
+    surface,
+    query_length: queryLength,
+    result_count: resultCount,
+  });
 }

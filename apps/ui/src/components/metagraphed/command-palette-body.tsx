@@ -59,7 +59,7 @@ import {
 import { isCopySelectedKey } from "@/lib/metagraphed/command-palette-keys";
 import { shouldShowAskRow } from "@/lib/metagraphed/ask-mode";
 import { getDocsNav } from "@/lib/docs-nav.functions";
-import { captureProductEvent } from "@/lib/analytics-events";
+import { captureProductEvent, captureSearchOutcome } from "@/lib/analytics-events";
 import type { AskAnswerData, AskCitation } from "@/lib/metagraphed/types";
 import {
   describeAskError,
@@ -452,22 +452,6 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     ),
   );
 
-  // Track zero-result + top queries (only once per settled query)
-  const lastTracked = useRef<string>("");
-  useEffect(() => {
-    if (!debounced || isFetching) return;
-    if (lastTracked.current === debounced) return;
-    lastTracked.current = debounced;
-    trackQuery(debounced, allHits.length);
-    // The same settle, as a real product event (#14231): its length and
-    // result count only. The query text stays in this browser.
-    captureProductEvent("search_settled", {
-      surface: "palette",
-      query_length: debounced.trim().length,
-      result_count: allHits.length,
-    });
-  }, [debounced, isFetching, allHits.length]);
-
   const recentSet = useMemo(() => new Set(recent.map((r) => r.toLowerCase())), [recent]);
 
   const hits = useMemo(() => {
@@ -487,7 +471,7 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
   // baked in at build time, so an Infinity staleTime is correct here, unlike
   // the API-freshness-driven STALE_* constants used by the search queries
   // above).
-  const { data: docsNav } = useQuery({
+  const { data: docsNav, isFetching: fetchingDocs } = useQuery({
     queryKey: ["docs-nav"],
     queryFn: () => getDocsNav(),
     staleTime: Infinity,
@@ -746,15 +730,25 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
 
   const showSuggestions = !debounced;
 
+  // Count every matching group, including direct jumps and pages. An
+  // unavailable index cannot establish a zero-result search.
+  const resultCount =
+    hits.length + semanticHits.length + filteredRoutes.length + navigateTargets.length;
   const showNoMatches =
-    debounced &&
-    !searchPending &&
-    !searchGuidance &&
-    !isIndexSearchError &&
-    hits.length === 0 &&
-    semanticHits.length === 0 &&
-    filteredRoutes.length === 0 &&
-    navigateTargets.length === 0;
+    debounced && !searchPending && !searchGuidance && !isIndexSearchError && resultCount === 0;
+  const lastTracked = useRef("");
+  useEffect(() => {
+    if (!debounced) {
+      lastTracked.current = "";
+      return;
+    }
+    if (!open || view !== "results" || searchPending || fetchingDocs) return;
+    if (isIndexSearchError && resultCount === 0) return;
+    if (lastTracked.current === debounced) return;
+    lastTracked.current = debounced;
+    trackQuery(debounced, resultCount);
+    captureSearchOutcome("palette", debounced.length, resultCount, isIndexSearchError);
+  }, [debounced, open, view, searchPending, fetchingDocs, isIndexSearchError, resultCount]);
 
   const filterSubnetsByQuery = useCallback(() => {
     pushRecent(debounced);

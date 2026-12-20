@@ -12,7 +12,7 @@ import {
 import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { searchResolveQuery, semanticSearchQuery } from "@/lib/metagraphed/queries";
 import { classNames } from "@/lib/metagraphed/format";
-import { captureProductEvent } from "@/lib/analytics-events";
+import { captureProductEvent, captureSearchOutcome } from "@/lib/analytics-events";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import {
   explicitSearchDestination,
@@ -156,7 +156,7 @@ function ResultRow({ result }: { result: SemanticSearchResult }) {
   );
 
   return (
-    <li>
+    <li data-search-kind={result.type ?? "semantic"}>
       <ResultLink
         destination={destination}
         ariaLabel={
@@ -201,7 +201,7 @@ type IdentifierMatch =
 
 function IdentifierRow({ match }: { match: IdentifierMatch }) {
   return (
-    <li>
+    <li data-search-kind={match.kind}>
       <a href={match.ui_path} className="block px-3 py-2 hover:bg-card">
         <div className="flex items-center gap-2">
           <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-10 text-ink-muted">
@@ -281,7 +281,7 @@ function KeywordResultRow({ result }: { result: SearchIndexHit }) {
     </div>
   );
   return (
-    <li>
+    <li data-search-kind={result.kind ?? result.type ?? "keyword"}>
       <ResultLink
         destination={destination}
         ariaLabel={
@@ -357,12 +357,23 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
       ];
   const indexedResults = indexSearch.data?.data ?? [];
 
+  // Record exactly one outcome per submission, including a cached result
+  // or an explicit retry. The fallback runs only after a semantic failure.
+  const [submission, setSubmission] = useState(0);
+  const recorded = useRef(0);
+  const pending = resolved.isFetching || searchIsFetching;
+  const failed = semantic.isError && indexSearch.isError;
+  const results = semantic.isError ? indexedResults : semantic.data?.data.results;
+  const count = matches.length + (results?.length ?? 0);
   useEffect(() => {
-    if (!searchIsFetching && startedAtRef.current != null) {
+    if (!submitted || pending || recorded.current === submission) return;
+    recorded.current = submission;
+    if (startedAtRef.current != null) {
       setLatencyMs(Date.now() - startedAtRef.current);
       startedAtRef.current = null;
     }
-  }, [searchIsFetching]);
+    captureSearchOutcome("home", submitted.length, count, failed || resolved.isError);
+  }, [submitted, submission, pending, failed, resolved.isError, count]);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -370,6 +381,7 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
     if (!trimmed) return;
     captureProductEvent("agent_live_test_run", { mode: "search" });
     startedAtRef.current = Date.now();
+    setSubmission((value) => value + 1);
     setLatencyMs(null);
     // Resubmitting the same query retries every failed lookup.
     if (trimmed === submitted) {
@@ -384,7 +396,20 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
   const landing = variant === "landing";
 
   return (
-    <div className={classNames("mg-search-box", landing && "mg-search-box--landing")}>
+    <div
+      className={classNames("mg-search-box", landing && "mg-search-box--landing")}
+      onClickCapture={(event) => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest("a[href]");
+        const kind = link?.closest("[data-search-kind]")?.getAttribute("data-search-kind");
+        if (!link || !kind) return;
+        captureProductEvent("search_result_selected", {
+          surface: "home",
+          kind,
+          external: link.getAttribute("target") === "_blank",
+        });
+      }}
+    >
       <form
         onSubmit={onSubmit}
         className={
