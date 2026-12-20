@@ -1256,6 +1256,19 @@ describe("fixture detail API", () => {
     );
   });
 
+  test("a missing fixture reports the error without a storage path", async () => {
+    const res = await handleRequest(
+      req("/api/v1/fixtures/7:subnet-api:missing"),
+      env() as unknown as Env,
+      {},
+    );
+    assert.equal(res.status, 404);
+    const body = await parseJsonBody(res, ErrorEnvelopeSchema);
+    assert.equal(body.error.code, "artifact_not_found");
+    assert.equal(body.error.message, "The requested resource was not found.");
+    assert.equal(body.meta.artifact_path, undefined);
+  });
+
   test("fixture detail route rejects traversal-like surface ids", async () => {
     const res = await handleRequest(
       req("/api/v1/fixtures/..%2Fsecrets"),

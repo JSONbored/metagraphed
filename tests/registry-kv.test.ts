@@ -109,6 +109,7 @@ test("a readable current manifest does not resurrect removed paths", async () =>
   if (result.ok) throw new Error("unexpected hit");
   assert.equal(result.status, 404);
   assert.equal(result.code, "artifact_not_found");
+  assert.equal(result.message, "The requested resource was not found.");
   assert.equal(get.mock.calls.length, 1);
 });
 
