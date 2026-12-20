@@ -205,7 +205,10 @@ const upgrade509 =
 
 test("the 509 correction changes only the matching Finney header and is idempotent", async () => {
   const fix = readFileSync(
-    new URL("../migrations/postgres/0141_finney_509_post_state.sql", import.meta.url),
+    new URL(
+      "../migrations/postgres/0141_finney_509_post_state.sql",
+      import.meta.url,
+    ),
     "utf8",
   );
   const apply = () => db.exec(`BEGIN; ${fix} COMMIT;`);
@@ -217,16 +220,31 @@ test("the 509 correction changes only the matching Finney header and is idempote
     FROM (VALUES ('finney'), ('testnet')) t(net);
   `);
   const versions = async () =>
-    (await db.query("SELECT spec_version FROM chain.blocks ORDER BY network_id")).rows;
+    (
+      await db.query(
+        "SELECT spec_version FROM chain.blocks ORDER BY network_id",
+      )
+    ).rows;
   await apply();
   await apply();
-  assert.deepEqual(await versions(), [{ spec_version: 509 }, { spec_version: 508 }]);
+  assert.deepEqual(await versions(), [
+    { spec_version: 509 },
+    { spec_version: 508 },
+  ]);
   await db.exec("UPDATE chain.blocks SET spec_version = 507");
   await apply();
-  assert.deepEqual(await versions(), [{ spec_version: 507 }, { spec_version: 507 }]);
-  await db.exec("UPDATE chain.blocks SET spec_version = 508, block_hash = sha256('wrong'::bytea)");
+  assert.deepEqual(await versions(), [
+    { spec_version: 507 },
+    { spec_version: 507 },
+  ]);
+  await db.exec(
+    "UPDATE chain.blocks SET spec_version = 508, block_hash = sha256('wrong'::bytea)",
+  );
   await apply();
-  assert.deepEqual(await versions(), [{ spec_version: 508 }, { spec_version: 508 }]);
+  assert.deepEqual(await versions(), [
+    { spec_version: 508 },
+    { spec_version: 508 },
+  ]);
 });
 
 test("a fresh import and replay preserve the verified upgrade post-state", async () => {
@@ -239,7 +257,11 @@ test("a fresh import and replay preserve the verified upgrade post-state", async
   await core.write("finney", rows);
   assert.equal(rows.blockRows[1]!.spec_version, 508);
   assert.deepEqual(
-    (await db.query("SELECT spec_version FROM chain.blocks ORDER BY block_number")).rows,
+    (
+      await db.query(
+        "SELECT spec_version FROM chain.blocks ORDER BY block_number",
+      )
+    ).rows,
     [{ spec_version: 508 }, { spec_version: 509 }],
   );
 });
