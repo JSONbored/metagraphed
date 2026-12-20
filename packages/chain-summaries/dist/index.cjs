@@ -711,7 +711,16 @@ function childkeyCount(children) {
   if (!children.every((entry) => Array.isArray(entry) && entry.length === 2)) return null;
   return children.length;
 }
+function poolTaxRate(args) {
+  const bps = unwrapScalar(callArgValue(args, "bps"));
+  if (typeof bps !== "number" || !Number.isInteger(bps) || bps < 0 || bps > 5e3) return null;
+  return bps === 0 ? "off" : `${bps / 100}% (${bps} bps)`;
+}
 var CALL_TEMPLATES = {
+  "AdminUtils.sudo_set_pool_liquidity_tax_bps": (args) => {
+    const rate = poolTaxRate(args);
+    return rate ? `Requested annual pool liquidity tax setting of ${rate}.` : null;
+  },
   "SubtensorModule.set_children": (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const count = childkeyCount(callArgValue(args, "children"));
@@ -881,7 +890,36 @@ function lendingSwitch(mode) {
     return `${mode} ${value ? "enabled" : "disabled"}.`;
   };
 }
+function taxAmount(raw) {
+  const value = unwrapScalar(raw);
+  if (typeof value !== "string" && !(typeof value === "number" && Number.isSafeInteger(value)))
+    return null;
+  const digits = String(value);
+  if (!/^(0|[1-9][0-9]{0,19})$/.test(digits) || BigInt(digits) > 18446744073709551615n) return null;
+  const padded = digits.padStart(10, "0");
+  const fraction = padded.slice(-9).replace(/0+$/, "");
+  return padded.slice(0, -9) + (fraction ? "." + fraction : "");
+}
 var EVENT_TEMPLATES = {
+  "SubtensorModule.PoolLiquidityTaxBpsSet": (args) => {
+    const rate = poolTaxRate(args);
+    return rate ? `Annual pool liquidity tax set to ${rate}.` : null;
+  },
+  "SubtensorModule.PoolLiquidityTaxed": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const tao = taxAmount(callArgValue(args, "tao_burned"));
+    const alpha = taxAmount(callArgValue(args, "alpha_burned"));
+    if (!subnet || tao === null || alpha === null) return null;
+    const start = unwrapScalar(callArgValue(args, "start_block"));
+    const end = unwrapScalar(callArgValue(args, "end_block"));
+    let period = "this block";
+    if (start !== void 0 || end !== void 0) {
+      if (typeof start !== "number" || typeof end !== "number" || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start)
+        return null;
+      period = start === end ? `block ${fmtNumber(start)}` : `blocks ${fmtNumber(start)}\u2013${fmtNumber(end)}`;
+    }
+    return `${subnet} pool tax for ${period} removed ${tao} \u03C4 and recycled ${alpha} \u03B1.`;
+  },
   "SubtensorModule.SetChildrenScheduled": (args) => {
     const values = asPositionalArgs(args);
     if (values?.length !== 4) return null;

@@ -183,6 +183,7 @@ const DESCRIPTION_SCORE = 1;
 // Task vocabulary travels with the specific operation. A global synonym
 // for "calculated" would promote emissions even on a fee question.
 const TASK_VOCABULARY = new Map([
+  ["list_chain_events", "pool liquidity tax events poolliquiditytaxed"],
   [
     "get_emission_pipeline",
     "subnet emissions calculated calculation formula explain",

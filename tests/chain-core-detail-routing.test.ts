@@ -247,6 +247,18 @@ describe("loadExtrinsicsHeadHotTier", () => {
 });
 
 describe("formatChainEvent", () => {
+  test("preserves the two pool tax legs and the reported block range", () => {
+    const event = formatChainEvent({
+      pallet: "SubtensorModule",
+      method: "PoolLiquidityTaxed",
+      args: '{"netuid":[18],"start_block":9765213,"end_block":9767013,"tao_burned":[1118709040],"alpha_burned":[433664363070]}',
+    });
+    assert.equal(
+      event?.summary,
+      "SN18 pool tax for blocks 9,765,213–9,767,013 removed 1.11870904 τ and recycled 433.66436307 α.",
+    );
+  });
+
   test("keeps runtime u64 and u128 arguments exact across the text storage boundary", () => {
     const event = formatChainEvent({
       pallet: "SubtensorModule",
