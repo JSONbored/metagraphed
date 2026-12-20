@@ -335,6 +335,53 @@ beforeEach(() => {
 });
 
 describe("analytics edge cache", () => {
+  test("Gamma reads reuse healthy responses and retry unavailable stores", async () => {
+    originalCaches = globalWithCaches.caches;
+    const cache = mockCaches();
+    cache.install();
+    const rows = vi.fn(async () => [
+      {
+        coldkey: "5A",
+        hotkey: "5B",
+        netuid: 1,
+        balance: "1",
+        captured_at: 1_796_000_000_000,
+      },
+    ]);
+    const spends = vi.fn(async () => ({
+      observation: { block: 102, observed_at_ms: 1_796_000_000_000 },
+      rows: [],
+      count: 0,
+      total: "0",
+    }));
+    const cold = analyticsEnv([]);
+    const env = {
+      ...cold,
+      GAMMA_DEPOSITS_STORE: { rows },
+      GAMMA_LEDGER_STORE: {
+        spends,
+        account: vi.fn(),
+        balanceHistory: vi.fn(),
+        depositHistory: vi.fn(),
+      },
+    };
+    for (const feed of ["deposits", "spends"]) {
+      const url = `https://api.metagraph.sh/api/v1/gamma/${feed}`;
+      const read = (source: typeof cold) =>
+        handleRequest(new Request(url), mockEnv(source) as unknown as Env, ctx);
+      const declined = await read(cold);
+      assert.ok(declined.headers.has(DEGRADED_HEADER));
+      const first = await read(env);
+      assert.equal(first.headers.get("x-metagraph-cache"), "miss");
+      const second = await read(env);
+      assert.equal(second.headers.get("x-metagraph-cache"), "hit");
+      assert.equal(await second.text(), await first.text());
+    }
+    assert.equal(rows.mock.calls.length, 1);
+    assert.equal(spends.mock.calls.length, 1);
+    assert.equal(cache.putKeys.length, 2);
+  });
+
   test("INVARIANT: cache key includes contract_version + snapshot stamp + netuid + window", async () => {
     // D1 fully eliminated (2026-07-17): percentiles always marks a Postgres-tier
     // MISS a store fallback (never cached), so only a Postgres-tier HIT exercises

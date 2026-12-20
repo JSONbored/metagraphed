@@ -7608,13 +7608,16 @@ async function dispatchRequest(
       return handleChainGamma(request, env);
     }
     if (resolved.url.pathname === GAMMA_DEPOSITS_PATH) {
-      // #13164: the chain's Gamma deposits -- one bounded read through the
-      // native deposits store seam.
-      return handleGammaDeposits(request, env);
+      // Share the two network-wide ledger reads for their short HTTP
+      // lifetime. The handlers mark unavailable stores as non-cacheable.
+      return withEdgeCache(request, ctx, env, "gamma-deposits", (get) =>
+        handleGammaDeposits(get, env),
+      );
     }
     if (resolved.url.pathname === GAMMA_SPENDS_PATH) {
-      // The chain's gamma spend totals, through the same ledger seam.
-      return handleGammaSpends(request, env);
+      return withEdgeCache(request, ctx, env, "gamma-spends", (get) =>
+        handleGammaSpends(get, env),
+      );
     }
     const emissionSplitMatch = SUBNET_EMISSION_SPLIT_PATH_PATTERN.exec(
       resolved.url.pathname,
