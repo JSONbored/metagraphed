@@ -99,6 +99,18 @@ describe("normalizeAccountEvent", () => {
 });
 
 describe("normalizeExtrinsic", () => {
+  it("preserves the balance descriptor, exact integer and action summary", () => {
+    const call = {
+      block_number: 1,
+      extrinsic_index: 2,
+      call_args: [{ name: "value", type: "Compact<TaoBalance>", value: "9007199254740993" }],
+    };
+    const row = normalizeExtrinsic({ ...call, summary: "  Transferred funds. " });
+    expect(row?.call_args).toEqual(call.call_args);
+    expect(row?.summary).toBe("Transferred funds.");
+    expect(normalizeExtrinsic({ ...call, summary: {} })?.summary).toBeNull();
+  });
+
   it("caps events and call args from detail payloads", () => {
     const out = normalizeExtrinsic({
       block_number: 1,

@@ -2,6 +2,13 @@ import type { FactCells } from "@jsonbored/ui-kit";
 import type { Block, ChainEvent, Extrinsic } from "@/lib/metagraphed/types";
 import { callLabel, eventLabel } from "@/components/metagraphed/chain-stream/chain-stream-logic";
 import { formatNumber } from "@/lib/metagraphed/format";
+import {
+  asRao,
+  asRawAlpha,
+  parseUnsignedDecimal,
+  raoToTao,
+  rawAlphaToAlpha,
+} from "@/lib/metagraphed/units";
 
 /**
  * The derivations behind /blocks/$ref and /extrinsics/$hash (#11621). Pure,
@@ -126,7 +133,20 @@ const ARG_LIST_PREVIEW = 6;
  * `[7,9,12,…]` cut through the JSON and left a fragment like `[7,9,1…ted]"]`
  * that named neither the length nor the items. Anything else reads as is.
  */
-export function argDisplay(value: string): { text: string; identifier: boolean } {
+export function argDisplay(
+  value: string,
+  type?: string | null,
+): { text: string; identifier: boolean } {
+  // Keep the original integer in ArgRow for copying. Only the runtime
+  // descriptor can distinguish a balance from a plain u64 or an identifier.
+  if (type === "TaoBalance" || type === "Compact<TaoBalance>") {
+    const rao = parseUnsignedDecimal(value);
+    if (rao != null) return { text: `${raoToTao(asRao(rao))}τ`, identifier: false };
+  }
+  if (type === "AlphaBalance" || type === "Compact<AlphaBalance>") {
+    const raw = parseUnsignedDecimal(value);
+    if (raw != null) return { text: `${rawAlphaToAlpha(asRawAlpha(raw))} α`, identifier: false };
+  }
   if (value.startsWith("[")) {
     try {
       const parsed: unknown = JSON.parse(value);
@@ -314,6 +334,11 @@ export function extrinsicFacts(
     facts.push({ key: "tip", label: "tip", value: fmt.tao(extrinsic.tip_tao) });
   }
   return facts;
+}
+
+/** A call template can describe a transfer in the past tense even when it failed. */
+export function confirmedSummary(extrinsic: Extrinsic | null): string | null {
+  return extrinsic?.success === true ? (extrinsic.summary ?? null) : null;
 }
 
 /** `module.function` for a title, or the hash's short form, or the ref. */

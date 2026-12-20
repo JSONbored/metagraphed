@@ -2554,6 +2554,7 @@ function normalizeExtrinsicCallArgs(raw: unknown): Extrinsic["call_args"] {
         (arg) =>
           ({
             name: truncateString(firstString(arg.name)),
+            type: truncateString(firstString(arg.type)),
             value: sanitizeExtrinsicValue(arg.value),
           }) as ExtrinsicCallArg,
       );
@@ -2664,6 +2665,7 @@ export function normalizeExtrinsic(raw: unknown, rawEvents?: unknown): Extrinsic
     signer: firstString(raw.signer) ?? null,
     call_module: firstString(raw.call_module) ?? null,
     call_function: firstString(raw.call_function) ?? null,
+    summary: truncateString(firstString(raw.summary)?.trim()) || null,
     fee_tao: firstFiniteNumber(raw.fee_tao),
     tip_tao: firstFiniteNumber(raw.tip_tao),
     call_args: callArgs,
