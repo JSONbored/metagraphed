@@ -9000,7 +9000,7 @@
     {
       "artifact_path": "/metagraph/subnets/movers.json",
       "cache": "short",
-      "description": "Fetch the cross-subnet momentum leaderboard: every subnet ranked by its change in stake, emission, validator, and neuron count between the window's start and end neuron_daily snapshots, with start/end values, deltas, percentage changes, and each subnet's share of network stake/emission at the end. A network block totals stake/emission/validators across all subnets with gainer/loser/unchanged counts. Sort by stake (default), emission, validators, or neurons; limit caps the list (default 20, max 100). Computed live from the neuron_daily rollup.",
+      "description": "Fetch the cross-subnet momentum leaderboard: every subnet ranked by its change in stake, emission, validator, and neuron count between the window's start and end neuron_daily snapshots, with start/end values, deltas, percentage changes, and each subnet's share of network stake/emission at the end. A network block totals stake/emission/validators across all subnets with gainer/loser/unchanged counts. Sort by stake (default), emission, validators, or neurons; limit caps the list (default 20, max 512). Computed live from the neuron_daily rollup.",
       "id": "subnet-movers",
       "mainnet_only": true,
       "method": "GET",
@@ -9042,7 +9042,7 @@
           "name": "limit",
           "schema": {
             "default": 20,
-            "maximum": 100,
+            "maximum": 512,
             "minimum": 1,
             "type": "integer",
             "x-serving-bound": true
@@ -14864,7 +14864,7 @@
     {
       "artifact_path": "/metagraph/chain/turnover.json",
       "cache": "short",
-      "description": "Fetch network-wide validator-set turnover across all subnets between the window's start and end neuron_daily snapshots: a per-subnet leaderboard (validators entered, exited, Jaccard retention, and a 0-100 stability score) ranked by gross churn, a network rollup over the union of every subnet's validator hotkeys, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet stability scores. Sort is fixed to most-volatile-first; limit caps the leaderboard (default 20, max 100). Computed live from the neuron_daily rollup; schema-stable zeros when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + stability distribution stay JSON-only).",
+      "description": "Fetch network-wide validator-set turnover across all subnets between the window's start and end neuron_daily snapshots: a per-subnet leaderboard (validators entered, exited, Jaccard retention, and a 0-100 stability score) ranked by gross churn, a network rollup over the union of every subnet's validator hotkeys, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet stability scores. Sort is fixed to most-volatile-first; limit caps the leaderboard (default 20, max 512). Computed live from the neuron_daily rollup; schema-stable zeros when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + stability distribution stay JSON-only).",
       "id": "chain-turnover",
       "mainnet_only": true,
       "method": "GET",
@@ -14892,7 +14892,7 @@
           "name": "limit",
           "schema": {
             "default": 20,
-            "maximum": 100,
+            "maximum": 512,
             "minimum": 1,
             "type": "integer",
             "x-serving-bound": true

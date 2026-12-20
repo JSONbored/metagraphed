@@ -14,7 +14,10 @@ import {
   surfaceHistoryQuery,
   turnoverPageQuery,
 } from "../scripts/lib/finney-catalog.ts";
-import { SURFACE_HISTORY_LIMIT_MAX } from "../src/route-limits.ts";
+import {
+  CHAIN_TURNOVER_LIMIT_MAX,
+  SURFACE_HISTORY_LIMIT_MAX,
+} from "../src/route-limits.ts";
 
 const root = {
   netuid: 0,
@@ -36,7 +39,9 @@ const other = {
 const index = catalogIndex({ subnets: [root, other] });
 
 describe("the complete turnover ranking", () => {
-  const rows = Array.from({ length: 139 }, (_, netuid) => ({
+  // One full page at the route's ceiling and a short one after it.
+  const total = CHAIN_TURNOVER_LIMIT_MAX + 39;
+  const rows = Array.from({ length: total }, (_, netuid) => ({
     netuid,
     validators_entered: netuid < 3 ? 1 : 0,
     validators_exited: 0,
@@ -57,8 +62,8 @@ describe("the complete turnover ranking", () => {
       assert.deepEqual(validate(schema, parse(turnoverPageQuery(offset))), []);
       return Array.from({ length: 3 }, () => page(offset, limit));
     });
-    assert.equal(n, 139);
-    assert.deepEqual(offsets, [0, 100, 139]);
+    assert.equal(n, total);
+    assert.deepEqual(offsets, [0, CHAIN_TURNOVER_LIMIT_MAX, total]);
   });
 
   test("rejects duplicated, reordered, divergent or remeasured pages", async () => {
