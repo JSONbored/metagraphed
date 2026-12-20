@@ -79,6 +79,35 @@ const recipient = (key: string, last: string, spans = "3") => ({
 });
 
 describe("readAccountFunding", () => {
+  test("citations start while the outbound scan is pending", async () => {
+    const store = chain([
+      [WINDOW, () => [windowRow()]],
+      [FIRST_SPANS, () => [firstSpan("11", hex("1a"), "5000")]],
+      [CITES, () => [{ sender_id: "11", event_index: 0, produced: null }]],
+    ]);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const result = readAccountFunding(
+      {
+        async query<T>(text: string, values?: unknown[]) {
+          const rows = store.query<T>(text, values);
+          if (RECIPIENTS.test(text)) await pending;
+          return rows;
+        },
+      },
+      ACCOUNT,
+    );
+    // Let the already resolved queries drain, without a latency threshold.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const invoked = store.calls.filter(({ text }) => CITES.test(text));
+    release();
+    assert.equal((await result)?.first_funders[0]?.event_index, 0);
+    assert.equal(invoked.length, 1);
+    assert.equal(store.calls.length, 4);
+  });
+
   test("an earlier event narrows the lookup to one account span", async () => {
     for (const seen of [null, "9588685"]) {
       const store = chain([
