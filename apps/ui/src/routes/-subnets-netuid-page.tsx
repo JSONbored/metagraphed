@@ -387,7 +387,8 @@ export function SubnetDetailPage() {
             {EVIDENCE_LINKS.map(([id, page, label]) => (
               <li key={id} id={id}>
                 <Link
-                  to={`/subnets/${netuid}/${page}`}
+                  to={`/subnets/$netuid/${page}`}
+                  params={{ netuid }}
                   hash={id}
                   className="text-ink-strong underline underline-offset-4"
                 >
