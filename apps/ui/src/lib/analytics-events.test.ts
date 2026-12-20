@@ -10,6 +10,7 @@ import {
   isMcpHarness,
   type ProductEventProperties,
 } from "./analytics-events";
+import { outboundLinkHost, watchOutboundLinks } from "./analytics-outbound";
 
 afterEach(() => captureEvent.mockReset());
 
@@ -78,5 +79,84 @@ describe("typed product events (#14206)", () => {
     expect(isMcpHarness("other")).toBe(false);
     expect(isMcpHarness(undefined)).toBe(false);
     expect(isMcpHarness("<script>")).toBe(false);
+  });
+});
+
+describe("search, export and comparison events (#14231)", () => {
+  it("a settled search carries its length and result count, never its text", () => {
+    const properties: ProductEventProperties["search_settled"] = {
+      surface: "palette",
+      query_length: 7,
+      result_count: 0,
+    };
+    captureProductEvent("search_settled", properties);
+    expect(captureEvent).toHaveBeenCalledWith("search_settled", properties);
+    expect(Object.keys(properties)).toEqual(["surface", "query_length", "result_count"]);
+  });
+
+  it("forwards selection, export and comparison events", () => {
+    captureProductEvent("search_result_selected", {
+      surface: "palette",
+      kind: "subnet",
+      external: false,
+    });
+    captureProductEvent("csv_exported", { row_count: 120 });
+    captureProductEvent("comparison_viewed", { kind: "validators", entity_count: 3 });
+    expect(captureEvent).toHaveBeenNthCalledWith(1, "search_result_selected", {
+      surface: "palette",
+      kind: "subnet",
+      external: false,
+    });
+    expect(captureEvent).toHaveBeenNthCalledWith(2, "csv_exported", { row_count: 120 });
+    expect(captureEvent).toHaveBeenNthCalledWith(3, "comparison_viewed", {
+      kind: "validators",
+      entity_count: 3,
+    });
+  });
+});
+
+describe("outbound links (#14231)", () => {
+  const inside = (href: unknown) => ({ closest: () => ({ href }) });
+
+  it("names the host a click leaves for and nothing else", () => {
+    expect(
+      outboundLinkHost(inside("https://docs.example.com/a/b?q=secret#frag"), "metagraph.sh"),
+    ).toBe("docs.example.com");
+    expect(outboundLinkHost(inside("http://example.org:8080/"), "metagraph.sh")).toBe(
+      "example.org:8080",
+    );
+  });
+
+  it("ignores a click that stays on the site or leaves by another scheme", () => {
+    expect(outboundLinkHost(inside("https://metagraph.sh/subnets/1"), "metagraph.sh")).toBeNull();
+    expect(outboundLinkHost(inside("mailto:someone@example.com"), "metagraph.sh")).toBeNull();
+    expect(outboundLinkHost(inside("not a url"), "metagraph.sh")).toBeNull();
+    expect(outboundLinkHost(inside(undefined), "metagraph.sh")).toBeNull();
+  });
+
+  it("ignores a click outside any link", () => {
+    expect(outboundLinkHost({ closest: () => null }, "metagraph.sh")).toBeNull();
+    expect(outboundLinkHost({}, "metagraph.sh")).toBeNull();
+    expect(outboundLinkHost(null, "metagraph.sh")).toBeNull();
+  });
+
+  it("captures outbound clicks until removed", () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    vi.stubGlobal("document", {
+      addEventListener: (name: string, fn: (event: unknown) => void) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name),
+    });
+    vi.stubGlobal("window", { location: { host: "metagraph.sh" } });
+    try {
+      const stop = watchOutboundLinks();
+      listeners.get("click")?.({ target: inside("https://github.com/example/repo") });
+      listeners.get("click")?.({ target: inside("https://metagraph.sh/chain") });
+      expect(captureEvent).toHaveBeenCalledTimes(1);
+      expect(captureEvent).toHaveBeenCalledWith("outbound_link_clicked", { host: "github.com" });
+      stop();
+      expect(listeners.has("click")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
