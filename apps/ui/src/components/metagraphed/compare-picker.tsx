@@ -43,9 +43,7 @@ export function ComparePicker({
     return deserializeOperatorRows(operators.data?.data.operators ?? []).flatMap((operator) =>
       operator.keys.map(({ hotkey }) => ({
         id: hotkey,
-        label: operator.named
-          ? `${operator.name} · ${truncateSs58(hotkey)}`
-          : truncateSs58(hotkey),
+        label: operator.named ? `${operator.name} · ${truncateSs58(hotkey)}` : truncateSs58(hotkey),
       })),
     );
   }, [validators, subnets.data, operators.data]);
