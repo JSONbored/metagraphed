@@ -359,6 +359,7 @@ describe("MCP tool registry", () => {
       // tests/mcp-tool-annotations.test.ts.
       if (
         ![
+          "send_feedback",
           "invoke_tool",
           "write_subnet_surface",
           "store_surface_credential",

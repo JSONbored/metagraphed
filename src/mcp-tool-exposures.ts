@@ -82,6 +82,11 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
     operation: null,
     reason: "Discovers existing MCP tool definitions; no REST data operation.",
   },
+  send_feedback: {
+    operation: null,
+    reason:
+      "Reports a structured MCP task outcome without a REST data operation.",
+  },
   invoke_tool: {
     operation: null,
     reason:
