@@ -163,6 +163,7 @@ export function SubnetsPage() {
   const healthy = probedStates.filter((entry) => entry.health === "ok").length;
   const probedCount = probedStates.length;
 
+  const capacity = economics.data?.capacity;
   const cells: FactCells = [
     {
       label: "Indexed",
@@ -173,6 +174,13 @@ export function SubnetsPage() {
     // compare them in the directory or their dedicated analytic section;
     // duplicating all of them above the first result made the mobile route
     // read like a dashboard before it read like an explorer.
+    // The chain's own ceiling beside how much of it is used. Read from the
+    // economics capture this page already fetches; a dash until that answers.
+    {
+      label: "Chain slots used",
+      value: capacity ? `${formatNumber(capacity.active)} / ${formatNumber(capacity.limit)}` : "—",
+      loading: economics.isPending,
+    },
     {
       label: "Probed healthy",
       value: probedCount > 0 ? `${formatNumber(healthy)} / ${formatNumber(probedCount)}` : "—",
