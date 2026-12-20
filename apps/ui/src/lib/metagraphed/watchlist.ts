@@ -53,23 +53,27 @@ function parseWatchlist(raw: string | null): Set<string> {
   }
 }
 
-function readWatchlist(kind: WatchlistKind): Set<string> {
-  if (typeof window === "undefined") return new Set();
+function loadWatchlist(kind: WatchlistKind): Set<string> | null {
+  if (typeof window === "undefined") return null;
   try {
     return parseWatchlist(window.localStorage.getItem(storageKey(kind)));
   } catch {
-    return new Set();
+    return null;
   }
 }
 
-function writeWatchlist(kind: WatchlistKind, ids: Set<string>): void {
-  if (typeof window === "undefined") return;
+function readWatchlist(kind: WatchlistKind): Set<string> {
+  return loadWatchlist(kind) ?? new Set();
+}
+
+function writeWatchlist(kind: WatchlistKind, ids: Set<string>): boolean {
+  if (typeof window === "undefined") return false;
   try {
     const file: WatchlistFile = { version: WATCHLIST_SCHEMA_VERSION, ids: [...ids] };
     window.localStorage.setItem(storageKey(kind), JSON.stringify(file));
+    return true;
   } catch {
-    // Storage can be full or disabled (private browsing) -- the watchlist is
-    // a convenience, not a data-loss risk, so fail silently.
+    return false;
   }
 }
 
@@ -110,20 +114,36 @@ export function importWatchlists(raw: string): Record<WatchlistKind, number> {
   for (const kind of WATCHLIST_KINDS) {
     const incoming = watchlists[kind];
     if (!Array.isArray(incoming)) continue;
-    const current = readWatchlist(kind);
+    const current = loadWatchlist(kind);
+    if (!current) throw new Error("Could not read the saved watchlist.");
     const before = current.size;
     for (const id of incoming) current.add(String(id));
     added[kind] = current.size - before;
-    if (added[kind] > 0) writeWatchlist(kind, current);
-  }
-  // Storage events don't fire in the tab that wrote them, so nudge this tab's
-  // own hooks the same way a cross-tab write would.
-  if (typeof window !== "undefined") {
-    for (const kind of WATCHLIST_KINDS) {
+    if (added[kind] > 0) {
+      if (!writeWatchlist(kind, current)) {
+        throw new Error("Could not save this watchlist. Check your browser storage settings.");
+      }
       window.dispatchEvent(new StorageEvent("storage", { key: storageKey(kind) }));
     }
   }
   return added;
+}
+
+/** Keep writes and telemetry outside React state updaters, which can run twice. */
+export function toggleWatchlistEntry(kind: WatchlistKind, id: string | number): void {
+  if (typeof window === "undefined") return;
+  const key = String(id);
+  const next = loadWatchlist(kind);
+  if (!next) return;
+  const adding = !next.delete(key);
+  if (adding) next.add(key);
+  if (!writeWatchlist(kind, next)) return;
+  // Notify every copy of the control in the tab that made the change.
+  window.dispatchEvent(new StorageEvent("storage", { key: storageKey(kind) }));
+  captureProductEvent(adding ? "star_added" : "star_removed", {
+    kind,
+    watched_count: next.size,
+  });
 }
 
 /**
@@ -140,7 +160,7 @@ export function useWatchlist(kind: WatchlistKind) {
     // Cross-tab sync: another tab toggling the same kind should reflect here
     // without a reload. importWatchlists dispatches the same event locally.
     function onStorage(e: StorageEvent) {
-      if (e.key === storageKey(kind)) setIds(readWatchlist(kind));
+      if (e.key === null || e.key === storageKey(kind)) setIds(readWatchlist(kind));
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -148,27 +168,7 @@ export function useWatchlist(kind: WatchlistKind) {
 
   const isWatched = useCallback((id: string | number) => ids.has(String(id)), [ids]);
 
-  const toggle = useCallback(
-    (id: string | number) => {
-      const key = String(id);
-      setIds((prev) => {
-        const next = new Set(prev);
-        const adding = !next.has(key);
-        if (adding) next.add(key);
-        else next.delete(key);
-        writeWatchlist(kind, next);
-        // #8256: the entity id is deliberately NOT sent. Which subnets someone
-        // watches is a behavioural fingerprint; the counts answer "is anyone
-        // using this" without building one.
-        captureProductEvent(adding ? "star_added" : "star_removed", {
-          kind,
-          watched_count: next.size,
-        });
-        return next;
-      });
-    },
-    [kind],
-  );
+  const toggle = useCallback((id: string | number) => toggleWatchlistEntry(kind, id), [kind]);
 
   return { ids, isWatched, toggle, count: ids.size };
 }

@@ -421,6 +421,7 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     data,
     isFetching,
     isError: isIndexSearchError,
+    isPaused: indexPaused,
     refetch: refetchIndexSearch,
   } = useQuery({
     ...searchQuery(debounced, 20),
@@ -435,6 +436,7 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     data: semanticData,
     isFetching: isSemanticFetching,
     isError: isSemanticError,
+    isPaused: semanticPaused,
   } = useQuery({ ...semanticSearchQuery(debounced, SEMANTIC_LIMIT), retry: 0 });
   const searchPending = isFetching || isSemanticFetching;
   const slowSearch = useSlowFlag(searchPending);
@@ -471,7 +473,12 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
   // baked in at build time, so an Infinity staleTime is correct here, unlike
   // the API-freshness-driven STALE_* constants used by the search queries
   // above).
-  const { data: docsNav, isFetching: fetchingDocs } = useQuery({
+  const {
+    data: docsNav,
+    isFetching: fetchingDocs,
+    isError: docsFailed,
+    isPaused: docsPaused,
+  } = useQuery({
     queryKey: ["docs-nav"],
     queryFn: () => getDocsNav(),
     staleTime: Infinity,
@@ -620,11 +627,13 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     (target: Target, kind: string, openNew = false) => {
       if (debounced) pushRecent(debounced);
       trackSelection(kind);
-      captureProductEvent("search_result_selected", {
-        surface: "palette",
-        kind,
-        external: "external" in target,
-      });
+      // Suggestions and Ask citations can use the same navigation handler.
+      if (debounced && kind !== "citation")
+        captureProductEvent("search_result_selected", {
+          surface: "palette",
+          kind,
+          external: "external" in target,
+        });
       if ("external" in target) {
         window.open(target.external, "_blank", "noopener,noreferrer");
         onOpenChange(false);
@@ -736,19 +745,27 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     hits.length + semanticHits.length + filteredRoutes.length + navigateTargets.length;
   const showNoMatches =
     debounced && !searchPending && !searchGuidance && !isIndexSearchError && resultCount === 0;
+  const incomplete =
+    isIndexSearchError ||
+    isSemanticError ||
+    docsFailed ||
+    indexPaused ||
+    semanticPaused ||
+    docsPaused;
   const lastTracked = useRef("");
   useEffect(() => {
-    if (!debounced) {
+    if (!open || !debounced) {
       lastTracked.current = "";
       return;
     }
-    if (!open || view !== "results" || searchPending || fetchingDocs) return;
-    if (isIndexSearchError && resultCount === 0) return;
-    if (lastTracked.current === debounced) return;
-    lastTracked.current = debounced;
-    trackQuery(debounced, resultCount);
-    captureSearchOutcome("palette", debounced.length, resultCount, isIndexSearchError);
-  }, [debounced, open, view, searchPending, fetchingDocs, isIndexSearchError, resultCount]);
+    if (view !== "results" || searchPending || fetchingDocs || q.trim() !== debounced) return;
+    const outcome = incomplete && resultCount === 0 ? "incomplete" : "settled";
+    const key = JSON.stringify([debounced, scope, outcome]);
+    if (lastTracked.current === key) return;
+    lastTracked.current = key;
+    if (outcome === "settled") trackQuery(debounced, resultCount);
+    captureSearchOutcome("palette", debounced.length, resultCount, incomplete);
+  }, [debounced, q, scope, open, view, searchPending, fetchingDocs, incomplete, resultCount]);
 
   const filterSubnetsByQuery = useCallback(() => {
     pushRecent(debounced);

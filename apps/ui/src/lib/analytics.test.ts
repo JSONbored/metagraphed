@@ -265,6 +265,20 @@ describe("analytics (PostHog web analytics)", () => {
       });
     });
 
+    it("keeps each page title paired with its own URL while the SDK loads", async () => {
+      vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "phc_test_token");
+      vi.stubGlobal("document", { title: "First" });
+      const { capturePageview } = await import("./analytics");
+      capturePageview("https://metagraph.sh/blocks");
+      document.title = "Second";
+      capturePageview("https://metagraph.sh/subnets");
+      await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+      expect(capture.mock.calls).toEqual([
+        ["$pageview", { $current_url: "https://metagraph.sh/blocks", page_title: "First" }],
+        ["$pageview", { $current_url: "https://metagraph.sh/subnets", page_title: "Second" }],
+      ]);
+    });
+
     it("captureEvent forwards the name and properties verbatim", async () => {
       vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "phc_test_token");
       const { captureEvent } = await import("./analytics");

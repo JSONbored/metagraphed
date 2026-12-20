@@ -65,17 +65,17 @@ export function ComparePage() {
   const kind =
     search.kind || (validators.length > 0 && subnets.length === 0 ? "validators" : "subnets");
   const comparisonKind = kind === "validators" ? "validators" : "subnets";
-  const entityCount = comparisonKind === "validators" ? validators.length : subnets.length;
+  const entities = comparisonKind === "validators" ? validators : subnets;
   useEffect(() => {
     // Which entities stays in the URL; the event says only that a comparison
     // of this size was shown.
-    if (entityCount >= 2) {
+    if (entities.length >= 2) {
       captureProductEvent("comparison_viewed", {
         kind: comparisonKind,
-        entity_count: entityCount,
+        entity_count: entities.length,
       });
     }
-  }, [comparisonKind, entityCount]);
+  }, [comparisonKind, entities]);
 
   return (
     <AppShell>

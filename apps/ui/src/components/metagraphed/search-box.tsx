@@ -365,7 +365,10 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
   const [submission, setSubmission] = useState(0);
   const recorded = useRef(0);
   const pending = resolved.isFetching || searchIsFetching;
-  const failed = semantic.isError && indexSearch.isError;
+  const failed =
+    semantic.isPaused ||
+    resolved.isPaused ||
+    (semantic.isError && (indexSearch.isError || indexSearch.isPaused));
   const results = semantic.isError ? indexedResults : semantic.data?.data.results;
   const count = matches.length + (results?.length ?? 0);
   useEffect(() => {
@@ -409,7 +412,7 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
         captureProductEvent("search_result_selected", {
           surface: "home",
           kind,
-          external: link.getAttribute("target") === "_blank",
+          external: link instanceof HTMLAnchorElement && link.origin !== window.location.origin,
         });
       }}
     >

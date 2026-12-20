@@ -96,6 +96,10 @@ describe("typed product events (#14206)", () => {
 describe("search, export and comparison events (#14231)", () => {
   it("keeps measured zeroes distinct from failed searches and partial matches", () => {
     captureSearchOutcome("home", 8, 0, true);
+    expect(captureEvent.mock.calls).toEqual([
+      ["search_incomplete", { surface: "home", query_length: 8 }],
+    ]);
+    captureEvent.mockClear();
     captureSearchOutcome("palette", 0, 0, false);
     expect(captureEvent).not.toHaveBeenCalled();
     captureSearchOutcome("home", 8, 0, false);

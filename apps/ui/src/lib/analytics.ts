@@ -164,12 +164,12 @@ export function initAnalytics(): void {
  * routes/-root-views.tsx) fires after the new route's head has rendered. */
 export function capturePageview(url?: string): void {
   if (!POSTHOG_TOKEN) return;
-  void loadPostHog().then((posthog) => {
-    posthog?.capture("$pageview", {
-      ...(url ? { $current_url: url } : undefined),
-      ...(typeof document !== "undefined" ? { page_title: document.title } : undefined),
-    });
-  });
+  // A second navigation can finish while the SDK chunk is still loading.
+  const page = {
+    ...(url ? { $current_url: url } : undefined),
+    ...(typeof document !== "undefined" ? { page_title: document.title } : undefined),
+  };
+  void loadPostHog().then((posthog) => posthog?.capture("$pageview", page));
 }
 
 /** Starts or stops session replay to match the route now being shown (#8270).
