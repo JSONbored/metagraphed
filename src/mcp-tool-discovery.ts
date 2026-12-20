@@ -108,6 +108,100 @@ export function searchToolsPageSizeForUrl(url: URL): SearchToolsPageSize {
   return size === "1" ? 1 : size === "2" ? 2 : 3;
 }
 
+// Words that carry no capability. A question such as "what is the price of a
+// subnet" has two terms an agent means and five it does not; counting the five
+// made every natural-language query fail the all-terms test and return nothing.
+const FILLER_TERMS = new Set([
+  "a",
+  "an",
+  "and",
+  "are",
+  "for",
+  "how",
+  "in",
+  "is",
+  "me",
+  "my",
+  "of",
+  "on",
+  "or",
+  "the",
+  "to",
+  "what",
+  "which",
+  "who",
+  "with",
+]);
+
+// The catalog's own word for something callers name differently. Kept to the
+// cases where the caller's word appears in almost no tool at all.
+const TERM_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  wallet: ["account"],
+  address: ["account"],
+  apy: ["yield"],
+  apr: ["yield"],
+};
+
+// The forms of one query term that count as a match: the term itself, its
+// catalog aliases, and its singular (tool names are singular: "subnets" must
+// find get_subnet).
+export function searchTermForms(term: string): string[] {
+  const forms = [term, ...(TERM_ALIASES[term] ?? [])];
+  if (term.length > 3 && term.endsWith("s") && !term.endsWith("ss")) {
+    forms.push(term.slice(0, -1));
+  }
+  return forms;
+}
+
+// The capability-bearing terms of a query. A query made only of filler keeps
+// its words: something typed is still better searched for than discarded.
+export function searchQueryTerms(query: string): string[] {
+  const words = query.split(/[\s_]+/).filter(Boolean);
+  const meaningful = words.filter((word) => !FILLER_TERMS.has(word));
+  return meaningful.length ? meaningful : words;
+}
+
+// Where a term matched decides how much it says about the tool. A whole word
+// of the name is the tool's subject; a mention in the description is context.
+const NAME_WORD_SCORE = 8;
+const NAME_SCORE = 5;
+const TITLE_SCORE = 3;
+const DESCRIPTION_SCORE = 1;
+
+function termScore(
+  forms: readonly string[],
+  nameWords: readonly string[],
+  name: string,
+  title: string,
+  description: string,
+): number {
+  if (forms.some((form) => nameWords.includes(form))) return NAME_WORD_SCORE;
+  if (forms.some((form) => name.includes(form))) return NAME_SCORE;
+  if (forms.some((form) => title.includes(form))) return TITLE_SCORE;
+  return forms.some((form) => description.includes(form))
+    ? DESCRIPTION_SCORE
+    : 0;
+}
+
+/**
+ * Ranked tool search.
+ *
+ * An exact tool name returns that tool alone. Otherwise every tool matching
+ * ALL the query's terms is returned, best first: a term in the tool's name
+ * outranks one in its title, which outranks one in its description, and the
+ * catalog's own order breaks ties. Before this, matches came back in catalog
+ * order, so the first page of three was whichever tools happened to be
+ * declared first -- "subnet price history" opened with tools that only
+ * mention those words in passing.
+ *
+ * When no tool matches every term, the tools whose name or title carries at
+ * least half of them are returned instead, closest first. A plain-language
+ * question used to return nothing at all, which an agent reads as "no such
+ * capability".
+ *
+ * The order is a pure function of the catalog and the query, so a cursor's
+ * offset means the same thing on every page.
+ */
 export function searchToolDefinitions<
   T extends { name: string; title: string; description: string },
 >(
@@ -128,14 +222,9 @@ export function searchToolDefinitions<
   }
   const offset = input.cursor?.offset ?? 0;
   const exact = tools.filter((tool) => tool.name === query);
-  const terms = query.split(/[\s_]+/);
   const matches = exact.length
     ? exact
-    : tools.filter((tool) => {
-        const text =
-          `${tool.name} ${tool.title} ${tool.description}${descriptionSuffix}`.toLowerCase();
-        return terms.every((term) => text.includes(term));
-      });
+    : rankedMatches(tools, query, descriptionSuffix);
   const page = matches.slice(offset, offset + pageSize);
   const next = offset + page.length;
   return {
@@ -144,4 +233,45 @@ export function searchToolDefinitions<
     next_cursor:
       next < matches.length ? { version, query, offset: next } : null,
   };
+}
+
+function rankedMatches<
+  T extends { name: string; title: string; description: string },
+>(tools: readonly T[], query: string, descriptionSuffix: string): T[] {
+  const terms = searchQueryTerms(query).map(searchTermForms);
+  const scored = tools
+    .map((tool, index) => {
+      const name = tool.name.toLowerCase();
+      const scores = terms.map((forms) =>
+        termScore(
+          forms,
+          name.split("_"),
+          name,
+          tool.title.toLowerCase(),
+          `${tool.description}${descriptionSuffix}`.toLowerCase(),
+        ),
+      );
+      return {
+        tool,
+        index,
+        matched: scores.filter((score) => score > 0).length,
+        strong: scores.filter((score) => score >= TITLE_SCORE).length,
+        score: scores.reduce((sum, score) => sum + score, 0),
+      };
+    })
+    .filter((entry) => entry.matched > 0);
+  const complete = scored.filter((entry) => entry.matched === terms.length);
+  // Every term when some tool has them all. Otherwise the closest tools: at
+  // least half the terms, each in the name or title. A passing mention in a
+  // description is too weak to stand in for a term the tool lacks -- two-letter
+  // fragments occur in most descriptions, and a query for something the
+  // catalog does not have must still come back empty.
+  const candidates = complete.length
+    ? complete
+    : scored.filter((entry) => entry.strong * 2 >= terms.length);
+  return candidates
+    .sort(
+      (a, b) => b.strong - a.strong || b.score - a.score || a.index - b.index,
+    )
+    .map((entry) => entry.tool);
 }

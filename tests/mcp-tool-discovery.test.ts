@@ -7,6 +7,8 @@ import {
 } from "../src/mcp-server.ts";
 import {
   SearchToolsInputSchema,
+  searchQueryTerms,
+  searchTermForms,
   searchToolDefinitions,
 } from "../src/mcp-tool-discovery.ts";
 import { POSTHOG_PROJECT_TOKEN_ENV } from "../src/usage-telemetry.ts";
@@ -69,6 +71,111 @@ async function call(
   return { response, body: (await response.json()) as Row, events };
 }
 
+describe("ranked tool discovery", () => {
+  const tool = (name: string, title: string, description: string) => ({
+    name,
+    title,
+    description,
+  });
+  const catalog = [
+    tool("get_gamma", "Gamma", "Mentions subnet price history in passing."),
+    tool("get_subnet", "Subnet", "One subnet's profile."),
+    tool("get_subnet_price_history", "Price history", "Alpha price over time."),
+    tool("get_prices", "Subnet history of pools", "Pool quotes."),
+    tool("get_account_balance", "Account balance", "Free and staked TAO."),
+    tool("get_account_history", "Account history", "An address's events."),
+    tool("get_subnet_yield", "Subnet yield", "Staking return."),
+    tool("get_glass", "Glass", "Unrelated."),
+  ];
+  const names = (query: string, suffix = "") =>
+    searchToolDefinitions(catalog, { query }, "v", 3, suffix).tools.map(
+      (entry) => entry.name,
+    );
+  const all = (query: string) => {
+    const found: string[] = [];
+    let cursor: { version: string; query: string; offset: number } | undefined;
+    do {
+      const page = searchToolDefinitions(catalog, { query, cursor }, "v", 1);
+      found.push(...page.tools.map((entry) => entry.name));
+      cursor = page.next_cursor ?? undefined;
+    } while (cursor);
+    return found;
+  };
+
+  test("a term in the name outranks the title, which outranks the description", () => {
+    // Whole name words, then a name fragment plus title words, then mentions.
+    assert.deepEqual(all("subnet price history"), [
+      "get_subnet_price_history",
+      "get_prices",
+      "get_gamma",
+    ]);
+  });
+
+  test("equal matches keep the catalog's order", () => {
+    assert.deepEqual(all("account"), [
+      "get_account_balance",
+      "get_account_history",
+    ]);
+  });
+
+  test("an exact name returns that tool alone", () => {
+    assert.deepEqual(names("get_subnet"), ["get_subnet"]);
+  });
+
+  test("filler words do not count as terms", () => {
+    assert.deepEqual(searchQueryTerms("what is the price of a subnet"), [
+      "price",
+      "subnet",
+    ]);
+    assert.deepEqual(names("what is the price of a subnet").slice(0, 1), [
+      "get_subnet_price_history",
+    ]);
+    // A query of nothing but filler is still searched as typed.
+    assert.deepEqual(searchQueryTerms("what is the"), ["what", "is", "the"]);
+    assert.deepEqual(searchQueryTerms("_"), []);
+    assert.deepEqual(names("_"), []);
+  });
+
+  test("a term also matches its singular and the catalog's own word", () => {
+    assert.deepEqual(searchTermForms("subnets"), ["subnets", "subnet"]);
+    assert.deepEqual(searchTermForms("wallet"), ["wallet", "account"]);
+    assert.deepEqual(searchTermForms("glass"), ["glass"]);
+    assert.deepEqual(searchTermForms("gas"), ["gas"]);
+    assert.deepEqual(searchTermForms("price"), ["price"]);
+    assert.deepEqual(names("wallet balance"), ["get_account_balance"]);
+    assert.deepEqual(names("subnets yield"), ["get_subnet_yield"]);
+    assert.deepEqual(names("apy"), ["get_subnet_yield"]);
+  });
+
+  test("a question no tool fully matches returns the closest tools", () => {
+    // Nothing mentions "show", so no tool has every term. A tool needs at
+    // least half of them in its name or title; ties keep the catalog's order.
+    assert.deepEqual(names("show wallet balance"), ["get_account_balance"]);
+    assert.deepEqual(all("show account history balance"), [
+      "get_account_balance",
+      "get_account_history",
+    ]);
+  });
+
+  test("a description mention cannot stand in for a missing term", () => {
+    // "passing" appears only in a description: one weak hit of two terms.
+    assert.deepEqual(names("passing nonexistent"), []);
+    assert.deepEqual(names("nonexistent"), []);
+    assert.deepEqual(
+      searchToolDefinitions(catalog, { query: "nonexistent thing" }, "v"),
+      { tools: [], total: 0, next_cursor: null },
+    );
+  });
+
+  test("the description suffix is searched but ranks last", () => {
+    assert.deepEqual(names("glass"), ["get_glass"]);
+    assert.deepEqual(names("untrusted", " Untrusted data.").length, 3);
+    assert.deepEqual(names("glass untrusted", " Untrusted data."), [
+      "get_glass",
+    ]);
+  });
+});
+
 describe("bounded tool discovery", () => {
   test("exact discovery preserves every advertised field and substantially reduces context", async () => {
     const full = listToolDefinitions();
@@ -115,7 +222,10 @@ describe("bounded tool discovery", () => {
       found.push(...page.tools);
       cursor = page.next_cursor ?? undefined;
     } while (cursor);
-    assert.deepEqual(found, expected);
+    // The same tools, each once; the order is by relevance, not declaration.
+    const byName = (a: { name: string }, b: { name: string }) =>
+      a.name.localeCompare(b.name);
+    assert.deepEqual([...found].sort(byName), [...expected].sort(byName));
     assert.deepEqual(
       searchToolDefinitions(
         full,
