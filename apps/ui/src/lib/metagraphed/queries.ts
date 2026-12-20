@@ -549,6 +549,7 @@ function normalizeEconomicsSubnets(value: unknown): SubnetEconomics[] {
         alpha_market_cap_tao: optionalNumber(item.alpha_market_cap_tao),
         alpha_fdv_tao: optionalNumber(item.alpha_fdv_tao),
         registration_allowed: booleanValue(item.registration_allowed),
+        staker_yield_bps: optionalNumber(item.staker_yield_bps),
       } satisfies SubnetEconomics,
     ];
   });
@@ -972,6 +973,7 @@ const ECONOMICS_DETAIL_FIELDS = [
   "owner_coldkey",
   "owner_hotkey",
   "first_emission_block",
+  "staker_yield_bps",
 ] as const;
 
 type EconomicsFields = "all" | "detail" | "directory" | "identity";

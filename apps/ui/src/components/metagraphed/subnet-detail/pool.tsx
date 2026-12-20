@@ -17,6 +17,7 @@ import {
   poolFlowNote,
   poolNote,
   poolReserveCells,
+  stakerYieldShare,
   swapFeeShare,
   swapQuoteFacts,
   swapQuoteNote,
@@ -33,7 +34,14 @@ import {
  * yet given renders as not captured, never as an empty pool or a zero
  * issuance. Nothing is fetched until the block nears the viewport.
  */
-export function PoolEvidence({ netuid }: { netuid: number }) {
+export function PoolEvidence({
+  netuid,
+  stakerYieldBps,
+}: {
+  netuid: number;
+  /** `SubnetStakerYieldEma` from the page's economics row, basis points a year. */
+  stakerYieldBps?: number | null;
+}) {
   const { ref, nearViewport } = useNearViewport<HTMLElement>();
   useRegisterApiSource(
     nearViewport
@@ -88,6 +96,14 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
             </span>
           ),
         },
+        {
+          label: "Staker yield",
+          value: (
+            <span title="SubtensorModule.SubnetStakerYieldEma · trailing, a year, after validator take">
+              {formatPct(stakerYieldShare(stakerYieldBps), 1)}
+            </span>
+          ),
+        },
       ]
     : null;
   const accountingCells: FactCells | null = accounting
@@ -108,7 +124,7 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
       <SectionHead
         id="pool-heading"
         name="Pool"
-        question="What the subnet's pool holds, the fee it keeps, and how much alpha has been issued, burned and recycled."
+        question="What the subnet's pool holds, the fee it keeps, what its stakers have been earning, and how much alpha has been issued, burned and recycled."
       />
       {nearViewport && swap.isError ? (
         <div className="mg-section-visual">

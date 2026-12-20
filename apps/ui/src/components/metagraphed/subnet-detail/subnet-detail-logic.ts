@@ -5,7 +5,7 @@
  * sections stay declarative and the arithmetic that decides what a reader
  * sees -- a rank, a delta, a residual -- is testable without a DOM.
  */
-import type { FactCellData, FactCells } from "@jsonbored/ui-kit";
+import { safeExternalUrl, type FactCellData, type FactCells } from "@jsonbored/ui-kit";
 import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import type {
   CommitmentField,
@@ -642,7 +642,7 @@ export function subnetHeroLinks(profile: {
   dashboard?: string;
 }): SubnetHeroLink[] {
   const candidates: [string, string | undefined][] = [
-    ["Website", profile.website ?? profile.homepage],
+    ["Website", safeExternalUrl(profile.website) ? profile.website : profile.homepage],
     ["Docs", profile.docs],
     ["Repository", profile.repo],
     ["Dashboard", profile.dashboard],
@@ -651,11 +651,21 @@ export function subnetHeroLinks(profile: {
   const links: SubnetHeroLink[] = [];
   for (const [label, href] of candidates) {
     const address = href?.trim();
-    if (!address || seen.has(address)) continue;
-    seen.add(address);
+    const url = safeExternalUrl(address);
+    if (!address || !url || seen.has(url)) continue;
+    seen.add(url);
     links.push({ label, href: address });
   }
   return links;
+}
+
+/**
+ * The chain's measured staker yield as a share of one: it is published in
+ * basis points a year. A subnet the chain has not sampled yet has none, which
+ * is not a yield of zero.
+ */
+export function stakerYieldShare(bps: number | null | undefined): number | null {
+  return typeof bps === "number" && Number.isFinite(bps) ? bps / 10_000 : null;
 }
 
 /**
