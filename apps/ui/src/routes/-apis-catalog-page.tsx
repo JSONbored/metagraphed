@@ -1,5 +1,5 @@
 import { CatalogPageRecovery } from "@/components/metagraphed/catalog-page-recovery";
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -39,6 +39,8 @@ import { catalogHeadlineFacts, interfaceCoverage } from "@/components/metagraphe
 import { matchesSurfaceFilters } from "@/lib/metagraphed/surface-filters";
 import { Route } from "./apis.index";
 
+const CatalogPreview = lazy(() => import("@/components/metagraphed/apis/catalog-preview"));
+
 const API_PATHS = ["/api/v1/surfaces", "/api/v1/coverage"];
 
 function ApiSources() {
@@ -56,6 +58,7 @@ function ApiSources() {
  * every rebuilt page uses for its own sections.
  */
 export function ApisCatalogPage() {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const queryClient = useQueryClient();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/apis" });
@@ -234,6 +237,19 @@ export function ApisCatalogPage() {
         }}
       />
       <ApiNavigation />
+      <details
+        className="min-w-0 border-b border-rule px-(--mg-section-x)"
+        onToggle={(event) => setPreviewOpen(event.currentTarget.open)}
+      >
+        <summary className="mg-focus-ring min-h-11 cursor-pointer py-3 text-13">
+          Explore public API data
+        </summary>
+        {previewOpen ? (
+          <Suspense fallback={<p role="status">Loading datasets…</p>}>
+            <CatalogPreview />
+          </Suspense>
+        ) : null}
+      </details>
 
       <AnalyticsSection
         id="coverage"

@@ -2,7 +2,7 @@ import {
   CHAIN_HISTORY_ROUTE_PATHS,
   CHAIN_HISTORY_SERVED_OFF_MAINNET,
 } from "../../../../../src/chain-history-routes.ts";
-import { ApiError, buildUrl } from "./client";
+import { apiFetch, ApiError, buildUrl } from "./client";
 import { getNetwork, getNetworkPrefix } from "./config";
 
 /** The router's own parameter shapes (workers/config.ts): a block ref is a
@@ -53,4 +53,11 @@ export function refuseUnservedChainHistory(path: string): void {
     url: buildUrl(path),
     network,
   });
+}
+
+/** apiFetch for a chain-history route: refused before the request where the
+ * selected network is not served chain history (chain-history-network.ts). */
+export function chainHistoryFetch<T>(path: string, opts?: Parameters<typeof apiFetch>[1]) {
+  refuseUnservedChainHistory(path);
+  return apiFetch<T>(path, opts);
 }

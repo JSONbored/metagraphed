@@ -1,7 +1,7 @@
 import { queryOptions, infiniteQueryOptions } from "@tanstack/react-query";
-import { apiFetch, ApiError, type ApiResult, type QueryParams } from "./client";
+import { apiFetch, type ApiResult, type QueryParams } from "./client";
 import { getNetwork } from "./config";
-import { refuseUnservedChainHistory } from "./chain-history-network";
+import { chainHistoryFetch, refuseUnservedChainHistory } from "./chain-history-network";
 import { blockRefPathSegment } from "./blocks";
 import { extrinsicHashPathSegment } from "./extrinsics";
 import { isValidSs58, ss58PathSegment } from "./accounts";
@@ -18,7 +18,6 @@ import { isPoolCapital, poolValue } from "./validator-principal";
 import { QUERY_ENUM_VALIDATORS__SORT } from "@jsonbored/metagraphed";
 import type {
   CapitalProvenance,
-  AdapterSnapshot,
   AgentResource,
   AgentResources,
   AgentCatalogSummary,
@@ -31,20 +30,11 @@ import type {
   BulkHealthTrendSubnet,
   BulkHealthTrendPoint,
   HealthTrendDay,
-  RegistrySummary,
-  RegistrySummaryTopSubnet,
-  CoverageDepth,
-  CoverageDepthRow,
-  CoverageDepthQueueRow,
-  HealthHistory,
-  HealthHistorySurface,
   SourceHealth,
   SourceHealthProvider,
   AccountAxonRemovals,
   AccountAxonRemovalsSubnet,
   AccountDeregistrations,
-  AccountRegistrations,
-  AccountRegistrationsSubnet,
   AccountDeregistrationsSubnet,
   AccountWeightSetters,
   AccountWeightSettersSubnet,
@@ -75,10 +65,7 @@ import type {
   AccountStakeBreakdown,
   AccountPosition,
   AccountPositions,
-  AccountStakeMoves,
-  AccountStakeMovesSubnet,
   AccountRegistration,
-  AccountSubnets,
   AccountSummary,
   AccountHolderDirectory,
   AccountHolderDirectoryEntry,
@@ -97,13 +84,6 @@ import type {
   ChainStakeFlowDistribution,
   ChainStakeFlowNetwork,
   ChainStakeFlowSubnet,
-  ChainStakeMoves,
-  ChainTurnover,
-  ChainTurnoverNetwork,
-  ChainTurnoverSubnet,
-  ChainStakeMovesDistribution,
-  ChainStakeMovesNetwork,
-  ChainStakeMovesSubnet,
   ChainCallEntry,
   ChainEventsStats,
   ChainEventsStatsEntry,
@@ -112,8 +92,6 @@ import type {
   ChainFeePayer,
   ChainTransferPair,
   ChainTransferPairs,
-  ChainTransferEntry,
-  ChainTransfers,
   ChainTransferDay,
   ChainTransfersDaily,
   ChainStakeTransfers,
@@ -141,7 +119,6 @@ import type {
   ChainSignerEntry,
   Extrinsic,
   ExtrinsicCallArg,
-  SudoKey,
   NetworkParameters,
   RuntimeTransition,
   ChainLending,
@@ -150,7 +127,6 @@ import type {
   EmissionPipelineCheck,
   EmissionPipelineFieldSource,
   RuntimeVersionHistory,
-  Transfer,
   Candidate,
   Compare,
   CompareSubnet,
@@ -169,31 +145,20 @@ import type {
   CurationLevel,
   Endpoint,
   EndpointIncident,
-  EvidenceItem,
   FlatSurfaceIncident,
-  Fixture,
-  FixtureIndexEntry,
   Freshness,
   Gap,
-  ReviewGapPriority,
   GlobalIncident,
   GlobalIncidents,
   GlobalIncidentSurface,
-  IncidentsFeed,
-  FeedItem,
   HealthState,
   HealthStatus,
   HealthSummary,
-  HealthTrends,
-  HealthTrendSurface,
-  HealthTrendWindow,
   Domain,
   DomainConcentration,
   LeaderboardBoardKey,
   LeaderboardRow,
   Leaderboards,
-  Lineage,
-  LineageLink,
   PrimaryAppSurface,
   ReadinessSummary,
   Provider,
@@ -202,9 +167,7 @@ import type {
   RpcEndpoint,
   RpcEndpointsData,
   RpcEndpointsSummary,
-  RpcUsage,
   SchemaInfo,
-  EvmAddressMappingResponse,
   SearchResolveResponse,
   SemanticSearchResponse,
   Subnet,
@@ -224,7 +187,6 @@ import type {
   SubnetHyperparametersDetail,
   SubnetHyperparamsHistory,
   SubnetHyperparamsHistoryEntry,
-  SubnetRecycled,
   SubnetRevenue,
   SubnetRevenueArtifact,
   RevenueBasis,
@@ -234,22 +196,14 @@ import type {
   RevenueVerificationCheck,
   ChainRevenueCoverage,
   RevenueWindow,
-  SubnetIdleStake,
-  ChainIdleStake,
-  ChainIdleStakeSubnet,
-  AccountIdentityHistory,
-  AccountIdentityHistoryEntry,
   SubnetIdentityHistory,
   SubnetWeightSetter,
   SubnetWeightSetters,
   SubnetWeights,
   SubnetTurnover,
   SubnetIdentityHistoryEntry,
-  SubnetNeuronHistory,
-  SubnetNeuronHistoryPoint,
   SubnetStakeTransfers,
   SubnetRegistrations,
-  SubnetStakeFlow,
   SubnetAlphaVolume,
   ChainAlphaVolume,
   ChainAlphaVolumeNetwork,
@@ -262,20 +216,9 @@ import type {
   SubnetOwnershipHistory,
   SubnetLeaseState,
   SubnetLifecycleEntry,
-  SubnetValidatorEconomics,
   SubnetValidatorEconomicsPoint,
-  SubnetDeregistrationHistory,
-  SubnetDeregistrationHistoryPoint,
   SubnetEmissionPipelineHistory,
   SubnetEmissionPipelinePoint,
-  SubnetSurfaceChange,
-  RegistryPipeline,
-  PipelineSample,
-  SourceSnapshot,
-  Crowdloan,
-  FixtureLookup,
-  TopHolders,
-  TopHolder,
   AccountAutostake,
   EvmTransactionDetail,
   EvmTransactionRow,
@@ -283,21 +226,8 @@ import type {
   ValidatorEconomics,
   ValidatorEconomicsRow,
   ExcludedSubnet,
-  DomainSummary,
-  IndexerLag,
-  FailureReasons,
-  FailureReason,
-  EmissionChanges,
-  EmissionChange,
-  RandomnessStatus,
-  ChainBurn,
-  ChainBurnSubnet,
   ChainHolders,
   ChainHolderSubnet,
-  NetworkConcentrationSubnets,
-  NetworkConcentrationSubnet,
-  NetworkConcentrationHistory,
-  NetworkConcentrationHistoryPoint,
   DeregistrationStanding,
   SubnetLeaseTerms,
   SubnetLeaseHistory,
@@ -319,9 +249,6 @@ import type {
   ValidatorNominatorEntry,
   ValidatorHistory,
   ValidatorHistoryPoint,
-  AccountPositionHistory,
-  AccountPositionHistoryPoint,
-  SubnetNeuronSnapshot,
   ConcentrationMetrics,
   ScoreDistribution,
   SubnetConcentration,
@@ -335,8 +262,6 @@ import type {
   SubnetYieldNeuron,
   YieldHistoryPoint,
   SubnetEmissionSplitHistory,
-  SubnetMinerFairness,
-  SubnetOwnerCapture,
   SubnetTreasury,
   SubnetCostToParticipate,
   EmissionSplitPoint,
@@ -344,12 +269,8 @@ import type {
   SubnetProfile,
   SubnetOverview,
   Surface,
-  SurfaceLatencyPercentiles,
   SurfaceSla,
   SurfaceSlaIncident,
-  Trajectory,
-  TrajectoryDelta,
-  TrajectoryPoint,
   ReliabilityGrade,
   SurfaceUptime,
   SurfaceUptimeDay,
@@ -431,8 +352,6 @@ import { parseUnsignedDecimal } from "./units";
 const STALE_SHORT = 30_000;
 export const STALE_MED = 60_000;
 const STALE_LONG = 5 * 60_000;
-
-const MAX_TRAJECTORY_POINTS = 104;
 // /history + /neurons/{uid}/history are daily snapshots; an "all"/"1y" window can
 // run ~365 points — cap a touch above a year so the sparklines stay bounded.
 const MAX_HISTORY_POINTS = 400;
@@ -441,7 +360,6 @@ const MAX_HISTORY_POINTS = 400;
 const MAX_NEURON_ROWS = 512;
 const MAX_UPTIME_SURFACES = 500;
 const MAX_UPTIME_DAYS = 366;
-const MAX_HEALTH_TREND_SURFACES = 500;
 // Per-day points[] in a health-trend window are daily samples, not surfaces. Cap
 // to the daily-window ceiling (matches MAX_HISTORY_POINTS) — a "1y" window holds
 // ~366 days, so this is a safety bound rather than a routine truncation.
@@ -454,22 +372,16 @@ const MAX_EXTRINSIC_COLLECTION_ENTRIES = 64;
 const MAX_EXTRINSIC_STRING_LENGTH = 2_000;
 const MAX_ACCOUNT_REGISTRATIONS = 100;
 const MAX_ACCOUNT_POSITIONS = 256;
-// One row per subnet the account moved stake on; sized past the subnet count
-// (the chain registers netuids beyond 128), so it bounds memory, never rows.
-const MAX_ACCOUNT_STAKE_MOVES_SUBNETS = 1024;
 const MAX_ACCOUNT_HISTORY_DAYS = 180;
 const MAX_ACCOUNT_DAY_EVENT_KINDS = 32;
 const MAX_CHAIN_ACTIVITY_DAYS = 31;
 const MAX_ECONOMICS_TRENDS_DAYS = 31;
 const MAX_CHAIN_CALLS = 12;
 const MAX_STAKE_FLOW_SUBNETS = 24;
-const MAX_STAKE_MOVES_SUBNETS = 24;
-const MAX_TURNOVER_SUBNETS = 24;
 // The endpoint returns the top 100 pallet.method groups, busiest first.
 const MAX_CHAIN_EVENT_GROUPS = 100;
 const DEFAULT_CHAIN_EVENT_BLOCKS = 1000;
 const MAX_CHAIN_SIGNERS = 20;
-const MAX_CHAIN_TRANSFERS = 20;
 const MAX_CHAIN_WEIGHT_SETTERS = 20;
 const MAX_CHAIN_IDENTITY_CHANGES = 200;
 const MAX_CHAIN_FEE_DAYS = 31;
@@ -560,13 +472,6 @@ function normalizeEconomicsSubnets(value: unknown): SubnetEconomics[] {
  *   { ok, data: { <collection>: T[] }, meta }.
  * We tolerate both the wrapped form and a raw array.
  */
-/** apiFetch for a chain-history route: refused before the request where the
- * selected network is not served chain history (chain-history-network.ts). */
-function chainHistoryFetch<T>(path: string, opts?: Parameters<typeof apiFetch>[1]) {
-  refuseUnservedChainHistory(path);
-  return apiFetch<T>(path, opts);
-}
-
 async function fetchList<T>(
   path: string,
   key: string,
@@ -633,52 +538,6 @@ function normalizeReliabilityGrade(raw: unknown): ReliabilityGrade | undefined {
   };
 }
 
-function normalizeTrajectoryDelta(raw: unknown): TrajectoryDelta | null {
-  if (!isRecord(raw)) return null;
-  return {
-    from_date: coerceString(raw.from_date),
-    to_date: coerceString(raw.to_date),
-    completeness_score: coerceFiniteNumber(raw.completeness_score),
-    surface_count: coerceFiniteNumber(raw.surface_count),
-    endpoint_count: coerceFiniteNumber(raw.endpoint_count),
-  };
-}
-
-function normalizeTrajectoryPoint(raw: unknown): TrajectoryPoint | undefined {
-  if (!isRecord(raw)) return undefined;
-  return {
-    date: coerceString(raw.date) ?? "",
-    completeness_score: coerceFiniteNumber(raw.completeness_score),
-    surface_count: coerceFiniteNumber(raw.surface_count),
-    endpoint_count: coerceFiniteNumber(raw.endpoint_count),
-    alpha_price_tao: coerceFiniteNumber(raw.alpha_price_tao),
-  };
-}
-
-function normalizeTrajectory(raw: Partial<Trajectory> | undefined): Trajectory {
-  const d = isRecord(raw) ? raw : {};
-  const points = Array.isArray(d.points)
-    ? d.points.slice(-MAX_TRAJECTORY_POINTS).flatMap((point) => {
-        const normalized = normalizeTrajectoryPoint(point);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-  const deltas = isRecord(d.deltas)
-    ? Object.fromEntries(
-        Object.entries(d.deltas).map(([window, delta]) => [
-          window,
-          normalizeTrajectoryDelta(delta),
-        ]),
-      )
-    : undefined;
-  return {
-    ...(d as object),
-    point_count: coerceFiniteNumber(d.point_count) ?? points.length,
-    points,
-    deltas,
-  };
-}
-
 function normalizeSubnetHistoryPoint(raw: unknown): SubnetHistoryPoint | undefined {
   if (!isRecord(raw)) return undefined;
   const snapshotDate = coerceString(raw.snapshot_date);
@@ -703,44 +562,6 @@ function normalizeSubnetHistory(netuid: number, raw: unknown): SubnetHistory {
     : [];
   return {
     netuid: coerceFiniteNumber(d.netuid) ?? netuid,
-    window: coerceString(d.window),
-    point_count: coerceFiniteNumber(d.point_count) ?? points.length,
-    points,
-  };
-}
-
-function normalizeSubnetNeuronHistoryPoint(raw: unknown): SubnetNeuronHistoryPoint | undefined {
-  if (!isRecord(raw)) return undefined;
-  const snapshotDate = coerceString(raw.snapshot_date);
-  if (!snapshotDate) return undefined;
-  return {
-    ...(raw as object),
-    snapshot_date: snapshotDate,
-    emission_tao: coerceFiniteNumber(raw.emission_tao),
-    incentive: coerceFiniteNumber(raw.incentive),
-    consensus: coerceFiniteNumber(raw.consensus),
-    dividends: coerceFiniteNumber(raw.dividends),
-    stake_tao: coerceFiniteNumber(raw.stake_tao),
-    rank: coerceFiniteNumber(raw.rank),
-    validator_permit: booleanValue(raw.validator_permit),
-  };
-}
-
-function normalizeSubnetNeuronHistory(
-  netuid: number,
-  uid: number,
-  raw: unknown,
-): SubnetNeuronHistory {
-  const d = isRecord(raw) ? raw : {};
-  const points = Array.isArray(d.points)
-    ? d.points.slice(-MAX_HISTORY_POINTS).flatMap((point) => {
-        const normalized = normalizeSubnetNeuronHistoryPoint(point);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-  return {
-    netuid: coerceFiniteNumber(d.netuid) ?? netuid,
-    uid: coerceFiniteNumber(d.uid) ?? uid,
     window: coerceString(d.window),
     point_count: coerceFiniteNumber(d.point_count) ?? points.length,
     points,
@@ -841,20 +662,6 @@ export function normalizeFreshnessSources(raw: unknown, now = Date.now()) {
   };
 }
 
-/** Fetch detail and pick a known key, falling back to the whole payload. */
-async function fetchDetail<T>(
-  path: string,
-  key: string,
-  signal?: AbortSignal,
-): Promise<ApiResult<T>> {
-  const res = await apiFetch<unknown>(path, { signal });
-  const raw = res.data as unknown;
-  if (raw && typeof raw === "object" && key in (raw as object)) {
-    return { data: (raw as Record<string, unknown>)[key] as T, meta: res.meta, url: res.url };
-  }
-  return { data: raw as T, meta: res.meta, url: res.url };
-}
-
 // The backend /api/v1/coverage uses chain-accurate field names; the UI's KPI
 // tiles read friendlier aliases. Map the real fields onto the names the
 // components expect (keeping the raw fields via spread). manifested_count is
@@ -891,53 +698,6 @@ export const coverageQuery = () =>
 function optionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
-
-function normalizeLineageLink(value: unknown): LineageLink | null {
-  if (!isRecord(value)) return null;
-  const { mainnet_netuid: mainnetNetuid, testnet_netuid: testnetNetuid } = value;
-  if (typeof mainnetNetuid !== "number" || typeof testnetNetuid !== "number") return null;
-
-  return {
-    mainnet_netuid: mainnetNetuid,
-    mainnet_name: optionalString(value.mainnet_name),
-    mainnet_slug: optionalString(value.mainnet_slug),
-    testnet_netuid: testnetNetuid,
-    testnet_name: optionalString(value.testnet_name),
-    testnet_slug: optionalString(value.testnet_slug),
-    matched_by: optionalString(value.matched_by),
-  };
-}
-
-function normalizeLineage(data: Partial<Lineage> | undefined): Lineage {
-  const d = isRecord(data) ? data : {};
-  const links = Array.isArray(d.links)
-    ? d.links.flatMap((link) => {
-        const normalized = normalizeLineageLink(link);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-
-  return {
-    source_network: typeof d.source_network === "string" ? d.source_network : "source",
-    target_network: typeof d.target_network === "string" ? d.target_network : "target",
-    link_count: typeof d.link_count === "number" ? d.link_count : links.length,
-    graduated_subnet_count:
-      typeof d.graduated_subnet_count === "number" ? d.graduated_subnet_count : 0,
-    testnet_only_count: typeof d.testnet_only_count === "number" ? d.testnet_only_count : 0,
-    broken_link_count: typeof d.broken_link_count === "number" ? d.broken_link_count : 0,
-    links,
-  };
-}
-
-export const lineageQuery = () =>
-  queryOptions({
-    queryKey: k("lineage"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<Lineage>>("/api/v1/lineage", { signal });
-      return { data: normalizeLineage(res.data), meta: res.meta, url: res.url };
-    },
-    staleTime: STALE_LONG,
-  });
 
 // #1112: per-subnet on-chain economics. One artifact carries all subnets, so
 // fetch once (shared cache) and the consumer finds its netuid.
@@ -1420,26 +1180,6 @@ export const subnetHealthMapQuery = () =>
     staleTime: STALE_SHORT,
   });
 
-export const sourceHealthQuery = () =>
-  queryOptions({
-    queryKey: k("source-health"),
-    queryFn: async ({ signal }) => {
-      // Use freshness.sources — the real per-source health/freshness signal.
-      // (/api/v1/source-health returns providers, surfaced on /providers.)
-      const res = await apiFetch<Record<string, unknown>>("/api/v1/freshness", { signal });
-      const d = (res.data ?? {}) as Record<string, unknown>;
-      const rows = normalizeFreshnessSources(d.sources).sources.map((source) => {
-        return {
-          name: source.name,
-          ok: source.captured ? true : source.stale ? false : undefined,
-          last_seen: source.last_seen,
-        } as { name: string; ok?: boolean; last_seen?: string };
-      });
-      return { data: rows, meta: res.meta, url: res.url };
-    },
-    staleTime: STALE_MED,
-  });
-
 /* ===================== Theme C: registry & network-health depth ===================== */
 
 // /api/v1/health/trends — BULK per-day health trend artifact (windows[range].subnets[].points[]).
@@ -1589,220 +1329,6 @@ function numberRecord(raw: unknown): Record<string, number> {
   }
   return out;
 }
-
-function normalizeRegistryTopSubnet(raw: unknown): RegistrySummaryTopSubnet | null {
-  if (!isRecord(raw)) return null;
-  const netuid = optionalNumber(raw.netuid);
-  if (netuid == null) return null;
-  return {
-    netuid,
-    name: coerceString(raw.name),
-    slug: coerceString(raw.slug),
-    completeness_score: optionalNumber(raw.completeness_score),
-    curation_level: coerceString(raw.curation_level),
-    profile_level: coerceString(raw.profile_level),
-  };
-}
-
-function normalizeRegistrySummary(raw: unknown): RegistrySummary {
-  const d = isRecord(raw) ? raw : {};
-  const coverage = isRecord(d.coverage) ? d.coverage : {};
-  const dimRaw = isRecord(coverage.dimension_coverage) ? coverage.dimension_coverage : {};
-  const dimension_coverage: RegistrySummary["coverage"]["dimension_coverage"] = {};
-  for (const [key, value] of Object.entries(dimRaw)) {
-    if (!isRecord(value)) continue;
-    dimension_coverage[key] = {
-      pct: optionalNumber(value.pct),
-      present: optionalNumber(value.present),
-    };
-  }
-  const top = Array.isArray(d.top_subnets)
-    ? d.top_subnets
-        .map(normalizeRegistryTopSubnet)
-        .filter((r): r is RegistrySummaryTopSubnet => r !== null)
-    : [];
-  return {
-    contract_version: coerceString(d.contract_version),
-    generated_at: coerceString(d.generated_at),
-    subnet_count: optionalNumber(d.subnet_count),
-    counts: numberRecord(d.counts),
-    curation_level_counts: numberRecord(d.curation_level_counts),
-    profile_level_counts: numberRecord(d.profile_level_counts),
-    coverage: {
-      average_score: optionalNumber(coverage.average_score),
-      median_score: optionalNumber(coverage.median_score),
-      fully_complete_count: optionalNumber(coverage.fully_complete_count),
-      fully_complete_pct: optionalNumber(coverage.fully_complete_pct),
-      scored_subnet_count: optionalNumber(coverage.scored_subnet_count),
-      score_distribution: numberRecord(coverage.score_distribution),
-      dimension_coverage,
-    },
-    top_subnets: top,
-  };
-}
-
-export const registrySummaryQuery = () =>
-  queryOptions({
-    queryKey: k("registry-summary"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/registry/summary", { signal });
-      return {
-        data: normalizeRegistrySummary(res.data),
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<RegistrySummary>;
-    },
-    staleTime: STALE_MED,
-  });
-
-// /api/v1/coverage-depth
-function normalizeCoverageDepthRow(raw: unknown): CoverageDepthRow | null {
-  if (!isRecord(raw)) return null;
-  const netuid = optionalNumber(raw.netuid);
-  if (netuid == null) return null;
-  const dimRaw = isRecord(raw.dimensions) ? raw.dimensions : {};
-  return {
-    netuid,
-    name: coerceString(raw.name),
-    slug: coerceString(raw.slug),
-    tier: coerceString(raw.tier),
-    agent_status: coerceString(raw.agent_status),
-    blocker_level: coerceString(raw.blocker_level),
-    score: optionalNumber(raw.score),
-    readiness_score: optionalNumber(raw.readiness_score),
-    priority_score: optionalNumber(raw.priority_score),
-    completeness_score: optionalNumber(raw.completeness_score),
-    curation_level: coerceString(raw.curation_level),
-    profile_level: coerceString(raw.profile_level),
-    subnet_type: coerceString(raw.subnet_type),
-    recommended_next_action: coerceString(raw.recommended_next_action),
-    top_gap_codes: stringArray(raw.top_gap_codes),
-    dimensions: {
-      ...dimRaw,
-      surface_count: optionalNumber(dimRaw.surface_count),
-      official_surface_count: optionalNumber(dimRaw.official_surface_count),
-      service_count: optionalNumber(dimRaw.service_count),
-      callable_service_count: optionalNumber(dimRaw.callable_service_count),
-      schema_service_count: optionalNumber(dimRaw.schema_service_count),
-      sdk_count: optionalNumber(dimRaw.sdk_count),
-      example_count: optionalNumber(dimRaw.example_count),
-      data_artifact_count: optionalNumber(dimRaw.data_artifact_count),
-      candidate_count: optionalNumber(dimRaw.candidate_count),
-      docs_url_present: booleanValue(dimRaw.docs_url_present),
-      source_repo_present: booleanValue(dimRaw.source_repo_present),
-      service_kinds: stringArray(dimRaw.service_kinds),
-    },
-  };
-}
-
-function normalizeCoverageDepthQueueRow(raw: unknown): CoverageDepthQueueRow | null {
-  if (!isRecord(raw)) return null;
-  const netuid = optionalNumber(raw.netuid);
-  const rank = optionalNumber(raw.rank);
-  if (netuid == null || rank == null) return null;
-  return {
-    rank,
-    netuid,
-    name: coerceString(raw.name),
-    slug: coerceString(raw.slug),
-    priority_score: optionalNumber(raw.priority_score),
-    score: optionalNumber(raw.score),
-    severity: coerceString(raw.severity),
-    tier: coerceString(raw.tier),
-    recommended_next_action: coerceString(raw.recommended_next_action),
-    top_gap_codes: stringArray(raw.top_gap_codes),
-  };
-}
-
-function normalizeCoverageDepth(raw: unknown): CoverageDepth {
-  const d = isRecord(raw) ? raw : {};
-  const rows = Array.isArray(d.rows)
-    ? d.rows.map(normalizeCoverageDepthRow).filter((r): r is CoverageDepthRow => r !== null)
-    : [];
-  const queue = Array.isArray(d.ranked_queue)
-    ? d.ranked_queue
-        .map(normalizeCoverageDepthQueueRow)
-        .filter((r): r is CoverageDepthQueueRow => r !== null)
-    : [];
-  return {
-    contract_version: coerceString(d.contract_version),
-    generated_at: coerceString(d.generated_at),
-    subnet_count: optionalNumber(d.subnet_count),
-    ranked_queue: queue,
-    rows,
-  };
-}
-
-export const coverageDepthQuery = (params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("coverage-depth", params ?? {}),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/coverage-depth", { params, signal });
-      return {
-        data: normalizeCoverageDepth(res.data),
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<CoverageDepth>;
-    },
-    staleTime: STALE_MED,
-  });
-
-// /api/v1/health/history/{date}
-function normalizeHealthHistorySurface(raw: unknown): HealthHistorySurface | null {
-  if (!isRecord(raw)) return null;
-  return {
-    surface_id: coerceString(raw.surface_id),
-    netuid: optionalNumber(raw.netuid),
-    provider: coerceString(raw.provider),
-    kind: coerceString(raw.kind),
-    status: coerceString(raw.status),
-    classification: coerceString(raw.classification),
-    latency_ms: raw.latency_ms == null ? null : optionalNumber(raw.latency_ms),
-    status_code: raw.status_code == null ? null : optionalNumber(raw.status_code),
-    last_checked: coerceString(raw.last_checked),
-    last_ok: coerceString(raw.last_ok) ?? null,
-    verified_at: coerceString(raw.verified_at),
-    error_class: coerceString(raw.error_class) ?? null,
-  };
-}
-
-function normalizeHealthHistory(raw: unknown): HealthHistory {
-  const d = isRecord(raw) ? raw : {};
-  const summary = isRecord(d.summary) ? d.summary : {};
-  const surfaces = Array.isArray(d.surfaces)
-    ? d.surfaces
-        .map(normalizeHealthHistorySurface)
-        .filter((s): s is HealthHistorySurface => s !== null)
-    : [];
-  return {
-    date: coerceString(d.date),
-    probe_started_at: coerceString(d.probe_started_at),
-    probe_finished_at: coerceString(d.probe_finished_at),
-    summary: {
-      status_counts: numberRecord(summary.status_counts),
-      classification_counts: numberRecord(summary.classification_counts),
-      surface_count: optionalNumber(summary.surface_count),
-    },
-    surfaces,
-  };
-}
-
-export const healthHistoryQuery = (date: string, params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("health-history", date, params ?? {}),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/health/history/${encodePathSegment(date)}`, {
-        params,
-        signal,
-      });
-      return {
-        data: normalizeHealthHistory(res.data),
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<HealthHistory>;
-    },
-    staleTime: STALE_MED,
-  });
 
 // /api/v1/source-health — REAL provider rollup. NOTE: the legacy sourceHealthQuery
 // (above) intentionally maps onto /api/v1/freshness; this one hits the actual endpoint.
@@ -2028,20 +1554,6 @@ export const agentCatalogMapQuery = () =>
     staleTime: STALE_MED,
   });
 
-export const agentCatalogDetailQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("agent-catalog-detail", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/agent-catalog/${netuid}`, { signal });
-      return {
-        data: normalizeAgentCatalogDetail(res.data, netuid),
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<AgentCatalogDetail>;
-    },
-    staleTime: STALE_MED,
-  });
-
 export function firstString(...values: unknown[]): string | undefined {
   return values.find((value): value is string => typeof value === "string");
 }
@@ -2145,16 +1657,6 @@ export const subnetsQuery = (params?: QueryParams) =>
     queryFn: async ({ signal }) => {
       const res = await fetchList<unknown>("/api/v1/subnets", "subnets", params, signal);
       return { ...res, data: res.data.map(normalizeSubnet) } as ApiResult<Subnet[]>;
-    },
-    staleTime: STALE_MED,
-  });
-
-export const subnetQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await fetchDetail<unknown>(`/api/v1/subnets/${netuid}`, "subnet", signal);
-      return { ...res, data: normalizeSubnet(res.data) } as ApiResult<Subnet>;
     },
     staleTime: STALE_MED,
   });
@@ -2363,23 +1865,6 @@ export const blockQuery = (ref: string) =>
     staleTime: STALE_SHORT,
   });
 
-/** Single block by numeric block_number or 0x block_hash, with per-block extrinsics. */
-export const blockExtrinsicsQuery = (ref: string, params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("block-extrinsics", ref, params ?? {}),
-    queryFn: async ({ signal }) => {
-      const res = await chainHistoryFetch<unknown>(
-        `/api/v1/blocks/${blockRefPathSegment(ref)}/extrinsics`,
-        {
-          params,
-          signal,
-        },
-      );
-      return { ...res, data: normalizeBlockExtrinsics(res.data) } as ApiResult<BlockExtrinsics>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
 /**
  * Offset-paginated extrinsics for one immutable block.
  *
@@ -2428,23 +1913,6 @@ export const blockExtrinsicsInfiniteQuery = (
         return undefined;
       }
       return shown;
-    },
-    staleTime: STALE_SHORT,
-  });
-
-/** Single block by numeric block_number or 0x block_hash, with decoded chain events. */
-export const blockEventsQuery = (ref: string, params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("block-events", ref, params ?? {}),
-    queryFn: async ({ signal }) => {
-      const res = await chainHistoryFetch<unknown>(
-        `/api/v1/blocks/${blockRefPathSegment(ref)}/events`,
-        {
-          params,
-          signal,
-        },
-      );
-      return { ...res, data: normalizeBlockEvents(res.data) } as ApiResult<BlockEvents>;
     },
     staleTime: STALE_SHORT,
   });
@@ -2778,25 +2246,6 @@ export const governanceConfigChangesQuery = (params?: QueryParams) =>
       return { ...res, data } as ApiResult<Extrinsic[]>;
     },
     staleTime: STALE_SHORT,
-  });
-
-/** Current Sudo::Key holder, queried live from finney RPC (#4310/2.4). Rarely changes. */
-export const sudoKeyQuery = () =>
-  queryOptions({
-    queryKey: k("sudo-key"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/sudo/key", { signal });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          hotkey: firstString(d.hotkey) ?? null,
-          queried_at: firstString(d.queried_at) ?? null,
-        } as SudoKey,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<SudoKey>;
-    },
-    staleTime: STALE_LONG,
   });
 
 // #6997: current global Subtensor protocol/governance parameters. Each field
@@ -3220,40 +2669,6 @@ export const accountQuery = (ss58: string) =>
     staleTime: STALE_SHORT,
   });
 
-export interface AccountHistoryParams extends QueryParams {
-  netuid?: number;
-  from?: string;
-  to?: string;
-  limit?: number;
-  offset?: number;
-}
-
-/** Per-day hotkey activity for one account from /api/v1/accounts/{ss58}/history. */
-export const accountHistoryQuery = (ss58: string, params: AccountHistoryParams = {}) =>
-  queryOptions({
-    queryKey: k(
-      "account-history",
-      ss58,
-      params.netuid ?? null,
-      params.from ?? null,
-      params.to ?? null,
-      params.limit ?? null,
-      params.offset ?? null,
-    ),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/history`, {
-        params,
-        signal,
-      });
-      return {
-        data: normalizeAccountHistory(res.data, ss58),
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<AccountHistory>;
-    },
-    staleTime: STALE_MED,
-  });
-
 /**
  * TAO balance (free + reserved) for one account, from the producer's newest
  * System.Account pass on mainnet. Separate from accountQuery so a slow or
@@ -3320,64 +2735,6 @@ export const accountIdentityQuery = (ss58: string) =>
     staleTime: STALE_MED,
   });
 
-/** Extrinsics this account signed (by signer), newest-first (#264). */
-export const accountExtrinsicsQuery = (ss58: string, params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("account-extrinsics", ss58, params ?? {}),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>(
-        `/api/v1/accounts/${ss58PathSegment(ss58)}/extrinsics`,
-        "extrinsics",
-        params,
-        signal,
-      );
-      const data = res.data.flatMap((row) => {
-        const x = normalizeExtrinsic(row);
-        return x ? [x] : [];
-      });
-      return { ...res, data } as ApiResult<Extrinsic[]>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
-/** One native-TAO Balances.Transfer row → a clean directional Transfer. */
-function normalizeTransfer(raw: unknown): Transfer | null {
-  if (!isRecord(raw)) return null;
-  const blockNumber = firstFiniteNumber(raw.block_number);
-  const eventIndex = firstFiniteNumber(raw.event_index);
-  if (blockNumber == null && eventIndex == null) return null;
-  const direction = firstString(raw.direction);
-  return {
-    block_number: blockNumber ?? null,
-    event_index: eventIndex ?? null,
-    from: firstString(raw.from) ?? null,
-    to: firstString(raw.to) ?? null,
-    amount_tao: firstFiniteNumber(raw.amount_tao) ?? null,
-    direction: direction === "sent" || direction === "received" ? direction : null,
-    observed_at: firstString(raw.observed_at) ?? null,
-  };
-}
-
-/** Native-TAO transfer feed for one account (directional), newest-first (#264). */
-export const accountTransfersQuery = (ss58: string, params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("account-transfers", ss58, params ?? {}),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>(
-        `/api/v1/accounts/${ss58PathSegment(ss58)}/transfers`,
-        "transfers",
-        params,
-        signal,
-      );
-      const data = res.data.flatMap((row) => {
-        const t = normalizeTransfer(row);
-        return t ? [t] : [];
-      });
-      return { ...res, data } as ApiResult<Transfer[]>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
 export interface AccountEventsParams extends QueryParams {
   /** Filter to one event_kind (e.g. "StakeAdded"). */
   kind?: string;
@@ -3409,57 +2766,6 @@ async function fetchAccountEventsPage(
     url: res.url,
   };
 }
-
-/**
- * Paginated first-party chain-event feed for one account (#266). The body
- * carries event_count + next_cursor (keyset token at end-of-page), so we read
- * res.data directly rather than via fetchList. Offset pagination mirrors the
- * sibling account feeds; the optional ?kind filter narrows to one event kind.
- */
-export const accountEventsQuery = (ss58: string, params: AccountEventsParams = {}) =>
-  queryOptions({
-    queryKey: k(
-      "account-events",
-      ss58,
-      params.kind ?? null,
-      params.limit ?? null,
-      params.offset ?? null,
-    ),
-    queryFn: ({ signal }) => fetchAccountEventsPage(ss58, params, signal),
-    staleTime: STALE_SHORT,
-  });
-
-/**
- * Cross-subnet footprint for one account from /api/v1/accounts/{ss58}/subnets
- * (#266) — netuid-ordered registrations, reusing the summary's registration
- * normalizer. Turns over slowly relative to the event feed, so STALE_MED.
- */
-export const accountSubnetsQuery = (ss58: string) =>
-  queryOptions({
-    queryKey: k("account-subnets", ss58),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/subnets`, {
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      const subnets = Array.isArray(d.subnets)
-        ? d.subnets.slice(0, MAX_ACCOUNT_REGISTRATIONS).flatMap((registration) => {
-            const normalized = normalizeAccountRegistration(registration);
-            return normalized ? [normalized] : [];
-          })
-        : [];
-      return {
-        data: {
-          ss58: firstString(d.ss58) ?? ss58,
-          subnet_count: firstFiniteNumber(d.subnet_count) ?? subnets.length,
-          subnets,
-        } as AccountSubnets,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<AccountSubnets>;
-    },
-    staleTime: STALE_MED,
-  });
 
 // #3340: fund-flow leaderboard — the addresses this account transacts with most
 // (by volume), from the already-live /api/v1/accounts/{ss58}/counterparties
@@ -3792,108 +3098,6 @@ export const accountStakeFlowQuery = (
     staleTime: STALE_MED,
   });
 
-// #3491: the economics-rich companion to accountSubnetsQuery — every neuron
-// position under this hotkey with stake/emission/yield, plus wallet aggregates.
-// Non-blocking on the entity page; a cold wallet returns an empty positions[].
-function normalizeAccountStakeMovesSubnet(raw: unknown): AccountStakeMovesSubnet | null {
-  if (!isRecord(raw)) return null;
-  const netuid = coerceFiniteNumber(raw.netuid);
-  if (netuid == null) return null;
-  return {
-    netuid,
-    movements: coerceFiniteNumber(raw.movements) ?? 0,
-    first_moved_at: firstString(raw.first_moved_at) ?? null,
-    last_moved_at: firstString(raw.last_moved_at) ?? null,
-    price_tao_at_last_move: firstFiniteNumber(raw.price_tao_at_last_move) ?? null,
-  };
-}
-
-export const accountStakeMovesQuery = (ss58: string) =>
-  queryOptions({
-    queryKey: k("account-stake-moves", ss58),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/stake-moves`, {
-        params: { window: "30d" },
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      const subnets = Array.isArray(d.subnets)
-        ? d.subnets.slice(0, MAX_ACCOUNT_STAKE_MOVES_SUBNETS).flatMap((row) => {
-            const n = normalizeAccountStakeMovesSubnet(row);
-            return n ? [n] : [];
-          })
-        : [];
-      return {
-        data: {
-          ss58: firstString(d.address) ?? ss58,
-          window: firstString(d.window) ?? "30d",
-          total_movements: firstFiniteNumber(d.total_movements) ?? 0,
-          subnet_count: firstFiniteNumber(d.subnet_count) ?? subnets.length,
-          concentration: firstFiniteNumber(d.concentration) ?? null,
-          dominant_netuid: firstFiniteNumber(d.dominant_netuid) ?? null,
-          subnets,
-        } as AccountStakeMoves,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<AccountStakeMoves>;
-    },
-    staleTime: STALE_MED,
-  });
-
-function normalizeAccountPositionHistoryPoint(raw: unknown): AccountPositionHistoryPoint | null {
-  if (!isRecord(raw)) return null;
-  const snapshotDate = firstString(raw.snapshot_date);
-  if (!snapshotDate) return null;
-  return {
-    snapshot_date: snapshotDate,
-    captured_at: firstString(raw.captured_at) ?? null,
-    uid: coerceFiniteNumber(raw.uid) ?? null,
-    coldkey: firstString(raw.coldkey) ?? null,
-    role: raw.role === "validator" ? "validator" : "miner",
-    active: raw.active === true,
-    stake_tao: firstFiniteNumber(raw.stake_tao) ?? null,
-    emission_tao: firstFiniteNumber(raw.emission_tao) ?? null,
-    rank: firstFiniteNumber(raw.rank) ?? null,
-    trust: firstFiniteNumber(raw.trust) ?? null,
-    incentive: firstFiniteNumber(raw.incentive) ?? null,
-    dividends: firstFiniteNumber(raw.dividends) ?? null,
-    yield: firstFiniteNumber(raw.yield) ?? null,
-  };
-}
-
-/** Daily position history for one account on one subnet -- the "Alpha
- * Holdings chart" (#4329/6.2/6.4): stake/emission/yield over time, reusing
- * the account_position_daily rollup. */
-export const accountPositionHistoryQuery = (ss58: string, netuid: number, window: string) =>
-  queryOptions({
-    queryKey: k("account-position-history", ss58, netuid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(
-        `/api/v1/accounts/${ss58PathSegment(ss58)}/subnets/${netuid}/history`,
-        { params: { window }, signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const points = Array.isArray(d.points)
-        ? d.points.flatMap((row) => {
-            const p = normalizeAccountPositionHistoryPoint(row);
-            return p ? [p] : [];
-          })
-        : [];
-      return {
-        data: {
-          ss58: firstString(d.ss58) ?? ss58,
-          netuid: coerceFiniteNumber(d.netuid) ?? netuid,
-          window: firstString(d.window) ?? null,
-          point_count: firstFiniteNumber(d.point_count) ?? points.length,
-          points,
-        } as AccountPositionHistory,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<AccountPositionHistory>;
-    },
-    staleTime: STALE_MED,
-  });
-
 /** Use the pool-backed breakdown as a whole; a malformed row cannot be omitted from it. */
 export function normalizeAccountStakeBreakdown(
   source: unknown,
@@ -4105,59 +3309,6 @@ export const accountAxonRemovalsQuery = (ss58: string, window = "30d") =>
       );
       return {
         data: normalizeAccountAxonRemovals(ss58, res.data),
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-function normalizeAccountRegistrationsSubnet(raw: unknown): AccountRegistrationsSubnet | null {
-  if (!isRecord(raw)) return null;
-  const netuid = firstFiniteNumber(raw.netuid);
-  if (netuid == null) return null;
-  return {
-    netuid,
-    registrations: firstFiniteNumber(raw.registrations) ?? 0,
-    first_registered_at: firstString(raw.first_registered_at) ?? null,
-    last_registered_at: firstString(raw.last_registered_at) ?? null,
-  };
-}
-
-// Per-account registration (NeuronRegistered) footprint over a 7d/30d/90d window
-// (#3730). A flat summary card — total registrations + distinct subnets — from the
-// account_events NeuronRegistered stream. Coerces defensively: counts fall through
-// to 0 and concentration to null on a cold store or junk.
-export function normalizeAccountRegistrations(ss58: string, raw: unknown): AccountRegistrations {
-  const rec = isRecord(raw) ? raw : {};
-  const subnets = Array.isArray(rec.subnets)
-    ? rec.subnets.flatMap((row) => {
-        const normalized = normalizeAccountRegistrationsSubnet(row);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-  return {
-    schema_version: firstFiniteNumber(rec.schema_version) ?? 1,
-    address: firstString(rec.address) ?? ss58,
-    window: firstString(rec.window) ?? null,
-    total_registrations: firstFiniteNumber(rec.total_registrations) ?? 0,
-    subnet_count: firstFiniteNumber(rec.subnet_count) ?? subnets.length,
-    concentration: firstFiniteNumber(rec.concentration) ?? null,
-    dominant_netuid: firstFiniteNumber(rec.dominant_netuid) ?? null,
-    subnets,
-  };
-}
-
-export const accountRegistrationsQuery = (ss58: string, window = "30d") =>
-  queryOptions({
-    queryKey: k("account-registrations", ss58, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<AccountRegistrations>>(
-        `/api/v1/accounts/${ss58PathSegment(ss58)}/registrations`,
-        { params: { window }, signal },
-      );
-      return {
-        data: normalizeAccountRegistrations(ss58, res.data),
         meta: res.meta,
         url: res.url,
       };
@@ -4712,61 +3863,6 @@ export const chainSignersQuery = (window: ChainWindow = "7d") =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<ChainSigners>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
-// #3475: network-wide native-TAO transfer-volume leaderboard -- separate
-// top-senders/top-receivers rankings, distinct from chainTransferPairsQuery's
-// directed sender->receiver corridors (#3476, a different endpoint/shape).
-function normalizeChainTransferEntry(raw: unknown): ChainTransferEntry | null {
-  if (!isRecord(raw)) return null;
-  const address = firstString(raw.address);
-  const volumeTao = coerceFiniteNumber(raw.volume_tao);
-  const transferCount = coerceFiniteNumber(raw.transfer_count);
-  if (!address || !isValidSs58(address) || volumeTao == null || transferCount == null) {
-    return null;
-  }
-  return {
-    address: address.trim(),
-    volume_tao: volumeTao,
-    transfer_count: transferCount,
-  };
-}
-
-export const chainTransfersQuery = (window: ChainWindow = "7d") =>
-  queryOptions({
-    queryKey: k("chain-transfers", window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/chain/transfers", {
-        params: { window, limit: 25 },
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          schema_version: 1,
-          window,
-          observed_at: firstString(d.observed_at) ?? null,
-          total_volume_tao: firstFiniteNumber(d.total_volume_tao) ?? 0,
-          transfer_count: firstFiniteNumber(d.transfer_count) ?? 0,
-          unique_senders: firstFiniteNumber(d.unique_senders) ?? 0,
-          unique_receivers: firstFiniteNumber(d.unique_receivers) ?? 0,
-          top_sender_share: firstFiniteNumber(d.top_sender_share) ?? null,
-          top_senders: normalizeChainRows(
-            d.top_senders,
-            MAX_CHAIN_TRANSFERS,
-            normalizeChainTransferEntry,
-          ),
-          top_receivers: normalizeChainRows(
-            d.top_receivers,
-            MAX_CHAIN_TRANSFERS,
-            normalizeChainTransferEntry,
-          ),
-        } as ChainTransfers,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<ChainTransfers>;
     },
     staleTime: STALE_SHORT,
   });
@@ -5411,129 +4507,6 @@ export const chainStakeFlowQuery = (window: ChainWindow = "7d") =>
     staleTime: STALE_SHORT,
   });
 
-function normalizeChainStakeMovesNetwork(raw: unknown): ChainStakeMovesNetwork | null {
-  if (!isRecord(raw)) return null;
-  return {
-    distinct_movers: coerceFiniteNumber(raw.distinct_movers) ?? 0,
-    movements: coerceFiniteNumber(raw.movements) ?? 0,
-    movements_per_mover: coerceFiniteNumber(raw.movements_per_mover) ?? 0,
-  };
-}
-
-function normalizeChainStakeMovesDistribution(raw: unknown): ChainStakeMovesDistribution | null {
-  if (!isRecord(raw)) return null;
-  return {
-    count: coerceFiniteNumber(raw.count) ?? 0,
-    mean: coerceFiniteNumber(raw.mean) ?? null,
-    min: coerceFiniteNumber(raw.min) ?? null,
-    p25: coerceFiniteNumber(raw.p25) ?? null,
-    median: coerceFiniteNumber(raw.p50) ?? null,
-    p75: coerceFiniteNumber(raw.p75) ?? null,
-    p90: coerceFiniteNumber(raw.p90) ?? null,
-    max: coerceFiniteNumber(raw.max) ?? null,
-  };
-}
-
-function normalizeChainStakeMovesSubnet(raw: unknown): ChainStakeMovesSubnet | null {
-  if (!isRecord(raw)) return null;
-  const netuid = coerceFiniteNumber(raw.netuid);
-  if (netuid == null) return null;
-  return {
-    netuid,
-    distinct_movers: coerceFiniteNumber(raw.distinct_movers) ?? 0,
-    movements: coerceFiniteNumber(raw.movements) ?? 0,
-    movements_per_mover: coerceFiniteNumber(raw.movements_per_mover) ?? 0,
-  };
-}
-
-export const chainStakeMovesQuery = (window: ChainWindow = "7d") =>
-  queryOptions({
-    queryKey: k("chain-stake-moves", window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/chain/stake-moves", {
-        params: { window },
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          schema_version: 1,
-          window,
-          observed_at: firstString(d.observed_at) ?? null,
-          subnet_count: firstFiniteNumber(d.subnet_count) ?? 0,
-          network: normalizeChainStakeMovesNetwork(d.network),
-          intensity_distribution: normalizeChainStakeMovesDistribution(d.intensity_distribution),
-          subnets: normalizeChainRows(
-            d.subnets,
-            MAX_STAKE_MOVES_SUBNETS,
-            normalizeChainStakeMovesSubnet,
-          ),
-        } as ChainStakeMoves,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<ChainStakeMoves>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
-function normalizeChainTurnoverNetwork(raw: unknown): ChainTurnoverNetwork | null {
-  if (!isRecord(raw)) return null;
-  return {
-    validators_start: coerceFiniteNumber(raw.validators_start) ?? 0,
-    validators_end: coerceFiniteNumber(raw.validators_end) ?? 0,
-    validators_entered: coerceFiniteNumber(raw.validators_entered) ?? 0,
-    validators_exited: coerceFiniteNumber(raw.validators_exited) ?? 0,
-    validator_retention: coerceFiniteNumber(raw.validator_retention) ?? null,
-    stability_score: coerceFiniteNumber(raw.stability_score) ?? null,
-  };
-}
-
-function normalizeChainTurnoverSubnet(raw: unknown): ChainTurnoverSubnet | null {
-  if (!isRecord(raw)) return null;
-  const netuid = coerceFiniteNumber(raw.netuid);
-  if (netuid == null) return null;
-  return {
-    netuid,
-    validators_start: coerceFiniteNumber(raw.validators_start) ?? 0,
-    validators_end: coerceFiniteNumber(raw.validators_end) ?? 0,
-    validators_entered: coerceFiniteNumber(raw.validators_entered) ?? 0,
-    validators_exited: coerceFiniteNumber(raw.validators_exited) ?? 0,
-    validator_retention: coerceFiniteNumber(raw.validator_retention) ?? null,
-    stability_score: coerceFiniteNumber(raw.stability_score) ?? null,
-  };
-}
-
-export const chainTurnoverQuery = (window: ChainWindow = "7d") =>
-  queryOptions({
-    queryKey: k("chain-turnover", window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/chain/turnover", {
-        params: { window },
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          schema_version: 1,
-          window,
-          start_date: firstString(d.start_date) ?? null,
-          end_date: firstString(d.end_date) ?? null,
-          comparable: d.comparable === true,
-          subnet_count: firstFiniteNumber(d.subnet_count) ?? 0,
-          network: normalizeChainTurnoverNetwork(d.network),
-          subnets: normalizeChainRows(
-            d.subnets,
-            MAX_TURNOVER_SUBNETS,
-            normalizeChainTurnoverSubnet,
-          ),
-        } as ChainTurnover,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<ChainTurnover>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
 const READINESS_COMPONENT_KEYS = [
   "has_callable_api",
   "callable_now",
@@ -5749,131 +4722,6 @@ export const subnetSurfacesQuery = (netuid: number) =>
         signal,
       );
       return { ...res, data: res.data.map(normalizeSurface) } as ApiResult<Surface[]>;
-    },
-    staleTime: STALE_MED,
-  });
-
-// #748: which surfaces carry a captured request/response sample (index), and
-// the full sanitized sample for one surface (detail, fetched lazily on expand).
-export const fixturesIndexQuery = () =>
-  queryOptions({
-    queryKey: k("fixtures-index"),
-    queryFn: async ({ signal }) =>
-      fetchList<FixtureIndexEntry>("/api/v1/fixtures", "fixtures", undefined, signal),
-    staleTime: STALE_LONG,
-  });
-
-export const fixtureDetailQuery = (surfaceId: string) =>
-  queryOptions({
-    queryKey: k("fixture-detail", surfaceId),
-    queryFn: async ({ signal }) =>
-      apiFetch<Fixture>(`/metagraph/fixtures/${encodePathSegment(surfaceId)}.json`, { signal }),
-    staleTime: STALE_LONG,
-  });
-
-export const subnetEndpointsQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-endpoints", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>(
-        `/api/v1/subnets/${netuid}/endpoints`,
-        "endpoints",
-        undefined,
-        signal,
-      );
-      return { ...res, data: res.data.map(normalizeEndpoint) } as ApiResult<Endpoint[]>;
-    },
-    staleTime: STALE_MED,
-  });
-
-export const subnetHealthQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-health", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/health`, {
-        signal,
-      });
-      const d = (res.data ?? {}) as Record<string, unknown>;
-      const summary = (d.summary as Record<string, unknown> | undefined) ?? {};
-      const merged = normalizeHealthBlock({ ...d, ...summary });
-      return { data: merged, meta: res.meta, url: res.url };
-    },
-    staleTime: STALE_SHORT,
-  });
-
-/**
- * First-party chain-event stream for one subnet (#1345 block explorer):
- * registrations, stake, weights, axon, delegation, lifecycle, transfers —
- * newest first, from the account_events tier filtered by netuid. Schema-stable
- * zero for a cold/unknown subnet.
- */
-// #3342: per-subnet stake-flow scorecard — net capital movement (staked in /
-// unstaked out / signed net) over the window. A cold store returns all-zero
-// totals (never 404); the normalizer coerces every numeric to 0, never NaN.
-export function normalizeSubnetStakeFlow(netuid: number, raw: unknown): SubnetStakeFlow {
-  const d = isRecord(raw) ? raw : {};
-  return {
-    schema_version: firstFiniteNumber(d.schema_version) ?? 1,
-    netuid: firstFiniteNumber(d.netuid) ?? netuid,
-    window: firstString(d.window) ?? "30d",
-    total_staked_tao: coerceFiniteNumber(d.total_staked_tao) ?? 0,
-    total_unstaked_tao: coerceFiniteNumber(d.total_unstaked_tao) ?? 0,
-    net_flow_tao: coerceFiniteNumber(d.net_flow_tao) ?? 0,
-    stake_events: firstFiniteNumber(d.stake_events) ?? 0,
-    unstake_events: firstFiniteNumber(d.unstake_events) ?? 0,
-  };
-}
-
-export const subnetStakeFlowQuery = (netuid: number, window = "30d") =>
-  queryOptions({
-    queryKey: k("subnet-stake-flow", netuid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<SubnetStakeFlow>>(`/api/v1/subnets/${netuid}/stake-flow`, {
-        params: { window },
-        signal,
-      });
-      return { data: normalizeSubnetStakeFlow(netuid, res.data), meta: res.meta, url: res.url };
-    },
-    staleTime: STALE_MED,
-  });
-
-// #4339/8.1: rolling 24h buy/sell alpha volume scorecard, summed live from the
-// same account_events stream as stake-flow. A cold store returns all-zero
-// totals (never 404); sentiment_ratio/vol_mcap_ratio stay null rather than 0
-// when their inputs are unavailable (0 is a real "no lean"/"no data" value).
-function normalizeSubnetAlphaVolume(netuid: number, raw: unknown): SubnetAlphaVolume {
-  const d = isRecord(raw) ? raw : {};
-  const sentiment = firstString(d.sentiment);
-  return {
-    schema_version: firstFiniteNumber(d.schema_version) ?? 1,
-    netuid: firstFiniteNumber(d.netuid) ?? netuid,
-    window: firstString(d.window) ?? "24h",
-    buy_volume_alpha: coerceFiniteNumber(d.buy_volume_alpha) ?? 0,
-    sell_volume_alpha: coerceFiniteNumber(d.sell_volume_alpha) ?? 0,
-    total_volume_alpha: coerceFiniteNumber(d.total_volume_alpha) ?? 0,
-    buy_volume_tao: coerceFiniteNumber(d.buy_volume_tao) ?? 0,
-    sell_volume_tao: coerceFiniteNumber(d.sell_volume_tao) ?? 0,
-    total_volume_tao: coerceFiniteNumber(d.total_volume_tao) ?? 0,
-    buy_count: firstFiniteNumber(d.buy_count) ?? 0,
-    sell_count: firstFiniteNumber(d.sell_count) ?? 0,
-    net_volume_alpha: coerceFiniteNumber(d.net_volume_alpha) ?? 0,
-    sentiment_ratio: coerceFiniteNumber(d.sentiment_ratio) ?? null,
-    sentiment: sentiment === "bullish" || sentiment === "bearish" ? sentiment : "neutral",
-    vol_mcap_ratio: coerceFiniteNumber(d.vol_mcap_ratio) ?? null,
-  };
-}
-
-// GET /api/v1/subnets/{netuid}/volume (#4339/8.1): rolling 24h buy vs sell
-// alpha volume, unsigned (buy + sell, never netted) — a market-depth figure,
-// distinct from the cumulative subnet_volume_tao already shown in economics.
-export const subnetAlphaVolumeQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-alpha-volume", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<SubnetAlphaVolume>>(`/api/v1/subnets/${netuid}/volume`, {
-        signal,
-      });
-      return { data: normalizeSubnetAlphaVolume(netuid, res.data), meta: res.meta, url: res.url };
     },
     staleTime: STALE_MED,
   });
@@ -6194,30 +5042,6 @@ export function normalizeSubnetLeaseState(netuid: number, raw: unknown): SubnetL
   };
 }
 
-/**
- * What it costs to hold a validator permit on this subnet, and to earn (#10300).
- *
- * PERMIT AND EARNING ARE DIFFERENT THRESHOLDS and the gap between them is the
- * point: holding a permit does not mean earning, so the route publishes both
- * floors and the multiple between them rather than one "validator cost".
- */
-export const subnetValidatorEconomicsQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-validator-economics", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/subnets/${netuid}/validator-economics`,
-        { signal },
-      );
-      return {
-        data: normalizeSubnetValidatorEconomics(res.data),
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
 /** The same thresholds over time, so a reader sees which way they are moving. */
 export const subnetValidatorEconomicsHistoryQuery = (netuid: number, window: string) =>
   queryOptions({
@@ -6236,29 +5060,6 @@ export const subnetValidatorEconomicsHistoryQuery = (netuid: number, window: str
     staleTime: STALE_MED,
   });
 
-function normalizeSubnetValidatorEconomics(raw: unknown): SubnetValidatorEconomics | null {
-  if (!isRecord(raw)) return null;
-  const composition = isRecord(raw.composition) ? raw.composition : {};
-  const takes = isRecord(raw.takes) ? raw.takes : {};
-  return {
-    netuid: firstFiniteNumber(raw.netuid) ?? null,
-    permit_floor_cost_tao: firstFiniteNumber(raw.permit_floor_cost_tao) ?? null,
-    earning_floor_cost_tao: firstFiniteNumber(raw.earning_floor_cost_tao) ?? null,
-    permit_to_earning_multiple: firstFiniteNumber(raw.permit_to_earning_multiple) ?? null,
-    max_validators: firstFiniteNumber(raw.max_validators) ?? null,
-    validator_slots_open: firstFiniteNumber(raw.validator_slots_open) ?? null,
-    // Three DIFFERENT sets, never collapsed: permitted, active and earning
-    // answer "how many validators does this subnet have" three defensible ways.
-    permitted: firstFiniteNumber(composition.permitted) ?? null,
-    active: firstFiniteNumber(composition.active) ?? null,
-    earning: firstFiniteNumber(composition.earning) ?? null,
-    median_take: firstFiniteNumber(takes.median) ?? null,
-    // `cap_binding` is the one that changes what a reader should do: slots open
-    // is meaningless when the cap is what is holding entry back.
-    cap_binding: typeof raw.cap_binding === "boolean" ? raw.cap_binding : null,
-  };
-}
-
 function normalizeValidatorEconomicsPoint(raw: unknown): SubnetValidatorEconomicsPoint | null {
   if (!isRecord(raw)) return null;
   // A point with no date cannot be placed on a timeline, so it is dropped
@@ -6274,316 +5075,6 @@ function normalizeValidatorEconomicsPoint(raw: unknown): SubnetValidatorEconomic
     emission_gate_open: typeof raw.emission_gate_open === "boolean" ? raw.emission_gate_open : null,
   };
 }
-
-/**
- * The registry's own intake pipeline (#10300).
- *
- * `/api/v1/candidates`, `/api/v1/curation`, `/api/v1/profiles` and
- * `/api/v1/source-snapshots` were all published and rendered nowhere. They are
- * the four stages of how a surface gets into this registry, and #10300's point
- * about them is the one that matters: "no page exists" and "no page should
- * exist" are indistinguishable from outside. This is the page.
- *
- * ## THE COUNT DOES NOT COME FROM AN ARRAY LENGTH
- *
- * `/api/v1/candidates` is 3.6MB unlimited, and it accepts `?limit=` -- but NO
- * total survives the trim. The response is `{candidates, generated_at, notes,
- * schema_version}`, so a limited fetch counted by `candidates.length` silently
- * reports the LIMIT as the total. Fetching it whole just to count it would be
- * 3.6MB for one number, and adding a limit later would quietly make that number
- * wrong -- the exact "confident wrong figure" this whole panel is about.
- *
- * So the total comes from `source-snapshots`, whose `summary.candidate_count`
- * is server-computed (2,184, verified equal to the full array on 2026-08-10) in
- * a 17KB payload, and the list routes are fetched BOUNDED as samples. Nothing
- * here derives a total from a list it truncated.
- */
-const PIPELINE_SAMPLE = 12;
-
-export const registryPipelineQuery = () =>
-  queryOptions({
-    queryKey: k("registry-pipeline"),
-    queryFn: async ({ signal }) => {
-      // Four independent reads. `allSettled`, not `all`: one stage being
-      // unavailable must not blank the other three -- a pipeline view whose
-      // whole point is showing where things stall would be useless if any
-      // stalled stage took the view down with it.
-      const [candidates, curation, profiles, snapshots] = await Promise.allSettled([
-        apiFetch<Record<string, unknown>>(`/api/v1/candidates?limit=${PIPELINE_SAMPLE}`, {
-          signal,
-        }),
-        apiFetch<Record<string, unknown>>("/api/v1/curation", { signal }),
-        apiFetch<Record<string, unknown>>(`/api/v1/profiles?limit=${PIPELINE_SAMPLE}`, { signal }),
-        apiFetch<Record<string, unknown>>("/api/v1/source-snapshots", { signal }),
-      ]);
-      const body = (r: PromiseSettledResult<{ data: unknown }>): Record<string, unknown> =>
-        r.status === "fulfilled" && isRecord(r.value.data) ? r.value.data : {};
-      const ok = (r: PromiseSettledResult<unknown>) => r.status === "fulfilled";
-
-      const cand = body(candidates);
-      const cur = body(curation);
-      const prof = body(profiles);
-      const snap = body(snapshots);
-      const snapSummary = isRecord(snap.summary) ? snap.summary : {};
-
-      // Curation is fetched WHOLE (158KB) because `gap_total` is a sum over
-      // every curated subnet -- a sum over a truncated list is not a smaller
-      // sum, it is a wrong one.
-      const curationRows = Array.isArray(cur.curation) ? cur.curation : [];
-
-      return {
-        data: {
-          candidates_reachable: ok(candidates),
-          // From the SERVER's own total, never from the sample above.
-          candidate_count: firstFiniteNumber(snapSummary.candidate_count) ?? null,
-          recent_candidates: (Array.isArray(cand.candidates) ? cand.candidates : [])
-            .map((raw): PipelineSample | null => {
-              if (!isRecord(raw)) return null;
-              const id = firstString(raw.id);
-              if (!id) return null;
-              return {
-                id,
-                name: firstString(raw.name) ?? firstString(raw.subnet_name) ?? null,
-                detail: firstString(raw.state) ?? null,
-              };
-            })
-            .filter((c): c is PipelineSample => c !== null),
-          curation_reachable: ok(curation),
-          curated_subnet_count: curationRows.length,
-          // TWO LADDERS, not one. `coverage_level` is how much we have;
-          // `curation_level` is how much of it a human has vouched for. A
-          // subnet can be rich and unvouched, or thin and fully reviewed.
-          gap_total: curationRows.reduce(
-            (n, c) => n + (isRecord(c) ? (firstFiniteNumber(c.gap_count) ?? 0) : 0),
-            0,
-          ),
-          profiles_reachable: ok(profiles),
-          recent_profiles: (Array.isArray(prof.profiles) ? prof.profiles : [])
-            .map((raw): PipelineSample | null => {
-              if (!isRecord(raw)) return null;
-              const netuid = firstFiniteNumber(raw.netuid);
-              if (netuid === undefined) return null;
-              const score = firstFiniteNumber(raw.completeness_score);
-              return {
-                id: `sn-${netuid}`,
-                name: firstString(raw.name) ?? `SN${netuid}`,
-                // ALREADY A PERCENTAGE (0-100, measured 25..97 across a live
-                // sample on 2026-08-10), not a 0..1 ratio like every other
-                // share on this API. Multiplying by 100 here rendered
-                // "9000% complete" -- caught by checking a real payload rather
-                // than assuming this field matched its neighbours.
-                detail: score === undefined ? null : `${Math.round(score)}% complete`,
-              };
-            })
-            .filter((p): p is PipelineSample => p !== null),
-          snapshots_reachable: ok(snapshots),
-          source_count: firstFiniteNumber(snapSummary.source_count) ?? null,
-          verification_result_count:
-            firstFiniteNumber(snapSummary.verification_result_count) ?? null,
-          sources: (Array.isArray(snap.sources) ? snap.sources : [])
-            .map((raw): SourceSnapshot | null => {
-              if (!isRecord(raw)) return null;
-              const id = firstString(raw.id);
-              if (!id) return null;
-              return {
-                id,
-                kind: firstString(raw.kind) ?? null,
-                // The hash is what makes a snapshot auditable rather than
-                // merely dated -- two captures with the same hash saw the same
-                // bytes, which a timestamp alone cannot tell you.
-                hash: firstString(raw.hash) ?? null,
-                captured_at: firstString(raw.captured_at) ?? null,
-                record_count: firstFiniteNumber(raw.record_count) ?? null,
-              };
-            })
-            .filter((s): s is SourceSnapshot => s !== null),
-          generated_at: firstString(snap.generated_at) ?? firstString(cand.generated_at) ?? null,
-        } satisfies RegistryPipeline,
-        meta: undefined,
-        url: undefined,
-      };
-    },
-    staleTime: STALE_LONG,
-  });
-
-/**
- * Every crowdloan on chain (#10300).
- *
- * `percent_raised` and `finalized` are separate states and the panel must not
- * conflate them: a crowdloan at 100% that has not been finalized has met its
- * cap but not settled, which is a different thing to be looking at than one
- * that has.
- */
-export const crowdloansQuery = () =>
-  queryOptions({
-    queryKey: k("crowdloans"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>("/api/v1/crowdloans", { signal });
-      const d = isRecord(res.data) ? res.data : {};
-      const crowdloans = (Array.isArray(d.crowdloans) ? d.crowdloans : [])
-        .map(normalizeCrowdloan)
-        .filter((c): c is Crowdloan => c !== null);
-      return {
-        data: {
-          crowdloan_count: firstFiniteNumber(d.crowdloan_count) ?? crowdloans.length,
-          crowdloans,
-        },
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-/**
- * One crowdloan by id (#10300).
- *
- * `exists` is published in the BODY at 200 rather than signalled as a 404,
- * because "there is no crowdloan 47" is a fact about the chain, not a failed
- * request. The panel renders that as an answer instead of an error.
- */
-export const crowdloanQuery = (id: number) =>
-  queryOptions({
-    queryKey: k("crowdloan", id),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(`/api/v1/crowdloans/${id}`, { signal });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          crowdloan_id: firstFiniteNumber(d.crowdloan_id) ?? id,
-          exists: d.exists === true,
-          crowdloan: normalizeCrowdloan(d.crowdloan),
-        },
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-function normalizeCrowdloan(raw: unknown): Crowdloan | null {
-  if (!isRecord(raw)) return null;
-  const id = firstFiniteNumber(raw.crowdloan_id);
-  if (id === undefined) return null;
-  return {
-    crowdloan_id: id,
-    creator: firstString(raw.creator) ?? null,
-    cap_tao: firstFiniteNumber(raw.cap_tao) ?? null,
-    raised_tao: firstFiniteNumber(raw.raised_tao) ?? null,
-    percent_raised: firstFiniteNumber(raw.percent_raised) ?? null,
-    contributors_count: firstFiniteNumber(raw.contributors_count) ?? null,
-    end: firstFiniteNumber(raw.end) ?? null,
-    // Met the cap and SETTLED are different states.
-    finalized: raw.finalized === true,
-    // Whether the raised funds execute a call on release. A crowdloan that
-    // dispatches is doing something a plain transfer is not.
-    has_dispatch_call: raw.has_dispatch_call === true,
-    target_address: firstString(raw.target_address) ?? null,
-  };
-}
-
-/**
- * One surface's captured fixture (#10300).
- *
- * A fixture that is MISSING says why -- the list route publishes a `status` and
- * a `reason` per surface, and "we never captured this" is a different fact from
- * "the capture failed with a 500". The lookup returns the artifact when it
- * exists and the stated absence when it does not, rather than an error either
- * way.
- */
-export const fixtureQuery = (surfaceId: string) =>
-  queryOptions({
-    queryKey: k("fixture", surfaceId),
-    queryFn: async ({ signal }) => {
-      try {
-        const res = await apiFetch<Record<string, unknown>>(
-          `/api/v1/fixtures/${encodeURIComponent(surfaceId)}`,
-          { signal },
-        );
-        const d = isRecord(res.data) ? res.data : {};
-        return {
-          data: {
-            surface_id: surfaceId,
-            available: true,
-            captured_at: firstString(d.captured_at) ?? null,
-            response_status: firstFiniteNumber(d.response_status) ?? null,
-            reason: null,
-          } satisfies FixtureLookup,
-          meta: res.meta,
-          url: res.url,
-        };
-      } catch (err) {
-        // An absent fixture is an ANSWER, not a failure. The route 404s on a
-        // surface it never captured, and surfacing that as a thrown error
-        // would make "we have not captured this yet" indistinguishable from
-        // "the API is broken" -- which is the exact confusion #10222 fixed for
-        // lane health.
-        const status = err instanceof ApiError ? err.status : null;
-        if (status === 404) {
-          return {
-            data: {
-              surface_id: surfaceId,
-              available: false,
-              captured_at: null,
-              response_status: null,
-              reason: "No fixture has been captured for this surface.",
-            } satisfies FixtureLookup,
-            meta: undefined,
-            url: undefined,
-          };
-        }
-        throw err;
-      }
-    },
-    staleTime: STALE_LONG,
-    retry: false,
-  });
-
-/**
- * The network-wide TAO holder leaderboard (#10300).
- *
- * `free_tao`, `delegated_tao` and `total_tao` are three different positions,
- * and the net flows come in three windows because they can disagree -- an
- * account can be growing over 7d while shrinking over 90d, and showing one
- * window would let a short bounce read as a trend.
- */
-export const topHoldersQuery = (limit = 25) =>
-  queryOptions({
-    queryKey: k("accounts-top-holders", limit),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/accounts/top-holders?limit=${limit}`,
-        { signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const accounts = (Array.isArray(d.accounts) ? d.accounts : [])
-        .map((raw): TopHolder | null => {
-          if (!isRecord(raw)) return null;
-          const ss58 = firstString(raw.ss58);
-          if (!ss58) return null;
-          return {
-            ss58,
-            free_tao: firstFiniteNumber(raw.free_tao) ?? null,
-            delegated_tao: firstFiniteNumber(raw.delegated_tao) ?? null,
-            total_tao: firstFiniteNumber(raw.total_tao) ?? null,
-            net_flow_7d: firstFiniteNumber(raw.net_flow_7d) ?? null,
-            net_flow_30d: firstFiniteNumber(raw.net_flow_30d) ?? null,
-            net_flow_90d: firstFiniteNumber(raw.net_flow_90d) ?? null,
-          };
-        })
-        .filter((a): a is TopHolder => a !== null);
-      return {
-        data: {
-          account_count: firstFiniteNumber(d.account_count) ?? null,
-          captured_at: firstString(d.captured_at) ?? null,
-          accounts,
-        } satisfies TopHolders,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
 
 /**
  * One account's Root basket claims (#12024), from `/root-claim`'s
@@ -6819,252 +5310,6 @@ export const chainSubnetLifecycleQuery = (limit = 30) =>
   });
 
 /**
- * One domain's rollup (#10300).
- *
- * `/api/v1/domains/{tag}/summary` -- the per-domain detail behind the rollup
- * table, carrying the emission concentration that the list view has no room
- * for.
- */
-export const domainSummaryQuery = (tag: string) =>
-  queryOptions({
-    queryKey: k("domain-summary", tag),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/domains/${encodeURIComponent(tag)}/summary`,
-        { signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const conc = isRecord(d.emission_concentration) ? d.emission_concentration : {};
-      return {
-        data: {
-          domain: firstString(d.domain) ?? tag,
-          subnet_count: firstFiniteNumber(d.subnet_count) ?? null,
-          netuids: (Array.isArray(d.netuids) ? d.netuids : [])
-            .map((n) => firstFiniteNumber(n))
-            .filter((n): n is number => n !== undefined),
-          total_stake_tao: firstFiniteNumber(d.total_stake_tao) ?? null,
-          total_emission_share: firstFiniteNumber(d.total_emission_share) ?? null,
-          emission_gini: firstFiniteNumber(conc.gini) ?? null,
-          emission_nakamoto_coefficient: firstFiniteNumber(conc.nakamoto_coefficient) ?? null,
-        } satisfies DomainSummary,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_LONG,
-  });
-
-/**
- * How current our own capture is (#10300).
- *
- * `head_age_ms` and `write_latency_ms` measure DIFFERENT things and the panel
- * must not blur them: latency is how long a block takes to land once we start
- * writing it, age is how far behind the chain head we are. A lane that stopped
- * an hour ago still reports excellent latency for the blocks it did write --
- * fast is not the same as current, and only the age says which.
- */
-export const chainIndexerLagQuery = () =>
-  queryOptions({
-    queryKey: k("chain-indexer-lag"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>("/api/v1/chain/indexer-lag", { signal });
-      const d = isRecord(res.data) ? res.data : {};
-      const w = isRecord(d.window) ? d.window : {};
-      const lat = isRecord(d.write_latency_ms) ? d.write_latency_ms : {};
-      return {
-        data: {
-          block_count: firstFiniteNumber(d.block_count) ?? null,
-          head_age_ms: firstFiniteNumber(d.head_age_ms) ?? null,
-          measured_at: firstString(d.measured_at) ?? null,
-          oldest_block: firstFiniteNumber(w.oldest_block) ?? null,
-          newest_block: firstFiniteNumber(w.newest_block) ?? null,
-          newest_observed_at: firstString(w.newest_observed_at) ?? null,
-          latency_p50_ms: firstFiniteNumber(lat.p50) ?? null,
-          latency_p95_ms: firstFiniteNumber(lat.p95) ?? null,
-          latency_p99_ms: firstFiniteNumber(lat.p99) ?? null,
-          latency_max_ms: firstFiniteNumber(lat.max) ?? null,
-        } satisfies IndexerLag,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_SHORT,
-  });
-
-/**
- * Why health probes fail, and whether the mix is moving (#10300).
- *
- * `share` and `failure_share` have DIFFERENT denominators -- one is the
- * classification's share of every check, the other its share of the failing
- * ones -- and `is_failure` marks the classifications that are not failures at
- * all. Reading any of the three as the others turns a healthy mix into an
- * alarming one.
- */
-export const healthFailureReasonsQuery = (window: string) =>
-  queryOptions({
-    queryKey: k("health-failure-reasons", window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/health/failure-reasons?window=${encodeURIComponent(window)}`,
-        { signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const reasons = (Array.isArray(d.reasons) ? d.reasons : [])
-        .map((raw): FailureReason | null => {
-          if (!isRecord(raw)) return null;
-          const classification = firstString(raw.classification);
-          if (!classification) return null;
-          return {
-            classification,
-            // Unknown is NOT a failure. Defaulting the unknown direction to
-            // "this is a failure" would inflate the failing mix with rows the
-            // API never claimed were failures.
-            is_failure: raw.is_failure === true,
-            checks: firstFiniteNumber(raw.checks) ?? null,
-            share: firstFiniteNumber(raw.share) ?? null,
-            failure_share: firstFiniteNumber(raw.failure_share) ?? null,
-          };
-        })
-        .filter((r): r is FailureReason => r !== null);
-      return {
-        data: {
-          window: firstString(d.window) ?? null,
-          days_covered: firstFiniteNumber(d.days_covered) ?? null,
-          total_checks: firstFiniteNumber(d.total_checks) ?? null,
-          failing_checks: firstFiniteNumber(d.failing_checks) ?? null,
-          failure_rate: firstFiniteNumber(d.failure_rate) ?? null,
-          reasons,
-        } satisfies FailureReasons,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-/**
- * The emission-gate change log (#10300).
- *
- * `predates_capture_count` is published beside `change_count` because a change
- * older than capture carries a NULL block. Rendering those as block 0 would
- * date every pre-capture change to genesis, and dropping them would understate
- * how often the gate has moved.
- */
-export const emissionChangesQuery = (limit = 25) =>
-  queryOptions({
-    queryKey: k("emission-changes", limit),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/chain/governance/emission-changes?limit=${limit}`,
-        { signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const changes = (Array.isArray(d.changes) ? d.changes : [])
-        .map((raw): EmissionChange | null => {
-          if (!isRecord(raw)) return null;
-          const kind = firstString(raw.kind);
-          if (!kind) return null;
-          return {
-            kind,
-            observed_at: firstString(raw.observed_at) ?? null,
-            // NULLABLE ON PURPOSE -- see the note above.
-            block_number: firstFiniteNumber(raw.block_number) ?? null,
-            predates_capture: raw.predates_capture === true,
-            param: firstString(raw.param) ?? null,
-            value: firstString(raw.value) ?? firstFiniteNumber(raw.value)?.toString() ?? null,
-            previous_value:
-              firstString(raw.previous_value) ??
-              firstFiniteNumber(raw.previous_value)?.toString() ??
-              null,
-          };
-        })
-        .filter((c): c is EmissionChange => c !== null);
-      return {
-        data: {
-          change_count: firstFiniteNumber(d.change_count) ?? changes.length,
-          predates_capture_count: firstFiniteNumber(d.predates_capture_count) ?? null,
-          latest_change_at: firstString(d.latest_change_at) ?? null,
-          changes,
-        } satisfies EmissionChanges,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-/**
- * Which drand rounds the chain still stores (#10300).
- *
- * `stored_round_span` is the operative number, not `last_stored_round`.
- * Commit-reveal verifies a reveal against the round it was timelocked to, and
- * a round that has aged out of storage can no longer be checked -- so how far
- * back storage reaches is what decides whether an old reveal is still
- * verifiable, and the newest round says nothing about that.
- */
-export const networkRandomnessQuery = () =>
-  queryOptions({
-    queryKey: k("network-randomness"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>("/api/v1/network/randomness", { signal });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          last_stored_round: firstFiniteNumber(d.last_stored_round) ?? null,
-          oldest_stored_round: firstFiniteNumber(d.oldest_stored_round) ?? null,
-          stored_round_span: firstFiniteNumber(d.stored_round_span) ?? null,
-          queried_at: firstString(d.queried_at) ?? null,
-        } satisfies RandomnessStatus,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-/**
- * What it costs to register, across every subnet (#10300).
- *
- * `subnet_count` and `read_count` are DIFFERENT numbers: the first is how many
- * subnets exist, the second how many were actually read for this answer. A
- * spread computed over a partial read is a real answer about a subset, and
- * presenting it as "the network" would be the confident-zero mistake in its
- * cheapest form.
- */
-export const chainBurnQuery = () =>
-  queryOptions({
-    queryKey: k("chain-burn"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>("/api/v1/chain/burn", { signal });
-      const d = isRecord(res.data) ? res.data : {};
-      const subnets = (Array.isArray(d.subnets) ? d.subnets : [])
-        .map((raw): ChainBurnSubnet | null => {
-          if (!isRecord(raw)) return null;
-          const netuid = firstFiniteNumber(raw.netuid);
-          if (netuid === undefined) return null;
-          return { netuid, burn_tao: firstFiniteNumber(raw.burn_tao) ?? null };
-        })
-        .filter((s): s is ChainBurnSubnet => s !== null);
-      return {
-        data: {
-          subnet_count: firstFiniteNumber(d.subnet_count) ?? null,
-          // NOT defaulted to subnet_count. That default would assert full
-          // coverage, which is the single claim this field exists to check.
-          read_count: firstFiniteNumber(d.read_count) ?? null,
-          cheapest_burn_tao: firstFiniteNumber(d.cheapest_burn_tao) ?? null,
-          dearest_burn_tao: firstFiniteNumber(d.dearest_burn_tao) ?? null,
-          median_burn_tao: firstFiniteNumber(d.median_burn_tao) ?? null,
-          queried_at: firstString(d.queried_at) ?? null,
-          subnets,
-        } satisfies ChainBurn,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-/**
  * Who holds the alpha, across every subnet (#10300).
  *
  * TWO capture stamps, kept apart. `captured_at` is when the subnet set was
@@ -7118,112 +5363,6 @@ export const chainHoldersQuery = (limit = 20) =>
   });
 
 /**
- * Concentration ranked per subnet (#10300).
- *
- * `unmeasured` rides along per subnet, and `measured_subnet_count` beside
- * `subnet_count`, because a subnet with no concentration reading is not a
- * subnet with even distribution -- and a ranking that silently drops the
- * unmeasured ones reports a leaderboard over a subset as one over the network.
- */
-export const chainConcentrationSubnetsQuery = (limit = 20) =>
-  queryOptions({
-    queryKey: k("chain-concentration-subnets", limit),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/chain/concentration/subnets?limit=${limit}`,
-        { signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const net = isRecord(d.network) ? d.network : {};
-      const subnets = (Array.isArray(d.subnets) ? d.subnets : [])
-        .map((raw): NetworkConcentrationSubnet | null => {
-          if (!isRecord(raw)) return null;
-          const netuid = firstFiniteNumber(raw.netuid);
-          if (netuid === undefined) return null;
-          return {
-            netuid,
-            gini: firstFiniteNumber(raw.gini) ?? null,
-            nakamoto_coefficient: firstFiniteNumber(raw.nakamoto_coefficient) ?? null,
-            top_1pct_share: firstFiniteNumber(raw.top_1pct_share) ?? null,
-            holders: firstFiniteNumber(raw.holders) ?? null,
-            // Unknown counts as UNMEASURED, never as measured. Defaulting the
-            // unknown direction to "we looked" is how a gap becomes a finding.
-            unmeasured: raw.unmeasured === true || raw.unmeasured === undefined,
-          };
-        })
-        .filter((s): s is NetworkConcentrationSubnet => s !== null);
-      return {
-        data: {
-          lens: firstString(d.lens) ?? null,
-          subnet_count: firstFiniteNumber(d.subnet_count) ?? null,
-          measured_subnet_count: firstFiniteNumber(d.measured_subnet_count) ?? null,
-          median_gini: firstFiniteNumber(net.median_gini) ?? null,
-          median_nakamoto_coefficient: firstFiniteNumber(net.median_nakamoto_coefficient) ?? null,
-          single_holder_subnet_count: firstFiniteNumber(net.single_holder_subnet_count) ?? null,
-          captured_at: firstString(d.captured_at) ?? null,
-          subnets,
-        } satisfies NetworkConcentrationSubnets,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-/**
- * Network concentration drift (#10300).
- *
- * `builder_versions` is the load-bearing field. Points computed by different
- * builder versions are different computations, so a trend drawn across a
- * version change is a comparison between two definitions rather than a movement
- * in the thing being measured. The route publishes every version present in the
- * window so a reader can see when that has happened.
- */
-export const chainConcentrationHistoryQuery = (window: string) =>
-  queryOptions({
-    queryKey: k("chain-concentration-history", window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/chain/concentration/history?window=${encodeURIComponent(window)}`,
-        { signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const points = (Array.isArray(d.points) ? d.points : [])
-        .map((raw): NetworkConcentrationHistoryPoint | null => {
-          if (!isRecord(raw)) return null;
-          const day = firstString(raw.day);
-          if (!day) return null;
-          const stake = isRecord(raw.stake) ? raw.stake : {};
-          return {
-            day,
-            builder_version: firstFiniteNumber(raw.builder_version) ?? null,
-            neuron_count: firstFiniteNumber(raw.neuron_count) ?? null,
-            subnet_count: firstFiniteNumber(raw.subnet_count) ?? null,
-            gini: firstFiniteNumber(stake.gini) ?? null,
-            nakamoto_coefficient: firstFiniteNumber(stake.nakamoto_coefficient) ?? null,
-            top_1pct_share: firstFiniteNumber(stake.top_1pct_share) ?? null,
-          };
-        })
-        .filter((p): p is NetworkConcentrationHistoryPoint => p !== null);
-      return {
-        data: {
-          window: firstString(d.window) ?? null,
-          point_count: firstFiniteNumber(d.point_count) ?? points.length,
-          oldest_day: firstString(d.oldest_day) ?? null,
-          newest_day: firstString(d.newest_day) ?? null,
-          builder_versions: (Array.isArray(d.builder_versions) ? d.builder_versions : [])
-            .map((v) => firstFiniteNumber(v))
-            .filter((v): v is number => v !== undefined),
-          points,
-        } satisfies NetworkConcentrationHistory,
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_LONG,
-  });
-
-/**
  * The emission pipeline over time (#10300).
  *
  * `point_count` and `distinct_observations` are DIFFERENT numbers, and the gap
@@ -7271,84 +5410,6 @@ function normalizeEmissionPipelineHistory(raw: unknown): SubnetEmissionPipelineH
   };
 }
 
-/**
- * One subnet's deregistration-rank trajectory (#10296).
- *
- * The current standing is already on this page. This is the SHAPE of it over
- * time, which is the thing a subnet owner can act on: rank 94 says almost
- * nothing, "94, was 71 a month ago" says a great deal.
- *
- * Same `point_count` / `distinct_observations` contract as the pipeline series
- * above, and for a sharper reason here -- a rank that was not re-measured looks
- * exactly like a rank that held steady, and the second is reassuring where the
- * first is not.
- */
-export const subnetDeregistrationHistoryQuery = (netuid: number, window: string) =>
-  queryOptions({
-    queryKey: k("subnet-deregistration-history", netuid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/subnets/${netuid}/deregistration-ranking/history?window=${encodeURIComponent(window)}`,
-        { signal },
-      );
-      return {
-        data: normalizeDeregistrationHistory(res.data),
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
-function normalizeDeregistrationHistory(raw: unknown): SubnetDeregistrationHistory {
-  const d = isRecord(raw) ? raw : {};
-  const points = (Array.isArray(d.points) ? d.points : [])
-    .map(normalizeDeregistrationHistoryPoint)
-    .filter((p): p is SubnetDeregistrationHistoryPoint => p !== null);
-  return {
-    netuid: firstFiniteNumber(d.netuid) ?? null,
-    window: firstString(d.window) ?? null,
-    point_count: firstFiniteNumber(d.point_count) ?? points.length,
-    // NOT defaulted to point_count -- see the pipeline normalizer above for
-    // why that fallback asserts the one thing this field exists to let a
-    // reader check.
-    distinct_observations: firstFiniteNumber(d.distinct_observations) ?? null,
-    oldest_day: firstString(d.oldest_day) ?? null,
-    newest_day: firstString(d.newest_day) ?? null,
-    first_captured_day: firstString(d.first_captured_day) ?? null,
-    points,
-  };
-}
-
-function normalizeDeregistrationHistoryPoint(
-  raw: unknown,
-): SubnetDeregistrationHistoryPoint | null {
-  if (!isRecord(raw)) return null;
-  const day = firstString(raw.day);
-  if (!day) return null;
-  return {
-    day,
-    pinned_block: firstFiniteNumber(raw.pinned_block) ?? null,
-    repeats_previous_observation:
-      typeof raw.repeats_previous_observation === "boolean"
-        ? raw.repeats_previous_observation
-        : null,
-    captured_at: firstString(raw.captured_at) ?? null,
-    // Null here is MEANINGFUL when `immune` is true -- an immune subnet holds
-    // no position -- so it is carried through rather than defaulted.
-    rank: firstFiniteNumber(raw.rank) ?? null,
-    immune: typeof raw.immune === "boolean" ? raw.immune : null,
-    blocks_until_prunable: firstFiniteNumber(raw.blocks_until_prunable) ?? null,
-    ranked_count: firstFiniteNumber(raw.ranked_count) ?? null,
-    immune_count: firstFiniteNumber(raw.immune_count) ?? null,
-    comparison_price: firstFiniteNumber(raw.comparison_price) ?? null,
-    moving_price: firstFiniteNumber(raw.moving_price) ?? null,
-    next_to_deregister: firstFiniteNumber(raw.next_to_deregister) ?? null,
-    next_to_deregister_comparison_price:
-      firstFiniteNumber(raw.next_to_deregister_comparison_price) ?? null,
-  };
-}
-
 function normalizeEmissionPipelinePoint(raw: unknown): SubnetEmissionPipelinePoint | null {
   if (!isRecord(raw)) return null;
   const day = firstString(raw.day);
@@ -7369,58 +5430,6 @@ function normalizeEmissionPipelinePoint(raw: unknown): SubnetEmissionPipelinePoi
     tao_in_emission_tao: firstFiniteNumber(raw.tao_in_emission_tao) ?? null,
     miner_burned_fraction: firstFiniteNumber(raw.miner_burned_fraction) ?? null,
     emission_enabled: typeof raw.emission_enabled === "boolean" ? raw.emission_enabled : null,
-  };
-}
-
-/**
- * A subnet's surface audit trail (#10300).
- *
- * Newest first. Every row is an `action` on a `surface_id` at a `recorded_at`,
- * with the `source_commit` that carried it -- which is what makes this an audit
- * trail rather than a changelog: a claim about a surface can be traced to the
- * commit that made it.
- */
-export const subnetSurfaceHistoryQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-surface-history", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/subnets/${netuid}/surface-history`,
-        { signal },
-      );
-      const d = isRecord(res.data) ? res.data : {};
-      const changes = (Array.isArray(d.changes) ? d.changes : [])
-        .map(normalizeSurfaceChange)
-        .filter((c): c is SubnetSurfaceChange => c !== null);
-      return {
-        data: {
-          // `change_count` and `surface_count` are different: one surface can
-          // change many times, so collapsing them would overstate breadth.
-          change_count: firstFiniteNumber(d.change_count) ?? changes.length,
-          surface_count: firstFiniteNumber(d.surface_count) ?? null,
-          latest_change_at: firstString(d.latest_change_at) ?? null,
-          changes,
-        },
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_LONG,
-  });
-
-function normalizeSurfaceChange(raw: unknown): SubnetSurfaceChange | null {
-  if (!isRecord(raw)) return null;
-  const surfaceId = firstString(raw.surface_id);
-  const action = firstString(raw.action);
-  if (!surfaceId || !action) return null;
-  return {
-    surface_id: surfaceId,
-    action,
-    kind: firstString(raw.kind) ?? null,
-    url: firstString(raw.url) ?? null,
-    name: firstString(raw.name) ?? null,
-    source_commit: firstString(raw.source_commit) ?? null,
-    recorded_at: firstString(raw.recorded_at) ?? null,
   };
 }
 
@@ -7612,32 +5621,6 @@ export const subnetEventsQuery = (netuid: number, params: SubnetEventsParams = {
     staleTime: STALE_SHORT,
   });
 
-function normalizeSurfaceLatencyPercentile(raw: unknown): SurfaceLatencyPercentiles | undefined {
-  if (!isRecord(raw) || typeof raw.surface_id !== "string") return undefined;
-
-  const latency = isRecord(raw.latency_ms) ? raw.latency_ms : {};
-  return {
-    surface_id: raw.surface_id,
-    samples: optionalNumber(raw.samples),
-    latency_ms: {
-      p50: optionalNumber(latency.p50),
-      p95: optionalNumber(latency.p95),
-      p99: optionalNumber(latency.p99),
-      avg: optionalNumber(latency.avg),
-      min: optionalNumber(latency.min),
-      max: optionalNumber(latency.max),
-    },
-  };
-}
-
-function normalizeSurfaceLatencyPercentiles(raw: unknown): SurfaceLatencyPercentiles[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((surface) => {
-    const normalized = normalizeSurfaceLatencyPercentile(surface);
-    return normalized ? [normalized] : [];
-  });
-}
-
 export function normalizeSurfaceSla(raw: unknown): SurfaceSla | undefined {
   if (!isRecord(raw) || typeof raw.surface_id !== "string") return undefined;
 
@@ -7655,48 +5638,6 @@ export function normalizeSurfaceSla(raw: unknown): SurfaceSla | undefined {
       : undefined,
   };
 }
-
-function normalizeSurfaceSlas(raw: unknown): SurfaceSla[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((surface) => {
-    const normalized = normalizeSurfaceSla(surface);
-    return normalized ? [normalized] : [];
-  });
-}
-
-// #1114: per-surface latency distribution (p50/p95/p99) over a 7d/30d window,
-// computed live from the store.
-export const subnetHealthPercentilesQuery = (netuid: number, window = "7d") =>
-  queryOptions({
-    queryKey: k("subnet-health-percentiles", netuid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<{ surfaces?: unknown }>(
-        `/api/v1/subnets/${netuid}/health/percentiles`,
-        { params: { window }, signal },
-      );
-      return {
-        data: normalizeSurfaceLatencyPercentiles(res.data?.surfaces),
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_SHORT,
-  });
-
-// #1114: per-surface SLA (uptime ratio) + reconstructed downtime incidents over
-// a 7d/30d window, computed live from the store.
-export const subnetHealthIncidentsQuery = (netuid: number, window = "7d") =>
-  queryOptions({
-    queryKey: k("subnet-health-incidents", netuid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<{ surfaces?: unknown }>(
-        `/api/v1/subnets/${netuid}/health/incidents`,
-        { params: { window }, signal },
-      );
-      return { data: normalizeSurfaceSlas(res.data?.surfaces), meta: res.meta, url: res.url };
-    },
-    staleTime: STALE_SHORT,
-  });
 
 function epochMsToIso(value: unknown): string | undefined {
   if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
@@ -7732,20 +5673,6 @@ export function flattenSurfaceIncidents(slas: SurfaceSla[]): FlatSurfaceIncident
     return bt - at;
   });
 }
-
-// #1115: weekly structural trajectory (completeness / surface / endpoint counts
-// over time) from the stored snapshots.
-export const subnetTrajectoryQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-trajectory", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<Trajectory>>(`/api/v1/subnets/${netuid}/trajectory`, {
-        signal,
-      });
-      return { data: normalizeTrajectory(res.data), meta: res.meta, url: res.url };
-    },
-    staleTime: STALE_LONG,
-  });
 
 // #1115: long-range daily uptime history + reliability grade per surface, over a
 // 90d/1y window.
@@ -7880,42 +5807,6 @@ export const subnetHyperparamsHistoryQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       };
-    },
-    staleTime: STALE_MED,
-  });
-
-// #10488: one subnet's declared wallets. `owner` is chain-derived and flagged
-// as such; every other role carries the source_urls that prove it, so a UI can
-// render the evidence beside the claim rather than asserting it bare.
-export const subnetWalletsQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-wallets", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/wallets`, {
-        signal,
-      });
-      return {
-        data: isRecord(res.data) ? res.data : {},
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<Record<string, unknown>>;
-    },
-    staleTime: STALE_MED,
-  });
-
-// #10488: the owner-cut accrual and its disposition. `unresolved` is a
-// first-class bucket and may be the majority state -- a UI must render it
-// plainly rather than as a warning, and never as 0.
-export const subnetOwnerCutQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-owner-cut", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/owner-cut`, { signal });
-      return {
-        data: isRecord(res.data) ? res.data : {},
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<Record<string, unknown>>;
     },
     staleTime: STALE_MED,
   });
@@ -8126,102 +6017,6 @@ export const chainRevenueCoverageQuery = (window: RevenueWindow = "1d") =>
     staleTime: STALE_MED,
   });
 
-// #4339/8.4: the live cumulative TAO recycled for registration on one subnet,
-// queried live from the chain (600s KV cache on the backend) — a single
-// snapshot, no pagination. recycled_tao stays null on RPC failure rather than
-// coercing to 0, since 0 is a real, distinct value (zero registrations ever).
-export const subnetRecycledQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-recycled", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/recycled`, { signal });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          schema_version: firstFiniteNumber(d.schema_version) ?? 1,
-          netuid: firstFiniteNumber(d.netuid) ?? netuid,
-          recycled_tao: coerceFiniteNumber(d.recycled_tao) ?? null,
-          queried_at: firstString(d.queried_at) ?? null,
-        } as SubnetRecycled,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<SubnetRecycled>;
-    },
-    staleTime: STALE_MED,
-  });
-
-/** Per-subnet idle stake (#6994): stake delegated to a hotkey earning zero
- *  dividends. Flat snapshot, no window param. */
-export const subnetIdleStakeQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-idle-stake", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/idle-stake`, {
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          schema_version: firstFiniteNumber(d.schema_version) ?? 1,
-          netuid: firstFiniteNumber(d.netuid) ?? netuid,
-          captured_at: firstString(d.captured_at) ?? null,
-          neuron_count: firstFiniteNumber(d.neuron_count) ?? 0,
-          idle_neuron_count: firstFiniteNumber(d.idle_neuron_count) ?? 0,
-          idle_stake_alpha: coerceFiniteNumber(d.idle_stake_alpha) ?? null,
-        } as SubnetIdleStake,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<SubnetIdleStake>;
-    },
-    staleTime: STALE_MED,
-  });
-
-function normalizeChainIdleStakeSubnet(raw: unknown): ChainIdleStakeSubnet | undefined {
-  if (!isRecord(raw)) return undefined;
-  const netuid = firstFiniteNumber(raw.netuid);
-  if (netuid == null) return undefined;
-  return {
-    netuid,
-    neuron_count: firstFiniteNumber(raw.neuron_count) ?? 0,
-    idle_neuron_count: firstFiniteNumber(raw.idle_neuron_count) ?? 0,
-    idle_stake_alpha: coerceFiniteNumber(raw.idle_stake_alpha) ?? null,
-  };
-}
-
-export function normalizeChainIdleStake(raw: unknown): ChainIdleStake {
-  const rec = isRecord(raw) ? raw : {};
-  const subnets = Array.isArray(rec.subnets)
-    ? rec.subnets.flatMap((s) => {
-        const normalized = normalizeChainIdleStakeSubnet(s);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-  return {
-    schema_version: firstFiniteNumber(rec.schema_version) ?? 1,
-    captured_at: firstString(rec.captured_at) ?? null,
-    subnet_count: firstFiniteNumber(rec.subnet_count) ?? subnets.length,
-    total_idle_stake_alpha: coerceFiniteNumber(rec.total_idle_stake_alpha) ?? null,
-    subnets,
-  };
-}
-
-/** Network-wide idle-stake rollup (#6994), sorted by idle_stake_tao desc. */
-export const chainIdleStakeQuery = () =>
-  queryOptions({
-    queryKey: k("chain-idle-stake"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<ChainIdleStake>>("/api/v1/chain/idle-stake", {
-        signal,
-      });
-      return {
-        data: normalizeChainIdleStake(res.data),
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
 // #1302: per-subnet on-chain history — daily neuron/validator counts, total
 // stake and emission over a 7d/30d/90d/1y/all window, from the snapshot store.
 export const subnetHistoryQuery = (netuid: number, window = "90d") =>
@@ -8278,70 +6073,6 @@ function normalizeSubnetIdentityHistory(netuid: number, raw: unknown): SubnetIde
     next_cursor: firstString(rec.next_cursor) ?? null,
   };
 }
-
-/** One account identity revision. Dropped when it carries no hash: that is the
- * only field identifying a revision, so a row without it cannot be keyed or
- * de-duplicated against its neighbours. */
-export function normalizeAccountIdentityHistoryEntry(
-  raw: unknown,
-): AccountIdentityHistoryEntry | null {
-  if (!isRecord(raw)) return null;
-  const identity_hash = firstString(raw.identity_hash);
-  if (!identity_hash) return null;
-  return {
-    identity_hash,
-    observed_at: firstString(raw.observed_at) ?? null,
-    name: firstString(raw.name) ?? null,
-    url: firstString(raw.url) ?? null,
-    github: firstString(raw.github) ?? null,
-    image: firstString(raw.image) ?? null,
-    discord: firstString(raw.discord) ?? null,
-    description: firstString(raw.description) ?? null,
-    additional: firstString(raw.additional) ?? null,
-    storage_version: firstFiniteNumber(raw.storage_version) ?? null,
-  };
-}
-
-function normalizeAccountIdentityHistory(ss58: string, raw: unknown): AccountIdentityHistory {
-  const rec = isRecord(raw) ? raw : {};
-  const entries = Array.isArray(rec.entries)
-    ? rec.entries
-        .map(normalizeAccountIdentityHistoryEntry)
-        .filter((e): e is AccountIdentityHistoryEntry => e !== null)
-    : [];
-  return {
-    schema_version: firstFiniteNumber(rec.schema_version) ?? 1,
-    account: firstString(rec.account) ?? ss58,
-    // The SERVED count, not the parsed length, when the payload states one --
-    // they differ exactly when a row was dropped above, and flattening that to
-    // the survivors would hide the drop.
-    entry_count: firstFiniteNumber(rec.entry_count) ?? entries.length,
-    entries,
-    limit: firstFiniteNumber(rec.limit) ?? null,
-    offset: firstFiniteNumber(rec.offset) ?? null,
-    next_cursor: firstString(rec.next_cursor) ?? null,
-  };
-}
-
-/** Append-only on-chain identity timeline for one account (#10517), newest
- * first. Published since #1647's account sibling and rendered nowhere -- its
- * only mention anywhere in apps/ui was a row in a docs table. */
-export const accountIdentityHistoryQuery = (ss58: string) =>
-  queryOptions({
-    queryKey: k("account-identity-history", ss58),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<AccountIdentityHistory>>(
-        `/api/v1/accounts/${ss58PathSegment(ss58)}/identity-history`,
-        { signal },
-      );
-      return {
-        data: normalizeAccountIdentityHistory(ss58, res.data),
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
 
 // #1647: append-only on-chain identity timeline for one subnet (newest first),
 // from the subnet_identity_history store tier. No paging params surfaced yet — the
@@ -8844,25 +6575,6 @@ export const subnetTurnoverQuery = (netuid: number, window = "30d") =>
     staleTime: STALE_MED,
   });
 
-// #1302: per-UID on-chain history — daily emission/incentive/consensus/dividends/
-// stake/rank for a single neuron over a window, from the snapshot store.
-export const subnetNeuronHistoryQuery = (netuid: number, uid: number, window = "90d") =>
-  queryOptions({
-    queryKey: k("subnet-neuron-history", netuid, uid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<SubnetNeuronHistory>>(
-        `/api/v1/subnets/${netuid}/neurons/${uid}/history`,
-        { params: { window }, signal },
-      );
-      return {
-        data: normalizeSubnetNeuronHistory(netuid, uid, res.data),
-        meta: res.meta,
-        url: res.url,
-      };
-    },
-    staleTime: STALE_MED,
-  });
-
 // ---- Subnet economic depth (metagraph / validators / concentration) --------
 // Live metagraph-snapshot tier. Inactive UIDs carry null rank/axon/emission, so
 // every per-neuron field is guarded null-safe and falls through to undefined.
@@ -9050,17 +6762,6 @@ function capitalProvenance(d: Record<string, unknown>): CapitalProvenance {
     capital_source: pools ? "stake_pools" : null,
     stake_priced_at: pools ? (firstString(d.stake_priced_at) ?? null) : null,
     yield_window_days: poolValue(d.capital_source, d.yield_window_days),
-  };
-}
-
-function normalizeNeuronSnapshot(netuid: number, uid: number, raw: unknown): SubnetNeuronSnapshot {
-  const d = isRecord(raw) ? raw : {};
-  return {
-    netuid: coerceFiniteNumber(d.netuid) ?? netuid,
-    uid: coerceFiniteNumber(d.uid) ?? uid,
-    captured_at: coerceString(d.captured_at),
-    block_number: coerceFiniteNumber(d.block_number),
-    neuron: normalizeMetagraphNeuron(d.neuron),
   };
 }
 
@@ -9756,24 +7457,6 @@ export const validatorHistoryQuery = (hotkey: string, window: string) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<ValidatorHistory>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
-/** Single-neuron snapshot for the drill-in detail card. */
-export const subnetNeuronQuery = (netuid: number, uid: number) =>
-  queryOptions({
-    queryKey: k("subnet-neuron", netuid, uid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<SubnetNeuronSnapshot>>(
-        `/api/v1/subnets/${netuid}/neurons/${uid}`,
-        { signal },
-      );
-      return {
-        data: normalizeNeuronSnapshot(netuid, uid, res.data),
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<SubnetNeuronSnapshot>;
     },
     staleTime: STALE_SHORT,
   });
@@ -11782,35 +9465,6 @@ export const subnetAlphaAssetsQuery = (netuid: number) =>
     staleTime: STALE_MED,
   });
 
-/** Whether a subnet's registered miners actually earn, over the series (#10931). */
-export const subnetMinerFairnessQuery = (netuid: number, window: "7d" | "30d" | "90d" = "30d") =>
-  queryOptions({
-    queryKey: k("subnet-miner-fairness", netuid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<SubnetMinerFairness>>(
-        `/api/v1/subnets/${netuid}/miner-fairness`,
-        { params: { window }, signal },
-      );
-      return {
-        data: {
-          netuid,
-          window: res.data?.window,
-          days_covered: res.data?.days_covered ?? 0,
-          point_count: res.data?.point_count ?? 0,
-          points: Array.isArray(res.data?.points) ? res.data.points : [],
-          miner_uid_count: res.data?.miner_uid_count ?? 0,
-          persistence: res.data?.persistence ?? null,
-          entity_count: res.data?.entity_count ?? 0,
-          uids_per_entity: res.data?.uids_per_entity ?? null,
-          concentration: res.data?.concentration ?? null,
-        } as SubnetMinerFairness,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<SubnetMinerFairness>;
-    },
-    staleTime: STALE_MED,
-  });
-
 /** What a subnet says it takes to participate, and what entry costs (#10932). */
 export const subnetCostToParticipateQuery = (netuid: number) =>
   queryOptions({
@@ -11872,36 +9526,6 @@ export const subnetTreasuryQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetTreasury>;
-    },
-    staleTime: STALE_MED,
-  });
-
-/** How much of a subnet's emission reaches its owner — L1 + L2 (#10929). */
-export const subnetOwnerCaptureQuery = (netuid: number, window: "7d" | "30d" | "90d" = "30d") =>
-  queryOptions({
-    queryKey: k("subnet-owner-capture", netuid, window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Partial<SubnetOwnerCapture>>(
-        `/api/v1/subnets/${netuid}/owner-capture`,
-        { params: { window }, signal },
-      );
-      return {
-        data: {
-          netuid,
-          window: res.data?.window,
-          owner_coldkey: res.data?.owner_coldkey ?? null,
-          point_count: res.data?.point_count ?? 0,
-          points: Array.isArray(res.data?.points) ? res.data.points : [],
-          owner_uid_count: res.data?.owner_uid_count ?? null,
-          owner_uids: Array.isArray(res.data?.owner_uids) ? res.data.owner_uids : [],
-          // NOT defaulted away. An empty blind-spot list would render a capture
-          // figure with nothing stating what it cannot see, which is the one
-          // shape this surface must never produce.
-          blind_spots: Array.isArray(res.data?.blind_spots) ? res.data.blind_spots : [],
-        } as SubnetOwnerCapture,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<SubnetOwnerCapture>;
     },
     staleTime: STALE_MED,
   });
@@ -12079,118 +9703,6 @@ export const compareValidatorsQuery = (hotkeys: string[], netuid?: number) =>
     staleTime: STALE_SHORT,
   });
 
-// #1124 port: per-window health trends. NB the live API returns each window as an
-// aggregate snapshot with a per-surface breakdown (`surfaces[]`), not a `points[]`
-// series — consumers wanting a daily time-series should use subnetUptimeQuery instead.
-export const subnetHealthTrendsQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-health-trends", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<{ windows?: unknown }>(`/api/v1/subnets/${netuid}/health/trends`, {
-        signal,
-      });
-      return { data: normalizeHealthTrends(res.data), meta: res.meta, url: res.url };
-    },
-    staleTime: STALE_MED,
-  });
-
-function normalizeHealthTrendLatency(raw: unknown): HealthTrendSurface["latency_ms"] {
-  if (!isRecord(raw)) return undefined;
-  return {
-    p50: optionalNumber(raw.p50),
-    p95: optionalNumber(raw.p95),
-    p99: optionalNumber(raw.p99),
-  };
-}
-
-function normalizeHealthTrendSurface(raw: unknown): HealthTrendSurface | undefined {
-  if (!isRecord(raw)) return undefined;
-  const surfaceId = coerceString(raw.surface_id);
-  if (!surfaceId) return undefined;
-
-  return {
-    ...(raw as object),
-    surface_id: surfaceId,
-    samples: optionalNumber(raw.samples),
-    uptime_ratio: optionalNumber(raw.uptime_ratio),
-    avg_latency_ms: optionalNumber(raw.avg_latency_ms),
-    latency_sample_count: optionalNumber(raw.latency_sample_count),
-    latency_ms: normalizeHealthTrendLatency(raw.latency_ms),
-  };
-}
-
-function normalizeHealthTrendWindow(raw: unknown): HealthTrendWindow | undefined {
-  if (!isRecord(raw)) return undefined;
-  const surfaces = Array.isArray(raw.surfaces)
-    ? raw.surfaces.slice(0, MAX_HEALTH_TREND_SURFACES).flatMap((surface) => {
-        const normalized = normalizeHealthTrendSurface(surface);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-
-  return {
-    ...(raw as object),
-    samples: optionalNumber(raw.samples),
-    uptime_ratio: optionalNumber(raw.uptime_ratio),
-    latency_sample_count: optionalNumber(raw.latency_sample_count),
-    surfaces,
-  };
-}
-
-function normalizeHealthTrends(raw: unknown): HealthTrends {
-  const d = isRecord(raw) ? raw : {};
-  const windows = isRecord(d.windows)
-    ? Object.fromEntries(
-        Object.entries(d.windows).flatMap(([range, window]) => {
-          const normalized = normalizeHealthTrendWindow(window);
-          return normalized ? [[range, normalized]] : [];
-        }),
-      )
-    : {};
-  return { windows };
-}
-
-export function sortedHealthTrendSurfaces(window: HealthTrendWindow | undefined) {
-  const surfaces = Array.isArray(window?.surfaces)
-    ? window.surfaces.slice(0, MAX_HEALTH_TREND_SURFACES).flatMap((surface) => {
-        const normalized = normalizeHealthTrendSurface(surface);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-  return surfaces.sort((a, b) => (a.uptime_ratio ?? 1) - (b.uptime_ratio ?? 1));
-}
-
-// Candidate rows carry `review_notes` (not `notes`) and a nested
-// `verification.verified_at` (no top-level `discovered_at`).
-function normalizeCandidate(raw: unknown): Candidate {
-  if (!raw || typeof raw !== "object") return raw as Candidate;
-  const c = raw as Record<string, unknown>;
-  const verification = (c.verification as Record<string, unknown> | undefined) ?? {};
-  return {
-    ...(c as object),
-    notes: (c.notes as string) ?? (c.review_notes as string),
-    discovered_at:
-      (c.discovered_at as string) ??
-      (verification.verified_at as string) ??
-      (c.observed_at as string),
-  } as Candidate;
-}
-
-export const subnetCandidatesQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-candidates", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>(
-        `/api/v1/subnets/${netuid}/candidates`,
-        "candidates",
-        undefined,
-        signal,
-      );
-      return { ...res, data: res.data.map(normalizeCandidate) } as ApiResult<Candidate[]>;
-    },
-    staleTime: STALE_LONG,
-  });
-
 /**
  * Strict next-cursor extractor. The API has historically returned cursors as
  * strings or numbers; defend against bad shapes (objects, booleans, NaN,
@@ -12326,24 +9838,6 @@ export const accountEventsInfiniteQuery = (ss58: string, baseParams: AccountEven
       return { data: res.data.events, meta, url: res.url, cursorInvalid: v.invalid };
     },
     getNextPageParam,
-    staleTime: STALE_SHORT,
-  });
-
-/** Alias for {@link chainEventsInfiniteQuery} — raw /api/v1/chain-events paginator. */
-export const chainEventsQuery = chainEventsInfiniteQuery;
-
-/**
- * A single bounded, newest-first page of /api/v1/chain-events with no
- * pagination machinery — for small previews (metagraphed#8359) that just want
- * "the latest N", optionally pallet/method-filtered (e.g. Balances.Transfer).
- */
-export const recentChainEventsQuery = (baseParams: QueryParams = {}) =>
-  queryOptions({
-    queryKey: k("chain-events-recent", baseParams),
-    queryFn: async ({ signal }) => {
-      const page = await fetchChainEventsInfinitePage(baseParams, "", signal);
-      return page.data;
-    },
     staleTime: STALE_SHORT,
   });
 
@@ -12492,16 +9986,6 @@ function normalizeIncident(raw: unknown): EndpointIncident {
   } as EndpointIncident;
 }
 
-export const endpointsQuery = (params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("endpoints", params ?? {}),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>("/api/v1/endpoints", "endpoints", params, signal);
-      return { ...res, data: res.data.map(normalizeEndpoint) } as ApiResult<Endpoint[]>;
-    },
-    staleTime: STALE_MED,
-  });
-
 /**
  * The /api/v1/endpoints response's own `summary` block (#11623).
  *
@@ -12569,16 +10053,6 @@ export const rpcPoolsQuery = () =>
     staleTime: STALE_MED,
   });
 
-export const endpointPoolsQuery = () =>
-  queryOptions({
-    queryKey: k("endpoint-pools"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>("/api/v1/endpoint-pools", "pools", undefined, signal);
-      return { ...res, data: res.data.map(normalizePool) } as ApiResult<RpcPool[]>;
-    },
-    staleTime: STALE_MED,
-  });
-
 function normalizeRpcEndpoint(raw: unknown): RpcEndpoint | undefined {
   if (!isRecord(raw)) return undefined;
   const id = asString(raw.id);
@@ -12612,93 +10086,6 @@ export const rpcEndpointsQuery = () =>
       return { ...res, data: { endpoints, summary } };
     },
     staleTime: STALE_MED,
-  });
-
-// /api/v1/rpc/usage returns a single analytics object (not a list), like the
-// global incident ledger. A cold store already yields a schema-stable
-// zeroed payload server-side; this normaliser just hardens against missing
-// fields so a partial response can't crash the proxy panel.
-function normalizeRpcUsage(raw: unknown): RpcUsage {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const s = (r.summary && typeof r.summary === "object" ? r.summary : {}) as Record<
-    string,
-    unknown
-  >;
-  const lat = (s.latency_ms && typeof s.latency_ms === "object" ? s.latency_ms : {}) as Record<
-    string,
-    unknown
-  >;
-  return {
-    window: (r.window as string | null) ?? null,
-    observed_at: (r.observed_at as string | null) ?? null,
-    source: (r.source as string) ?? "rpc-proxy",
-    summary: {
-      total_requests: finiteNumber(s.total_requests),
-      ok_requests: finiteNumber(s.ok_requests),
-      error_requests: finiteNumber(s.error_requests),
-      error_rate: finiteOptionalNumber(s.error_rate) ?? null,
-      failover_requests: finiteNumber(s.failover_requests),
-      failover_rate: finiteOptionalNumber(s.failover_rate) ?? null,
-      cache_hits: finiteNumber(s.cache_hits),
-      cache_hit_rate: finiteOptionalNumber(s.cache_hit_rate) ?? null,
-      latency_ms: {
-        p50: finiteOptionalNumber(lat.p50) ?? null,
-        p95: finiteOptionalNumber(lat.p95) ?? null,
-        avg: finiteOptionalNumber(lat.avg) ?? null,
-      },
-    },
-    endpoints: Array.isArray(r.endpoints)
-      ? r.endpoints.flatMap((endpoint, index) => {
-          const normalized = normalizeRpcUsageEndpoint(endpoint, index);
-          return normalized ? [normalized] : [];
-        })
-      : [],
-    networks: Array.isArray(r.networks)
-      ? r.networks.flatMap((network) => {
-          const normalized = normalizeRpcUsageNetwork(network);
-          return normalized ? [normalized] : [];
-        })
-      : [],
-  };
-}
-
-function normalizeRpcUsageEndpoint(
-  raw: unknown,
-  index: number,
-): RpcUsage["endpoints"][number] | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const e = raw as Record<string, unknown>;
-  return {
-    rank: finiteNumber(e.rank, index + 1),
-    endpoint_id: typeof e.endpoint_id === "string" ? e.endpoint_id : null,
-    provider: typeof e.provider === "string" ? e.provider : null,
-    requests: finiteNumber(e.requests),
-    ok_requests: finiteNumber(e.ok_requests),
-    error_rate: finiteOptionalNumber(e.error_rate) ?? null,
-    avg_latency_ms: finiteOptionalNumber(e.avg_latency_ms) ?? null,
-  };
-}
-
-function normalizeRpcUsageNetwork(raw: unknown): RpcUsage["networks"][number] | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const n = raw as Record<string, unknown>;
-  const network = typeof n.network === "string" ? n.network : "unknown";
-  return {
-    network,
-    requests: finiteNumber(n.requests),
-    ok_requests: finiteNumber(n.ok_requests),
-    error_rate: finiteOptionalNumber(n.error_rate) ?? null,
-  };
-}
-
-export const rpcUsageQuery = (window = "7d") =>
-  queryOptions({
-    queryKey: k("rpc-usage", window),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/rpc/usage", { params: { window }, signal });
-      return { ...res, data: normalizeRpcUsage(res.data) } as ApiResult<RpcUsage>;
-    },
-    staleTime: STALE_SHORT,
   });
 
 function stringValue(value: unknown, fallback = ""): string {
@@ -12823,36 +10210,6 @@ export const endpointIncidentsQuery = () =>
   });
 
 /**
- * Resolved-only endpoint incidents, newest-first (metagraphed#8355).
- *
- * A DIFFERENT query from endpointIncidentsQuery above, not a client-side
- * filter over it: that one is the ops-console feed (incident-strip,
- * endpoints-priority-strip, network-pulse-band, the /health and /endpoints
- * pages) and deliberately shows every state, active included -- that's the
- * whole point of an ops incident view. The "What changed" digest wants the
- * opposite: "this surface recovered" is a real change worth reporting,
- * "this surface is currently timing out" is operational noise that belongs
- * on /status and the ops console, not competing with registry/identity/
- * runtime changes for the reader's attention. `state: "resolved"` is a
- * server-side filter (not fetched-then-hidden) so the digest never has to
- * download the whole active-incident set just to throw most of it away.
- */
-export const resolvedEndpointIncidentsQuery = (limit = 25) =>
-  queryOptions({
-    queryKey: k("endpoint-incidents", { state: "resolved", limit }),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>(
-        "/api/v1/endpoint-incidents",
-        "incidents",
-        { state: "resolved", sort: "detected_at", order: "desc", limit },
-        signal,
-      );
-      return { ...res, data: res.data.map(normalizeIncident) } as ApiResult<EndpointIncident[]>;
-    },
-    staleTime: STALE_SHORT,
-  });
-
-/**
  * Global, cross-subnet incident ledger (/api/v1/incidents) — recent downtime
  * reconstructed from probe history, grouped by surface, over a 7d/30d window.
  * Broader than endpoint-incidents (which is RPC-only); powers the /status page.
@@ -12866,59 +10223,6 @@ export const globalIncidentsQuery = (window: string) =>
     },
     staleTime: STALE_SHORT,
   });
-
-/**
- * Incidents JSON Feed (/api/v1/feeds/incidents.json) — machine-readable
- * subscription stream for probe-detected downtime across subnet surfaces.
- */
-export const incidentsFeedQuery = () =>
-  queryOptions({
-    queryKey: k("feeds", "incidents"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/feeds/incidents.json", { signal });
-      return { ...res, data: normalizeIncidentsFeed(res.data) } as ApiResult<IncidentsFeed>;
-    },
-    staleTime: STALE_MED,
-  });
-
-function normalizeFeedItem(raw: unknown): FeedItem | undefined {
-  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : undefined;
-  if (!r) return undefined;
-  const id = pickStr(r.id);
-  if (!id) return undefined;
-  const tags = Array.isArray(r.tags)
-    ? r.tags.flatMap((tag) => {
-        const s = pickStr(tag);
-        return s ? [s] : [];
-      })
-    : [];
-  return {
-    id,
-    url: pickStr(r.url),
-    title: pickStr(r.title),
-    content_text: pickStr(r.content_text),
-    date_published: pickStr(r.date_published) ?? null,
-    tags: tags.length > 0 ? tags : undefined,
-  };
-}
-
-function normalizeIncidentsFeed(raw: unknown): IncidentsFeed {
-  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const items = Array.isArray(r.items)
-    ? r.items.flatMap((item) => {
-        const normalized = normalizeFeedItem(item);
-        return normalized ? [normalized] : [];
-      })
-    : [];
-  return {
-    version: pickStr(r.version),
-    title: pickStr(r.title),
-    home_page_url: pickStr(r.home_page_url),
-    feed_url: pickStr(r.feed_url),
-    description: pickStr(r.description),
-    items,
-  };
-}
 
 function finiteNumber(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -13179,253 +10483,6 @@ export const gapsQuery = () =>
     staleTime: STALE_LONG,
   });
 
-export const reviewProfileCompletenessQuery = () =>
-  queryOptions({
-    queryKey: k("review-profile-completeness"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<Record<string, unknown>>(
-        "/api/v1/review/profile-completeness",
-        "profiles",
-        undefined,
-        signal,
-      );
-      // API exposes completeness_score (0-100); the UI bars expect a 0-1 ratio.
-      const rows = res.data.map((r) => ({
-        netuid: r.netuid as number,
-        name: r.name as string | undefined,
-        completeness:
-          typeof r.completeness === "number"
-            ? (r.completeness as number)
-            : typeof r.completeness_score === "number"
-              ? (r.completeness_score as number) / 100
-              : undefined,
-        missing: stringArrayFromUnknown(r.missing_required ?? r.gap_reasons),
-      }));
-      return { ...res, data: rows };
-    },
-    staleTime: STALE_LONG,
-  });
-
-export const reviewAdapterCandidatesQuery = () =>
-  queryOptions({
-    queryKey: k("review-adapter-candidates"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<Record<string, unknown>>(
-        "/api/v1/review/adapter-candidates",
-        "candidates",
-        undefined,
-        signal,
-      );
-      // API rows: { netuid, name, slug, suggested_next_action, priority_score,
-      // recommended_adapter_kind, reason_codes, ... }. Map to the fields the UI
-      // reads (reason/score); the historical reason/score keys are not present.
-      const rows = res.data.map((r) => ({
-        netuid: r.netuid as number | undefined,
-        name: r.name as string | undefined,
-        slug: r.slug as string | undefined,
-        reason:
-          (r.reason as string) ??
-          (r.suggested_next_action as string) ??
-          (r.recommended_adapter_kind as string),
-        score:
-          typeof r.score === "number"
-            ? (r.score as number)
-            : typeof r.priority_score === "number"
-              ? (r.priority_score as number)
-              : undefined,
-      }));
-      return { ...res, data: rows };
-    },
-    staleTime: STALE_LONG,
-  });
-
-export const reviewEnrichmentQueueQuery = () =>
-  queryOptions({
-    queryKey: k("review-enrichment-queue"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<Record<string, unknown>>(
-        "/api/v1/review/enrichment-queue",
-        "queue",
-        undefined,
-        signal,
-      );
-      // API rows: { name, slug, netuid, priority_score, contribution_hint, ... }.
-      const rows = res.data.map((r) => ({
-        id: (r.slug as string) ?? (r.name as string) ?? String(r.netuid ?? ""),
-        netuid: r.netuid as number | undefined,
-        priority:
-          (r.priority as string) ??
-          (typeof r.priority_score === "number"
-            ? String(Math.round(r.priority_score as number))
-            : undefined),
-        note:
-          (r.note as string) ?? (r.contribution_hint as string) ?? (r.recommended_action as string),
-      }));
-      return { ...res, data: rows };
-    },
-    staleTime: STALE_LONG,
-  });
-
-// #3355: the per-target enrichment board — distinct from the per-subnet
-// enrichment-queue rollup above. GET /api/v1/review/enrichment-targets, flat
-// `targets` list (the `groups`/`summary` wrapper is out of scope).
-export const reviewEnrichmentTargetsQuery = () =>
-  queryOptions({
-    queryKey: k("review-enrichment-targets"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<Record<string, unknown>>(
-        "/api/v1/review/enrichment-targets",
-        "targets",
-        undefined,
-        signal,
-      );
-      // API rows: { netuid, name, target_type, target_action, priority_score,
-      // missing_kinds, recommended_action, contribution_prompt, ... }.
-      const rows = res.data.map((r) => ({
-        id:
-          (r.target_id as string) ??
-          `${(r.slug as string) ?? String(r.netuid ?? "")}-${(r.target_type as string) ?? ""}`,
-        netuid: r.netuid as number | undefined,
-        name: r.name as string | undefined,
-        targetType: (r.target_type as string) ?? (r.kind as string),
-        targetAction: r.target_action as string | undefined,
-        priority:
-          typeof r.priority_score === "number"
-            ? String(Math.round(r.priority_score as number))
-            : undefined,
-        note:
-          (Array.isArray(r.missing_kinds) && r.missing_kinds.length > 0
-            ? (r.missing_kinds as string[]).join(", ")
-            : undefined) ??
-          (r.recommended_action as string) ??
-          (r.contribution_prompt as string),
-      }));
-      return { ...res, data: rows };
-    },
-    staleTime: STALE_LONG,
-  });
-
-// #3354: the per-subnet evidence behind the enrichment queue -- distinct from
-// the enrichment-queue rollup and the enrichment-targets board above (per the
-// MCP tool description, "distinct from list_enrichment_queue"). GET
-// /api/v1/review/enrichment-evidence, flat `entries` list.
-export const reviewEnrichmentEvidenceQuery = () =>
-  queryOptions({
-    queryKey: k("review-enrichment-evidence"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<Record<string, unknown>>(
-        "/api/v1/review/enrichment-evidence",
-        "entries",
-        undefined,
-        signal,
-      );
-      // API rows: { netuid, name, slug, lane, evidence_action, missing_kinds,
-      // direct_submission_kinds, priority_score, ... }.
-      const rows = res.data.map((r) => ({
-        id: (r.slug as string) ?? (r.name as string) ?? String(r.netuid ?? ""),
-        netuid: r.netuid as number | undefined,
-        name: r.name as string | undefined,
-        lane: r.lane as string | undefined,
-        evidenceAction: r.evidence_action as string | undefined,
-        missingKinds: Array.isArray(r.missing_kinds) ? (r.missing_kinds as string[]) : [],
-        directSubmissionKinds: Array.isArray(r.direct_submission_kinds)
-          ? (r.direct_submission_kinds as string[])
-          : [],
-        priority:
-          typeof r.priority_score === "number"
-            ? String(Math.round(r.priority_score as number))
-            : undefined,
-      }));
-      return { ...res, data: rows };
-    },
-    staleTime: STALE_LONG,
-  });
-
-// #11227: the attribution sweep's REVIEW QUEUE -- addresses found in the text
-// of pages subnets publish, which no human has judged yet.
-//
-// DISTINCT FROM EVERY OTHER BOARD ON THIS PAGE, and the difference is not the
-// dataset but the CLAIM. The enrichment and gap boards say "this subnet is
-// missing something we can go and add". This one says "this string looked like
-// an address on that page" -- it is a lead, and rendering it as an attribution
-// is the exact error src/attribution-sweep.ts refuses to make. Which is why
-// `sourceUrl` is carried on every row and rendered as a link: the review is
-// opening it.
-//
-// `reviewableCount` is read off the payload rather than from `rows.length`.
-// The array is trimmed by the route's `?limit=`, so counting it would report
-// the limit as the population -- the defect the older registry list routes
-// carry, and one this route publishes a real total specifically to avoid.
-export const reviewAttributionCandidatesQuery = () =>
-  queryOptions({
-    queryKey: k("review-attribution-candidates"),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>("/api/v1/review/attribution-candidates", {
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      const rows = (Array.isArray(d.candidates) ? d.candidates : [])
-        .map((raw) => {
-          if (!isRecord(raw)) return null;
-          const ss58 = firstString(raw.ss58);
-          const sourceUrl = firstString(raw.source_url);
-          const netuid = firstFiniteNumber(raw.netuid);
-          if (!ss58 || !sourceUrl || netuid == null) return null;
-          return {
-            id: `${netuid}:${ss58}:${sourceUrl}`,
-            netuid,
-            ss58,
-            sourceUrl,
-            firstSeen: firstString(raw.first_seen) ?? null,
-            lastSeen: firstString(raw.last_seen) ?? null,
-            sourceAddressCount: firstFiniteNumber(raw.source_address_count) ?? null,
-          };
-        })
-        .filter((r): r is NonNullable<typeof r> => r !== null);
-      return {
-        ...res,
-        data: rows,
-        // NOT defaulted to rows.length -- see the note above.
-        reviewableCount: firstFiniteNumber(d.reviewable_count) ?? null,
-        suppressedCount: firstFiniteNumber(d.suppressed_count) ?? null,
-        suppressedSourceCount: firstFiniteNumber(d.suppressed_source_count) ?? null,
-        listingAddressCap: firstFiniteNumber(d.listing_address_cap) ?? null,
-      };
-    },
-    staleTime: STALE_LONG,
-  });
-
-// #3356: the priority-scored per-subnet gap board -- distinct from gapsQuery()
-// (/api/v1/gaps, the interface-facet dataset already on this page) and from
-// the enrichment-queue/-targets/-evidence sections above. GET
-// /api/v1/review/gaps, flat `priorities` list.
-export const reviewGapPrioritiesQuery = () =>
-  queryOptions({
-    queryKey: k("review-gap-priorities"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<Record<string, unknown>>(
-        "/api/v1/review/gaps",
-        "priorities",
-        undefined,
-        signal,
-      );
-      // API rows: { netuid, name, curation_level, priority_score, missing_kinds,
-      // surface_count, verified_candidate_count, candidate_count, ... }.
-      const rows: ReviewGapPriority[] = res.data.map((r) => ({
-        netuid: r.netuid as number | undefined,
-        name: r.name as string | undefined,
-        curation_level: r.curation_level as CurationLevel | string | undefined,
-        priority_score: r.priority_score as number | undefined,
-        missing_kinds: Array.isArray(r.missing_kinds) ? (r.missing_kinds as string[]) : [],
-        surface_count: r.surface_count as number | undefined,
-        candidate_count: r.candidate_count as number | undefined,
-        verified_candidate_count: r.verified_candidate_count as number | undefined,
-      }));
-      return { ...res, data: rows };
-    },
-    staleTime: STALE_LONG,
-  });
-
 function normalizeSchema(raw: unknown): SchemaInfo {
   if (!raw || typeof raw !== "object") return raw as SchemaInfo;
   const s = raw as Record<string, unknown>;
@@ -13468,47 +10525,6 @@ export const schemasQuery = () =>
     staleTime: STALE_MED,
   });
 
-/**
- * Schemas filtered down to a single netuid. The profile envelope doesn't
- * currently expose schema drift, so we join against /api/v1/schemas here
- * until the upstream payload grows native drift fields.
- */
-export const subnetSchemasQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-schemas", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>("/api/v1/schemas", "schemas", undefined, signal);
-      const all = res.data.map(normalizeSchema);
-      const mine = all.filter((s) => s.netuid === netuid);
-      return { ...res, data: mine } as ApiResult<SchemaInfo[]>;
-    },
-    staleTime: STALE_MED,
-  });
-
-export const contractsQuery = () =>
-  queryOptions({
-    queryKey: k("contracts"),
-    queryFn: ({ signal }) =>
-      // /api/v1/contracts nests the per-artifact contract metadata under
-      // `data.artifacts` (each: id, description, path, content_type, storage_tier).
-      fetchList<{
-        id: string;
-        description?: string;
-        path?: string;
-        content_type?: string;
-        storage_tier?: string;
-      }>("/api/v1/contracts", "artifacts", undefined, signal),
-    staleTime: STALE_LONG,
-  });
-
-export const evidenceQuery = (params?: QueryParams) =>
-  queryOptions({
-    queryKey: k("evidence", params ?? {}),
-    queryFn: ({ signal }) =>
-      fetchList<EvidenceItem>("/api/v1/evidence", "evidence", params, signal),
-    staleTime: STALE_LONG,
-  });
-
 export type SubnetGapsView = {
   netuid: number;
   missing_kinds: string[];
@@ -13528,18 +10544,6 @@ export function normalizeSubnetGaps(raw: unknown): SubnetGapsView | null {
   const gap_notes = suggested_next_action ? [suggested_next_action] : [];
   return { netuid, missing_kinds, gap_notes, suggested_next_action };
 }
-
-export const subnetGapsQuery = (netuid: number) =>
-  queryOptions({
-    queryKey: k("subnet-gaps", netuid),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/gaps`, { signal });
-      const data = normalizeSubnetGaps(res.data);
-      if (!data) throw new Error("Invalid subnet gaps response");
-      return { ...res, data };
-    },
-    staleTime: STALE_MED,
-  });
 
 // The composed SubnetOverviewArtifact's sub-objects (profile/health/curation/
 // gaps) are already reviewed, schema-valid payloads in their own right — this
@@ -13580,36 +10584,6 @@ export const subnetOverviewQuery = (netuid: number) =>
     staleTime: STALE_MED,
   });
 
-type ChangelogEntry = { id: string; at?: string; title?: string; kind?: string };
-
-function normalizeChangelogEntries(raw: unknown[]): ChangelogEntry[] {
-  return raw.flatMap((entry, index) => {
-    if (!isRecord(entry)) return [];
-
-    const id = optionalString(entry.id)?.trim() || `entry-${index}`;
-    const title = optionalString(entry.title)?.trim() || id;
-
-    return [
-      {
-        id,
-        title,
-        at: finiteTimestamp(entry.at),
-        kind: optionalString(entry.kind)?.trim(),
-      },
-    ];
-  });
-}
-
-export const changelogQuery = () =>
-  queryOptions({
-    queryKey: k("changelog"),
-    queryFn: async ({ signal }) => {
-      const res = await fetchList<unknown>("/api/v1/changelog", "entries", undefined, signal);
-      return { ...res, data: normalizeChangelogEntries(res.data) };
-    },
-    staleTime: STALE_LONG,
-  });
-
 // Vector-similarity fallback for the keyword-only /api/v1/search-index above.
 // Response is a single object with `results` nested inside (not a bare list or
 // a { <collection>: T[] } wrapper), so this builds directly on apiFetch rather
@@ -13638,30 +10612,6 @@ export const searchResolveQuery = (q: string) =>
     staleTime: Infinity,
   });
 
-/**
- * The ss58 an EVM address maps to (metagraphed-infra#373).
- *
- * WHY THE UI DOES THE LOOKUP. `/api/v1/search/resolve` recognises an H160 from
- * its shape alone and points here, deliberately without resolving it: the
- * resolver is lookup-free so that every OTHER identifier shape stays an instant
- * answer. Turning the mapping into a destination is a second request, and this
- * is where it belongs.
- *
- * `staleTime: Infinity` because an EVM->ss58 mapping is set once on-chain and
- * does not change.
- */
-export const evmAddressMappingQuery = (h160: string) =>
-  queryOptions({
-    queryKey: k("evm-address", h160),
-    queryFn: ({ signal }) =>
-      apiFetch<EvmAddressMappingResponse>(
-        `/api/v1/evm/address/${encodeURIComponent(h160.trim())}`,
-        { signal },
-      ),
-    enabled: h160.trim().length > 0,
-    staleTime: Infinity,
-  });
-
 export const semanticSearchQuery = (q: string, limit = 10, types?: string[]) =>
   queryOptions({
     queryKey: k("search-semantic", q, limit, types ?? []),
@@ -13672,27 +10622,6 @@ export const semanticSearchQuery = (q: string, limit = 10, types?: string[]) =>
       }),
     enabled: q.trim().length > 0,
     staleTime: STALE_SHORT,
-  });
-
-export const buildQuery = () =>
-  queryOptions({
-    queryKey: k("build"),
-    queryFn: ({ signal }) =>
-      apiFetch<{ version?: string; built_at?: string; features?: Record<string, boolean> }>(
-        "/api/v1/build",
-        { signal },
-      ),
-    staleTime: STALE_LONG,
-  });
-
-export const adapterQuery = (slug: string) =>
-  queryOptions({
-    queryKey: k("adapter", slug),
-    queryFn: ({ signal }) =>
-      apiFetch<AdapterSnapshot>(`/api/v1/adapters/${encodePathSegment(slug)}`, {
-        signal,
-      }),
-    staleTime: STALE_MED,
   });
 
 /**
