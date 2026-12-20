@@ -18,6 +18,29 @@ test.describe("Chain overview secondary query states", () => {
   // contract used by the first regression.
   test.use({ serviceWorkers: "block" });
 
+  test("defers Gamma reads until expanded and reveals linked panels", async ({ page }) => {
+    const reads: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes("/gamma")) reads.push(path);
+    });
+    await gotoThroughRestart(page, "/chain");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    const summary = page.getByText("Gamma settings, deposits and spending");
+    await summary.scrollIntoViewIfNeeded();
+    await expect(page.locator("#gamma-heading")).toBeHidden();
+    expect(reads).toEqual([]);
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#gamma-heading")).toBeVisible();
+    await page.locator("#gamma").scrollIntoViewIfNeeded();
+    await expect.poll(() => reads).toContain("/api/v1/chain/gamma");
+    await summary.click();
+    await expect(page.locator("#gamma-heading")).toBeHidden();
+    await gotoThroughRestart(page, "/chain#gamma-spends");
+    await expect(page.locator("#gamma-spends-heading")).toBeVisible();
+  });
+
   test("keeps independent chain sections available when daily activity is unverified", async ({
     page,
   }) => {
