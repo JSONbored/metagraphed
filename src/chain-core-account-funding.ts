@@ -266,6 +266,43 @@ export async function readFirstFunders(
   }));
 }
 
+// The event citations depend only on the inbound spans. Start them as soon
+// as those arrive, even while the recipient or earliest event scan is busy.
+async function readInboundFunding(store: ChainViewsStore, account: string) {
+  const firstSpans = await store.query<FirstSpanRow>(FIRST_SPANS_SQL, [
+    NETWORK,
+    account,
+  ]);
+  // The first FUNDING_FIRST_FUNDER_CAP distinct senders, oldest first, each
+  // with its first span read.
+  const funders = new Map<string, FirstSpanRow>();
+  for (const row of firstSpans) {
+    if (funders.size === FUNDING_FIRST_FUNDER_CAP) break;
+    if (!funders.has(row.sender_id)) funders.set(row.sender_id, row);
+  }
+  const firsts = funders.size
+    ? await store.query<FirstTransferRow>(FIRST_TRANSFERS_SQL, [
+        [...funders.keys()],
+        [...funders.values()].map((row) => row.first_block),
+        NETWORK,
+        account,
+        NETWORK,
+      ])
+    : [];
+  const cited = new Map(firsts.map((row) => [row.sender_id, row]));
+
+  const firstFunders = [...funders.values()].map((row) => ({
+    address: ss58(row.sender),
+    first_block: Number(row.first_block),
+    last_block: Number(row.last_block),
+    transfers: Number(row.transfers),
+    amount_rao: row.amount_rao,
+    event_index: whole(cited.get(row.sender_id)?.event_index),
+    produced_ms: whole(cited.get(row.sender_id)?.produced),
+  }));
+  return { firstSpans, firstFunders };
+}
+
 /** The account's funding from the chain core, or null when the core has no
  * account-event coverage to read it against. */
 export async function readAccountFunding(
@@ -303,8 +340,8 @@ export async function readAccountFunding(
 
   const span = whole(window.first_span);
   const low = span === null ? null : span * CHAIN_CORE_ACCOUNT_SPAN;
-  const [firstSpans, recipients, events] = await Promise.all([
-    store.query<FirstSpanRow>(FIRST_SPANS_SQL, [NETWORK, window.account]),
+  const [{ firstSpans, firstFunders }, recipients, events] = await Promise.all([
+    readInboundFunding(store, window.account),
     store.query<RecipientRow>(RECIPIENTS_SQL, [
       NETWORK,
       window.account,
@@ -331,33 +368,7 @@ export async function readAccountFunding(
   ].filter((block) => block !== null);
   read.first_seen_block = observed.length ? Math.min(...observed) : null;
 
-  // The first FUNDING_FIRST_FUNDER_CAP distinct senders, oldest first, each
-  // with its first span read.
-  const funders = new Map<string, FirstSpanRow>();
-  for (const row of firstSpans) {
-    if (funders.size === FUNDING_FIRST_FUNDER_CAP) break;
-    if (!funders.has(row.sender_id)) funders.set(row.sender_id, row);
-  }
-  const firsts = funders.size
-    ? await store.query<FirstTransferRow>(FIRST_TRANSFERS_SQL, [
-        [...funders.keys()],
-        [...funders.values()].map((row) => row.first_block),
-        NETWORK,
-        window.account,
-        NETWORK,
-      ])
-    : [];
-  const cited = new Map(firsts.map((row) => [row.sender_id, row]));
-
-  read.first_funders = [...funders.values()].map((row) => ({
-    address: ss58(row.sender),
-    first_block: Number(row.first_block),
-    last_block: Number(row.last_block),
-    transfers: Number(row.transfers),
-    amount_rao: row.amount_rao,
-    event_index: whole(cited.get(row.sender_id)?.event_index),
-    produced_ms: whole(cited.get(row.sender_id)?.produced),
-  }));
+  read.first_funders = firstFunders;
   read.recipients = recipients.map((row) => ({
     address: ss58(row.recipient),
     first_block: Number(row.first_block),
