@@ -36,9 +36,7 @@ describe("HOLDER_SORT", () => {
 
 describe("shortAddress / fmtTaoCompact", () => {
   it("truncates only what is long enough to need it", () => {
-    expect(shortAddress("5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9")).toBe(
-      "5GsbTg…SFpZX9",
-    );
+    expect(shortAddress("5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9")).toBe("5GsbTg…SFpZX9");
     expect(shortAddress("5Gsb")).toBe("5Gsb");
   });
 
