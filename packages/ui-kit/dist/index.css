@@ -842,8 +842,12 @@
     padding: 0;
     background: transparent;
     color: var(--ink-muted);
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.45;
+  }
+  .mg-hero--subnet .mg-fact-chip + .mg-fact-chip {
+    border-inline-start: 1px solid var(--rule-strong);
+    padding-inline-start: 8px;
   }
   .mg-hero--entity .mg-facts {
     gap: 0;
@@ -1699,6 +1703,7 @@
   }
   .mg-home-mcp-head {
     display: flex;
+    flex-wrap: wrap;
     min-height: 46px;
     align-items: center;
     justify-content: space-between;
@@ -1729,7 +1734,7 @@
   .mg-home-mcp-identity p {
     margin: 0;
     color: var(--ink-muted);
-    font-size: 10px;
+    font-size: 13px;
     line-height: 1.4;
   }
   .mg-home-mcp-identity p:first-child {
@@ -1740,7 +1745,7 @@
   .mg-home-mcp-head > a {
     flex: none;
     color: var(--agent);
-    font-size: 10px;
+    font-size: 13px;
     font-weight: 600;
     line-height: 1.4;
     text-decoration: none;
@@ -1810,7 +1815,7 @@
   .mg-home-pulse-head > div > p {
     margin: 0 0 7px;
     color: var(--ink-muted);
-    font-size: 10px;
+    font-size: 13px;
     font-weight: 600;
     line-height: 1.4;
     text-transform: uppercase;
@@ -1827,7 +1832,7 @@
   .mg-home-pulse-head > span {
     flex: none;
     color: var(--ink-muted);
-    font-size: 10px;
+    font-size: 13px;
     line-height: 1.4;
     text-align: right;
   }
@@ -1846,13 +1851,13 @@
   }
   .mg-home-pulse-composition .mg-rank-grid-row {
     grid-template-columns: 7px minmax(0, 1fr) auto;
-    min-height: 30px;
+    min-height: 44px;
     padding: 0;
     border: 0;
     border-bottom: 1px solid var(--rule);
     border-radius: 0;
     background: transparent;
-    font-size: 10px;
+    font-size: 13px;
   }
   .mg-home-pulse-composition .mg-rank-grid-rank,
   .mg-home-pulse-composition .mg-rank-grid-share {
@@ -1865,13 +1870,13 @@
     box-shadow: none;
   }
   .mg-home-pulse-composition .mg-rank-grid-value {
-    font-size: 10px;
+    font-size: 13px;
   }
   .mg-home-pulse-empty {
     min-height: 126px;
     margin: 30px 0 0;
     color: var(--ink-muted);
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.45;
   }
   .mg-home-pulse-foot {
@@ -1882,7 +1887,7 @@
     padding-top: 16px;
     border-top: 1px solid var(--rule);
     color: var(--ink-muted);
-    font-size: 10px;
+    font-size: 13px;
     line-height: 1.45;
   }
   .mg-home-pulse-foot a {
@@ -2125,13 +2130,18 @@
   }
   .mg-live-blocks--hero .mg-live-blocks-status {
     max-width: 25ch;
-    font-size: 10px;
+    font-size: 13px;
+  }
+  .mg-live-blocks--hero .mg-live-block-counts,
+  .mg-live-blocks--hero .mg-live-block-value {
+    flex-wrap: wrap;
+    font-size: 13px;
   }
   .mg-live-blocks--hero .mg-live-blocks-viewport {
     margin-top: 10px;
   }
   .mg-live-blocks--hero .mg-live-blocks-list {
-    grid-auto-columns: clamp(7rem, 11vw, 9rem);
+    grid-auto-columns: clamp(9rem, 12vw, 11rem);
   }
   .mg-live-blocks--hero .mg-live-block {
     min-height: 102px;
@@ -2146,7 +2156,7 @@
   }
   .mg-live-blocks--hero .mg-live-blocks-empty {
     margin-top: 10px;
-    font-size: 11px;
+    font-size: 13px;
   }
   .mg-economic-cell {
     display: grid;
@@ -2374,7 +2384,7 @@
     padding: 0 20px;
     border-right: 1px solid var(--rule);
     color: var(--ink-muted);
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 600;
     line-height: 1.4;
     text-decoration: none;
