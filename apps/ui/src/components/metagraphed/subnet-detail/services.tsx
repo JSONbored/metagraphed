@@ -6,6 +6,7 @@ import {
   type DataTableColumn,
   type SectionNavLink,
 } from "@jsonbored/ui-kit";
+import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { subnetServicesQuery } from "@/lib/metagraphed/queries";
 import { formatNumber } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -27,7 +28,13 @@ const PublishedLink: SectionNavLink = ({ href, children, ...rest }) => (
 );
 
 const COLUMNS: DataTableColumn<SubnetService>[] = [
-  { key: "hotkey", label: "Hotkey", kind: "identifier", value: (row) => row.hotkey },
+  {
+    key: "hotkey",
+    label: "Hotkey",
+    kind: "identifier",
+    value: (row) => row.hotkey,
+    render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
+  },
   {
     key: "service_url",
     label: "Service URL",

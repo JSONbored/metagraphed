@@ -12,6 +12,7 @@ import {
   accountEventsInfiniteQuery,
   accountExtrinsicsInfiniteQuery,
 } from "@/lib/metagraphed/queries";
+import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { eventExtrinsicHref } from "@/components/metagraphed/chain-detail/chain-detail-logic";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -114,6 +115,7 @@ export function ActivitySection({
       label: "Hotkey",
       kind: "identifier",
       value: (row) => row.hotkey ?? "—",
+      render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
       demote: true,
     },
     {
