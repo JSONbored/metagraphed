@@ -8,10 +8,9 @@ import {
   MAX_PRODUCT_EVENT_STRING_LENGTH,
   captureProductEvent,
   isMcpHarness,
-  outboundLinkHost,
-  watchOutboundLinks,
   type ProductEventProperties,
 } from "./analytics-events";
+import { outboundLinkHost, watchOutboundLinks } from "./analytics-outbound";
 
 afterEach(() => captureEvent.mockReset());
 
