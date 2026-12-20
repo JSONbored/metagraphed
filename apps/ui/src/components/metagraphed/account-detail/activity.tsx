@@ -19,7 +19,7 @@ import { useNearViewport } from "@/hooks/use-near-viewport";
 import { ErrorState } from "@/components/metagraphed/states";
 import { formatNumber } from "@/lib/metagraphed/format";
 import type { AccountEvent, Extrinsic } from "@/lib/metagraphed/types";
-import { EVENT_SCAN_CAP, eventKindOptions, fmtTao } from "./account-detail-logic";
+import { EVENT_SCAN_CAP, accountEventPeer, eventKindOptions, fmtTao } from "./account-detail-logic";
 
 const PAGE = 100;
 
@@ -95,7 +95,12 @@ export function ActivitySection({
 
   const columns: DataTableColumn<AccountEvent>[] = [
     { key: "observed_at", label: "When", kind: "time", value: (row) => row.observed_at ?? null },
-    { key: "event_kind", label: "Kind", kind: "status", value: (row) => row.event_kind ?? "—" },
+    {
+      key: "event_kind",
+      label: "Kind",
+      kind: "status",
+      value: (row) => accountEventPeer(row, ss58).kind,
+    },
     {
       key: "netuid",
       label: "Subnet",
@@ -112,10 +117,12 @@ export function ActivitySection({
     },
     {
       key: "hotkey",
-      label: "Hotkey",
+      label: "Related key",
       kind: "identifier",
-      value: (row) => row.hotkey ?? "—",
-      render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
+      value: (row) => accountEventPeer(row, ss58).address ?? "—",
+      render: (row) => (
+        <AddressDisplay ss58={accountEventPeer(row, ss58).address} compact fallback="—" />
+      ),
       demote: true,
     },
     {

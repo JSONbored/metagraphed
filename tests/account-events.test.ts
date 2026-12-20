@@ -389,6 +389,23 @@ test("formatAccountEvent maps a store row to an API event (ISO time)", () => {
   assert.equal(out.extrinsic_index, 2);
 });
 
+test("only native transfers expose sender and recipient aliases", () => {
+  const keys = { hotkey: "5A", coldkey: "5B" };
+  const sent = formatAccountEvent({ ...keys, event_kind: "Transfer" })!;
+  assert.equal(sent.from, "5A");
+  assert.equal(sent.to, "5B");
+  assert.equal(sent.hotkey, sent.from);
+  assert.equal(sent.coldkey, sent.to);
+  const sparse = formatAccountEvent({ event_kind: "Transfer" })!;
+  assert.equal(sparse.from, null);
+  assert.equal(sparse.to, null);
+  for (const event_kind of ["StakeTransferred", "GammaTransferred"]) {
+    const other = formatAccountEvent({ ...keys, event_kind })!;
+    assert.equal("from" in other, false);
+    assert.equal("to" in other, false);
+  }
+});
+
 test("formatAccountEvent is null-safe on junk + sparse rows", () => {
   assert.equal(formatAccountEvent(null), null);
   assert.equal(formatAccountEvent("x" as unknown as null), null);
