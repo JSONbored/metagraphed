@@ -6,10 +6,23 @@ import {
   u16LeBytes,
 } from "./twox-storage-key.ts";
 
-// The 506 storage layout is present in the upgrade block's post-state.
-// The first coinbase executed by the new runtime comes one block later.
-const FIRST_STATE = 9_729_425;
-const FIRST_507_STATE = 9_730_747;
+// Each reviewed runtime with the first block whose post-state it wrote. The
+// 506 storage layout is present in the upgrade block's post-state; the first
+// coinbase executed by a new runtime comes one block later.
+//
+// 508, 509 and 600 are listed because every item read here was checked
+// against them: the same Lending settings and per-subnet maps exist, with the
+// same widths and field order, in Finney's metadata and stored bytes at 600.
+// What those upgrades added (root-collateral shorts, the pool liquidity tax,
+// credited flow) lives in other items and is not read here. A runtime that is
+// not listed is still refused.
+const REVIEWED_STATES = [
+  [9_729_425, 506],
+  [9_730_747, 507],
+  [9_737_440, 508],
+  [9_750_433, 509],
+  [9_751_811, 600],
+] as const;
 const SETTINGS = {
   shorting_enabled: "IsShortingEnabled",
   longing_enabled: "IsLongingEnabled",
@@ -43,7 +56,7 @@ function flag(raw: string | null) {
 }
 
 // SCALE encodes the three fixed-size groups in field order. The fallback
-// bytes are the 506 and 507 ValueQuery defaults. A stored group replaces all of
+// bytes are the ValueQuery defaults of every reviewed runtime. A stored group replaces all of
 // them, including any explicit zeros.
 function lendingTerms(
   short: string | null,
@@ -114,8 +127,11 @@ export async function readFinneyMarkets(
   hash: string,
   netuids: number[],
 ) {
-  if (block < FIRST_STATE) return null;
-  const expectedSpec = block < FIRST_507_STATE ? 506 : 507;
+  let expectedSpec: number | null = null;
+  for (const [first, spec] of REVIEWED_STATES) {
+    if (block >= first) expectedSpec = spec;
+  }
+  if (expectedSpec === null) return null;
   if ((await storage.runtimeSpec(hash)) !== expectedSpec) return null;
   const lending = await lendingSettings(storage, hash);
   const fields = Object.entries(MARKET_FIELDS).map(([field, source]) => {

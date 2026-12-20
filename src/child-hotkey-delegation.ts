@@ -180,6 +180,13 @@ const PENDING = bytesToHex(
   storageMapPrefix("SubtensorModule", "PendingChildKeys"),
 );
 
+// Runtimes whose PendingChildKeys layout was reviewed. 508, 509 and 600 keep
+// the map's keys and its (children, cool-down block) value unchanged. Under
+// any other runtime the pending updates are withheld, not guessed.
+const PENDING_REVIEWED_SPECS: ReadonlySet<number> = new Set([
+  506, 507, 508, 509, 600,
+]);
+
 // One finalized observation per network and transport, shared even across
 // unrelated addresses. The pending map is subnet-first, so enumerate its
 // key names once per observation. Never read another account's values.
@@ -304,7 +311,7 @@ async function observeDelegations(
         return { netuid, entries };
       },
     ).catch(() => null),
-    itemName === "ChildKeys" && (spec === 506 || spec === 507)
+    itemName === "ChildKeys" && PENDING_REVIEWED_SPECS.has(spec)
       ? selected(
           pending.read(source),
           (suffix) => PENDING + suffix + account,
