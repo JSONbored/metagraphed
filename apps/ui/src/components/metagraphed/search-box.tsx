@@ -1,3 +1,4 @@
+import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import { useState, useRef, useEffect, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -208,7 +209,9 @@ function IdentifierRow({ match }: { match: IdentifierMatch }) {
             {identifierKindLabel(match.kind)}
           </span>
           <span className="truncate font-mono text-13 text-ink">
-            {shortenIdentifier(match.value)}
+            {match.kind === "account" || match.kind === "validator"
+              ? truncateSs58(match.value)
+              : shortenIdentifier(match.value)}
           </span>
         </div>
       </a>

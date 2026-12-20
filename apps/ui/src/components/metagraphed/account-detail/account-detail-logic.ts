@@ -5,6 +5,7 @@
  * arithmetic that decides what a reader is told about someone's money is
  * testable without a DOM.
  */
+import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import type { LinePoint } from "@jsonbored/ui-kit";
 import { dayToMs } from "@/components/metagraphed/metric-history";
 import type {
@@ -174,7 +175,7 @@ export function counterpartyRail(
       const received = typeof row.received_tao === "number" ? row.received_tao : 0;
       return {
         key: row.address,
-        label: `${row.address.slice(0, 6)}…${row.address.slice(-4)}`,
+        label: truncateSs58(row.address),
         value: sent + received,
         href: `/accounts/${row.address}`,
         detail: [
@@ -261,7 +262,7 @@ export function relatedKeys(
   for (const [hotkey, subnets] of [...hotkeys.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     rows.push({
       key: hotkey,
-      label: `${hotkey.slice(0, 6)}…${hotkey.slice(-4)}`,
+      label: truncateSs58(hotkey),
       role: "recorded through",
       href: `/validators/${hotkey}`,
       value: `${formatNumber(subnets.size)} ${subnets.size === 1 ? "subnet" : "subnets"}`,
@@ -276,7 +277,7 @@ export function relatedKeys(
       if (!hotkey || rows.some((row) => row.key === hotkey)) continue;
       rows.push({
         key: hotkey,
-        label: `${hotkey.slice(0, 6)}…${hotkey.slice(-4)}`,
+        label: truncateSs58(hotkey),
         role,
         href: `/validators/${hotkey}`,
         // Edges were flattened from per-netuid RPC rows by the caller. Their

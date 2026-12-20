@@ -1,3 +1,4 @@
+import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -122,7 +123,7 @@ export function ValidatorsSection({ netuid }: { netuid: number }) {
     .slice(0, 10)
     .map((v) => ({
       key: v.hotkey ?? String(v.uid),
-      label: v.hotkey ? `${v.hotkey.slice(0, 8)}…${v.hotkey.slice(-4)}` : `UID ${v.uid}`,
+      label: v.hotkey ? truncateSs58(v.hotkey) : `UID ${v.uid}`,
       value: v.stake_tao ?? 0,
       href: v.hotkey ? `/validators/${v.hotkey}` : undefined,
       detail: [

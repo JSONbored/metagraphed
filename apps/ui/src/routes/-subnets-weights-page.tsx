@@ -1,3 +1,4 @@
+import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
@@ -47,9 +48,6 @@ const SECTIONS = [
 ] as const;
 
 const WINDOW_OPTIONS = WEIGHT_WINDOWS.map((value) => ({ value, label: value }));
-
-const shortKey = (key?: string | null) =>
-  typeof key === "string" && key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : (key ?? "—");
 
 const setterKey = (setter: SubnetWeightSetter) => setter.hotkey ?? `uid-${setter.uid ?? "?"}`;
 

@@ -1,3 +1,4 @@
+import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
@@ -43,9 +44,6 @@ const SECTIONS = [
 
 /** The holders route's own ceiling (its `limit` maximum). */
 const HOLDER_LIMIT = 100;
-
-const shortKey = (key?: string | null) =>
-  typeof key === "string" && key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : (key ?? "—");
 
 const share = (value: unknown) => (typeof value === "number" ? formatPct(value, 2) : "—");
 

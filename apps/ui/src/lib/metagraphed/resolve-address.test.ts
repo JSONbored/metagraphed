@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveAddress, truncateSs58 } from "./resolve-address";
+import { resolveAddress, shortKey, truncateSs58 } from "./resolve-address";
 
 // Mirrors tests/entity-labels.test.ts's resolveAddress/truncateSs58 suite
 // (the backend copy) -- see resolve-address.ts's own header for why this is
@@ -7,6 +7,14 @@ import { resolveAddress, truncateSs58 } from "./resolve-address";
 const SS58 = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
 
 describe("truncateSs58", () => {
+  it("uses the same six-character ends in tables and resolved address labels", () => {
+    expect(shortKey(SS58)).toBe(resolveAddress(SS58).display);
+    expect(shortKey("short")).toBe("short");
+    expect(shortKey(null)).toBe("—");
+    expect(shortKey()).toBe("—");
+    expect(shortKey("")).toBe("—");
+  });
+
   it("keeps `keep` chars at each end around an ellipsis", () => {
     expect(truncateSs58(SS58)).toBe("5Grwva…GKutQY");
     expect(truncateSs58(SS58, 4)).toBe("5Grw…utQY");
