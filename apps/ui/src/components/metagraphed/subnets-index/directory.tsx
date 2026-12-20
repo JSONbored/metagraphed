@@ -65,8 +65,7 @@ export function directoryParticipantCount({
  * `paginate={false}`: this table is the only internal link most subnet pages
  * have, and a crawler does not run our JavaScript, so every row must be in
  * the bytes the server sends (#11204, pinned by crawlable-subnet-index).
- * The viewport still bounds the box, so a reader scrolls a table rather than
- * a document.
+ * The page owns scrolling so the directory uses the full viewport.
  *
  * The price change is the economics snapshot's own 7-day field, not a
  * per-row history fetch. The previous table issued one query PER VISIBLE ROW
@@ -93,7 +92,7 @@ export function DirectorySection({
   unknownApiCount?: number;
   filterState?: "ready" | "pending" | "unavailable";
   status?: ReactNode;
-  /** The URL's sort (#12026); a key no sortable column has reads as unsorted. */
+  /** Unknown or missing sort keys use the directory default. */
   sort?: SortState | null;
   onSort?: (next: SortState | null) => void;
 }) {
@@ -103,10 +102,18 @@ export function DirectorySection({
   );
   const columns = useMemo<DataTableColumn<DirectoryRow>[]>(
     () => [
-      { key: "netuid", label: "UID", kind: "number", value: (row) => row.netuid, sortable: true },
+      {
+        key: "netuid",
+        label: "UID",
+        kind: "number",
+        value: (row) => row.netuid,
+        sortable: true,
+        width: 72,
+      },
       {
         key: "name",
         label: "Name",
+        width: "23%",
         kind: "text",
         lead: true,
         sortable: true,
@@ -127,11 +134,19 @@ export function DirectorySection({
               fallback={row.netuid}
               decorative
             />
-            <span className="truncate">{row.name ?? `Subnet ${row.netuid}`}</span>
+            <span className="truncate" title={row.name ?? undefined}>
+              {row.name ?? `Subnet ${row.netuid}`}
+            </span>
           </span>
         ),
       },
-      { key: "domain", label: "Domain", kind: "text", value: (row) => row.domain ?? "—" },
+      {
+        key: "domain",
+        label: "Domain",
+        kind: "text",
+        demote: true,
+        value: (row) => row.domain ?? "—",
+      },
       {
         key: "emission",
         label: "Est. emission",
@@ -265,7 +280,7 @@ export function DirectorySection({
     ],
     [largestEmission],
   );
-  const activeSort = sortableSort(columns, sort);
+  const activeSort: SortState = sortableSort(columns, sort) ?? { key: "emission", dir: "desc" };
   const sortValue = columns.find((column) => column.key === activeSort?.key)?.value;
   // The URL controls the sort, so DataTable expects the rows already ordered.
   const orderedRows = sortValue ? sortRows(rows, activeSort, sortValue) : rows;
@@ -310,12 +325,17 @@ export function DirectorySection({
                 // Every row in the server-rendered bytes -- see the note above.
                 paginate={false}
                 sort={activeSort}
-                onSort={onSort}
+                onSort={(next) => {
+                  // Clearing descending emission would immediately restore it.
+                  // Let that header alternate between the two directions.
+                  const resetEmission = !next && activeSort.key === "emission";
+                  onSort?.(resetEmission ? { ...activeSort, dir: "asc" } : next);
+                }}
                 source="subnet-row"
                 storageKey="subnets-directory-columns"
                 mobile="cards"
                 compactMobileLabels
-                className="max-lg:[&_td[data-mobile-lead=true]]:before:hidden [&_.mg-dt-status]:self-start [&_.mg-dt-menu-trigger]:min-h-11 [&_.mg-dt-menu-trigger]:min-w-11"
+                className="mg-subnet-directory max-lg:[&_td[data-mobile-lead=true]]:before:hidden [&_.mg-dt-status]:self-start [&_.mg-dt-menu-trigger]:min-h-11 [&_.mg-dt-menu-trigger]:min-w-11"
                 empty="No subnets match these filters."
               />
             </DefinitionsProvider>

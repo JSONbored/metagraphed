@@ -93,6 +93,8 @@ function measureStickyHeaders() {
   }[] = [];
 
   for (const head of Array.from(document.querySelectorAll("thead"))) {
+    // The directory pins against the page. Exercise it with window scrolling below.
+    if (head.closest(".mg-subnet-directory")) continue;
     // Which element carries `position: sticky` differs by table: ListShell
     // routes put it on the <thead>, /subnets puts it on each <th> (the class
     // is applied per column cell). Measure whichever one actually sticks --
@@ -240,15 +242,29 @@ for (const route of ROUTES) {
         await expect(page.locator("table thead").first()).toBeVisible({ timeout: 20_000 });
 
         const headers = await page.evaluate(measureStickyHeaders);
-
-        // Guard the guard: if the table stopped rendering, or the <thead>
-        // stopped being sticky, every per-header assertion below would pass
-        // vacuously and this file would quietly stop testing anything.
-        expect(
-          headers.length,
-          `${route} at ${viewport.width}px rendered no sticky <thead>. Either the ` +
-            `table did not render (fixture drift) or the sticky declaration was dropped.`,
-        ).toBeGreaterThan(0);
+        if (route === "/subnets") {
+          const directory = page.locator("#directory .mg-dt-viewport");
+          await expect(directory).toHaveCSS("overflow-y", "visible");
+          const label = directory.locator("thead th").first();
+          await expect(label).toHaveCSS("position", "sticky");
+          const positions = await label.evaluate((cell) => {
+            const start = cell.getBoundingClientRect().top + window.scrollY;
+            const tops = [150, 550].map((delta) => {
+              window.scrollTo({ top: start + delta, behavior: "instant" });
+              return cell.getBoundingClientRect().top;
+            });
+            return { tops, distance: window.scrollY - start };
+          });
+          expect(positions.distance).toBeGreaterThan(500);
+          expect(positions.tops[0]).toBeGreaterThan(0);
+          expect(positions.tops[0]).toBeLessThan(viewport.height);
+          expect(positions.tops[1]).toBe(positions.tops[0]);
+        } else {
+          expect(
+            headers.length,
+            `${route} at ${viewport.width}px rendered no sticky <thead>.`,
+          ).toBeGreaterThan(0);
+        }
 
         for (const h of headers) {
           expect(

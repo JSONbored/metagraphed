@@ -321,7 +321,8 @@ test("shows observed Root stake, missing prices and measured zero surfaces", asy
               validator_count: 48,
               miner_count: 16,
             },
-            { netuid: 19, alpha_price_tao: 0.0075 },
+            { netuid: 19, alpha_price_tao: 0.0075, emission_share: 0.05 },
+            { netuid: 41, emission_share: 0.02 },
           ],
         },
       },
@@ -360,7 +361,15 @@ test("shows observed Root stake, missing prices and measured zero surfaces", asy
   const application = rows.filter({ has: page.locator('a[href="/subnets/19"]') });
   const priceMissing = rows.filter({ has: page.locator('a[href="/subnets/41"]') });
   const surfacePoor = rows.filter({ has: page.locator('a[href="/subnets/43"]') });
+  const emission = directory.getByRole("columnheader", { name: /Est\. emission/ });
+  await expect(emission).toHaveAttribute("aria-sort", "descending");
+  await expect(rows.first()).toContainText("Example subnet");
+  await emission.getByRole("button", { name: "Est. emission", exact: true }).click();
+  await expect(emission).toHaveAttribute("aria-sort", "ascending");
+  await expect(rows.first()).toContainText("Price missing");
+  await expect(directory.getByRole("columnheader", { name: "Domain" })).toHaveCount(0);
   await directory.getByRole("button", { name: / options$/ }).click();
+  await expect(page.getByRole("checkbox", { name: "Domain", exact: true })).not.toBeChecked();
   await page.getByRole("checkbox", { name: "Surfaces", exact: true }).check();
   await page.getByRole("checkbox", { name: "API spec", exact: true }).check();
   await page.keyboard.press("Escape");
@@ -442,6 +451,12 @@ test("blocked catalog rows retain unknown coverage and malformed refreshes keep 
   await expect(
     directory.getByText("API spec coverage is unknown for 1 indexed subnet.", { exact: true }),
   ).toBeVisible();
+  // Assert the two statuses in UID order even as emission snapshots refresh.
+  await directory.getByRole("button", { name: "UID", exact: true }).click();
+  await expect(directory.locator("tbody tr").first().getByRole("link")).toHaveAttribute(
+    "href",
+    "/subnets/0",
+  );
   await directory.getByRole("button", { name: / options$/ }).click();
   await page.getByRole("checkbox", { name: "API spec", exact: true }).check();
   await page.keyboard.press("Escape");
