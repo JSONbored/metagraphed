@@ -20419,7 +20419,6 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
       case "tasks/result": {
         if (isNotification) return null;
         const resultStartedAt = Date.now();
-        const resultStartedMonotonic = mcpMonotonicNow();
         const owner = mcpTaskOwner(ctx);
         const result = await MCP_TASKS.result(params?.taskId, owner);
         // Only the store-validated task id may enter analytics; an arbitrary
@@ -22150,7 +22149,6 @@ async function serveModernMcpRequest(
   body: unknown,
   ctx: McpCtx,
 ): Promise<Response> {
-  const startedAt = Date.now();
   const startedMonotonic = mcpMonotonicNow();
   if (Array.isArray(body)) {
     return jsonResponse(
