@@ -697,7 +697,8 @@ export function ExplorerPage() {
                 ariaLabel="Stake moved per subnet"
                 source="chain-flow"
                 loading
-                loadingRows={12}
+                className="min-h-96"
+                loadingRows={hydrated ? 12 : 4}
                 loadingSecondary
               />
             ) : flowRailItems.length > 0 ? (
