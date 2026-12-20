@@ -218,7 +218,9 @@ import {
   type ExplorerDirectoryMaterialization,
 } from "../src/explorer-directory-materialization.ts";
 import { resolveClientIp } from "./config.ts";
+import { blockEventRevisions } from "../src/block-event-cache.ts";
 import {
+  CHAIN_DETAIL_LANE_HEADER,
   CHAIN_DETAIL_SYNC_BUCKET_RATE_LIMIT,
   CHAIN_DETAIL_SYNC_TOTAL_BUCKET,
   CHAIN_DETAIL_SYNC_TOTAL_RATE_LIMIT,
@@ -1223,6 +1225,9 @@ async function handleChainDetailSync(
     return writeJson({ error: "store write failed" }, 502);
   }
 
+  if (request.headers.get(CHAIN_DETAIL_LANE_HEADER)?.trim() === "repost") {
+    blockEventRevisions()?.repaired(batch.rows.blockRows);
+  }
   return writeJson({
     ok: true,
     blocks_written: batch.rows.blockRows.length,

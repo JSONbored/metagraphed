@@ -27,6 +27,8 @@
  * re-inserted), so eviction is least-recently-used.
  */
 
+import { BlockEventRevisions } from "./block-event-cache.ts";
+
 export interface ProcessEdgeCacheOptions {
   /** Total bytes charged across all entries: bodies, keys, headers, overhead. */
   maxBytes?: number;
@@ -223,7 +225,11 @@ export function installProcessEdgeCache(
 ): () => void {
   const target = globalThis as { caches?: unknown };
   if (target.caches !== undefined) return () => {};
-  const installed = { default: createProcessEdgeCache(options) };
+  const installed = {
+    default: Object.assign(createProcessEdgeCache(options), {
+      blockEvents: new BlockEventRevisions(),
+    }),
+  };
   target.caches = installed;
   return () => {
     if (target.caches === installed) delete target.caches;
