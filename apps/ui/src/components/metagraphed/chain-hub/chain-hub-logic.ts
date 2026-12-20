@@ -696,5 +696,11 @@ export function supplyNote(t: ChainTokenomics | null | undefined): string {
   const reserves = t.holdings
     ? ` · ${formatNumber(t.holdings.subnet_count)} subnet reserves`
     : " · reserves not split: a subnet's reserve is missing from the capture";
-  return `TotalIssuance at block ${formatNumber(t.block)}${reserves}${value} · the halving date assumes every block emits the current rate; recycled TAO pushes it later · chain-direct`;
+  // Under burn mode the chain keeps counting burned TAO as issued, so the
+  // issued figure above is not the supply still in existence.
+  const burned =
+    t.tao_removal?.mode === "burn" && t.tao_removal.burned_tao !== null
+      ? ` · ${formatAmount(t.tao_removal.burned_tao, "τ")} burned since runtime 508 and still counted as issued`
+      : "";
+  return `TotalIssuance at block ${formatNumber(t.block)}${reserves}${value}${burned} · the halving date assumes every block emits the current rate; recycled TAO pushes it later · chain-direct`;
 }
