@@ -249,6 +249,7 @@ export function AccountDetailPage() {
       scanCapped={scanCapped}
     />
   );
+  const baskets = <BasketsSection key="baskets" ss58={ss58} />;
 
   return (
     <AppShell>
@@ -312,8 +313,9 @@ export function AccountDetailPage() {
           </section>
         }
       >
-        {activityFirst ? [activitySection, positionSection] : [positionSection, activitySection]}
-        <BasketsSection ss58={ss58} />
+        {activityFirst
+          ? [activitySection, positionSection, baskets]
+          : [positionSection, baskets, activitySection]}
         <FlowSection
           ss58={ss58}
           window={window}
