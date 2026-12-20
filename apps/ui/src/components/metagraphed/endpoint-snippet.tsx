@@ -99,22 +99,16 @@ export function EndpointSnippet({ rows }: { rows: EndpointSnippetRow[] }) {
       />
       <div className="space-y-2">
         {rows.map((r) => (
-          // display: contents preserves the row list's layout; the wrapper
-          // observes the copy click for the typed registry event.
-          <span
+          <CopyableCode
             key={r.label}
-            className="contents"
-            onClick={() =>
+            onCopied={() =>
               captureProductEvent("registry_snippet_copied", { language: lang, row: r.label })
             }
-          >
-            <CopyableCode
-              label={r.label}
-              value={apiSnippet(lang, `${API_BASE}${r.path}`, { body: r.body })}
-              truncate={false}
-              className="w-full"
-            />
-          </span>
+            label={r.label}
+            value={apiSnippet(lang, `${API_BASE}${r.path}`, { body: r.body })}
+            truncate={false}
+            className="w-full"
+          />
         ))}
       </div>
       {lang === "python" ? (

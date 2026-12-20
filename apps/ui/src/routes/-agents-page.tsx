@@ -233,25 +233,18 @@ export function AgentsPage() {
                   }}
                 />
               </div>
-              {/* display: contents keeps the copy button the panel's own
-                  flex item; the wrapper only observes the copy click for the
-                  typed product event. */}
-              <span
-                className="contents"
-                onClick={() =>
+              <CopyableCode
+                onCopied={() =>
                   captureProductEvent("mcp_install_copied", {
                     harness: snippet.value,
                     surface: "agents",
                   })
                 }
-              >
-                <CopyableCode
-                  value={snippet.code}
-                  label={`Copy ${snippet.label} setup`}
-                  truncate={false}
-                  className="mg-agent-connection-command"
-                />
-              </span>
+                value={snippet.code}
+                label={`Copy ${snippet.label} setup`}
+                truncate={false}
+                className="mg-agent-connection-command"
+              />
               <div className="mg-agent-connection-meta" aria-label="Connection properties">
                 {transport ? <span>{transport}</span> : null}
                 {/* Said here because a connect without credentials is answered
