@@ -157,7 +157,7 @@ test("Lending holder filters keep policy and transfer totals separate", () => {
   const kinds = INGESTED_EVENT_KINDS.filter(
     (kind) => EVENT_KIND_CATEGORIES[kind] === "lending",
   );
-  assert.equal(new Set(kinds).size, 23);
+  assert.equal(new Set(kinds).size, 26);
   assert.ok(kinds.includes("PositionClosed"));
   assert.ok(kinds.includes("LongOpened"));
   assert.ok(kinds.includes("BuyLongDefaulted"));
