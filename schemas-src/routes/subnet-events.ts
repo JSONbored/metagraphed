@@ -22,12 +22,12 @@ export const AccountEventSchema = z
       .string()
       .nullable()
       .optional()
-      .describe("Native TAO Transfer sender, also returned as hotkey."),
+      .describe("Address that sent the native TAO in this Transfer."),
     to: z
       .string()
       .nullable()
       .optional()
-      .describe("Native TAO Transfer recipient, also returned as coldkey."),
+      .describe("Address that received the native TAO in this Transfer."),
     netuid: z.int().nullable().optional(),
     uid: z.int().nullable().optional(),
     amount_tao: z.number().nullable().optional(),
