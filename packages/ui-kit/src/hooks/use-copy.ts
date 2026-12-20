@@ -59,9 +59,16 @@ export function useCopy(opts: CopyOpts = {}) {
           ta.style.position = "fixed";
           ta.style.opacity = "0";
           document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          document.body.removeChild(ta);
+          try {
+            ta.select();
+            if (!document.execCommand("copy")) {
+              throw new Error("Clipboard unavailable");
+            }
+          } finally {
+            ta.remove();
+          }
+        } else {
+          return false;
         }
         setCopied(true);
         if (toastOnSuccess) {

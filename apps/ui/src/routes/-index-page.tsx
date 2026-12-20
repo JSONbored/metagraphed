@@ -275,21 +275,17 @@ export function OverviewPage() {
                       Setup <span aria-hidden="true">→</span>
                     </Link>
                   </div>
-                  <span
-                    className="contents"
-                    onClick={() =>
+                  <CopyableCode
+                    onCopied={() =>
                       captureProductEvent("mcp_install_copied", {
                         harness: "claude",
                         surface: "home",
                       })
                     }
-                  >
-                    <CopyableCode
-                      label="Install"
-                      value={MCP_INSTALL_COMMAND}
-                      className="mg-home-mcp-command"
-                    />
-                  </span>
+                    label="Install"
+                    value={MCP_INSTALL_COMMAND}
+                    className="mg-home-mcp-command"
+                  />
                 </aside>
               </div>
               <section id="value" className="mg-home-pulse" aria-labelledby="home-allocation-title">

@@ -55,13 +55,34 @@ export interface ProductEventProperties {
 
 export type ProductEventName = keyof ProductEventProperties;
 
+// TypeScript permits extra fields on a variable with a compatible shape.
+// Enforce the public dimensions again at the point of capture.
+const allowedFields: { [K in ProductEventName]: readonly (keyof ProductEventProperties[K])[] } = {
+  mcp_install_copied: ["harness", "surface"],
+  mcp_harness_selected: ["harness"],
+  registry_snippet_copied: ["language", "row"],
+  agent_live_test_run: ["mode"],
+  ask_submitted: ["question_length"],
+  star_added: ["kind", "watched_count"],
+  star_removed: ["kind", "watched_count"],
+  search_settled: ["surface", "query_length", "result_count"],
+  search_result_selected: ["surface", "kind", "external"],
+  csv_exported: ["row_count"],
+  comparison_viewed: ["kind", "entity_count"],
+  outbound_link_clicked: ["host"],
+};
+
 export const MAX_PRODUCT_EVENT_STRING_LENGTH = 64;
 
 /** Keep only bounded primitives: strings are truncated, objects/arrays are
  * dropped rather than serialized into analytics. */
-function boundedProperties(properties: Record<string, unknown>): Record<string, unknown> {
+function boundedProperties(
+  name: ProductEventName,
+  properties: Record<string, unknown>,
+): Record<string, unknown> {
   const bounded: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(properties)) {
+  for (const key of allowedFields[name]) {
+    const value = properties[key];
     if (typeof value === "string") {
       bounded[key] = value.slice(0, MAX_PRODUCT_EVENT_STRING_LENGTH);
     } else if (typeof value === "number" && Number.isFinite(value)) {
@@ -78,7 +99,7 @@ export function captureProductEvent<K extends ProductEventName>(
   name: K,
   properties: ProductEventProperties[K],
 ): void {
-  captureEvent(name, boundedProperties(properties));
+  captureEvent(name, boundedProperties(name, properties));
 }
 
 /** Failures must not count as zero matches. Only counts reach analytics. */

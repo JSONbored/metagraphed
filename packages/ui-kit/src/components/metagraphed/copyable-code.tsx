@@ -8,6 +8,8 @@ interface Props {
   label?: string;
   className?: string;
   truncate?: boolean;
+  /** Called after the clipboard accepts the value. Never passes its contents. */
+  onCopied?: () => void;
 }
 
 export function CopyableCode({
@@ -15,6 +17,7 @@ export function CopyableCode({
   label,
   className,
   truncate = true,
+  onCopied,
 }: Props) {
   const { copied, copy } = useCopy({ label: label ?? "value" });
 
@@ -22,7 +25,9 @@ export function CopyableCode({
     <>
       <button
         type="button"
-        onClick={() => copy(value)}
+        onClick={async () => {
+          if (await copy(value)) onCopied?.();
+        }}
         title={value}
         aria-label={copied ? "Copied" : `Copy ${label ?? "value"}`}
         className={classNames(

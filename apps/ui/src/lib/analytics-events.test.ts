@@ -16,6 +16,16 @@ import { outboundLinkHost, watchOutboundLinks } from "./analytics-outbound";
 afterEach(() => captureEvent.mockReset());
 
 describe("typed product events (#14206)", () => {
+  it("drops extra primitive fields from structurally compatible inputs", () => {
+    const properties = {
+      question_length: 12,
+      question: "private input",
+      account: "example",
+      id: 8,
+    };
+    captureProductEvent("ask_submitted", properties);
+    expect(captureEvent).toHaveBeenCalledWith("ask_submitted", { question_length: 12 });
+  });
   it("forwards an MCP install-copy event with its harness and surface", () => {
     captureProductEvent("mcp_install_copied", { harness: "claude", surface: "home" });
     expect(captureEvent).toHaveBeenCalledWith("mcp_install_copied", {

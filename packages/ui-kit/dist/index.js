@@ -1031,9 +1031,16 @@ function useCopy(opts = {}) {
           ta.style.position = "fixed";
           ta.style.opacity = "0";
           document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          document.body.removeChild(ta);
+          try {
+            ta.select();
+            if (!document.execCommand("copy")) {
+              throw new Error("Clipboard unavailable");
+            }
+          } finally {
+            ta.remove();
+          }
+        } else {
+          return false;
         }
         setCopied(true);
         if (toastOnSuccess) {
@@ -1138,7 +1145,8 @@ function CopyableCode({
   value,
   label,
   className,
-  truncate = true
+  truncate = true,
+  onCopied
 }) {
   const { copied, copy } = useCopy({ label: label ?? "value" });
   return /* @__PURE__ */ jsxs(Fragment, { children: [
@@ -1146,7 +1154,9 @@ function CopyableCode({
       "button",
       {
         type: "button",
-        onClick: () => copy(value),
+        onClick: async () => {
+          if (await copy(value)) onCopied?.();
+        },
         title: value,
         "aria-label": copied ? "Copied" : `Copy ${label ?? "value"}`,
         className: classNames(
