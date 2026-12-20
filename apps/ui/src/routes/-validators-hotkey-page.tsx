@@ -48,6 +48,8 @@ import { isPoolCapital, validatorCapitalNote } from "@/lib/metagraphed/validator
 import type { ValidatorDetailSubnet } from "@/lib/metagraphed/types";
 import { Route } from "./validators.$hotkey";
 
+const KEY_LINK = "underline underline-offset-2";
+
 const SECTIONS = [
   { id: "scope", name: "Data scope" },
   { id: "memberships", name: "Per-subnet" },
@@ -114,9 +116,25 @@ export function ValidatorDetailPage() {
   // above "Memberships 116" -- so the hero said the same thing twice before a
   // reader reached the first chart.
   const sentence: FactNodes = [
-    <Fact key="hotkey">{`hotkey ${shortKey(hotkey)}`}</Fact>,
+    // Both keys are accounts with pages of their own; as bare text the only
+    // way from a validator to its owner was to copy the address (#14231).
+    <Fact key="hotkey">
+      hotkey{" "}
+      <RouterLink href={`/accounts/${hotkey}`} className={KEY_LINK}>
+        {shortKey(hotkey)}
+      </RouterLink>
+    </Fact>,
     <Fact key="coldkey">
-      {detail.coldkey ? `coldkey ${shortKey(detail.coldkey)}` : "no coldkey"}
+      {detail.coldkey ? (
+        <>
+          coldkey{" "}
+          <RouterLink href={`/accounts/${detail.coldkey}`} className={KEY_LINK}>
+            {shortKey(detail.coldkey)}
+          </RouterLink>
+        </>
+      ) : (
+        "no coldkey"
+      )}
     </Fact>,
   ];
 
