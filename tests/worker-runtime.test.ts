@@ -2040,9 +2040,10 @@ describe("Worker runtime", () => {
       missingArtifact,
       ErrorEnvelopeSchema,
     );
-    assert.equal(
-      missingArtifactBody.meta.artifact_path,
-      "/metagraph/subnets/999999.json",
+    assert.equal(missingArtifactBody.meta.artifact_path, undefined);
+    assert.doesNotMatch(
+      missingArtifactBody.error.message,
+      /\/metagraph\/|\.json/,
     );
 
     const noAssets = await handleRequest(
