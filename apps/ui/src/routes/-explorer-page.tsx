@@ -53,6 +53,7 @@ import {
   fmtTao,
   governanceKinds,
   governanceRows,
+  indexedHead,
   lastCompleteDay,
   pipelineRails,
   pipelineTally,
@@ -65,7 +66,9 @@ import {
 } from "@/components/metagraphed/chain-hub/chain-hub-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { useNearViewport } from "@/hooks/use-near-viewport";
+import { useRefetchInterval } from "@/hooks/use-refetch-interval";
 import {
+  blocksQuery,
   blocksSummaryQuery,
   chainActivityQuery,
   chainCallsQuery,
@@ -96,6 +99,8 @@ const SECTIONS = [
 ] as const;
 
 const API_PATHS = [
+  "/api/v1/blocks",
+  "/api/v1/blocks/summary",
   "/api/v1/chain/activity",
   "/api/v1/chain/calls",
   "/api/v1/chain/fees",
@@ -147,6 +152,11 @@ export function ExplorerPage() {
   // slowest overview source.
   const activity = useQuery({ ...chainActivityQuery(window), retry: 0 });
   const blocks = useQuery({ ...blocksSummaryQuery(), retry: 0 });
+  const feed = useQuery({
+    ...blocksQuery({ limit: 1 }),
+    refetchInterval: useRefetchInterval(15_000),
+    retry: 0,
+  });
   const calls = useQuery({
     ...chainCallsQuery(window),
     enabled: throughputNearViewport,
@@ -217,6 +227,7 @@ export function ExplorerPage() {
     fmtTao(value, 0),
   );
   const summary = blocks.data?.data;
+  const head = indexedHead(feed.data?.data[0], summary);
   const stake = concentration.data?.data.stake;
 
   const gov = useMemo(
@@ -262,8 +273,8 @@ export function ExplorerPage() {
   const cells: FactCells = [
     {
       label: "Head block",
-      value: summary?.last_block ? formatNumber(summary.last_block) : "—",
-      loading: blocks.isPending,
+      value: head ? formatNumber(head.height) : "—",
+      loading: !head && (feed.isPending || blocks.isPending),
     },
     {
       label: "Block time p50",
@@ -447,8 +458,8 @@ export function ExplorerPage() {
               }
               cells={cells}
               live={{
-                updatedAt: activity.data?.data.observed_at ?? null,
-                source: "chain-direct",
+                updatedAt: head?.observedAt ?? null,
+                source: "indexed block",
                 onRefresh: () =>
                   void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
               }}
