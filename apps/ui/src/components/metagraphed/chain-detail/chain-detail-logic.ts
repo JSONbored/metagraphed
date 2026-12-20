@@ -338,7 +338,7 @@ export function extrinsicFacts(
 
 /** A call template can describe a transfer in the past tense even when it failed. */
 export function confirmedSummary(extrinsic: Extrinsic | null): string | null {
-  return extrinsic?.success === true ? extrinsic.summary ?? null : null;
+  return extrinsic?.success === true ? (extrinsic.summary ?? null) : null;
 }
 
 /** `module.function` for a title, or the hash's short form, or the ref. */
