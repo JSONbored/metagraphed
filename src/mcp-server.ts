@@ -20,6 +20,7 @@ import {
   searchToolsPageSizeForUrl,
   type SearchToolsPageSize,
 } from "./mcp-tool-discovery.ts";
+import { MCP_TOOL_CATEGORIES } from "./mcp-tool-category.ts";
 // Remote MCP (Model Context Protocol) server for metagraphed.
 //
 // Exposes the operational registry to AI agents (Claude Desktop/Code, Cursor,
@@ -19060,6 +19061,7 @@ async function callTool(
   // handle, client and model. Per-call data never mutates the shared batch ctx.
   const nativeMcp: McpCallContext = {
     toolName: rawToolLabel,
+    toolCategory: MCP_TOOL_CATEGORIES.get(toolLabel ?? ""),
     ...(wrapperToolLabel ? { execToolCallName: toolLabel } : {}),
     ...(taskId ? { taskId } : {}),
     toolDescription: advertisedToolDescription(params?.name),
@@ -19141,8 +19143,13 @@ async function callTool(
       durationMs,
       backendTimings,
       // Analytics arguments are never duplicated inside the parameter payload.
-      parameters: toolParameters,
-      response: result,
+      ...(toolLabel === "search_tools"
+        ? {
+            searchResultCount: result.structuredContent.total,
+            intent: "Discover tools",
+            intentSource: "inferred",
+          }
+        : { parameters: toolParameters, response: result }),
       inputResponses: params?.inputResponses,
       ...(result.isError
         ? { errorCode, errorMessage: toolFailure?.message }

@@ -34,6 +34,35 @@ function captures() {
 }
 
 describe("MCP product events exclude operational traffic", () => {
+  test("category follows the effective tool and empty searches keep a measured zero", async () => {
+    const { events, deps } = captures();
+    for (const attrs of [
+      {
+        toolName: "invoke_read_tool",
+        execToolCallName: "get_account_funding",
+        toolCategory: "accounts",
+      },
+      {
+        toolName: "search_tools",
+        searchResultCount: 0,
+        toolCategory: "discovery",
+      },
+      { toolName: "arbitrary" },
+    ]) {
+      await recordMcpToolCallEvent(
+        env,
+        { ...attrs, isError: false, durationMs: 1 },
+        deps,
+      );
+    }
+    assert.deepEqual(
+      events.map((e) => e.properties.$mcp_tool_category),
+      ["accounts", "discovery", undefined],
+    );
+    assert.equal(events[1].properties.mcp_search_result_count, 0);
+    assert.equal(events[0].properties.mcp_search_result_count, undefined);
+  });
+
   test("transport refusals retain the requested profile without becoming tool calls", async () => {
     for (const profile of ["core", "full", "discovery"] as const) {
       const { events, deps } = captures();

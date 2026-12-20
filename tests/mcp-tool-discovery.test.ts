@@ -12,6 +12,7 @@ import {
   searchToolDefinitions,
 } from "../src/mcp-tool-discovery.ts";
 import { POSTHOG_PROJECT_TOKEN_ENV } from "../src/usage-telemetry.ts";
+import { MCP_TOOL_CATEGORIES } from "../src/mcp-tool-category.ts";
 import { mockEnv, type Row } from "./row-type.ts";
 
 async function call(
@@ -177,6 +178,54 @@ describe("ranked tool discovery", () => {
 });
 
 describe("bounded tool discovery", () => {
+  test("every registered tool has a category and retired names disappear", () => {
+    assert.deepEqual(
+      [...MCP_TOOL_CATEGORIES.keys()].sort(),
+      listToolDefinitions()
+        .map((tool) => tool.name)
+        .sort(),
+    );
+  });
+
+  test.each([
+    ["How are subnet emissions calculated?", "get_emission_pipeline"],
+    ["subnet emission split", "get_subnet_emission_split"],
+    ["subnet emission split history", "get_subnet_emission_split_history"],
+    ["who funded my wallet?", "get_account_funding"],
+    ["runtime version", "get_runtime"],
+    ["transaction receipt", "get_extrinsic"],
+    ["wallet balance changes", "get_account_balance_history"],
+    ["validator delegators", "get_validator_nominators"],
+    ["indexed data coverage", "get_coverage"],
+  ])("first result for %s", async (query, expected) => {
+    const { body, events } = await call("search_tools", {
+      query,
+      compact: true,
+    });
+    const result = body.result.structuredContent;
+    assert.equal(result.tools[0]?.name, expected);
+    assert.equal(events[0].searchResultCount, result.total);
+    assert.equal(events[0].response, undefined);
+    assert.equal(events[0].parameters, undefined);
+  });
+
+  test("zero results retain a count without query text or context", async () => {
+    const { events } = await call("search_tools", {
+      query: "zzzzexample",
+      context: "private input",
+    });
+    assert.equal(events[0].searchResultCount, 0);
+    assert.doesNotMatch(JSON.stringify(events), /zzzzexample|private input/);
+  });
+
+  test("a bridged call uses the category of the target", async () => {
+    const { events } = await call("invoke_read_tool", {
+      name: "get_account_funding",
+      arguments: {},
+    });
+    assert.equal(events[0].toolCategory, "accounts");
+  });
+
   test("exact discovery preserves every advertised field and substantially reduces context", async () => {
     const full = listToolDefinitions();
     const { body } = await call("search_tools", {
