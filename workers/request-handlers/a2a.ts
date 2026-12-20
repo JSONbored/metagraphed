@@ -88,9 +88,9 @@ export function buildAgentCard(serverVersion: string): Row {
     description:
       "Live operational + integration registry for Bittensor subnets. " +
       "Ask grounded questions about subnets, their APIs, health, and " +
-      "economics; answers carry bracketed citations into the registry. " +
-      "The full tool surface (240 tools) is MCP at https://api.metagraph.sh/mcp " +
-      "-- this A2A skill is the conversational front door, not the catalogue.",
+      "economics. Answers cite the registry. " +
+      "To call tools at https://api.metagraph.sh/mcp, use free OAuth sign-in or an API key. " +
+      "See https://api.metagraph.sh/.well-known/mcp/server-card.json for the current tool count.",
     url: `https://api.metagraph.sh${A2A_ENDPOINT_PATH}`,
     preferredTransport: "JSONRPC",
     // The current Agent Card schema lists each endpoint with its binding and

@@ -69,6 +69,10 @@ describe("the agent card", () => {
     assert.equal(res.status, 200);
     const card = (await res.json()) as Row;
     assert.equal(card.protocolVersion, "0.3.0");
+    const description = String(card.description);
+    assert.match(description, /free OAuth sign-in or an API key/);
+    assert.match(description, /\.well-known\/mcp\/server-card\.json/);
+    assert.doesNotMatch(description, /\d+ tools/);
     assert.equal(card.url, `https://api.metagraph.sh${A2A_ENDPOINT_PATH}`);
     assert.equal(card.preferredTransport, "JSONRPC");
     // The endpoint listed for current Agent Card readers is the same one, at
