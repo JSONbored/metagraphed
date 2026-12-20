@@ -164,6 +164,8 @@ export function formatExtrinsic(
       call_args = null;
     }
   }
+  // The store can return the integer flag as a numeric string.
+  const success = row.success == null ? null : Number(row.success) === 1;
   return {
     block_number: toChainPosition(row.block_number),
     extrinsic_index: toChainPosition(row.extrinsic_index),
@@ -172,11 +174,7 @@ export function formatExtrinsic(
     call_module: row.call_module ?? null,
     call_function: row.call_function ?? null,
     call_args,
-    // the store can return the `success` INTEGER column as a numeric string ("1"/"0"),
-    // same as block_number/extrinsic_index above — a bare `=== 1` would leave a
-    // successful extrinsic mislabeled false. Number()-coerce first, mirroring
-    // toBooleanFlag in account-events.ts (#2487).
-    success: row.success == null ? null : Number(row.success) === 1,
+    success,
     // fee_tao / tip_tao (D1 REAL columns) — coerce through toTaoOrNull so a
     // numeric string never leaks the string form into the ["number","null"]
     // payload, matching formatAccountEvent (#2662) and the sibling formatters.
@@ -188,13 +186,16 @@ export function formatExtrinsic(
     // decodeBTreeSetFields) -- summarizeCall must never see the still-JSON-encoded
     // row.call_args string, only the normalized value every other consumer of
     // this row already gets.
-    summary:
-      summarizeCall(
-        (row.call_module as string | null) ?? null,
-        (row.call_function as string | null) ?? null,
-        call_args,
-        { signer: (row.signer as string | null) ?? null },
-      ) ?? null,
+    // Templates describe completed actions. Keep the decoded call itself
+    // available on failure or an unknown outcome without claiming it ran.
+    summary: success
+      ? summarizeCall(
+          (row.call_module as string | null) ?? null,
+          (row.call_function as string | null) ?? null,
+          call_args,
+          { signer: (row.signer as string | null) ?? null },
+        )
+      : null,
   };
 }
 
