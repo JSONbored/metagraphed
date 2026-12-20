@@ -170,7 +170,19 @@ export const ECONOMICS_STORAGE_MAPS = {
    * it is a per-subnet halving curve that reads 1.0 today only because no
    * subnet has crossed its first threshold. */
   alpha_out_emission: "25257fbc5458419b7bc7e8c44c521521",
+  /**
+   * SubtensorModule.SubnetStakerYieldEma -- u64 nano-bps (runtime 508+).
+   *
+   * The chain's own measurement of what alpha stakers earn: each epoch it
+   * annualises nominator dividends after take over the tempo's peak stake,
+   * and blends that into this average (half-life StakerYieldHalfLifeBlocks,
+   * 7 days by default). OptionQuery: absent until a subnet's first sample.
+   */
+  staker_yield_ema: "c65fe1b7623e85ea354c801b31ae35f8",
 } as const;
+
+/** SubnetStakerYieldEma stores whole basis points times this scale. */
+export const STAKER_YIELD_EMA_SCALE = 1_000_000_000;
 
 /** Network-level (non-map) items, read once at the same pinned block. */
 export const ECONOMICS_STORAGE_VALUES = {
@@ -490,6 +502,7 @@ export function buildSubnetEconomics(
   const minerBurnedBits = decodeLeU128(get("miner_burned"));
   const firstEmissionBlock = decodeLeU64(get("first_emission_block"));
   const subnetVolumeRao = decodeLeU128(get("subnet_volume"));
+  const stakerYieldEma = decodeLeU64(get("staker_yield_ema"));
   return {
     // --- pool + hyperparameter reads -----------------------------------
     alpha_in_pool: decodeRaoTao(get("alpha_in_pool")),
@@ -530,6 +543,12 @@ export function buildSubnetEconomics(
               }
             : {}),
         }
+      : {}),
+    // Nano-bps to bps. Absent before a subnet's first sample, where the
+    // runtime falls back to a seed it derives and never measured; that seed
+    // is not published as a measurement.
+    ...(stakerYieldEma !== null
+      ? { staker_yield_bps: Number(stakerYieldEma) / STAKER_YIELD_EMA_SCALE }
       : {}),
     // Read at the pinned block here, so it agrees with its own companion by
     // construction. The pair is kept because the R2 tier still has two

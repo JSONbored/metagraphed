@@ -654,6 +654,17 @@ describe("live-economics decoders", () => {
       },
       new Map(),
     );
+    // No sample yet is no yield: the runtime's seed is never published.
+    assert.equal("staker_yield_bps" in row, false);
+    const sampled = new Map(maps.staker_yield_ema);
+    sampled.set(64, u64(2_741_925_931_663n));
+    const measured = buildSubnetEconomics(
+      64,
+      { ...maps, staker_yield_ema: sampled },
+      undefined,
+      new Map(),
+    );
+    assert.equal(measured.staker_yield_bps, 2_741.925931663);
     // No price from the runtime is no price, never the moving average.
     assert.equal(row.alpha_price_tao, null);
     assert.equal(row.moving_price_pinned, 360_101_426 / 2 ** 32);
@@ -972,9 +983,9 @@ describe("refreshLiveEconomics", () => {
     // block and theta recomputes on a 360-block boundary, so an unpinned sweep
     // would publish a mix of states that never coexisted.
     const reads = calls.filter((call) => call.method.startsWith("state_"));
-    // The total, one membership page and its flags, 21 maps, one batch of
+    // The total, one membership page and its flags, 22 maps, one batch of
     // nine network parameters and one runtime call.
-    assert.equal(reads.length, 26);
+    assert.equal(reads.length, 27);
     const singles = reads.filter((c) => c.method === "state_getStorage");
     assert.equal(singles.length, 1);
     assert.equal(calls[0]!.method, "chain_getFinalizedHead");

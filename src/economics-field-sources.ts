@@ -147,6 +147,13 @@ export const ECONOMICS_FIELD_SOURCES = {
     storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
     read_at: "chain_state.block",
   },
+  // Runtime 508's measured alpha-staker yield, absent before a subnet's
+  // first sample and on captures of earlier runtimes.
+  staker_yield_bps: {
+    kind: "measured",
+    storage: "SubtensorModule.SubnetStakerYieldEma",
+    read_at: "chain_state.block",
+  },
   // Read in the same pinned sweep for the deregistration order (#10285), so
   // an immunity verdict is computed against the block the registration height
   // was read at rather than against a later tip.
@@ -274,6 +281,7 @@ export const ECONOMICS_FIELD_SOURCES_LIVE_KV = {
   emission_flow_gate_multiplier: pinned(
     "SubnetInfoRuntimeApi.get_all_emission_gate_info",
   ),
+  staker_yield_bps: pinned("SubtensorModule.SubnetStakerYieldEma"),
   registered_at_block: pinned("SubtensorModule.NetworkRegisteredAt"),
   subnet_mechanism: pinned("SubtensorModule.SubnetMechanism"),
   registration_allowed_pinned: pinned(
