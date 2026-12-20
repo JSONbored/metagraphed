@@ -1150,6 +1150,10 @@ import {
   GetMoreToolsOutputSchema,
 } from "../schemas-src/mcp-tools/missing-capability.ts";
 import { GetFeedInputSchema } from "../schemas-src/mcp-tools/feed.ts";
+import {
+  FeedbackInputSchema,
+  FeedbackOutputSchema,
+} from "../schemas-src/mcp-tools/feedback.ts";
 import { GetAdapterInputSchema } from "../schemas-src/mcp-tools/get-adapter.ts";
 import {
   GetAgentCatalogInputSchema,
@@ -2856,6 +2860,10 @@ const TOOL_ANNOTATIONS_BY_NAME: Record<
   // A discovered target may write or call an external service. Clients must
   // apply their write approval policy before sending this generic invocation.
   invoke_tool: PROXY_WRITE_TOOL_ANNOTATIONS,
+  send_feedback: {
+    ...SELF_STORAGE_WRITE_TOOL_ANNOTATIONS,
+    idempotentHint: false,
+  },
   invoke_read_tool: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
 
   // Live POST to the public Finney RPC entrypoint on a KV-cache miss.
@@ -3218,6 +3226,7 @@ export const MCP_DISCOVERY_INSTRUCTIONS =
   "payment and rate limits. Direct tools/call remains available for every name. " +
   "Connect with ?catalog=full only when your client needs every definition " +
   "advertised up front. /mcp/core offers common tools directly. " +
+  "For explicit task feedback, search for send_feedback. " +
   UNTRUSTED_DATA_NOTE;
 
 const JSONRPC_VERSION = "2.0";
@@ -6811,6 +6820,27 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           "Do not retry -- use the closest available tool, or tell the user " +
           "this is not supported.",
       };
+    },
+  },
+  {
+    name: "send_feedback",
+    title: "Report an MCP task outcome",
+    description:
+      "Send optional structured feedback about a completed or unsuccessful task, including a missing capability. Only submit feedback the user has authorized. Use fixed labels without personal details.",
+    inputSchema: inputJsonSchema(FeedbackInputSchema),
+    outputSchema: outputJsonSchema(FeedbackOutputSchema),
+    async handler(args) {
+      const feedback = FeedbackInputSchema.safeParse(args);
+      if (
+        !feedback.success ||
+        (feedback.data.tool_name && !TOOLS_BY_NAME.has(feedback.data.tool_name))
+      ) {
+        throw toolError(
+          "invalid_params",
+          "Use a listed feedback type, a boolean task_completed and an optional registered tool name and summary label.",
+        );
+      }
+      return { acknowledged: true };
     },
   },
   {
@@ -19044,6 +19074,7 @@ async function callTool(
   const startedMonotonic = mcpMonotonicNow();
   const toolLabel = mcpToolLabel(params?.name);
   const rawToolLabel = wrapperToolLabel ?? toolLabel;
+  const isFeedback = toolLabel === "send_feedback";
   const {
     intent,
     conversationId,
@@ -19066,8 +19097,8 @@ async function callTool(
     sessionId: ctx.sessionId,
     requestMeta,
     timestampMs: startedAt,
-    ...mcpInputProperties(params),
-    ...(intent
+    ...(isFeedback ? {} : mcpInputProperties(params)),
+    ...(!isFeedback && intent
       ? { intent }
       : { intent: `Invoking ${toolLabel}`, intentSource: "inferred" as const }),
     ...conversation,
@@ -19135,24 +19166,43 @@ async function callTool(
         : { conversationId: undefined }),
     });
   } else {
+    const feedback =
+      isFeedback && !result.isError
+        ? FeedbackInputSchema.safeParse(toolParameters).data
+        : undefined;
     scheduleMcpToolCallEvent(ctx, {
       ...nativeMcp,
       isError: result.isError === true,
       durationMs,
       backendTimings,
       // Analytics arguments are never duplicated inside the parameter payload.
-      ...(toolLabel === "search_tools"
-        ? {
-            searchResultCount: result.structuredContent.total,
-            intent: "Discover tools",
-            intentSource: "inferred",
-          }
-        : { parameters: toolParameters, response: result }),
-      inputResponses: params?.inputResponses,
+      ...(isFeedback
+        ? { feedback }
+        : toolLabel === "search_tools"
+          ? {
+              searchResultCount: result.structuredContent.total,
+              intent: "Discover tools",
+              intentSource: "inferred",
+            }
+          : { parameters: toolParameters, response: result }),
+      inputResponses: isFeedback ? undefined : params?.inputResponses,
       ...(result.isError
-        ? { errorCode, errorMessage: toolFailure?.message }
+        ? {
+            errorCode,
+            errorMessage: isFeedback ? undefined : toolFailure?.message,
+          }
         : {}),
     });
+    if (feedback?.feedback_type === "missing_capability") {
+      scheduleMcpMissingCapabilityEvent(ctx, {
+        intent: feedback.summary ?? "missing_capability",
+        sessionId: ctx.sessionId,
+        requestMeta,
+        timestampMs: startedAt,
+        ...conversation,
+        ...mcpAttributionFor(ctx),
+      });
+    }
   }
   // The capability gap, recorded from the same split intent the tool call
   // already carries -- not from the handler, which never sees `context`

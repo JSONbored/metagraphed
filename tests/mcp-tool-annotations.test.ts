@@ -144,6 +144,7 @@ describe("MCP tool annotations", () => {
       )
       .map((def) => def.name);
     assert.deepEqual(mutating, [
+      "send_feedback",
       "invoke_tool",
       // #11568: the write half of the surface-call split. Its read sibling is
       // deliberately absent from this list now -- that is the split working.

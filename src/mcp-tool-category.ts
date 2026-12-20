@@ -295,6 +295,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["search_subnets", "subnets"],
   ["search_tools", "discovery"],
   ["semantic_search", "registry"],
+  ["send_feedback", "feedback"],
   ["store_surface_credential", "registry"],
   ["verify_integration", "registry"],
   ["write_subnet_surface", "registry"],

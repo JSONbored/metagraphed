@@ -34,6 +34,32 @@ function captures() {
 }
 
 describe("MCP product events exclude operational traffic", () => {
+  test("a structured report produces one feedback event with explicit completion", async () => {
+    const { events, deps } = captures();
+    await recordMcpToolCallEvent(
+      env,
+      {
+        toolName: "send_feedback",
+        durationMs: 1,
+        isError: false,
+        feedback: {
+          feedback_type: "incomplete",
+          task_completed: false,
+          tool_name: "get_subnet",
+          summary: "missing_data",
+        },
+      },
+      deps,
+    );
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event, "$mcp_feedback");
+    const props = events[0].properties;
+    assert.equal(props.$mcp_feedback_type, "incomplete");
+    assert.equal(props.$mcp_feedback_task_completed, false);
+    assert.equal(props.$mcp_feedback_tool, "get_subnet");
+    assert.equal(props.$mcp_feedback_summary, "missing_data");
+    assert.equal(props.$mcp_tool_category, "feedback");
+  });
   test("category follows the effective tool and empty searches keep a measured zero", async () => {
     const { events, deps } = captures();
     for (const attrs of [

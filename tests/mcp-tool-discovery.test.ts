@@ -27,6 +27,7 @@ async function call(
   } = {},
 ) {
   const events: Row[] = [];
+  const gaps: Row[] = [];
   const response = await handleMcpRequest(
     new Request(`https://api.metagraph.sh${profile}`, {
       method: "POST",
@@ -63,14 +64,72 @@ async function call(
         events.push(event);
         return true;
       },
+      recordMcpMissingCapabilityEvent: (_env, event) => {
+        gaps.push(event);
+        return true;
+      },
       recordMcpUnknownToolEvent: (_env, event) => {
         events.push(event);
         return true;
       },
     },
   );
-  return { response, body: (await response.json()) as Row, events };
+  return { response, body: (await response.json()) as Row, events, gaps };
 }
+
+describe("structured MCP feedback", () => {
+  const feedback = {
+    feedback_type: "missing_capability",
+    task_completed: false,
+  };
+  test("direct and bridged reports keep only bounded labels", async () => {
+    for (const summary of [undefined, "missing_data"]) {
+      const { body, events, gaps } = await call(
+        "invoke_tool",
+        {
+          name: "send_feedback",
+          arguments: { ...feedback, summary, tool_name: "get_subnet" },
+          context: "private input",
+        },
+        "/mcp",
+      );
+      assert.deepEqual(body.result.structuredContent, { acknowledged: true });
+      assert.equal(events.length, 1);
+      assert.equal(events[0].feedback.task_completed, false);
+      assert.equal(events[0].feedback.tool_name, "get_subnet");
+      assert.equal(gaps.length, 1);
+      assert.equal(gaps[0].intent, summary ?? "missing_capability");
+      assert.doesNotMatch(JSON.stringify({ events, gaps }), /private input/);
+    }
+    const success = await call("send_feedback", {
+      feedback_type: "helpful",
+      task_completed: true,
+    });
+    assert.equal(success.events[0].feedback.task_completed, true);
+    assert.deepEqual(success.gaps, []);
+  });
+
+  test("invalid feedback and read-only invocations never report a gap", async () => {
+    for (const args of [
+      { ...feedback, tool_name: "private_tool" },
+      { ...feedback, summary: "private text" },
+      { ...feedback, private_key: true },
+      {},
+    ]) {
+      const { body, events, gaps } = await call("send_feedback", args);
+      assert.equal(body.result.isError, true);
+      assert.equal(events[0].feedback, undefined);
+      assert.doesNotMatch(JSON.stringify(events), /private/);
+      assert.deepEqual(gaps, []);
+    }
+    const denied = await call("invoke_read_tool", {
+      name: "send_feedback",
+      arguments: feedback,
+    });
+    assert.equal(denied.body.result.isError, true);
+    assert.deepEqual(denied.gaps, []);
+  });
+});
 
 describe("ranked tool discovery", () => {
   const tool = (name: string, title: string, description: string) => ({

@@ -42,6 +42,7 @@ import { z } from "zod";
 
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { MCP_TOOL_CATEGORIES } from "./mcp-tool-category.ts";
+import type { FeedbackInput } from "../schemas-src/mcp-tools/feedback.ts";
 
 // Official @posthog/mcp MCP Analytics contract values. The package's only
 // exported entry point imports posthog-node and Node built-ins (path/fs/os),
@@ -50,6 +51,7 @@ import { MCP_TOOL_CATEGORIES } from "./mcp-tool-category.ts";
 // official wire names here rather than pulling Node-only SDK code into the
 // Worker bundle; tests assert these exact event/property names and shapes.
 const MCP_OFFICIAL_EVENT = {
+  Feedback: "$mcp_feedback",
   ToolCall: "$mcp_tool_call",
   UnknownTool: "$mcp_unknown_tool",
   Initialize: "$mcp_initialize",
@@ -1722,6 +1724,7 @@ export function normalizeMcpLlmModel(value: unknown): string | undefined {
 /** Inputs for a single MCP tool-call analytics event. */
 export interface McpToolCallEvent extends McpServerIdentity {
   searchResultCount?: number;
+  feedback?: FeedbackInput;
   /**
    * Operation-local D1 measurements on the existing native event. Durations
    * sum boundary calls, which may overlap; SQL time is a subset of D1 time.
@@ -2077,6 +2080,12 @@ export async function recordMcpToolCallEvent(
     if (event.searchResultCount !== undefined) {
       properties.mcp_search_result_count = event.searchResultCount;
     }
+    if (event.feedback) {
+      properties.$mcp_feedback_type = event.feedback.feedback_type;
+      properties.$mcp_feedback_task_completed = event.feedback.task_completed;
+      properties.$mcp_feedback_tool = event.feedback.tool_name;
+      properties.$mcp_feedback_summary = event.feedback.summary;
+    }
 
     // Every completed or failed tool call carries a numeric duration, even
     // when a fast validation failure or frozen clock measures 0. Omitting a
@@ -2215,7 +2224,9 @@ export async function recordMcpToolCallEvent(
       env,
       event.requestStage === "refused"
         ? "mcp_request_refused"
-        : MCP_OFFICIAL_EVENT.ToolCall,
+        : event.feedback
+          ? MCP_OFFICIAL_EVENT.Feedback
+          : MCP_OFFICIAL_EVENT.ToolCall,
       properties,
       deps,
       event.timestampMs,
