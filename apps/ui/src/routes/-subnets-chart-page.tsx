@@ -304,7 +304,7 @@ export function SubnetChartPage() {
                     {loading
                       ? "loading candles"
                       : last
-                        ? `${formatNumber(candles.length)} ${interval} candles`
+                        ? `${formatNumber(candles.length)} ${interval} ${candles.length === 1 ? "candle" : "candles"}`
                         : chartEmpty}
                   </Fact>{" "}
                   {summary ? (

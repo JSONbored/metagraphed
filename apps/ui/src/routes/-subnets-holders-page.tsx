@@ -26,6 +26,7 @@ import {
 } from "@/components/metagraphed/subnet-metagraph/holders-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import {
+  HOLDER_LIMIT,
   subnetConcentrationHistoryQuery,
   subnetConcentrationQuery,
   subnetHoldersQuery,
@@ -40,9 +41,6 @@ const SECTIONS = [
   { id: "concentration", name: "Concentration" },
   { id: "drift", name: "Drift" },
 ] as const;
-
-/** The holders route's own ceiling (its `limit` maximum). */
-const HOLDER_LIMIT = 100;
 
 const shortKey = (key?: string | null) =>
   typeof key === "string" && key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : (key ?? "—");

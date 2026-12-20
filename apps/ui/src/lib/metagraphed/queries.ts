@@ -6081,6 +6081,9 @@ export function normalizeSubnetHolders(netuid: number, raw: unknown): SubnetHold
   };
 }
 
+/** The holders route's own ceiling (its `limit` maximum). */
+export const HOLDER_LIMIT = 100;
+
 // GET /api/v1/subnets/{netuid}/holders (#9557): who owns this subnet's alpha,
 // ranked by alpha held, INCLUDING alpha staked to hotkeys that hold no UID on
 // the subnet -- the part /concentration cannot see, since it reads registered
