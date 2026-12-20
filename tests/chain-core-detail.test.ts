@@ -634,7 +634,7 @@ test("an account's events merge both sides of the key, newest first", async () =
   );
 });
 
-test("a covered block answers, and a block the window does not hold declines", async () => {
+test("covered blocks answer and heights beyond the last header miss", async () => {
   const ops = {
     hot: (height: number) => loadBlockChainEventsHotTier(env, height),
   };
@@ -642,7 +642,9 @@ test("a covered block answers, and a block the window does not hold declines", a
   assert.equal(covered.kind, "answer");
   const byHash = await answerBlockDetail(env, hash(BASE + 3), ops);
   assert.equal(byHash.kind, "answer");
-  const outside = await answerBlockDetail(env, String(BASE + 9), ops);
+  const future = await answerBlockDetail(env, String(BASE + 9), ops);
+  assert.equal(future.kind, "miss");
+  const outside = await answerBlockDetail(env, String(BASE - 1), ops);
   assert.equal(outside.kind, "gap");
 });
 

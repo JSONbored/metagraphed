@@ -477,6 +477,21 @@ describe("answerBlockDetail: the chain core answers, and a gap DECLINES", () => 
     assert.deepEqual(empty, { kind: "answer", data: { n: 0 } });
   });
 
+  test("failed coverage or header reads never certify a future height", async () => {
+    for (const failure of [
+      CHAIN_CORE_DETAIL.coveredHeight,
+      CHAIN_CORE_DETAIL.head,
+    ]) {
+      const { env } = runner((sql) => {
+        if (sql === failure) throw new Error("read failed");
+        if (sql === CHAIN_CORE_DETAIL.head) return [{ head: "0" }];
+        return [];
+      });
+      const result = await answerBlockDetail(env, String(ABOVE), hot(null));
+      assert.equal(result.kind, "gap");
+    }
+  });
+
   test("an uncovered block is a GAP, and the hot loader is never asked", async () => {
     const { env } = runner(registry([ABOVE + 500, ABOVE + 900]));
     const answer = await answerBlockDetail(env, String(ABOVE), {
