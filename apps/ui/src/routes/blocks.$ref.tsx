@@ -1,3 +1,4 @@
+import { chainDocumentHeaders } from "@/lib/metagraphed/chain-document";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ogImageMeta } from "@/lib/metagraphed/og-card";
 import { blockOgContent } from "@/lib/metagraphed/og-entity-content";
@@ -59,6 +60,7 @@ export const Route = createFileRoute("/blocks/$ref")({
     void pending.extrinsics;
     return { blockNumber: result.data.block_number ?? null };
   },
+  headers: chainDocumentHeaders,
   head: ({ params, loaderData, match }) => {
     if (isNotFoundMatch(match)) {
       return entityNotFoundMeta("Block", "No indexed Bittensor block matches this number or hash.");

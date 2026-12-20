@@ -1,3 +1,4 @@
+import { chainDocumentHeaders } from "@/lib/metagraphed/chain-document";
 import { ogImageMeta } from "@/lib/metagraphed/og-card";
 import { eventOgContent } from "@/lib/metagraphed/og-entity-content";
 import { createFileRoute, notFound } from "@tanstack/react-router";
@@ -49,6 +50,7 @@ export const Route = createFileRoute("/events/$block/$index")({
     if (!event) throw notFound();
     return { label: eventName(event), blockNumber: event.block_number ?? Number(params.block) };
   },
+  headers: chainDocumentHeaders,
   head: ({ params, loaderData, match }) => {
     if (isNotFoundMatch(match)) {
       return entityNotFoundMeta(
