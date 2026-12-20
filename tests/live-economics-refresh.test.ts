@@ -39,6 +39,9 @@ import {
   decodeLeUintNumber,
   decodeMovingPrice,
   decodeOptionalBool,
+  decodePoolLiquidityTaxBps,
+  decodeRaoTotal,
+  decodeTaoRemovalMode,
   decodeSubnetPrices,
   ALPHA_PRICE_RUNTIME_CALL,
   decodeRaoTao,
@@ -1370,6 +1373,82 @@ describe("runtime 600 maturity and gate switches", () => {
     assert.equal(blob.chain_state.emission_price_gate_enabled, true);
     assert.equal(blob.chain_state.emission_flow_gate_enabled, false);
     assert.equal(blob.chain_state.emission_price_maturity_lambda, null);
+    // Unset removal accounting is the runtime's own defaults, not unknown.
+    assert.deepEqual(blob.chain_state.tao_removal, {
+      mode: "burn",
+      burned_tao: 0,
+      recycled_tao: 0,
+    });
+    assert.equal(blob.chain_state.pool_liquidity_tax_bps, 0);
+  });
+
+  test("an absent removal item is its runtime default, in either absent form", () => {
+    for (const absent of [undefined, null]) {
+      assert.equal(decodeTaoRemovalMode(absent), "burn");
+      assert.equal(decodeRaoTotal(absent), 0);
+      assert.equal(decodePoolLiquidityTaxBps(absent), 0);
+    }
+    assert.equal(decodeTaoRemovalMode("0x00"), "burn");
+    assert.equal(decodeTaoRemovalMode("0x01"), "recycle");
+    assert.equal(decodeTaoRemovalMode("0x02"), null);
+    assert.equal(decodeRaoTotal(u64(2_500_000_000n)), 2.5);
+    assert.equal(decodeRaoTotal("0x01"), null);
+    assert.equal(decodePoolLiquidityTaxBps("0x8813"), 5_000);
+    assert.equal(decodePoolLiquidityTaxBps("0x0807ff"), null);
+  });
+
+  test("captures the removal mode, its totals and the pool liquidity tax", async () => {
+    const read = async (values: ChainState["values"], spec = 600) => {
+      const chain = defaultChain();
+      chain.header = { number: "0x" + (9_760_000).toString(16) };
+      chain.spec = spec;
+      chain.gateInfo = gateInfos([{ netuid: 64, effectivePrice: 0.5 }]);
+      Object.assign(chain.values, values);
+      const { env, readArtifact, puts } = harness();
+      const { impl } = chainFetch(chain);
+      const result = await refreshLiveEconomics(env, {
+        readArtifact,
+        fetchImpl: impl,
+        now: NOW,
+      });
+      assert.equal(result.ok, true);
+      const state = JSON.parse(puts[0]!.value).chain_state;
+      assert.equal(ChainStateSchema.safeParse(state).success, true);
+      return state;
+    };
+    const live = await read({
+      tao_removal_mode: "0x00",
+      total_tao_burned: u64(3_677_000_000_000n),
+      total_tao_recycled: u64(1_500_000_000n),
+      pool_liquidity_tax_bps: "0x0807",
+    });
+    assert.deepEqual(live.tao_removal, {
+      mode: "burn",
+      burned_tao: 3_677,
+      recycled_tao: 1.5,
+    });
+    assert.equal(live.pool_liquidity_tax_bps, 1_800);
+    assert.equal(
+      (await read({ tao_removal_mode: "0x01" })).tao_removal.mode,
+      "recycle",
+    );
+    // A value of another shape is unknown, never a default.
+    const odd = await read({
+      tao_removal_mode: "0x02",
+      total_tao_burned: "0x01",
+      total_tao_recycled: "0x",
+      pool_liquidity_tax_bps: "0x08",
+    });
+    assert.deepEqual(odd.tao_removal, {
+      mode: null,
+      burned_tao: null,
+      recycled_tao: null,
+    });
+    assert.equal(odd.pool_liquidity_tax_bps, null);
+    // Runtime 507 had neither item, so the capture claims nothing.
+    const before = await read({ total_tao_burned: u64(1n) }, 507);
+    assert.equal("tao_removal" in before, false);
+    assert.equal("pool_liquidity_tax_bps" in before, false);
   });
 
   test("captures effective prices and gate flags without inventing fields when off", async () => {

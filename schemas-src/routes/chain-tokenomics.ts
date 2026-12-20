@@ -2,6 +2,7 @@
 // and where the issued supply is held. Modeled from src/chain-tokenomics.ts's
 // buildChainTokenomics().
 import { z } from "zod";
+import { TaoRemovalSchema } from "../shared.ts";
 
 export const ChainTokenomicsHalvingSchema = z
   .object({
@@ -53,8 +54,11 @@ export const ChainTokenomicsArtifactSchema = z
       .number()
       .min(0)
       .describe(
-        "SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled or burned.",
+        "SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled. Since runtime 508 a burn under the chain's burn mode stays counted here (see tao_removal); earlier burns and recycles are already excluded.",
       ),
+    tao_removal: TaoRemovalSchema.nullable().describe(
+      "How the chain destroys TAO at `block` and the running burned and recycled totals. Under burn mode, total_issuance_tao less burned_tao is the issued TAO that has not been burned since the count began. Null when the capture predates runtime 508.",
+    ),
     unissued_tao: z
       .number()
       .min(0)
@@ -100,7 +104,7 @@ export const ChainTokenomicsArtifactSchema = z
           .string()
           .nullable()
           .describe(
-            "captured_at plus blocks_at_current_rate 12-second blocks. Recycled and burned TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is.",
+            "captured_at plus blocks_at_current_rate 12-second blocks. Recycled TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is.",
           ),
       })
       .strict()

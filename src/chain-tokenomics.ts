@@ -18,9 +18,15 @@
 //     and reserved balances and every other account-held TAO.
 //
 // THE NEXT HALVING'S DATE IS AN ESTIMATE, AND SAYS SO. It assumes the current
-// block emission every 12-second block. Recycled and burned TAO leaves
-// TotalIssuance, which slows issuance below that rate, so the date is the
-// earliest the halving can come, not a forecast of when it will.
+// block emission every 12-second block. Recycled TAO leaves TotalIssuance,
+// which slows issuance below that rate, so the date is the earliest the
+// halving can come, not a forecast of when it will.
+//
+// BURNED TAO IS STILL IN TotalIssuance. Since runtime 508 the chain's default
+// removal mode is Burn: the TAO leaves the Balances ledger and TotalIssuance
+// keeps counting it, so the emission schedule treats it as issued for good.
+// `tao_removal` carries the mode and the running totals, so a reader can tell
+// the issued supply from the supply still in existence.
 //
 // THE DECLINE IS NULL. A capture without a block or a usable issuance gives
 // null, which the route answers with 503: a supply page computed without the
@@ -115,6 +121,23 @@ function holdings(subnets: unknown, issuanceRao: bigint) {
   };
 }
 
+/** The capture's removal accounting, each part kept only in the form the
+ * chain wrote it. Null when the capture carries none. */
+function removal(value: unknown): ChainTokenomicsArtifact["tao_removal"] {
+  const row = record(value);
+  if (row === null) return null;
+  const total = (amount: unknown) => {
+    const tao = finite(amount);
+    return tao !== null && tao >= 0 ? tao : null;
+  };
+  const { mode } = row;
+  return {
+    mode: mode === "burn" || mode === "recycle" ? mode : null,
+    burned_tao: total(row.burned_tao),
+    recycled_tao: total(row.recycled_tao),
+  };
+}
+
 /** The tokenomics of one economics capture, or null when it carries no block
  * or no usable issuance. Pure. */
 export function buildChainTokenomics(
@@ -155,6 +178,7 @@ export function buildChainTokenomics(
     max_supply_tao: MAX_SUPPLY_TAO,
     total_issuance_tao: issuanceTao,
     unissued_tao: raoBigToTao(HALVING_SUPPLY_DENOMINATOR_RAO - issuanceRao),
+    tao_removal: removal(chainState?.tao_removal),
     issued_fraction: issuanceTao / MAX_SUPPLY_TAO,
     halvings: emission.halvings,
     block_emission_tao: emission.tao_per_block,

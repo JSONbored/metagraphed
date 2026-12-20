@@ -123,6 +123,37 @@ describe("buildChainTokenomics", () => {
     );
   });
 
+  test("removal accounting is carried as the capture wrote it", () => {
+    assert.equal(buildChainTokenomics(capture())!.tao_removal, null);
+    const read = (tao_removal: unknown) => {
+      const data = buildChainTokenomics(
+        capture({
+          chain_state: {
+            block: 7_250_000,
+            total_issuance_tao: 11_800_000,
+            tao_removal,
+          },
+        }),
+      )!;
+      assert.equal(ChainTokenomicsArtifactSchema.safeParse(data).success, true);
+      return data.tao_removal;
+    };
+    assert.deepEqual(
+      read({ mode: "burn", burned_tao: 3_677, recycled_tao: "1.5" }),
+      { mode: "burn", burned_tao: 3_677, recycled_tao: 1.5 },
+    );
+    assert.equal(read({ mode: "recycle" })!.mode, "recycle");
+    assert.deepEqual(
+      read({ mode: "melt", burned_tao: -1, recycled_tao: null }),
+      {
+        mode: null,
+        burned_tao: null,
+        recycled_tao: null,
+      },
+    );
+    assert.equal(read("burn"), null);
+  });
+
   test("root stake, price and value come from the capture", () => {
     const data = buildChainTokenomics(capture())!;
     assert.equal(data.root_stake_tao, 6_619_000);
