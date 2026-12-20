@@ -13,7 +13,12 @@ import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { EntityHero, Fact, FactSentence, Raw, Toaster } from "@jsonbored/ui-kit";
 import { reportError } from "../lib/error-reporting";
 import { boundedPathname } from "../lib/telemetry-metadata";
-import { initAnalytics, capturePageview, syncReplayPolicy } from "../lib/analytics";
+import {
+  initAnalytics,
+  capturePageview,
+  hasAnalyticsToken,
+  syncReplayPolicy,
+} from "../lib/analytics";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 import { HEALTH_PALETTE_BOOTSTRAP_SCRIPT } from "@/lib/health-palette";
 import { GlobalErrorBoundary } from "@/components/metagraphed/global-error-boundary";
@@ -152,6 +157,23 @@ export function RootComponent() {
       syncReplayPolicy(window.location.pathname);
     });
   }, [router]);
+
+  useEffect(() => {
+    if (!hasAnalyticsToken()) return;
+    // Keep click tracking off the initial load. A late chunk must not
+    // install a listener after this root has unmounted.
+    let active = true;
+    let stop: (() => void) | undefined;
+    void import("../lib/analytics-outbound")
+      .then(({ watchOutboundLinks }) => {
+        if (active) stop = watchOutboundLinks();
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
 
   useEffect(() => {
     // Handshake with the dependency-free <head> recovery script. This must be
