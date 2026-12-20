@@ -1124,12 +1124,14 @@ export interface BlocksSummary {
 
 export interface ExtrinsicCallArg {
   name?: string | null;
+  type?: string | null;
   value?: unknown;
   [key: string]: unknown;
 }
 
 /** One extrinsic (transaction) from /api/v1/extrinsics, newest-first. */
 export interface Extrinsic {
+  summary?: string | null;
   block_number: number | null;
   extrinsic_index: number | null;
   extrinsic_hash: string | null;
