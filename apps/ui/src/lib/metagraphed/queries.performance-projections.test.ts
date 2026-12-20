@@ -27,7 +27,12 @@ describe("route performance projections", () => {
 
   it("sends the compact economics field list to the API", async () => {
     mockedApiFetch.mockResolvedValue({
-      data: { subnets: [{ netuid: 1, name: "Apex", emission_share: 0.1, ignored: "large" }] },
+      data: {
+        chain_state: { total_issuance_tao: 123 },
+        summary: { total_root_value_tao: "0" },
+        tao_usd: { usd_per_tao: 12.5, observed_at: "2026-12-19T10:00:00Z" },
+        subnets: [{ netuid: 1, name: "Apex", emission_share: 0.1, ignored: "large" }],
+      },
       meta: {} as ApiResult<unknown>["meta"],
       url: "/api/v1/economics",
     });
@@ -42,6 +47,22 @@ describe("route performance projections", () => {
       }),
     );
     expect(result.data).toEqual([{ netuid: 1, name: "Apex", emission_share: 0.1 }]);
+    expect(result.figures).toEqual({
+      issued: 123,
+      rootStake: 0,
+      price: 12.5,
+      priceAt: "2026-12-19T10:00:00Z",
+    });
+  });
+
+  it("keeps unavailable market and supply figures distinct from a measured zero", async () => {
+    mockedApiFetch.mockResolvedValue({
+      data: { summary: { total_root_value_tao: -1 }, tao_usd: { usd_per_tao: 0 } },
+      meta: {} as ApiResult<unknown>["meta"],
+      url: "/api/v1/economics",
+    });
+    const result = await runQuery(economicsQuery({ fields: "identity" }));
+    expect(result.figures).toEqual({ issued: null, rootStake: null, price: null, priceAt: null });
   });
 
   it("preserves every field requested by the directory projection", async () => {

@@ -1015,15 +1015,37 @@ export function subnetCapacity(chainState: unknown): SubnetCapacity | null {
   return { active: active as number, limit: limit as number };
 }
 
+/** Network figures ride alongside the projected rows. The market index and
+ * the economics capture have independent observation times. */
+interface EconomicsEnvelope {
+  chain_state?: unknown;
+  summary?: unknown;
+  tao_usd?: unknown;
+  subnets?: unknown;
+  captured_at?: unknown;
+}
+
+function networkFigures(data: EconomicsEnvelope) {
+  const state = isRecord(data?.chain_state) ? data.chain_state : {};
+  const summary = isRecord(data?.summary) ? data.summary : {};
+  const market = isRecord(data?.tao_usd) ? data.tao_usd : {};
+  const issued = coerceFiniteNumber(state.total_issuance_tao);
+  const root = coerceFiniteNumber(summary.total_root_value_tao);
+  const price = coerceFiniteNumber(market.usd_per_tao);
+  const observed = optionalString(market.observed_at);
+  return {
+    issued: issued !== undefined && issued > 0 ? issued : null,
+    rootStake: root !== undefined && root >= 0 ? root : null,
+    price: price !== undefined && price > 0 ? price : null,
+    priceAt: isUsableTimestamp(observed) ? observed : null,
+  };
+}
+
 export const economicsQuery = ({ fields = "all" }: { fields?: EconomicsFields } = {}) =>
   queryOptions({
     queryKey: k("economics", fields),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<{
-        subnets?: unknown;
-        chain_state?: unknown;
-        captured_at?: unknown;
-      }>("/api/v1/economics", {
+      const res = await apiFetch<EconomicsEnvelope>("/api/v1/economics", {
         params: fields === "all" ? undefined : { fields: ECONOMICS_FIELDS[fields].join(",") },
         signal,
       });
@@ -1037,11 +1059,13 @@ export const economicsQuery = ({ fields = "all" }: { fields?: EconomicsFields } 
                 Object.fromEntries(ECONOMICS_FIELDS[fields].map((field) => [field, row[field]])),
               ),
         capacity: subnetCapacity(res.data?.chain_state),
+        figures: networkFigures(res.data),
         capturedAt: isUsableTimestamp(capturedAt) ? capturedAt : null,
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetEconomics[]> & {
         capacity: SubnetCapacity | null;
+        figures: ReturnType<typeof networkFigures>;
         capturedAt: string | null;
       };
     },
