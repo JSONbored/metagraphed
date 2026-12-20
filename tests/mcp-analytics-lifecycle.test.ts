@@ -17,6 +17,8 @@ import {
   MCP_TOOLS,
   handleMcpRequest,
   listToolDefinitions,
+  mcpMonotonicNow,
+  mcpSafeErrorSummary,
   scheduleMcpRefusalEvent,
 } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
@@ -2419,6 +2421,63 @@ describe("native PostHog query compatibility and wrapper attribution", () => {
         (refusal.properties as Row).$mcp_source,
         "posthog_mcp_analytics",
       );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+describe("monotonic timing and safe diagnostics", () => {
+  test("mcpMonotonicNow is finite and never moves backwards", () => {
+    const first = mcpMonotonicNow();
+    const second = mcpMonotonicNow();
+    assert.ok(Number.isFinite(first));
+    assert.ok(Number.isFinite(second));
+    assert.ok(second >= first);
+  });
+
+  test("mcpSafeErrorSummary keeps the error identity without its arguments", () => {
+    const summary = mcpSafeErrorSummary({
+      name: "ZodError",
+      code: "internal_error",
+      message: "secret-argument-value",
+    });
+    assert.equal(summary, "ZodError: internal_error");
+    assert.ok(!summary.includes("secret-argument-value"));
+    assert.equal(mcpSafeErrorSummary(new Error("boom")), "Error");
+  });
+
+  test("batched tool calls each carry a finite duration, including failures", async () => {
+    const posted: Row[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = postingFetch(posted);
+    try {
+      await rpc([
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "search_tools", arguments: { query: "subnet" } },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "not_a_registered_tool", arguments: {} },
+        },
+      ]);
+      const calls = posted.filter((event) => event.event === "$mcp_tool_call");
+      assert.equal(calls.length, 2);
+      for (const call of calls) {
+        assert.equal(typeof call.properties.$mcp_duration_ms, "number");
+        assert.ok(
+          Number.isFinite(call.properties.$mcp_duration_ms) &&
+            call.properties.$mcp_duration_ms >= 0,
+        );
+      }
+      const failed = calls.find((call) => call.properties.$mcp_is_error === true);
+      assert.ok(failed);
+      assert.equal(failed.properties.$mcp_error_code, "unknown_tool");
     } finally {
       globalThis.fetch = originalFetch;
     }
