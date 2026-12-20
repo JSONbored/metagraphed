@@ -178,9 +178,7 @@ export function SubnetsPage() {
     // economics capture this page already fetches; a dash until that answers.
     {
       label: "Chain slots used",
-      value: capacity
-        ? `${formatNumber(capacity.active)} / ${formatNumber(capacity.limit)}`
-        : "—",
+      value: capacity ? `${formatNumber(capacity.active)} / ${formatNumber(capacity.limit)}` : "—",
       loading: economics.isPending,
     },
     {
