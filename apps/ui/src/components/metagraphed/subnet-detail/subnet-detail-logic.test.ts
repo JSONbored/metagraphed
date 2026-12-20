@@ -19,6 +19,7 @@ import {
   gammaPricePoints,
   poolNote,
   swapFeeShare,
+  stakerYieldShare,
   swapQuoteFacts,
   swapQuoteNote,
   mechanismShareRows,
@@ -611,6 +612,15 @@ describe("pool evidence", () => {
     expect(swapFeeShare(65_535)).toBe(1);
     expect(swapFeeShare(0)).toBe(0);
     expect(swapFeeShare(null)).toBeNull();
+  });
+
+  it("reads the measured staker yield in basis points a year", () => {
+    expect(stakerYieldShare(2741.9)).toBeCloseTo(0.274_19, 7);
+    expect(stakerYieldShare(0)).toBe(0);
+    // Not sampled yet is no reading, never a yield of zero.
+    expect(stakerYieldShare(undefined)).toBeNull();
+    expect(stakerYieldShare(null)).toBeNull();
+    expect(stakerYieldShare(Number.NaN)).toBeNull();
   });
 
   it("keeps each capture's decline apart from the other's reading", () => {

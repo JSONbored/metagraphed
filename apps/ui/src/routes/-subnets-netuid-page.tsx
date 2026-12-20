@@ -370,7 +370,7 @@ export function SubnetDetailPage() {
           window={window}
           onWindow={(next: Window) => void navigate({ search: { window: next }, replace: true })}
         >
-          <PoolEvidence netuid={netuid} />
+          <PoolEvidence netuid={netuid} stakerYieldBps={row?.staker_yield_bps} />
           <TreasuryEvidence netuid={netuid} />
           <BasketsEvidence netuid={netuid} />
           <AlphaPoolsEvidence netuid={netuid} notStarted={emissionNotStarted(row, netuid)} />
