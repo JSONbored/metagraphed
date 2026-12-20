@@ -19041,6 +19041,7 @@ async function callTool(
     }
   }
   const startedAt = Date.now();
+  const startedMonotonic = mcpMonotonicNow();
   const toolLabel = mcpToolLabel(params?.name);
   const rawToolLabel = wrapperToolLabel ?? toolLabel;
   const {
@@ -19083,7 +19084,7 @@ async function callTool(
     );
     return { result, backendTimings: requestTimings() };
   });
-  const durationMs = Date.now() - startedAt;
+  const durationMs = Math.max(0, mcpMonotonicNow() - startedMonotonic);
   const toolFailure = rowOf(result.structuredContent.error);
   const errorCode = toolFailure?.code;
   const unregistered =
@@ -19381,6 +19382,28 @@ const UNREGISTERED_MCP_TOOL_LABEL = "unregistered_tool";
 function mcpToolLabel(name: unknown): string | undefined {
   if (typeof name !== "string") return undefined;
   return TOOLS_BY_NAME.has(name) ? name : UNREGISTERED_MCP_TOOL_LABEL;
+}
+
+/** Elapsed time, measured on the runtime's monotonic clock when it exists.
+ * PostHog event timestamps deliberately stay on Date.now(): wall time and a
+ * duration are different things, and a frozen Workers clock is not a reason to
+ * report a fabricated sub-millisecond latency. */
+export function mcpMonotonicNow(): number {
+  return typeof performance !== "undefined" &&
+    typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+/** Log an error's identity only: a tool error's message can embed caller
+ * arguments or credentials, and server logs are not the place for those. */
+export function mcpSafeErrorSummary(error: unknown): string {
+  const row = rowOf(error);
+  const name =
+    typeof row?.name === "string" && row.name.length > 0 ? row.name : "Error";
+  const code =
+    typeof row?.code === "string" && row.code.length > 0 ? row.code : undefined;
+  return code ? `${name}: ${code}` : name;
 }
 
 const MCP_ANALYTICS_ARGUMENT_NAMES = new Set([
@@ -20125,7 +20148,7 @@ async function dispatchTool(
       nativeMcp,
       errorCode: "internal_error",
     });
-    console.error("MCP tool handler failed:", error);
+    console.error("MCP tool handler failed:", mcpSafeErrorSummary(error));
     return {
       content: [
         { type: "text", text: "internal_error: The tool failed to complete." },
@@ -20168,6 +20191,7 @@ export function isDispatchableJsonRpcMessage(
 // or null for notifications (no id).
 async function dispatchMessage(message: Row, ctx: McpCtx) {
   const startedAt = Date.now();
+  const startedMonotonic = mcpMonotonicNow();
   const isNotification =
     message === null ||
     typeof message !== "object" ||
@@ -20183,7 +20207,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
     scheduleToolUsageEvent(ctx, {
       route: `${MCP_PROTOCOL_ROUTE_PREFIX}invalid_request`,
       ok: false,
-      durationMs: Date.now() - startedAt,
+      durationMs: Math.max(0, mcpMonotonicNow() - startedMonotonic),
       errorCode: "invalid_request",
       client: ctx.clientName,
       authTier: ctx.authTier,
@@ -20364,7 +20388,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
             scheduleToolUsageEvent(ctx, {
               mcpTool: taskToolLabel,
               ok: false,
-              durationMs: Date.now() - startedAt,
+              durationMs: Math.max(0, mcpMonotonicNow() - startedMonotonic),
               errorCode: classifyMcpTaskCreationError(error),
             });
             throw error;
@@ -20584,7 +20608,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
         resourceIsUri: method === "resources/read",
       },
     });
-    console.error("MCP dispatch failed:", error);
+    console.error("MCP dispatch failed:", mcpSafeErrorSummary(error));
     return isNotification
       ? null
       : rpcError(id, RPC_INTERNAL_ERROR, "Internal error.");
@@ -20595,7 +20619,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
       protocolTelemetry.record(ctx, {
         ...protocolTelemetry.event,
         parameters: { request: { method, params } },
-        durationMs: Date.now() - startedAt,
+        durationMs: Math.max(0, mcpMonotonicNow() - startedMonotonic),
         isError: !dispatchOk,
         errorCode: protocolErrorCode,
         errorMessage: protocolErrorMessage,
@@ -20612,7 +20636,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
       ctx,
       method,
       dispatchOk,
-      Date.now() - startedAt,
+      Math.max(0, mcpMonotonicNow() - startedMonotonic),
       protocolErrorCode,
     );
   }
@@ -22123,7 +22147,7 @@ async function serveModernMcpRequest(
   body: unknown,
   ctx: McpCtx,
 ): Promise<Response> {
-  const startedAt = Date.now();
+  const startedMonotonic = mcpMonotonicNow();
   if (Array.isArray(body)) {
     return jsonResponse(
       rpcError(null, RPC_INVALID_REQUEST, "Batches are not supported."),
@@ -22194,7 +22218,12 @@ async function serveModernMcpRequest(
     );
   }
   if (method === "server/discover") {
-    scheduleMcpProtocolUsageEvent(ctx, method, true, Date.now() - startedAt);
+    scheduleMcpProtocolUsageEvent(
+      ctx,
+      method,
+      true,
+      Math.max(0, mcpMonotonicNow() - startedMonotonic),
+    );
     const capabilities = {
       tools: { listChanged: false },
       resources: { listChanged: false },
