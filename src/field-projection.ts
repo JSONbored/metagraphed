@@ -92,7 +92,7 @@ export function unknownAgainstSchema(schema: {
 }
 
 /**
- * Resolve against the union of keys the rows actually carry.
+ * Resolve against declared fields plus the union of keys the rows carry.
  *
  * Scans lazily -- drop each requested field as a row reveals it, stop the
  * moment all are resolved. On the largest collection (~1160 endpoints) a valid
@@ -110,9 +110,11 @@ export function unknownAgainstSchema(schema: {
 // reached for a cast, and lost the row type entirely (#11339).
 export function unknownAgainstRows(
   rows: readonly object[],
+  declared: readonly string[] = [],
 ): UnknownFieldResolver {
   const resolve: UnknownFieldResolver = (requested) => {
     const unresolved = new Set(requested);
+    for (const key of declared) unresolved.delete(key);
     for (const row of rows) {
       if (unresolved.size === 0) break;
       if (row && typeof row === "object" && !Array.isArray(row)) {
@@ -125,7 +127,7 @@ export function unknownAgainstRows(
   // computing. Safe here only because parseFieldsParam calls it on the error
   // path alone -- see UnknownFieldResolver.known.
   resolve.known = () => {
-    const union = new Set<string>();
+    const union = new Set(declared);
     for (const row of rows) {
       if (row && typeof row === "object" && !Array.isArray(row)) {
         for (const key of Object.keys(row)) union.add(key);

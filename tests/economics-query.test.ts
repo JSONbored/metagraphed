@@ -30,6 +30,48 @@ const blob = {
   ],
 };
 
+test("economics accepts optional measurements missing from every row", () => {
+  const url = new URL(
+    "https://x/api/v1/economics?fields=netuid,staker_yield_bps",
+  );
+  const result = applyQueryFilters(blob, url, "economics");
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.meta.projection?.fields, [
+    "netuid",
+    "staker_yield_bps",
+  ]);
+  assert.deepEqual(result.data, {
+    subnets: [{ netuid: 1 }, { netuid: 2 }, { netuid: 3 }],
+  });
+  const other = new URL("https://x/api/v1/subnets" + url.search);
+  const sibling = applyQueryFilters(blob, other, "subnets");
+  assert.equal(sibling.error?.parameter, "fields");
+});
+
+test("economics preserves measured zero, null and producer extensions", () => {
+  const subnets = [
+    { netuid: 1, staker_yield_bps: 0 },
+    { netuid: 2, staker_yield_bps: null },
+    { netuid: 3, staker_yield_bps: 72, extra_metric: 1 },
+  ];
+  const url = new URL(
+    "https://x/api/v1/economics?fields=netuid,staker_yield_bps,extra_metric",
+  );
+  const result = applyQueryFilters({ subnets }, url, "economics");
+  assert.deepEqual(result.data, { subnets });
+});
+
+test("economics rejects typos and suggests declared but absent fields", () => {
+  const url = new URL("https://x/api/v1/economics?fields=staker_yeld_bps");
+  const { error } = applyQueryFilters(blob, url, "economics");
+  assert.ok(error);
+  assert.match(
+    error.message,
+    /unsupported field for subnets: staker_yeld_bps\./,
+  );
+  assert.match(error.message, /Valid fields: .*staker_yield_bps/);
+});
+
 test("economics collection ranks by validator_count desc (#1313)", () => {
   const url = new URL(
     "https://x/api/v1/economics?sort=validator_count&order=desc",
