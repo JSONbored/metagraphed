@@ -451,6 +451,12 @@ test("blocked catalog rows retain unknown coverage and malformed refreshes keep 
   await expect(
     directory.getByText("API spec coverage is unknown for 1 indexed subnet.", { exact: true }),
   ).toBeVisible();
+  // Assert the two statuses in UID order even as emission snapshots refresh.
+  await directory.getByRole("button", { name: "UID", exact: true }).click();
+  await expect(directory.locator("tbody tr").first().getByRole("link")).toHaveAttribute(
+    "href",
+    "/subnets/0",
+  );
   await directory.getByRole("button", { name: / options$/ }).click();
   await page.getByRole("checkbox", { name: "API spec", exact: true }).check();
   await page.keyboard.press("Escape");
