@@ -1,5 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { AnalyticsSection, DataTable, FactStrip, type DataTableColumn } from "@jsonbored/ui-kit";
+import {
+  AnalyticsSection,
+  DataTable,
+  FactStrip,
+  RankedRails,
+  type DataTableColumn,
+} from "@jsonbored/ui-kit";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -228,18 +234,55 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
           <>
             <FactStrip cells={facts} />
             {rows.length > 0 ? (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(row) => String(row.netuid)}
-                caption={holdingsCaption}
-                link={RouterLink}
-                expand={holdingAmounts}
-                source="validator-basket"
-                pageSize={10}
-                mobile="scroll"
-                dense
-              />
+              <div className="space-y-3">
+                <RankedRails
+                  items={[...rows]
+                    .sort((a, b) => Number(b.spot_tao) - Number(a.spot_tao))
+                    .slice(0, 10)
+                    .map((row) => ({
+                      key: String(row.netuid),
+                      label: row.netuid === 0 ? "TAO" : `SN${row.netuid}`,
+                      value: Number(row.spot_tao),
+                      secondary: Number(row.realizable_tao),
+                      href: `/subnets/${row.netuid}`,
+                      detail: [
+                        {
+                          key: "spot",
+                          label: "Value at spot",
+                          value: formatAtomicAmount(row.spot_tao, "τ"),
+                        },
+                        {
+                          key: "realizable",
+                          label: "Realizable",
+                          value: formatAtomicAmount(row.realizable_tao, "τ"),
+                        },
+                      ],
+                    }))}
+                  formatValue={(value) => formatAtomicAmount(String(value), "τ")}
+                  formatSecondary={(value) => formatAtomicAmount(String(value), "τ")}
+                  scale="sqrt"
+                  columns={{
+                    value: "Spot",
+                    name: "Subnet",
+                    track: "Relative",
+                    secondary: "Realizable",
+                  }}
+                  ariaLabel="Validator basket holdings by subnet"
+                  source="validator-basket-rails"
+                />
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={(row) => String(row.netuid)}
+                  caption={holdingsCaption}
+                  link={RouterLink}
+                  expand={holdingAmounts}
+                  source="validator-basket"
+                  pageSize={10}
+                  mobile="scroll"
+                  dense
+                />
+              </div>
             ) : (
               <p className="text-13 text-ink-muted">No holdings reported at the finalized block.</p>
             )}

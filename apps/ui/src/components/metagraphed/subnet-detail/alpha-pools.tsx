@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { DataTable, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
+import { DataTable, RankedRails, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
 import { AddressDisplay } from "@/components/metagraphed/address-display";
+import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { alphaPoolDetailQuery, subnetAlphaPoolsQuery } from "@/lib/metagraphed/queries";
 import {
   formatAtomicAmount,
@@ -156,25 +157,67 @@ export function AlphaPoolsEvidence({
         ) : isError ? (
           <ErrorState error={error} onRetry={() => void refetch()} context="alpha pools" />
         ) : (
-          <DataTable
-            // The whole pool set is in memory, so the table owns its paging:
-            // a sort orders every pool, not one page of them.
-            rows={rows}
-            columns={COLUMNS}
-            rowKey={(row) => row.hotkey}
-            caption={`Subnet ${netuid} alpha pools`}
-            source={`sn-${netuid}-alpha-pools`}
-            loading={loading}
-            pageSize={PAGE_SIZE}
-            expand={(row) => (
-              <div className="grid min-w-0 gap-4 whitespace-normal">
-                <PoolHistory key={row.hotkey} netuid={netuid} hotkey={row.hotkey} />
-                <PoolHolders netuid={netuid} hotkey={row.hotkey} />
-              </div>
-            )}
-            storageKey="subnet-alpha-pools-columns"
-            mobile="cards"
-          />
+          <div className="space-y-3">
+            {rows.length > 0 ? (
+              <RankedRails
+                items={rows.slice(0, 10).map((row) => ({
+                  key: row.hotkey,
+                  label: shortKey(row.hotkey),
+                  value: Number(row.alpha),
+                  ...(row.share_of_subnet === null ? {} : { secondary: row.share_of_subnet }),
+                  href: `/accounts/${row.hotkey}`,
+                  detail: [
+                    {
+                      key: "alpha",
+                      label: "Alpha",
+                      value: formatAtomicAmount(row.alpha, "α"),
+                    },
+                    {
+                      key: "share",
+                      label: "Of subnet",
+                      value: formatPct(row.share_of_subnet, 2),
+                    },
+                    {
+                      key: "holders",
+                      label: "Holders",
+                      value: formatNumber(row.holder_count),
+                    },
+                  ],
+                }))}
+                formatValue={(value) => formatAtomicAmount(String(value), "α")}
+                formatSecondary={(value) => formatPct(value, 2)}
+                scale="sqrt"
+                secondaryScale="own"
+                columns={{
+                  value: "Alpha",
+                  name: "Hotkey",
+                  track: "Relative",
+                  secondary: "Of subnet",
+                }}
+                ariaLabel={`Largest alpha pools on subnet ${netuid}`}
+                source={`sn-${netuid}-alpha-pool-rails`}
+              />
+            ) : null}
+            <DataTable
+              // The whole pool set is in memory, so the table owns its paging:
+              // a sort orders every pool, not one page of them.
+              rows={rows}
+              columns={COLUMNS}
+              rowKey={(row) => row.hotkey}
+              caption={`Subnet ${netuid} alpha pools`}
+              source={`sn-${netuid}-alpha-pools`}
+              loading={loading}
+              pageSize={PAGE_SIZE}
+              expand={(row) => (
+                <div className="grid min-w-0 gap-4 whitespace-normal">
+                  <PoolHistory key={row.hotkey} netuid={netuid} hotkey={row.hotkey} />
+                  <PoolHolders netuid={netuid} hotkey={row.hotkey} />
+                </div>
+              )}
+              storageKey="subnet-alpha-pools-columns"
+              mobile="cards"
+            />
+          </div>
         )}
       </div>
       <p className="mg-section-note">
