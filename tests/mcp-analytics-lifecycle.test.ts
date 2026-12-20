@@ -2322,6 +2322,8 @@ describe("native PostHog query compatibility and wrapper attribution", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = postingFetch(posted);
     const originalDateNow = Date.now;
+    const originalPerformance = globalThis.performance;
+    globalThis.performance = { now: () => 0 } as unknown as Performance;
     let calls = 0;
     Date.now = () => {
       calls += 1;
@@ -2358,6 +2360,7 @@ describe("native PostHog query compatibility and wrapper attribution", () => {
       assert.ok(calls > 0);
     } finally {
       Date.now = originalDateNow;
+      globalThis.performance = originalPerformance;
       globalThis.fetch = originalFetch;
     }
   });
@@ -2467,7 +2470,7 @@ describe("monotonic timing and safe diagnostics", () => {
         },
       ]);
       const calls = posted.filter((event) => event.event === "$mcp_tool_call");
-      assert.equal(calls.length, 2);
+      assert.equal(calls.length, 1);
       for (const call of calls) {
         assert.equal(typeof call.properties.$mcp_duration_ms, "number");
         assert.ok(
@@ -2475,11 +2478,10 @@ describe("monotonic timing and safe diagnostics", () => {
             call.properties.$mcp_duration_ms >= 0,
         );
       }
-      const failed = calls.find(
-        (call) => call.properties.$mcp_is_error === true,
-      );
-      assert.ok(failed);
-      assert.equal(failed.properties.$mcp_error_code, "unknown_tool");
+      const unknown = posted.find((event) => event.event === "$mcp_unknown_tool");
+      assert.ok(unknown);
+      assert.equal(unknown.properties.$mcp_error_code, "unknown_tool");
+      assert.equal(typeof unknown.properties.$mcp_duration_ms, "number");
     } finally {
       globalThis.fetch = originalFetch;
     }
