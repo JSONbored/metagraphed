@@ -65,6 +65,7 @@ import {
   transferPoints,
 } from "@/components/metagraphed/chain-hub/chain-hub-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRefetchInterval } from "@/hooks/use-refetch-interval";
 import {
@@ -434,6 +435,7 @@ export function ExplorerPage() {
     },
   ];
 
+  const hydrated = useHydrated();
   const rawRows: RawRow[] = API_PATHS.map((path) => ({
     label: path.replace("/api/v1/", ""),
     value: `${API_BASE}${path}`,
@@ -996,7 +998,19 @@ export function ExplorerPage() {
                     )} changes · runtime upgrades, sudo calls and AdminUtils config, one stream · chain-direct`
           }
         />
-        <Raw rows={rawRows} title="Chain API" />
+        <Raw rows={hydrated ? rawRows : []} title="Chain API">
+          {/* Keep every endpoint accessible without JS. Mount the per-row
+              clipboard controls only once the browser can use them. */}
+          {!hydrated && (
+            <ul>
+              {rawRows.map(({ label, href, value }) => (
+                <li key={label}>
+                  <a href={href}>{value}</a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Raw>
         <HubSections path="/chain" />
       </AnalyticsPage>
     </AppShell>
