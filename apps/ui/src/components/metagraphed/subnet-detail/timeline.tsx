@@ -40,8 +40,12 @@ function LifecycleRail({ entries }: { entries: SubnetTimelineEntry[] }) {
   const counts = new Map<string, number>();
   for (const entry of ordered) counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1);
   return (
-    <div className="mb-5 grid min-w-0 gap-2">
-      <div className="relative h-9 border-y border-rule" role="list" aria-label="Subnet lifecycle events">
+    <div className="mb-4 grid min-w-0 gap-2">
+      <div
+        className="relative h-9 border-y border-rule"
+        role="list"
+        aria-label="Subnet lifecycle events"
+      >
         {ordered.map((entry, index) => {
           const position = ((entry.block_number - first.block_number) / span) * 100;
           const kind = LIFECYCLE_KINDS[entry.kind] ?? { label: entry.kind, color: 1 };
