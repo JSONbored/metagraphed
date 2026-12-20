@@ -69,6 +69,26 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(page.locator("#overview h1")).toBeInViewport();
   });
 
+  test("links overview evidence to the matching section of its topic page", async ({ page }) => {
+    await gotoThroughRestart(page, "/subnets/19#weight-similarity");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    for (const [id, topic] of [
+      ["weight-similarity", "weights"],
+      ["weight-delegates", "weights"],
+      ["mechanisms", "statistics"],
+      ["gamma", "statistics"],
+      ["owner-insiders", "holders"],
+    ]) {
+      const link = page.locator(`#${id} a`);
+      const target = `/subnets/19/${topic}#${id}`;
+      await expect(link).toHaveAttribute("href", target);
+      await link.click();
+      await expect(page).toHaveURL(target);
+      await expect(page.locator(`#${id}-heading`)).toBeVisible();
+      await page.goBack();
+    }
+  });
+
   test("keeps missing price days open in the subnet chart", async ({ page }) => {
     const candles = [
       { bucket_start: Date.UTC(2026, 11, 7), close: 0.12 },
