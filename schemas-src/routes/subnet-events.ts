@@ -18,6 +18,16 @@ export const AccountEventSchema = z
     event_kind: z.string().nullable(),
     hotkey: z.string().nullable().optional(),
     coldkey: z.string().nullable().optional(),
+    from: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("Native TAO Transfer sender, also returned as hotkey."),
+    to: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("Native TAO Transfer recipient, also returned as coldkey."),
     netuid: z.int().nullable().optional(),
     uid: z.int().nullable().optional(),
     amount_tao: z.number().nullable().optional(),
