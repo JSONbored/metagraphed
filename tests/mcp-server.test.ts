@@ -5071,6 +5071,34 @@ describe("MCP get_chain_activity (lakehouse tier)", () => {
     assert.ok(res.body.result.content[0].text.includes("all-events tier"));
   });
 
+  test("filters pool tax reports without an account", async () => {
+    const rows = [18, 19].map((id, i) => ({
+      block_number: 9,
+      event_index: i,
+      pallet: "SubtensorModule",
+      method: "PoolLiquidityTaxed",
+      phase: "Initialization",
+      extrinsic_index: null,
+      observed_at: 1700000000000,
+      args: JSON.stringify({
+        netuid: [id],
+        tao_burned: [1],
+        alpha_burned: [2],
+      }),
+    }));
+    const { env } = makeLakehouse({ rows });
+    const res = await callTool(
+      "list_chain_events",
+      { pool_tax_netuid: 18, block: 9 },
+      { env },
+    );
+    assert.equal(res.body.result.isError, false);
+    const out = res.body.result.structuredContent;
+    assert.equal(out.count, 1);
+    assert.equal(out.events[0].event_index, 0);
+    assert.match(out.events[0].summary, /pool tax/);
+  });
+
   test("list_chain_events returns the event feed and applies its filters", async () => {
     const lake = makeLakehouse({
       rows: [

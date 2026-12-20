@@ -314,6 +314,7 @@ export async function loadChainEventsFeed(
   {
     pallet,
     method,
+    pool_tax_netuid,
     block,
     extrinsic,
     cursor,
@@ -322,6 +323,7 @@ export async function loadChainEventsFeed(
   }: {
     pallet?: unknown;
     method?: unknown;
+    pool_tax_netuid?: unknown;
     block?: unknown;
     extrinsic?: unknown;
     cursor?: unknown;
@@ -342,6 +344,7 @@ export async function loadChainEventsFeed(
     limit: clampChainEventsLimit(limit, MCP_CHAIN_EVENTS_LIMIT_MAX),
     pallet,
     method,
+    pool_tax_netuid,
     block,
     extrinsic,
     // A cursor supersedes `before`, exactly as the REST route composes them.

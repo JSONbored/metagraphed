@@ -390,6 +390,7 @@ export function chainEventsQueryFromUrl(url: URL): ChainEventsQuery {
     limit: chainEventsLimit(params.get("limit")),
     pallet: params.get("pallet"),
     method: params.get("method"),
+    pool_tax_netuid: params.get("pool_tax_netuid"),
     block: params.get("block"),
     extrinsic: params.get("extrinsic"),
     cursor: params.get("cursor"),

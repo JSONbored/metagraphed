@@ -1697,6 +1697,14 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     z.object({
       pallet: z.string().max(CHAIN_EVENT_NAME_MAX_LENGTH).optional(),
       method: z.string().max(CHAIN_EVENT_NAME_MAX_LENGTH).optional(),
+      pool_tax_netuid: z
+        .int()
+        .min(1)
+        .max(65535)
+        .optional()
+        .describe(
+          "Only SubtensorModule.PoolLiquidityTaxed reports for this non-root subnet. A page may be empty. Follow next_cursor first, otherwise next_before, until both are null.",
+        ),
       block: blockBoundSchema("first").optional(),
       extrinsic: z.int().min(0).optional(),
       // OPAQUE, like the twelve sibling feeds -- and this is a live bug fix, not
