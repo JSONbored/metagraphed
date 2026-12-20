@@ -41,6 +41,7 @@ import { ErrorTracking } from "@posthog/core";
 import { z } from "zod";
 
 import { registerModuleStateReset } from "./module-state-registry.ts";
+import { MCP_TOOL_CATEGORIES } from "./mcp-tool-category.ts";
 
 // Official @posthog/mcp MCP Analytics contract values. The package's only
 // exported entry point imports posthog-node and Node built-ins (path/fs/os),
@@ -1720,6 +1721,7 @@ export function normalizeMcpLlmModel(value: unknown): string | undefined {
 
 /** Inputs for a single MCP tool-call analytics event. */
 export interface McpToolCallEvent extends McpServerIdentity {
+  searchResultCount?: number;
   /**
    * Operation-local D1 measurements on the existing native event. Durations
    * sum boundary calls, which may overlap; SQL time is a subset of D1 time.
@@ -1900,6 +1902,8 @@ function assignMcpCallContext(
   if (execToolCallName !== undefined) {
     properties.$mcp_exec_tool_call_name = execToolCallName;
   }
+  const category = MCP_TOOL_CATEGORIES.get(execToolCallName ?? toolName ?? "");
+  if (category) properties.$mcp_tool_category = category;
   const taskId = sanitizeLabel(event.taskId);
   if (taskId !== undefined) {
     properties.$mcp_task_id = taskId;
@@ -2070,6 +2074,9 @@ export async function recordMcpToolCallEvent(
     const properties: Record<string, unknown> = {
       $mcp_is_error: event.isError,
     };
+    if (event.searchResultCount !== undefined) {
+      properties.mcp_search_result_count = event.searchResultCount;
+    }
 
     // Every completed or failed tool call carries a numeric duration, even
     // when a fast validation failure or frozen clock measures 0. Omitting a

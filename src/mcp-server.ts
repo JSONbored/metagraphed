@@ -19141,8 +19141,13 @@ async function callTool(
       durationMs,
       backendTimings,
       // Analytics arguments are never duplicated inside the parameter payload.
-      parameters: toolParameters,
-      response: result,
+      ...(toolLabel === "search_tools"
+        ? {
+            searchResultCount: result.structuredContent.total,
+            intent: "Discover tools",
+            intentSource: "inferred",
+          }
+        : { parameters: toolParameters, response: result }),
       inputResponses: params?.inputResponses,
       ...(result.isError
         ? { errorCode, errorMessage: toolFailure?.message }

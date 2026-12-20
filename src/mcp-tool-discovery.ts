@@ -147,6 +147,11 @@ const TERM_ALIASES: Readonly<Record<string, readonly string[]>> = {
   address: ["account"],
   apy: ["yield"],
   apr: ["yield"],
+  transaction: ["extrinsic"],
+  transactions: ["extrinsics"],
+  funded: ["funding"],
+  delegators: ["nominators"],
+  version: ["runtime"],
 };
 
 // The forms of one query term that count as a match: the term itself, its
@@ -163,7 +168,7 @@ export function searchTermForms(term: string): string[] {
 // The capability-bearing terms of a query. A query made only of filler keeps
 // its words: something typed is still better searched for than discarded.
 export function searchQueryTerms(query: string): string[] {
-  const words = query.split(/[\s_]+/).filter(Boolean);
+  const words = query.split(/[\s_?!.,:;-]+/).filter(Boolean);
   const meaningful = words.filter((word) => !FILLER_TERMS.has(word));
   return meaningful.length ? meaningful : words;
 }
@@ -174,6 +179,25 @@ const NAME_WORD_SCORE = 8;
 const NAME_SCORE = 5;
 const TITLE_SCORE = 3;
 const DESCRIPTION_SCORE = 1;
+
+// Task vocabulary travels with the specific operation. A global synonym
+// for "calculated" would promote emissions even on a fee question.
+const TASK_VOCABULARY = new Map([
+  [
+    "get_emission_pipeline",
+    "subnet emissions calculated calculation formula explain",
+  ],
+  [
+    "get_subnet_emission_split",
+    "subnet emissions split miners validators owner",
+  ],
+  ["get_account_funding", "wallet funded origin source"],
+  ["get_runtime", "runtime version block"],
+  ["get_extrinsic", "transaction receipt hash status"],
+  ["get_account_balance_history", "wallet balance changes history"],
+  ["get_validator_nominators", "validator delegators"],
+  ["get_coverage", "indexed data coverage"],
+]);
 
 function termScore(
   forms: readonly string[],
@@ -196,7 +220,7 @@ function termScore(
  * An exact tool name returns that tool alone. Otherwise every tool matching
  * ALL the query's terms is returned, best first: a term in the tool's name
  * outranks one in its title, which outranks one in its description, and the
- * catalog's own order breaks ties. Before this, matches came back in catalog
+ * exact subject wins ties before catalog order. Before this, matches came back in catalog
  * order, so the first page of three was whichever tools happened to be
  * declared first -- "subnet price history" opened with tools that only
  * mention those words in passing.
@@ -245,7 +269,9 @@ export function searchToolDefinitions<
 function rankedMatches<
   T extends { name: string; title: string; description: string },
 >(tools: readonly T[], query: string, descriptionSuffix: string): T[] {
-  const terms = searchQueryTerms(query).map(searchTermForms);
+  const words = searchQueryTerms(query);
+  const subject = words.join("_");
+  const terms = words.map(searchTermForms);
   const scored = tools
     .map((tool, index) => {
       const name = tool.name.toLowerCase();
@@ -254,13 +280,14 @@ function rankedMatches<
           forms,
           name.split("_"),
           name,
-          tool.title.toLowerCase(),
+          `${tool.title.toLowerCase()} ${TASK_VOCABULARY.get(name) ?? ""}`,
           `${tool.description}${descriptionSuffix}`.toLowerCase(),
         ),
       );
       return {
         tool,
         index,
+        exactSubject: Number(name.replace(/^(get|list)_/, "") === subject),
         matched: scores.filter((score) => score > 0).length,
         strong: scores.filter((score) => score >= TITLE_SCORE).length,
         score: scores.reduce((sum, score) => sum + score, 0),
@@ -278,7 +305,11 @@ function rankedMatches<
     : scored.filter((entry) => entry.strong * 2 >= terms.length);
   return candidates
     .sort(
-      (a, b) => b.strong - a.strong || b.score - a.score || a.index - b.index,
+      (a, b) =>
+        b.strong - a.strong ||
+        b.score - a.score ||
+        b.exactSubject - a.exactSubject ||
+        a.index - b.index,
     )
     .map((entry) => entry.tool);
 }
