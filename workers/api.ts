@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type {
   AppExecutionContext,
   AppScheduledEvent,
@@ -1019,6 +1020,8 @@ import {
 } from "../src/subnet-news.ts";
 import {
   applyTieredRateLimit,
+  rateLimiterBinding,
+  type RateLimitTierPolicy,
   markPaidCall,
   copyPaidCall,
   tieredRejectionResponse,
@@ -4245,7 +4248,7 @@ export async function handleChainEventsFamily(
       ? { minuteCostUnits: routeCost(url.pathname).weight }
       : undefined,
   );
-  markRequestAuthTier(request, rateLimit.tier, rateLimit.accountId);
+  recordRestPolicy(request, env, rateLimit);
   // #8609: recorded for BOTH outcomes, BEFORE the rejection return, with the
   // flag derived from the gate's own verdict -- so a 429 lands in
   // rejected_count instead of request_count. Recording after the return would
@@ -5749,6 +5752,48 @@ async function handleChainFirehoseIngest(request: Request, env: Env) {
   });
 }
 
+// A cache miss can dispatch a normalized GET for a HEAD request. Carry the
+// policy across that boundary without storing it on the shared response.
+const restPolicy = new AsyncLocalStorage<{ policy?: RateLimitTierPolicy }>();
+
+function recordRestPolicy(
+  request: Request,
+  env: Env,
+  result: TieredRateLimitResult,
+) {
+  markRequestAuthTier(request, result.tier, result.accountId);
+  const scope = restPolicy.getStore();
+  if (
+    scope &&
+    result.allowed &&
+    rateLimiterBinding(env, result.policy.envVar)
+  ) {
+    scope.policy = result.policy;
+  }
+}
+
+async function dispatchWithPolicy(request: Request, env: Env, ctx: Ctx) {
+  const scope: { policy?: RateLimitTierPolicy } = {};
+  const response = await restPolicy.run(scope, () =>
+    dispatchCached(request, env, ctx),
+  );
+  if (!scope.policy || !response.ok) return response;
+
+  // Attach only known limits after cache storage. The minute limiter reports
+  // a verdict, so it cannot tell the caller how many units remain.
+  const { limit, windowSeconds } = scope.policy;
+  const headers = new Headers(response.headers);
+  headers.set("x-ratelimit-limit", String(limit));
+  headers.set("x-ratelimit-policy", `${limit};w=${windowSeconds}`);
+  headers.set("x-ratelimit-scope", "per-minute");
+  headers.append("vary", `Authorization, ${X402_SIGNATURE_HEADER}`);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 /**
  * THE ROUTER, plus the one thing every route must not be able to forget
  * (#10270).
@@ -5783,7 +5828,7 @@ export async function handleRequest(
     const refused = await refuseUnverifiedApiKey(request, env);
     if (refused) return refused;
     try {
-      return await dispatchCached(request, env, ctx);
+      return await dispatchWithPolicy(request, env, ctx);
     } catch (error) {
       // The data tier refused for capacity: a fast 503 the caller may retry,
       // never a degraded body or a second ask inside this request.
@@ -9938,7 +9983,7 @@ async function dataRouteRateLimit(
     env,
     DATA_TIERED_RATE_LIMIT,
   );
-  markRequestAuthTier(request, rateLimit.tier, rateLimit.accountId);
+  recordRestPolicy(request, env, rateLimit);
   // Both outcomes, BEFORE the rejection return -- the ordering #8609 established
   // for chain-events, so a 429 lands in rejected_count rather than going
   // uncounted entirely.
@@ -11632,7 +11677,7 @@ async function webhookSubscriptionRateLimited(
     env,
     WEBHOOK_SUBSCRIPTION_TIERED_RATE_LIMIT,
   );
-  markRequestAuthTier(request, rateLimit.tier, rateLimit.accountId);
+  recordRestPolicy(request, env, rateLimit);
   // #8609: recorded before the rejection return so a throttled request is
   // counted as a rejection rather than not counted at all.
   if (rateLimit.accountId) {
@@ -12025,7 +12070,7 @@ async function handleSemanticSearchRequest(
     env,
     AI_TIERED_RATE_LIMIT,
   );
-  markRequestAuthTier(request, rateLimit.tier, rateLimit.accountId);
+  recordRestPolicy(request, env, rateLimit);
   if (!rateLimit.allowed) {
     return aiRateLimitedResponse(rateLimit);
   }
@@ -12116,7 +12161,7 @@ async function handleAskRequest(request: Request, env: Env, ctx?: Ctx) {
     env,
     AI_TIERED_RATE_LIMIT,
   );
-  markRequestAuthTier(request, rateLimit.tier, rateLimit.accountId);
+  recordRestPolicy(request, env, rateLimit);
   if (!rateLimit.allowed) {
     return aiRateLimitedResponse(rateLimit);
   }

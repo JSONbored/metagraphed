@@ -689,6 +689,9 @@ describe(
       const exportPath = "/api/v1/export/chain-events";
       const outcomes = await Promise.all([read(exportPath), read(exportPath)]);
       assert.deepEqual(outcomes.map((res) => res.status).sort(), [200, 429]);
+      const admitted = outcomes.find((res) => res.ok)!;
+      assert.equal(admitted.headers.get("x-ratelimit-policy"), "60;w=60");
+      assert.equal(admitted.headers.has("retry-after"), false);
       assert.equal((await read("/api/v1/chain-events")).status, 429);
       assert.equal(
         (
@@ -714,6 +717,9 @@ describe(
         );
       const outcomes = await Promise.all([read(), read()]);
       assert.deepEqual(outcomes.map((res) => res.status).sort(), [200, 429]);
+      const admitted = outcomes.find((res) => res.ok)!;
+      assert.equal(admitted.headers.get("x-ratelimit-policy"), "300;w=60");
+      assert.equal(admitted.headers.has("x-ratelimit-remaining"), false);
       assert.equal(
         (
           await control.query(

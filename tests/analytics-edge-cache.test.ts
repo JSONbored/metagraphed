@@ -1243,8 +1243,19 @@ describe("analytics edge cache", () => {
         env,
         ctx,
       );
-    assert.equal((await read()).status, 200);
-    assert.equal((await read()).status, 200);
+    for (const response of [await read(), await read()]) {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("x-ratelimit-limit"), "60");
+      assert.equal(response.headers.get("x-ratelimit-policy"), "60;w=60");
+      assert.equal(response.headers.get("x-ratelimit-scope"), "per-minute");
+      assert.equal(response.headers.has("x-ratelimit-remaining"), false);
+      assert.equal(response.headers.has("retry-after"), false);
+      assert.match(String(response.headers.get("vary")), /Authorization/i);
+    }
+    assert.equal(cache.store.size, 1);
+    for (const entry of cache.store.values()) {
+      assert.equal(entry.headers.has("x-ratelimit-policy"), false);
+    }
     assert.equal(reads, 1);
     allowed = false;
     assert.equal((await read()).status, 429);
