@@ -66,6 +66,23 @@
   text-wrap: pretty;
 }
 
+/* Keep the directory in page flow and pin its labels below the section nav. */
+.mg-subnet-directory .mg-dt-viewport {
+  max-height: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+@media (min-width: 1024px) {
+  .mg-subnet-directory .mg-dt-viewport thead th {
+    position: sticky;
+    top: calc(var(--mg-sticky-offset) + 40px);
+    z-index: 1;
+  }
+  .mg-subnet-directory .mg-dt-viewport :is(th, td) {
+    padding-inline: var(--mg-space-xs);
+  }
+}
+
 /* Endpoint cards lead with identity, status and observed latency. The same
    desktop metadata remains available in each row's disclosure on touch screens. */
 .mg-endpoint-directory .mg-dt-disclosure {
