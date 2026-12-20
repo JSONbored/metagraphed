@@ -624,6 +624,15 @@ export function swapFeeShare(feeRate: number | null): number | null {
 }
 
 /**
+ * The chain's measured staker yield as a share of one: it is published in
+ * basis points a year. A subnet the chain has not sampled yet has none, which
+ * is not a yield of zero.
+ */
+export function stakerYieldShare(bps: number | null | undefined): number | null {
+  return typeof bps === "number" && Number.isFinite(bps) ? bps / 10_000 : null;
+}
+
+/**
  * What the pool evidence holds, in a line. Each capture declines on its own,
  * so a subnet with alpha accounting and no balancer reading says exactly that
  * rather than showing an empty pool.
