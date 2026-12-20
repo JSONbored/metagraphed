@@ -173,6 +173,16 @@ export function SubnetsPage() {
     // compare them in the directory or their dedicated analytic section;
     // duplicating all of them above the first result made the mobile route
     // read like a dashboard before it read like an explorer.
+    // The chain's own ceiling beside how much of it is used. Read from the
+    // economics capture this page already fetches; absent until that answers.
+    ...(economics.data?.capacity
+      ? [
+          {
+            label: "Chain slots used",
+            value: `${formatNumber(economics.data.capacity.active)} / ${formatNumber(economics.data.capacity.limit)}`,
+          },
+        ]
+      : []),
     {
       label: "Probed healthy",
       value: probedCount > 0 ? `${formatNumber(healthy)} / ${formatNumber(probedCount)}` : "—",

@@ -993,14 +993,37 @@ const ECONOMICS_FIELDS: Record<Exclude<EconomicsFields, "all">, readonly string[
  * of the query KEY so two callers asking for different shapes cannot share a
  * cache entry and read rows that are missing a field.
  */
+/** How many subnets the chain holds against how many it allows. */
+export interface SubnetCapacity {
+  active: number;
+  limit: number;
+}
+
+/**
+ * The economics capture's registration capacity: the chain's stored
+ * `SubnetLimit` and the count of active subnets, both read at one block. Null
+ * unless both are whole numbers and the limit is positive -- an unset limit is
+ * not a limit of zero, and "141 / 0" would say the chain is over capacity.
+ */
+export function subnetCapacity(chainState: unknown): SubnetCapacity | null {
+  if (!isRecord(chainState)) return null;
+  const { active_subnets: active, subnet_limit: limit } = chainState;
+  if (!Number.isSafeInteger(active) || !Number.isSafeInteger(limit)) return null;
+  if ((active as number) < 0 || (limit as number) <= 0) return null;
+  return { active: active as number, limit: limit as number };
+}
+
 export const economicsQuery = ({ fields = "all" }: { fields?: EconomicsFields } = {}) =>
   queryOptions({
     queryKey: k("economics", fields),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<{ subnets?: unknown }>("/api/v1/economics", {
-        params: fields === "all" ? undefined : { fields: ECONOMICS_FIELDS[fields].join(",") },
-        signal,
-      });
+      const res = await apiFetch<{ subnets?: unknown; chain_state?: unknown }>(
+        "/api/v1/economics",
+        {
+          params: fields === "all" ? undefined : { fields: ECONOMICS_FIELDS[fields].join(",") },
+          signal,
+        },
+      );
       const rows = normalizeEconomicsSubnets(res.data?.subnets);
       return {
         data:
@@ -1009,9 +1032,10 @@ export const economicsQuery = ({ fields = "all" }: { fields?: EconomicsFields } 
             : rows.map((row) =>
                 Object.fromEntries(ECONOMICS_FIELDS[fields].map((field) => [field, row[field]])),
               ),
+        capacity: subnetCapacity(res.data?.chain_state),
         meta: res.meta,
         url: res.url,
-      } as ApiResult<SubnetEconomics[]>;
+      } as ApiResult<SubnetEconomics[]> & { capacity: SubnetCapacity | null };
     },
     staleTime: STALE_MED,
   });
