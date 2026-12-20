@@ -4,7 +4,6 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { AnalyticsPage, EntityHero, Raw, type FactCells, type RawRow } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { ErrorState } from "@/components/metagraphed/states";
-import { recordModifiedAt } from "@/lib/metagraphed/freshness";
 import { HubSections } from "@/components/metagraphed/hub-prose";
 import { RankingsSection } from "@/components/metagraphed/subnets-index/rankings";
 import { MarketMapSection } from "@/components/metagraphed/subnets-index/market-map";
@@ -220,8 +219,8 @@ export function SubnetsPage() {
             name="Subnets"
             cells={cells}
             live={{
-              updatedAt: recordModifiedAt(listed.meta) ?? null,
-              source: "registry + chain",
+              updatedAt: economics.data?.capturedAt ?? null,
+              source: "subnet economics",
               onRefresh: () => {
                 setRefreshing(true);
                 void queryClient

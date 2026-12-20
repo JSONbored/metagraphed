@@ -154,6 +154,9 @@ export const EVENT_KIND_CATEGORIES: Record<string, EventKindCategory> = {
   LongExpired: "lending",
   LongSettledOnDissolution: "lending",
   ShortSqueezeBurned: "lending",
+  ShortRootCollateralLocked: "lending",
+  ShortRootCollateralDrawn: "lending",
+  ShortRootCollateralReleased: "lending",
 };
 
 /** Explorer-facing labels for known event kinds. */
@@ -293,6 +296,9 @@ export const EVENT_KIND_LABELS: Record<string, string> = {
   LongExpired: "Long expired",
   LongSettledOnDissolution: "Long settled at dissolution",
   ShortSqueezeBurned: "Short squeeze burn",
+  ShortRootCollateralLocked: "Root stake locked as short collateral",
+  ShortRootCollateralDrawn: "Root collateral drawn",
+  ShortRootCollateralReleased: "Root collateral released",
 };
 
 /** Short category labels for chips / filters. */

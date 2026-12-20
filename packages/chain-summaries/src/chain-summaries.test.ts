@@ -206,6 +206,20 @@ describe("summarizeCall", () => {
     ).toBe(`${label(SIGNER)} staked ${tao(1_000_000_000)} to ${label(HOTKEY)} on SN1.`);
   });
 
+  it.each(["AlphaBalance", "Compact<AlphaBalance>"])("keeps a %s removal in alpha", (type) => {
+    const args = [
+      { name: "netuid", value: 62 },
+      { name: "limit_price", type: "TaoBalance", value: 200_000_000 },
+      { name: "amount_unstaked", type, value: "126719638931" },
+    ];
+    expect(summarizeCall("SubtensorModule", "remove_stake_limit", args)).toContain("126.72 α");
+  });
+
+  it("keeps a one-rao transfer distinct from zero", () => {
+    expect(summarizeCall("Balances", "transfer_keep_alive", { value: 1 })).toContain("<0.0001 τ");
+    expect(formatTao(0)).toBe("0.0000 τ");
+  });
+
   it("remove_stake -- real captured shape", () => {
     const args = [
       { name: "hotkey", value: HOTKEY },
@@ -801,7 +815,17 @@ describe("summarizeEvent", () => {
     const calls = summarizableCallKeys().filter((key) => key.startsWith("Lending."));
     const events = summarizableEventKeys().filter((key) => key.startsWith("Lending."));
     expect(calls).toHaveLength(15);
-    expect(events).toHaveLength(32);
+    expect(events).toHaveLength(35);
+    const collateral = { who: SIGNER, netuid: [77], hotkey: HOTKEY, amount: 1 };
+    expect(summarizeEvent("Lending", "ShortRootCollateralLocked", collateral)).toBe(
+      "Root collateral locked for a short on SN77.",
+    );
+    expect(summarizeEvent("Lending", "ShortRootCollateralDrawn", collateral)).toBe(
+      "Root collateral drawn for a short on SN77.",
+    );
+    expect(summarizeEvent("Lending", "ShortRootCollateralReleased", collateral)).toBe(
+      "Root collateral released from a short on SN77.",
+    );
     for (const key of calls) {
       const args = [{ name: "netuid", type: "NetUid", value: 77 }];
       expect(summarizeCall("Lending", key.split(".")[1], args)).toMatch(/requested/i);

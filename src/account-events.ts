@@ -253,6 +253,11 @@ export const INGESTED_EVENT_KINDS = [
   "LongExpired",
   "LongSettledOnDissolution",
   "ShortSqueezeBurned",
+  // Runtime 508's shorts collateralized by root stake: (who, netuid, hotkey,
+  // amount). Indexed by the holder and the subnet, with the staked hotkey.
+  "ShortRootCollateralLocked",
+  "ShortRootCollateralDrawn",
+  "ShortRootCollateralReleased",
 ];
 
 export const SUBNET_EVENT_SUMMARY_WINDOWS: Record<string, number> = {
@@ -412,6 +417,9 @@ export const EVENT_KIND_CATEGORIES: Record<string, string> = {
   LongExpired: "lending",
   LongSettledOnDissolution: "lending",
   ShortSqueezeBurned: "lending",
+  ShortRootCollateralLocked: "lending",
+  ShortRootCollateralDrawn: "lending",
+  ShortRootCollateralReleased: "lending",
 };
 
 function toIso(ms: unknown): string | null {

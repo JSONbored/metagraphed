@@ -15,6 +15,8 @@ export type McpHarness = "claude" | "cursor" | "curl";
 export type McpInstallSurface = "home" | "agents";
 export type RegistrySnippetLanguage = "url" | "curl" | "js" | "python";
 export type RegistryWatchlistKind = "subnet" | "validator" | "account";
+export type SearchSurface = "palette";
+export type ComparisonKind = "subnets" | "validators";
 
 export const MCP_HARNESSES: readonly McpHarness[] = ["claude", "cursor", "curl"];
 
@@ -36,6 +38,19 @@ export interface ProductEventProperties {
   /** A subnet/validator/account was starred (entity id deliberately omitted). */
   star_added: { kind: RegistryWatchlistKind; watched_count: number };
   star_removed: { kind: RegistryWatchlistKind; watched_count: number };
+  /**
+   * A palette search settled -- its length and how many results it found,
+   * never the text. A `result_count` of 0 is the zero-result signal.
+   */
+  search_settled: { surface: SearchSurface; query_length: number; result_count: number };
+  /** A reader opened a search result, by the result's kind. */
+  search_result_selected: { surface: SearchSurface; kind: string; external: boolean };
+  /** A reader downloaded a catalog as CSV. */
+  csv_exported: { row_count: number };
+  /** A comparison with at least two entities was shown. */
+  comparison_viewed: { kind: ComparisonKind; entity_count: number };
+  /** A reader followed a link off the site -- the destination host only. */
+  outbound_link_clicked: { host: string };
 }
 
 export type ProductEventName = keyof ProductEventProperties;

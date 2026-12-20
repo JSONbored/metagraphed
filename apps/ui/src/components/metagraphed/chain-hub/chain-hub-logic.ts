@@ -3,6 +3,8 @@
  */
 import { RESIDUAL_KEY, type FactCells } from "@jsonbored/ui-kit";
 import type {
+  Block,
+  BlocksSummary,
   ChainCallEntry,
   ChainFeeDay,
   ChainEconomicsSample,
@@ -32,6 +34,20 @@ import {
 import { parseUnsignedDecimal, UNITS_PER_WHOLE } from "@/lib/metagraphed/units";
 
 export type ChainWindowValue = "7d" | "30d";
+
+/** The feed and the rolling summary refresh independently. Keep the height
+ * and its observation time together, even when one read is unavailable. */
+export function indexedHead(
+  block?: Pick<Block, "block_number" | "observed_at">,
+  summary?: Pick<BlocksSummary, "last_block" | "last_observed_at">,
+) {
+  const last = summary?.last_block;
+  if (block?.block_number != null && (last == null || block.block_number >= last)) {
+    return { height: block.block_number, observedAt: block.observed_at ?? null };
+  }
+  if (last == null) return null;
+  return { height: last, observedAt: summary?.last_observed_at ?? null };
+}
 
 export const CHAIN_WINDOWS = [
   { value: "7d", label: "7d" },
