@@ -2322,8 +2322,7 @@ describe("native PostHog query compatibility and wrapper attribution", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = postingFetch(posted);
     const originalDateNow = Date.now;
-    const originalPerformance = globalThis.performance;
-    globalThis.performance = { now: () => 0 } as unknown as Performance;
+    vi.stubGlobal("performance", { now: () => 0 });
     let calls = 0;
     Date.now = () => {
       calls += 1;
@@ -2360,7 +2359,7 @@ describe("native PostHog query compatibility and wrapper attribution", () => {
       assert.ok(calls > 0);
     } finally {
       Date.now = originalDateNow;
-      globalThis.performance = originalPerformance;
+      vi.unstubAllGlobals();
       globalThis.fetch = originalFetch;
     }
   });
@@ -2441,14 +2440,13 @@ describe("monotonic timing and safe diagnostics", () => {
 
   test("mcpMonotonicNow falls back to wall time without a monotonic clock", () => {
     const originalDateNow = Date.now;
-    const originalPerformance = globalThis.performance;
     Date.now = () => 1_700_000_000_000;
-    globalThis.performance = {} as Performance;
+    vi.stubGlobal("performance", {});
     try {
       assert.equal(mcpMonotonicNow(), 1_700_000_000_000);
     } finally {
       Date.now = originalDateNow;
-      globalThis.performance = originalPerformance;
+      vi.unstubAllGlobals();
     }
   });
 

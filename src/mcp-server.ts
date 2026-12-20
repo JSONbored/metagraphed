@@ -19389,8 +19389,8 @@ function mcpToolLabel(name: unknown): string | undefined {
  * duration are different things, and a frozen Workers clock is not a reason to
  * report a fabricated sub-millisecond latency. */
 export function mcpMonotonicNow(): number {
-  return typeof globalThis.performance?.now === "function"
-    ? globalThis.performance.now()
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
     : Date.now();
 }
 
