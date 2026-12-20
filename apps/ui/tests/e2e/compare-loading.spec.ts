@@ -22,7 +22,11 @@ test.describe("comparison mode", () => {
     await expect(page.getByText("Already selected.")).toBeVisible();
     await page.getByRole("button", { name: "Remove SN1", exact: true }).click();
     await expect(page.getByText("Add one more subnet", { exact: true })).toBeVisible();
-    expect(new URL(page.url()).searchParams.get("subnets")).toBe("19");
+    // A numeric-looking CSV string can be JSON-quoted by the router. Verify
+    // the actual shared link restores the one remaining selection.
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Remove SN19" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove SN1", exact: true })).toHaveCount(0);
   });
 
   test("accepts a pasted validator hotkey when the directory fails", async ({ page }) => {
