@@ -37,13 +37,13 @@ export const Route = createFileRoute("/health")({
       {
         name: "description",
         content:
-          "Operational health drill-down for maintainers: subnet matrix, endpoint mosaic, source freshness, and live incidents.",
+          "Probe-derived health for Bittensor subnet surfaces: open incidents, uptime by subnet, the network trend, and this registry's own lane health.",
       },
       { property: "og:title", content: "Health — Metagraphed" },
       {
         property: "og:description",
         content:
-          "Operational health drill-down for maintainers: subnet matrix, endpoint mosaic, source freshness, and live incidents.",
+          "Probe-derived health for Bittensor subnet surfaces: open incidents, uptime by subnet, the network trend, and this registry's own lane health.",
       },
     ],
   }),

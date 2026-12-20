@@ -21,7 +21,6 @@ import {
   Copy,
   ExternalLink,
   FileJson,
-  Fingerprint,
   GitBranch,
   Hash,
   History,
@@ -136,7 +135,14 @@ const STATIC_ROUTES_HEAD: RouteEntry[] = [
     scope: "route",
   },
   {
-    label: "Surfaces",
+    label: "Validators",
+    to: "/validators",
+    hint: "Hotkeys, operators, take & stake",
+    icon: Star,
+    scope: "route",
+  },
+  {
+    label: "APIs",
     to: "/apis",
     hint: "Verified public interfaces",
     icon: Workflow,
@@ -159,7 +165,7 @@ const STATIC_ROUTES_HEAD: RouteEntry[] = [
   {
     label: "Health",
     to: "/health",
-    hint: "Ops matrix, mosaic & freshness",
+    hint: "Incidents, uptime by subnet & trend",
     icon: Activity,
     scope: "route",
   },
@@ -174,14 +180,14 @@ const STATIC_ROUTES_HEAD: RouteEntry[] = [
 
 const STATIC_ROUTES_TAIL: RouteEntry[] = [
   {
-    label: "Gaps",
+    label: "Contribute",
     to: "/contribute",
     hint: "Coverage & enrichment queue",
     icon: Sparkles,
     scope: "route",
   },
   {
-    label: "For agents",
+    label: "MCP",
     to: "/agents",
     hint: "Machine-readable surfaces",
     icon: Bot,
@@ -229,12 +235,17 @@ const STATIC_ROUTES_TAIL: RouteEntry[] = [
     scope: "route",
   },
   {
-    label: "SS58 inspector",
-    // #8252: folded into /accounts as the "Inspect an address" utility --
-    // the standalone /tools/ss58 route now redirects here.
-    to: "/accounts",
-    hint: "Decode & verify any SS58 address",
-    icon: Fingerprint,
+    label: "Compare",
+    to: "/compare",
+    hint: "Subnets or validators side by side",
+    icon: ArrowRightLeft,
+    scope: "route",
+  },
+  {
+    label: "Settings",
+    to: "/settings",
+    hint: "Theme, alerts & API keys",
+    icon: Zap,
     scope: "route",
   },
 ];

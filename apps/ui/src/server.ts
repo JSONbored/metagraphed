@@ -305,6 +305,7 @@ export function robotsBody(host: string): string {
     `# the /accounts index itself — only the per-account pages below it do not.\n` +
     `Disallow: /blocks/\n` +
     `Disallow: /extrinsics/\n` +
+    `Disallow: /events/\n` +
     `Disallow: /accounts/\n` +
     `Allow: /accounts/$\n` +
     `\n` +
