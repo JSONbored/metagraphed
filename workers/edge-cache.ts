@@ -336,10 +336,15 @@ export async function withStampedEdgeCache(
   if (cache && stamp) {
     const url = new URL(cacheRequest.url);
     const cacheRoute = cachePathAndSearch ?? `${url.pathname}${url.search}`;
+    // The key carries the caller's Accept so a response that varies on it is
+    // stored per representation. Without it every caller presents the same
+    // (absent) value, and a route that answers `Accept: text/csv` with CSV
+    // hands that CSV to the next JSON caller of the same URL.
     cacheKey = new Request(
       `https://edge-cache.metagraph.sh/analytics/${encodeURIComponent(
         contractVersion(env),
       )}/${encodeURIComponent(stamp)}/${keyParts}${cacheRoute}`,
+      { headers: { accept: cacheRequest.headers.get("accept") ?? "" } },
     );
     const hit = await cache.match(cacheKey);
     if (hit) {
