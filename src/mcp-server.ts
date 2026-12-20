@@ -15115,7 +15115,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "Fetch the raw recent decoded chain-events feed (newest first) from the " +
       "all-events tier: each event's block, event index, pallet, method, decoded " +
-      "args, phase, and emitting extrinsic index. Optionally filter by pallet, " +
+      "args, phase, and emitting extrinsic index. For pool tax reports use " +
+      "pallet=SubtensorModule and method=PoolLiquidityTaxed. A report can cover " +
+      "an inclusive start_block to end_block range or just the emitting block. " +
+      "Optionally filter by pallet, " +
       "method, block, or one extrinsic's events (extrinsic needs block); page with " +
       "limit (1-200, default 50), the opaque " +
       "keyset cursor, or the legacy before=block_number cursor. The event-level " +

@@ -851,4 +851,47 @@ describe("summarizeEvent", () => {
     expect(keys).toContain("SubtensorModule.StakeAdded");
     expect(keys.length).toBeGreaterThanOrEqual(20);
   });
+
+  it("preserves both pool tax units across per-block and accumulated reports", () => {
+    const args = { netuid: [140], tao_burned: [10611], alpha_burned: [2624622] };
+    const tax = (fields: Record<string, unknown>) =>
+      summarizeEvent("SubtensorModule", "PoolLiquidityTaxed", { ...args, ...fields });
+    expect(tax({})).toBe(
+      "SN140 pool tax for this block removed 0.000010611 τ and recycled 0.002624622 α.",
+    );
+    expect(tax({ start_block: 7, end_block: 7, tao_burned: 0, alpha_burned: 1 })).toBe(
+      "SN140 pool tax for block 7 removed 0 τ and recycled 0.000000001 α.",
+    );
+    expect(
+      tax({
+        start_block: 7,
+        end_block: 8,
+        tao_burned: ["18446744073709551615"],
+        alpha_burned: 2000000000,
+      }),
+    ).toBe("SN140 pool tax for blocks 7–8 removed 18446744073.709551615 τ and recycled 2 α.");
+    for (const bad of [
+      { netuid: [0] },
+      { start_block: 2 },
+      { end_block: 1 },
+      { start_block: 4, end_block: 3 },
+      { tao_burned: [1, 2] },
+      { tao_burned: Number.MAX_SAFE_INTEGER + 1 },
+      { alpha_burned: "18446744073709551616" },
+      { alpha_burned: -1 },
+    ])
+      expect(tax(bad)).toBeNull();
+  });
+
+  it("distinguishes a proposed rate from a rate change and from actual removals", () => {
+    const rate = (bps: unknown) =>
+      summarizeEvent("SubtensorModule", "PoolLiquidityTaxBpsSet", { bps });
+    expect(rate(0)).toBe("Annual pool liquidity tax set to off.");
+    expect(rate(1800)).toBe("Annual pool liquidity tax set to 18% (1800 bps).");
+    expect(rate(5001)).toBeNull();
+    expect(
+      summarizeCall("AdminUtils", "sudo_set_pool_liquidity_tax_bps", [{ name: "bps", value: 25 }]),
+    ).toBe("Requested annual pool liquidity tax setting of 0.25% (25 bps).");
+    expect(summarizeCall("AdminUtils", "sudo_set_pool_liquidity_tax_bps", {})).toBeNull();
+  });
 });

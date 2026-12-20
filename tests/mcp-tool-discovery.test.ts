@@ -256,6 +256,7 @@ describe("bounded tool discovery", () => {
     ["wallet balance changes", "get_account_balance_history"],
     ["validator delegators", "get_validator_nominators"],
     ["indexed data coverage", "get_coverage"],
+    ["pool liquidity tax events", "list_chain_events"],
   ])("first result for %s", async (query, expected) => {
     const { body, events } = await call("search_tools", {
       query,
