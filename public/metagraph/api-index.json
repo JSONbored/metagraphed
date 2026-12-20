@@ -9000,7 +9000,7 @@
     {
       "artifact_path": "/metagraph/subnets/movers.json",
       "cache": "short",
-      "description": "Fetch the cross-subnet momentum leaderboard: every subnet ranked by its change in stake, emission, validator, and neuron count between the window's start and end neuron_daily snapshots, with start/end values, deltas, percentage changes, and each subnet's share of network stake/emission at the end. A network block totals stake/emission/validators across all subnets with gainer/loser/unchanged counts. Sort by stake (default), emission, validators, or neurons; limit caps the list (default 20, max 100). Computed live from the neuron_daily rollup.",
+      "description": "Fetch the cross-subnet momentum leaderboard: every subnet ranked by its change in stake, emission, validator, and neuron count between the window's start and end neuron_daily snapshots, with start/end values, deltas, percentage changes, and each subnet's share of network stake/emission at the end. A network block totals stake/emission/validators across all subnets with gainer/loser/unchanged counts. Sort by stake (default), emission, validators, or neurons; limit caps the list (default 20, max 512). Computed live from the neuron_daily rollup.",
       "id": "subnet-movers",
       "mainnet_only": true,
       "method": "GET",
@@ -9042,7 +9042,7 @@
           "name": "limit",
           "schema": {
             "default": 20,
-            "maximum": 100,
+            "maximum": 512,
             "minimum": 1,
             "type": "integer",
             "x-serving-bound": true
@@ -14892,7 +14892,7 @@
           "name": "limit",
           "schema": {
             "default": 20,
-            "maximum": 100,
+            "maximum": 512,
             "minimum": 1,
             "type": "integer",
             "x-serving-bound": true
