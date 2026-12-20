@@ -24,7 +24,6 @@ import {
   linkHeader,
   weakEtag,
 } from "./http.ts";
-import { routeQuerySchemasForPathname } from "../src/contracts.ts";
 import type { CacheProfile } from "./http.ts";
 import { latestPointer } from "./storage.ts";
 
@@ -113,7 +112,10 @@ interface EnvelopePayload {
  * reference resolves against the URL the client used, including any network
  * prefix. Preserve only declared filters and discard old paging arguments.
  */
-function continuationLink(request: Request, data: unknown): string | null {
+async function continuationLink(
+  request: Request,
+  data: unknown,
+): Promise<string | null> {
   if (!data || typeof data !== "object") return null;
   const { next_cursor: cursor, next_before: before } = data as Record<
     string,
@@ -124,6 +126,8 @@ function continuationLink(request: Request, data: unknown): string | null {
   const key = typeof cursor === "string" && cursor ? "cursor" : "before";
   const value = key === "cursor" ? cursor : before;
   if (typeof value !== "string" && typeof value !== "number") return null;
+  // Directory startup shares this envelope but never needs the full router.
+  const { routeQuerySchemasForPathname } = await import("../src/contracts.ts");
   const url = new URL(request.url);
   const schema = routeQuerySchemasForPathname(url.pathname);
   if (!schema || !Object.hasOwn(schema.plain.shape, key)) return null;
@@ -187,7 +191,7 @@ export async function envelopeResponse(
   // overwriting it would trade one discovery problem for a worse one. Multiple
   // comma-separated values are exactly what the header is specified to carry.
   const existingLink =
-    headers.get("link") ?? continuationLink(request, payload.data);
+    headers.get("link") ?? (await continuationLink(request, payload.data));
   headers.set(
     "link",
     existingLink ? `${existingLink}, ${SERVICE_DESC_LINK}` : SERVICE_DESC_LINK,
