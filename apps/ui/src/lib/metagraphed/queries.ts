@@ -3525,6 +3525,10 @@ function normalizeDelegationSubnets(
   });
 }
 
+// Runtimes whose pending child-key layout the API reviewed. It sends pending
+// updates under these alone, so any other value here is a malformed answer.
+const PENDING_CHILD_SPECS: ReadonlySet<number> = new Set([506, 507, 508, 509, 600]);
+
 // A clear is an explicitly encoded empty vector. Never derive it by dropping
 // malformed children or by counting the entries in the active graph.
 function pendingChildObservation(data: Record<string, unknown>): PendingChildObservation | null {
@@ -3537,7 +3541,8 @@ function pendingChildObservation(data: Record<string, unknown>): PendingChildObs
     !height(block_number) ||
     typeof block_hash !== "string" ||
     !/^0x[0-9a-f]{64}$/i.test(block_hash) ||
-    (spec_version !== 506 && spec_version !== 507) ||
+    typeof spec_version !== "number" ||
+    !PENDING_CHILD_SPECS.has(spec_version) ||
     !Array.isArray(checked_netuids) ||
     !checked_netuids.every((n) => height(n) && n > 0 && n <= 65535)
   )
