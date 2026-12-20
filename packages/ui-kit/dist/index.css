@@ -3964,7 +3964,7 @@
     background: var(--surface-card);
   }
   .mg-dt[data-dense=true] {
-    --mg-dt-row-h: 36px;
+    --mg-dt-row-h: 44px;
   }
   .mg-dt-caption {
     display: flex;
@@ -4327,7 +4327,7 @@
   }
   .mg-dt tbody td {
     height: var(--mg-dt-row-h);
-    padding: 12px 16px;
+    padding: 3px 16px;
     border-bottom: 1px solid var(--rule);
     color: var(--ink-muted);
     vertical-align: middle;
