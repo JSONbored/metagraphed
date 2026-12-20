@@ -12985,6 +12985,7 @@
               "short_proceeds_rao": "1250000000000",
               "slug": "example-subnet",
               "spot_price_tao": 0.5,
+              "staker_yield_bps": 0.5,
               "subnet_mechanism": 1,
               "subnet_volume_tao": 0.5,
               "subtoken_enabled": false,
@@ -62640,6 +62641,18 @@
               "number",
               "null"
             ]
+          },
+          "staker_yield_bps": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes."
           },
           "subnet_mechanism": {
             "anyOf": [

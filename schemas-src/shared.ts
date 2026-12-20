@@ -516,6 +516,14 @@ export const SubnetEconomicsSchema = z
       .describe(
         "Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.",
       ),
+    staker_yield_bps: z
+      .number()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.",
+      ),
     registration_allowed_pinned: z.boolean().nullable().optional(),
     // The two per-subnet inputs to the chain's own deregistration order
     // (#10285), read in this same pinned sweep so an immunity verdict is

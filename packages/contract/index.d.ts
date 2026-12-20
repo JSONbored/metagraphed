@@ -15823,6 +15823,8 @@ export interface components {
             slug?: string;
             /** @description The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark. */
             spot_price_tao?: number | null;
+            /** @description SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
+            staker_yield_bps?: number | null;
             /** @description SubtensorModule.SubnetMechanism -- 0 is Stable, 1 is Dynamic. Not cosmetic: get_moving_alpha_price substitutes a flat 1.0 for a Stable subnet instead of reading its moving price, moving it from the top of a pruning-price order to the bottom. */
             subnet_mechanism?: number | null;
             subnet_volume_tao: number | null;
@@ -24612,6 +24614,7 @@ export interface operations {
                      *           "short_proceeds_rao": "1250000000000",
                      *           "slug": "example-subnet",
                      *           "spot_price_tao": 0.5,
+                     *           "staker_yield_bps": 0.5,
                      *           "subnet_mechanism": 1,
                      *           "subnet_volume_tao": 0.5,
                      *           "subtoken_enabled": false,
@@ -52405,6 +52408,7 @@ export interface operations {
                      *           "short_proceeds_rao": "1250000000000",
                      *           "slug": "example-subnet",
                      *           "spot_price_tao": 0.5,
+                     *           "staker_yield_bps": 0.5,
                      *           "subnet_mechanism": 1,
                      *           "subnet_volume_tao": 0.5,
                      *           "subtoken_enabled": false,

@@ -5122,6 +5122,8 @@ export type OpportunityEntry = {
   /** Proceeds held by open shorts, in TAO rao. */
   short_proceeds_rao?: Maybe<Scalars['String']['output']>;
   slug?: Maybe<Scalars['String']['output']>;
+  /** SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
+  staker_yield_bps?: Maybe<Scalars['Float']['output']>;
   total_stake_alpha?: Maybe<Scalars['Float']['output']>;
   validator_count?: Maybe<Scalars['Int']['output']>;
   validator_headroom?: Maybe<Scalars['Int']['output']>;
@@ -9126,6 +9128,8 @@ export type SubnetEconomics = {
   slug?: Maybe<Scalars['String']['output']>;
   /** The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark. */
   spot_price_tao?: Maybe<Scalars['Float']['output']>;
+  /** SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
+  staker_yield_bps?: Maybe<Scalars['Float']['output']>;
   /** SubtensorModule.SubnetMechanism -- 0 is Stable, 1 is Dynamic. Not cosmetic: get_moving_alpha_price substitutes a flat 1.0 for a Stable subnet instead of reading its moving price, moving it from the top of a pruning-price order to the bottom. */
   subnet_mechanism?: Maybe<Scalars['Int']['output']>;
   subnet_volume_tao?: Maybe<Scalars['Float']['output']>;
@@ -16996,6 +17000,7 @@ export type OpportunityEntryResolvers<ContextType = GqlContext, ParentType exten
   short_outstanding_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   short_proceeds_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   slug?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  staker_yield_bps?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   total_stake_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   validator_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   validator_headroom?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -18542,6 +18547,7 @@ export type SubnetEconomicsResolvers<ContextType = GqlContext, ParentType extend
   short_proceeds_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   slug?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   spot_price_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  staker_yield_bps?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   subnet_mechanism?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   subnet_volume_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   subtoken_enabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;

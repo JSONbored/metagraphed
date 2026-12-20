@@ -1501,6 +1501,11 @@ type SubnetEconomics {
   Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.
   """
   emission_flow_gate_multiplier: Float
+
+  """
+  SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
+  """
+  staker_yield_bps: Float
   registration_allowed_pinned: Boolean
 
   """
@@ -8637,6 +8642,11 @@ type OpportunityEntry {
   Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.
   """
   emission_flow_gate_multiplier: Float
+
+  """
+  SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
+  """
+  staker_yield_bps: Float
   total_stake_alpha: Float
   validator_count: Int
   validator_headroom: Int
