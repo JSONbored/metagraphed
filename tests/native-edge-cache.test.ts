@@ -38,7 +38,10 @@ test("a stored response is served back with its status, headers and bytes", asyn
 test("an entry lives exactly as long as its cache-control states", async () => {
   let clock = 1_000;
   const cache = createProcessEdgeCache({ now: () => clock });
-  await cache.put(KEY, cacheable("payload", "public, max-age=600, s-maxage=30"));
+  await cache.put(
+    KEY,
+    cacheable("payload", "public, max-age=600, s-maxage=30"),
+  );
   clock += 29_999;
   assert.equal(await (await cache.match(KEY))?.text(), "payload");
   clock += 1;
