@@ -1,5 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { DataTable, FactStrip, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
+import {
+  DataTable,
+  FactStrip,
+  RankedRails,
+  SectionHead,
+  type DataTableColumn,
+} from "@jsonbored/ui-kit";
 import { ErrorState } from "@/components/metagraphed/states";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -99,18 +105,67 @@ export function ChainHoldersEvidence({ nameOf }: { nameOf: NameOf }) {
           </div>
           {rows.length > 0 ? (
             <div className="mg-section-visual">
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(row) => String(row.netuid)}
-                caption="The subnets whose largest holder owns the most alpha"
-                link={RouterLink}
-                source="chain-holders"
-                pageSize={10}
-                mobile="scroll"
-                dense
-                storageKey="chain-holders-columns"
-              />
+              <div className="space-y-3">
+                {rows.some((row) => row.top1_share !== null) ? (
+                  <RankedRails
+                    items={rows
+                      .filter((row) => row.top1_share !== null)
+                      .slice(0, 10)
+                      .map((row) => ({
+                        key: String(row.netuid),
+                        label: nameOf(row.netuid),
+                        value: row.top1_share ?? 0,
+                        ...(row.top5_share === null ? {} : { secondary: row.top5_share }),
+                        href: `/subnets/${row.netuid}`,
+                        detail: [
+                          {
+                            key: "top1",
+                            label: "Largest holder",
+                            value: formatPct(row.top1_share, 1),
+                          },
+                          {
+                            key: "top5",
+                            label: "Top 5",
+                            value: formatPct(row.top5_share, 1),
+                          },
+                          {
+                            key: "top10",
+                            label: "Top 10",
+                            value: formatPct(row.top10_share, 1),
+                          },
+                          {
+                            key: "holders",
+                            label: "Holders",
+                            value: formatNumber(row.holder_count),
+                          },
+                        ],
+                      }))}
+                    formatValue={(value) => formatPct(value, 1)}
+                    formatSecondary={(value) => formatPct(value, 1)}
+                    max={1}
+                    columns={{
+                      value: "Largest",
+                      name: "Subnet",
+                      track: "Share of alpha",
+                      secondary: "Top 5",
+                    }}
+                    ariaLabel="Largest alpha-holder share by subnet"
+                    source="chain-holder-rails"
+                  />
+                ) : null}
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={(row) => String(row.netuid)}
+                  caption="The subnets whose largest holder owns the most alpha"
+                  link={RouterLink}
+                  source="chain-holders"
+                  pageSize={10}
+                  mobile="scroll"
+                  dense
+                  storageKey="chain-holders-columns"
+                />
+              </div>
             </div>
           ) : null}
         </>

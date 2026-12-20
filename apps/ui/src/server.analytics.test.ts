@@ -76,6 +76,25 @@ describe("SSR and proxy failures reach the PostHog exception seam (#14206)", () 
     await waiting[0];
   });
 
+  it("does not report a generic h3 response when the client aborted", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    ssr.respond = () =>
+      new Response(JSON.stringify({ unhandled: true, message: "HTTPError" }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await server.fetch(
+      new Request("https://metagraph.sh/subnets/64", { signal: AbortSignal.abort() }),
+      {},
+      {},
+    );
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain('"unhandled":true');
+    expect(captureBodies(fetchMock)).toHaveLength(0);
+  });
+
   it("reports a thrown SSR handler failure as an ssr $exception", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     ssr.respond = () => {

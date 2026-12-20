@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AnalyticsSection, DataTable, FactStrip, type DataTableColumn } from "@jsonbored/ui-kit";
+import {
+  AnalyticsSection,
+  DataTable,
+  FactStrip,
+  RankedRails,
+  type DataTableColumn,
+} from "@jsonbored/ui-kit";
 import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { accountPositionsQuery } from "@/lib/metagraphed/queries";
 import { RouterLink } from "@/components/metagraphed/router-link";
@@ -141,16 +147,63 @@ export function PositionsSection({
                   : `${formatNumber(pricedSubnets)} of ${formatNumber(heldSubnets)} held subnets priced`}
               </p>
               {stake.subnets.length > 0 ? (
-                <DataTable
-                  rows={stake.subnets}
-                  columns={stakeColumns}
-                  rowKey={(row) => String(row.netuid)}
-                  caption="Stake by subnet"
-                  link={RouterLink}
-                  source="account-stake-pools"
-                  mobile="cards"
-                  pageSize={10}
-                />
+                <div className="space-y-3">
+                  {pricedSubnets > 0 ? (
+                    <RankedRails
+                      items={[...stake.subnets]
+                        .filter((row) => row.stake_tao !== null)
+                        .sort((a, b) => (b.stake_tao ?? 0) - (a.stake_tao ?? 0))
+                        .slice(0, 10)
+                        .map((row) => ({
+                          key: String(row.netuid),
+                          label: nameOf(row.netuid),
+                          value: row.stake_tao ?? 0,
+                          secondary: row.stake_alpha,
+                          href: `/subnets/${row.netuid}`,
+                          detail: [
+                            {
+                              key: "alpha",
+                              label: "Alpha held",
+                              value: joinAmountUnit(formatNumber(row.stake_alpha), "α"),
+                            },
+                            {
+                              key: "hotkeys",
+                              label: "Hotkeys",
+                              value: formatNumber(row.hotkey_count),
+                            },
+                            {
+                              key: "priced",
+                              label: "Price time",
+                              value: formatAbsoluteTime(row.priced_at) ?? "Time unavailable",
+                            },
+                          ],
+                        }))}
+                      formatValue={(value) => joinAmountUnit(formatNumber(value), "τ")}
+                      formatSecondary={(value) => joinAmountUnit(formatNumber(value), "α")}
+                      scale="sqrt"
+                      max={Math.max(0, ...stake.subnets.map((row) => row.stake_tao ?? 0))}
+                      secondaryScale="own"
+                      columns={{
+                        value: "Value",
+                        name: "Subnet",
+                        track: "Relative",
+                        secondary: "Alpha held",
+                      }}
+                      ariaLabel="Account stake value by subnet"
+                      source="account-stake-pool-rails"
+                    />
+                  ) : null}
+                  <DataTable
+                    rows={stake.subnets}
+                    columns={stakeColumns}
+                    rowKey={(row) => String(row.netuid)}
+                    caption="Stake by subnet"
+                    link={RouterLink}
+                    source="account-stake-pools"
+                    mobile="cards"
+                    pageSize={10}
+                  />
+                </div>
               ) : null}
             </>
           ) : stakePending === false ? (

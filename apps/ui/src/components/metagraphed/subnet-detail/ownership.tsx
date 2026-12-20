@@ -1,4 +1,5 @@
-import { FactStrip, SectionHead, type FactCells } from "@jsonbored/ui-kit";
+import { FactStrip, RankedRails, SectionHead, type FactCells } from "@jsonbored/ui-kit";
+import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -29,6 +30,63 @@ function exactAlpha(raw: string) {
 function compactAlpha(raw: number) {
   const amount = raw / 1e9;
   return `${amount >= 1000 ? formatCompact(amount) : formatNumber(amount)} α`;
+}
+
+function ThresholdBar({ control }: { control: SubnetControl }) {
+  const leader = control.leader_percent;
+  const required = control.threshold_percent;
+  if (leader === null || required === null) return null;
+  const leaderWidth = Math.min(100, Math.max(0, leader));
+  const requiredPosition = Math.min(100, Math.max(0, required));
+  return (
+    <div className="grid gap-1">
+      <div
+        className="relative h-2 border-y border-rule"
+        role="img"
+        aria-label={`Leader share ${leader}% against required share ${required}%`}
+      >
+        <span
+          className="absolute inset-y-0 left-0 bg-[var(--chart-3)]"
+          style={{ width: `${leaderWidth}%` } as CSSProperties}
+          aria-hidden="true"
+        />
+        <span
+          className="absolute inset-y-[-2px] w-px bg-ink"
+          style={{ left: `${requiredPosition}%` } as CSSProperties}
+          aria-hidden="true"
+        />
+      </div>
+      <p className="text-11 text-ink-muted">
+        Leader share {formatNumber(leader)}% · required &gt; {formatNumber(required)}%
+      </p>
+    </div>
+  );
+}
+
+function ConvictionRails({ board }: { board: SubnetConviction }) {
+  if (board.leaderboard.length === 0) return null;
+  return (
+    <RankedRails
+      items={board.leaderboard.map((row) => ({
+        key: row.hotkey,
+        label: shortKey(row.hotkey),
+        value: row.conviction / 1e9,
+        secondary: row.locked_mass / 1e9,
+        href: `/accounts/${row.hotkey}`,
+        detail: [
+          { key: "locked", label: "Locked", value: compactAlpha(row.locked_mass) },
+          { key: "conviction", label: "Conviction", value: compactAlpha(row.conviction) },
+        ],
+      }))}
+      formatValue={(value) => compactAlpha(value * 1e9)}
+      formatSecondary={(value) => compactAlpha(value * 1e9)}
+      scale="sqrt"
+      secondaryScale="own"
+      columns={{ value: "Conviction", name: "Hotkey", track: "Relative", secondary: "Locked α" }}
+      ariaLabel="Conviction by hotkey"
+      source="subnet-conviction"
+    />
+  );
 }
 
 function Wallet({ label, address }: { label: string; address: string }) {
@@ -79,6 +137,8 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
         </dl>
       </div>
       {leader ? <FactStrip cells={cells} /> : null}
+      <ThresholdBar control={control} />
+      <ConvictionRails board={board} />
       <p>
         {challenger && gap != null && control.status !== "at_boundary" ? (
           <>

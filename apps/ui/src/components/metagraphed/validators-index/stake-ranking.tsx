@@ -1,4 +1,4 @@
-import { DataTable, type DataTableColumn } from "@jsonbored/ui-kit";
+import { DataTable, RankedRails, type DataTableColumn } from "@jsonbored/ui-kit";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import type { GlobalValidator } from "@/lib/metagraphed/types";
@@ -118,17 +118,51 @@ const COLUMNS: DataTableColumn<GlobalValidator>[] = [
 export function StakeRanking({ validators }: { validators: readonly GlobalValidator[] }) {
   const rows = stakeRankingRows(validators);
   return (
-    <DataTable
-      rows={rows}
-      columns={COLUMNS}
-      rowKey={(row) => row.hotkey}
-      caption={`${formatNumber(rows.length)} largest validators`}
-      rowHref={(row) => `/validators/${row.hotkey}`}
-      link={RouterLink}
-      source="validator-stake"
-      mobile="cards"
-      dense
-      storageKey="validator-stake-columns"
-    />
+    <div className="space-y-3">
+      {rows.length > 0 ? (
+        <RankedRails
+          items={rows.slice(0, 10).map((row) => ({
+            key: row.hotkey,
+            label: stakeRankingName(row),
+            value: row.total_stake_tao ?? 0,
+            ...(row.alpha_stake_tao === null ? {} : { secondary: row.alpha_stake_tao }),
+            href: `/validators/${row.hotkey}`,
+            detail: [
+              { key: "stake", label: "Stake", value: fmtStake(row.total_stake_tao) },
+              { key: "root", label: "Root", value: fmtStake(row.root_stake_tao) },
+              { key: "alpha", label: "Alpha", value: fmtStake(row.alpha_stake_tao) },
+              {
+                key: "share",
+                label: "Share",
+                value: formatPct(row.stake_dominance, 2),
+              },
+            ],
+          }))}
+          formatValue={fmtStake}
+          formatSecondary={fmtStake}
+          scale="sqrt"
+          columns={{
+            value: "Stake",
+            name: "Validator",
+            track: "Relative",
+            secondary: "Alpha (τ)",
+          }}
+          ariaLabel="Largest validators by pool-backed stake"
+          source="validator-stake-rails"
+        />
+      ) : null}
+      <DataTable
+        rows={rows}
+        columns={COLUMNS}
+        rowKey={(row) => row.hotkey}
+        caption={`${formatNumber(rows.length)} largest validators`}
+        rowHref={(row) => `/validators/${row.hotkey}`}
+        link={RouterLink}
+        source="validator-stake"
+        mobile="cards"
+        dense
+        storageKey="validator-stake-columns"
+      />
+    </div>
   );
 }

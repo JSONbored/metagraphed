@@ -161,8 +161,6 @@ export function mountBlankScreenWatchdog(opts: WatchdogOptions): () => void {
       return;
     }
 
-    opts.onReport?.(first);
-
     timers.push(
       setTimeout(() => {
         if (cancelled) return;
@@ -171,6 +169,8 @@ export function mountBlankScreenWatchdog(opts: WatchdogOptions): () => void {
           clearSessionFlag(RECOVERY_FLAG);
           return;
         }
+        // Report only the confirmed blank: a slow first paint is not an outage.
+        opts.onReport?.(second);
         // Guarded single hard reload per session.
         if (readRecentSessionFlag(RECOVERY_FLAG)) return;
         writeSessionFlag(RECOVERY_FLAG, String(Date.now()));
