@@ -337,6 +337,7 @@ describe("one GraphQL economics capture", () => {
         holdings { subnet_reserves_tao root_reserve_tao outside_reserves_tao
           subnet_count }
         root_stake_tao usd_per_tao issued_value_usd
+        tao_removal { mode burned_tao recycled_tao }
       }`,
       data,
     );
