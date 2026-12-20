@@ -18,7 +18,13 @@ import {
  * header, since the API and the site are different origins.
  */
 const SERVICE_DESC_LINK = `<https://${PRIMARY_DOMAIN}${ARTIFACT_BASE_PATH}/openapi.json>; rel="service-desc"; type="application/json"`;
-import { apiHeaders, ifNoneMatchSatisfied, weakEtag } from "./http.ts";
+import {
+  apiHeaders,
+  ifNoneMatchSatisfied,
+  linkHeader,
+  weakEtag,
+} from "./http.ts";
+import { routeQuerySchemasForPathname } from "../src/contracts.ts";
 import type { CacheProfile } from "./http.ts";
 import { latestPointer } from "./storage.ts";
 
@@ -102,6 +108,38 @@ interface EnvelopePayload {
   };
 }
 
+/**
+ * A common continuation for keyset feeds and time windows. A query-only
+ * reference resolves against the URL the client used, including any network
+ * prefix. Preserve only declared filters and discard old paging arguments.
+ */
+function continuationLink(request: Request, data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const { next_cursor: cursor, next_before: before } = data as Record<
+    string,
+    unknown
+  >;
+  // A row cursor can continue inside a block. Falling back to its height
+  // would skip the remaining events when a page ends mid-block.
+  const key = typeof cursor === "string" && cursor ? "cursor" : "before";
+  const value = key === "cursor" ? cursor : before;
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const url = new URL(request.url);
+  const schema = routeQuerySchemasForPathname(url.pathname);
+  if (!schema || !Object.hasOwn(schema.plain.shape, key)) return null;
+  const params = new URLSearchParams();
+  for (const [name, filter] of url.searchParams) {
+    if (
+      !["cursor", "offset", "before"].includes(name) &&
+      Object.hasOwn(schema.plain.shape, name)
+    ) {
+      params.append(name, filter);
+    }
+  }
+  params.set(key, String(value));
+  return linkHeader([{ uri: `?${params}`, rel: "next" }]);
+}
+
 // Cacheable success envelope with a weak ETag + 304 short-circuit; HEAD returns
 // headers only. cacheProfile selects the cache-control max-age via apiHeaders.
 export async function envelopeResponse(
@@ -148,7 +186,8 @@ export async function envelopeResponse(
   // Appended rather than set: several routes already send a pagination `Link`, and
   // overwriting it would trade one discovery problem for a worse one. Multiple
   // comma-separated values are exactly what the header is specified to carry.
-  const existingLink = headers.get("link");
+  const existingLink =
+    headers.get("link") ?? continuationLink(request, payload.data);
   headers.set(
     "link",
     existingLink ? `${existingLink}, ${SERVICE_DESC_LINK}` : SERVICE_DESC_LINK,

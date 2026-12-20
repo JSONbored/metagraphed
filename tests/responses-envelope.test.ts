@@ -187,3 +187,67 @@ test("the api index and the contracts artifact agree on where the spec is", asyn
   assert.equal((contracts as Row).openapi_url, "/metagraph/openapi.json");
   assert.equal(index.openapi_url, (contracts as Row).openapi_url);
 });
+
+test("feed links prefer an exact row cursor and preserve only declared filters", async () => {
+  const request = new Request(
+    "https://metagraph.sh/api/v1/chain-events?limit=2&pallet=Balances&before=99&cursor=1.2.3&extra=x",
+  );
+  const payload = {
+    data: { next_cursor: "1.2.1", next_before: 2 },
+    meta: {},
+  };
+  const page = await envelopeResponse(request, payload, "short");
+  const link = page.headers.get("link")!;
+  assert.ok(
+    link.startsWith('<?limit=2&pallet=Balances&cursor=1.2.1>; rel="next", '),
+  );
+  assert.match(link, /rel="service-desc"/);
+  const conditional = new Request(request, {
+    headers: { "if-none-match": page.headers.get("etag")! },
+  });
+  const unchanged = await envelopeResponse(conditional, payload, "short");
+  assert.equal(unchanged.status, 304);
+  assert.equal(unchanged.headers.get("link"), link);
+});
+
+test("feed links replace offset, continue empty windows and retain date precision", async () => {
+  for (const [path, data, expected] of [
+    ["blocks?offset=10&limit=5", { next_cursor: "123" }, "?limit=5&cursor=123"],
+    [
+      "chain-events?cursor=2.3.4",
+      { next_cursor: null, next_before: 2, events: [] },
+      "?before=2",
+    ],
+    [
+      "subnets/19/ohlc?days=7&interval=1d",
+      { next_before: "2026-12-01T00:00:00.000Z" },
+      "?days=7&interval=1d&before=2026-12-01T00%3A00%3A00.000Z",
+    ],
+  ] as const) {
+    const response = await envelopeResponse(
+      new Request(`https://metagraph.sh/api/v1/${path}`, { method: "HEAD" }),
+      { data, meta: {} },
+      "short",
+    );
+    assert.ok(
+      response.headers.get("link")!.includes(`<${expected}>; rel="next"`),
+    );
+  }
+});
+
+test("only a supported continuation on a known route adds a next link", async () => {
+  for (const [path, data] of [
+    ["blocks", null],
+    ["blocks", "none"],
+    ["blocks", { next_cursor: null }],
+    ["blocks", { next_before: 12 }],
+    ["unknown", { next_cursor: "123" }],
+  ] as const) {
+    const response = await envelopeResponse(
+      new Request(`https://metagraph.sh/api/v1/${path}`),
+      { data, meta: {} },
+      "short",
+    );
+    assert.doesNotMatch(response.headers.get("link")!, /rel="next"/);
+  }
+});
