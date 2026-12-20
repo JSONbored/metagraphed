@@ -19404,7 +19404,8 @@ export function mcpSafeErrorSummary(error: unknown): string {
       : error instanceof Error
         ? error.name
         : "Error";
-  const code = typeof row?.code === "string" && row.code.length > 0 ? row.code : undefined;
+  const code =
+    typeof row?.code === "string" && row.code.length > 0 ? row.code : undefined;
   return code ? `${name}: ${code}` : name;
 }
 

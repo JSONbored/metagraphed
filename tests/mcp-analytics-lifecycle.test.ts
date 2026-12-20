@@ -2475,7 +2475,9 @@ describe("monotonic timing and safe diagnostics", () => {
             call.properties.$mcp_duration_ms >= 0,
         );
       }
-      const failed = calls.find((call) => call.properties.$mcp_is_error === true);
+      const failed = calls.find(
+        (call) => call.properties.$mcp_is_error === true,
+      );
       assert.ok(failed);
       assert.equal(failed.properties.$mcp_error_code, "unknown_tool");
     } finally {
