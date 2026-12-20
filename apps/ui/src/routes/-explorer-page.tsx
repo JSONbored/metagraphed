@@ -390,7 +390,14 @@ export function ExplorerPage() {
               .join(", "),
     },
     { key: "stage", label: "Stage", kind: "status", value: (row) => row.stage.replace("_", " ") },
-    { key: "consensus", label: "Consensus", kind: "status", value: (row) => row.epoch_consensus },
+    {
+      key: "consensus",
+      label: "Consensus",
+      kind: "status",
+      // "null" is the chain's name for the consensus mode that runs no
+      // consensus; printed bare it reads as a missing value.
+      value: (row) => (row.epoch_consensus === "null" ? "null consensus" : row.epoch_consensus),
+    },
   ];
 
   const govColumns: DataTableColumn<GovernanceRow>[] = [
@@ -491,7 +498,13 @@ export function ExplorerPage() {
           }
           // The same extrinsics' EVM side: the newest Ethereum.Executed
           // transactions, each linking to its event.
-          after={<EvmTransactionsTable enabled={throughputNearViewport} />}
+          after={
+            // The section is a two-column grid at desktop width; without the
+            // span the table is auto-placed in the narrow heading column.
+            <div className="lg:col-span-2">
+              <EvmTransactionsTable enabled={throughputNearViewport} />
+            </div>
+          }
           // Per-module totals for the window, not an hourly series:
           // /chain/calls publishes the former and nothing else.
           //
@@ -557,7 +570,13 @@ export function ExplorerPage() {
           }
           visual={
             movement === "fees" ? (
-              !feesNearViewport || fees.isPending ? (
+              fees.isError ? (
+                <ErrorState
+                  error={fees.error}
+                  context="daily fees"
+                  onRetry={() => void fees.refetch()}
+                />
+              ) : !feesNearViewport || fees.isPending ? (
                 <LineWithWindow
                   id="chain-fees"
                   points={[]}
@@ -637,7 +656,13 @@ export function ExplorerPage() {
           question="Where stake moved."
           visualRef={flowRef}
           visual={
-            !flowNearViewport || flow.isPending ? (
+            flow.isError ? (
+              <ErrorState
+                error={flow.error}
+                context="stake flow"
+                onRetry={() => void flow.refetch()}
+              />
+            ) : !flowNearViewport || flow.isPending ? (
               <RankedRails
                 items={[]}
                 formatValue={(value) => fmtTao(value, 0)}
@@ -740,7 +765,13 @@ export function ExplorerPage() {
           question="How much of this block’s emission did each subnet receive?"
           visualRef={emissionRef}
           visual={
-            !emissionNearViewport || pipeline.isPending ? (
+            pipeline.isError ? (
+              <ErrorState
+                error={pipeline.error}
+                context="the emission pipeline"
+                onRetry={() => void pipeline.refetch()}
+              />
+            ) : !emissionNearViewport || pipeline.isPending ? (
               <RankedRails
                 items={[]}
                 formatValue={(value: number) => fmtShare(value, 3)}
