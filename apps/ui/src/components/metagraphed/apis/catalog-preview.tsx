@@ -83,9 +83,10 @@ function PreviewForm({ scope }: { scope: string }) {
           setSubmission((previous) => previous + 1);
         }}
       >
-        <label className="grid min-w-0 gap-1">
-          Dataset
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor="preview-dataset">Dataset</label>
           <select
+            id="preview-dataset"
             className={control}
             value={template}
             onChange={(event) => {
@@ -103,7 +104,7 @@ function PreviewForm({ scope }: { scope: string }) {
               </optgroup>
             ))}
           </select>
-        </label>
+        </div>
         {previewFields(template).map((field) => (
           <label key={field} className="grid min-w-0 gap-1">
             {labels[field]}

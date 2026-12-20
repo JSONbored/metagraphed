@@ -12,7 +12,9 @@ test("the API catalog requests the selected dataset only on submission", async (
   await gotoThroughRestart(page, "/apis");
   await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
   await page.getByText("Explore public API data").click();
-  await page.getByLabel("Dataset", { exact: true }).selectOption({ label: "Neuron" });
+  const dataset = page.getByRole("combobox", { name: "Dataset", exact: true });
+  await expect(dataset).toBeVisible();
+  await dataset.selectOption({ label: "Neuron" });
   await page.getByLabel("Subnet ID", { exact: true }).fill("160");
   const uid = page.getByLabel("Neuron UID");
   await uid.fill("0");
