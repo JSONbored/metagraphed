@@ -102,6 +102,48 @@ async function cost(
   };
 }
 
+// Sub-millisecond execution times are sensitive to a single scheduling pause.
+// Warm both shapes by checking their results first, then alternate which runs
+// first. Compare the median full page in each shape, including every probe.
+async function pageCosts(
+  render: ReturnType<typeof chainCoreExtrinsicRows>,
+  keys: [number, number][],
+) {
+  const probes = keys.map((key) =>
+    chainCoreExtrinsicRows(COLUMNS, "finney", [key]),
+  );
+  const read = async (queries: (typeof render)[]) => {
+    const rows: unknown[] = [];
+    for (const { sql, params } of queries) {
+      const result = await client.query(toPositionalPlaceholders(sql), params);
+      rows.push(...result.rows);
+    }
+    return rows;
+  };
+  assert.deepEqual(await read([render]), await read(probes));
+
+  const measure = async (queries: (typeof render)[]) => {
+    let ms = 0;
+    let pages = 0;
+    for (const { sql, params } of queries) {
+      const spent = await cost(sql, params);
+      ms += spent.ms;
+      pages += spent.pages;
+    }
+    return { ms, pages };
+  };
+  const together = [];
+  const apart = [];
+  for (let round = 0; round < 7; round++) {
+    if (round % 2 === 0) together.push(await measure([render]));
+    apart.push(await measure(probes));
+    if (round % 2 === 1) together.push(await measure([render]));
+  }
+  const median = (samples: { ms: number; pages: number }[]) =>
+    samples.sort((a, b) => a.ms - b.ms)[Math.floor(samples.length / 2)]!;
+  return { together: median(together), apart: median(apart) };
+}
+
 /** One statement's plan with its buffers, printed whole for the run's log
  * and returned for assertions on its shape. */
 async function plan(name: string, sql: string, params: unknown[] = []) {
@@ -558,36 +600,16 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     );
     const openRender = chainCoreExtrinsicRows(COLUMNS, "finney", openKeys);
     assert.equal(openRender.sql.split(" UNION ALL ").length, 1);
-    const openTogether = await cost(openRender.sql, openRender.params);
-    const openRead = (
-      await client.query(
-        toPositionalPlaceholders(openRender.sql),
-        openRender.params,
-      )
-    ).rows;
-    let openApart = 0;
-    let openApartMs = 0;
-    const openRows: unknown[] = [];
-    for (const key of openKeys) {
-      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
-      const spent = await cost(one.sql, one.params);
-      openApart += spent.pages;
-      openApartMs += spent.ms;
-      openRows.push(
-        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
-          .rows,
-      );
-    }
-    assert.deepEqual(openRead, openRows);
+    const open = await pageCosts(openRender, openKeys);
     measured.open_render = {
-      together: openTogether,
-      apart_pages: openApart,
-      apart_ms: openApartMs,
+      together: open.together,
+      apart_pages: open.apart.pages,
+      apart_ms: open.apart.ms,
     };
     await plan("open-render", openRender.sql, openRender.params);
     assert.ok(
-      openTogether.ms <= openApartMs,
-      `one run ${openTogether.ms} ms, one lookup a key ${openApartMs} ms`,
+      open.together.ms <= open.apart.ms,
+      `one run ${open.together.ms} ms, one lookup a key ${open.apart.ms} ms`,
     );
 
     // The window also decides which shape a page takes: wider runs mean
@@ -602,36 +624,16 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     );
     const spreadRender = chainCoreExtrinsicRows(COLUMNS, "finney", spreadKeys);
     assert.equal(spreadRender.sql.split(" UNION ALL ").length, 3);
-    const spreadTogether = await cost(spreadRender.sql, spreadRender.params);
-    const spreadRead = (
-      await client.query(
-        toPositionalPlaceholders(spreadRender.sql),
-        spreadRender.params,
-      )
-    ).rows;
-    let spreadApart = 0;
-    let spreadApartMs = 0;
-    const spreadRows: unknown[] = [];
-    for (const key of spreadKeys) {
-      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
-      const spent = await cost(one.sql, one.params);
-      spreadApart += spent.pages;
-      spreadApartMs += spent.ms;
-      spreadRows.push(
-        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
-          .rows,
-      );
-    }
-    assert.deepEqual(spreadRead, spreadRows);
+    const spread = await pageCosts(spreadRender, spreadKeys);
     measured.spread_render = {
-      together: spreadTogether,
-      apart_pages: spreadApart,
-      apart_ms: spreadApartMs,
+      together: spread.together,
+      apart_pages: spread.apart.pages,
+      apart_ms: spread.apart.ms,
     };
     await plan("spread-render", spreadRender.sql, spreadRender.params);
     assert.ok(
-      spreadTogether.ms <= spreadApartMs,
-      `spread runs ${spreadTogether.ms} ms, one lookup a key ${spreadApartMs} ms`,
+      spread.together.ms <= spread.apart.ms,
+      `spread runs ${spread.together.ms} ms, one lookup a key ${spread.apart.ms} ms`,
     );
   });
 
