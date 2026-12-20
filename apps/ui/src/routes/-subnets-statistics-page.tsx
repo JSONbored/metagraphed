@@ -18,6 +18,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
@@ -224,33 +225,36 @@ export function SubnetStatisticsPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[
-              { label: "Subnets", href: "/subnets" },
-              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
-              { label: "Statistics" },
-            ]}
-            name={`SN${netuid} statistics`}
-            sentence={
-              <FactSentence>
-                The subnet day by day, every series the chain record keeps.{" "}
-                <Fact>
-                  {anyPending
-                    ? "loading days"
-                    : `${formatNumber(rows.length)} days with a reading over ${window}`}
-                </Fact>{" "}
-                {latest ? <Fact>through {latest.day}</Fact> : null}
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              updatedAt: history.data?.meta?.generated_at ?? null,
-              source: "chain-direct daily snapshots",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <>
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[
+                { label: "Subnets", href: "/subnets" },
+                { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+                { label: "Statistics" },
+              ]}
+              name={`SN${netuid} statistics`}
+              sentence={
+                <FactSentence>
+                  The subnet day by day, every series the chain record keeps.{" "}
+                  <Fact>
+                    {anyPending
+                      ? "loading days"
+                      : `${formatNumber(rows.length)} days with a reading over ${window}`}
+                  </Fact>{" "}
+                  {latest ? <Fact>through {latest.day}</Fact> : null}
+                </FactSentence>
+              }
+              cells={cells}
+              live={{
+                updatedAt: history.data?.meta?.generated_at ?? null,
+                source: "chain-direct daily snapshots",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+            <SubnetNavigation netuid={netuid} />
+          </>
         }
       >
         <AnalyticsSection

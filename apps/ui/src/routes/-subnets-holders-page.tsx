@@ -15,6 +15,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
@@ -226,41 +227,44 @@ export function SubnetHoldersPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[
-              { label: "Subnets", href: "/subnets" },
-              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
-              { label: "Holders" },
-            ]}
-            name={`SN${netuid} holders`}
-            sentence={
-              <FactSentence>
-                Who owns the subnet&apos;s alpha, and how concentrated it is.{" "}
-                <Fact>
-                  {holders.isPending
-                    ? "loading holders"
-                    : answer?.holder_count != null
-                      ? `${formatNumber(answer.holder_count)} coldkeys hold alpha`
-                      : "holder count unavailable"}
-                </Fact>{" "}
-                <Fact>
-                  {concentration.isPending
-                    ? "loading concentration"
-                    : entityStake?.nakamoto_coefficient != null
-                      ? `${formatNumber(entityStake.nakamoto_coefficient)} owners hold a majority of UID stake`
-                      : "concentration unavailable"}
-                </Fact>
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              updatedAt: answer?.captured_at ?? null,
-              source: "chain-direct positions",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <>
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[
+                { label: "Subnets", href: "/subnets" },
+                { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+                { label: "Holders" },
+              ]}
+              name={`SN${netuid} holders`}
+              sentence={
+                <FactSentence>
+                  Who owns the subnet&apos;s alpha, and how concentrated it is.{" "}
+                  <Fact>
+                    {holders.isPending
+                      ? "loading holders"
+                      : answer?.holder_count != null
+                        ? `${formatNumber(answer.holder_count)} coldkeys hold alpha`
+                        : "holder count unavailable"}
+                  </Fact>{" "}
+                  <Fact>
+                    {concentration.isPending
+                      ? "loading concentration"
+                      : entityStake?.nakamoto_coefficient != null
+                        ? `${formatNumber(entityStake.nakamoto_coefficient)} owners hold a majority of UID stake`
+                        : "concentration unavailable"}
+                  </Fact>
+                </FactSentence>
+              }
+              cells={cells}
+              live={{
+                updatedAt: answer?.captured_at ?? null,
+                source: "chain-direct positions",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+            <SubnetNavigation netuid={netuid} />
+          </>
         }
       >
         <AnalyticsSection

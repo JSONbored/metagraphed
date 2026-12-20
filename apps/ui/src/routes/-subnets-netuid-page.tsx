@@ -18,6 +18,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { StakeUnstakeLauncher } from "@/components/metagraphed/stake-unstake-launcher";
 import { WatchEntitySheet } from "@/components/metagraphed/watch-entity-sheet";
@@ -360,6 +361,7 @@ export function SubnetDetailPage() {
                   void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
               }}
             />
+            <SubnetNavigation netuid={netuid} />
           </section>
         }
       >

@@ -19,6 +19,7 @@ import {
   type StackedColumn,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { ErrorState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
 import {
@@ -315,33 +316,36 @@ export function SubnetDistributionPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[
-              { label: "Subnets", href: "/subnets" },
-              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
-              { label: "Distribution" },
-            ]}
-            name={`SN${netuid} distribution`}
-            sentence={
-              <FactSentence>
-                How the subnet&apos;s {meta.label.toLowerCase()} spreads across its UIDs.{" "}
-                <Fact>{formatNumber(current.zero)} UIDs at zero</Fact>{" "}
-                <Fact>
-                  {card?.top_10pct_share == null
-                    ? `${formatNumber(current.measured)} UIDs measured`
-                    : `the top 10% hold ${formatPct(card.top_10pct_share, 1)}`}
-                </Fact>
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              updatedAt: metagraph.captured_at ?? result.meta?.generated_at ?? null,
-              source: "chain-direct metagraph",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <>
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[
+                { label: "Subnets", href: "/subnets" },
+                { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+                { label: "Distribution" },
+              ]}
+              name={`SN${netuid} distribution`}
+              sentence={
+                <FactSentence>
+                  How the subnet&apos;s {meta.label.toLowerCase()} spreads across its UIDs.{" "}
+                  <Fact>{formatNumber(current.zero)} UIDs at zero</Fact>{" "}
+                  <Fact>
+                    {card?.top_10pct_share == null
+                      ? `${formatNumber(current.measured)} UIDs measured`
+                      : `the top 10% hold ${formatPct(card.top_10pct_share, 1)}`}
+                  </Fact>
+                </FactSentence>
+              }
+              cells={cells}
+              live={{
+                updatedAt: metagraph.captured_at ?? result.meta?.generated_at ?? null,
+                source: "chain-direct metagraph",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+            <SubnetNavigation netuid={netuid} />
+          </>
         }
       >
         <AnalyticsSection

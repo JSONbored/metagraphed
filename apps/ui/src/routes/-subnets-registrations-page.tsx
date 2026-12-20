@@ -16,6 +16,7 @@ import {
   type RawRow,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { HistoryPageControls } from "@/components/metagraphed/history-page-controls";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
@@ -374,42 +375,46 @@ export function SubnetRegistrationsPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[
-              { label: "Subnets", href: "/subnets" },
-              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
-              { label: "Registrations" },
-            ]}
-            name={`SN${netuid} registrations`}
-            sentence={
-              <FactSentence>
-                Who arrives, what it costs, and whom each arrival displaces.{" "}
-                <Fact>
-                  {registrations.isPending
-                    ? "loading registrations"
-                    : reg
-                      ? `${formatNumber(reg.registrations)} registrations in ${window}`
-                      : "registrations unavailable"}
-                </Fact>{" "}
-                <Fact>
-                  {deregistrations.isPending
-                    ? "loading evictions"
-                    : `${formatNumber(shortTenureCount(evictions))} evicted within a day`}
-                </Fact>
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              // The route dates itself by its newest point. A response carrying
-              // no generated_at (a cached or degraded envelope) still has the
-              // points it was built from, so the hero reads their newest.
-              updatedAt: burn.data?.meta?.generated_at ?? newestObservedAt(burn.data?.data.points),
-              source: "chain-direct",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <>
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[
+                { label: "Subnets", href: "/subnets" },
+                { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+                { label: "Registrations" },
+              ]}
+              name={`SN${netuid} registrations`}
+              sentence={
+                <FactSentence>
+                  Who arrives, what it costs, and whom each arrival displaces.{" "}
+                  <Fact>
+                    {registrations.isPending
+                      ? "loading registrations"
+                      : reg
+                        ? `${formatNumber(reg.registrations)} registrations in ${window}`
+                        : "registrations unavailable"}
+                  </Fact>{" "}
+                  <Fact>
+                    {deregistrations.isPending
+                      ? "loading evictions"
+                      : `${formatNumber(shortTenureCount(evictions))} evicted within a day`}
+                  </Fact>
+                </FactSentence>
+              }
+              cells={cells}
+              live={{
+                // The route dates itself by its newest point. A response carrying
+                // no generated_at (a cached or degraded envelope) still has the
+                // points it was built from, so the hero reads their newest.
+                updatedAt:
+                  burn.data?.meta?.generated_at ?? newestObservedAt(burn.data?.data.points),
+                source: "chain-direct",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+            <SubnetNavigation netuid={netuid} />
+          </>
         }
       >
         <AnalyticsSection
