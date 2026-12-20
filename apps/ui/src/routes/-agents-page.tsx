@@ -254,6 +254,9 @@ export function AgentsPage() {
               </span>
               <div className="mg-agent-connection-meta" aria-label="Connection properties">
                 {transport ? <span>{transport}</span> : null}
+                {/* Said here because a connect without credentials is answered
+                    with 401, and nothing else on this panel mentions it. */}
+                <span>OAuth sign-in or API key</span>
                 <span>Tool discovery</span>
                 <span>Full registry callable</span>
               </div>

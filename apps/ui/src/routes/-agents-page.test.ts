@@ -20,6 +20,8 @@ describe("agents connection surface", () => {
     expect(connect).toContain("Recommended endpoint");
     expect(connect).toContain("Full registry callable");
     expect(connect).toContain("Tool discovery");
+    // A connect without credentials is refused; the panel has to say so.
+    expect(connect).toContain("OAuth sign-in or API key");
     expect(page).toContain("?catalog=full");
     expect(page).toContain('mcp?.transport === "streamable-http"');
     expect(page).toContain('"Streamable HTTP"');
