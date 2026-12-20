@@ -248,7 +248,7 @@ test("shared lifetime reads s-maxage ahead of max-age", () => {
 
 test("installing leaves a runtime's own Cache API in place", async () => {
   const target = globalThis as unknown as { caches?: CacheStorage };
-  const release = installProcessEdgeCache({ maxBytes: 16 });
+  const release = installProcessEdgeCache();
   const installed = target.caches!;
   await installed.default.put(KEY, cacheable("payload"));
   assert.equal(await (await installed.default.match(KEY))?.text(), "payload");
