@@ -3210,7 +3210,8 @@ export const UNTRUSTED_DATA_NOTE =
 export const MCP_DISCOVERY_INSTRUCTIONS =
   "Use search_tools to find tools for Bittensor subnets, chain data, accounts, " +
   "history, economics, RPC access and integrations. Search by task keywords or " +
-  "exact name; each page returns up to three complete definitions. Follow " +
+  "exact name. Each page returns up to three complete definitions by default. " +
+  "Set compact=true for just call inputs and permissions. Follow " +
   "next_cursor for more. Use invoke_read_tool for targets annotated readOnlyHint; " +
   "use invoke_tool for other targets after reviewing their permissions. Both " +
   "return complete target results and enforce target validation, authentication, " +
@@ -6817,9 +6818,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Discover tools for a task",
     description:
       "Search the full tool catalog without loading it into context. Supply " +
-      "task keywords or an exact tool name. Returns up to three unchanged " +
+      "task keywords or an exact tool name. Returns up to three complete " +
       "definitions, including input/output schemas, annotations and auth " +
-      "requirements. Follow next_cursor with the same query for more matches. " +
+      "requirements. Set compact=true to omit output schemas and optional " +
+      "analytics fields. Follow next_cursor with the same query for more matches. " +
       "Use invoke_read_tool for readOnlyHint targets or invoke_tool for other " +
       "targets through clients that only allow listed tools.",
     inputSchema: inputJsonSchema(SearchToolsInputSchema),
@@ -6842,7 +6844,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         );
         return {
           ...matches,
-          tools: matches.tools.map(cataloguedToolDefinition),
+          tools: matches.tools.map(
+            parsed.data.compact
+              ? compactToolDefinition
+              : cataloguedToolDefinition,
+          ),
         };
       } catch {
         throw toolError(
@@ -18122,6 +18128,24 @@ function cataloguedToolDefinition(tool: McpToolDefinition) {
   if (cached) return cached;
   const definition = freezeCatalogue(buildToolDefinition(tool));
   NORMALIZED_TOOL_DEFINITIONS.set(tool, definition);
+  return definition;
+}
+
+/** Preserve every target constraint and permission. The three analytics
+ * fields belong to the call envelope and are optional at dispatch. */
+function compactToolDefinition(tool: McpToolDefinition) {
+  const definition = { ...cataloguedToolDefinition(tool) };
+  delete definition.outputSchema;
+  const schema = definition.inputSchema;
+  const properties = { ...schema.properties };
+  delete properties[MCP_INTENT_ARG];
+  delete properties[MCP_CONVERSATION_ARG];
+  delete properties[MCP_LLM_MODEL_ARG];
+  definition.inputSchema = {
+    ...schema,
+    properties,
+    required: schema.required!.filter((name) => name !== MCP_INTENT_ARG),
+  };
   return definition;
 }
 
