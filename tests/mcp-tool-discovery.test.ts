@@ -277,6 +277,14 @@ describe("bounded tool discovery", () => {
     assert.doesNotMatch(JSON.stringify(events), /zzzzexample|private input/);
   });
 
+  test("a bridged call uses the category of the target", async () => {
+    const { events } = await call("invoke_read_tool", {
+      name: "get_account_funding",
+      arguments: {},
+    });
+    assert.equal(events[0].toolCategory, "accounts");
+  });
+
   test("exact discovery preserves every advertised field and substantially reduces context", async () => {
     const full = listToolDefinitions();
     const { body } = await call("search_tools", {

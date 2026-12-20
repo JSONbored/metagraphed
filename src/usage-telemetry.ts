@@ -41,7 +41,6 @@ import { ErrorTracking } from "@posthog/core";
 import { z } from "zod";
 
 import { registerModuleStateReset } from "./module-state-registry.ts";
-import { MCP_TOOL_CATEGORIES } from "./mcp-tool-category.ts";
 import type { FeedbackInput } from "../schemas-src/mcp-tools/feedback.ts";
 
 // Official @posthog/mcp MCP Analytics contract values. The package's only
@@ -1725,6 +1724,7 @@ export function normalizeMcpLlmModel(value: unknown): string | undefined {
 export interface McpToolCallEvent extends McpServerIdentity {
   searchResultCount?: number;
   feedback?: FeedbackInput;
+  toolCategory?: string;
   /**
    * Operation-local D1 measurements on the existing native event. Durations
    * sum boundary calls, which may overlap; SQL time is a subset of D1 time.
@@ -1874,6 +1874,7 @@ export type McpCallContext = McpServerIdentity & {
     McpToolCallEvent,
     | "toolName"
     | "execToolCallName"
+    | "toolCategory"
     | "taskId"
     | "toolDescription"
     | "inputKeys"
@@ -1905,7 +1906,7 @@ function assignMcpCallContext(
   if (execToolCallName !== undefined) {
     properties.$mcp_exec_tool_call_name = execToolCallName;
   }
-  const category = MCP_TOOL_CATEGORIES.get(execToolCallName ?? toolName ?? "");
+  const category = sanitizeLabel(event.toolCategory);
   if (category) properties.$mcp_tool_category = category;
   const taskId = sanitizeLabel(event.taskId);
   if (taskId !== undefined) {

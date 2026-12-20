@@ -40,6 +40,7 @@ describe("MCP product events exclude operational traffic", () => {
       env,
       {
         toolName: "send_feedback",
+        toolCategory: "feedback",
         durationMs: 1,
         isError: false,
         feedback: {
@@ -63,8 +64,16 @@ describe("MCP product events exclude operational traffic", () => {
   test("category follows the effective tool and empty searches keep a measured zero", async () => {
     const { events, deps } = captures();
     for (const attrs of [
-      { toolName: "invoke_read_tool", execToolCallName: "get_account_funding" },
-      { toolName: "search_tools", searchResultCount: 0 },
+      {
+        toolName: "invoke_read_tool",
+        execToolCallName: "get_account_funding",
+        toolCategory: "accounts",
+      },
+      {
+        toolName: "search_tools",
+        searchResultCount: 0,
+        toolCategory: "discovery",
+      },
       { toolName: "arbitrary" },
     ]) {
       await recordMcpToolCallEvent(
