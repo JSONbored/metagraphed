@@ -50,13 +50,17 @@ function LifecycleRail({ entries }: { entries: SubnetTimelineEntry[] }) {
               key={eventAnchor(entry, index)}
               role="listitem"
               href={`#${eventAnchor(entry, index)}`}
-              title={`${kind.label} · block ${formatNumber(entry.block_number)}${entry.observed_at ? ` · ${entry.observed_at}` : ""}`}
+              title={`${kind.label} · block ${formatNumber(entry.block_number)}${
+                entry.observed_at ? ` · ${entry.observed_at}` : ""
+              }`}
               aria-label={`${kind.label} at block ${formatNumber(entry.block_number)}`}
               className="mg-focus-ring absolute top-2.5 size-3 border border-[var(--swatch)] bg-[var(--swatch)]"
-              style={{
-                left: `calc(${Math.min(100, Math.max(0, position))}% - 6px)`,
-                "--swatch": `var(--chart-${kind.color})`,
-              } as CSSProperties}
+              style={
+                {
+                  left: `calc(${Math.min(100, Math.max(0, position))}% - 6px)`,
+                  "--swatch": `var(--chart-${kind.color})`,
+                } as CSSProperties
+              }
             />
           );
         })}
@@ -127,12 +131,12 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
             <LifecycleRail entries={entries} />
             <div className="max-w-56">
               <ChangeKind
-              value={kind}
-              onChange={(value) => {
-                setKind(value);
-                setShownCount(ENTRIES_SHOWN);
-              }}
-            />
+                value={kind}
+                onChange={(value) => {
+                  setKind(value);
+                  setShownCount(ENTRIES_SHOWN);
+                }}
+              />
             </div>
           </>
         ) : null}
@@ -188,9 +192,9 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
                   timeline.complete_from === null
                     ? ""
                     : ` · complete from block ${formatNumber(timeline.complete_from)}`
-                 }${timeline.walked ? "" : " · earlier registrations not yet read"}${
-                   timeline.entries.length >= 2000 ? " · the first 2,000 entries are shown" : ""
-                 } · chain state`}
+                }${timeline.walked ? "" : " · earlier registrations not yet read"}${
+                  timeline.entries.length >= 2000 ? " · the first 2,000 entries are shown" : ""
+                } · chain state`}
       </p>
     </section>
   );
