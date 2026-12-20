@@ -14,6 +14,7 @@ import { EntityHero, Fact, FactSentence, Raw, Toaster } from "@jsonbored/ui-kit"
 import { reportError } from "../lib/error-reporting";
 import { boundedPathname } from "../lib/telemetry-metadata";
 import { initAnalytics, capturePageview, syncReplayPolicy } from "../lib/analytics";
+import { watchOutboundLinks } from "../lib/analytics-events";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 import { HEALTH_PALETTE_BOOTSTRAP_SCRIPT } from "@/lib/health-palette";
 import { GlobalErrorBoundary } from "@/components/metagraphed/global-error-boundary";
@@ -146,11 +147,16 @@ export function RootComponent() {
     // (#8270) -- a client-side navigation into /settings would otherwise keep
     // recording a page that renders API keys and signing secrets.
     syncReplayPolicy(window.location.pathname);
-    return router.subscribe("onResolved", (event) => {
+    const stopOutbound = watchOutboundLinks();
+    const unsubscribe = router.subscribe("onResolved", (event) => {
       if (!event.hrefChanged) return;
       capturePageview(window.location.href);
       syncReplayPolicy(window.location.pathname);
     });
+    return () => {
+      stopOutbound();
+      unsubscribe();
+    };
   }, [router]);
 
   useEffect(() => {

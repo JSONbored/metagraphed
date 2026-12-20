@@ -459,6 +459,13 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     if (lastTracked.current === debounced) return;
     lastTracked.current = debounced;
     trackQuery(debounced, allHits.length);
+    // The same settle, as a real product event (#14231): its length and
+    // result count only. The query text stays in this browser.
+    captureProductEvent("search_settled", {
+      surface: "palette",
+      query_length: debounced.trim().length,
+      result_count: allHits.length,
+    });
   }, [debounced, isFetching, allHits.length]);
 
   const recentSet = useMemo(() => new Set(recent.map((r) => r.toLowerCase())), [recent]);
@@ -629,6 +636,11 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     (target: Target, kind: string, openNew = false) => {
       if (debounced) pushRecent(debounced);
       trackSelection(kind);
+      captureProductEvent("search_result_selected", {
+        surface: "palette",
+        kind,
+        external: "external" in target,
+      });
       if ("external" in target) {
         window.open(target.external, "_blank", "noopener,noreferrer");
         onOpenChange(false);

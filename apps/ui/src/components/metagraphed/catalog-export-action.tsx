@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { captureProductEvent } from "@/lib/analytics-events";
 
 /** Complete, checked catalog walks belong to the catalog routes, not the shared table. */
 export function CatalogExportAction<Row>({
@@ -48,6 +49,7 @@ export function CatalogExportAction<Row>({
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
+      captureProductEvent("csv_exported", { row_count: rows.length });
     } catch (error) {
       if (!controller.signal.aborted) {
         setExportError(error instanceof Error ? error.message : "CSV export failed. Try again.");
