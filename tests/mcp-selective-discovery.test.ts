@@ -198,7 +198,9 @@ describe("select tools before normalizing their complete definitions", () => {
       found.push(...result.tools);
       cursor = result.next_cursor ?? undefined;
     } while (cursor);
-    assert.deepEqual(found, expected);
+    // Every match once; pages come in relevance order, not declaration order.
+    const byName = (a: Row, b: Row) => a.name.localeCompare(b.name);
+    assert.deepEqual([...found].sort(byName), [...expected].sort(byName));
     assert.equal(work.calls, expected.length * 2);
     const discovery = listToolDefinitions("discovery");
     const core = listToolDefinitions("core");
