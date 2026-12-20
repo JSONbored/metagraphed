@@ -19,6 +19,8 @@ import {
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
+import { MechanismsEvidence } from "@/components/metagraphed/subnet-detail/mechanisms";
+import { GammaEvidence } from "@/components/metagraphed/subnet-detail/gamma";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
@@ -61,6 +63,8 @@ const SECTIONS = [
   { id: "trend", name: "Trend" },
   { id: "daily", name: "Daily" },
   { id: "changes", name: "Changes" },
+  { id: "mechanisms", name: "Mechanisms" },
+  { id: "gamma", name: "Gamma" },
 ] as const;
 
 function ApiSources({ paths }: { paths: string[] }) {
@@ -396,6 +400,8 @@ export function SubnetStatisticsPage() {
           }
           footnote={`${snapshotCount(hyperparams.data?.data.entry_count ?? null)}, each a change the chain recorded · chain-direct`}
         />
+        <MechanismsEvidence netuid={netuid} />
+        <GammaEvidence netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} statistics API`} />
       </AnalyticsPage>
     </AppShell>
