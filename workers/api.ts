@@ -5763,7 +5763,11 @@ function recordRestPolicy(
 ) {
   markRequestAuthTier(request, result.tier, result.accountId);
   const scope = restPolicy.getStore();
-  if (scope && result.allowed && rateLimiterBinding(env, result.policy.envVar)) {
+  if (
+    scope &&
+    result.allowed &&
+    rateLimiterBinding(env, result.policy.envVar)
+  ) {
     scope.policy = result.policy;
   }
 }
