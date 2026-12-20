@@ -10,6 +10,8 @@ import {
   cadencePoints,
   cadenceRange,
   confirmedSummary,
+  dispatchOutcome,
+  nestedCalls,
   eventArgRows,
   extrinsicEventsEmpty,
   eventExtrinsicHref,
@@ -114,6 +116,12 @@ describe("eventsByPallet", () => {
 });
 
 describe("argRows", () => {
+  it("preserves flat arguments without guessing a denomination", () => {
+    expect(argRows({ amount: "99999999999999999", enabled: false })).toEqual([
+      { key: "0-amount", name: "amount", value: "99999999999999999", type: null },
+      { key: "1-enabled", name: "enabled", value: "false", type: null },
+    ]);
+  });
   it("keeps name, type and a stringified value", () => {
     expect(
       argRows([
@@ -158,6 +166,39 @@ describe("argRows", () => {
   it("is empty when the tier decoded no arguments", () => {
     expect(argRows(undefined)).toEqual([]);
     expect(argRows([] as Extrinsic["call_args"])).toEqual([]);
+  });
+});
+
+describe("execution receipt", () => {
+  it("keeps nested positions and opaque children across both encodings", () => {
+    const leaf = { name: "Balances", values: [{ name: "transfer_keep_alive", values: {} }] };
+    const proxy = { call_module: "Proxy", call_function: "proxy", call_args: { call: leaf } };
+    expect(nestedCalls([{ name: "calls", value: [proxy, "0x00", leaf] }])).toEqual({
+      complete: true,
+      rows: [
+        { path: "1", call: "Proxy.proxy" },
+        { path: "1.1", call: "Balances.transfer_keep_alive" },
+        { path: "2", call: "Undecoded call" },
+        { path: "3", call: "Balances.transfer_keep_alive" },
+      ],
+    });
+    expect(nestedCalls({}).rows).toEqual([]);
+    expect(nestedCalls({ calls: Array(101).fill(leaf) }).complete).toBe(false);
+  });
+  it("distinguishes wrapper success from an interrupted batch and links the event", () => {
+    const event = {
+      pallet: "Utility",
+      method: "BatchInterrupted",
+      block_number: 10,
+      event_index: 0,
+    };
+    expect(dispatchOutcome(true, [event])).toMatchObject({ href: "/events/10/0" });
+    expect(
+      dispatchOutcome(false, [{ ...event, pallet: "System", method: "ExtrinsicFailed" }])?.href,
+    ).toBe("/events/10/0");
+    expect(dispatchOutcome(false, [])?.href).toBeNull();
+    expect(dispatchOutcome(null, [])?.message).toContain("not been decoded");
+    expect(dispatchOutcome(true, [])).toBeNull();
   });
 });
 

@@ -33,6 +33,8 @@ import {
   argDisplay,
   argRows,
   confirmedSummary,
+  dispatchOutcome,
+  nestedCalls,
   eventHref,
   eventLabel,
   extrinsicEventsEmpty,
@@ -130,6 +132,7 @@ export function ExtrinsicDetailPage() {
   });
 
   const args = useMemo(() => argRows(extrinsic?.call_args), [extrinsic]);
+  const nested = useMemo(() => nestedCalls(extrinsic?.call_args), [extrinsic]);
   const economicEvents = extrinsic?.events ?? [];
   const eventRows = useMemo(() => {
     // A misbehaving upstream cursor must not duplicate rows in a forensic
@@ -146,6 +149,7 @@ export function ExtrinsicDetailPage() {
         return true;
       }) as ChainEvent[];
   }, [events.data]);
+  const outcome = dispatchOutcome(extrinsic?.success, eventRows);
   const eventCursorInvalid =
     events.data?.pages.some((page) => page.cursorInvalid === true) ?? false;
   // This extrinsic is not one of "the signer's other calls".
@@ -204,6 +208,14 @@ export function ExtrinsicDetailPage() {
 
   const economicEventColumns: DataTableColumn<AccountEvent>[] = [
     {
+      key: "event",
+      label: "Event",
+      kind: "link",
+      width: 88,
+      value: (row) => row.event_index,
+      href: (row) => eventHref(row) ?? undefined,
+    },
+    {
       key: "kind",
       label: "Decoded effect",
       width: 180,
@@ -243,17 +255,21 @@ export function ExtrinsicDetailPage() {
     },
     {
       key: "account",
-      label: "Account",
+      label: "Sender or hotkey",
+      definition:
+        "The sending account on a native transfer. Other effects show the recorded hotkey.",
       kind: "identifier",
-      demote: true,
-      value: (row) => row.hotkey ?? row.coldkey ?? null,
-      render: (row) => (
-        <AddressDisplay
-          ss58={row.hotkey ?? row.coldkey}
-          compact
-          fallback={truncateIdentifier(row.hotkey ?? row.coldkey ?? "") || "—"}
-        />
-      ),
+      value: (row) => row.hotkey ?? null,
+      render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
+    },
+    {
+      key: "coldkey",
+      label: "Recipient or coldkey",
+      definition:
+        "The receiving account on a native transfer. Other effects show the recorded coldkey.",
+      kind: "identifier",
+      value: (row) => row.coldkey ?? null,
+      render: (row) => <AddressDisplay ss58={row.coldkey} compact fallback="—" />,
     },
   ];
 
@@ -351,24 +367,63 @@ export function ExtrinsicDetailPage() {
         }
         sentence={
           <FactSentence>
-            {summary ? <span className="wrap-anywhere">{summary} </span> : null}
-            {truncateIdentifier(hash)}, signed by{" "}
+            {outcome ? (
+              <span>
+                {outcome.message}{" "}
+                {outcome.href ? (
+                  <RouterLink className="underline underline-offset-2" href={outcome.href}>
+                    View failure event
+                  </RouterLink>
+                ) : null}{" "}
+                <br />
+              </span>
+            ) : summary ? (
+              <span className="wrap-anywhere">{summary} </span>
+            ) : null}
+            {truncateIdentifier(hash)}
+            {extrinsic?.signer ? ", signed by " : ", "}
             <AddressDisplay
               ss58={extrinsic?.signer}
               compact
-              fallback={extrinsic?.signer ? truncateIdentifier(extrinsic.signer) : "nobody"}
+              fallback={
+                extrinsic?.signer ? truncateIdentifier(extrinsic.signer) : "no signer recorded"
+              }
             />{" "}
             {extrinsic?.observed_at ? <TimeAgo at={extrinsic.observed_at} /> : null}.{" "}
             {extrinsicFacts(extrinsic, { count: formatNumber, tao: formatTao }).map((fact) => (
               <Fact key={fact.key}>
-                {fact.label} {fact.value}
+                {fact.label}{" "}
+                {fact.key === "block" ? (
+                  <RouterLink href={`/blocks/${block}`}>{fact.value}</RouterLink>
+                ) : (
+                  fact.value
+                )}
               </Fact>
             ))}
+            <CopyButton
+              value={`${API_BASE}/api/v1/extrinsics/${encodeURIComponent(hash)}`}
+              label="extrinsic API URL"
+              compact
+            />
           </FactSentence>
         }
         live={{ updatedAt: extrinsic?.observed_at ?? null, source: "chain-direct" }}
       />
 
+      {nested.rows.length > 0 ? (
+        <DataTable
+          id="nested-calls"
+          rows={nested.rows}
+          columns={[
+            { key: "path", label: "Position", width: 112, value: (row) => row.path },
+            { key: "call", label: "Requested call", value: (row) => row.call },
+          ]}
+          rowKey={(row) => row.path}
+          caption={nested.complete ? "Submitted calls" : "Submitted calls (partial)"}
+          source="extrinsic-nested-call"
+          paginate={false}
+        />
+      ) : null}
       <DataTable
         id="arguments"
         rows={args}
@@ -377,7 +432,7 @@ export function ExtrinsicDetailPage() {
         caption="What this call was made with"
         source="extrinsic-arg"
         paginate={false}
-        empty="This call takes no arguments."
+        empty="No decoded arguments are available."
       />
 
       <DataTable
@@ -385,7 +440,11 @@ export function ExtrinsicDetailPage() {
         rows={economicEvents}
         columns={economicEventColumns}
         rowKey={(row) => `${row.event_index ?? "?"}-${row.event_kind ?? "effect"}`}
-        caption="Decoded economic effects"
+        caption={
+          (extrinsic?.events_total ?? 0) > economicEvents.length
+            ? `Decoded economic effects (first ${economicEvents.length} of ${extrinsic?.events_total})`
+            : "Decoded economic effects"
+        }
         source="extrinsic-economic-effect"
         paginate={false}
         empty="No account-attributed economic effects were decoded for this extrinsic."

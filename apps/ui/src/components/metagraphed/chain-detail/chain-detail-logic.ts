@@ -1,4 +1,5 @@
 import type { FactCells } from "@jsonbored/ui-kit";
+import { asDecodedCall, callArgValue } from "@jsonbored/chain-summaries";
 import type { Block, ChainEvent, Extrinsic } from "@/lib/metagraphed/types";
 import { callLabel, eventLabel } from "@/components/metagraphed/chain-stream/chain-stream-logic";
 import { formatNumber } from "@/lib/metagraphed/format";
@@ -110,7 +111,14 @@ export interface ArgRow {
  * would invent structure the call does not have.
  */
 export function argRows(args: Extrinsic["call_args"]): ArgRow[] {
-  if (!Array.isArray(args)) return [];
+  if (!Array.isArray(args)) {
+    return Object.entries(args ?? {}).map(([name, value], i) => ({
+      key: `${i}-${name}`,
+      name,
+      type: null,
+      value: stringifyArg(value),
+    }));
+  }
   return args.map((arg, i) => {
     const record = (arg ?? {}) as Record<string, unknown>;
     const name = typeof record.name === "string" && record.name ? record.name : `arg ${i}`;
@@ -121,6 +129,49 @@ export function argRows(args: Extrinsic["call_args"]): ArgRow[] {
       value: stringifyArg(record.value),
     };
   });
+}
+
+/** Call order describes submitted instructions. A successful wrapper can
+ * still contain failed or skipped instructions. */
+export function nestedCalls(args: unknown) {
+  const rows: { path: string; call: string }[] = [];
+  function visit(parent: unknown, prefix: string, depth: number) {
+    const calls = callArgValue(parent, "calls");
+    const call = callArgValue(parent, "call");
+    const children = Array.isArray(calls) ? calls : call != null ? [call] : [];
+    for (const [index, raw] of children.entries()) {
+      if (rows.length >= 100 || depth >= 6) return false;
+      const path = prefix + String(index + 1);
+      const decoded = asDecodedCall(raw);
+      rows.push({
+        path,
+        call: decoded
+          ? (callLabel(decoded.call_module, decoded.call_function) ?? "Undecoded call")
+          : "Undecoded call",
+      });
+      if (decoded && !visit(decoded.call_args, path + ".", depth + 1)) return false;
+    }
+    return true;
+  }
+  const complete = visit(args, "", 0);
+  return { rows, complete };
+}
+
+export function dispatchOutcome(success: boolean | null | undefined, events: ChainEvent[]) {
+  const interrupted = events.find((e) => e.pallet === "Utility" && e.method === "BatchInterrupted");
+  if (interrupted)
+    return {
+      message: "A call in this batch failed. Later calls in the batch were skipped.",
+      href: eventHref(interrupted),
+    };
+  const failed = events.find((e) => e.pallet === "System" && e.method === "ExtrinsicFailed");
+  if (success === false || failed)
+    return {
+      message: "The call failed. A network fee may still apply.",
+      href: failed ? eventHref(failed) : null,
+    };
+  if (success == null) return { message: "The outcome has not been decoded.", href: null };
+  return null;
 }
 
 /** Items a summarised list argument names before its ellipsis. */
