@@ -564,12 +564,16 @@ function summarizeChainEvent(args) {
 
 // src/format.ts
 function formatTao(v2) {
+  return formatBalance(v2, "\u03C4");
+}
+function formatBalance(v2, unit) {
   if (v2 == null || !Number.isFinite(v2)) return "\u2014";
   const magnitude = Math.abs(v2);
-  if (magnitude >= 1e6) return `${(v2 / 1e6).toFixed(2)}M \u03C4`;
-  if (magnitude >= 1e3) return `${(v2 / 1e3).toFixed(1)}k \u03C4`;
-  if (magnitude >= 1) return `${v2.toFixed(2)} \u03C4`;
-  return `${v2.toFixed(4)} \u03C4`;
+  if (magnitude >= 1e6) return `${(v2 / 1e6).toFixed(2)}M ${unit}`;
+  if (magnitude >= 1e3) return `${(v2 / 1e3).toFixed(1)}k ${unit}`;
+  if (magnitude >= 1) return `${v2.toFixed(2)} ${unit}`;
+  if (magnitude > 0 && magnitude < 5e-5) return `${v2 < 0 ? "-" : ""}<0.0001 ${unit}`;
+  return `${v2.toFixed(4)} ${unit}`;
 }
 function shortHash(value, keep = 6) {
   if (!value) return void 0;
@@ -596,10 +600,10 @@ function addressLabel(ss58) {
   if (typeof ss58 !== "string" || !ss58) return "an account";
   return shortHash(ss58) ?? ss58;
 }
-function amountLabel(rao) {
+function amountLabel(rao, unit = "\u03C4") {
   const n = typeof rao === "number" ? rao : typeof rao === "string" ? Number(rao) : null;
   if (n == null || !Number.isFinite(n)) return null;
-  return formatTao(n / 1e9);
+  return formatBalance(n / 1e9, unit);
 }
 function fmtNumber(value) {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : null;
@@ -608,7 +612,9 @@ function fmtNumber(value) {
 function stakeMoveTemplate(verb, prep, amountKey) {
   return (callArgs, ctx) => {
     const netuid = subnetLabel(callArgValue(callArgs, "netuid"));
-    const amount = amountLabel(callArgValue(callArgs, amountKey));
+    const type = Array.isArray(callArgs) ? callArgs.find((arg) => arg?.name === amountKey)?.type : void 0;
+    const unit = type === "AlphaBalance" || type === "Compact<AlphaBalance>" ? "\u03B1" : "\u03C4";
+    const amount = amountLabel(callArgValue(callArgs, amountKey), unit);
     const hotkey = callArgValue(callArgs, "hotkey");
     if (!netuid || !amount) return null;
     return `${addressLabel(ctx.signer)} ${verb} ${amount} ${prep} ${addressLabel(hotkey)} on ${netuid}.`;
@@ -909,6 +915,9 @@ var EVENT_TEMPLATES = {
   "Lending.PositionClosed": lendingEvent("Short closed"),
   "Lending.InterestCharged": lendingEvent("Short interest charged"),
   "Lending.ShortDefaulted": lendingEvent("Short defaulted"),
+  "Lending.ShortRootCollateralLocked": lendingEvent("Root collateral locked for a short"),
+  "Lending.ShortRootCollateralDrawn": lendingEvent("Root collateral drawn for a short"),
+  "Lending.ShortRootCollateralReleased": lendingEvent("Root collateral released from a short"),
   "Lending.ShortExpired": lendingEvent("Short expired"),
   "Lending.ShortOverdue": lendingEvent("Short overdue"),
   "Lending.ShortSettledOnDissolution": lendingEvent("Short settled at dissolution"),

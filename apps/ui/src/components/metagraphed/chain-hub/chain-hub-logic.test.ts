@@ -38,12 +38,32 @@ import {
   fmtTao,
   governanceKinds,
   governanceRows,
+  indexedHead,
   lastCompleteDay,
   chainEconomicsFacts,
   chainEconomicsNote,
 } from "./chain-hub-logic";
 
 const nameOf = (netuid: number) => `SN${netuid}`;
+
+describe("indexedHead", () => {
+  const summary = { last_block: 70, last_observed_at: "2026-12-19T10:00:00Z" };
+  const block = { block_number: 71, observed_at: "2026-12-19T10:00:12Z" };
+
+  it("uses the latest block with its own time, independent of the summary", () => {
+    const expected = { height: 71, observedAt: block.observed_at };
+    expect(indexedHead(block, summary)).toEqual(expected);
+    expect(indexedHead(block)).toEqual(expected);
+    expect(indexedHead({ block_number: 71 }, summary)).toEqual({ height: 71, observedAt: null });
+  });
+
+  it("falls back to the summary when the feed is missing or behind", () => {
+    const expected = { height: 70, observedAt: summary.last_observed_at };
+    expect(indexedHead(undefined, summary)).toEqual(expected);
+    expect(indexedHead({ block_number: 69 }, summary)).toEqual(expected);
+    expect(indexedHead()).toBeNull();
+  });
+});
 
 describe("formatters", () => {
   it("compacts counts, formats TAO and shares, and refuses a non-number", () => {

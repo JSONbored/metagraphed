@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,6 +11,7 @@ import {
   type CompareGroup,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { captureProductEvent } from "@/lib/analytics-events";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { EmptyState, ErrorState } from "@/components/metagraphed/states";
 import { compareQuery, compareValidatorsQuery } from "@/lib/metagraphed/queries";
@@ -59,6 +60,18 @@ export function ComparePage() {
   const validators = useMemo(() => parseHotkeys(search.validators), [search.validators]);
   const kind =
     search.kind || (validators.length > 0 && subnets.length === 0 ? "validators" : "subnets");
+  const comparisonKind = kind === "validators" ? "validators" : "subnets";
+  const entityCount = comparisonKind === "validators" ? validators.length : subnets.length;
+  useEffect(() => {
+    // Which entities stays in the URL; the event says only that a comparison
+    // of this size was shown.
+    if (entityCount >= 2) {
+      captureProductEvent("comparison_viewed", {
+        kind: comparisonKind,
+        entity_count: entityCount,
+      });
+    }
+  }, [comparisonKind, entityCount]);
 
   return (
     <AppShell>

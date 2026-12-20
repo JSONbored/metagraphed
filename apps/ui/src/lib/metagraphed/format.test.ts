@@ -445,6 +445,17 @@ describe("formatAmount / formatAmountFixed / formatSignedAmount", () => {
     expect(formatAmount(0.48213, "α")).toBe("0.4821 α");
   });
 
+  it("shows dust as under the last place, never as an exact zero", () => {
+    expect(formatAmount(0.000_000_001, "τ")).toBe("<0.0001τ");
+    expect(formatAmount(0.000_049, "α")).toBe("<0.0001 α");
+    expect(formatAmount(-0.000_000_5, "τ")).toBe("-<0.0001τ");
+    expect(formatSignedAmount(0.000_000_5)).toBe("+<0.0001τ");
+    expect(formatSignedAmount(-0.000_000_5)).toBe("−<0.0001τ");
+    // Half the last place and above still rounds to a shown digit.
+    expect(formatAmount(0.000_05, "τ")).toBe("0.0001τ");
+    expect(formatAmount(0, "τ")).toBe("0.0000τ");
+  });
+
   it("agrees with formatTao on τ, which is now defined in terms of it", () => {
     for (const v of [0, 0.5, 1, 999.99, 1_000, 2_400_000, -0.48213, -2_000_000]) {
       expect(formatAmount(v, "τ")).toBe(formatTao(v));
