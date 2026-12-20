@@ -87,7 +87,7 @@ function PendingChildren({ pending }: { pending: PendingChildObservation | null 
                 </ul>
               )}
               <p>Only a SetChildren event confirms application after the cooldown.</p>
-              {row.kind === "clear" && spec_version === 507 && (
+              {row.kind === "clear" && spec_version >= 507 && (
                 <p>
                   From runtime 507, a key below the stake threshold needs active children or a
                   pending entry to request a clear, unless exempt. An empty pending entry counts.
