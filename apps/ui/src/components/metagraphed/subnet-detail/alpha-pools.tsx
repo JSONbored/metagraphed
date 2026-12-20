@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { DataTable, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
+import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { alphaPoolDetailQuery, subnetAlphaPoolsQuery } from "@/lib/metagraphed/queries";
 import {
   formatAtomicAmount,
@@ -22,7 +23,13 @@ const PAGE_SIZE = 25;
 const HOLDERS_SHOWN = 10;
 
 const COLUMNS: DataTableColumn<AlphaPoolRow>[] = [
-  { key: "hotkey", label: "Hotkey", kind: "identifier", value: (row) => row.hotkey },
+  {
+    key: "hotkey",
+    label: "Hotkey",
+    kind: "identifier",
+    value: (row) => row.hotkey,
+    render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
+  },
   {
     key: "alpha",
     label: "Alpha",

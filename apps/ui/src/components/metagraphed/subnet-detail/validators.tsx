@@ -8,6 +8,7 @@ import {
   type DataTableColumn,
   type RankedRailItem,
 } from "@jsonbored/ui-kit";
+import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { subnetValidatorsQuery } from "@/lib/metagraphed/queries";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { formatNumber, formatPct } from "@/lib/metagraphed/format";
@@ -40,7 +41,13 @@ function neuronAmount(netuid: number) {
 function validatorColumns(netuid: number): DataTableColumn<MetagraphNeuron>[] {
   const amount = neuronAmount(netuid);
   return [
-    { key: "hotkey", label: "Validator", kind: "identifier", value: (row) => row.hotkey ?? "" },
+    {
+      key: "hotkey",
+      label: "Validator",
+      kind: "identifier",
+      value: (row) => row.hotkey ?? "",
+      render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
+    },
     { key: "uid", label: "UID", kind: "number", value: (row) => row.uid ?? null },
     {
       key: "stake_tao",

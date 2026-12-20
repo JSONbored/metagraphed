@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnalyticsSection, DataTable, FactStrip, type DataTableColumn } from "@jsonbored/ui-kit";
+import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { accountPositionsQuery } from "@/lib/metagraphed/queries";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
@@ -97,7 +98,13 @@ export function PositionsSection({
       value: (row) => nameOf(row.netuid),
       href: (row) => `/subnets/${row.netuid}`,
     },
-    { key: "hotkey", label: "Hotkey", kind: "identifier", value: (row) => row.hotkey ?? "—" },
+    {
+      key: "hotkey",
+      label: "Hotkey",
+      kind: "identifier",
+      value: (row) => row.hotkey ?? "—",
+      render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
+    },
   ];
 
   return (

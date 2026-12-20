@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { DataTable, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
+import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { subnetCommitmentsQuery, subnetHotkeyCommitmentQuery } from "@/lib/metagraphed/queries";
 import { formatNumber } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -16,7 +17,13 @@ const PAGE_SIZE = 25;
 const blockCell = (value: unknown) => (typeof value === "number" ? `#${formatNumber(value)}` : "—");
 
 const COLUMNS: DataTableColumn<SubnetCommitmentRow>[] = [
-  { key: "hotkey", label: "Hotkey", kind: "identifier", value: (row) => row.hotkey },
+  {
+    key: "hotkey",
+    label: "Hotkey",
+    kind: "identifier",
+    value: (row) => row.hotkey,
+    render: (row) => <AddressDisplay ss58={row.hotkey} compact fallback="—" />,
+  },
   {
     key: "block",
     label: "Committed",

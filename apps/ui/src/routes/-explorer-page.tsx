@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
 import {
   AnalyticsPage,
@@ -418,6 +419,7 @@ export function ExplorerPage() {
       kind: "identifier",
       demote: true,
       value: (row) => row.signer ?? "—",
+      render: (row) => <AddressDisplay ss58={row.signer} compact fallback="—" />,
     },
   ];
 
