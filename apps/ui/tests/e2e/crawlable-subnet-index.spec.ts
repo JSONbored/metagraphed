@@ -29,7 +29,7 @@ function linkedUnder(html: string, prefix: string): Set<string> {
 
 test.describe("#11204 crawlable entity indexes", () => {
   test("the server-rendered /subnets links to EVERY subnet", async ({ request }) => {
-    const listed = await request.get(`${API_STUB}/api/v1/subnets?limit=200`);
+    const listed = await request.get(`${API_STUB}/api/v1/subnets?limit=1000`);
     expect(listed.ok(), "the stub must serve the subnet list this page reads").toBe(true);
     const netuids = (
       ((await listed.json()) as { data?: { subnets?: Array<{ netuid?: number }> } }).data
