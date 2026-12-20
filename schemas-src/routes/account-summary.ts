@@ -45,7 +45,12 @@ const AccountRegistrationSchema = z
   .object({
     netuid: z.int().min(0),
     uid: z.int().nullable(),
-    stake_tao: z.number().nullable(),
+    stake_tao: z
+      .number()
+      .nullable()
+      .describe(
+        "Legacy name for this registration's metagraph voting weight. It cannot establish an independent TAO holding.",
+      ),
     validator_permit: z.boolean(),
     active: z.boolean(),
   })
@@ -108,10 +113,12 @@ export const AccountSummaryArtifactSchema = z
     registrations: z
       .array(AccountRegistrationSchema)
       .describe(
-        "Where this hotkey is currently registered + staked (the live cross-subnet footprint).",
+        "Current subnet registrations where the queried address is the hotkey.",
       ),
     recent_events: z.array(AccountEventSchema).optional(),
-    activity: AccountActivitySchema.optional(),
+    activity: AccountActivitySchema.optional().describe(
+      "Extrinsics signed by the queried address.",
+    ),
     labels: z.array(EntityLabelSchema).optional(),
   })
   .strict();

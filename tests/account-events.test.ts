@@ -1085,6 +1085,36 @@ test("buildAccountSummary uses coerced event_count when scanned is omitted", () 
   assert.equal(out.event_scan_capped, false);
 });
 
+test("account rows retain all matching fields on the summary and feed", () => {
+  const recent = [
+    { event_kind: "Transfer", hotkey: "A", coldkey: "B" },
+    { event_kind: "Transfer", hotkey: "B", coldkey: "A" },
+    { event_kind: "Transfer", hotkey: "A", coldkey: "A" },
+    { event_kind: "StakeAdded", hotkey: "A", coldkey: "B" },
+    { event_kind: "StakeAdded", hotkey: "B", coldkey: "A" },
+    { event_kind: "StakeAdded", hotkey: "A", coldkey: "A" },
+    { event_kind: "Unknown" },
+  ];
+  for (const events of [
+    buildAccountEvents(recent, "A").events,
+    buildAccountSummary("A", { recent }).recent_events,
+  ]) {
+    assert.deepEqual(
+      events.map((event) => event.matched_fields),
+      [
+        ["from"],
+        ["to"],
+        ["from", "to"],
+        ["hotkey"],
+        ["coldkey"],
+        ["hotkey", "coldkey"],
+        [],
+      ],
+    );
+  }
+  assert.equal(formatAccountEvent(recent[0])!.matched_fields, undefined);
+});
+
 test("buildAccountEvents defaults rows/limit/offset when called bare", () => {
   // No rows array + no options object → an empty, schema-stable feed with
   // null pagination markers (exercises the rows||[] and ?? null defaults).

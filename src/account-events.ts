@@ -464,6 +464,7 @@ function eventKindCategory(kind: string): string {
 }
 
 export interface AccountEvent {
+  matched_fields?: string[];
   /** Native Balances.Transfer participants, also exposed by the transfer feed. */
   from?: string | null;
   to?: string | null;
@@ -625,6 +626,20 @@ export interface AccountSummaryEventKind {
   count: number;
 }
 
+/** State which fields actually matched this address. The same account can
+ * occupy both slots. The two slots describe transfer endpoints only on
+ * Balances.Transfer, and otherwise retain their original field names. */
+function accountMatches(events: AccountEvent[], ss58: string): AccountEvent[] {
+  for (const event of events) {
+    const transfer = event.event_kind === "Transfer";
+    const fields: string[] = [];
+    if (event.hotkey === ss58) fields.push(transfer ? "from" : "hotkey");
+    if (event.coldkey === ss58) fields.push(transfer ? "to" : "coldkey");
+    event.matched_fields = fields;
+  }
+  return events;
+}
+
 export interface AccountSummaryResult {
   schema_version: 1;
   ss58: string;
@@ -719,9 +734,12 @@ export function buildAccountSummary(
     registrations: (registrations || [])
       .map(formatRegistration)
       .filter((r): r is AccountRegistrationEntry => Boolean(r)),
-    recent_events: (recent || [])
-      .map(formatAccountEvent)
-      .filter((e): e is AccountEvent => Boolean(e)),
+    recent_events: accountMatches(
+      (recent || [])
+        .map(formatAccountEvent)
+        .filter((e): e is AccountEvent => Boolean(e)),
+      ss58,
+    ),
     activity: formatAccountActivity(activity, modules),
   };
 }
@@ -761,7 +779,7 @@ export function buildAccountEvents(
     limit: limit ?? null,
     offset: offset ?? null,
     next_cursor: nextCursor ?? null,
-    events,
+    events: accountMatches(events, ss58),
   };
 }
 
