@@ -251,7 +251,7 @@ export function OverviewPage() {
                       </span>
                       <div>
                         <p id="home-mcp-title">Metagraphed MCP</p>
-                        <p>Bittensor in a box.</p>
+                        <p>Free sign-in required.</p>
                       </div>
                     </div>
                     <Link to="/agents">

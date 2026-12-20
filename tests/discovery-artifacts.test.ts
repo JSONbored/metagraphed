@@ -145,6 +145,9 @@ describe("Discovery artifacts", () => {
 
   test("agent entrypoints and API landing page explain required free MCP authentication", async () => {
     for (const file of [
+      "llms.txt",
+      "llms-full.txt",
+      ".well-known/llms.txt",
       "agent.md",
       "agent-workflows.md",
       "skills/bittensor/SKILL.md",
@@ -159,7 +162,7 @@ describe("Discovery artifacts", () => {
       );
       assert.doesNotMatch(
         guide,
-        /one line, no key|Everything below is public/i,
+        /one line, no key|Everything below is public|All endpoints are public/i,
         file,
       );
     }
