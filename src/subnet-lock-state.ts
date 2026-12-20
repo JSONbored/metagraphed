@@ -211,6 +211,13 @@ function rateOrDefault(raw: unknown): number | null {
   return Number(readUIntLE(bytes, 0, 8));
 }
 
+// Runtimes whose ownership rule and storage were reviewed. 508, 509 and 600
+// leave the items read below and the lock age and threshold rule unchanged;
+// any other runtime gets no assessment rather than one computed on trust.
+const OWNERSHIP_REVIEWED_SPECS: ReadonlySet<number> = new Set([
+  502, 506, 507, 508, 509, 600,
+]);
+
 /**
  * One subnet's conviction leaderboard, read live from chain storage and rolled
  * forward -- or null when the chain cannot be read.
@@ -311,7 +318,8 @@ export async function loadSubnetConvictionChainTier(
   const version = (runtime as { specVersion?: unknown } | null)?.specVersion;
   const ownership =
     netuid > 0 &&
-    (version === 502 || version === 506 || version === 507) &&
+    typeof version === "number" &&
+    OWNERSHIP_REVIEWED_SPECS.has(version) &&
     ownerHotkey
       ? await readOwnership(pinned, hash, netuid, now, board, version)
       : null;
@@ -450,7 +458,7 @@ async function readOwnership(
   netuid: number,
   now: number,
   board: Record<string, unknown>,
-  version: 502 | 506 | 507,
+  version: number,
 ): Promise<OwnershipAssessment | null> {
   const registered = netuidKey("NetworkRegisteredAt", netuid);
   const owner = netuidKey("SubnetOwner", netuid);
