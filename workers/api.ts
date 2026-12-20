@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { blockEventRevisions } from "../src/block-event-cache.ts";
 import type {
   AppExecutionContext,
   AppScheduledEvent,
@@ -4090,10 +4091,14 @@ export function chainDetailCacheKey(
   url: URL,
   network: ChainNetworkId,
 ) {
+  const events =
+    network === "mainnet" && BLOCK_EVENTS_PATH_PATTERN.exec(url.pathname);
+  const revision = events && blockEventRevisions()?.version(events[1]);
+  const suffix = revision ? `/r${revision}` : "";
   return new Request(
     `https://edge-cache.metagraph.sh/chain-detail/${encodeURIComponent(
       contractVersion(env),
-    )}/${CHAIN_DETAIL_CACHE_SCHEMA_GENERATION}/${network}${url.pathname}${url.search}`,
+    )}/${CHAIN_DETAIL_CACHE_SCHEMA_GENERATION}${suffix}/${network}${url.pathname}${url.search}`,
   );
 }
 

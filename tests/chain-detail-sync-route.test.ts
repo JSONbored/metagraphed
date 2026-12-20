@@ -21,7 +21,10 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 
 import dataApi from "../workers/data-api.ts";
-import { handleRequest } from "../workers/api.ts";
+import { chainDetailCacheKey, handleRequest } from "../workers/api.ts";
+import { BlockEventRevisions } from "../src/block-event-cache.ts";
+import { installProcessEdgeCache } from "../src/native-edge-cache.ts";
+import { CHAIN_DETAIL_LANE_HEADER } from "../src/chain-detail-sync-limits.ts";
 import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
 
 const SECRET = "test-chain-detail-sync-secret";
@@ -142,11 +145,15 @@ function body(over: Record<string, unknown> = {}) {
   };
 }
 
-function post(payload: unknown, opts: { secret?: string; raw?: string } = {}) {
+function post(
+  payload: unknown,
+  opts: { secret?: string; raw?: string; lane?: string } = {},
+) {
   const headers: Record<string, string> = {
     "content-type": "application/json",
   };
   if (opts.secret) headers[HEADER] = opts.secret;
+  if (opts.lane) headers[CHAIN_DETAIL_LANE_HEADER] = opts.lane;
   return dataApi.fetch(
     new Request("https://d/api/v1/internal/chain-detail-sync", {
       method: "POST",
@@ -171,6 +178,66 @@ function getHead(opts: { secret?: string; env?: unknown } = {}) {
 }
 
 describe("POST /api/v1/internal/chain-detail-sync", () => {
+  test("a committed replay retires all pages by height and hash on Finney only", async () => {
+    const key = (ref: string, network: "mainnet" | "testnet" = "mainnet") =>
+      chainDetailCacheKey(
+        env,
+        new URL(`https://api.metagraph.sh/api/v1/blocks/${ref}`),
+        network,
+      );
+    const pages = () => [
+      key(`${BLOCK}/events?limit=200`),
+      key(`0${BLOCK}/events?offset=1`),
+      key(`${HASH}/events`),
+      key(`${HASH.replaceAll("ab", "AB")}/events?limit=1`),
+    ];
+    const untouched = () => [
+      key(`${BLOCK}/events`, "testnet").url,
+      key(`${BLOCK}/extrinsics`).url,
+      key(`${BLOCK + 1}/events`).url,
+    ];
+    const replay = { secret: SECRET, lane: "repost" };
+    const release = installProcessEdgeCache();
+    try {
+      const old = pages();
+      const other = untouched();
+      const urls = old.map((page) => page.url);
+      const current = () => pages().map((page) => page.url);
+      assert.equal((await post(body(), { secret: SECRET })).status, 200);
+      assert.deepEqual(current(), urls);
+      failure = new Error("write failed");
+      assert.equal((await post(body(), replay)).status, 502);
+      assert.deepEqual(current(), urls);
+      failure = null;
+      assert.equal((await post(body(), replay)).status, 200);
+      assert.deepEqual(untouched(), other);
+      for (const [index, page] of pages().entries()) {
+        assert.notEqual(page.url, urls[index]);
+        // Even a pre-commit read finishing late cannot refill this key.
+        await caches.default.put(
+          old[index]!,
+          new Response("old", { headers: { "cache-control": "max-age=60" } }),
+        );
+        assert.equal(await caches.default.match(page), undefined);
+      }
+    } finally {
+      release();
+    }
+    // The writer is still usable in runtimes without a process cache.
+    assert.equal((await post(body(), replay)).status, 200);
+  });
+
+  test("bounding repair history cannot revive any old page", () => {
+    const versions = new BlockEventRevisions(2);
+    const first = { block_number: BLOCK, block_hash: HASH };
+    versions.repaired([first]);
+    const before = versions.version(HASH);
+    assert.ok(before > 0);
+    versions.repaired([{ block_number: BLOCK + 1, block_hash: XT_HASH }]);
+    assert.ok(versions.version(HASH) > before);
+    assert.ok(versions.version(XT_HASH) > before);
+  });
+
   test("an authorised batch lands in the chain core, as finney, and acks per family", async () => {
     const res = await post(body(), { secret: SECRET });
     assert.equal(res.status, 200);
