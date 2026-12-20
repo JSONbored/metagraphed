@@ -385,11 +385,15 @@ export type AccountEvent = {
   event_index?: Maybe<Scalars['Int']['output']>;
   event_kind?: Maybe<Scalars['String']['output']>;
   extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  /** Address that sent the native TAO in this Transfer. */
+  from?: Maybe<Scalars['String']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
   netuid?: Maybe<Scalars['Int']['output']>;
   observed_at?: Maybe<Scalars['String']['output']>;
   price_at_tx?: Maybe<Scalars['Float']['output']>;
   price_basis?: Maybe<Scalars['String']['output']>;
+  /** Address that received the native TAO in this Transfer. */
+  to?: Maybe<Scalars['String']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
   usd_at_tx?: Maybe<Scalars['Float']['output']>;
   usd_basis?: Maybe<Scalars['String']['output']>;
@@ -13596,11 +13600,13 @@ export type AccountEventResolvers<ContextType = GqlContext, ParentType extends R
   event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   event_kind?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   price_at_tx?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   price_basis?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   usd_at_tx?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   usd_basis?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;

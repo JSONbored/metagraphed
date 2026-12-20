@@ -3106,6 +3106,12 @@ type AccountEvent {
   event_kind: String
   hotkey: String
   coldkey: String
+
+  """Address that sent the native TAO in this Transfer."""
+  from: String
+
+  """Address that received the native TAO in this Transfer."""
+  to: String
   netuid: Int
   uid: Int
   amount_tao: Float

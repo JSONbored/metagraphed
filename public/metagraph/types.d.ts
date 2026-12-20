@@ -7288,11 +7288,15 @@ export interface components {
             event_index?: number | null;
             event_kind: string | null;
             extrinsic_index?: number | null;
+            /** @description Address that sent the native TAO in this Transfer. */
+            from?: string | null;
             hotkey?: string | null;
             netuid?: number | null;
             observed_at?: string | null;
             price_at_tx?: number | null;
             price_basis?: ("trade_exact" | "root_no_pool") | null;
+            /** @description Address that received the native TAO in this Transfer. */
+            to?: string | null;
             uid?: number | null;
             usd_at_tx?: number | null;
             usd_basis?: "index_at_or_before" | null;
