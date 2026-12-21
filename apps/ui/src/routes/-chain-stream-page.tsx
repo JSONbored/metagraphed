@@ -48,7 +48,7 @@ import {
 import { eventHref } from "@/components/metagraphed/chain-detail/chain-detail-logic";
 import { BlockActivityWindow } from "@/components/metagraphed/chain-stream/block-activity-window";
 import { StreamShell, streamEmpty } from "@/components/metagraphed/chain-stream/stream-shell";
-import { ErrorState } from "@/components/metagraphed/states";
+import { EmptyState, ErrorState } from "@/components/metagraphed/states";
 import type { BlocksSearch } from "./chain.blocks";
 import type { EventsSearch } from "./chain.events";
 import type { ExtrinsicsSearch } from "./chain.extrinsics";
@@ -495,11 +495,20 @@ export function EventsPage() {
         // `hidden > 0` counts as a filter: an empty table under the plumbing
         // switch means "we hid them all", not "the feed is empty", and only
         // the second deserves the API link.
-        empty={streamEmpty(
-          Boolean(subnet || search.pallet || search.method || hidden > 0),
-          "chain events",
-          "/api/v1/chain-events",
-        )}
+        empty={
+          feed.hasNextPage ? (
+            <EmptyState
+              title="No matching events in the loaded blocks"
+              description="Load more to check older blocks with the same filters."
+            />
+          ) : (
+            streamEmpty(
+              Boolean(subnet || search.pallet || search.method || hidden > 0),
+              "chain events",
+              "/api/v1/chain-events",
+            )
+          )
+        }
       />
       {/* Only while there is more to fetch. A cursor feed has no total or
           terminal range to repeat beneath the table. */}
