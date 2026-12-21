@@ -160,6 +160,13 @@ describe("account lock observations", () => {
     ] as const) {
       stub(data, true);
       await expect(apiFetch(url)).rejects.toMatchObject({ code: "data_tier_unavailable" });
+      if (url === path) {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await expect(client.fetchQuery(accountLocksQuery(ss58))).rejects.toMatchObject({
+          code: "data_tier_unavailable",
+        });
+        client.clear();
+      }
     }
   });
 });

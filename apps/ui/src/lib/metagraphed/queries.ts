@@ -10784,7 +10784,14 @@ export const accountLocksQuery = (ss58: string) =>
     queryFn: ({ signal }) =>
       apiFetch<ApiSchema<"AccountLocksArtifact">>(
         `/api/v1/accounts/${ss58PathSegment(ss58)}/locks`,
-        { signal },
+        {
+          signal,
+          // Either observation can succeed independently on a degraded read.
+          acceptPartial: (card) =>
+            card?.ss58 === ss58 &&
+            ((card.lock_count === null && card.lending != null) ||
+              (card.lock_count != null && card.lending === null)),
+        },
       ),
     staleTime: ({ state }) =>
       state.data?.data?.lending && state.data.data.lock_count != null ? STALE_SHORT : 0,

@@ -1,6 +1,6 @@
 import { getApiBase, getNetworkPrefix } from "./config";
 import { recordApiLatency } from "./api-latency.ts";
-import type { ApiEnvelope, ApiMeta, ApiSchema } from "./types";
+import type { ApiEnvelope, ApiMeta } from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -90,24 +90,18 @@ function redactUrlForError(url: string): string {
   return redacted.toString();
 }
 
-// The locks endpoint reports two independent observations. A degraded
-// response can still contain one usable reading for this exact account.
-function partialAccountLocks(path: string, data: unknown): boolean {
-  const card = data as Partial<ApiSchema<"AccountLocksArtifact">> | null;
-  if (!card?.ss58 || path !== `/api/v1/accounts/${card.ss58}/locks`) return false;
-  return (
-    (card.lock_count === null && card.lending != null) ||
-    (card.lock_count != null && card.lending === null)
-  );
-}
-
 /**
  * Fetch a JSON envelope from the Metagraphed API and unwrap it.
  * Tolerates plain (non-enveloped) JSON by treating the whole body as `data`.
  */
 export async function apiFetch<T>(
   path: string,
-  opts: { params?: QueryParams; signal?: AbortSignal; init?: RequestInit } = {},
+  opts: {
+    params?: QueryParams;
+    signal?: AbortSignal;
+    init?: RequestInit;
+    acceptPartial?: (data: T) => boolean;
+  } = {},
 ): Promise<ApiResult<T>> {
   const url = buildUrl(path, opts.params);
   // Every call is a real round trip to the API's own origin, so timing it here
@@ -153,9 +147,10 @@ export async function apiFetch<T>(
     }
   }
 
-  if (!res.ok) {
+  if (!res.ok || (body as { ok?: boolean } | null)?.ok === false) {
     const env = body as Partial<ApiEnvelope<unknown>> | null;
-    throw new ApiError(env?.error?.message || res.statusText || "Request failed", {
+    const fallback = res.ok ? "API returned ok:false" : res.statusText || "Request failed";
+    throw new ApiError(env?.error?.message || fallback, {
       status: res.status,
       code: env?.error?.code,
       url: redactUrlForError(url),
@@ -170,16 +165,6 @@ export async function apiFetch<T>(
   let meta: ApiMeta = {};
   if (body && typeof body === "object" && "ok" in (body as object)) {
     const env = body as ApiEnvelope<T>;
-    if (env.ok === false) {
-      throw new ApiError(env.error?.message || "API returned ok:false", {
-        status: res.status,
-        code: env.error?.code,
-        url: redactUrlForError(url),
-        network: env.meta?.network,
-        parameter: typeof env.meta?.parameter === "string" ? env.meta.parameter : undefined,
-        catalogReason: env.meta?.catalog_paging?.reason,
-      });
-    }
     data = env.data;
     meta = env.meta ?? {};
   }
@@ -202,8 +187,7 @@ export async function apiFetch<T>(
   }
   if (
     reason === "tier_unavailable" ||
-    (res.headers.get("x-metagraph-degraded") === "tier_unavailable" &&
-      !partialAccountLocks(path, data))
+    (res.headers.get("x-metagraph-degraded") === "tier_unavailable" && !opts.acceptPartial?.(data))
   ) {
     throw new ApiError("The data tier could not verify this response", {
       status: res.status,
