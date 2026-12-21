@@ -10,6 +10,9 @@ import { beforeEach, describe, test } from "vitest";
 import { StateSyncSchema } from "../schemas-src/state-sync.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { createPgLaneHealth } from "../src/lane-health-pg.ts";
+import { loadLatestLaneHealth } from "../src/lane-health.ts";
+import { laneExpectsAnotherVerdict } from "../src/lane-alarm.ts";
 import type {
   StateSyncQuery,
   StateSyncStore,
@@ -130,6 +133,67 @@ describe("the gamma-network-history writer (PGlite)", () => {
         "VALUES ('gamma_network', 2000, now())",
     );
   };
+
+  test("a completion belongs to one sampled Gamma walk and poller", async () => {
+    const lane = "gamma-network-history-backfill";
+    const tick = {
+      lane,
+      verdict: "ok",
+      checked_at: String(T0),
+      detail: "0 scanned, 0 written, 0 error(s)",
+    };
+    const reader = {
+      async query<Row>() {
+        return [{ ...tick }] as Row[];
+      },
+      async first<Row>(text: string, values: unknown[] = []) {
+        const result = await db.query<Row>(text, values);
+        return result.rows[0] ?? null;
+      },
+    };
+    const health = createPgLaneHealth({
+      read: reader,
+      producer: {
+        ...reader,
+        async run() {
+          throw new Error("read only");
+        },
+        async transaction() {
+          throw new Error("read only");
+        },
+      },
+    });
+    const latest = async () => (await loadLatestLaneHealth(health))[lane]!;
+    const active = async () => laneExpectsAnotherVerdict(await latest());
+    await captured();
+    await write(walk(2500));
+    await db.exec(`
+      CREATE SCHEMA ops;
+      CREATE FUNCTION ops.ms_instant(bigint) RETURNS timestamptz LANGUAGE SQL
+        AS 'SELECT to_timestamp($1 / 1000.0)';
+      CREATE TABLE ops.lane_verdicts (lane text, verdict text, checked_at timestamptz);
+      UPDATE walks SET started_at = ops.ms_instant(${T0 - 2000}),
+        completed_at = ops.ms_instant(${T0 - 1000}) WHERE family = 'gamma_network_history';
+    `);
+    assert.ok(await active(), "no later poller start");
+    const start = (at: number) =>
+      db.query(
+        "INSERT INTO ops.lane_verdicts VALUES ('poller-build', 'ok', ops.ms_instant($1))",
+        [at],
+      );
+    await start(T0 + 1000);
+    const done = await latest();
+    assert.equal(done.completed_history_block, 2500);
+    assert.equal(done.checked_at, T0);
+    assert.match(done.detail!, /Sampled history through #2500/);
+    assert.ok(!laneExpectsAnotherVerdict(done));
+    await sql("UPDATE gamma_network SET valid_to = 399 WHERE valid_from = 100");
+    assert.ok(await active(), "a gap before the capture floor");
+    await sql("UPDATE gamma_network SET valid_to = 400 WHERE valid_from = 100");
+    assert.ok(!(await active()));
+    await start(T0 - 500);
+    assert.ok(await active(), "a later walk cannot reuse a receipt");
+  });
 
   test("a walk lands before the floor and leaves the capture's rows alone", async () => {
     await captured();

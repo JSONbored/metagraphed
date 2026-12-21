@@ -367,9 +367,14 @@ export async function loadLatestLaneHealth(
         checked_at: safeIntOrNull(row.checked_at) ?? 0,
       };
       const block = safeIntOrNull(row.completed_history_block);
-      if (lane === "subnet-history-backfill" && block !== null && block > 0) {
+      const gamma = lane === "gamma-network-history-backfill";
+      if (
+        (gamma || lane === "subnet-history-backfill") &&
+        block !== null &&
+        block > 0
+      ) {
         record.completed_history_block = block;
-        record.detail = `Exact history through #${block}. Last tick reported ${record.detail}`;
+        record.detail = `${gamma ? "Sampled" : "Exact"} history through #${block}. Last tick reported ${record.detail}`;
       }
       // TIES ARE REAL, AND THIS USED TO RESOLVE THEM BY ROW ORDER.
       //

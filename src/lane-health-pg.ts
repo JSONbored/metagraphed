@@ -44,6 +44,19 @@ const LATEST = `SELECT v.lane, v.verdict, ops.span_ms(v.age) AS age_ms, v.detail
 // A zero-work tick can mean the event crawl is still paging. Only a complete
 // walk from this poller lifetime, followed by a restart, proves the one-shot
 // job finished. A new crawl cannot inherit a previous poller's receipt.
+const SAME_WALK = `    AND NOT EXISTS (
+      SELECT 1 FROM ops.lane_verdicts b WHERE b.lane = 'poller-build'
+        AND b.checked_at BETWEEN w.started_at AND ops.ms_instant($1::bigint)
+    )
+    AND EXISTS (
+      SELECT 1 FROM ops.lane_verdicts b WHERE b.lane = 'poller-build'
+        AND b.verdict = 'ok' AND b.checked_at > ops.ms_instant($1::bigint)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM ops.lane_verdicts v WHERE v.lane = $2
+        AND v.checked_at > ops.ms_instant($1::bigint)
+    )`;
+
 const FINISHED_HISTORY = `SELECT w.block_number::text AS block
   FROM state.walks w JOIN state.observations o USING (family, block_number)
   WHERE w.family = 'subnet_history' AND cardinality(w.received) = w.chunks
@@ -54,18 +67,24 @@ const FINISHED_HISTORY = `SELECT w.block_number::text AS block
       WHERE h.block_number <> w.block_number OR h.complete_from <> 0
         OR h.exact_from IS DISTINCT FROM 0
     )
+    ${SAME_WALK}`;
+
+// Gamma is a sampled walk. Its stored ranges must tile the entire span
+// before the forward capture, even when the first and last ranges survive.
+const FINISHED_GAMMA = `SELECT w.block_number::text AS block
+  FROM state.walks w JOIN state.observations o USING (family, block_number)
+  JOIN state.gamma_network_history h USING (block_number)
+  WHERE w.family = 'gamma_network_history' AND cardinality(w.received) = w.chunks
+    AND w.completed_at <= ops.ms_instant($1::bigint)
+    AND h.complete_from < h.floor AND h.floor <= w.block_number
+    AND EXISTS (SELECT 1 FROM state.gamma_network WHERE valid_from = h.complete_from)
     AND NOT EXISTS (
-      SELECT 1 FROM ops.lane_verdicts b WHERE b.lane = 'poller-build'
-        AND b.checked_at BETWEEN w.started_at AND ops.ms_instant($1::bigint)
+      SELECT 1 FROM (
+        SELECT valid_from, valid_to, lead(valid_from, 1, h.floor) OVER (ORDER BY valid_from) AS boundary
+        FROM state.gamma_network WHERE valid_from < h.floor
+      ) r WHERE r.valid_from < h.complete_from OR r.valid_to IS DISTINCT FROM r.boundary
     )
-    AND EXISTS (
-      SELECT 1 FROM ops.lane_verdicts b WHERE b.lane = 'poller-build'
-        AND b.verdict = 'ok' AND b.checked_at > ops.ms_instant($1::bigint)
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM ops.lane_verdicts v WHERE v.lane = 'subnet-history-backfill'
-        AND v.checked_at > ops.ms_instant($1::bigint)
-    )`;
+    ${SAME_WALK}`;
 
 /** Rows after the bound, capped at the sample floor, and the longest gap
  * between consecutive ones, per lane that has two. */
@@ -113,18 +132,22 @@ export function createPgLaneHealth(
       ]),
     async latest() {
       const rows = await source.read.query<VerdictRow>(LATEST);
-      const lane = "subnet-history-backfill";
-      const history = rows.find((row) => row.lane === lane);
-      if (
-        history?.verdict === "ok" &&
-        history.detail === "0 scanned, 0 written, 0 error(s)"
-      ) {
-        // A missing receipt leaves the normal silence check in force. A
-        // failed lookup must not hide the verdicts of unrelated lanes.
-        const receipt = await source.read
-          .first<{ block: string }>(FINISHED_HISTORY, [history.checked_at])
-          .catch(() => null);
-        if (receipt) history.completed_history_block = receipt.block;
+      for (const [lane, statement] of [
+        ["subnet-history-backfill", FINISHED_HISTORY],
+        ["gamma-network-history-backfill", FINISHED_GAMMA],
+      ] as const) {
+        const history = rows.find((row) => row.lane === lane);
+        if (
+          history?.verdict === "ok" &&
+          history.detail === "0 scanned, 0 written, 0 error(s)"
+        ) {
+          // A missing receipt leaves the normal silence check in force. A
+          // failed lookup must not hide the verdicts of unrelated lanes.
+          const receipt = await source.read
+            .first<{ block: string }>(statement, [history.checked_at, lane])
+            .catch(() => null);
+          if (receipt) history.completed_history_block = receipt.block;
+        }
       }
       return rows;
     },

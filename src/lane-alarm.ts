@@ -544,7 +544,10 @@ export const LANE_SILENCE_EXEMPT: Record<string, string> = {
 /** One-shot jobs only stop owing ticks with a positive completion receipt. */
 function isCompleteRepair(record: LaneHealthRecord): boolean {
   if (record.verdict !== "ok") return false;
-  if (record.lane === "subnet-history-backfill") {
+  if (
+    record.lane === "subnet-history-backfill" ||
+    record.lane === "gamma-network-history-backfill"
+  ) {
     return record.completed_history_block !== undefined;
   }
   return (
