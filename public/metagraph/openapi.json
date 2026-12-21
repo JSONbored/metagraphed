@@ -35709,7 +35709,7 @@
             "type": "integer"
           },
           "emission_bar_rank": {
-            "description": "EmissionBarRank: the flow rank a subnet must reach to receive emission.",
+            "description": "EmissionBarRank selects the share used to set the price gate bar. A positive value chooses the Nth largest positive share. Zero selects cumulative mass. Null means no reading.",
             "type": [
               "string",
               "null"
@@ -35791,7 +35791,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Runtime version in the block's post-state. Null when the version was not captured."
           },
           "stake_index": {
             "description": "The beta index's stake level (get_beta_index), exact.",

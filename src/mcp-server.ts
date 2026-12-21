@@ -10714,7 +10714,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "baskets' root NAV and index levels, as sampled at chain blocks: the " +
       "newest sample and exact decimal amounts. The 7d default takes one " +
       "sample per 300 blocks. Use 30d or 90d for the last sample of each " +
-      "observed UTC day. Mirrors GET /api/v1/chain/economics.",
+      "observed UTC day. spec_version identifies the post-state runtime. " +
+      "emission_bar_rank selects the price gate bar. Null readings are " +
+      "unavailable. Mirrors GET /api/v1/chain/economics.",
     inputSchema: inputJsonSchema(GetChainEconomicsInputSchema),
     async handler(
       args: z.infer<typeof GetChainEconomicsInputSchema>,

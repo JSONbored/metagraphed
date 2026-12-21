@@ -135,7 +135,13 @@ export const ChainSampleSchema = z
   .object({
     block_number: z.int().min(0),
     observed_at: z.string(),
-    spec_version: z.int().min(0).nullable(),
+    spec_version: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "Runtime version in the block's post-state. Null when the version was not captured.",
+      ),
     total_issuance: text("TotalIssuance, in rao."),
     total_stake: text("TotalStake, in rao."),
     block_emission: text("BlockEmission, in rao."),
@@ -172,7 +178,7 @@ export const ChainSampleSchema = z
       "FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64).",
     ),
     emission_bar_rank: text(
-      "EmissionBarRank: the flow rank a subnet must reach to receive emission.",
+      "EmissionBarRank selects the share used to set the price gate bar. A positive value chooses the Nth largest positive share. Zero selects cumulative mass. Null means no reading.",
     ),
     subnet_emission_weights_rate_limit: text(
       "SubnetEmissionWeightsRateLimit: the blocks between an owner's emission-split changes.",

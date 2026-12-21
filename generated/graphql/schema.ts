@@ -4475,6 +4475,10 @@ type ChainEconomics {
 type ChainSample {
   block_number: Int!
   observed_at: String!
+
+  """
+  Runtime version in the block's post-state. Null when the version was not captured.
+  """
   spec_version: Int
 
   """TotalIssuance, in rao."""
@@ -4538,7 +4542,7 @@ type ChainSample {
   flow_ema_smoothing_factor: String
 
   """
-  EmissionBarRank: the flow rank a subnet must reach to receive emission.
+  EmissionBarRank selects the share used to set the price gate bar. A positive value chooses the Nth largest positive share. Zero selects cumulative mass. Null means no reading.
   """
   emission_bar_rank: String
 

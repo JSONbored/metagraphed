@@ -1728,7 +1728,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "chain-economics",
     "/metagraph/chain/economics.json",
-    "The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. Served live from the market store at /api/v1/chain/economics (no static file).",
+    "The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. The runtime version describes the post-state. EmissionBarRank selects the price gate bar. A null reading is unavailable. Served live from the market store at /api/v1/chain/economics (no static file).",
     "ChainEconomicsArtifact",
     COMPUTED_LIVE,
   ),
