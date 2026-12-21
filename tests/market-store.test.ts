@@ -1282,6 +1282,101 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
     targets_count: byte === 0x22 ? 3 : null,
   });
 
+  test("mark fills require an existing exact observation and preserve every stored reading", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    const read = {
+      family: "chain-samples" as const,
+      fill_missing: true as const,
+      block_number: 9_626_000,
+      block_hash: HASH,
+      observed_at: T,
+      sample: {
+        spec_version: 600,
+        root_basket_nav: "0",
+        bag_index: chainSample.bag_index,
+        stake_index: "0.25",
+        basket_trading_enabled: false,
+      },
+    };
+    assert.equal(await market.fillChainMarks(read), "conflict");
+    const prior = {
+      ...chainSample,
+      spec_version: null,
+      root_basket_nav: "0",
+      bag_index: null,
+      stake_index: null,
+      basket_trading_enabled: false,
+    };
+    await market.writeChainSample(read.block_number, T, prior);
+    for (const changed of [
+      { sample: { ...read.sample, root_basket_nav: "88" } },
+      { sample: { ...read.sample, basket_trading_enabled: true } },
+      { observed_at: T + 1 },
+      { block_hash: "0x" + "cd".repeat(32) },
+      { block_number: 9_626_001 },
+    ]) {
+      assert.equal(
+        await market.fillChainMarks({ ...read, ...changed }),
+        "conflict",
+      );
+    }
+    assert.deepEqual(await market.missingChainMarks(), [
+      { block_number: read.block_number, block_hash: HASH },
+    ]);
+    assert.equal(await market.fillChainMarks(read), "filled");
+    assert.equal(await market.fillChainMarks(read), "already_applied");
+    assert.equal(
+      await market.fillChainMarks({
+        ...read,
+        sample: { ...read.sample, spec_version: 509 },
+      }),
+      "conflict",
+    );
+    assert.equal(
+      await market.fillChainMarks({
+        ...read,
+        sample: { ...read.sample, stake_index: "0.5" },
+      }),
+      "conflict",
+    );
+    assert.deepEqual(await market.missingChainMarks(), []);
+    const rows = await db.query(
+      "SELECT spec_version, root_basket_nav::text, bag_index::text, stake_index::text, basket_trading_enabled, total_stake::text FROM market.chain_samples",
+    );
+    assert.deepEqual(rows.rows, [
+      {
+        spec_version: 600,
+        root_basket_nav: "0",
+        bag_index: chainSample.bag_index,
+        stake_index: "0.25",
+        basket_trading_enabled: false,
+        total_stake: chainSample.total_stake,
+      },
+    ]);
+  });
+
+  test("the mark backlog returns 24 identities at most and prioritizes daily closes", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    await db.query(
+      "INSERT INTO market.chain_samples (block_number,block_hash,observed_at) SELECT i, decode(repeat('ab',32),'hex'), '2026-01-01 00:00:00Z'::timestamptz+i*interval '1 hour' FROM generate_series(1,48) i",
+    );
+    const rows = await market.missingChainMarks();
+    assert.equal(rows.length, 24);
+    assert.deepEqual(
+      rows.slice(0, 3).map((row) => row.block_number),
+      [48, 47, 23],
+    );
+    await db.query(
+      "UPDATE market.chain_samples SET spec_version = 600 WHERE block_number = 47",
+    );
+    assert.deepEqual(
+      (await market.missingChainMarks())
+        .slice(0, 3)
+        .map((row) => row.block_number),
+      [48, 23, 46],
+    );
+  });
+
   test("a chain sample once a block, a basket sample once an hour, the newest holdings whole", async () => {
     const market = createPgMarketStore(source(db, "market"));
     // No capture yet: the basket routes decline.

@@ -225,6 +225,85 @@ describe("market sync", () => {
     assert.equal(env.written.length, 0);
   });
 
+  test("only complete, authenticated mark reads can fill existing samples", async () => {
+    const sample = {
+      spec_version: 600,
+      root_basket_nav: "0",
+      bag_index: "0.5",
+      stake_index: "1",
+      basket_trading_enabled: false,
+    };
+    const fill = {
+      family: "chain-samples",
+      fill_missing: true,
+      block_hash: HASH,
+      block_number: 9_000_000,
+      observed_at: POOL.observed_at,
+      sample,
+    };
+    const route = (body: unknown, result = "filled") =>
+      handleMarketSync(
+        post("chain-samples", body),
+        {
+          STATE_SNAPSHOT_SYNC_SECRET: TOKEN,
+          ...store({
+            fillChainMarks: async (received: unknown) => {
+              assert.deepEqual(received, body);
+              return result;
+            },
+          }),
+        },
+        "chain-samples",
+      );
+    assert.deepEqual(await (await route(fill)).json(), {
+      ok: true,
+      written: 1,
+    });
+    assert.deepEqual(await (await route(fill, "already_applied")).json(), {
+      ok: true,
+      written: 0,
+      already_applied: true,
+    });
+    assert.equal((await route(fill, "conflict")).status, 409);
+    for (const bad of [
+      { spec_version: null },
+      { root_basket_nav: undefined },
+      { stake_index: null },
+      { bag_index: "-1" },
+      { total_stake: "7" },
+    ]) {
+      assert.equal(
+        (await route({ ...fill, sample: { ...sample, ...bad } })).status,
+        400,
+      );
+    }
+    assert.equal(
+      (
+        await route({
+          ...fill,
+          sample: {
+            ...sample,
+            stake_index: null,
+            bag_index: null,
+            root_basket_nav: null,
+            basket_trading_enabled: null,
+          },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await handleMarketSync(
+          new Request("https://x/api/v1/internal/market-sync/chain-samples"),
+          { STATE_SNAPSHOT_SYNC_SECRET: TOKEN, ...store() },
+          "chain-samples",
+        )
+      ).status,
+      401,
+    );
+  });
+
   test("GET names the sampled range", async () => {
     const env = { STATE_SNAPSHOT_SYNC_SECRET: TOKEN, ...store() };
     const get = (family: string) =>
@@ -246,7 +325,10 @@ describe("market sync", () => {
       newest_block: 9_627_000,
     });
     assert.deepEqual(asked, ["pool_samples", "basket_samples"]);
-    assert.equal((await get("chain-samples")).status, 405);
+    assert.deepEqual(await (await get("chain-samples")).json(), {
+      ok: true,
+      missing: [],
+    });
     const failing = {
       STATE_SNAPSHOT_SYNC_SECRET: TOKEN,
       ...store({

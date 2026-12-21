@@ -32,6 +32,8 @@ export function selectedMarketStore(env: unknown): MarketStore | null {
     "anchorTaoUsdFeed",
     "writeTaoUsd",
     "writeChainSample",
+    "missingChainMarks",
+    "fillChainMarks",
     "writeBasketSamples",
     "replaceBasketHoldings",
     "sampledRange",

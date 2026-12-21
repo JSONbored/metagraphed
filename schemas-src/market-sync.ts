@@ -191,8 +191,34 @@ export const BasketSamplesSyncSchema = z.strictObject({
   rows: z.array(BasketSampleRowSchema).min(1).max(MARKET_SYNC_MAX_ROWS),
 });
 
-export const MarketSyncSchema = z.discriminatedUnion("family", [
-  PoolSamplesSyncSchema,
-  ChainSampleSyncSchema,
-  BasketSamplesSyncSchema,
+// Enrichment cannot insert an incomplete observation. All five keys are
+// required, with explicit nulls for APIs absent at the target block.
+const indexLevel = decimal
+  .removeDefault()
+  .refine((value) => !value?.startsWith("-"));
+export const MarketMarksSchema = z.strictObject({
+  family: z.literal("chain-samples"),
+  fill_missing: z.literal(true),
+  ...Read,
+  sample: z
+    .strictObject({
+      spec_version: z.int().positive().max(2_147_483_647),
+      root_basket_nav: rao.removeDefault(),
+      bag_index: indexLevel,
+      stake_index: indexLevel,
+      basket_trading_enabled: flag.removeDefault(),
+    })
+    .refine(
+      (sample) => (sample.bag_index === null) === (sample.stake_index === null),
+    ),
+});
+export type MarketMarks = z.infer<typeof MarketMarksSchema>;
+
+export const MarketSyncSchema = z.union([
+  MarketMarksSchema,
+  z.discriminatedUnion("family", [
+    PoolSamplesSyncSchema,
+    ChainSampleSyncSchema,
+    BasketSamplesSyncSchema,
+  ]),
 ]);

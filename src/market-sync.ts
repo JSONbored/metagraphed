@@ -61,9 +61,12 @@ export async function handleMarketSync(
   }
   if (!store) return fail(503, "market store is unavailable");
   if (request.method === "GET") {
-    if (family === "chain-samples")
-      return fail(405, "GET names pool-samples or basket-samples");
     try {
+      if (family === "chain-samples")
+        return Response.json({
+          ok: true,
+          missing: await store.missingChainMarks(),
+        });
       return Response.json({
         ok: true,
         ...(await store.sampledRange(
@@ -104,6 +107,16 @@ export async function handleMarketSync(
   )
     return fail(400, "every basket-samples hotkey must be an SS58 account");
   try {
+    if ("fill_missing" in sample) {
+      const result = await store.fillChainMarks(sample);
+      if (result === "conflict")
+        return fail(409, "the archived observation does not match");
+      return Response.json(
+        result === "filled"
+          ? { ok: true, written: 1 }
+          : { ok: true, written: 0, already_applied: true },
+      );
+    }
     const written =
       sample.family === "pool-samples"
         ? await store.writePoolSamples(
