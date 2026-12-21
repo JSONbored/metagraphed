@@ -515,6 +515,7 @@ import {
 } from "./evm-transactions.ts";
 import {
   buildEmissionChanges,
+  emissionFilter,
   loadEmissionChanges,
   EMISSION_CHANGES_LIMIT_DEFAULT,
   EMISSION_CHANGES_LIMIT_MAX,
@@ -3263,7 +3264,11 @@ const rootValue = {
   },
 
   async emission_changes(
-    { kind, limit }: { kind?: string | null; limit?: number | null },
+    {
+      kind,
+      param,
+      limit,
+    }: { kind?: string | null; param?: string | null; limit?: number | null },
     context: GqlContext,
   ) {
     // #9615. Shares the REST/MCP loader for #9540's reason.
@@ -3279,13 +3284,17 @@ const rootValue = {
       );
     }
     const safeLimit = limit ?? EMISSION_CHANGES_LIMIT_DEFAULT;
-    const safeKind = kind ?? undefined;
+    const filter = emissionFilter(kind, param);
+    if (filter.error)
+      throw new GraphQLError(filter.error, {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
     const rows = await loadEmissionChanges(
       readStore(context.env, EMISSION_CHANGES_TABLES),
-      { limit: safeLimit, kind: safeKind },
+      { limit: safeLimit, ...filter },
       context.env,
     );
-    return buildEmissionChanges(rows, { limit: safeLimit, kind: safeKind });
+    return buildEmissionChanges(rows, { limit: safeLimit, ...filter });
   },
 
   async chain_holders(

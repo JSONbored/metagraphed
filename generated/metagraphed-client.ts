@@ -977,6 +977,8 @@ export const QUERY_ENUM_CHAIN_FEES__FORMAT = ["json","csv"] as const;
 export const QUERY_ENUM_CHAIN_FEES__WINDOW = ["7d","30d"] as const;
 /** /api/v1/chain/governance/emission-changes `kind`. */
 export const QUERY_ENUM_CHAIN_GOVERNANCE_EMISSION_CHANGES__KIND = ["param","subnet","flow"] as const;
+/** /api/v1/chain/governance/emission-changes `param`. */
+export const QUERY_ENUM_CHAIN_GOVERNANCE_EMISSION_CHANGES__PARAM = ["emission_gate_bar","emission_bar_quantile","emission_gate_exponent","emission_bar_rank","price_gate_enabled","flow_gate_enabled","flow_price_maturity_lambda","block_emission_halvings"] as const;
 /** /api/v1/chain/holders `sort`. */
 export const QUERY_ENUM_CHAIN_HOLDERS__SORT = ["top1_share","top5_share","top10_share","top20_share","holder_count","total_alpha"] as const;
 /** /api/v1/chain/prometheus `format`. */
@@ -1881,6 +1883,7 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/chain/governance/emission-changes": {
     "kind": QUERY_ENUM_CHAIN_GOVERNANCE_EMISSION_CHANGES__KIND,
+    "param": QUERY_ENUM_CHAIN_GOVERNANCE_EMISSION_CHANGES__PARAM,
   },
   "/api/v1/chain/holders": {
     "sort": QUERY_ENUM_CHAIN_HOLDERS__SORT,

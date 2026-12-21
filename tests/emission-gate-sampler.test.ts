@@ -140,6 +140,55 @@ describe("netuidFromKey", () => {
 });
 
 describe("sampleEmissionGate", () => {
+  const modulePrefix = "0x658faa385070e074c85bf6b568cf0555";
+  const price = modulePrefix + "b4353bd5456314c5ed1d7748b084f53b";
+  const flow = modulePrefix + "149f01a569cc4873a0761e0c879a6681";
+  const rank = modulePrefix + "d33bd686290d014475513443305882be";
+  const maturity = modulePrefix + "9b24bb18707a6bd091cf9df29f2361f2";
+
+  test("samples raw gate overrides in the existing finalized parameter batch", async () => {
+    const { impl, calls } = rpcFetch(
+      answerWith({
+        [price]: "0x00",
+        [flow]: "0x01",
+        [rank]: "0x0000",
+        [maturity]: "0x00000000000000800000000000000000",
+      }),
+    );
+    const sample = await sampleEmissionGate({
+      rpcUrl: "https://rpc.test",
+      fetchImpl: impl,
+    });
+    const batch = calls.filter(
+      (c) =>
+        c.method === "state_queryStorageAt" &&
+        (c.params[0] as string[]).includes(EMISSION_GATE_BAR_STORAGE_KEY),
+    );
+    assert.equal(batch.length, 1);
+    assert.equal(batch[0]!.params[1], FINALIZED_HASH);
+    for (const key of [price, flow, rank, maturity])
+      assert.ok((batch[0]!.params[0] as string[]).includes(key));
+    assert.equal(sample.current.price_gate_enabled, 0);
+    assert.equal(sample.current.flow_gate_enabled, 1);
+    assert.equal(sample.current.emission_bar_rank, 0);
+    assert.equal(sample.current.flow_price_maturity_lambda, 0.5);
+  });
+
+  test("rejects malformed settings instead of publishing a change to unset", async () => {
+    for (const [key, word] of [
+      [price, "0x02"],
+      [flow, "0x00ff"],
+      [rank, "0x01"],
+      [maturity, "0x0000"],
+    ] as const) {
+      const { impl } = rpcFetch(answerWith({ [key]: word }));
+      await assert.rejects(
+        sampleEmissionGate({ rpcUrl: "https://rpc.test", fetchImpl: impl }),
+        /Invalid (emission gate flag|EmissionBarRank|FlowPriceMaturityLambda)/,
+      );
+    }
+  });
+
   test("assembles the exact sync-route payload", async () => {
     const { impl } = rpcFetch(healthyAnswer);
     const sample = await sampleEmissionGate({
@@ -152,6 +201,10 @@ describe("sampleEmissionGate", () => {
     // Null gate storage reads null params, never zero -- zero would be a
     // recorded governance value.
     assert.equal(sample.current.emission_gate_bar, null);
+    assert.equal(sample.current.price_gate_enabled, null);
+    assert.equal(sample.current.flow_gate_enabled, null);
+    assert.equal(sample.current.emission_bar_rank, null);
+    assert.equal(sample.current.flow_price_maturity_lambda, null);
     // TotalIssuance is a u64, NOT a u128: the u128 decoder rejects its
     // 16-hex value, which once silently recorded halvings as "unknown".
     assert.notEqual(sample.current.block_emission_halvings, null);

@@ -3,6 +3,7 @@ import {
   CONCENTRATION_ORDER_DESCRIPTION,
   CONCENTRATION_WINDOW_DESCRIPTION,
 } from "./concentration-descriptions.ts";
+import { GATE_PARAMS } from "../src/emission-gate-history.ts";
 import { lazySchemaMap } from "./lazy-schema-map.ts";
 // What every route accepts as a query parameter, in ONE place (#10062).
 //
@@ -1569,6 +1570,12 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/chain/governance/emission-changes": () =>
     z.object({
       kind: kindSchema(["param", "subnet", "flow"] as const).optional(),
+      param: z
+        .enum(GATE_PARAMS)
+        .describe(
+          "Restrict changes to one emission parameter before applying the limit. Implies kind=param.",
+        )
+        .optional(),
       limit: limitSchema(
         EMISSION_CHANGES_LIMIT_MAX,
         EMISSION_CHANGES_LIMIT_DEFAULT,

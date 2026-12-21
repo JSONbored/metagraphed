@@ -25,10 +25,15 @@ export const GATE_PARAM_SOURCES = {
   emission_gate_bar: "runtime_recomputed",
   emission_bar_quantile: "governance",
   emission_gate_exponent: "governance",
+  emission_bar_rank: "governance",
+  price_gate_enabled: "governance",
+  flow_gate_enabled: "governance",
+  flow_price_maturity_lambda: "governance",
   block_emission_halvings: "runtime_recomputed",
 } as const;
 
 export type GateParam = keyof typeof GATE_PARAM_SOURCES;
+export const GATE_PARAMS = Object.keys(GATE_PARAM_SOURCES) as GateParam[];
 export type GateParamSource = (typeof GATE_PARAM_SOURCES)[GateParam];
 
 /** One parameter's value at a block. `null` means the storage item is unset. */
@@ -62,7 +67,7 @@ export function gateParamChanges(input: {
 }): GateParamChange[] {
   const changes: GateParamChange[] = [];
 
-  for (const param of Object.keys(GATE_PARAM_SOURCES) as GateParam[]) {
+  for (const param of GATE_PARAMS) {
     if (!(param in input.current)) continue;
     const value = input.current[param] ?? null;
     const seen = param in input.previous;

@@ -40,6 +40,7 @@ import {
   EMISSION_CHANGES_LIMIT_MAX,
 } from "./route-limits.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
+import { GATE_PARAMS } from "./emission-gate-history.ts";
 import { selectedEmissionChangesStateStore } from "./emission-changes-state-store.ts";
 
 export { EMISSION_CHANGES_LIMIT_DEFAULT, EMISSION_CHANGES_LIMIT_MAX };
@@ -52,6 +53,17 @@ export interface EmissionChangesDb {
 
 /** The three change kinds, which are also the `?kind=` filter's vocabulary. */
 export const EMISSION_CHANGE_KINDS = QUERY_ENUMS.emissionChangeKind;
+
+export function emissionFilter(kind?: string | null, param?: string | null) {
+  if (param == null) return { kind: kind ?? undefined };
+  if (!(GATE_PARAMS as string[]).includes(param)) {
+    return { error: "param must name a tracked emission setting." };
+  }
+  if (kind != null && kind !== "param") {
+    return { error: "param requires kind=param or an omitted kind." };
+  }
+  return { kind: "param", param };
+}
 
 /** How a parameter value came to be, per 0005's CHECK constraint. */
 export const EMISSION_PARAM_SOURCES = [
@@ -72,14 +84,21 @@ export const EMISSION_PARAM_SOURCES = [
  * requires matching arity; the builder drops them again per kind, so a null
  * never reaches the payload as a field that kind does not have.
  */
-export function emissionChangesSql(limit: number, kind?: string): string {
+export function emissionChangesSql(
+  limit: number,
+  kind?: string,
+  paramCount = 0,
+): string {
   const legs: string[] = [];
   if (!kind || kind === "param") {
     legs.push(
       "SELECT 'param' AS kind, observed_at, block_number, predates_capture," +
         " param AS key, NULL AS netuid, value, previous_value," +
         " NULL AS enabled, NULL AS previous_enabled, source" +
-        " FROM emission_gate_param_history",
+        " FROM emission_gate_param_history" +
+        (paramCount
+          ? " WHERE param IN (" + Array(paramCount).fill("?").join(", ") + ")"
+          : ""),
     );
   }
   if (!kind || kind === "subnet") {
@@ -110,24 +129,44 @@ export async function loadEmissionChanges(
   {
     limit = EMISSION_CHANGES_LIMIT_DEFAULT,
     kind,
-  }: { limit?: number; kind?: string } = {},
+    param,
+  }: { limit?: number; kind?: string; param?: string } = {},
   env?: unknown,
 ): Promise<Row[] | null> {
-  // The parameter and subnet legs come from the state schema once its
-  // producer observed them (ADR 0029 phase 2); the flow leg is the flow
-  // watch's own table.
+  // State owns observed storage ranges and subnet switches. The sampler
+  // also records derived halvings and null baselines for never-set keys.
+  // Read those keys only when the census has no ranges for them.
   const state = selectedEmissionChangesStateStore(env);
   try {
-    const held = state ? await state.rows(limit, kind) : null;
+    const held = state ? await state.rows(limit, kind, param) : null;
     if (held === null)
       return db?.query
-        ? await db.query<Row>(emissionChangesSql(limit, kind))
+        ? await db.query<Row>(
+            emissionChangesSql(limit, kind, param === undefined ? 0 : 1),
+            param === undefined ? [] : [param],
+          )
         : null;
-    const flow =
-      (kind === undefined || kind === "flow") && db?.query
-        ? await db.query<Row>(emissionChangesSql(limit, "flow"))
-        : [];
-    return [...held, ...flow]
+    const observed = new Set(held.map((row) => row.key));
+    const missing = (param === undefined ? GATE_PARAMS : [param]).filter(
+      (key) => !observed.has(key),
+    );
+    const supplemental: Row[] = [];
+    if (db?.query) {
+      if ((kind === undefined || kind === "param") && missing.length) {
+        supplemental.push(
+          ...(await db.query<Row>(
+            emissionChangesSql(limit, "param", missing.length),
+            missing,
+          )),
+        );
+      }
+      if (kind === undefined || kind === "flow") {
+        supplemental.push(
+          ...(await db.query<Row>(emissionChangesSql(limit, "flow"))),
+        );
+      }
+    }
+    return [...held, ...supplemental]
       .sort((a, b) => observedAt(b) - observedAt(a))
       .slice(0, limit);
   } catch {

@@ -31,6 +31,8 @@ import {
 import { blockEmissionForIssuance } from "./block-emission.ts";
 import {
   EMISSION_BAR_RANK_KEY,
+  PRICE_GATE_ENABLED_KEY,
+  FLOW_GATE_ENABLED_KEY,
   emissionBarRank,
   emissionIdentityChecks,
   FINNEY_PRICE_ONLY_FROM,
@@ -68,9 +70,6 @@ const VALUES = {
   emission_gate_exponent: "88c70e8dd0cf4af3aeb977ba2eee1df4",
   total_issuance: "57c875e4cff74148e4628f264b974c80",
 } as const;
-
-const FLOW_GATE_ENABLED_KEY = "149f01a569cc4873a0761e0c879a6681";
-const PRICE_GATE_ENABLED_KEY = "b4353bd5456314c5ed1d7748b084f53b";
 
 export interface EmissionDriftCheckOptions {
   rpcUrl: string;

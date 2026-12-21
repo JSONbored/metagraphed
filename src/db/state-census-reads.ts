@@ -11,6 +11,7 @@
 import type { AccountLocksStore } from "../account-locks-store.ts";
 import type { EmissionChangesStateStore } from "../emission-changes-state-store.ts";
 import {
+  GATE_PARAMS,
   GATE_PARAM_SOURCES,
   type GateParam,
 } from "../emission-gate-history.ts";
@@ -210,6 +211,7 @@ type ParamChangeRow = {
   kind: "param";
   block_number: string;
   key: GateParam;
+  predates_capture: boolean;
   value: number | null;
   previous_value: number | null;
 };
@@ -229,7 +231,7 @@ export function createStateEmissionChangesStore(
   chain: Query,
 ): EmissionChangesStateStore {
   return Object.freeze({
-    async rows(limit: number, kind: string | undefined) {
+    async rows(limit: number, kind: string | undefined, param?: string) {
       const marks = await state.query<{ family: string; block: string }>(
         "SELECT family, block_number::text AS block FROM observations " +
           "WHERE family IN ('chain_params', 'subnet_values')",
@@ -239,23 +241,32 @@ export function createStateEmissionChangesStore(
       // A replacement closes one range and opens its successor at the same
       // block. An unpaired close means the runtime default took effect, and
       // an unpaired open after the first pass sets a previously unset item.
-      // Halvings are integral. The three gate values are U64F64.
+      // Only U64F64 items need scaling. Rank, switches and halvings are
+      // already stored as integers. A range present at the first census
+      // provides a baseline. Its eventual close is a separate observation.
+      // Keep the latest row of every observed key alongside the global
+      // page (at most one extra per key). Otherwise a page full of bar
+      // recomputations makes an older setting look absent to the loader.
       const params =
         kind === undefined || kind === "param"
           ? await state.query<ParamChangeRow>(
               "WITH readings AS (SELECT h.name, p.valid_from, p.valid_to, p.changed_after, " +
-                "(CASE WHEN h.name = 'block_emission_halvings' THEN p.value " +
-                "ELSE p.value / 18446744073709551616 END)::float8 AS value " +
+                "(CASE WHEN h.kind = 'u64f64' THEN p.value / 18446744073709551616 " +
+                "ELSE p.value END)::float8 AS value " +
                 "FROM chain_params p JOIN hyperparams h ON h.id = p.param " +
-                "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])) " +
-                "SELECT 'param' AS kind, d.block::text AS block_number, r.name AS key, " +
+                "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])), ranked AS (" +
+                "SELECT d.block, r.name AS key, row_number() OVER (ORDER BY d.block DESC, r.name) AS position, " +
+                "row_number() OVER (PARTITION BY r.name ORDER BY d.block DESC) AS per_key, " +
+                "bool_or(r.changed_after IS NULL AND d.current_value IS NOT NULL) AS predates_capture, " +
                 "max(d.current_value) AS value, max(d.previous_value) AS previous_value " +
                 "FROM readings r CROSS JOIN LATERAL (VALUES (r.valid_from, r.value, NULL::float8), " +
                 "(r.valid_to, NULL::float8, r.value)) d(block, current_value, previous_value) " +
-                "WHERE d.block <= ? AND (r.changed_after IS NOT NULL OR d.previous_value IS NOT NULL) " +
-                "GROUP BY d.block, r.name ORDER BY d.block DESC, r.name LIMIT ?",
+                "WHERE d.block <= ? " +
+                "GROUP BY d.block, r.name) " +
+                "SELECT 'param' AS kind, block::text AS block_number, key, value, previous_value, predates_capture " +
+                "FROM ranked WHERE position <= ? OR per_key = 1 ORDER BY position",
               [
-                Object.keys(GATE_PARAM_SOURCES),
+                param === undefined ? GATE_PARAMS : [param],
                 observed.get("chain_params"),
                 limit,
               ],
@@ -296,7 +307,6 @@ export function createStateEmissionChangesStore(
         ...params.map((row) => ({
           ...row,
           observed_at: at.get(String(row.block_number)) ?? null,
-          predates_capture: false,
           source: GATE_PARAM_SOURCES[row.key],
         })),
         ...subnets.map((row) => ({ ...row, predates_capture: false })),

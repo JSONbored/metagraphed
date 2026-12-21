@@ -1,3 +1,4 @@
+import { EMISSION_CHANGES_DESCRIPTION } from "../schemas-src/routes/emission-gate-changes.ts";
 import {
   CONCENTRATION_LENS_DESCRIPTION,
   NETWORK_CONCENTRATION_DESCRIPTION,
@@ -2100,6 +2101,7 @@ import {
 } from "./route-limits.ts";
 import {
   buildEmissionChanges,
+  emissionFilter,
   loadEmissionChanges,
   EMISSION_CHANGE_KINDS,
   EMISSION_CHANGES_LIMIT_DEFAULT,
@@ -12640,24 +12642,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_emission_changes",
     title: "Get the emission-gate change log",
     description:
-      "Fetch EVERY recorded change to the emission gate (#9615) -- its " +
-      "governance parameters, the per-subnet emission switches, and the " +
-      "dormant TAO-flow path, in one chronological feed. get_network_parameters " +
-      "serves these as CURRENT state; this says when they became that and what " +
-      "they were before, which is what answers 'did governance move the gate " +
-      "before that emission shift?'. Each entry declares its kind (param, " +
-      "subnet or flow) and carries only the fields that kind has -- a param " +
-      "entry has no netuid, a subnet entry has no numeric value. CRITICAL FOR " +
-      "COUNTING: predates_capture on an entry means the row is the FIRST " +
-      "OBSERVATION of a value, not a change to it -- previous_value is null " +
-      "and no governance event occurred. Subtract predates_capture_count " +
-      "before reporting how many times something changed, or you will " +
-      "overstate it. `source` separates a value governance SET from one the " +
-      "runtime RECOMPUTED. kind filters to one of the three; limit caps the " +
-      `feed (default ${EMISSION_CHANGES_LIMIT_DEFAULT}, max ${EMISSION_CHANGES_LIMIT_MAX}), newest first across ALL three ` +
-      "tables. An empty feed is the steady state, not an error: these tables " +
-      "only gain rows when a value moves. Mainnet only. Mirrors GET " +
-      "/api/v1/chain/governance/emission-changes.",
+      EMISSION_CHANGES_DESCRIPTION +
+      " Mirrors GET /api/v1/chain/governance/emission-changes.",
     inputSchema: inputJsonSchema(GetEmissionChangesInputSchema),
     async handler(
       args: z.infer<typeof GetEmissionChangesInputSchema>,
@@ -12673,12 +12659,14 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         EMISSION_CHANGES_LIMIT_DEFAULT,
         EMISSION_CHANGES_LIMIT_MAX,
       );
+      const filter = emissionFilter(kind, args.param);
+      if (filter.error) throw toolError("invalid_params", filter.error);
       const rows = await loadEmissionChanges(
         readStore(ctx.env, EMISSION_CHANGES_TABLES),
-        { limit, kind },
+        { limit, ...filter },
         ctx.env,
       );
-      return buildEmissionChanges(rows, { limit, kind });
+      return buildEmissionChanges(rows, { limit, ...filter });
     },
   },
   {

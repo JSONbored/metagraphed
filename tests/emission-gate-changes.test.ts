@@ -48,7 +48,7 @@ async function param(
   at: number,
   {
     name = "emission_gate_exponent",
-    value = 3,
+    value = 3 as number | null,
     prev = 2 as number | null,
     source = "governance",
     predates = false,
@@ -165,6 +165,57 @@ describe("one feed, three shapes", () => {
     assert.equal(byKind.flow.netuid, 12);
     assert.equal(byKind.flow.is_set, true);
     assert.equal("value" in byKind.flow, false);
+  });
+
+  test("state history and sampler-only settings share one newest-first limit", async () => {
+    await param(T, {
+      name: "block_emission_halvings",
+      source: "runtime_recomputed",
+      value: 2,
+      prev: 1,
+    });
+    await param(T + 1, {
+      name: "flow_gate_enabled",
+      value: null,
+      prev: null,
+      predates: true,
+    });
+    await param(T + 2, { name: "emission_bar_rank", value: 16 });
+    const state = {
+      EMISSION_CHANGES_STATE_STORE: {
+        rows: async (_limit: number, _kind: string, param?: string) =>
+          param && param !== "emission_bar_rank"
+            ? []
+            : [
+                {
+                  kind: "param",
+                  key: "emission_bar_rank",
+                  value: 32,
+                  observed_at: T - 1,
+                },
+              ],
+      },
+    };
+    const read = async (param?: string, limit = 5) =>
+      buildEmissionChanges(
+        await loadEmissionChanges(
+          storeHandle(),
+          { kind: "param", param, limit },
+          state,
+        ),
+      ).changes as Row[];
+    assert.deepEqual(
+      (await read()).map((row) => [row.param, row.value, row.predates_capture]),
+      [
+        ["flow_gate_enabled", null, true],
+        ["block_emission_halvings", 2, false],
+        ["emission_bar_rank", 32, false],
+      ],
+    );
+    assert.equal((await read(undefined, 1))[0].param, "flow_gate_enabled");
+    assert.equal((await read("block_emission_halvings"))[0].previous_value, 1);
+    assert.equal((await read("flow_gate_enabled"))[0].value, null);
+    assert.equal((await read("emission_bar_rank"))[0].value, 32);
   });
 
   test("an unrecognised source is nulled rather than published", () => {
@@ -355,6 +406,70 @@ describe("GET /api/v1/chain/governance/emission-changes", () => {
     assert.equal(data.limit, EMISSION_CHANGES_LIMIT_DEFAULT);
   });
 
+  test("each surface selects a stored zero before limiting newer calculations", async () => {
+    await param(T, { name: "price_gate_enabled", value: 0, prev: null });
+    await param(T + 1, {
+      name: "emission_gate_bar",
+      source: "runtime_recomputed",
+    });
+    await subnetSwitch(T + 2);
+    const path = "/api/v1/chain/governance/emission-changes";
+    const rest = await body(
+      await get(path + "?limit=1&param=price_gate_enabled"),
+    );
+    assert.equal(rest.kind, "param");
+    assert.equal(rest.change_count, 1);
+    const [setting] = rest.changes;
+    assert.ok("param" in setting);
+    assert.equal(setting.param, "price_gate_enabled");
+    assert.equal(setting.value, 0);
+    assert.equal(setting.previous_value, null);
+    const gql = async (args: string) =>
+      (await (
+        await handleGraphQLRequest(
+          new Request("https://api.metagraph.sh/api/v1/graphql", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              query: `{ emission_changes(${args}) { kind changes { param value previous_value } } }`,
+            }),
+          }),
+          env(),
+        )
+      ).json()) as Row;
+    const response = await gql('param:"price_gate_enabled",limit:1');
+    assert.deepEqual(response.data.emission_changes, {
+      kind: "param",
+      changes: [
+        { param: "price_gate_enabled", value: 0, previous_value: null },
+      ],
+    });
+    const tool = MCP_TOOLS.find((t) => t.name === "get_emission_changes")!;
+    const call = (args: Row) =>
+      tool.handler(args as never, { env: env() } as never);
+    assert.deepEqual(
+      await call({ param: "price_gate_enabled", kind: "param", limit: 1 }),
+      rest,
+    );
+    assert.equal(
+      (await get(path + "?kind=flow&param=price_gate_enabled")).status,
+      400,
+    );
+    assert.equal((await get(path + "?param=unknown")).status, 400);
+    assert.match(
+      (await gql('kind:"subnet",param:"price_gate_enabled"')).errors[0].message,
+      /requires kind/,
+    );
+    await assert.rejects(
+      async () => call({ kind: "flow", param: "price_gate_enabled" }),
+      /requires kind/,
+    );
+    await assert.rejects(
+      async () => call({ param: "unknown" }),
+      /tracked emission/,
+    );
+  });
+
   test("an empty log is the steady state, not a 404", async () => {
     const data = await body(
       await get("/api/v1/chain/governance/emission-changes"),
@@ -473,6 +588,9 @@ describe("emission_changes over GraphQL and MCP", () => {
     assert.equal(card.change_count, 1);
     // The single most misreadable field in this feed.
     assert.match(tool.description, /Subtract predates_capture_count/);
+    assert.match(tool.description, /price_gate_enabled and flow_gate_enabled/);
+    assert.match(tool.description, /0 means disabled and null means unset/);
+    assert.match(tool.description, /flow_price_maturity_lambda/);
   });
 
   test("the MCP tool passes its kind filter through", async () => {

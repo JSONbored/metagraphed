@@ -214,6 +214,23 @@ const malformed: [string, unknown][] = [
   ["a missing observed_at", baseBody({ observed_at: undefined })],
   ["a null current", baseBody({ current: null })],
   ["an array current", baseBody({ current: [] })],
+  ["an inherited parameter", baseBody({ current: { constructor: 1 } })],
+  [
+    "a non-boolean price gate",
+    baseBody({ current: { price_gate_enabled: 2 } }),
+  ],
+  ["a fractional flow gate", baseBody({ current: { flow_gate_enabled: 0.1 } })],
+  ["a fractional rank", baseBody({ current: { emission_bar_rank: 0.1 } })],
+  ["a negative rank", baseBody({ current: { emission_bar_rank: -1 } })],
+  ["a rank over u16", baseBody({ current: { emission_bar_rank: 65536 } })],
+  [
+    "a negative maturity",
+    baseBody({ current: { flow_price_maturity_lambda: -1 } }),
+  ],
+  [
+    "an oversized maturity",
+    baseBody({ current: { flow_price_maturity_lambda: 2 ** 65 } }),
+  ],
   ["an untracked gate parameter", baseBody({ current: { theta: 0.4 } })],
   [
     "a string parameter value",
@@ -339,6 +356,67 @@ test("a second identical POST inserts nothing (idempotent no-change run)", async
 });
 
 // --- real changes -------------------------------------------------------------
+
+test("gate storage starts as observations and preserves explicit zero and resets", async () => {
+  const sample = async (
+    offset: number,
+    current: Record<string, number | null>,
+  ) =>
+    syncSummary(
+      await post(
+        baseBody({
+          block_number: 9_751_811 + offset,
+          observed_at: OBSERVED_AT + offset,
+          current,
+        }),
+      ),
+    );
+  const initial = {
+    flow_gate_enabled: null,
+    price_gate_enabled: 1,
+    emission_bar_rank: 65535,
+    flow_price_maturity_lambda: 0.5,
+  };
+  assert.equal((await sample(0, initial)).gate_param_rows, 4);
+  assert.equal((await sample(1, initial)).gate_param_rows, 0);
+  assert.equal(
+    (
+      await sample(2, {
+        ...initial,
+        flow_gate_enabled: 0,
+        emission_bar_rank: 0,
+      })
+    ).gate_param_rows,
+    2,
+  );
+  assert.equal(
+    (await sample(3, { flow_gate_enabled: null })).gate_param_rows,
+    1,
+  );
+  const rows = await store().query(
+    "SELECT value, previous_value, predates_capture, source FROM emission_gate_param_history WHERE param = 'flow_gate_enabled' ORDER BY id",
+  );
+  assert.deepEqual(rows, [
+    {
+      value: null,
+      previous_value: null,
+      predates_capture: true,
+      source: "governance",
+    },
+    {
+      value: 0,
+      previous_value: null,
+      predates_capture: false,
+      source: "governance",
+    },
+    {
+      value: null,
+      previous_value: 0,
+      predates_capture: false,
+      source: "governance",
+    },
+  ]);
+});
 
 test("a moved parameter appends one history row carrying previous_value", async () => {
   await post(baseBody());

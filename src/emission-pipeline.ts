@@ -34,6 +34,10 @@ export const DEFAULT_EMISSION_GATE_EXPONENT = 3;
 // The state after 9,729,425 includes the 506 upgrade. Its parent still
 // executed 502, so the first price-only coinbase is the following block.
 export const FINNEY_PRICE_ONLY_FROM = 9_729_426;
+export const PRICE_GATE_ENABLED_KEY = "b4353bd5456314c5ed1d7748b084f53b";
+export const FLOW_GATE_ENABLED_KEY = "149f01a569cc4873a0761e0c879a6681";
+export const FLOW_PRICE_MATURITY_LAMBDA_KEY =
+  "9b24bb18707a6bd091cf9df29f2361f2";
 export const EMISSION_BAR_RANK_KEY = "d33bd686290d014475513443305882be";
 
 // Runtime 506 declares a default rank of 32 when storage is explicitly

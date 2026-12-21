@@ -25,6 +25,9 @@ const RouteQuery_chain_governance_emission_changes =
 export const GetEmissionChangesInputSchema = z
   .object({
     kind: RouteQuery_chain_governance_emission_changes.shape.kind,
+    param: RouteQuery_chain_governance_emission_changes.shape.param.meta({
+      examples: ["price_gate_enabled"],
+    }),
     limit: limitSchema(
       EMISSION_CHANGES_LIMIT_MAX,
       EMISSION_CHANGES_LIMIT_DEFAULT,

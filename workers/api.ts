@@ -5272,7 +5272,7 @@ function emissionGateSyncBodyError(parsed: unknown): string | null {
     return "current must be an object of gate-parameter readings";
   }
   for (const [param, value] of Object.entries(body.current)) {
-    if (!(param in GATE_PARAM_SOURCES)) {
+    if (!Object.hasOwn(GATE_PARAM_SOURCES, param)) {
       return `current.${param} is not a tracked gate parameter`;
     }
     if (value !== null && typeof value !== "number") {
@@ -5282,6 +5282,26 @@ function emissionGateSyncBodyError(parsed: unknown): string | null {
     // would poison every later diff against this key.
     if (typeof value === "number" && !Number.isFinite(value)) {
       return `current.${param} must be finite`;
+    }
+    if (value === null) continue;
+    if (
+      (param === "price_gate_enabled" || param === "flow_gate_enabled") &&
+      value !== 0 &&
+      value !== 1
+    ) {
+      return `current.${param} must be 0, 1 or null`;
+    }
+    if (
+      param === "emission_bar_rank" &&
+      (!Number.isInteger(value) || value < 0 || value > 65535)
+    ) {
+      return "current.emission_bar_rank must fit a u16";
+    }
+    if (
+      param === "flow_price_maturity_lambda" &&
+      (value < 0 || value > 2 ** 64)
+    ) {
+      return "current.flow_price_maturity_lambda must fit U64F64";
     }
   }
   if (

@@ -8,6 +8,19 @@
 import { z } from "zod";
 import { QUERY_ENUMS } from "../query-enums.ts";
 
+import {
+  EMISSION_CHANGES_LIMIT_DEFAULT,
+  EMISSION_CHANGES_LIMIT_MAX,
+} from "../../src/route-limits.ts";
+
+export const EMISSION_CHANGES_DESCRIPTION =
+  "Fetch the emission-gate change log. Finney observations appear newest first. Filter by kind (param, subnet or flow). Supply param to select one setting before the limit applies. This implies kind=param and cannot be combined with subnet or flow. " +
+  `The limit applies across all kinds (default ${EMISSION_CHANGES_LIMIT_DEFAULT}, maximum ${EMISSION_CHANGES_LIMIT_MAX}). ` +
+  "A param row records a stored setting or a runtime calculation, distinguished by source. For price_gate_enabled and flow_gate_enabled, 1 means enabled, 0 means disabled and null means unset. The runtime 509 defaults are price on and flow off. " +
+  "emission_bar_rank records the stored rank (0 selects mass mode). flow_price_maturity_lambda is a U64F64 coefficient shown as a decimal. " +
+  "Subnet rows track emission switches. Flow rows track legacy storage presence or EMA activity. " +
+  "Each block identifies a sample. A first observation has predates_capture=true and does not establish a change date. Subtract predates_capture_count when counting changes and filter by source before attributing them to governance.";
+
 /** Shared by every kind. `predates_capture` is the honesty flag: true means the
  * row is the FIRST OBSERVATION of a value, not a change to it. */
 const base = {
