@@ -296,12 +296,22 @@ def fetch_network_settings(substrate, block_hash, spec):
     issuance = read("total_issuance", 8)
     if issuance is None:
         raise ValueError("Missing total issuance")
-    settings = {name: fixed(name) for name in GATE_PARAM_STORAGE_ITEMS}
-    exponent = settings["emission_gate_exponent"]
-    if exponent is not None:
-        if not exponent.is_integer() or exponent > 2**31 - 1:
-            raise ValueError("Exponent does not fit the integer contract")
-        settings["emission_gate_exponent"] = int(exponent)
+    # The legacy field is a GraphQL Int. Check the original bits before
+    # rounding to float so even a one-bit fraction cannot pass as a whole.
+    exponent = read("emission_gate_exponent", 16)
+    settings = {
+        "emission_gate_bar": fixed("emission_gate_bar"),
+        "emission_bar_quantile": fixed("emission_bar_quantile"),
+        "emission_gate_exponent_value": (
+            None if exponent is None else exponent / U64F64_SCALE
+        ),
+        "emission_gate_exponent": (
+            exponent // U64F64_SCALE
+            if exponent is not None and exponent % U64F64_SCALE == 0
+            and exponent // U64F64_SCALE <= 2**31 - 1
+            else None
+        ),
+    }
     if spec >= 506:
         settings["emission_bar_rank"] = read("emission_bar_rank", 2, 32)
     if spec >= 508:

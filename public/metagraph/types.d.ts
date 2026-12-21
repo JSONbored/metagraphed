@@ -10325,8 +10325,10 @@ export interface components {
             emission_flow_gate_enabled?: boolean | null;
             /** @description theta. Null when the bar is unset, which disables the gate outright. */
             emission_gate_bar: number | null;
-            /** @description h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
+            /** @description Legacy integer exponent. Null when unset, fractional or outside the GraphQL Int range. Prefer emission_gate_exponent_value. */
             emission_gate_exponent: number | null;
+            /** @description SubtensorModule.EmissionGateExponent (U64F64) decoded as a number, including fractional values and explicit zero. Null means the runtime default of 3. Older captures omit this field and use emission_gate_exponent. */
+            emission_gate_exponent_value?: number | null;
             /** @description SubtensorModule.PriceGateEnabled at this block (runtime 509+). The default is true. Older captures may omit this field. */
             emission_price_gate_enabled?: boolean | null;
             /** @description SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0. */
@@ -23650,6 +23652,7 @@ export interface operations {
                      *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_gate_exponent_value": 0.5,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
                      *           "flow_params": {
@@ -35708,6 +35711,7 @@ export interface operations {
                      *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_gate_exponent_value": 0.5,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
                      *           "flow_params": {
@@ -36252,6 +36256,7 @@ export interface operations {
                      *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_gate_exponent_value": 0.5,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
                      *           "flow_params": {
@@ -42361,6 +42366,7 @@ export interface operations {
                      *           "emission_flow_gate_enabled": false,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "emission_gate_exponent_value": 0.5,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
                      *           "flow_params": {

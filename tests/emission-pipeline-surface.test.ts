@@ -729,6 +729,30 @@ describe("emission-pipeline surface — tri-surface parity", () => {
     assert.deepEqual(listing.data.economics.subnets, [{ credited_flow: flow }]);
   });
 
+  test("serves a fractional exponent without breaking integer selections", async () => {
+    const economics = {
+      ...ECONOMICS,
+      chain_state: { ...CHAIN_STATE, emission_gate_exponent_value: 2.5 },
+    };
+    const rest = projectEmissionPipeline(economics)!;
+    const mcp = await callTool({}, economics);
+    const graph = await gql(
+      `{ emission_pipeline { chain_state {
+        emission_gate_exponent emission_gate_exponent_value
+      } } }`,
+      graphqlEnv(economics),
+    );
+    assert.equal(graph.errors, undefined);
+    for (const state of [
+      rest.chain_state,
+      mcp.structuredContent.chain_state,
+      graph.data.emission_pipeline.chain_state,
+    ]) {
+      assert.equal(state.emission_gate_exponent, null);
+      assert.equal(state.emission_gate_exponent_value, 2.5);
+    }
+  });
+
   test("REST, GraphQL, and MCP decompose one capture identically", async () => {
     // The shared projection IS what REST serves (workers/request-handlers/
     // analytics-routes.ts hands it straight to the envelope), so comparing the

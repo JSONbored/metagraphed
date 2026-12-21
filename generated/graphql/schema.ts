@@ -7347,9 +7347,14 @@ type EmissionPipelineChainState {
   lending: ChainStateLending
 
   """
-  h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet.
+  Legacy integer exponent. Null when unset, fractional or outside the GraphQL Int range. Prefer emission_gate_exponent_value.
   """
   emission_gate_exponent: Int
+
+  """
+  SubtensorModule.EmissionGateExponent (U64F64) decoded as a number, including fractional values and explicit zero. Null means the runtime default of 3. Older captures omit this field and use emission_gate_exponent.
+  """
+  emission_gate_exponent_value: Float
 
   """Active NetworksAdded entries excluding root at this finalized block."""
   active_subnets: Int

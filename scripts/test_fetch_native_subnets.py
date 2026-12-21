@@ -380,6 +380,21 @@ class FetchPipelineStateTests(unittest.TestCase):
         sub.settings["emission_gate_exponent"] = _le_hex(0, 16)
         self.assertEqual(fetch_pipeline_state(sub, [1])["gate_params"]["emission_gate_exponent"], 0)
 
+    def test_exponent_retains_fractional_values_and_legacy_integer_compatibility(self):
+        for bits, expected, legacy in (
+            (None, None, None),
+            (0, 0, 0),
+            (3 * U64F64_SCALE, 3, 3),
+            (5 * U64F64_SCALE // 2, 2.5, None),
+            (3 * U64F64_SCALE + 1, 3, None),
+            (2**31 * U64F64_SCALE, 2**31, None),
+        ):
+            raw = None if bits is None else _le_hex(bits, 16)
+            sub = self._FakeSubstrate(settings={"emission_gate_exponent": raw})
+            settings = fetch_pipeline_state(sub, [1])["gate_params"]
+            self.assertEqual(settings["emission_gate_exponent_value"], expected)
+            self.assertEqual(settings["emission_gate_exponent"], legacy)
+
     def test_508_yield_tax_and_removal_without_flow_inspection(self):
         sub = self._FakeSubstrate(
             spec=508, staker_yield=_le_hex(125_500_000_000, 8),

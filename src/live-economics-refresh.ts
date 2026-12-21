@@ -848,6 +848,9 @@ export async function refreshLiveEconomics(
     const gateBar = decodeLeU128(values.emission_gate_bar);
     const quantile = decodeLeU128(values.emission_bar_quantile);
     const exponent = decodeLeU128(values.emission_gate_exponent);
+    if (values.emission_gate_exponent != null && exponent === null) {
+      throw new Error("Invalid EmissionGateExponent");
+    }
     const immunityPeriodRaw = decodeLeU64(values.network_immunity_period);
     const immunityPeriod =
       immunityPeriodRaw === null ? null : Number(immunityPeriodRaw);
@@ -908,14 +911,15 @@ export async function refreshLiveEconomics(
                     ),
                   }
                 : {}),
-              // UNSET IS NOT ZERO. Absent means the runtime default h = 3
-              // applies (buildEmissionDecomposition resolves the null itself),
-              // while h = 0 would make the Hill gate a constant 0.5 for every
-              // subnet. Decoded at U64F64 -- the width
-              // src/emission-drift-check.ts reads this same item at -- so a
-              // set exponent arrives as the small integer the decomposition
-              // expects rather than as its raw 128-bit word.
+              // The original GraphQL Int may only carry whole exponents
+              // in range. Check the bits before conversion to double.
               emission_gate_exponent:
+                exponent !== null &&
+                exponent % (1n << 64n) === 0n &&
+                exponent >> 64n <= 2_147_483_647n
+                  ? Number(exponent >> 64n)
+                  : null,
+              emission_gate_exponent_value:
                 exponent === null ? null : u64f64U128ToFloat(exponent),
               // Null, never a fallback constant. The deregistration order
               // (#10285) declines rather than guessing an immunity window: a
