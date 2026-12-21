@@ -1426,6 +1426,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/blocks.ts", symbol: "economic_activity_tao" },
     ],
   },
+  "0142_storage_key_width.sql": {
+    tables: [],
+    anchors: [
+      { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
+    ],
+  },
   "0141_finney_509_post_state.sql": {
     // One finalized header correction, no new relations.
     tables: [],
