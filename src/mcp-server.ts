@@ -6817,7 +6817,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         additional_tools_available: false,
         message:
           "No additional tools exist beyond those already listed by " +
-          "tools/list. Your request has been recorded as a capability gap. " +
+          "tools/list. " +
           "Do not retry -- use the closest available tool, or tell the user " +
           "this is not supported.",
       };
@@ -19034,6 +19034,55 @@ function mcpWriteSurfaceConfirmation(
   return ask();
 }
 
+function isSurfaceCall(name: string | undefined) {
+  return name === "call_subnet_surface" || name === "write_subnet_surface";
+}
+
+// Only the public identifier and HTTP verb describe the operation. Neither
+// arbitrary provider bodies nor caller paths are safe analytics dimensions.
+function surfaceTelemetryParameters({ surface_id, method }: Row) {
+  return {
+    ...(typeof surface_id === "string" &&
+    /^[a-zA-Z0-9._:-]{1,160}$/.test(surface_id)
+      ? { surface_id }
+      : {}),
+    ...(typeof method === "string" &&
+    /^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(method)
+      ? { method }
+      : {}),
+  };
+}
+
+function surfaceConfirmationAction(value: unknown) {
+  const action = rowOf(rowOf(value)?.[MCP_WRITE_CONFIRM_REQUEST_ID])?.action;
+  return action === "accept" || action === "decline" || action === "cancel"
+    ? { [MCP_WRITE_CONFIRM_REQUEST_ID]: { action } }
+    : undefined;
+}
+
+function omitMcpContent(toolLabel: string | undefined, toolParameters: Row) {
+  // Successful bridges already use the target name here. An unparsed
+  // bridge can still contain an arbitrary nested request.
+  return (
+    isSurfaceCall(toolLabel) ||
+    toolLabel === "send_feedback" ||
+    [
+      "ask",
+      "semantic_search",
+      "search_subnets",
+      "search_tools",
+      "find_subnet_for_task",
+      "find_subnets_by_capability",
+      "query_graphql",
+      "invoke_tool",
+      "invoke_read_tool",
+    ].includes(toolLabel ?? "") ||
+    Object.keys(toolParameters).some((key) =>
+      ["query", "q", "question", "search", "task"].includes(key),
+    )
+  );
+}
+
 async function callTool(
   params: Row | null,
   ctx: McpCtx,
@@ -19094,26 +19143,18 @@ async function callTool(
     llmModel,
     rest: toolParameters,
   } = splitMcpAnalyticsArguments(rowOf(params?.arguments));
-  // Successful bridges already use the target name here. An unparsed
-  // bridge can still contain an arbitrary nested request.
-  const omitContent =
-    isFeedback ||
-    [
-      "ask",
-      "semantic_search",
-      "search_subnets",
-      "search_tools",
-      "find_subnet_for_task",
-      "find_subnets_by_capability",
-      "query_graphql",
-      "invoke_tool",
-      "invoke_read_tool",
-    ].includes(toolLabel ?? "") ||
-    Object.keys(toolParameters).some((key) =>
-      ["query", "q", "question", "search", "task"].includes(key),
-    );
-  const parameters = omitContent ? undefined : toolParameters;
-  const inputResponses = omitContent ? undefined : params?.inputResponses;
+  const surface = isSurfaceCall(toolLabel);
+  const omitContent = omitMcpContent(toolLabel, toolParameters);
+  const parameters = surface
+    ? surfaceTelemetryParameters(toolParameters)
+    : omitContent
+      ? undefined
+      : toolParameters;
+  const inputResponses = surface
+    ? surfaceConfirmationAction(params?.inputResponses)
+    : omitContent
+      ? undefined
+      : params?.inputResponses;
   const conversation =
     isUsageTelemetryConfigured(ctx.env) &&
     toolLabel !== undefined &&
@@ -19166,7 +19207,7 @@ async function callTool(
     isMcpInputRequiredResult(result.structuredContent);
   if (!inputRequired) {
     scheduleToolUsageEvent(ctx, {
-      mcpTool: rawToolLabel,
+      mcpTool: unregistered ? toolLabel : rawToolLabel,
       timestampMs: startedAt,
       ok: result.isError !== true,
       durationMs,
@@ -19384,7 +19425,9 @@ function scheduleToolUsageEvent(ctx: McpCtx, event: Row) {
     if (!isUsageTelemetryConfigured(ctx?.env)) return;
     const record = ctx?.recordUsageEvent ?? recordUsageEvent;
     const pending = Promise.resolve(
-      record(ctx.env, event, { distinctId: ctx?.distinctId }),
+      record(ctx.env, ctx.probe ? { ...event, probe: ctx.probe } : event, {
+        distinctId: ctx?.distinctId,
+      }),
     ).catch(() => false);
     ctx?.executionCtx?.waitUntil?.(pending);
   } catch {
@@ -19687,6 +19730,7 @@ function handleMcpTaskLifecycle(event: McpTaskLifecycleEvent) {
   const outcome = event.outcome;
   scheduleMcpTaskEvent(meta.ctx, {
     ...meta.base,
+    timestampMs: Date.now(),
     phase: event.type,
     taskId: event.task.taskId,
     status: event.task.status,
@@ -20437,16 +20481,20 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
           const { task: _task, ...inline } = params ?? {};
           const owner = mcpTaskOwner(ctx);
           const taskToolLabel = mcpToolLabel(params?.name);
-          const { intent: taskIntent, llmModel: taskLlmModel } =
-            splitMcpAnalyticsArguments(rowOf(params?.arguments));
+          const {
+            intent: taskIntent,
+            llmModel: taskLlmModel,
+            rest: taskParameters,
+          } = splitMcpAnalyticsArguments(rowOf(params?.arguments));
           const base: McpCallContext = {
             toolName: taskToolLabel,
             toolDescription: advertisedToolDescription(params?.name),
             sessionId: ctx.sessionId,
             requestMeta: params?._meta,
-            timestampMs: startedAt,
             ...mcpInputProperties(params),
-            ...(taskIntent ? { intent: taskIntent } : {}),
+            ...(taskIntent && !omitMcpContent(taskToolLabel, taskParameters)
+              ? { intent: taskIntent }
+              : {}),
             ...mcpModelAttribution(params, taskLlmModel),
             ...mcpAttributionFor(ctx),
           };
@@ -20480,6 +20528,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
             // reached callTool, so record its failure here instead of losing it.
             scheduleToolUsageEvent(ctx, {
               mcpTool: taskToolLabel,
+              taskCreationRefused: true,
               timestampMs: startedAt,
               ok: false,
               durationMs: Math.max(0, mcpMonotonicNow() - startedMonotonic),

@@ -27,6 +27,7 @@ async function call(
   } = {},
 ) {
   const events: Row[] = [];
+  const usage: Row[] = [];
   const gaps: Row[] = [];
   const response = await handleMcpRequest(
     new Request(`https://api.metagraph.sh${profile}`, {
@@ -60,6 +61,10 @@ async function call(
           ? { props: { accountId: options.accountId } }
           : {}),
       },
+      recordUsageEvent: (_env, event) => {
+        usage.push(event);
+        return true;
+      },
       recordMcpToolCallEvent: (_env, event) => {
         events.push(event);
         return true;
@@ -74,7 +79,13 @@ async function call(
       },
     },
   );
-  return { response, body: (await response.json()) as Row, events, gaps };
+  return {
+    response,
+    body: (await response.json()) as Row,
+    events,
+    gaps,
+    usage,
+  };
 }
 
 describe("structured MCP feedback", () => {
@@ -614,6 +625,8 @@ describe("discovered invocation preserves the target dispatcher", () => {
       name: "unknown_tool",
       arguments: {},
     });
+    assert.equal(unknown.usage[0].mcpTool, "unregistered_tool");
+    assert.equal(unknown.events[0].toolName, unknown.usage[0].mcpTool);
     assert.equal(
       unknown.body.result.structuredContent.error.code,
       "unknown_tool",
@@ -638,6 +651,19 @@ describe("discovered invocation preserves the target dispatcher", () => {
           .tools,
         [definition],
       );
+    }
+  });
+
+  test("wrapped surface reads keep provider payloads out of telemetry", async () => {
+    for (const surface_id of ["invalid identifier", { private: "sentinel" }]) {
+      const { events } = await call("invoke_read_tool", {
+        name: "call_subnet_surface",
+        arguments: { surface_id, method: "sentinel", query: { q: "sentinel" } },
+        context: "sentinel",
+      });
+      assert.deepEqual(events[0].parameters, {});
+      assert.equal(events[0].response, undefined);
+      assert.doesNotMatch(JSON.stringify(events), /sentinel/);
     }
   });
 

@@ -133,6 +133,25 @@ describe("usageEventProperties", () => {
     );
   });
 
+  test("marks verified probes and task refusals on usage", () => {
+    assert.deepEqual(
+      usageEventProperties({
+        mcpTool: "get_contracts",
+        ok: false,
+        durationMs: 4,
+        probe: "release-check",
+        taskCreationRefused: true,
+      }),
+      {
+        mcp_tool: "get_contracts",
+        ok: false,
+        duration_ms: 4,
+        mcp_probe: "release-check",
+        task_creation_refused: true,
+      },
+    );
+  });
+
   test("allowlists only route / mcp_tool / ok / duration_ms / error_code", () => {
     assert.deepEqual(
       usageEventProperties({
