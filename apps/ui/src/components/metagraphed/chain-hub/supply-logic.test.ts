@@ -79,14 +79,14 @@ describe("supply", () => {
         .flat()
         .map((f) => [f.label, f.value]),
     );
-    expect(facts["Issued"]).toBe("11.80Mτ · 56.19%");
+    expect(facts["Issued"]).toBe("11.80Mτ (56.19%)");
     expect(facts["Max supply"]).toBe("21.00Mτ");
     expect(facts["Block emission"]).toBe("0.5000τ");
     expect(facts["Per day"]).toBe("3.6kτ");
     expect(facts["Halvings"]).toBe("1");
     expect(facts["Halving 2 at"]).toBe("15.75Mτ");
     expect(facts["Still to issue"]).toBe("3.95Mτ");
-    expect(facts["Earliest"]).toBe("2029-12-09 · 1,098 days");
+    expect(facts["Earliest"]).toBe("2029-12-09 (1,098\u00a0days)");
   });
 
   it("gives the earliest date alone once it is due, and a dash without one", () => {
@@ -98,6 +98,7 @@ describe("supply", () => {
         .flat()
         .find((f) => f.label === "Earliest")?.value;
     expect(earliest("2026-12-01T00:00:00.000Z")).toBe("2026-12-01");
+    expect(earliest("2026-12-08T00:00:00.000Z")).toBe("2026-12-08 (1\u00a0day)");
     expect(earliest(null)).toBe("—");
     expect(earliest("not a date")).toBe("—");
   });
@@ -113,6 +114,9 @@ describe("supply", () => {
       "unissued",
     ]);
     expect(segments.reduce((sum, s) => sum + s.value, 0)).toBe(21_000_000);
+    expect(segments.find((s) => s.key === "outside-reserves")?.label).toBe(
+      "Issuance less reserves",
+    );
   });
 
   it("marks each halving reached, next or ahead", () => {
@@ -128,26 +132,27 @@ describe("supply", () => {
   it("says what the reading rests on", () => {
     expect(supplyNote(null)).toBe("No supply reading yet · chain-direct");
     expect(supplyNote(tokenomics())).toBe(
-      "TotalIssuance at block 9,669,827 · 128 subnet reserves · issued supply worth $4.7B · the halving date assumes every block emits the current rate; recycled TAO pushes it later · chain-direct",
+      "TotalIssuance at block 9,669,827 · 128 subnet reserves · issuance at current price $4.7B · the halving date assumes the current emission rate and no further recycling · chain-direct",
     );
     expect(supplyNote(tokenomics({ holdings: null, issued_value_usd: null }))).toBe(
-      "TotalIssuance at block 9,669,827 · reserves not split: a subnet's reserve is missing from the capture · the halving date assumes every block emits the current rate; recycled TAO pushes it later · chain-direct",
+      "TotalIssuance at block 9,669,827 · reserve split unavailable · the halving date assumes the current emission rate and no further recycling · chain-direct",
     );
   });
 
-  it("says how much burned TAO the issued figure still counts", () => {
+  it("shows cumulative removals independently of the current removal mode", () => {
     const note = (tao_removal: ChainTokenomics["tao_removal"]) =>
       supplyNote(tokenomics({ tao_removal }));
-    expect(note({ mode: "burn", burned_tao: 3_677, recycled_tao: 0 })).toContain(
-      " · 3.7kτ burned since runtime 508 and still counted as issued · the halving date",
-    );
-    // Recycled TAO has already left the issuance, and an unread total says nothing.
-    for (const removal of [
-      { mode: "recycle", burned_tao: 3_677, recycled_tao: 5 },
-      { mode: "burn", burned_tao: null, recycled_tao: 0 },
-      { mode: null, burned_tao: 3_677, recycled_tao: 0 },
-    ] as const) {
-      expect(note(removal)).not.toContain("burned");
+    for (const mode of ["burn", "recycle", null] as const) {
+      const text = note({ mode, burned_tao: 3_677, recycled_tao: 5 });
+      expect(text).toContain("issuance includes 3.7kτ burned since runtime 508");
+      expect(text).toContain("issuance excludes 5.00τ recycled since runtime 508");
     }
+    const partial = note({ mode: "burn", burned_tao: null, recycled_tao: 0 });
+    expect(partial).not.toContain("burned");
+    expect(partial).toContain("issuance excludes 0.0000τ recycled");
+    const zero = note({ mode: "recycle", burned_tao: 0, recycled_tao: null });
+    expect(zero).toContain("issuance includes 0.0000τ burned");
+    expect(zero).not.toContain("recycled");
+    expect(note({ mode: null, burned_tao: -1, recycled_tao: -1 })).toEqual(note(null));
   });
 });

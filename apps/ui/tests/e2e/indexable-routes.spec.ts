@@ -814,6 +814,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // the same estimate.
     expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(246);
     const source = entry.toString("utf8");
+    expect(source, "the global entry includes the runtime summary table").not.toContain(
+      "AdminUtils.FlowBurnBonusBpsSet",
+    );
     expect(source, "the global entry contains the full query registry").not.toContain(
       "subnet-overview",
     );

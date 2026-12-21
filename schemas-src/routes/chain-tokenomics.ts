@@ -1,5 +1,5 @@
 // GET /api/v1/chain/tokenomics: TAO's supply, emission and halving schedule,
-// and where the issued supply is held. Modeled from src/chain-tokenomics.ts's
+// and reserve breakdown. Modeled from src/chain-tokenomics.ts's
 // buildChainTokenomics().
 import { z } from "zod";
 import { TaoRemovalSchema } from "../shared.ts";
@@ -54,10 +54,10 @@ export const ChainTokenomicsArtifactSchema = z
       .number()
       .min(0)
       .describe(
-        "SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled. Since runtime 508 a burn under the chain's burn mode stays counted here (see tao_removal); earlier burns and recycles are already excluded.",
+        "SubtensorModule.TotalIssuance at `block` determines the halving schedule. Since runtime 508, TAO destroyed under burn mode stays counted here even after a switch to recycle mode. Recycling reduces issuance.",
       ),
     tao_removal: TaoRemovalSchema.nullable().describe(
-      "How the chain destroys TAO at `block` and the running burned and recycled totals. Under burn mode, total_issuance_tao less burned_tao is the issued TAO that has not been burned since the count began. Null when the capture predates runtime 508.",
+      "The current removal mode and cumulative amounts burned and recycled since runtime 508. Mode changes leave both counters intact. Null when the capture lacks removal accounting.",
     ),
     unissued_tao: z
       .number()
@@ -130,7 +130,7 @@ export const ChainTokenomicsArtifactSchema = z
           .number()
           .min(0)
           .describe(
-            "Issued TAO in no reserve: total_issuance_tao less both reserves. Free and reserved balances and all other account-held TAO.",
+            "Total issuance less subnet and root reserves. This residual includes cumulative burns still counted as issued and any signed IssuanceAccountingGap between Subtensor and Balances at the accounting upgrade. Account balances cannot be inferred from it.",
           ),
         subnet_count: z
           .int()
@@ -140,7 +140,7 @@ export const ChainTokenomicsArtifactSchema = z
       .strict()
       .nullable()
       .describe(
-        "Where the issued TAO is held, the three parts summing to total_issuance_tao. Null when a subnet's reserve is missing from the capture or the reserves exceed the issuance: a partial sum would misplace that TAO.",
+        "Pool reserves and the remaining issuance sum to total_issuance_tao. Null if the capture lacks a root or reserve, has invalid or duplicate subnet IDs, or the reserves exceed issuance.",
       ),
     root_stake_tao: z
       .number()
@@ -158,11 +158,13 @@ export const ChainTokenomicsArtifactSchema = z
       .number()
       .min(0)
       .nullable()
-      .describe("total_issuance_tao x usd_per_tao; null without a price."),
+      .describe(
+        "Total issuance times the TAO/USD price, including burns still counted in issuance. Null without a price.",
+      ),
   })
   .strict()
   .describe(
-    "TAO's supply, block emission, halving schedule and the earliest date of the next halving, and where the issued supply is held, all read at one block. Mirrors GET /api/v1/chain/tokenomics.",
+    "TAO issuance, block emission, halving schedule, earliest date of the next halving and reserve breakdown at one block. Mirrors GET /api/v1/chain/tokenomics.",
   );
 
 export type ChainTokenomicsArtifact = z.infer<

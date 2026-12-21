@@ -14,56 +14,56 @@ import {
   WEIGHT_VECTOR_ROW_CAP,
   type SubnetWeightVectorsStore,
 } from "../subnet-weight-similarity-store.ts";
-
-interface Query {
-  query<T = Record<string, unknown>>(
-    text: string,
-    values?: unknown[],
-  ): Promise<T[]>;
-}
+import {
+  COMPLETED_WEIGHTS,
+  MECHANISM_STRIDE,
+  type StateQuery,
+} from "./state-neurons.ts";
 
 type WeightRow = {
-  uid: number;
+  ms: string;
+  uid: number | null;
   hotkey: string | null;
-  targets: number[];
-  weights: number[];
+  targets: number[] | null;
+  weights: number[] | null;
 };
 
 export function createStateWeightVectorsStore(
-  state: Query,
+  state: StateQuery,
 ): SubnetWeightVectorsStore {
   return Object.freeze({
     async vectors(netuid: number) {
-      // A netuid is a u16; a store must not widen it into a scan nothing can
-      // have asked for.
-      if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+      // A higher storage index belongs to another subnet's mechanism.
+      if (!Number.isInteger(netuid) || netuid < 0 || netuid >= MECHANISM_STRIDE)
         throw new TypeError("Invalid native subnet weight vectors identity");
-      const [observed] = await state.query<{ ms: string }>(
-        "SELECT (extract(epoch FROM observed_at) * 1000)::bigint::text AS ms " +
-          "FROM observations WHERE family = ?",
-        ["weights"],
-      );
-      if (!observed) return null;
+      // The left join preserves the stamp of a measured empty subnet. A
+      // registration is current at the metagraph's own completed pass.
       const rows = await state.query<WeightRow>(
-        "SELECT w.uid, encode(r.hotkey, 'hex') AS hotkey, w.targets, w.weights " +
-          "FROM weights w LEFT JOIN neuron_registrations r " +
-          "ON r.netuid = w.netuid_index AND r.uid = w.uid AND r.valid_to IS NULL " +
-          "WHERE w.netuid_index = ? AND w.valid_to IS NULL " +
+        "SELECT (extract(epoch FROM o.observed_at) * 1000)::bigint::text AS ms, " +
+          "w.uid, encode(r.hotkey, 'hex') AS hotkey, w.targets, w.weights " +
+          "FROM observations o LEFT JOIN weights w ON w.netuid_index = ? AND w.valid_to IS NULL " +
+          "LEFT JOIN observations m ON m.family = 'metagraph' " +
+          "LEFT JOIN neuron_registrations r ON r.netuid = w.netuid_index AND r.uid = w.uid " +
+          "AND r.valid_from <= m.block_number AND (r.valid_to IS NULL OR r.valid_to > m.block_number) " +
+          `WHERE ${COMPLETED_WEIGHTS} ` +
           `ORDER BY w.uid LIMIT ${WEIGHT_VECTOR_ROW_CAP + 1}`,
         [netuid],
       );
+      if (!rows.length) return null;
       return {
-        observed_ms: Number(observed.ms),
-        rows: rows.map((row) => ({
-          uid: Number(row.uid),
-          hotkey: row.hotkey
-            ? (encodeAccountId32(
-                Uint8Array.from(Buffer.from(row.hotkey, "hex")),
-              ) as string)
-            : null,
-          targets: (row.targets ?? []).map(Number),
-          weights: (row.weights ?? []).map(Number),
-        })),
+        observed_ms: Number(rows[0]!.ms),
+        rows: rows
+          .filter((row) => row.uid !== null)
+          .map((row) => ({
+            uid: Number(row.uid),
+            hotkey: row.hotkey
+              ? (encodeAccountId32(
+                  Uint8Array.from(Buffer.from(row.hotkey, "hex")),
+                ) as string)
+              : null,
+            targets: (row.targets ?? []).map(Number),
+            weights: (row.weights ?? []).map(Number),
+          })),
       };
     },
   });

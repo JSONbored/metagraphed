@@ -30,6 +30,7 @@ import {
   raoText,
   slotHistory,
 } from "../src/db/state-neurons.ts";
+import { createStateWeightVectorsStore } from "../src/db/state-weight-vectors.ts";
 import { NEURON_COLUMNS } from "../src/metagraph-neurons.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -1398,6 +1399,72 @@ describe("the network-wide current read is shared until a joined family writes (
 });
 
 describe("a mechanism's own neurons (#13162)", () => {
+  test("weight vectors, registrations and bonds exclude unfinished passes", async () => {
+    const { db, write, state } = await engine();
+    const vectors = createStateWeightVectorsStore(state);
+    const first = { index: 0, count: 2 };
+    const last = { index: 1, count: 2 };
+    const weights = (block: number) => ({
+      family: "weights",
+      ...read(block, D1 + block),
+      rows: [{ netuid_index: 1, uid: 0, targets: [1], weights: [block] }],
+    });
+    const bonds = (block: number) => ({
+      family: "bonds",
+      ...read(block, D1 + block),
+      subnets: [
+        {
+          netuid_index: 1,
+          epoch_block: block,
+          uids: [0],
+          targets: [1],
+          bonds: [block],
+        },
+      ],
+    });
+    await write(metagraph(100, D1, [subnetOne(90)]));
+    await write(weights(100));
+    await write(bonds(100));
+    const previous = await vectors.vectors(1);
+    assert.deepEqual(previous, {
+      observed_ms: D1 + 100,
+      rows: [{ uid: 0, hotkey: ss58(A), targets: [1], weights: [100] }],
+    });
+    assert.deepEqual(await vectors.vectors(2), {
+      observed_ms: D1 + 100,
+      rows: [],
+    });
+
+    await write({
+      ...metagraph(200, D2, [subnetOne(190, [{ hotkey: E }])]),
+      range: { from: null, to: 1 },
+      chunk: first,
+    });
+    assert.deepEqual(await vectors.vectors(1), previous);
+    await write({ ...weights(200), chunk: first });
+    await write({ ...bonds(200), chunk: first });
+    assert.equal(await vectors.vectors(1), null);
+    const pending = await mechanismVectors(state, 1, 0);
+    assert.equal(pending.weights, null);
+    assert.deepEqual(pending.bonds?.get(0)?.values, [100]);
+
+    await write({
+      ...metagraph(200, D2, []),
+      range: { from: 2, to: null },
+      chunk: last,
+    });
+    await write({ ...weights(200), chunk: last });
+    await write({ ...bonds(200), chunk: last });
+    assert.deepEqual(await vectors.vectors(1), {
+      observed_ms: D1 + 200,
+      rows: [{ uid: 0, hotkey: ss58(E), targets: [1], weights: [200] }],
+    });
+    const completed = await mechanismVectors(state, 1, 0);
+    assert.deepEqual(completed.weights?.get(0)?.values, [200]);
+    assert.deepEqual(completed.bonds?.get(0)?.values, [200]);
+    await db.close();
+  });
+
   test("incentive and rank are the mechanism's, the rest the subnet's", async () => {
     const { db, write, state } = await engine();
     const s = stores(state);
