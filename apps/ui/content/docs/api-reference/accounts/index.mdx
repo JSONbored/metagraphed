@@ -46,7 +46,7 @@ description: Every Accounts endpoint in the metagraphed API, with its method and
 - [Account Identity History](/docs/api-reference/accounts/account-identity-history) — `GET /api/v1/accounts/{ss58}/identity-history`\
   Fetch the append-only diff-tracking timeline for one account's personal chain identity (epic #4301/5.2): each entry is a snapshot recorded when any tracked field changed.
 - [Account Locks](/docs/api-reference/accounts/account-locks) — `GET /api/v1/accounts/{ss58}/locks`\
-  Fetch one account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (SubtensorModule.Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants, spelled as the chain spells them), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind).
+  One coldkey's conviction locks and separately observed Lending collateral.
 - [Account Multisigs](/docs/api-reference/accounts/account-multisigs) — `GET /api/v1/accounts/{ss58}/multisigs`\
   Fetch every multisig an account belongs to (#13166) — as the multisig account itself or as a signatory — each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped.
 - [Account Parents](/docs/api-reference/accounts/account-parents) — `GET /api/v1/accounts/{ss58}/parents`\

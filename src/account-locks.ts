@@ -9,6 +9,7 @@ import {
   type AccountLocksRead,
   selectedAccountLocksStore,
 } from "./account-locks-store.ts";
+import { selectedAccountLendingStore } from "./account-lending-store.ts";
 import { u64TextOrNull } from "./subnet-alpha-dividends.ts";
 
 type Row = Record<string, unknown>;
@@ -105,4 +106,27 @@ export async function loadAccountLocks(
     console.error("account locks store read failed:", error);
     return null;
   }
+}
+
+// Each observation has its own completion marker. A missing lending pass
+// must leave the conviction census usable, and vice versa.
+export async function accountLockCard(
+  env: unknown,
+  ss58: string,
+): Promise<Row> {
+  const store = selectedAccountLendingStore(env);
+  async function lendingObservation() {
+    if (!store) return null;
+    try {
+      return await store.read(ss58);
+    } catch (error) {
+      console.error("account lending store read failed:", error);
+      return null;
+    }
+  }
+  const [locks, lending] = await Promise.all([
+    loadAccountLocks(env, ss58),
+    lendingObservation(),
+  ]);
+  return { ...buildAccountLocks(locks, ss58), lending };
 }

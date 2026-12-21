@@ -9,6 +9,7 @@ import {
   GAMMA_DEPOSIT_SEED_BLOCK,
   StateSyncSchema,
 } from "../schemas-src/state-sync.ts";
+import { createStateAccountLendingStore } from "../src/db/state-account-lending.ts";
 import { createStateAutostakeStore } from "../src/db/state-autostake.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
@@ -431,6 +432,79 @@ describe("the storage writer lands passes in the state schema", () => {
       ),
       [{ observed: "300" }],
     );
+  });
+
+  test("lending requires a completed observation and the coldkey role", async () => {
+    const lending = createStateAccountLendingStore({ query: run(db) });
+    const ss58 = (n: number) =>
+      encodeAccountId32(Uint8Array.from(Buffer.from(k(n).slice(2), "hex")))!;
+    const items = [
+      "ShortRootCollateral",
+      "RootStakeLockedTotal",
+      "ShortFlowOpened",
+      "LongFlowOpened",
+    ];
+    const writeMap = (block: number, index: number, entries: object[]) =>
+      write(
+        storage(block, "Lending", items[index], entries, {
+          index,
+          count: items.length,
+        }),
+      );
+    const subnet = { accounts: [k(1)], key_parts: ["4", k(1)], netuid: 4 };
+    await writeMap(100, 0, [
+      entry("0x01", { hotkey: k(2), locked: "9007199254740993" }, subnet),
+    ]);
+    await writeMap(100, 1, [
+      entry("0x02", "9007199254740993", {
+        accounts: [k(1), k(2)],
+        key_parts: [k(1), k(2)],
+      }),
+      // Another coldkey uses the requested account as its hotkey.
+      entry("0x03", "7", {
+        accounts: [k(3), k(1)],
+        key_parts: [k(3), k(1)],
+      }),
+    ]);
+    await writeMap(100, 2, [
+      entry("0x04", { bits: "18446744073709551617" }, subnet),
+    ]);
+    assert.equal(await lending.read(ss58(1)), null);
+    await writeMap(100, 3, []);
+    assert.deepEqual(await lending.read(ss58(1)), {
+      block_number: 100,
+      short_root_collateral: [
+        { netuid: 4, hotkey: ss58(2), locked_rao: "9007199254740993" },
+      ],
+      root_stake_locked_totals: [
+        { hotkey: ss58(2), locked_rao: "9007199254740993" },
+      ],
+      flow_clocks: [
+        {
+          netuid: 4,
+          short_opened_u64f64_bits: "18446744073709551617",
+          long_opened_u64f64_bits: null,
+        },
+      ],
+    });
+    const empty = {
+      short_root_collateral: [],
+      root_stake_locked_totals: [],
+      flow_clocks: [],
+    };
+    assert.deepEqual(await lending.read(ss58(2)), {
+      block_number: 100,
+      ...empty,
+    });
+    await writeMap(200, 0, []);
+    assert.equal(await lending.read(ss58(1)), null);
+    for (const index of [1, 2, 3]) await writeMap(200, index, []);
+    assert.deepEqual(await lending.read(ss58(1)), {
+      block_number: 200,
+      ...empty,
+    });
+    await write(storage(300, "Aura", "Authorities", []));
+    assert.equal(await lending.read(ss58(1)), null);
   });
 
   test("autostake reads only maps from the latest completed storage pass", async () => {

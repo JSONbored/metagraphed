@@ -2127,7 +2127,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-locks",
     "/metagraph/accounts/{ss58}/locks.json",
-    "One account's conviction-lock state (#13163) — each lock's hotkey, subnet, variant, locked amount and maturity block with its capture stamp — served live from the locks store at /api/v1/accounts/{ss58}/locks (no static file). Empty with a null lock_count until the engine's lock capture lands: an empty list is not a measured lock-free account, so a zero count is never published.",
+    "One coldkey's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
     "AccountLocksArtifact",
     COMPUTED_LIVE,
   ),
@@ -4827,7 +4827,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/locks",
     "/metagraph/accounts/{ss58}/locks.json",
-    "Fetch one account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (SubtensorModule.Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants, spelled as the chain spells them), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Served live from the locks store; until the engine's lock capture lands the state holds no rows and the response is the schema-stable decline — an empty locks array with lock_count null, never 0, because an empty list is not a measured lock-free account. Returns 400 on invalid ss58.",
+    "One coldkey's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
     "short",
     ["accounts"],
     [],
@@ -7545,7 +7545,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "gamma-spends": "Fetch the chain's gamma spend totals",
   "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-balance-history": "Fetch one account's balance by day",
-  "account-locks": "Fetch one account's conviction-lock state",
+  "account-locks":
+    "Fetch conviction locks and Lending collateral for one account",
   "account-autostake": "Fetch one account's autostake destinations and payouts",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",

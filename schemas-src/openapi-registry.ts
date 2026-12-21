@@ -479,6 +479,10 @@ import {
   SubnetLimitOrdersArtifactSchema,
 } from "./routes/subnet-limit-orders.ts";
 import {
+  ShortRootCollateralSchema,
+  RootStakeLockedTotalSchema,
+  LendingFlowClockSchema,
+  AccountLendingSchema,
   StakeLockSchema,
   AccountLocksArtifactSchema,
 } from "./routes/account-locks.ts";
@@ -1233,6 +1237,10 @@ register(SubnetAlphaAssetsStateSchema, "SubnetAlphaAssetsState");
 register(SubnetAlphaAssetsArtifactSchema, "SubnetAlphaAssetsArtifact");
 register(SubnetLimitOrderSchema, "SubnetLimitOrder");
 register(SubnetLimitOrdersArtifactSchema, "SubnetLimitOrdersArtifact");
+register(ShortRootCollateralSchema, "ShortRootCollateral");
+register(RootStakeLockedTotalSchema, "RootStakeLockedTotal");
+register(LendingFlowClockSchema, "LendingFlowClock");
+register(AccountLendingSchema, "AccountLending");
 register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
 register(AccountBalanceHistoryPointSchema, "AccountBalanceHistoryPoint");

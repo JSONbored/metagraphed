@@ -63,7 +63,7 @@ import {
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
 import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
-import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
+import { accountLockCard } from "./account-locks.ts";
 import {
   buildAccountAutostake,
   loadAccountAutostake,
@@ -10142,7 +10142,7 @@ const rootValue = {
     // REST handler and the MCP tool share -- an unbound or unfilled locks
     // store is a schema-stable card with lock_count null, never a GraphQL
     // error.
-    return buildAccountLocks(await loadAccountLocks(context.env, ss58), ss58);
+    return accountLockCard(context.env, ss58);
   },
 
   async account_autostake({ ss58 }: { ss58: string }, context: GqlContext) {

@@ -1152,8 +1152,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch one account's conviction-lock state
-         * @description Fetch one account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (SubtensorModule.Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants, spelled as the chain spells them), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Served live from the locks store; until the engine's lock capture lands the state holds no rows and the response is the schema-stable decline — an empty locks array with lock_count null, never 0, because an empty list is not a measured lock-free account. Returns 400 on invalid ss58.
+         * Fetch conviction locks and Lending collateral for one account
+         * @description One coldkey's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.
          */
         get: operations["accountLocks"];
         put?: never;
@@ -7581,9 +7581,19 @@ export interface components {
             /** @description How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. 0 when the swap capture has run and holds none for this key. NULL when no store is bound or the capture has not run. */
             hotkey_count: number | null;
         };
-        /** @description One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks. */
+        AccountLending: {
+            /** @description Finalized block shared by all four Lending storage maps. */
+            block_number: number;
+            flow_clocks: components["schemas"]["LendingFlowClock"][];
+            /** @description The same collateral summed across subnets for each hotkey. Count it only once. */
+            root_stake_locked_totals: components["schemas"]["RootStakeLockedTotal"][];
+            short_root_collateral: components["schemas"]["ShortRootCollateral"][];
+        };
+        /** @description One coldkey's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
         AccountLocksArtifact: {
             captured_at: string | null;
+            /** @description Null until a complete matching observation is available. Independent of the lock census. */
+            lending?: components["schemas"]["AccountLending"] | null;
             /** @description How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement. */
             lock_count: number | null;
             /** @description The account's locks, ordered by (netuid, hotkey, kind). */
@@ -13157,6 +13167,13 @@ export interface components {
             /** @description The producer tick that wrote this (ISO 8601). */
             generated_at: string;
         };
+        LendingFlowClock: {
+            /** @description Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position. */
+            long_opened_u64f64_bits: string | null;
+            netuid: number;
+            /** @description Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position. */
+            short_opened_u64f64_bits: string | null;
+        };
         LineageArtifact: {
             broken_link_count?: number;
             broken_links?: {
@@ -14445,6 +14462,11 @@ export interface components {
             /** @description The event store's own coverage floor: claims before this instant are not visible to this card. Null when the floor could not be read. */
             covered_since: string | null;
         };
+        RootStakeLockedTotal: {
+            hotkey: string;
+            /** @description Root stake locked as short collateral, in rao. This stake remains part of the account's root stake. */
+            locked_rao: string;
+        };
         RpcEndpointsArtifact: {
             contract_version?: string;
             endpoints: {
@@ -14969,6 +14991,12 @@ export interface components {
                 type: string | null;
                 url?: string | null;
             }[];
+        };
+        ShortRootCollateral: {
+            hotkey: string;
+            /** @description Root stake locked as short collateral, in rao. This stake remains part of the account's root stake. */
+            locked_rao: string;
+            netuid: number;
         };
         SocialLinks: {
             reddit?: string;
@@ -28476,6 +28504,29 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "lending": {
+                     *           "block_number": 5000000,
+                     *           "flow_clocks": [
+                     *             {
+                     *               "long_opened_u64f64_bits": "1250000000000",
+                     *               "netuid": 7,
+                     *               "short_opened_u64f64_bits": "1250000000000"
+                     *             }
+                     *           ],
+                     *           "root_stake_locked_totals": [
+                     *             {
+                     *               "hotkey": "example",
+                     *               "locked_rao": "1844674407370955161"
+                     *             }
+                     *           ],
+                     *           "short_root_collateral": [
+                     *             {
+                     *               "hotkey": "example",
+                     *               "locked_rao": "1844674407370955161",
+                     *               "netuid": 7
+                     *             }
+                     *           ]
+                     *         },
                      *         "lock_count": 1,
                      *         "locks": [
                      *           {

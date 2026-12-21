@@ -56,6 +56,7 @@ import {
   createStateValidatorEnrichmentStore,
   createStateValidatorHistoryStore,
 } from "./db/state-neuron-stores.ts";
+import { createStateAccountLendingStore } from "./db/state-account-lending.ts";
 import { createStateAutostakeStore } from "./db/state-autostake.ts";
 import {
   createStateBalanceDaysStore,
@@ -219,6 +220,7 @@ export function createNativeStateBindings(
       state.read,
       createPgSubnetAlphaDividendsStore(app),
     ),
+    ACCOUNT_LENDING_STORE: createStateAccountLendingStore(state.read),
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
     AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
     // One account's balance by UTC day (src/db/state-balance-days.ts).
