@@ -252,6 +252,21 @@ describe("the census-backed stores", () => {
       String(T0 + 300 * 12_000),
     );
     assert.deepEqual(await store.rows(2), []);
+
+    const next = body(400, 390, ["5", "10", "15"]);
+    await write({
+      ...next,
+      range: { from: null, to: 1 },
+      chunk: { index: 0, count: 2 },
+    });
+    assert.deepEqual(await store.rows(1), rows);
+    await write({
+      ...next,
+      range: { from: 2, to: null },
+      subnets: [],
+      chunk: { index: 1, count: 2 },
+    });
+    assert.equal((await store.rows(1))[0].alpha_divs, "15");
   });
 
   test("mechanisms come from the subnet's record with the runtime's defaults", async () => {
@@ -281,6 +296,16 @@ describe("the census-backed stores", () => {
           epoch_block: 90,
           values: { mechanism_count_current: "0" },
         },
+        {
+          netuid: 4,
+          epoch_block: 90,
+          values: { mechanism_count_current: "17" },
+        },
+        {
+          netuid: 5,
+          epoch_block: 90,
+          values: { mechanism_count_current: "1.5" },
+        },
       ],
     });
     const at = String(T0 + 100 * 12_000);
@@ -303,6 +328,37 @@ describe("the census-backed stores", () => {
     ]);
     assert.deepEqual(await store.rows(3), []);
     assert.deepEqual(await store.rows(4), []);
+    assert.deepEqual(await store.rows(5), []);
+    assert.deepEqual(await store.rows(6), []);
+
+    // A changed count can overwrite the current record in the same epoch.
+    const next = { family: "subnet-values", ...read(110) };
+    await write({
+      ...next,
+      range: { from: null, to: 1 },
+      chunk: { index: 0, count: 2 },
+      subnets: [
+        {
+          netuid: 1,
+          epoch_block: 90,
+          values: {
+            mechanism_count_current: "16",
+            mechanism_emission_split: [65535],
+          },
+        },
+      ],
+    });
+    assert.deepEqual(await store.rows(1), []);
+    assert.equal((await store.rows(2)).length, 1);
+    await write({
+      ...next,
+      range: { from: 2, to: null },
+      chunk: { index: 1, count: 2 },
+      subnets: [],
+    });
+    const updated = await store.rows(1);
+    assert.equal(updated.length, 16);
+    assert.equal(updated[0].emission_split, 1 / 16);
   });
 });
 
@@ -344,16 +400,25 @@ describe("emission changes from the state schema", () => {
     };
     const store = createStateEmissionChangesStore({ query: run(db) }, chain);
     assert.equal(await store.rows(10, undefined), null);
-    const params = (block: number, bar: string) =>
-      write({
-        family: "chain-params",
-        ...read(block),
-        rows: [{ name: "emission_gate_bar", kind: "u64f64", value: bar }],
-      });
+    const params = (block: number, bar: string) => ({
+      family: "chain-params",
+      ...read(block),
+      rows: [
+        { name: "emission_gate_bar", kind: "u64f64", value: bar },
+        { name: "block_emission_halvings", kind: "u16", value: "1" },
+        {
+          name: "emission_gate_exponent",
+          kind: "u64f64",
+          value: String(3n << 64n),
+        },
+      ],
+    });
+    const recent = Date.now() - 86_400_000;
     const values = (block: number, epoch: number, enabled: boolean) =>
       write({
         family: "subnet-values",
         ...read(block),
+        block_time: recent + block * 12_000,
         range: { from: null, to: null },
         subnets: [
           {
@@ -382,9 +447,9 @@ describe("emission changes from the state schema", () => {
           },
         ],
       });
-    await params(100, String(1n << 63n));
+    await write(params(100, String(1n << 63n)));
     await values(100, 90, true);
-    await params(200, String(1n << 64n));
+    await write(params(200, String(1n << 64n)));
     await values(200, 190, true);
     await values(300, 290, false);
     assert.deepEqual(await store.rows(10, undefined), [
@@ -396,13 +461,13 @@ describe("emission changes from the state schema", () => {
         previous_value: 0.5,
         observed_at: "1796000000000",
         predates_capture: false,
-        source: "governance",
+        source: "runtime_recomputed",
       },
       {
         kind: "subnet",
         block_number: "300",
         netuid: 7,
-        observed_at: String(T0 + 300 * 12_000),
+        observed_at: String(recent + 300 * 12_000),
         enabled: false,
         previous_enabled: true,
         predates_capture: false,
@@ -416,6 +481,62 @@ describe("emission changes from the state schema", () => {
       },
     );
     assert.equal((await timeless.rows(10, "param"))?.[0]?.observed_at, null);
+
+    const baseline = await store.rows(10, undefined);
+    const next = {
+      family: "chain-params",
+      ...read(400),
+      rows: [
+        {
+          name: "emission_gate_bar",
+          kind: "u64f64",
+          value: String(1n << 64n),
+        },
+        { name: "block_emission_halvings", kind: "u16", value: "2" },
+      ],
+    };
+    const flag = {
+      family: "subnet-values",
+      ...read(400),
+      block_time: recent + 400 * 12_000,
+    };
+    const first = { index: 0, count: 2 };
+    const last = { index: 1, count: 2 };
+    await write({ ...next, chunk: first });
+    await write({
+      ...flag,
+      range: { from: null, to: 7 },
+      chunk: first,
+      subnets: [{ netuid: 7, epoch_block: 390, values: {} }],
+    });
+    assert.deepEqual(await store.rows(10, undefined), baseline);
+    await write({ ...next, chunk: last });
+    await write({
+      ...flag,
+      range: { from: 8, to: null },
+      chunk: last,
+      subnets: [],
+    });
+
+    assert.deepEqual(
+      (await store.rows(2, "param"))?.map((row) => [
+        row.key,
+        row.value,
+        row.previous_value,
+        row.source,
+      ]),
+      [
+        ["block_emission_halvings", 2, 1, "runtime_recomputed"],
+        ["emission_gate_exponent", null, 3, "governance"],
+      ],
+    );
+    // Absent storage restores the runtime's default enabled flag.
+    assert.equal((await store.rows(1, "subnet"))?.[0]?.enabled, true);
+    await write(params(500, String(1n << 64n)));
+    const restored = await store.rows(2, "param");
+    assert.equal(restored?.[1]?.key, "emission_gate_exponent");
+    assert.equal(restored?.[1]?.value, 3);
+    assert.equal(restored?.[1]?.previous_value, null);
   });
 
   test("the loader asks the state first, keeps the flow leg, and falls back", async () => {

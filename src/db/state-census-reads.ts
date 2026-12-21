@@ -10,12 +10,14 @@
 
 import type { AccountLocksStore } from "../account-locks-store.ts";
 import type { EmissionChangesStateStore } from "../emission-changes-state-store.ts";
+import { GATE_PARAM_SOURCES, type GateParam } from "../emission-gate-history.ts";
 import { mechanismShares } from "../chain-gamma-capture.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetAlphaDividendsStore } from "../subnet-alpha-dividends-store.ts";
 import type { SubnetMechanismsStore } from "../subnet-mechanisms-store.ts";
 import { SUBNET_ALPHA_DIVIDENDS_ROW_CAP } from "../pg-subnet-alpha-dividends.ts";
+import { MECHANISM_LIMIT } from "./state-neurons.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -97,9 +99,11 @@ export function createStateSubnetAlphaDividendsStore(
     async rows(netuid: number) {
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid native subnet alpha dividends identity");
-      if ((await observedMs(state, "subnet_accounts")) === null)
-        return fallback.rows(netuid);
-      // Each item's newest epoch row for the subnet, unnested.
+      const [observed] = await state.query<{ block: string }>(
+        "SELECT block_number::text AS block FROM observations WHERE family = 'subnet_accounts'",
+      );
+      if (!observed) return fallback.rows(netuid);
+      // Each item's newest epoch row through the completed pass, unnested.
       const rows = await state.query<{
         item: string;
         account: string;
@@ -109,10 +113,11 @@ export function createStateSubnetAlphaDividendsStore(
         "SELECT h.name AS item, encode(u.account, 'hex') AS account, u.value::text AS value, " +
           "(max(extract(epoch FROM e.block_time) * 1000) OVER (PARTITION BY u.account))::bigint::text AS ms " +
           "FROM hyperparams h CROSS JOIN LATERAL (SELECT * FROM subnet_account_epochs x " +
-          "WHERE x.netuid = ? AND x.item = h.id ORDER BY x.block_number DESC LIMIT 1) e " +
+          "WHERE x.netuid = ? AND x.item = h.id AND x.block_number <= ? " +
+          "ORDER BY x.block_number DESC LIMIT 1) e " +
           'CROSS JOIN LATERAL unnest(e.accounts, e."values") AS u(account, value) ' +
           "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])",
-        [netuid, [...DIVIDEND_ITEMS]],
+        [netuid, observed.block, [...DIVIDEND_ITEMS]],
       );
       const byHotkey = new Map<
         string,
@@ -156,28 +161,34 @@ export function createStateSubnetMechanismsStore(
     async rows(netuid: number) {
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid native subnet mechanisms identity");
-      if ((await observedMs(state, "subnet_values")) === null)
-        return fallback.rows(netuid);
+      // The current record is overwritten even within an epoch. Once it
+      // advances past the completed pass, only a decline is reliable.
       const [record] = await state.query<{
-        values: Record<string, unknown>;
-        ms: string;
+        values: Record<string, unknown> | null;
+        ms: string | null;
       }>(
-        'SELECT "values", (extract(epoch FROM block_time) * 1000)::bigint::text AS ms ' +
-          "FROM subnet_values_current WHERE netuid = ?",
+        'SELECT c."values", (extract(epoch FROM c.block_time) * 1000)::bigint::text AS ms ' +
+          "FROM observations o LEFT JOIN subnet_values_current c " +
+          "ON c.netuid = ? AND c.block_number <= o.block_number " +
+          "WHERE o.family = 'subnet_values'",
         [netuid],
       );
-      if (!record) return [];
+      if (!record) return fallback.rows(netuid);
+      if (!record.values) return [];
       const values = record.values;
       // MechanismCountCurrent defaults to 1 and SubnetEpochConsensus to
       // Yuma when the chain holds no key; the split is the runtime's own.
       const count = Number(values.mechanism_count_current ?? 1);
-      const split = Array.isArray(values.mechanism_emission_split)
-        ? values.mechanism_emission_split.map(Number)
-        : null;
+      if (!Number.isInteger(count) || count < 1 || count > MECHANISM_LIMIT)
+        return [];
+      const parts = values.mechanism_emission_split;
+      const split =
+        Array.isArray(parts) && parts.length === count
+          ? parts.map(Number)
+          : null;
       const consensus = String(
         values.subnet_epoch_consensus ?? "Yuma",
       ).toLowerCase();
-      if (!Number.isInteger(count) || count < 1) return [];
       return mechanismShares(count, split).map((share, mechid) => ({
         mechid,
         emission_split: share,
@@ -188,24 +199,15 @@ export function createStateSubnetMechanismsStore(
   };
 }
 
-/** The emission gate's chain parameters, by the census's names. Each is a
- * U64F64 whose served value is its bits over 2^64, as the sampler before it
- * read them. */
 /** How far back the subnet leg reads each subnet's epoch records. */
 const SUBNET_CHANGE_WINDOW = "30 days";
-
-const EMISSION_PARAMS = [
-  "emission_gate_bar",
-  "emission_bar_quantile",
-  "emission_gate_exponent",
-] as const;
 
 /** A chain parameter's change, as the SELECT below names it. */
 type ParamChangeRow = {
   kind: "param";
   block_number: string;
-  key: string;
-  value: number;
+  key: GateParam;
+  value: number | null;
   previous_value: number | null;
 };
 
@@ -225,20 +227,35 @@ export function createStateEmissionChangesStore(
 ): EmissionChangesStateStore {
   return Object.freeze({
     async rows(limit: number, kind: string | undefined) {
-      if (
-        (await observedMs(state, "chain_params")) === null ||
-        (await observedMs(state, "subnet_values")) === null
-      )
-        return null;
+      const marks = await state.query<{ family: string; block: string }>(
+        "SELECT family, block_number::text AS block FROM observations " +
+          "WHERE family IN ('chain_params', 'subnet_values')",
+      );
+      if (marks.length !== 2) return null;
+      const observed = new Map(marks.map((row) => [row.family, row.block]));
+      // A replacement closes one range and opens its successor at the same
+      // block. An unpaired close means the runtime default took effect, and
+      // an unpaired open after the first pass sets a previously unset item.
+      // Halvings are integral. The three gate values are U64F64.
       const params =
         kind === undefined || kind === "param"
           ? await state.query<ParamChangeRow>(
-              "SELECT 'param' AS kind, p.valid_from::text AS block_number, h.name AS key, " +
-                "(p.value / 18446744073709551616)::float8 AS value, " +
-                "(lag(p.value) OVER (PARTITION BY p.param ORDER BY p.valid_from) / 18446744073709551616)::float8 AS previous_value " +
-                "FROM chain_params p JOIN hyperparams h ON h.id = p.param WHERE h.name = ANY(?::text[]) " +
-                "ORDER BY p.valid_from DESC LIMIT ?",
-              [[...EMISSION_PARAMS], limit],
+              "WITH readings AS (SELECT h.name, p.valid_from, p.valid_to, p.changed_after, " +
+                "(CASE WHEN h.name = 'block_emission_halvings' THEN p.value " +
+                "ELSE p.value / 18446744073709551616 END)::float8 AS value " +
+                "FROM chain_params p JOIN hyperparams h ON h.id = p.param " +
+                "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])) " +
+                "SELECT 'param' AS kind, d.block::text AS block_number, r.name AS key, " +
+                "max(d.current_value) AS value, max(d.previous_value) AS previous_value " +
+                "FROM readings r CROSS JOIN LATERAL (VALUES (r.valid_from, r.value, NULL::float8), " +
+                "(r.valid_to, NULL::float8, r.value)) d(block, current_value, previous_value) " +
+                "WHERE d.block <= ? AND (r.changed_after IS NOT NULL OR d.previous_value IS NOT NULL) " +
+                "GROUP BY d.block, r.name ORDER BY d.block DESC, r.name LIMIT ?",
+              [
+                Object.keys(GATE_PARAM_SOURCES),
+                observed.get("chain_params"),
+                limit,
+              ],
             )
           : [];
       const subnets =
@@ -252,16 +269,16 @@ export function createStateEmissionChangesStore(
                 "SELECT netuid, block_number, block_time, enabled, " +
                 "lag(enabled) OVER (ORDER BY block_number) AS previous_enabled FROM (" +
                 "SELECT netuid, block_number, block_time, " +
-                "(\"values\"->>'subnet_emission_enabled')::boolean AS enabled " +
-                "FROM subnet_value_epochs e WHERE e.netuid = c.netuid " +
+                "coalesce((\"values\"->>'subnet_emission_enabled')::boolean, true) AS enabled " +
+                "FROM subnet_value_epochs e WHERE e.netuid = c.netuid AND e.block_number <= ? " +
                 "AND e.block_time >= now() - ?::interval) x) w " +
                 "WHERE w.previous_enabled IS NOT NULL AND w.enabled IS DISTINCT FROM w.previous_enabled " +
-                "ORDER BY w.block_number DESC LIMIT ?",
-              [SUBNET_CHANGE_WINDOW, limit],
+                "ORDER BY w.block_number DESC, w.netuid LIMIT ?",
+              [observed.get("subnet_values"), SUBNET_CHANGE_WINDOW, limit],
             )
           : [];
       // A parameter change's time is its block's, from the chain core.
-      const blocks = params.map((row) => String(row.block_number));
+      const blocks = [...new Set(params.map((row) => row.block_number))];
       const times =
         blocks.length === 0
           ? []
@@ -273,15 +290,12 @@ export function createStateEmissionChangesStore(
             );
       const at = new Map(times.map((row) => [row.block, row.ms]));
       return [
-        // A parameter's first row is a value, not a change.
-        ...params
-          .filter((row) => row.previous_value !== null)
-          .map((row) => ({
-            ...row,
-            observed_at: at.get(String(row.block_number)) ?? null,
-            predates_capture: false,
-            source: "governance",
-          })),
+        ...params.map((row) => ({
+          ...row,
+          observed_at: at.get(String(row.block_number)) ?? null,
+          predates_capture: false,
+          source: GATE_PARAM_SOURCES[row.key],
+        })),
         ...subnets.map((row) => ({ ...row, predates_capture: false })),
       ];
     },
