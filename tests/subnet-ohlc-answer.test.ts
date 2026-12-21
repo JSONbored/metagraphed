@@ -175,6 +175,49 @@ describe("a bound market store answers from market.candles (migration 0074)", ()
     assert.equal(generatedAt, new Date(NOW - HOUR_MS).toISOString());
   });
 
+  test("one price lookup covers only the returned buckets and preserves TAO on failure", async () => {
+    const calls: unknown[][] = [];
+    const env = {
+      ...marketEnv(),
+      NATIVE_MARKET_READ_STORE: {
+        tables: ["tao_usd_index"],
+        store: {
+          first: async () => null,
+          query: async (_sql: string, params: unknown[]) => {
+            calls.push(params);
+            if (calls.length > 1) throw new Error("unavailable index");
+            return [
+              {
+                bucket_start: BUCKET,
+                observed_at: BUCKET + 1000,
+                usd_per_tao: 200,
+                price_basis: "wrapped_onchain_median",
+                block_number: 1,
+              },
+            ];
+          },
+        },
+      },
+    };
+    const priced = await answerSubnetOhlc(env, 64, QUERY);
+    assert.deepEqual(calls, [[BUCKET, BUCKET + HOUR_MS]]);
+    assert.equal((priced.data.candles as Row[])[0].close_usd, 140);
+    const unavailable = await answerSubnetOhlc(env, 64, QUERY);
+    assert.equal(unavailable.data.usd_unavailable, "read_failed");
+    const [row] = unavailable.data.candles as Row[];
+    assert.equal(row.close, 0.7);
+    assert.equal(row.close_usd, null);
+    const badIndex = await answerSubnetOhlc(
+      { ...marketEnv(), NATIVE_MARKET_READ_STORE: {} } as unknown as Env,
+      64,
+      QUERY,
+    );
+    assert.equal(badIndex.data.usd_unavailable, "read_failed");
+    assert.equal((badIndex.data.candles as Row[])[0].close, 0.7);
+    await answerSubnetOhlc(env, 0, QUERY);
+    assert.equal(calls.length, 2);
+  });
+
   test("a market with no coverage declines; a misbound one declines", async () => {
     const empty = await answerSubnetOhlc(
       marketEnv({ coverage: async () => null }),

@@ -13,6 +13,7 @@ import {
   feedQuery,
   formatReport,
   matchesSubject,
+  sameCandlePage,
   sameEvmPage,
   sameTurnoverWindow,
   serviceBindings,
@@ -206,6 +207,56 @@ describe("finalized feed comparisons", () => {
     const services = [{ ...item, captured_at: "2026-12-14T00:00:00Z" }];
     assert.deepEqual(serviceBindings({ service_count: 1, services }), [item]);
     assert.equal(serviceBindings({ service_count: 2, services }), null);
+  });
+
+  test("the three readers use one finalized candle page including its continuation", () => {
+    const plan = planFor(queryFields.subnet_ohlc)!;
+    const args = toolArguments(plan.mirrors!);
+    const start = "2026-12-18T00:00:00.000Z";
+    const candles = Array.from({ length: 24 }, (_, i) => ({
+      bucket_start: Date.parse(start) + 3600000 * i,
+      close: i + 1,
+      close_usd: 2 * (i + 1),
+      usd_per_tao: 2,
+    }));
+    const page = {
+      netuid: 64,
+      interval: "1h",
+      next_before: start,
+      candle_count: 168,
+      candles,
+    };
+    assert.deepEqual(validate(schema, parse(plan.query)), []);
+    for (const field of ["netuid", "limit", "before", "interval", "days"])
+      assert.ok(
+        plan.query.includes(`${field}: ${JSON.stringify(args[field])}`),
+      );
+    assert.ok(matchesSubject("get_subnet_ohlc", args, [page, page, page]));
+    assert.ok(
+      !matchesSubject("get_subnet_ohlc", args, [
+        page,
+        page,
+        { ...page, interval: "1d" },
+      ]),
+    );
+    assert.ok(sameCandlePage(page, structuredClone(page)));
+    const unpriced = {
+      ...page,
+      candles: candles.map((c) => ({ ...c, close_usd: null })),
+    };
+    assert.ok(!sameCandlePage(page, unpriced));
+    assert.ok(!sameCandlePage(unpriced, unpriced));
+    for (const change of [
+      { candles: [] },
+      { candles: [...candles].reverse() },
+      { candles: [{ ...candles[0], close: 19 }, ...candles.slice(1)] },
+      { next_before: null },
+      { candle_count: 24 },
+    ]) {
+      assert.ok(!sameCandlePage(page, { ...page, ...change }));
+    }
+    const reversed = { ...page, candles: [...candles].reverse() };
+    assert.ok(!sameCandlePage(reversed, reversed));
   });
 
   test("EVM compares one cursor everywhere and keeps numeric limits", () => {

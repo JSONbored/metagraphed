@@ -27,6 +27,14 @@
 // that could not answer is a `gap`, because in that deployment the rows exist
 // and a zero is a lie about them.
 
+import { readStore } from "./read-store.ts";
+import { TAO_USD_TABLES } from "./read-store-tables.ts";
+import {
+  loadTaoUsdBuckets,
+  ohlcUsdWindowStart,
+  taoUsdBucketMap,
+  withAlphaUsdCandles,
+} from "./alpha-usd-history.ts";
 import { loadSubnetOhlcColdTier } from "./subnet-ohlc-cold-tier.ts";
 import type { SubnetOhlcQuery } from "./subnet-ohlc-cold-tier.ts";
 import { selectedMarketStore } from "./market-store.ts";
@@ -37,6 +45,8 @@ import {
   buildSubnetOhlcFromBuckets,
   declineSubnetOhlc,
   type OhlcBucket,
+  normalizeInterval,
+  OHLC_INTERVALS,
 } from "./subnet-ohlc.ts";
 
 /** The payload plus the instant it was measured, in data-api's own wrapper. */
@@ -56,6 +66,40 @@ export async function answerSubnetOhlc(
   env: HistoryReadEnv | null | undefined,
   netuid: number,
   query: SubnetOhlcQuery = {},
+): Promise<SubnetOhlcAnswer> {
+  const answer = await readCandles(env, netuid, query);
+  const { data } = answer;
+  // Bound the rate read to the returned page. Missing historical prices
+  // stay null, and an unavailable index must leave the TAO series usable.
+  const bucketMs = OHLC_INTERVALS[normalizeInterval(query.interval)];
+  const sinceMs = ohlcUsdWindowStart(data);
+  let index = null;
+  try {
+    const rates =
+      sinceMs === null
+        ? []
+        : await loadTaoUsdBuckets(readStore(env, TAO_USD_TABLES), {
+            sinceMs,
+            untilMs:
+              (data.candles as { bucket_start: number }[]).at(-1)!
+                .bucket_start + bucketMs,
+            bucketMs,
+          });
+    if (rates !== null) index = taoUsdBucketMap(rates);
+  } catch {
+    // A malformed index binding or timestamp is also a failed price read.
+    index = null;
+  }
+  return {
+    data: withAlphaUsdCandles(data, index, bucketMs),
+    generatedAt: answer.generatedAt,
+  };
+}
+
+async function readCandles(
+  env: HistoryReadEnv | null | undefined,
+  netuid: number,
+  query: SubnetOhlcQuery,
 ): Promise<SubnetOhlcAnswer> {
   let market: MarketStore | null;
   try {

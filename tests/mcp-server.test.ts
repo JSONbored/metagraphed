@@ -22817,6 +22817,21 @@ describe("MCP subnet hyperparams/volume/recycled tools (#5225 parity)", () => {
           env: {
             NATIVE_PROJECTIONS: "enabled",
             [NATIVE_FIXTURE_ENV]: "cfut_test",
+            NATIVE_MARKET_READ_STORE: {
+              tables: ["tao_usd_index"],
+              store: {
+                first: async () => null,
+                query: async () => [
+                  {
+                    bucket_start: 1_783_600_000_000,
+                    observed_at: 1_783_600_000_000 + 60000,
+                    usd_per_tao: 200,
+                    block_number: 10,
+                    price_basis: "wrapped_onchain_median",
+                  },
+                ],
+              },
+            },
           },
         },
       );
@@ -22826,6 +22841,9 @@ describe("MCP subnet hyperparams/volume/recycled tools (#5225 parity)", () => {
       assert.equal(out.candles.length, 1);
       assert.equal(out.candles[0].open, 2);
       assert.equal(out.candles[0].close, 3);
+      assert.equal(out.candles[0].usd_per_tao, 200);
+      assert.equal(out.candles[0].close_usd, 3 * 200);
+      assert.equal(out.priced_candle_count, 1);
     } finally {
       globalThis.fetch = orig;
     }

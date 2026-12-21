@@ -11857,9 +11857,24 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
         const env = {
           NATIVE_PROJECTIONS: "enabled",
           NATIVE_HISTORY_FIXTURE: "cfut_test",
+          NATIVE_MARKET_READ_STORE: {
+            tables: ["tao_usd_index"],
+            store: {
+              first: async () => null,
+              query: async () => [
+                {
+                  bucket_start: bucketStart,
+                  observed_at: bucketStart + 60000,
+                  usd_per_tao: 200,
+                  block_number: 10,
+                  price_basis: "wrapped_onchain_median",
+                },
+              ],
+            },
+          },
         };
         const { status, body } = await gql(
-          '{ subnet_ohlc(netuid: 7, interval: "1d", days: 30) { netuid interval candles { bucket_start close event_count } } }',
+          '{ subnet_ohlc(netuid: 7, interval: "1d", days: 30) { netuid interval priced_candle_count candles { bucket_start close event_count close_usd usd_per_tao } } }',
           env as unknown as Env,
         );
         assert.equal(status, 200);
@@ -11870,6 +11885,9 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
         assert.equal(o.candles.length, 1);
         assert.equal(o.candles[0].bucket_start, bucketStart);
         assert.equal(o.candles[0].close, 0.15);
+        assert.equal(o.candles[0].usd_per_tao, 200);
+        assert.equal(o.candles[0].close_usd, 0.15 * 200);
+        assert.equal(o.priced_candle_count, 1);
         assert.equal(o.candles[0].event_count, 4);
         // The resolver's validated arguments reach the reader, so ?days= is
         // load-bearing on this tier rather than travelling only in a URL.
