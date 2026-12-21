@@ -8,6 +8,12 @@
 // `row.gini` is the whole point; `row.emission.gini` would need a path syntax
 // no other list surface here has.
 import { z } from "zod";
+import {
+  CONCENTRATION_FIELD_DESCRIPTIONS,
+  CONCENTRATION_LENS_DESCRIPTION,
+  ENTITY_COUNT_DESCRIPTION,
+  UIDS_PER_ENTITY_DESCRIPTION,
+} from "../concentration-descriptions.ts";
 import { QUERY_ENUMS } from "../query-enums.ts";
 
 // Derived from the vocabulary owner rather than restated (#10987): this file
@@ -22,8 +28,8 @@ export const SubnetConcentrationRowSchema = z
   .object({
     netuid: z.int().min(0),
     neuron_count: z.int().min(0),
-    entity_count: z.int().min(0),
-    uids_per_entity: z.number().nullable(),
+    entity_count: z.int().min(0).describe(ENTITY_COUNT_DESCRIPTION),
+    uids_per_entity: z.number().nullable().describe(UIDS_PER_ENTITY_DESCRIPTION),
     miner_uid_count: z.int().min(0).optional().meta({
       description:
         "Non-validator UIDs on this subnet's current metagraph, the burn sink excluded (#11094/#11098). The number every leaderboard calls 'miners'.",
@@ -32,18 +38,20 @@ export const SubnetConcentrationRowSchema = z
       description:
         "How many of them carry emission right now. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in `miner_earnings.earning_miner_count` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now.",
     }),
-    holders: z.int().min(0).nullable(),
-    total: z.number().nullable(),
-    gini: z.number().nullable(),
+    holders: z.int().min(0).nullable().describe(CONCENTRATION_FIELD_DESCRIPTIONS.holders),
+    total: z.number().nullable().describe(
+      "Sum for the selected lens in voting weight units or one tempo of emission (TAO on Root, each subnet's own alpha elsewhere). Compare shares across subnets instead of summing these totals.",
+    ),
+    gini: z.number().nullable().describe(CONCENTRATION_FIELD_DESCRIPTIONS.gini),
     hhi: z.number().nullable(),
     hhi_normalized: z.number().nullable(),
-    nakamoto_coefficient: z.int().min(0).nullable(),
+    nakamoto_coefficient: z.int().min(0).nullable().describe(CONCENTRATION_FIELD_DESCRIPTIONS.nakamoto_coefficient),
     top_1pct_share: z.number().nullable(),
     top_5pct_share: z.number().nullable(),
     top_10pct_share: z.number().nullable(),
     top_20pct_share: z.number().nullable(),
-    entropy: z.number().nullable(),
-    entropy_normalized: z.number().nullable(),
+    entropy: z.number().nullable().describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy),
+    entropy_normalized: z.number().nullable().describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy_normalized),
     unmeasured: z.boolean(),
   })
   .strict();
@@ -51,7 +59,7 @@ export const SubnetConcentrationRowSchema = z
 export const ChainConcentrationSubnetsArtifactSchema = z
   .object({
     schema_version: z.int(),
-    lens: z.enum(CONCENTRATION_LENSES),
+    lens: z.enum(CONCENTRATION_LENSES).describe(CONCENTRATION_LENS_DESCRIPTION),
     sort: z.enum(CONCENTRATION_RANKING_SORTS),
     order: z.enum(["asc", "desc"]),
     subnet_count: z.int().min(0),

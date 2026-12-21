@@ -9,6 +9,7 @@
 // from src/contracts.ts, the canonical JSON-Schema contract), cross-checked
 // against real handler output — see tests/zod-schemas.test.ts.
 import { z } from "zod";
+import { CONCENTRATION_FIELD_DESCRIPTIONS } from "./concentration-descriptions.ts";
 import { LEGACY_EMISSION_SHARE_DESCRIPTION } from "./legacy-emission-share.ts";
 import { QUERY_ENUMS } from "./query-enums.ts";
 import { ALPHA_USD_UNAVAILABLE } from "../src/alpha-usd.ts";
@@ -1043,7 +1044,7 @@ export const ConcentrationMetricsSchema = z
     // here; production answered both with values on the live surface. The
     // old `.nullable().optional()` spelling predates the typed producers and
     // described no writer.
-    holders: z.int().min(0),
+    holders: z.int().min(0).describe(CONCENTRATION_FIELD_DESCRIPTIONS.holders),
     total: z
       .number()
       .nullable()
@@ -1051,16 +1052,16 @@ export const ConcentrationMetricsSchema = z
       .describe(
         "The sum of the distribution this lens was computed over, in that distribution's own unit and window -- the FIELD EMBEDDING this lens names both (window-summed per-tempo alpha samples on miner-fairness, incentive shares on performance, block counts on blocks-summary). Never comparable across routes: two lenses over different distributions share these measures, not a unit.",
       ),
-    gini: z.number().nullable().optional(),
+    gini: z.number().nullable().optional().describe(CONCENTRATION_FIELD_DESCRIPTIONS.gini),
     hhi: z.number().nullable().optional(),
     hhi_normalized: z.number().nullable().optional(),
-    nakamoto_coefficient: z.int(),
+    nakamoto_coefficient: z.int().describe(CONCENTRATION_FIELD_DESCRIPTIONS.nakamoto_coefficient),
     top_1pct_share: z.number().nullable().optional(),
     top_5pct_share: z.number().nullable().optional(),
     top_10pct_share: z.number().nullable().optional(),
     top_20pct_share: z.number().nullable().optional(),
-    entropy: z.number().nullable().optional(),
-    entropy_normalized: z.number().nullable().optional(),
+    entropy: z.number().nullable().optional().describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy),
+    entropy_normalized: z.number().nullable().optional().describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy_normalized),
   })
   .strict()
   .nullable()

@@ -1,3 +1,12 @@
+import {
+  CONCENTRATION_LENS_DESCRIPTION,
+  NETWORK_CONCENTRATION_DESCRIPTION,
+  NETWORK_CONCENTRATION_HISTORY_DESCRIPTION,
+  NETWORK_IDLE_STAKE_DESCRIPTION,
+  SUBNET_CONCENTRATION_DESCRIPTION,
+  SUBNET_CONCENTRATION_HISTORY_DESCRIPTION,
+  SUBNET_IDLE_STAKE_DESCRIPTION,
+} from "../schemas-src/concentration-descriptions.ts";
 import { mcpSessionService } from "./mcp-session-service.ts";
 import { chainFirehoseService } from "./chain-firehose-service.ts";
 import {
@@ -3124,11 +3133,8 @@ export const MCP_INSTRUCTIONS =
   "get_chain_transfer_pairs the top sender->receiver transfer corridors " +
   "(directed pairs ranked by volume or count) with a network volume rollup, " +
   "get_chain_concentration " +
-  "the network-wide stake/emission decentralization scorecard across all subnets, " +
-  "get_chain_concentration_subnets EVERY SUBNET RANKED by how widely its rewards " +
-  "(or stake) are spread -- holders, gini, nakamoto coefficient and top-K shares " +
-  "per subnet, the screening question a prospective miner asks, in one call " +
-  "instead of 129, " +
+  "the network-wide voting weight and emission concentration scorecard, " +
+  "get_chain_concentration_subnets ranks subnets by emission or voting weight distribution, " +
   "get_chain_performance the network-wide reward-distribution and trust/consensus " +
   "score spread across all subnets, get_chain_identity_history the network-wide " +
   "recent subnet-identity-change feed across all subnets, " +
@@ -7208,7 +7214,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get one subnet's compound snapshot (5 views in one call)",
     description:
       "Fan out to five of a subnet's live views in a single round trip: " +
-      "hyperparameters, stake/emission concentration, reward-distribution " +
+      "hyperparameters, voting weight and emission concentration, reward-distribution " +
       "performance, the top validators by stake (default 10, cap with " +
       "top_validators_limit), and the most recent chain events (default 10, " +
       "cap with recent_events_limit). Equivalent to calling get_subnet_hyperparams " +
@@ -8129,13 +8135,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_subnet_concentration",
-    title: "Get subnet stake/emission concentration",
-    description:
-      "Fetch one subnet's live stake and emission decentralization scorecard: " +
-      "Gini, HHI, Nakamoto coefficient, top-percentile shares, and entropy over " +
-      "per-UID, per-entity (coldkey-collapsed), and validator-only distributions. " +
-      "Use it to see whether a subnet is broadly distributed or captured by a few " +
-      "large holders. Mirrors GET /api/v1/subnets/{netuid}/concentration.",
+    title: "Get subnet voting weight and emission concentration",
+    description: SUBNET_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration.",
     inputSchema: inputJsonSchema(GetSubnetConcentrationInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetConcentrationInputSchema>,
@@ -8180,14 +8181,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_subnet_idle_stake",
-    title: "Get subnet idle stake",
-    description:
-      "Fetch one subnet's live idle-stake scorecard: stake delegated to a hotkey " +
-      "currently earning zero dividends. Dividends are the only stream delegated " +
-      "stake ever receives in dTAO (incentive goes to the hotkey owner alone), so " +
-      "this covers both a hotkey with no validator permit and a permitted hotkey " +
-      "whose weight-setting output is currently zero — both pay every delegator " +
-      "nothing right now. Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
+    title: "Get subnet voting weight at zero dividends",
+    description: SUBNET_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
     inputSchema: inputJsonSchema(GetSubnetIdleStakeInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetIdleStakeInputSchema>,
@@ -8205,15 +8200,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_chain_concentration",
-    title: "Get network-wide stake/emission concentration",
-    description:
-      "Fetch the network-wide stake and emission decentralization scorecard: " +
-      "Gini, HHI, Nakamoto coefficient, top-percentile shares, and entropy over " +
-      "per-UID, per-entity (coldkeys collapsed ACROSS subnets into the true " +
-      "network control distribution — one operator running validators in ten " +
-      "subnets counts once), and validator-only distributions, plus the " +
-      "subnet_count the snapshot spans. The network-level companion of " +
-      "get_subnet_concentration. Mirrors GET /api/v1/chain/concentration.",
+    title: "Get network-wide voting weight and emission concentration",
+    description: NETWORK_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration.",
     inputSchema: inputJsonSchema(GetChainConcentrationInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {
       return (
@@ -8227,31 +8215,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_chain_concentration_subnets",
-    title: "Rank every subnet by how widely its rewards are spread",
-    description:
-      "Fetch EVERY subnet ranked by how widely one lens of its distribution is " +
-      "SPREAD — the screening question a prospective miner actually asks, in one " +
-      "call instead of 129 to get_subnet_concentration. Per subnet: holders, the " +
-      "measured total, gini, hhi, nakamoto_coefficient, top1/top5/top10/top20 " +
-      "shares, entropy, plus neuron_count/entity_count/uids_per_entity. THE SAME " +
-      "COMPUTATION get_subnet_concentration SERVES — the neurons read is grouped " +
-      "by netuid and each group runs through the same builder — so a subnet's row " +
-      "here and its own detail call agree by construction. DISTINCT FROM " +
-      "get_chain_concentration, which performs this same read and then collapses " +
-      "every subnet into ONE network aggregate. DISTINCT FROM get_chain_holders, " +
-      "which ranks alpha OWNERSHIP: who owns the token is a different question " +
-      'from who receives the emissions, and for "should I work here" it is the ' +
-      "wrong one. lens picks the distribution (emission by default — the reward " +
-      "question); ONE lens per response, because five scorecards across ~129 " +
-      "subnets is a payload nobody asked for. EACH SORT KEY DEFAULTS TO ITS OWN " +
-      '"WIDEST FIRST" DIRECTION, because a HIGH nakamoto coefficient means ' +
-      "widely shared while a HIGH gini means the opposite; order overrides. A " +
-      "subnet whose lens has no positive distribution sorts LAST in either " +
-      "direction and is flagged unmeasured, rather than riding its nulls to the " +
-      "top of an ascending gini ranking and reading as the most equal subnet on " +
-      "the network. The max limit sits above the subnet count on purpose, so " +
-      "ranking the whole network is one request. Mirrors GET " +
-      "/api/v1/chain/concentration/subnets.",
+    title: "Rank subnets by emission or voting weight concentration",
+    description: CONCENTRATION_LENS_DESCRIPTION + " Unmeasured rows sort last. Use get_chain_holders for alpha ownership." + " Mirrors GET /api/v1/chain/concentration/subnets.",
     inputSchema: inputJsonSchema(GetChainConcentrationSubnetsInputSchema),
     async handler(args: unknown, ctx: McpCtx) {
       const params = new URLSearchParams();
@@ -8313,13 +8278,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_chain_idle_stake",
-    title: "Get network-wide idle stake",
-    description:
-      "Fetch the network-wide idle-stake rollup: every subnet's own idle-stake " +
-      "scorecard (stake delegated to a currently-zero-dividends hotkey) ranked by " +
-      "idle_stake_tao descending, plus the network total. The network-level " +
-      "companion of get_subnet_idle_stake and the idle-delegation companion of " +
-      "get_chain_performance. Mirrors GET /api/v1/chain/idle-stake.",
+    title: "Get network voting weight at zero dividends",
+    description: NETWORK_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/chain/idle-stake.",
     inputSchema: inputJsonSchema(GetChainIdleStakeInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {
       return (
@@ -8875,12 +8835,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_subnet_concentration_history",
     title: "Get subnet concentration history",
-    description:
-      "Fetch one subnet's per-day stake and emission concentration trend " +
-      "(Gini, Nakamoto coefficient, top-10% share) from the neuron_daily rollup " +
-      "over the requested window (7d, 30d, or 90d). Use it to see whether a " +
-      "subnet is centralizing or decentralizing over time. Mirrors GET " +
-      "/api/v1/subnets/{netuid}/concentration/history.",
+    description: SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
     inputSchema: inputJsonSchema(GetSubnetConcentrationHistoryInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetConcentrationHistoryInputSchema>,
@@ -12830,29 +12785,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_chain_concentration_history",
-    title: "Get whether the network is concentrating",
-    description:
-      "Fetch WHETHER THE NETWORK IS GETTING MORE CONCENTRATED (#9628) -- the " +
-      "network-wide concentration card as a per-day series, each point " +
-      "carrying the same five lenses the live card does (stake, emission, " +
-      "entity_stake, entity_emission, validator_stake, each with " +
-      "holders/gini/hhi/nakamoto_coefficient/top-K shares/entropy) plus " +
-      "uids_per_entity. get_subnet_concentration_history answers this one " +
-      "subnet at a time; this answers the whole network, which had no series " +
-      "at all. " +
-      "READ builder_versions BEFORE DRAWING A TREND: each point is a STORED " +
-      "computation, so if the builder changed, points before and after " +
-      "disagree BY CONSTRUCTION rather than because the network moved. More " +
-      "than one version in the series means it changes DEFINITION partway " +
-      "along, and a trend across that boundary is not a trend. " +
-      "READ THE DEPTH TOO: the source rollup is only as deep as neuron_daily " +
-      "(~27 days), so a 90d window returns what EXISTS -- oldest_day and " +
-      "newest_day say what was covered, and a day the capture did not run is " +
-      "ABSENT rather than a zero-concentration point, which would read as a " +
-      "perfectly distributed network. A NULL scorecard means no measurable " +
-      "distribution, not a missing one. window is 7d, 30d (default) or 90d. " +
-      "An empty window is a measurement. Mainnet only. Mirrors GET " +
-      "/api/v1/chain/concentration/history.",
+    title: "Get daily network concentration",
+    description: NETWORK_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration/history.",
     inputSchema: inputJsonSchema(GetChainConcentrationHistoryInputSchema),
     async handler(
       args: z.infer<typeof GetChainConcentrationHistoryInputSchema>,
