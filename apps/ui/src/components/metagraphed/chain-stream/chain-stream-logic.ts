@@ -162,6 +162,7 @@ export function pageOf(offset: number, limit: number): number {
 }
 
 export interface Fact {
+  kind?: "text";
   key: string;
   label: string;
   value: string;
@@ -275,8 +276,8 @@ export function eventsFacts(
   if (loading) {
     return [
       { key: "events", label: "Events in sample", value: "—", loading: true },
-      { key: "top", label: "Most frequent", value: "—", loading: true },
       { key: "kinds", label: "Distinct kinds", value: "—", loading: true },
+      { key: "top", label: "Most frequent", value: "—", loading: true },
     ];
   }
   const activity = stats?.activity ?? [];
@@ -286,16 +287,16 @@ export function eventsFacts(
   const facts: Fact[] = [
     {
       key: "events",
-      label: blocks ? `events in ${fmt.count(blocks)} blocks` : "events",
+      label: blocks ? `Events in ${fmt.count(blocks)} blocks` : "Events",
       value: fmt.count(total),
     },
   ];
   const top = [...activity].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0];
   const label = top ? callLabel(top.pallet, top.method) : null;
-  if (label) facts.push({ key: "top", label: "Most frequent", value: label });
   if (stats?.groups != null) {
     facts.push({ key: "kinds", label: "Distinct kinds", value: fmt.count(stats.groups) });
   }
+  if (label) facts.push({ key: "top", label: "Most frequent", value: label, kind: "text" });
   return facts;
 }
 

@@ -278,7 +278,7 @@ describe("eventsFacts", () => {
   it("states the window the count is over", () => {
     expect(eventsFacts(stats, fmt)[0]).toEqual({
       key: "events",
-      label: "events in 1000 blocks",
+      label: "Events in 1000 blocks",
       value: "131556",
     });
   });
@@ -297,8 +297,8 @@ describe("eventsFacts", () => {
   it("does not replace a pending activity sample with zero event facts", () => {
     expect(eventsFacts(null, fmt, true)).toEqual([
       { key: "events", label: "Events in sample", value: "—", loading: true },
-      { key: "top", label: "Most frequent", value: "—", loading: true },
       { key: "kinds", label: "Distinct kinds", value: "—", loading: true },
+      { key: "top", label: "Most frequent", value: "—", loading: true },
     ]);
   });
 });

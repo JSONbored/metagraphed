@@ -1,4 +1,5 @@
 import { CopyableCode, truncateIdentifier, type DataTableColumn } from "@jsonbored/ui-kit";
+import { eventHref } from "@/components/metagraphed/chain-detail/chain-detail-logic";
 import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { formatDecimal, formatNumber, formatTao, formatUsd } from "@/lib/metagraphed/format";
@@ -228,7 +229,7 @@ export function eventColumns(): DataTableColumn<ChainEvent>[] {
       key: "block",
       label: "Block",
       kind: "link",
-      width: 196,
+      width: 212,
       value: (row) => row.block_number,
       href: (row) => (row.block_number == null ? undefined : `/blocks/${row.block_number}`),
       format: (value, row) =>
@@ -236,14 +237,19 @@ export function eventColumns(): DataTableColumn<ChainEvent>[] {
           ? `#${formatNumber(value)}${row.event_index == null ? "" : `·${row.event_index}`}`
           : "—",
     },
-    { key: "kind", label: "Event", width: 280, wrap: true, value: (row) => eventLabel(row) },
-    // Bounded: unbounded it took 617px of a 1254px table on a 1198px card and
-    // pushed the last column off the edge (#11696).
+    {
+      key: "kind",
+      label: "Event",
+      kind: "link",
+      width: "29%",
+      wrap: true,
+      href: (row) => eventHref(row) ?? undefined,
+      value: (row) => eventLabel(row),
+    },
     {
       key: "summary",
       label: "Summary",
       kind: "text",
-      width: 560,
       wrap: true,
       value: (row) => asText(row.summary),
     },
