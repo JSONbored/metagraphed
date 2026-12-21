@@ -45,9 +45,8 @@ def to_tao_exact(balance):
 
 # --- v440 emission-pipeline inputs (#8743) --------------------------------
 #
-# Ten per-subnet storage items and four network-level ones, read at ONE pinned
-# block. One state_queryStorageAt covers all 128 netuids per item, so this is
-# fourteen round trips per refresh, not fourteen hundred.
+# Pin the per-subnet maps, network settings and runtime calls to one block.
+# Each map is read across all netuids in one state_queryStorageAt request.
 #
 # #8743's version of this comment said the bulk get_all_metagraphs_info call
 # already carried everything stage 1-8 needs beyond five items. That was true
@@ -102,15 +101,27 @@ PIPELINE_STORAGE_ITEMS = {
     "registration_allowed": "d5fe74da02c7b4bbb340fb368eee3e77",
 }
 
-# The gate's three parameters, read ONCE at the pinned block rather than per
-# subnet. Not captured at all before #8744 -- the reconstruction needs theta at
-# the height its inputs came from, and theta is recomputed by the runtime every
-# 360 blocks, so a live read is the wrong number for 359 blocks out of 360.
+# Network-level keys, queried together at the same block as the maps.
 GATE_PARAM_STORAGE_ITEMS = {
     "emission_gate_bar": "7c9b0d2964cc73e7519676c3cc4d5df9",
     "emission_bar_quantile": "a772007dde2ed63e0f21b5f9d7f16650",
     "emission_gate_exponent": "88c70e8dd0cf4af3aeb977ba2eee1df4",
 }
+
+BAR_RANK_KEY = "d33bd686290d014475513443305882be"
+STAKER_YIELD_EMA_KEY = "c65fe1b7623e85ea354c801b31ae35f8"
+REMOVAL_STORAGE_ITEMS = {
+    "tao_removal_mode": "c85fdcb5bca625dcbfbc4618b50fd8cd",
+    "total_tao_burned": "4c64018ba8475248d0e12a4c69d89bac",
+    "total_tao_recycled": "5ebed771c1b5aa7118785d812b018b98",
+    "pool_liquidity_tax_bps": "4df25233a2007b4979f87ea9f5743bd7",
+}
+FLOW_STORAGE_ITEMS = {
+    "price_gate_enabled": "b4353bd5456314c5ed1d7748b084f53b",
+    "flow_gate_enabled": "149f01a569cc4873a0761e0c879a6681",
+    "flow_price_maturity_lambda": "9b24bb18707a6bd091cf9df29f2361f2",
+}
+GATE_RUNTIME_CALL = "SubnetInfoRuntimeApi_get_all_emission_gate_info"
 
 # twox128("TotalIssuance"). The ONLY correct source for block emission -- the
 # BlockEmission storage item reads a stale 1.0 TAO and must never be used.
@@ -125,7 +136,7 @@ TOTAL_ISSUANCE_STORAGE_KEY = (
 # which is what a fraction looks like and what a misscaled amount does not.
 U96F32_SCALE = 2**32
 
-# EmissionGateBar and EmissionBarQuantile are U64F64: a 128-bit word scaled by
+# EmissionGateBar, EmissionBarQuantile and EmissionGateExponent are scaled by
 # 2**64, a DIFFERENT width from MinerBurned's U96F32 above. Two fixed-point
 # widths in one pallet is a trap -- reading MinerBurned at the wrong one is what
 # put the first reconstruction at 5.4e-4 -- so they are two named scales, never
@@ -148,19 +159,17 @@ U64F64_SCALE = 2**64
 ALPHA_PRICE_RUNTIME_CALL = "SwapRuntimeApi_current_alpha_price_all"
 
 
-def decode_subnet_prices(raw):
-    """current_alpha_price_all's SCALE answer as {netuid: price in rao}.
-
-    None for anything it cannot account for byte for byte: a misread would
-    price every subnet wrongly, so it costs the field instead.
-    """
-    if not isinstance(raw, str) or not raw.startswith("0x"):
+def _subnet_records(raw, width, max_count):
+    """SCALE Vec with fixed-width rows beginning with a little-endian NetUid."""
+    if not isinstance(raw, str) or len(raw) > 10 + 2 * width * max_count:
+        return None
+    if not raw.startswith("0x"):
         return None
     try:
         data = bytes.fromhex(raw[2:])
     except ValueError:
         return None
-    if not data:
+    if not data or len(raw) != 2 + len(data) * 2:
         return None
     mode = data[0] & 3
     if mode == 0:
@@ -171,14 +180,42 @@ def decode_subnet_prices(raw):
         count, offset = int.from_bytes(data[:4], "little") >> 2, 4
     else:
         return None
-    if len(data) != offset + count * 10:
+    if count > max_count or len(data) != offset + count * width:
         return None
-    prices = {}
-    for index in range(count):
-        at = offset + index * 10
+    records = {}
+    for at in range(offset, len(data), width):
         netuid = int.from_bytes(data[at : at + 2], "little")
-        prices[netuid] = int.from_bytes(data[at + 2 : at + 10], "little")
-    return prices
+        if netuid in records:
+            return None
+        records[netuid] = data[at + 2 : at + width]
+    return records
+
+
+def decode_subnet_prices(raw):
+    """current_alpha_price_all as {netuid: price in rao}."""
+    records = _subnet_records(raw, 10, 65536)
+    if records is None:
+        return None
+    return {uid: int.from_bytes(value, "little") for uid, value in records.items()}
+
+
+def decode_emission_gates(raw, flow_enabled):
+    """Subtensor v509/v600 rpc_info/flow_info.rs: Vec<EmissionGateInfo>.
+
+    After NetUid the runtime returns five U64F64 values, a u16 rank and
+    two more U64F64 values. Read the effective price and, only while enabled,
+    the measured flow multiplier. The runtime owns the changing rank formula.
+    """
+    records = _subnet_records(raw, 2 + 5 * 16 + 2 + 2 * 16, 4096)
+    if records is None:
+        raise ValueError("Invalid emission gate inspection")
+    result = {}
+    for uid, row in records.items():
+        fields = {"emission_effective_price": int.from_bytes(row[48:64], "little") / U64F64_SCALE}
+        if flow_enabled:
+            fields["emission_flow_gate_multiplier"] = int.from_bytes(row[82:98], "little") / U64F64_SCALE
+        result[uid] = fields
+    return result
 
 
 def _pipeline_storage_key(item_hash, netuid):
@@ -190,17 +227,16 @@ def _pipeline_storage_key(item_hash, netuid):
 def decode_le_uint(raw, byte_len):
     """Little-endian unsigned integer from a 0x-prefixed hex storage value.
 
-    Returns None for absent storage and for anything too short to be the
-    value it claims to be -- a partial read must never be interpreted as a
-    small number.
+    Returns None for absent storage or a word of the wrong width.
     """
     if not isinstance(raw, str) or not raw.startswith("0x"):
         return None
     body = raw[2:]
-    if len(body) < byte_len * 2:
+    if len(body) != byte_len * 2:
         return None
     try:
-        return int.from_bytes(bytes.fromhex(body[: byte_len * 2]), "little")
+        value = bytes.fromhex(body)
+        return int.from_bytes(value, "little") if len(value) == byte_len else None
     except ValueError:
         return None
 
@@ -224,6 +260,64 @@ def decode_optional_bool(raw, default):
     return default
 
 
+def fetch_network_settings(substrate, block_hash, spec):
+    items = dict(GATE_PARAM_STORAGE_ITEMS)
+    if spec >= 506:
+        items["emission_bar_rank"] = BAR_RANK_KEY
+    if spec >= 508:
+        items.update(REMOVAL_STORAGE_ITEMS)
+    if spec >= 509:
+        items.update(FLOW_STORAGE_ITEMS)
+    keys = {name: "0x" + SUBTENSOR_PALLET_PREFIX + key for name, key in items.items()}
+    keys["total_issuance"] = TOTAL_ISSUANCE_STORAGE_KEY
+    response = substrate.rpc_request("state_queryStorageAt", [list(keys.values()), block_hash])
+    changes = dict(response["result"][0]["changes"])
+
+    def read(name, width, default=None):
+        # A missing response is different from an explicitly unset ValueQuery.
+        raw = changes[keys[name]]
+        if raw is None:
+            return default
+        value = decode_le_uint(raw, width)
+        if value is None:
+            raise ValueError(f"Invalid {name} storage value")
+        return value
+
+    def fixed(name):
+        bits = read(name, 16)
+        return None if bits is None else bits / U64F64_SCALE
+
+    def flag(name, default):
+        raw = changes[keys[name]]
+        if raw not in (None, "0x00", "0x01"):
+            raise ValueError(f"Invalid {name} storage value")
+        return decode_optional_bool(raw, default)
+
+    issuance = read("total_issuance", 8)
+    if issuance is None:
+        raise ValueError("Missing total issuance")
+    settings = {name: fixed(name) for name in GATE_PARAM_STORAGE_ITEMS}
+    exponent = settings["emission_gate_exponent"]
+    if exponent is not None:
+        if not exponent.is_integer() or exponent > 2**31 - 1:
+            raise ValueError("Exponent does not fit the integer contract")
+        settings["emission_gate_exponent"] = int(exponent)
+    if spec >= 506:
+        settings["emission_bar_rank"] = read("emission_bar_rank", 2, 32)
+    if spec >= 508:
+        settings["pool_liquidity_tax_bps"] = read("pool_liquidity_tax_bps", 2, 0)
+        settings["tao_removal"] = {
+            "mode": {0: "burn", 1: "recycle"}.get(read("tao_removal_mode", 1, 0)),
+            "burned_tao": rao_to_tao_exact(read("total_tao_burned", 8, 0)),
+            "recycled_tao": rao_to_tao_exact(read("total_tao_recycled", 8, 0)),
+        }
+    if spec >= 509:
+        settings["emission_price_gate_enabled"] = flag("price_gate_enabled", True)
+        settings["emission_flow_gate_enabled"] = flag("flow_gate_enabled", False)
+        settings["emission_price_maturity_lambda"] = fixed("flow_price_maturity_lambda")
+    return issuance, settings
+
+
 def fetch_pipeline_state(substrate, netuids):
     """The stage 0-8 inputs, all pinned to ONE block.
 
@@ -236,8 +330,16 @@ def fetch_pipeline_state(substrate, netuids):
     header = substrate.rpc_request("chain_getHeader", [block_hash])
     block_number = int(header["result"]["number"], 16)
 
+    runtime = substrate.rpc_request("state_getRuntimeVersion", [block_hash])["result"]
+    spec = runtime["specVersion"]
+    if type(spec) is not int or spec < 0:
+        raise ValueError("Invalid runtime version")
+
     by_item = {}
-    for item, item_hash in PIPELINE_STORAGE_ITEMS.items():
+    items = dict(PIPELINE_STORAGE_ITEMS)
+    if spec >= 508:
+        items["staker_yield_ema"] = STAKER_YIELD_EMA_KEY
+    for item, item_hash in items.items():
         keys = [_pipeline_storage_key(item_hash, netuid) for netuid in netuids]
         # One state_queryStorageAt per ITEM covers all 128 netuids.
         response = substrate.rpc_request("state_queryStorageAt", [keys, block_hash])
@@ -250,21 +352,18 @@ def fetch_pipeline_state(substrate, netuids):
             values[netuid] = value
         by_item[item] = values
 
-    issuance_raw = substrate.rpc_request(
-        "state_getStorage", [TOTAL_ISSUANCE_STORAGE_KEY, block_hash]
-    )["result"]
-
-    # The gate parameters, at the SAME block. `emission_gate_exponent` is
-    # commonly unset, and that is not zero: unset means the runtime default
-    # h = 3, while h = 0 would make the Hill gate 0.5 for every subnet. The
-    # distinction is preserved as None here and resolved by the consumer.
-    gate_params = {}
-    for item, item_hash in GATE_PARAM_STORAGE_ITEMS.items():
-        raw = substrate.rpc_request(
-            "state_getStorage",
-            ["0x" + SUBTENSOR_PALLET_PREFIX + item_hash, block_hash],
-        )["result"]
-        gate_params[item] = decode_le_uint(raw, 16)
+    runtime_gates = {}
+    try:
+        issuance, settings = fetch_network_settings(substrate, block_hash, spec)
+        if spec >= 509:
+            raw = substrate.rpc_request(
+                "state_call", [GATE_RUNTIME_CALL, "0x", block_hash]
+            )["result"]
+            runtime_gates = decode_emission_gates(raw, settings["emission_flow_gate_enabled"])
+    except Exception:
+        # Without the current gate inputs an older reconstruction would be
+        # plausible but wrong. Keep the independent per-subnet measurements.
+        issuance, settings = None, None
 
     # The alpha price, from the runtime at the SAME block. A node that cannot
     # answer it costs alpha_price_tao alone, like any one failed item read.
@@ -280,8 +379,9 @@ def fetch_pipeline_state(substrate, netuids):
     return {
         "block": block_number,
         "block_hash": block_hash,
-        "total_issuance_rao": decode_le_uint(issuance_raw, 8),
-        "gate_params": gate_params,
+        "total_issuance_rao": issuance,
+        "gate_params": settings,
+        "runtime_gates": runtime_gates,
         "by_item": by_item,
         "alpha_prices": alpha_prices,
     }
@@ -293,7 +393,7 @@ def normalize_pipeline(state, netuid):
         return {}
 
     # .get(item, {}) rather than [item]: a node that failed one of the
-    # fourteen reads should cost that field, not the whole refresh. Same
+    # map reads should cost that field, not the whole refresh. Same
     # posture as the absent-chain_state path below -- publish less, not
     # nothing.
     by_item = state["by_item"]
@@ -309,7 +409,10 @@ def normalize_pipeline(state, netuid):
     alpha_out_rao = decode_le_uint(item("alpha_out_emission").get(netuid), 8)
     moving_price_bits = decode_le_uint(item("moving_price").get(netuid), 16)
     prices = state.get("alpha_prices") or {}
+    staker_yield = decode_le_uint(item("staker_yield_ema").get(netuid), 8)
     return {
+        **state.get("runtime_gates", {}).get(netuid, {}),
+        **({"staker_yield_bps": staker_yield / 1_000_000_000} if staker_yield is not None else {}),
         # The runtime's alpha price at the pinned block; None when the runtime
         # reported none for this subnet or the read failed, never a stand-in.
         "alpha_price_tao": rao_to_tao_exact(prices.get(netuid)),
@@ -581,28 +684,14 @@ def main():
     # ride at the top level rather than per subnet: they are network-wide,
     # and a historical row is only interpretable against the block emission
     # in force when it was captured.
-    if pipeline_state:
-        gate = pipeline_state["gate_params"]
+    if pipeline_state and pipeline_state["gate_params"] is not None:
         payload["chain_state"] = {
             "block": pipeline_state["block"],
             "block_hash": pipeline_state["block_hash"],
             "total_issuance_tao": rao_to_tao_exact(
                 pipeline_state["total_issuance_rao"]
             ),
-            # theta and q are U64F64. h is NOT decoded to a fraction: it is a
-            # small integer exponent, and null means "unset -> runtime default
-            # 3", which is why it is not coerced to 0 here.
-            "emission_gate_bar": (
-                gate["emission_gate_bar"] / U64F64_SCALE
-                if gate["emission_gate_bar"] is not None
-                else None
-            ),
-            "emission_bar_quantile": (
-                gate["emission_bar_quantile"] / U64F64_SCALE
-                if gate["emission_bar_quantile"] is not None
-                else None
-            ),
-            "emission_gate_exponent": gate["emission_gate_exponent"],
+            **pipeline_state["gate_params"],
         }
 
     print(json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True))
