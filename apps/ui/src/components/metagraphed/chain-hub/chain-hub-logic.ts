@@ -690,6 +690,25 @@ export function supplyFacts(t: ChainTokenomics | null | undefined, now = Date.no
   ];
 }
 
+export function removalNote(t: ChainTokenomics): string | null {
+  const reading = t.tao_removal;
+  if (!reading || !Number.isSafeInteger(t.block) || t.block < 1) return null;
+  const exact = (value?: string | null) => (value == null ? "unavailable" : `${value} rao`);
+  const gap = reading.issuance_accounting_gap_rao;
+  const burned = reading.burned_last_block_rao;
+  const recycled = reading.recycled_last_block_rao;
+  const parts: string[] = [];
+  if (reading.mode) parts.push(`Mode at block ${formatNumber(t.block)} · ${reading.mode}`);
+  if (burned != null || recycled != null) {
+    parts.push(
+      `Block ${formatNumber(t.block - 1)} · burned ${exact(burned)} · recycled ${exact(recycled)}`,
+    );
+  }
+  if (gap != null)
+    parts.push(`Issuance gap frozen at runtime 508 (Subtensor minus Balances) · ${exact(gap)}`);
+  return parts.join("  /  ") || null;
+}
+
 /** The next halving's earliest date, with how far off it is. */
 function earliestHalving(iso: string | null, now: number): string {
   if (iso === null) return "—";

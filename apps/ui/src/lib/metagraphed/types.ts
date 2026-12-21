@@ -4643,6 +4643,8 @@ export type ChainLending = NonNullable<ApiSchema<"ChainState">["lending"]>;
  * not reproduce the chain and the numbers must not be presented as fact.
  */
 export interface EmissionPipelineChainState {
+  staker_yield_half_life_blocks?: string | null;
+  staker_yield_half_life_defaulted?: boolean | null;
   spec_version?: number | null;
   emission_price_gate_enabled?: boolean | null;
   emission_flow_gate_enabled?: boolean | null;
@@ -4672,6 +4674,8 @@ export interface EmissionPipelineChainState {
  */
 export interface EmissionPipelineSubnet {
   netuid: number;
+  emission_gate?: ApiSchema<"EmissionPipelineArtifact">["subnets"][number]["emission_gate"];
+  credited_flow?: ApiSchema<"EmissionPipelineArtifact">["subnets"][number]["credited_flow"];
   pending_pool_tax?: {
     start_block: string;
     tao_removed_rao: string;
@@ -4781,11 +4785,7 @@ export interface ChainTokenomics {
   issued_value_usd: number | null;
   /** How the chain destroys TAO (runtime 508+). Under `burn`, burned TAO stays
    * in total issuance. Null when the route sends none. */
-  tao_removal: {
-    mode: "burn" | "recycle" | null;
-    burned_tao: number | null;
-    recycled_tao: number | null;
-  } | null;
+  tao_removal: NonNullable<ApiSchema<"ChainState">["tao_removal"]> | null;
 }
 
 /** Network-wide stake/emission concentration from GET /api/v1/chain/concentration. */
