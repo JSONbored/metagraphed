@@ -10313,15 +10313,15 @@ export interface components {
             emission_bar_quantile: number | null;
             /** @description A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting. */
             emission_bar_rank?: number | null;
-            /** @description SubtensorModule.FlowGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is false. */
+            /** @description SubtensorModule.FlowGateEnabled at this block (runtime 509+). The default is false. Older captures may omit this field. */
             emission_flow_gate_enabled?: boolean | null;
             /** @description theta. Null when the bar is unset, which disables the gate outright. */
             emission_gate_bar: number | null;
             /** @description h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
             emission_gate_exponent: number | null;
-            /** @description SubtensorModule.PriceGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is true. */
+            /** @description SubtensorModule.PriceGateEnabled at this block (runtime 509+). The default is true. Older captures may omit this field. */
             emission_price_gate_enabled?: boolean | null;
-            /** @description SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0. */
+            /** @description SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0. */
             emission_price_maturity_lambda?: number | null;
             /** @description Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
             lending?: {
@@ -10352,7 +10352,7 @@ export interface components {
             };
             /** @description SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
             network_immunity_period?: number | null;
-            /** @description SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures. */
+            /** @description SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+), expressed as an annual rate in basis points. The chain takes the same prorated fraction of TAO and alpha reserves each block from eligible non-root pools. Zero means off. An unreadable or out-of-range value is null. Older captures omit the field. */
             pool_liquidity_tax_bps?: number | null;
             /** @description Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal. */
             pruning_required?: boolean | null;
@@ -11663,7 +11663,7 @@ export interface components {
                 liquidity_fraction: number | null;
                 /** @description Measured fraction withheld from miner rewards. Finney 506 removed it from subnet emission weighting. */
                 miner_burned: number;
-                /** @description SubtensorModule.SubnetMovingPrice in TAO -- the EMA of the subnet's alpha price and stage 1's raw input. Published unnormalized because it is the quantity the runtime compares when deciding which subnet to deregister; emission_share divides it by the sum across subnets, so a caller cannot recover it from anything else here. Null for a subnet with no positive moving price (root, and the never-emitted set). */
+                /** @description SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price. */
                 moving_price?: number | null;
                 netuid: number;
                 /** @description Stage 8, measured: the TAO injected into the subnet's pool this block. */
@@ -15803,10 +15803,10 @@ export interface components {
             block?: number | null;
             /** @description Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
             cumulative_tao_emission_rao?: string;
-            /** @description Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present. */
+            /** @description From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition. */
             emission_effective_price?: number | null;
             emission_enabled?: boolean | null;
-            /** @description Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it. */
+            /** @description Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier. */
             emission_flow_gate_multiplier?: number | null;
             /** @description Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
             emission_share?: number | null;
