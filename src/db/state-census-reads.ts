@@ -10,7 +10,10 @@
 
 import type { AccountLocksStore } from "../account-locks-store.ts";
 import type { EmissionChangesStateStore } from "../emission-changes-state-store.ts";
-import { GATE_PARAM_SOURCES, type GateParam } from "../emission-gate-history.ts";
+import {
+  GATE_PARAM_SOURCES,
+  type GateParam,
+} from "../emission-gate-history.ts";
 import { mechanismShares } from "../chain-gamma-capture.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
