@@ -5,6 +5,7 @@ import { describe, test } from "vitest";
 import {
   dataApiFetchJson,
   loadBlockChainEvents,
+  loadChainActivity,
   loadChainEventsFeed,
   loadExtrinsicChainEvents,
   type DataApiMcpContext,
@@ -62,6 +63,26 @@ describe("data-api-mcp", () => {
       () => dataApiFetchJson(dataApiCtx(), "/api/v1/chain-events/stats"),
       (err: Row) => err.code === "tier_unavailable",
     );
+  });
+
+  test("event loaders without a prior document charge still enforce per-client limits", async () => {
+    const keys: string[] = [];
+    const { ctx, calls } = lakehouseCtx([], {
+      async limit({ key }: { key: string }) {
+        keys.push(key);
+        return { success: false };
+      },
+    });
+    await assert.rejects(
+      () => loadChainEventsFeed(ctx),
+      (err: Row) => err.code === "data_rate_limited",
+    );
+    await assert.rejects(
+      () => loadChainActivity({ env: ctx.env }, 100),
+      (err: Row) => err.code === "data_rate_limited",
+    );
+    assert.deepEqual(keys, ["data:127.0.0.1", "data:anonymous"]);
+    assert.equal(calls.length, 0);
   });
 
   test("dataApiFetchJson surfaces data_rate_limited when the limiter rejects", async () => {

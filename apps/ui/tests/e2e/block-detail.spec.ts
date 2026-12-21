@@ -92,10 +92,6 @@ test.describe("block detail progressive technical record", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await gotoThroughRestart(page, "/chain/blocks");
-
-    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
-
     const fixture = await page.request.get("http://127.0.0.1:8081/api/v1/blocks/8713384");
     expect(fixture.ok()).toBe(true);
     const body = await fixture.body();
@@ -104,18 +100,18 @@ test.describe("block detail progressive technical record", () => {
     );
     expect(extrinsicsFixture.ok()).toBe(true);
     const extrinsicsBody = await extrinsicsFixture.body();
-    const target = page.locator("#blocks .mg-dt-rowlink").first();
-    await expect(target).toBeVisible();
-    const href = await target.getAttribute("href");
-    expect(href).toMatch(/^\/blocks\/\d+$/);
-    const blockNumber = href!.replace("/blocks/", "");
     // Intent preloading can start the request before the click. Keep it
     // pending until the browser has actually measured the placeholder.
     let releaseHeader!: () => void;
     const headerReady = new Promise<void>((resolve) => {
       releaseHeader = resolve;
     });
-    await page.route(new RegExp(`/api/v1/blocks/${blockNumber}(?:\\?.*)?$`), async (route) => {
+    // Install both routes before hydration so even an early preload
+    // must wait. The list and the detail have different URL shapes.
+    const headerPath = /\/api\/v1\/blocks\/\d+(?:\?.*)?$/;
+    const requested = new Set<string>();
+    await page.route(headerPath, async (route) => {
+      requested.add(new URL(route.request().url()).pathname);
       await headerReady;
       await route.fulfill({
         status: fixture.status(),
@@ -123,7 +119,7 @@ test.describe("block detail progressive technical record", () => {
         body,
       });
     });
-    await page.route(`**/api/v1/blocks/${blockNumber}/extrinsics*`, async (route) => {
+    await page.route(/\/api\/v1\/blocks\/\d+\/extrinsics(?:\?.*)?$/, async (route) => {
       await route.fulfill({
         status: extrinsicsFixture.status(),
         contentType: extrinsicsFixture.headers()["content-type"] ?? "application/json",
@@ -131,9 +127,19 @@ test.describe("block detail progressive technical record", () => {
       });
     });
 
+    await gotoThroughRestart(page, "/chain/blocks");
+
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+
+    const target = page.locator("#blocks .mg-dt-rowlink").first();
+    await expect(target).toBeVisible();
+    const href = await target.getAttribute("href");
+    expect(href).toMatch(/^\/blocks\/\d+$/);
+    const blockNumber = href!.replace("/blocks/", "");
     const pending = page.getByRole("status", { name: "Loading block detail" });
     try {
       await page.locator(`#blocks .mg-dt-rowlink[href="${href}"]`).first().click();
+      await expect.poll(() => requested.has(`/api/v1/blocks/${blockNumber}`)).toBe(true);
       await expect(pending).toBeVisible();
       // Placeholder geometry is deliberately hidden from the accessibility tree;
       // the outer live status is the single pending announcement.

@@ -95,9 +95,29 @@ describe("chainEventsStatsQuery", () => {
     });
   });
 
+  it("preserves explicit zero totals and rejects invalid counts", async () => {
+    resolveWith({ groups: 0, activity: [], total_events: 0, total_groups: 0 });
+    expect((await runQuery()).data).toMatchObject({ total_events: 0, total_groups: 0 });
+    resolveWith({
+      groups: 2,
+      activity: [
+        { pallet: "Balances", count: -1 },
+        { pallet: "System", count: 0.1 },
+      ],
+      total_events: -1,
+      total_groups: 1.5,
+    });
+    const { data } = await runQuery();
+    expect(data.activity).toEqual([]);
+    expect(data.total_events).toBeUndefined();
+    expect(data.total_groups).toBeUndefined();
+  });
+
   it("caps the rendered rows at the top 100 groups", async () => {
     resolveWith({
-      groups: 150,
+      groups: 100,
+      total_groups: 150,
+      total_events: 11325,
       activity: Array.from({ length: 150 }, (_, i) => ({
         pallet: `Pallet${i}`,
         method: "M",
@@ -105,6 +125,8 @@ describe("chainEventsStatsQuery", () => {
       })),
     });
     const res = await runQuery();
+    expect(res.data.total_groups).toBe(150);
+    expect(res.data.total_events).toBe(11325);
     expect(res.data.activity).toHaveLength(100);
     expect(res.data.activity[0]?.count).toBe(150);
   });

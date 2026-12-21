@@ -363,6 +363,8 @@ const CHAIN_EVENTS_STATS_GROUPS_MAX = 100;
 export interface ChainEventsStats {
   window_blocks: number;
   groups: number;
+  total_groups: number;
+  total_events: number;
   activity: Record<string, unknown>[];
 }
 
@@ -385,7 +387,15 @@ export async function loadChainEventsStatsColdTier(
   const activity = stats.groups
     .slice(0, CHAIN_EVENTS_STATS_GROUPS_MAX)
     .map((group) => ({ ...group }));
-  return { window_blocks: window, groups: activity.length, activity };
+  // "groups" continues to describe the returned rows. The core already
+  // counted every kind, so the complete totals need no second query.
+  return {
+    window_blocks: window,
+    groups: activity.length,
+    total_groups: stats.groups.length,
+    total_events: stats.groups.reduce((sum, group) => sum + group.count, 0),
+    activity,
+  };
 }
 
 /** A complete absence proof permits a truthful empty lease history: the native

@@ -8,6 +8,7 @@ import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import * as accountFeeds from "../src/indexed-account-feeds.ts";
+import * as eventLoaders from "../src/data-api-mcp.ts";
 import assert from "node:assert/strict";
 import { resetSurfacesMemo } from "../src/revenue-load.ts";
 import { markedChainEventsPayload } from "../src/chain-events-degraded.ts";
@@ -145,7 +146,11 @@ async function gql(
     body: JSON.stringify({ query, ...extras }),
   });
   const res = await handleGraphQLRequest(req, env as unknown as Env, ctx);
-  return { status: res.status, body: (await res.json()) as Row };
+  return {
+    status: res.status,
+    headers: res.headers,
+    body: (await res.json()) as Row,
+  };
 }
 
 /** The observations store, plus the ctx a resolver needs to reach it. */
@@ -24260,10 +24265,11 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
   }
 
   test("cold/unbound tier returns a schema-stable empty feed, never an error", async () => {
-    const { status, body } = await gql(
+    const { status, body, headers } = await gql(
       "{ chain_events { count next_cursor next_before events { pallet } } }",
     );
     assert.equal(status, 200);
+    assert.equal(headers.get("cache-control"), "no-store");
     assert.equal(body.errors, undefined);
     assert.deepEqual(body.data.chain_events, {
       count: 0,
@@ -24271,6 +24277,52 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
       next_before: null,
       events: [],
     });
+  });
+
+  test("marks unavailable pool reports and aggregate independently", async () => {
+    const { body, headers } = await gql(`{
+      reports: chain_events(pool_tax_netuid: 18) { count degraded { reason } }
+      stats: chain_events_stats(blocks: 500) {
+        window_blocks groups total_events total_groups degraded { reason }
+      }
+    }`);
+    assert.equal(body.errors, undefined);
+    assert.equal(headers.get("cache-control"), "no-store");
+    const degraded = { reason: "tier_unavailable" };
+    assert.deepEqual(body.data.reports, { count: 0, degraded });
+    assert.deepEqual(body.data.stats, {
+      window_blocks: 500,
+      groups: 0,
+      total_groups: null,
+      total_events: null,
+      degraded,
+    });
+  });
+
+  test("a loader refusal is scoped to its field and prevents caching the document", async () => {
+    const { env, calls } = lakehouse([]);
+    const refusal = vi
+      .spyOn(eventLoaders, "loadChainActivity")
+      .mockRejectedValueOnce({ toolError: true, code: "data_rate_limited" });
+    try {
+      const { body, headers } = await gql(
+        `{
+          page: chain_events(block: 9) { count degraded { reason } }
+          stats: chain_events_stats { groups degraded { reason } }
+        }`,
+        env,
+      );
+      assert.equal(body.errors, undefined);
+      assert.equal(headers.get("cache-control"), "no-store");
+      assert.equal(calls.length, 1);
+      assert.deepEqual(body.data.page, { count: 0, degraded: null });
+      assert.deepEqual(body.data.stats, {
+        groups: 0,
+        degraded: { reason: "data_rate_limited" },
+      });
+    } finally {
+      refusal.mockRestore();
+    }
   });
 
   test("resolves lakehouse rows and maps event fields", async () => {
@@ -24288,7 +24340,7 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
     ]);
     const { status, body } = await gql(
       `{ chain_events {
-          count next_before next_cursor
+          count next_before next_cursor degraded { reason }
           events {
             block_number event_index pallet method args phase extrinsic_index observed_at
           }
@@ -24298,6 +24350,7 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
     assert.equal(status, 200);
     assert.equal(body.errors, undefined);
     assert.equal(body.data.chain_events.count, 1);
+    assert.equal(body.data.chain_events.degraded, null);
     const event = body.data.chain_events.events[0];
     assert.equal(event.pallet, "SubtensorModule");
     assert.equal(event.method, "WeightsSet");
@@ -24390,12 +24443,13 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
   test("a block+extrinsic pair that emitted nothing resolves the schema-stable empty feed, never an error", async () => {
     const { env } = lakehouse([]);
     const { status, body } = await gql(
-      "{ chain_events(block: 9, extrinsic: 3) { count next_cursor next_before events { pallet } } }",
+      "{ chain_events(block: 9, extrinsic: 3) { count next_cursor next_before events { pallet } degraded { reason } } }",
       env,
     );
     assert.equal(status, 200);
     assert.equal(body.errors, undefined);
     assert.deepEqual(body.data.chain_events, {
+      degraded: null,
       count: 0,
       next_cursor: null,
       next_before: null,
@@ -24497,12 +24551,14 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
     // a sparse filter can match nothing here and plenty below; dropping the
     // continuation would truncate the feed silently.
     const { env } = lakehouse([]);
-    const { status, body } = await gql(
-      "{ chain_events { count next_before next_cursor events { pallet } } }",
+    const { status, body, headers } = await gql(
+      "{ chain_events { count next_before next_cursor events { pallet } degraded { reason } } }",
       env,
     );
     assert.equal(status, 200);
     assert.equal(body.errors, undefined);
+    assert.match(headers.get("cache-control")!, /^public,/);
+    assert.equal(body.data.chain_events.degraded, null);
     assert.equal(body.data.chain_events.count, 0);
     assert.deepEqual(body.data.chain_events.events, []);
     assert.equal(body.data.chain_events.next_cursor, null);
@@ -24610,7 +24666,7 @@ describe("graphql — chain_events_stats (#7432, lakehouse all-events aggregate)
       { pallet: "System", method: "ExtrinsicSuccess", count: 7 },
     ]);
     const { status, body } = await gql(
-      "{ chain_events_stats { window_blocks groups activity { pallet method count } } }",
+      "{ chain_events_stats { window_blocks groups activity { pallet method count } degraded { reason } } }",
       env,
     );
     assert.equal(status, 200);
@@ -24621,6 +24677,7 @@ describe("graphql — chain_events_stats (#7432, lakehouse all-events aggregate)
     assert.match(calls[0]!, /block_number > 8758336\b/);
     assert.equal(body.data.chain_events_stats.window_blocks, 1000);
     assert.equal(body.data.chain_events_stats.groups, 2);
+    assert.equal(body.data.chain_events_stats.degraded, null);
     assert.equal(body.data.chain_events_stats.activity.length, 2);
     assert.deepEqual(body.data.chain_events_stats.activity[0], {
       pallet: "SubtensorModule",
@@ -24629,14 +24686,43 @@ describe("graphql — chain_events_stats (#7432, lakehouse all-events aggregate)
     });
   });
 
+  test("reports full event and kind counts alongside the 100 busiest groups", async () => {
+    const { env } = lakehouse(
+      Array.from({ length: 101 }, (_, i) => ({
+        pallet: "P",
+        method: `M${i}`,
+        count: 2,
+      })),
+    );
+    const { body } = await gql(
+      "{ chain_events_stats { groups total_groups total_events degraded { reason } } }",
+      env,
+    );
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.chain_events_stats, {
+      groups: 100,
+      total_groups: 101,
+      total_events: 202,
+      degraded: null,
+    });
+  });
+
   test("an explicit blocks window reaches the query", async () => {
     const { env, calls } = lakehouse([]);
     const { body } = await gql(
-      "{ chain_events_stats(blocks: 250) { window_blocks } }",
+      `{ chain_events_stats(blocks: 250) {
+        window_blocks groups total_events total_groups degraded { reason }
+      } }`,
       env,
     );
     assert.match(calls[0]!, /block_number > 8759086\b/);
-    assert.equal(body.data.chain_events_stats.window_blocks, 250);
+    assert.deepEqual(body.data.chain_events_stats, {
+      window_blocks: 250,
+      groups: 0,
+      total_groups: 0,
+      total_events: 0,
+      degraded: null,
+    });
   });
 
   test("clamps an over-cap blocks window to 5000", async () => {

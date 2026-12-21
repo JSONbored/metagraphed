@@ -4176,8 +4176,9 @@ export interface ChainCalls {
 // #3489: raw all-events tier (ADR 0013) pallet.method distribution from
 // GET /api/v1/chain-events/stats — the raw-tier counterpart to ChainCalls
 // (the /chain/calls aggregate). No schema_version/observed_at envelope; the
-// endpoint returns the block window it scanned, the distinct pallet.method
-// group count, and the count-descending activity rows.
+// activity contains up to 100 groups. The optional totals span the full
+// measured block window and may be absent from older cached responses.
+export const MAX_CHAIN_EVENT_GROUPS = 100;
 export interface ChainEventsStatsEntry {
   pallet: string;
   method: string | null;
@@ -4186,6 +4187,8 @@ export interface ChainEventsStatsEntry {
 export interface ChainEventsStats {
   window_blocks: number;
   groups: number;
+  total_events?: number;
+  total_groups?: number;
   activity: ChainEventsStatsEntry[];
 }
 export interface ChainStakeFlowNetwork {

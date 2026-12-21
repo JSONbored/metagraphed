@@ -20,6 +20,7 @@
 // component key becomes fully orphaned.
 import { z } from "zod";
 import { EpochMillisSchema } from "../shared.ts";
+import { EventStreamDegradedSchema } from "./event-stream-honesty.ts";
 
 /**
  * ONE decoded chain-event row (#10790).
@@ -62,10 +63,11 @@ export const ChainEventsFeedArtifactSchema = z
       .nullable()
       .optional(),
     events: z.array(ChainEventSchema),
+    degraded: EventStreamDegradedSchema.nullable().optional(),
   })
   .strict()
   .describe(
-    "Paginated all-events feed from the chain core's events, genesis to head. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents.",
+    "Paginated all-events feed from the chain core's events, genesis to head. A degraded result is an unavailable read. On measured pages, follow next_cursor or, if absent, next_before even if no events matched. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents.",
   );
 export type ChainEventsFeedArtifact = z.infer<
   typeof ChainEventsFeedArtifactSchema
@@ -85,12 +87,30 @@ const ChainEventEntrySchema = z
 export const ChainEventsStatsArtifactSchema = z
   .object({
     window_blocks: z.int().min(1),
-    groups: z.int().min(0),
+    groups: z
+      .int()
+      .min(0)
+      .describe("Number of activity rows returned (up to 100)."),
+    total_groups: z
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "Distinct pallet.method groups in the full measured window, before the row cap.",
+      ),
+    total_events: z
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "All events in the measured window, including groups beyond the 100 busiest.",
+      ),
     activity: z.array(ChainEventEntrySchema),
+    degraded: EventStreamDegradedSchema.nullable().optional(),
   })
   .strict()
   .describe(
-    "Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity).",
+    "Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. A degraded result is an unavailable read and omits the window totals. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity).",
   );
 export type ChainEventsStatsArtifact = z.infer<
   typeof ChainEventsStatsArtifactSchema

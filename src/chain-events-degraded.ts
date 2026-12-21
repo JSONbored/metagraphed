@@ -109,10 +109,37 @@ function statsWindowBlocks(url: URL): number {
  */
 export const TIER_UNAVAILABLE_REASON = "tier_unavailable";
 
+type EventReadDecline = typeof TIER_UNAVAILABLE_REASON | "data_rate_limited";
+
+// Keep REST and GraphQL fallbacks identical even for consumers without headers.
+export function declinedEventsFeed(
+  reason: EventReadDecline = TIER_UNAVAILABLE_REASON,
+) {
+  return {
+    count: 0,
+    events: [],
+    next_before: null,
+    next_cursor: null,
+    degraded: { reason },
+  };
+}
+
+export function declinedEventsStats(
+  windowBlocks: number,
+  reason: EventReadDecline = TIER_UNAVAILABLE_REASON,
+) {
+  return {
+    window_blocks: windowBlocks,
+    groups: 0,
+    activity: [],
+    degraded: { reason },
+  };
+}
+
 /**
  * The degraded empty for a proxied route, MARKED.
  *
- * The unmarked map below plus #9120's in-band marker, which every surface needs
+ * The map below plus #9120's in-band marker, which every surface needs
  * for the same reason MCP documented: a tool result has no headers to put it
  * in, and neither does a GraphQL field.
  */
@@ -169,22 +196,11 @@ export function degradedChainEventsPayload(url: URL): Row | null {
   ) {
     // Mirrors the feed's own cold-store answer: no rows, and both cursor forms
     // null so a paging client stops rather than re-requesting the same page.
-    return { count: 0, events: [], next_before: null, next_cursor: null };
+    return declinedEventsFeed();
   }
 
   if (path === "/api/v1/chain-events/stats") {
-    // EXACTLY the healthy shape (src/chain-events-cold-tier.ts's
-    // `{window_blocks, groups, activity}`) and nothing else. This carried a
-    // fourth key, `head_block: null`, that the live path has never emitted and
-    // the schema has never declared (#10790) -- so the degraded answer was the
-    // only place it appeared, which is the worst place for a shape to diverge:
-    // a client that learned the field here would find it missing the moment
-    // the tier recovered.
-    return {
-      window_blocks: statsWindowBlocks(url),
-      groups: 0,
-      activity: [],
-    };
+    return declinedEventsStats(statsWindowBlocks(url));
   }
 
   const block = BLOCK_CHAIN_EVENTS.exec(path);

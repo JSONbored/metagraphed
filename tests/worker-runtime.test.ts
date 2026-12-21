@@ -456,6 +456,9 @@ describe("Worker runtime", () => {
     assert.equal(body.schema_version, 1);
     assert.equal(body.data.window_blocks, 500);
     assert.equal(body.data.activity[0].pallet, "System");
+    assert.equal(body.data.total_groups, 1);
+    assert.equal(body.data.total_events, 3);
+    assert.equal(body.data.degraded, undefined);
     assert.equal(body.meta.source, "chain-detail-hot-tier");
   });
 
@@ -601,6 +604,13 @@ describe("Worker runtime", () => {
         response.headers.get("x-metagraph-degraded"),
         "tier_unavailable",
       );
+      const body = await parseJsonBody(
+        response,
+        successEnvelopeSchema(chain.ChainEventsStatsArtifactSchema),
+      );
+      assert.deepEqual(body.data.degraded, { reason: "tier_unavailable" });
+      assert.equal(body.data.total_groups, undefined);
+      assert.equal(body.data.total_events, undefined);
       await Promise.all(waited);
       assert.equal(
         store.size,
@@ -926,6 +936,7 @@ describe("Worker runtime", () => {
     );
     assert.equal(degraded.ok, true);
     assert.deepEqual(degraded.data.events, []);
+    assert.deepEqual(degraded.data.degraded, { reason: "tier_unavailable" });
   });
 
   test("degrades when the DATA_API binding is absent", async () => {
