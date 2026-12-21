@@ -408,6 +408,18 @@ describe("verified emission samples", () => {
     expect(gateLabel(sample(9_729_426, null))).toBe("Gate rule unavailable");
   });
 
+  it("uses the pinned spec when the capture includes one", () => {
+    const label = (spec_version: unknown) =>
+      gateLabel(
+        normalizeEmissionPipeline({
+          chain_state: { spec_version, emission_bar_rank: 48, emission_flow_gate_enabled: true },
+        }),
+      );
+    expect(label(508)).toBe("Gate rank 48");
+    expect(label(509)).toContain("Flow gate on");
+    expect(label(600)).toContain("Flow gate on");
+  });
+
   it("uses the measured gate switches from Finney 509, preserving false and zero", () => {
     const label = (price: unknown, flow: unknown, maturity: unknown) =>
       gateLabel(

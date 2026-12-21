@@ -2663,16 +2663,17 @@ export type ChainStateLending = {
   short_funding: Scalars['String']['output'];
   short_yield_multiplier: Scalars['Float']['output'];
   shorting_enabled: Scalars['Boolean']['output'];
-  /** Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms. */
+  /** Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). From runtime 508 only long positions use an APR floor. Long terms include buy longs. Both rate formulas ignore the deprecated yield margin. Actual interest depends on the subnet and position. Older observations may omit terms. */
   terms?: Maybe<ChainStateLendingTerms>;
   total_positions: Scalars['Float']['output'];
 };
 
-/** Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms. */
+/** Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). From runtime 508 only long positions use an APR floor. Long terms include buy longs. Both rate formulas ignore the deprecated yield margin. Actual interest depends on the subnet and position. Older observations may omit terms. */
 export type ChainStateLendingTerms = {
   __typename?: 'ChainStateLendingTerms';
   charge_interval_blocks: Scalars['Float']['output'];
   deprecated_yield_margin_bps: Scalars['Float']['output'];
+  /** Long APR floor in basis points. The base rate is the greater of this floor and the long yield multiplier times the root proportion, subject to the long rate cap. Applies to longs and buy longs. */
   long_apr_bps: Scalars['Float']['output'];
   long_dump_cover_bps: Scalars['Float']['output'];
   long_rate_cap_bps: Scalars['Float']['output'];
@@ -2681,6 +2682,7 @@ export type ChainStateLendingTerms = {
   max_short_duration_blocks: Scalars['Float']['output'];
   max_short_share_bps: Scalars['Float']['output'];
   min_notional_rao: Scalars['String']['output'];
+  /** Short APR floor in basis points through runtime 507. From runtime 508 this setting is retained for compatibility and has no effect on interest. Shorts use measured staker yield, falling back to the short yield multiplier times the root proportion when the yield EMA is absent. Utilization scales the capped yield toward the short rate cap. */
   short_apr_bps: Scalars['Float']['output'];
   short_cover_bps: Scalars['Float']['output'];
   short_rate_cap_bps: Scalars['Float']['output'];

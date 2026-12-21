@@ -10332,10 +10332,11 @@ export interface components {
                 short_funding: "lift" | "mint";
                 short_yield_multiplier: components["schemas"]["ChainU32"];
                 shorting_enabled: boolean;
-                /** @description Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms. */
+                /** @description Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). From runtime 508 only long positions use an APR floor. Long terms include buy longs. Both rate formulas ignore the deprecated yield margin. Actual interest depends on the subnet and position. Older observations may omit terms. */
                 terms?: {
                     charge_interval_blocks: components["schemas"]["ChainU32"];
                     deprecated_yield_margin_bps: components["schemas"]["ChainU32"];
+                    /** @description Long APR floor in basis points. The base rate is the greater of this floor and the long yield multiplier times the root proportion, subject to the long rate cap. Applies to longs and buy longs. */
                     long_apr_bps: components["schemas"]["ChainU32"];
                     long_dump_cover_bps: components["schemas"]["ChainU32"];
                     long_rate_cap_bps: components["schemas"]["ChainU32"];
@@ -10344,6 +10345,7 @@ export interface components {
                     max_short_duration_blocks: components["schemas"]["ChainU32"];
                     max_short_share_bps: components["schemas"]["ChainU32"];
                     min_notional_rao: string;
+                    /** @description Short APR floor in basis points through runtime 507. From runtime 508 this setting is retained for compatibility and has no effect on interest. Shorts use measured staker yield, falling back to the short yield multiplier times the root proportion when the yield EMA is absent. Utilization scales the capped yield toward the short rate cap. */
                     short_apr_bps: components["schemas"]["ChainU32"];
                     short_cover_bps: components["schemas"]["ChainU32"];
                     short_rate_cap_bps: components["schemas"]["ChainU32"];

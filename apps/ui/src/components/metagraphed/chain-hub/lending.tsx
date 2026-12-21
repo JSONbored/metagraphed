@@ -13,15 +13,14 @@ const MEASURED_SHORT_YIELD_FROM = 9_737_440;
 
 function LendingTerms({
   terms,
-  block,
+  measuredShortYield,
   shortMultiplier,
 }: {
   terms: NonNullable<ChainLending["terms"]>;
-  block: number;
+  measuredShortYield: boolean;
   shortMultiplier: number;
 }) {
   const minimum = raoToTao(asRao(BigInt(terms.min_notional_rao)));
-  const measuredShortYield = block >= MEASURED_SHORT_YIELD_FROM;
   return (
     <details className="mt-2 min-w-0 border-t border-rule">
       <summary className="mg-focus-ring min-h-11 cursor-pointer py-3">
@@ -33,9 +32,10 @@ function LendingTerms({
         and the position.
         {measuredShortYield && (
           <>
-            {" "}Shorts use measured staker yield or, until the first measurement,{" "}
-            {formatNumber(shortMultiplier)} × the root proportion. Higher utilization raises the rate
-            toward the cap.
+            {" "}
+            Shorts use measured staker yield or, until the first measurement,{" "}
+            {formatNumber(shortMultiplier)} × the root proportion. Higher utilization raises the
+            rate toward the cap.
           </>
         )}
       </p>
@@ -131,7 +131,11 @@ export function ChainLendingEvidence({
           {lending.terms ? (
             <LendingTerms
               terms={lending.terms}
-              block={block}
+              measuredShortYield={
+                state.spec_version == null
+                  ? block >= MEASURED_SHORT_YIELD_FROM
+                  : state.spec_version >= 508
+              }
               shortMultiplier={lending.short_yield_multiplier}
             />
           ) : (

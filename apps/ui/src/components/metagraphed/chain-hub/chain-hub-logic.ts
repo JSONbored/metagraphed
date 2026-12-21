@@ -357,12 +357,20 @@ function priceGateRule(state: EmissionPipeline["chain_state"], measured = false)
 export function gateLabel({ chain_state: state }: EmissionPipeline): string {
   // Finney 509 added independent switches. A stored bar rank alone no longer
   // tells us whether the price gate was active.
-  if (state.block != null && state.block < 9_750_433) return priceGateRule(state);
+  const legacy =
+    state.spec_version == null
+      ? state.block != null && state.block < 9_750_433
+      : state.spec_version < 509;
+  if (legacy) return priceGateRule(state);
   const price = state.emission_price_gate_enabled;
   const flow = state.emission_flow_gate_enabled;
   const maturity = state.emission_price_maturity_lambda;
   const labels = [
-    price == null ? "Price gate unavailable" : price ? priceGateRule(state, true) : "Price gate off",
+    price == null
+      ? "Price gate unavailable"
+      : price
+        ? priceGateRule(state, true)
+        : "Price gate off",
     flow == null ? "Flow gate unavailable" : flow ? "Flow gate on" : "Flow gate off",
   ];
   if (maturity != null) labels.push(`Maturity λ ${formatNumber(maturity)}`);

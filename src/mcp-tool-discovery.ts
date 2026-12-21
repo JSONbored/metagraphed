@@ -184,9 +184,15 @@ const DESCRIPTION_SCORE = 1;
 // for "calculated" would promote emissions even on a fee question.
 const TASK_VOCABULARY = new Map([
   ["list_chain_events", "pool liquidity tax events poolliquiditytaxed"],
-  ["get_economics", "pool liquidity tax rate bps lending rates short long apr limits"],
+  [
+    "get_economics",
+    "pool liquidity tax rate bps lending rates short long apr limits",
+  ],
   ["get_subnet_economics", "measured staker yield bps"],
-  ["get_chain_tokenomics", "tao removal mode burn burned recycle recycled totals"],
+  [
+    "get_chain_tokenomics",
+    "tao removal mode burn burned recycle recycled totals",
+  ],
   [
     "get_emission_pipeline",
     "subnet emissions calculated calculation formula explain price flow gates maturity lambda",

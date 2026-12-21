@@ -42,9 +42,10 @@ async function render(
   pending = false,
   hash = "0x" + "a".repeat(64),
   block = 9_730_627,
+  specVersion?: unknown,
 ) {
   const { chain_state } = normalizeEmissionPipeline({
-    chain_state: { block, block_hash: hash, lending },
+    chain_state: { block, block_hash: hash, lending, spec_version: specVersion },
   });
   const root = createRootRoute({
     component: () => <ChainLendingEvidence pending={pending} state={chain_state} />,
@@ -71,6 +72,18 @@ describe("network lending settings", () => {
       expect(html).toContain(rate);
     }
     expect(html).not.toContain("99.99%");
+  });
+
+  it("uses the captured runtime and falls back to the activation block for legacy captures", async () => {
+    expect(await render(settings, false, undefined, 9_737_439, 508)).toContain(
+      "measured staker yield",
+    );
+    expect(await render(settings, false, undefined, 9_737_440, 507)).not.toContain(
+      "measured staker yield",
+    );
+    expect(await render(settings, false, undefined, 9_737_440, 0)).toContain(
+      "measured staker yield",
+    );
   });
 
   it.each([9_737_439, 9_737_440, 9_750_433, 9_751_811])(

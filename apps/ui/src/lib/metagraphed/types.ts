@@ -4640,6 +4640,7 @@ export type ChainLending = NonNullable<ApiSchema<"ChainState">["lending"]>;
  * not reproduce the chain and the numbers must not be presented as fact.
  */
 export interface EmissionPipelineChainState {
+  spec_version?: number | null;
   emission_price_gate_enabled?: boolean | null;
   emission_flow_gate_enabled?: boolean | null;
   emission_price_maturity_lambda?: number | null;
