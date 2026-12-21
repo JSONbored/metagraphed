@@ -365,7 +365,8 @@ export function EventsPage() {
     () => withoutNoise(fetched, search.noise || Boolean(search.method)),
     [fetched, search.noise, search.method],
   );
-  const facts = eventsFacts(stats.isError ? undefined : stats.data?.data, fmt, stats.isPending);
+  const sample = stats.isError ? undefined : stats.data?.data;
+  const facts = eventsFacts(sample, fmt, stats.isPending);
 
   // The pallet and event lists come from the STATS endpoint, which counts a
   // real block window, rather than from the rows on screen: the feed is
@@ -373,7 +374,7 @@ export function EventsPage() {
   // whatever happened to have just been emitted.
   // Memoised, not inlined: `?? []` builds a fresh array on every render, and
   // the two useMemos below would then recompute their facets every time.
-  const activity = useMemo(() => stats.data?.data.activity ?? [], [stats.data]);
+  const activity = useMemo(() => sample?.activity ?? [], [sample]);
   const pallets = useMemo(() => pageFacet(activity, (row) => row.pallet), [activity]);
   const methods = useMemo(
     () =>
@@ -390,7 +391,9 @@ export function EventsPage() {
       lede={
         subnet
           ? `SN${subnet} pool tax reports cover the full interval shown. Statistics below are chain-wide.`
-          : "Runtime events including block initialization and finalization, newest first."
+          : search.pallet || search.method || search.cursor
+            ? "Filters apply to the event list. Statistics cover the latest chain-wide sample."
+            : "Runtime events including block initialization and finalization, newest first."
       }
       facts={facts}
       updatedAt={fetched[0]?.observed_at ?? null}

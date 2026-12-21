@@ -75,10 +75,15 @@ test.describe("manual stream refresh", () => {
       await gotoThroughRestart(page, `/chain/${stream}?offset=50`);
       const refresh = page.locator(".mg-live-meta-refresh");
       await expect(refresh).toBeEnabled();
-      const reads = [page.waitForRequest((request) => {
-        const url = new URL(request.url());
-        return url.pathname === `/api/v1/${stream}` && url.searchParams.get("offset") === "50";
-      }, { timeout: 8000 })];
+      const reads = [
+        page.waitForRequest(
+          (request) => {
+            const url = new URL(request.url());
+            return url.pathname === `/api/v1/${stream}` && url.searchParams.get("offset") === "50";
+          },
+          { timeout: 8000 },
+        ),
+      ];
       if (stream === "blocks") {
         reads.push(page.waitForRequest("**/api/v1/blocks/summary*", { timeout: 8000 }));
       }
@@ -93,7 +98,10 @@ test.describe("manual stream refresh", () => {
     await page.route("**/api/v1/chain-events/stats*", async (route) => {
       await route.fulfill({
         json: recover
-          ? { ok: true, data: { window_blocks: 1000, total_events: 12345, total_groups: 10, activity: [] } }
+          ? {
+              ok: true,
+              data: { window_blocks: 1000, total_events: 12345, total_groups: 10, activity: [] },
+            }
           : { ok: true, data: { degraded: { reason: "tier_unavailable" } } },
       });
     });
