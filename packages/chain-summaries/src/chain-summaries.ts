@@ -14,7 +14,7 @@
 import { asDecodedCall, callArgValue, type DecodedCall } from "./extrinsics";
 import { summarizeChainEvent } from "./chain-event-summary";
 import { exactBalance, formatBalance, formatTao, shortHash, unsigned } from "./format";
-import { settingCalls, settingEvents } from "./runtime-settings";
+import { runtimeSettings } from "./runtime-settings";
 
 export interface SummaryContext {
   /** The extrinsic's signer, or the account that authored a chain event. */
@@ -223,7 +223,6 @@ function poolTaxRate(args: unknown): string | null {
 }
 
 const CALL_TEMPLATES: Record<string, CallTemplate> = {
-  ...settingCalls,
   "AdminUtils.sudo_enable_flow_gate": (args) =>
     args && typeof args === "object" && Object.keys(args).length === 0
       ? "Requested activation of the credited flow gate."
@@ -411,8 +410,11 @@ export function summarizeCall(
   ctx: SummaryContext = {},
 ): string | null {
   if (!callModule || !callFunction) return null;
+  const key = `${callModule}.${callFunction}`;
   const template =
-    CALL_TEMPLATES[`${callModule}.${callFunction}`] ?? patternTemplate(callModule, callFunction);
+    CALL_TEMPLATES[key] ??
+    runtimeSettings.settingCalls[key] ??
+    patternTemplate(callModule, callFunction);
   if (!template) return null;
   try {
     return template(callArgs, ctx);
@@ -508,7 +510,6 @@ function rootCollateral(action: "locked" | "drawn" | "released"): EventTemplate 
 }
 
 const EVENT_TEMPLATES: Record<string, EventTemplate> = {
-  ...settingEvents,
   "SubtensorModule.StakerYieldSample": (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const paid = exactBalance(callArgValue(args, "paid"));
@@ -743,7 +744,8 @@ export function summarizeEvent(
   args: unknown,
 ): string | null {
   if (!pallet || !method) return null;
-  const template = EVENT_TEMPLATES[`${pallet}.${method}`];
+  const key = `${pallet}.${method}`;
+  const template = EVENT_TEMPLATES[key] ?? runtimeSettings.settingEvents[key];
   if (!template) return null;
   try {
     return template(args);
@@ -759,10 +761,10 @@ export function summarizableCallKeys(): string[] {
   // and open-ended, so it has no finite key list to enumerate here. A coverage
   // script reading this will understate AdminUtils rather than overstate it,
   // which is the safe direction for a bar that fails on regressions.
-  return Object.keys(CALL_TEMPLATES);
+  return [...Object.keys(runtimeSettings.settingCalls), ...Object.keys(CALL_TEMPLATES)];
 }
 
 /** Every `pallet.method` key this module can produce a sentence for -- used by the coverage script. */
 export function summarizableEventKeys(): string[] {
-  return Object.keys(EVENT_TEMPLATES);
+  return [...Object.keys(runtimeSettings.settingEvents), ...Object.keys(EVENT_TEMPLATES)];
 }
