@@ -268,7 +268,11 @@ export function AccountLocks({ ss58 }: { ss58: string }) {
   const query = useQuery({ ...accountLocksQuery(ss58), enabled: nearViewport, retry: 0 });
   const card = query.data?.data?.ss58 === ss58 ? query.data.data : undefined;
   return (
-    <div id="account-locks" ref={ref} className="space-y-2 scroll-mt-(--mg-sticky-offset)">
+    <div
+      id="account-locks"
+      ref={ref}
+      className="scroll-mt-[calc(var(--mg-sticky-offset)+var(--mg-space-3xl))] space-y-2"
+    >
       {query.isError && (
         <ErrorState
           error={query.error}

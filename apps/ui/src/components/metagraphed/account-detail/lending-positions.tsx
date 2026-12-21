@@ -152,7 +152,7 @@ export function LendingPositions({ data }: { data?: Observation | null }) {
           block {formatNumber(data.block_number)}
         </RouterLink>
         {rows.length
-          ? " · Charge by is the end of the next interest window. Expand a position for details."
+          ? " · “Charge by” marks the end of the next interest window. Expand a position for details."
           : " · No open positions recorded."}
       </p>
       {rows.length > 0 && (
