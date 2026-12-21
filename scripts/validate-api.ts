@@ -1363,8 +1363,13 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       const effective = body.data.emission_gate_exponent_effective;
       if (effective !== null) {
         assert.ok(
-          effective > 0,
-          `emission_gate_exponent_effective ${effective} must never be 0 -- h = 0 makes the Hill gate 0.5 for every subnet`,
+          Number.isFinite(effective) && effective >= 0,
+          "The effective gate exponent must be a nonnegative number",
+        );
+        assert.equal(
+          effective,
+          body.data.emission_gate_exponent ?? 3,
+          "Use the default only when the exponent is unset",
         );
       }
       const quantile = body.data.emission_bar_quantile;

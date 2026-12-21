@@ -985,6 +985,7 @@ describe("refreshLiveEconomics", () => {
       emission_bar_quantile: 0.75,
       emission_bar_rank: 48,
       emission_gate_exponent: null,
+      emission_gate_exponent_value: null,
       network_immunity_period: 864_000,
       active_subnets: 2,
       subnet_limit: 160,
@@ -1057,7 +1058,48 @@ describe("refreshLiveEconomics", () => {
     });
     const blob = JSON.parse(puts[0].value) as Row;
     assert.equal((blob.chain_state as Row).emission_gate_exponent, 3);
+    assert.equal((blob.chain_state as Row).emission_gate_exponent_value, 3);
     ChainStateSchema.parse(blob.chain_state);
+  });
+
+  test("only whole in-range exponents populate the legacy integer", async () => {
+    const unit = 1n << 64n;
+    for (const [bits, value, legacy] of [
+      [0n, 0, 0],
+      [(5n * unit) / 2n, 2.5, null],
+      [3n * unit + 1n, 3, null],
+      [2_147_483_647n * unit, 2_147_483_647, 2_147_483_647],
+      [2_147_483_648n * unit, 2_147_483_648, null],
+    ] as const) {
+      const chain = defaultChain();
+      chain.values.emission_gate_exponent = u128(bits);
+      const { env, readArtifact, puts } = harness();
+      const { impl } = chainFetch(chain);
+      await refreshLiveEconomics(env, {
+        readArtifact,
+        fetchImpl: impl,
+        now: NOW,
+      });
+      const state = ChainStateSchema.parse(
+        JSON.parse(puts[0]!.value).chain_state,
+      );
+      assert.equal(state.emission_gate_exponent, legacy);
+      assert.equal(state.emission_gate_exponent_value, value);
+    }
+  });
+
+  test("an invalid exponent does not overwrite the last good capture", async () => {
+    const chain = defaultChain();
+    chain.values.emission_gate_exponent = "0x03";
+    const { env, readArtifact, puts } = harness();
+    const { impl } = chainFetch(chain);
+    const result = await refreshLiveEconomics(env, {
+      readArtifact,
+      fetchImpl: impl,
+      now: NOW,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(puts.length, 0);
   });
 
   test("unwritten gate parameters read as null, never as invented zeroes", async () => {

@@ -2421,7 +2421,12 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
       pool_liquidity_tax_bps:
         typeof bps === "number" && Number.isInteger(bps) && bps >= 0 && bps <= 5000 ? bps : null,
       emission_gate_bar: firstFiniteNumber(chainState.emission_gate_bar) ?? null,
-      emission_gate_exponent: firstFiniteNumber(chainState.emission_gate_exponent) ?? null,
+      // Older snapshots only carry the integer. Preserve unset and explicit zero.
+      emission_gate_exponent:
+        firstFiniteNumber(
+          chainState.emission_gate_exponent_value,
+          chainState.emission_gate_exponent,
+        ) ?? null,
       total_issuance_tao: firstFiniteNumber(chainState.total_issuance_tao) ?? null,
     },
     block_emission_tao: firstFiniteNumber(d.block_emission_tao) ?? null,

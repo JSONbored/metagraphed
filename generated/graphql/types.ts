@@ -3937,8 +3937,10 @@ export type EmissionPipelineChainState = {
   emission_flow_gate_enabled?: Maybe<Scalars['Boolean']['output']>;
   /** theta. Null when the bar is unset, which disables the gate outright. */
   emission_gate_bar?: Maybe<Scalars['Float']['output']>;
-  /** h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
+  /** Legacy integer exponent. Null when unset, fractional or outside the GraphQL Int range. Prefer emission_gate_exponent_value. */
   emission_gate_exponent?: Maybe<Scalars['Int']['output']>;
+  /** SubtensorModule.EmissionGateExponent (U64F64) decoded as a number, including fractional values and explicit zero. Null means the runtime default of 3. Older captures omit this field and use emission_gate_exponent. */
+  emission_gate_exponent_value?: Maybe<Scalars['Float']['output']>;
   /** SubtensorModule.PriceGateEnabled at this block (runtime 509+). The default is true. Older captures may omit this field. */
   emission_price_gate_enabled?: Maybe<Scalars['Boolean']['output']>;
   /** SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0. */
@@ -16331,6 +16333,7 @@ export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, Parent
   emission_flow_gate_enabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   emission_gate_bar?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_gate_exponent?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  emission_gate_exponent_value?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_price_gate_enabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   emission_price_maturity_lambda?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   flow_params?: Resolver<Maybe<ResolversTypes['ChainStateFlowParams']>, ParentType, ContextType>;

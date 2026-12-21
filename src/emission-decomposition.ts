@@ -92,6 +92,7 @@ export interface DecompositionChainState {
   emission_bar_rank?: number | null;
   emission_gate_exponent: number | null;
   flow_params?: FlowParams;
+  emission_gate_exponent_value?: number | null;
   emission_price_gate_enabled?: boolean | null;
   emission_flow_gate_enabled?: boolean | null;
   emission_price_maturity_lambda?: number | null;
@@ -239,7 +240,9 @@ export function buildEmissionDecomposition(input: {
   // Absent h is the runtime default 3, NOT 0 -- h = 0 makes the Hill gate a
   // constant 0.5 for every subnet.
   const exponent =
-    chainState.emission_gate_exponent ?? DEFAULT_EMISSION_GATE_EXPONENT;
+    chainState.emission_gate_exponent_value ??
+    chainState.emission_gate_exponent ??
+    DEFAULT_EMISSION_GATE_EXPONENT;
 
   const inputs: SubnetPipelineInput[] = input.subnets.map((row) => ({
     netuid: row.netuid,

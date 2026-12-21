@@ -308,6 +308,23 @@ describe("degraded and edge inputs", () => {
     ).not.toBe(unset.subnets.find((s) => s.netuid === netuid)!.gated_share);
   });
 
+  it("uses the measured exponent before the legacy integer, including zero", () => {
+    function shares(legacy: number | null, measured?: number | null) {
+      return buildEmissionDecomposition({
+        subnets: fixtureRows,
+        chainState: {
+          ...base,
+          emission_gate_exponent: legacy,
+          emission_gate_exponent_value: measured,
+        },
+      }).subnets.map((row) => row.gated_share);
+    }
+    expect(shares(null, 2.5)).toEqual(shares(2.5));
+    expect(shares(null, 2.5)).not.toEqual(shares(null));
+    expect(shares(3, 0)).toEqual(shares(0));
+    expect(shares(null, null)).toEqual(shares(DEFAULT_EMISSION_GATE_EXPONENT));
+  });
+
   it("nulls a subnet's totals when a channel was not captured", () => {
     const partial = buildEmissionDecomposition({
       subnets: [

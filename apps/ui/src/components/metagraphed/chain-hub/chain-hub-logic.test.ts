@@ -390,6 +390,20 @@ describe("verified emission samples", () => {
       verification: { verified: true, checks },
     });
 
+  it("normalizes fractional exponents while keeping legacy and unset readings", () => {
+    const exponent = (legacy: number | null, measured?: number | null) =>
+      normalizeEmissionPipeline({
+        chain_state: {
+          emission_gate_exponent: legacy,
+          emission_gate_exponent_value: measured,
+        },
+      }).chain_state.emission_gate_exponent;
+    expect(exponent(null, 2.5)).toBe(2.5);
+    expect(exponent(3, 0)).toBe(0);
+    expect(exponent(3)).toBe(3);
+    expect(exponent(null, null)).toBeNull();
+  });
+
   it("withholds missing, failed and aggregate-only post-upgrade samples", () => {
     expect(verifiedPipeline(undefined)).toBeNull();
     expect(verifiedPipeline(normalizeEmissionPipeline({}))).toBeNull();

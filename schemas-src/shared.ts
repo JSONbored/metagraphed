@@ -883,15 +883,19 @@ export const ChainStateSchema = z
       .describe(
         "Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.",
       ),
-    // NULL MEANS THE RUNTIME DEFAULT h = 3, NOT ZERO. h = 0 would make the
-    // Hill gate return exactly 0.5 for every subnet, so coercing absent to 0
-    // silently replaces the gate with a constant. Left null here and resolved
-    // by the consumer against DEFAULT_EMISSION_GATE_EXPONENT.
     emission_gate_exponent: z
       .int()
       .nullable()
       .describe(
-        "h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet.",
+        "Legacy integer exponent. Null when unset, fractional or outside the GraphQL Int range. Prefer emission_gate_exponent_value.",
+      ),
+    emission_gate_exponent_value: z
+      .number()
+      .nonnegative()
+      .nullable()
+      .optional()
+      .describe(
+        "SubtensorModule.EmissionGateExponent (U64F64) decoded as a number, including fractional values and explicit zero. Null means the runtime default of 3. Older captures omit this field and use emission_gate_exponent.",
       ),
     // Older published captures predate finalized membership reads.
     active_subnets: z
