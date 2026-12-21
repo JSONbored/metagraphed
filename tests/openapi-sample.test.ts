@@ -23,6 +23,30 @@ const components = {
 const s = (schema: Row | null, name?: string): any =>
   sampleFromSchema(schema, components, name);
 
+test("a pool-backed account position example cannot also report a failed read", () => {
+  const sample = s({
+    type: "object",
+    properties: {
+      positions: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            quantity_basis: { enum: ["pool_shares"] },
+            hotkey: { type: "string" },
+          },
+        },
+      },
+      degraded: {
+        type: "object",
+        properties: { reason: { enum: ["tier_unavailable"] } },
+      },
+    },
+  });
+  assert.equal(sample.degraded, undefined);
+  assert.match(sample.positions[0].hotkey, /^5[1-9A-HJ-NP-Za-km-z]{47}$/);
+});
+
 describe("sampleFromSchema", () => {
   test("const + enum (prefers a non-null enum value)", () => {
     assert.equal(s({ const: true }), true);

@@ -114,6 +114,32 @@ describe("a position row's own alpha (MET-7467)", () => {
   });
   const NEURON = new Map([["5F74XG|19", 1_170_055.61]]);
 
+  test("only a non-root pool reading with a positive block qualifies alpha", () => {
+    for (const [netuid, block, expected] of [
+      [19, 123, 0],
+      [19, "123", 0],
+      [0, 123, null],
+      [19, true, null],
+      [19, "1e2", null],
+      [19, 0, null],
+      [19, null, null],
+      [19, undefined, null],
+    ] as const) {
+      const card = buildAccountPositions(
+        [{ ...ROW(0), netuid, observed_block: block }],
+        NEURON,
+        "5FWh37",
+      );
+      const [row] = AccountPositionsArtifactSchema.parse(card).positions;
+      assert.equal(row.stake_alpha, expected);
+      assert.equal(
+        row.quantity_basis,
+        expected === null ? "unverified" : "pool_shares",
+      );
+      assert.equal(row.stake_tao, 0);
+    }
+  });
+
   test("is the position's quantity, never fraction x the neuron's stake", () => {
     const data = buildAccountPositions(
       [ROW(176_586.879079095)],
@@ -121,6 +147,8 @@ describe("a position row's own alpha (MET-7467)", () => {
       "5FWh37",
     );
     assert.equal(data.positions[0].stake_tao, 176_586.879079095);
+    assert.equal(data.positions[0].quantity_basis, "unverified");
+    assert.equal(data.positions[0].stake_alpha, null);
     assert.equal(data.positions[0].share_fraction, 0.850503);
     assert.equal(data.total_stake_alpha, 176_586.879079095);
     assert.equal(data.degraded, undefined);
@@ -279,6 +307,8 @@ describe("buildAccountPositions", () => {
     assert.equal(data.positions[0].netuid, 3);
     assert.equal(data.positions[0].share_fraction, 0.25);
     assert.equal(data.positions[0].stake_tao, 250);
+    assert.equal(data.positions[0].quantity_basis, "neuron_weight_fraction");
+    assert.equal(data.positions[0].stake_alpha, null);
     assert.equal(data.total_stake_alpha, 250);
     assert.equal(data.captured_at, new Date(1_780_000_000_000).toISOString());
   });
