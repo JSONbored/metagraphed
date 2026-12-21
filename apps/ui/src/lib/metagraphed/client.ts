@@ -1,6 +1,6 @@
 import { getApiBase, getNetworkPrefix } from "./config";
 import { recordApiLatency } from "./api-latency.ts";
-import type { ApiEnvelope, ApiMeta } from "./types";
+import type { ApiEnvelope, ApiMeta, ApiSchema } from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -88,6 +88,17 @@ function redactUrlForError(url: string): string {
   const redacted = new URL(url);
   redacted.search = "";
   return redacted.toString();
+}
+
+// The locks endpoint reports two independent observations. A degraded
+// response can still contain one usable reading for this exact account.
+function partialAccountLocks(path: string, data: unknown): boolean {
+  const card = data as Partial<ApiSchema<"AccountLocksArtifact">> | null;
+  if (!card?.ss58 || path !== `/api/v1/accounts/${card.ss58}/locks`) return false;
+  return (
+    (card.lock_count === null && card.lending != null) ||
+    (card.lock_count != null && card.lending === null)
+  );
 }
 
 /**
@@ -191,7 +202,8 @@ export async function apiFetch<T>(
   }
   if (
     reason === "tier_unavailable" ||
-    res.headers.get("x-metagraph-degraded") === "tier_unavailable"
+    (res.headers.get("x-metagraph-degraded") === "tier_unavailable" &&
+      !partialAccountLocks(path, data))
   ) {
     throw new ApiError("The data tier could not verify this response", {
       status: res.status,

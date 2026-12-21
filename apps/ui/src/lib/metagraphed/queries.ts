@@ -10778,6 +10778,18 @@ export const subnetSwapQuoteQuery = (
     staleTime: STALE_SHORT,
   });
 
+export const accountLocksQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-locks", ss58),
+    queryFn: ({ signal }) =>
+      apiFetch<ApiSchema<"AccountLocksArtifact">>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/locks`,
+        { signal },
+      ),
+    staleTime: ({ state }) =>
+      state.data?.data?.lending && state.data.data.lock_count != null ? STALE_SHORT : 0,
+  });
+
 /** One account's Root basket positions, live from the runtime, each with what
  * claiming it would redeem now. */
 export const accountBasketsQuery = (ss58: string) =>

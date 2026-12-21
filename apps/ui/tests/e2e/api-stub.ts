@@ -102,6 +102,47 @@ const byPath = new Map<string, Recorded>();
 /** Endpoints whose PATH carries a volatile segment (a date); matched by regex. */
 const byPattern: { pattern: RegExp; recorded: Recorded }[] = [];
 
+// Exercise the independent Lending observation, including a one-rao
+// allocation and one missing clock, on the account route in the sweep.
+const locksAccount = "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9";
+const locksHotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+const accountLocksFixture: Recorded = {
+  status: 200,
+  contentType: "application/json",
+  body: Buffer.from(
+    JSON.stringify({
+      ok: true,
+      data: {
+        schema_version: 1,
+        ss58: locksAccount,
+        captured_at: "2026-08-22T10:00:00.000Z",
+        lock_count: 0,
+        locks: [],
+        lending: {
+          block_number: 9768079,
+          short_root_collateral: [
+            { netuid: 7, hotkey: locksHotkey, locked_rao: "9007199254740992" },
+            { netuid: 8, hotkey: locksHotkey, locked_rao: "1" },
+          ],
+          root_stake_locked_totals: [{ hotkey: locksHotkey, locked_rao: "9007199254740993" }],
+          flow_clocks: [
+            {
+              netuid: 7,
+              short_opened_u64f64_bits: "27670116110564327424",
+              long_opened_u64f64_bits: null,
+            },
+            {
+              netuid: 8,
+              short_opened_u64f64_bits: "0",
+              long_opened_u64f64_bits: "18446744073709551617",
+            },
+          ],
+        },
+      },
+    }),
+  ),
+};
+
 function decode(entry: {
   response: { status: number; content?: Record<string, unknown> };
 }): Recorded {
@@ -548,6 +589,10 @@ const server = createServer((req, res) => {
   }
   if (url.pathname === VALIDATOR_NOMINATOR_FIXTURE_PATH) {
     serve(validatorNominatorsFixture);
+    return;
+  }
+  if (!recording && url.pathname === `/api/v1/accounts/${locksAccount}/locks`) {
+    serve(accountLocksFixture);
     return;
   }
 
