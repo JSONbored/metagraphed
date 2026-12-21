@@ -637,7 +637,9 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "subnet_idle_stake",
     operation: "subnet-idle-stake",
     returns: "SubnetIdleStake!",
-    description: SUBNET_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
+    description:
+      SUBNET_IDLE_STAKE_DESCRIPTION +
+      " Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
   },
   {
     field: "subnet_stake_flow",
@@ -740,7 +742,9 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "subnet_concentration",
     operation: "subnet-concentration",
     returns: "SubnetConcentration!",
-    description: SUBNET_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration.",
+    description:
+      SUBNET_CONCENTRATION_DESCRIPTION +
+      " Mirrors GET /api/v1/subnets/{netuid}/concentration.",
   },
   {
     field: "subnet_holders",
@@ -760,7 +764,9 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "chain_concentration_history",
     operation: "chain-concentration-history",
     returns: "ChainConcentrationHistory!",
-    description: NETWORK_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration/history.",
+    description:
+      NETWORK_CONCENTRATION_HISTORY_DESCRIPTION +
+      " Mirrors GET /api/v1/chain/concentration/history.",
   },
   {
     field: "subnet_price_share_composition",
@@ -817,7 +823,9 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "subnet_concentration_history",
     operation: "subnet-concentration-history",
     returns: "SubnetConcentrationHistory!",
-    description: SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
+    description:
+      SUBNET_CONCENTRATION_HISTORY_DESCRIPTION +
+      " Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
   },
   {
     field: "neuron",
@@ -1610,7 +1618,9 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "chain_concentration",
     operation: "chain-concentration",
     returns: "ChainConcentration!",
-    description: NETWORK_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration.",
+    description:
+      NETWORK_CONCENTRATION_DESCRIPTION +
+      " Mirrors GET /api/v1/chain/concentration.",
   },
   {
     field: "chain_alpha_volume",
@@ -1623,7 +1633,8 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "chain_idle_stake",
     operation: "chain-idle-stake",
     returns: "ChainIdleStake!",
-    description: NETWORK_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/chain/idle-stake.",
+    description:
+      NETWORK_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/chain/idle-stake.",
   },
   {
     field: "chain_stake_flow",

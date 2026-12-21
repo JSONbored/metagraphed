@@ -1052,16 +1052,30 @@ export const ConcentrationMetricsSchema = z
       .describe(
         "The sum of the distribution this lens was computed over, in that distribution's own unit and window -- the FIELD EMBEDDING this lens names both (window-summed per-tempo alpha samples on miner-fairness, incentive shares on performance, block counts on blocks-summary). Never comparable across routes: two lenses over different distributions share these measures, not a unit.",
       ),
-    gini: z.number().nullable().optional().describe(CONCENTRATION_FIELD_DESCRIPTIONS.gini),
+    gini: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(CONCENTRATION_FIELD_DESCRIPTIONS.gini),
     hhi: z.number().nullable().optional(),
     hhi_normalized: z.number().nullable().optional(),
-    nakamoto_coefficient: z.int().describe(CONCENTRATION_FIELD_DESCRIPTIONS.nakamoto_coefficient),
+    nakamoto_coefficient: z
+      .int()
+      .describe(CONCENTRATION_FIELD_DESCRIPTIONS.nakamoto_coefficient),
     top_1pct_share: z.number().nullable().optional(),
     top_5pct_share: z.number().nullable().optional(),
     top_10pct_share: z.number().nullable().optional(),
     top_20pct_share: z.number().nullable().optional(),
-    entropy: z.number().nullable().optional().describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy),
-    entropy_normalized: z.number().nullable().optional().describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy_normalized),
+    entropy: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy),
+    entropy_normalized: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(CONCENTRATION_FIELD_DESCRIPTIONS.entropy_normalized),
   })
   .strict()
   .nullable()

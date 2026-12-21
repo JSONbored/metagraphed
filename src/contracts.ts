@@ -1358,7 +1358,8 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-concentration-history",
     "/metagraph/subnets/{netuid}/concentration/history.json",
-    SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Pass ?format=csv to download the per-day series as CSV.",
+    SUBNET_CONCENTRATION_HISTORY_DESCRIPTION +
+      " Pass ?format=csv to download the per-day series as CSV.",
     "SubnetConcentrationHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -3566,7 +3567,8 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/concentration/history",
     "/metagraph/subnets/{netuid}/concentration/history.json",
-    SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Pass ?format=csv to download the per-day series as CSV.",
+    SUBNET_CONCENTRATION_HISTORY_DESCRIPTION +
+      " Pass ?format=csv to download the per-day series as CSV.",
     "short",
     ["subnets", "analytics"],
     csvRouteQuery([
@@ -7665,7 +7667,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
     "Fetch one subnet's uptime SLA and downtime incidents",
   "subnet-trajectory":
     "Fetch one subnet's week-over-week structural trajectory",
-  "subnet-concentration": "Fetch one subnet's voting weight and emission concentration",
+  "subnet-concentration":
+    "Fetch one subnet's voting weight and emission concentration",
   "subnet-performance":
     "Fetch one subnet's reward distribution and score spread",
   "subnet-idle-stake": "Fetch subnet voting weight at zero dividends",
@@ -7820,7 +7823,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "chain-stake-transfers": "Fetch network-wide stake-transfer activity",
   "chain-stake-moves": "Fetch network-wide stake-movement activity",
   "chain-fees": "Fetch fee and tip market analytics",
-  "chain-concentration": "Fetch network-wide voting weight and emission concentration",
+  "chain-concentration":
+    "Fetch network-wide voting weight and emission concentration",
   "chain-concentration-subnets": "List subnets ranked by distribution spread",
   "chain-performance":
     "Fetch network-wide reward distribution and score spread",

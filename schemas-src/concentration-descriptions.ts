@@ -17,29 +17,48 @@ export const CONCENTRATION_METRICS_DESCRIPTION =
 
 export const NETWORK_CONCENTRATION_DESCRIPTION =
   "Network-wide concentration by UID, coldkey and validator permit, including Gini, HHI and top shares. " +
-  VOTING_WEIGHT_DESCRIPTION + " " + NETWORK_EMISSION_DESCRIPTION + " " +
-  GROUPING_DESCRIPTION + " " + CONCENTRATION_METRICS_DESCRIPTION;
+  VOTING_WEIGHT_DESCRIPTION +
+  " " +
+  NETWORK_EMISSION_DESCRIPTION +
+  " " +
+  GROUPING_DESCRIPTION +
+  " " +
+  CONCENTRATION_METRICS_DESCRIPTION;
 
 export const SUBNET_CONCENTRATION_DESCRIPTION =
   "Concentration within one subnet by UID, coldkey and validator permit, including Gini, HHI and top shares. " +
-  VOTING_WEIGHT_DESCRIPTION + " " + EMISSION_UNIT_DESCRIPTION + " " +
-  GROUPING_DESCRIPTION + " " + CONCENTRATION_METRICS_DESCRIPTION;
+  VOTING_WEIGHT_DESCRIPTION +
+  " " +
+  EMISSION_UNIT_DESCRIPTION +
+  " " +
+  GROUPING_DESCRIPTION +
+  " " +
+  CONCENTRATION_METRICS_DESCRIPTION;
 
 export const NETWORK_CONCENTRATION_BUILDERS =
   "Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half.";
 
 export const NETWORK_CONCENTRATION_HISTORY_DESCRIPTION =
   "Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. " +
-  NETWORK_CONCENTRATION_BUILDERS + " " + VOTING_WEIGHT_DESCRIPTION + " " +
-  NETWORK_EMISSION_DESCRIPTION + " " + GROUPING_DESCRIPTION;
+  NETWORK_CONCENTRATION_BUILDERS +
+  " " +
+  VOTING_WEIGHT_DESCRIPTION +
+  " " +
+  NETWORK_EMISSION_DESCRIPTION +
+  " " +
+  GROUPING_DESCRIPTION;
 
 export const SUBNET_CONCENTRATION_HISTORY_DESCRIPTION =
   "Daily per-UID Gini, Nakamoto coefficient and top 10% share for one subnet over 7d, 30d (default) or 90d, newest first. Each day samples the distribution at its observation. " +
-  VOTING_WEIGHT_DESCRIPTION + " " + EMISSION_UNIT_DESCRIPTION;
+  VOTING_WEIGHT_DESCRIPTION +
+  " " +
+  EMISSION_UNIT_DESCRIPTION;
 
 export const CONCENTRATION_LENS_DESCRIPTION =
   "Choose emission (default) or stake for per-UID distributions, entity_emission or entity_stake to group by coldkey, or validator_stake for permitted UIDs. Emission rankings exclude identified burn UIDs. " +
-  VOTING_WEIGHT_DESCRIPTION + " " + EMISSION_UNIT_DESCRIPTION;
+  VOTING_WEIGHT_DESCRIPTION +
+  " " +
+  EMISSION_UNIT_DESCRIPTION;
 
 export const CONCENTRATION_WINDOW_DESCRIPTION =
   "Include observations since the UTC date `7d`, `30d` (default) or `90d` before today. Missing days are absent.";
@@ -54,11 +73,14 @@ export const UIDS_PER_ENTITY_DESCRIPTION =
   "UID count divided by the number of coldkey groups. Null when there are no groups.";
 
 export const CONCENTRATION_FIELD_DESCRIPTIONS = {
-  holders: "Number of positive entries in this distribution. The lens determines what each entry represents.",
+  holders:
+    "Number of positive entries in this distribution. The lens determines what each entry represents.",
   gini: "Inequality among positive entries. Zero for equal entries, including a single entry.",
-  nakamoto_coefficient: "Minimum number of entries whose combined share strictly exceeds 50%.",
+  nakamoto_coefficient:
+    "Minimum number of entries whose combined share strictly exceeds 50%.",
   entropy: "Shannon entropy of the shares in bits.",
-  entropy_normalized: "Shannon entropy divided by log2(holders), a unitless fraction. Zero for a single entry.",
+  entropy_normalized:
+    "Shannon entropy divided by log2(holders), a unitless fraction. Zero for a single entry.",
 };
 
 export const IDLE_NEURON_COUNT_DESCRIPTION =
@@ -76,5 +98,7 @@ export const NETWORK_IDLE_WEIGHT_DESCRIPTION =
 
 export const NETWORK_IDLE_STAKE_DESCRIPTION =
   "Rank subnets by idle_stake_alpha descending. " +
-  IDLE_WEIGHT_DESCRIPTION + " " + NETWORK_IDLE_WEIGHT_DESCRIPTION +
+  IDLE_WEIGHT_DESCRIPTION +
+  " " +
+  NETWORK_IDLE_WEIGHT_DESCRIPTION +
   " An unavailable snapshot can return an empty ranking.";

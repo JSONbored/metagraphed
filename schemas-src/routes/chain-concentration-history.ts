@@ -78,7 +78,10 @@ export const ChainConcentrationHistoryPointSchema = z
       .int()
       .nullable()
       .describe(NETWORK_CONCENTRATION_BUILDERS),
-    uids_per_entity: z.number().nullable().describe(UIDS_PER_ENTITY_DESCRIPTION),
+    uids_per_entity: z
+      .number()
+      .nullable()
+      .describe(UIDS_PER_ENTITY_DESCRIPTION),
     /** NULL means no measurable distribution, NOT missing -- substituting zeros
      * would invent a perfectly equal one. */
     stake: ChainConcentrationScorecardSchema.nullable().describe(

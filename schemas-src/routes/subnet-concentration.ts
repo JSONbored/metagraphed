@@ -35,10 +35,7 @@ export const SubnetConcentrationArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0),
     neuron_count: z.int().min(0),
-    entity_count: z
-      .int()
-      .min(0)
-      .describe(ENTITY_COUNT_DESCRIPTION),
+    entity_count: z.int().min(0).describe(ENTITY_COUNT_DESCRIPTION),
     uids_per_entity: z
       .number()
       .nullable()
@@ -51,15 +48,17 @@ export const SubnetConcentrationArtifactSchema = z
     emission: ConcentrationMetricsSchema.nullable().describe(
       "Per UID. " + EMISSION_UNIT_DESCRIPTION,
     ),
-    entity_stake: ConcentrationMetricsSchema.nullable().optional().describe(
-      "Summed by coldkey. " + VOTING_WEIGHT_DESCRIPTION,
-    ),
-    entity_emission: ConcentrationMetricsSchema.nullable().optional().describe(
-      "Summed by coldkey. " + EMISSION_UNIT_DESCRIPTION,
-    ),
-    validator_stake: ConcentrationMetricsSchema.nullable().optional().describe(
-      "Per UID with a validator permit. " + VOTING_WEIGHT_DESCRIPTION,
-    ),
+    entity_stake: ConcentrationMetricsSchema.nullable()
+      .optional()
+      .describe("Summed by coldkey. " + VOTING_WEIGHT_DESCRIPTION),
+    entity_emission: ConcentrationMetricsSchema.nullable()
+      .optional()
+      .describe("Summed by coldkey. " + EMISSION_UNIT_DESCRIPTION),
+    validator_stake: ConcentrationMetricsSchema.nullable()
+      .optional()
+      .describe(
+        "Per UID with a validator permit. " + VOTING_WEIGHT_DESCRIPTION,
+      ),
   })
   .strict()
   .describe(SUBNET_CONCENTRATION_DESCRIPTION);

@@ -8136,7 +8136,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_subnet_concentration",
     title: "Get subnet voting weight and emission concentration",
-    description: SUBNET_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration.",
+    description:
+      SUBNET_CONCENTRATION_DESCRIPTION +
+      " Mirrors GET /api/v1/subnets/{netuid}/concentration.",
     inputSchema: inputJsonSchema(GetSubnetConcentrationInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetConcentrationInputSchema>,
@@ -8182,7 +8184,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_subnet_idle_stake",
     title: "Get subnet voting weight at zero dividends",
-    description: SUBNET_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
+    description:
+      SUBNET_IDLE_STAKE_DESCRIPTION +
+      " Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
     inputSchema: inputJsonSchema(GetSubnetIdleStakeInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetIdleStakeInputSchema>,
@@ -8201,7 +8205,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_chain_concentration",
     title: "Get network-wide voting weight and emission concentration",
-    description: NETWORK_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration.",
+    description:
+      NETWORK_CONCENTRATION_DESCRIPTION +
+      " Mirrors GET /api/v1/chain/concentration.",
     inputSchema: inputJsonSchema(GetChainConcentrationInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {
       return (
@@ -8216,7 +8222,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_chain_concentration_subnets",
     title: "Rank subnets by emission or voting weight concentration",
-    description: CONCENTRATION_LENS_DESCRIPTION + " Unmeasured rows sort last. Use get_chain_holders for alpha ownership." + " Mirrors GET /api/v1/chain/concentration/subnets.",
+    description:
+      CONCENTRATION_LENS_DESCRIPTION +
+      " Unmeasured rows sort last. Use get_chain_holders for alpha ownership." +
+      " Mirrors GET /api/v1/chain/concentration/subnets.",
     inputSchema: inputJsonSchema(GetChainConcentrationSubnetsInputSchema),
     async handler(args: unknown, ctx: McpCtx) {
       const params = new URLSearchParams();
@@ -8279,7 +8288,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_chain_idle_stake",
     title: "Get network voting weight at zero dividends",
-    description: NETWORK_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/chain/idle-stake.",
+    description:
+      NETWORK_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/chain/idle-stake.",
     inputSchema: inputJsonSchema(GetChainIdleStakeInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {
       return (
@@ -8835,7 +8845,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_subnet_concentration_history",
     title: "Get subnet concentration history",
-    description: SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
+    description:
+      SUBNET_CONCENTRATION_HISTORY_DESCRIPTION +
+      " Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
     inputSchema: inputJsonSchema(GetSubnetConcentrationHistoryInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetConcentrationHistoryInputSchema>,
@@ -12786,7 +12798,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_chain_concentration_history",
     title: "Get daily network concentration",
-    description: NETWORK_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration/history.",
+    description:
+      NETWORK_CONCENTRATION_HISTORY_DESCRIPTION +
+      " Mirrors GET /api/v1/chain/concentration/history.",
     inputSchema: inputJsonSchema(GetChainConcentrationHistoryInputSchema),
     async handler(
       args: z.infer<typeof GetChainConcentrationHistoryInputSchema>,

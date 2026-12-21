@@ -35,8 +35,9 @@ const RouteQuery_chain_concentration_subnets =
 
 export const GetChainConcentrationSubnetsInputSchema = z
   .object({
-    lens: RouteQuery_chain_concentration_subnets.shape.lens
-      .meta({ examples: ["emission"] }),
+    lens: RouteQuery_chain_concentration_subnets.shape.lens.meta({
+      examples: ["emission"],
+    }),
     sort: RouteQuery_chain_concentration_subnets.shape.sort,
     order: RouteQuery_chain_concentration_subnets.shape.order,
     limit: limitSchema(

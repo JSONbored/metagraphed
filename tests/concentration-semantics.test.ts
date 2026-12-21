@@ -22,13 +22,19 @@ import { SubnetConcentrationRowSchema } from "../schemas-src/routes/chain-concen
 import { SubnetConcentrationArtifactSchema } from "../schemas-src/routes/subnet-concentration.ts";
 import { ChainIdleStakeArtifactSchema } from "../schemas-src/routes/chain-idle-stake.ts";
 import { SubnetIdleStakeArtifactSchema } from "../schemas-src/routes/subnet-idle-stake.ts";
-import { buildChainIdleStake, buildSubnetIdleStake } from "../src/subnet-idle-stake.ts";
+import {
+  buildChainIdleStake,
+  buildSubnetIdleStake,
+} from "../src/subnet-idle-stake.ts";
 import { ConcentrationMetricsSchema } from "../schemas-src/shared.ts";
 
 function assertUnits(description: string | undefined) {
   assert.ok(description);
   assert.match(description, /metagraph voting weight/);
-  assert.match(description, /same Root stake can contribute on several subnets/);
+  assert.match(
+    description,
+    /same Root stake can contribute on several subnets/,
+  );
   assert.match(description, /one tempo in TAO on Root/);
   assert.match(description, /subnet's own alpha/);
 }
@@ -45,10 +51,16 @@ describe("concentration units and populations", () => {
       const field = id.replaceAll("-", "_");
       const route = API_ROUTES.find((entry) => entry.id === id);
       assertUnits(route?.description);
-      assertUnits(PUBLIC_ARTIFACTS.find((entry) => entry.id === id)?.description);
-      assertUnits(MCP_TOOLS.find((tool) => tool.name === `get_${field}`)?.description);
+      assertUnits(
+        PUBLIC_ARTIFACTS.find((entry) => entry.id === id)?.description,
+      );
+      assertUnits(
+        MCP_TOOLS.find((tool) => tool.name === `get_${field}`)?.description,
+      );
       if (id !== "chain-concentration-subnets") {
-        assertUnits(GRAPHQL_EXPOSURES.find((entry) => entry.field === field)?.description);
+        assertUnits(
+          GRAPHQL_EXPOSURES.find((entry) => entry.field === field)?.description,
+        );
       }
       if (id.endsWith("-history")) {
         assert.equal(
@@ -61,19 +73,34 @@ describe("concentration units and populations", () => {
       GetChainConcentrationHistoryInputSchema,
       GetSubnetConcentrationHistoryInputSchema,
     ]) {
-      assert.equal(input.shape.window.description, CONCENTRATION_WINDOW_DESCRIPTION);
+      assert.equal(
+        input.shape.window.description,
+        CONCENTRATION_WINDOW_DESCRIPTION,
+      );
     }
   });
 
   test("the published order has no fixed default when the ranking sort changes", () => {
     const input = GetChainConcentrationSubnetsInputSchema;
     assertUnits(input.shape.lens.description);
-    assert.match(input.shape.lens.description ?? "", /exclude identified burn UIDs/);
-    assert.equal(input.shape.order.description, CONCENTRATION_ORDER_DESCRIPTION);
-    assert.equal(z.toJSONSchema(input.shape.order, { io: "input" }).default, undefined);
+    assert.match(
+      input.shape.lens.description ?? "",
+      /exclude identified burn UIDs/,
+    );
+    assert.equal(
+      input.shape.order.description,
+      CONCENTRATION_ORDER_DESCRIPTION,
+    );
+    assert.equal(
+      z.toJSONSchema(input.shape.order, { io: "input" }).default,
+      undefined,
+    );
     for (const sort of CONCENTRATION_RANKING_SORTS) {
       const { order } = buildSubnetConcentrationRanking([], { sort, limit: 1 });
-      assert.equal(order, ["gini", "top_1pct_share", "netuid"].includes(sort) ? "asc" : "desc");
+      assert.equal(
+        order,
+        ["gini", "top_1pct_share", "netuid"].includes(sort) ? "asc" : "desc",
+      );
     }
   });
 
@@ -85,24 +112,49 @@ describe("concentration units and populations", () => {
     ]) {
       assert.match(card.shape.stake.description ?? "", /voting weight/);
       assert.match(card.shape.entity_stake.description ?? "", /coldkey/);
-      assert.match(card.shape.validator_stake.description ?? "", /validator permit/);
+      assert.match(
+        card.shape.validator_stake.description ?? "",
+        /validator permit/,
+      );
       assert.match(card.shape.emission.description ?? "", /one tempo/);
       assert.match(card.shape.entity_emission.description ?? "", /one tempo/);
-      assert.match(card.shape.entity_count.description ?? "", /no reported coldkey/);
+      assert.match(
+        card.shape.entity_count.description ?? "",
+        /no reported coldkey/,
+      );
     }
-    for (const schema of [ConcentrationMetricsSchema.unwrap(), SubnetConcentrationRowSchema]) {
+    for (const schema of [
+      ConcentrationMetricsSchema.unwrap(),
+      SubnetConcentrationRowSchema,
+    ]) {
       assert.match(schema.shape.holders.description ?? "", /positive entries/);
       assert.match(schema.shape.gini.description ?? "", /single entry/);
       assert.match(schema.shape.entropy.description ?? "", /bits/);
-      assert.match(schema.shape.nakamoto_coefficient.description ?? "", /strictly exceeds 50%/);
+      assert.match(
+        schema.shape.nakamoto_coefficient.description ?? "",
+        /strictly exceeds 50%/,
+      );
     }
-    assert.match(ChainConcentrationHistoryPointSchema.shape.builder_version.description ?? "", /Version 2 compares integer units/);
-    assert.match(ChainConcentrationArtifactSchema.shape.emission.description ?? "", /no common currency/);
+    assert.match(
+      ChainConcentrationHistoryPointSchema.shape.builder_version.description ??
+        "",
+      /Version 2 compares integer units/,
+    );
+    assert.match(
+      ChainConcentrationArtifactSchema.shape.emission.description ?? "",
+      /no common currency/,
+    );
   });
 
   test("one coldkey can have multiple UID weights and incomparable emissions", () => {
     const card = buildChainConcentration([
-      { netuid: 0, coldkey: "A", stake_tao: 4, emission_tao: 1, validator_permit: 1 },
+      {
+        netuid: 0,
+        coldkey: "A",
+        stake_tao: 4,
+        emission_tao: 1,
+        validator_permit: 1,
+      },
       { netuid: 1, coldkey: "A", stake_tao: 6, emission_tao: 3 },
       { netuid: 2, coldkey: null, stake_tao: 5, emission_tao: 0 },
       { netuid: 2, coldkey: null, stake_tao: 0, emission_tao: 2 },
@@ -135,10 +187,16 @@ describe("idle stake compatibility", () => {
         assert.doesNotMatch(description, /idle_stake_tao/);
         assert.match(description, /metagraph voting weight/);
         assert.match(description, /zero dividends score/);
-        assert.match(description, /cannot establish delegated principal or actual payouts/);
+        assert.match(
+          description,
+          /cannot establish delegated principal or actual payouts/,
+        );
         if (id === "chain-idle-stake") {
           assert.match(description, /total_idle_stake_alpha/);
-          assert.match(description, /same Root stake can contribute on several subnets/);
+          assert.match(
+            description,
+            /same Root stake can contribute on several subnets/,
+          );
         }
       }
     }
@@ -157,8 +215,18 @@ describe("idle stake compatibility", () => {
     assert.equal(subnet.idle_neuron_count, 1);
     assert.equal(subnet.idle_stake_alpha, 12);
     assert.equal(chain.total_idle_stake_alpha, 15);
-    assert.deepEqual(chain.subnets.map((row) => row.idle_stake_alpha), [12, 3]);
-    assert.match(SubnetIdleStakeArtifactSchema.shape.idle_stake_alpha.description ?? "", /voting weight/);
-    assert.match(ChainIdleStakeArtifactSchema.shape.total_idle_stake_alpha.description ?? "", /cannot measure unique capital/);
+    assert.deepEqual(
+      chain.subnets.map((row) => row.idle_stake_alpha),
+      [12, 3],
+    );
+    assert.match(
+      SubnetIdleStakeArtifactSchema.shape.idle_stake_alpha.description ?? "",
+      /voting weight/,
+    );
+    assert.match(
+      ChainIdleStakeArtifactSchema.shape.total_idle_stake_alpha.description ??
+        "",
+      /cannot measure unique capital/,
+    );
   });
 });
