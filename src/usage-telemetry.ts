@@ -503,6 +503,8 @@ function assignDeployment(
 /** REST/GraphQL route path (no query string / bodies) or MCP tool name (no
  * arguments / response content); ok/durationMs describe the outcome. */
 export interface UsageEvent {
+  /** Match the native MCP event's reporting window even if the call crosses it. */
+  timestampMs?: number;
   route?: string;
   mcpTool?: string;
   ok: boolean;
@@ -1093,7 +1095,13 @@ export async function recordUsageEvent(
     // its UsageEvent argument (it is exported and asserted as one).
     assignDeployment(properties, env);
 
-    return await capturePostHogEvent(env, USAGE_EVENT_NAME, properties, deps);
+    return await capturePostHogEvent(
+      env,
+      USAGE_EVENT_NAME,
+      properties,
+      deps,
+      event.timestampMs,
+    );
   } catch {
     // Telemetry must never surface into the request/tool path.
     return false;
