@@ -283,28 +283,26 @@ describe("selectedSubnetWeightVectorsStore / loadSubnetWeightVectors", () => {
 describe("createStateWeightVectorsStore", () => {
   const HOTKEY_HEX = "01".repeat(32);
 
-  function fakeState(observed: boolean, rows: Row[]) {
+  function fakeState(rows: Row[]) {
     const calls: Array<{ text: string; values?: unknown[] }> = [];
     return {
       calls,
       query: async <T>(text: string, values?: unknown[]) => {
         calls.push({ text, values });
-        if (text.includes("FROM observations"))
-          return (observed ? [{ ms: String(OBSERVED_MS) }] : []) as T[];
-        return rows as T[];
+        return rows.map((row) => ({ ...row, ms: String(OBSERVED_MS) })) as T[];
       },
     };
   }
 
   test("before the weights family is observed it answers null", async () => {
-    const state = fakeState(false, []);
+    const state = fakeState([]);
     assert.equal(await createStateWeightVectorsStore(state).vectors(7), null);
     assert.equal(state.calls.length, 1);
-    assert.deepEqual(state.calls[0].values, ["weights"]);
+    assert.deepEqual(state.calls[0].values, [7]);
   });
 
   test("one bounded read of the current mechanism-0 rows, hotkeys as SS58", async () => {
-    const state = fakeState(true, [
+    const state = fakeState([
       { uid: 4, hotkey: HOTKEY_HEX, targets: [1, 2], weights: [3, 4] },
       { uid: 5, hotkey: null, targets: null, weights: null },
     ]);
@@ -323,7 +321,8 @@ describe("createStateWeightVectorsStore", () => {
         { uid: 5, hotkey: null, targets: [], weights: [] },
       ],
     });
-    const select = state.calls[1];
+    assert.equal(state.calls.length, 1);
+    const select = state.calls[0];
     assert.deepEqual(select.values, [7]);
     assert.match(select.text, /w\.netuid_index = \? AND w\.valid_to IS NULL/);
     assert.match(select.text, /r\.valid_to IS NULL/);
@@ -333,9 +332,9 @@ describe("createStateWeightVectorsStore", () => {
     );
   });
 
-  test("a netuid outside u16 is refused before any read", async () => {
-    const state = fakeState(true, []);
-    for (const netuid of [-1, 65536, 1.5, Number.NaN]) {
+  test("a different mechanism's index is refused before any read", async () => {
+    const state = fakeState([]);
+    for (const netuid of [-1, 4096, 4097, 65536, 1.5, Number.NaN]) {
       await assert.rejects(
         createStateWeightVectorsStore(state).vectors(netuid),
         /Invalid native subnet weight vectors identity/,
