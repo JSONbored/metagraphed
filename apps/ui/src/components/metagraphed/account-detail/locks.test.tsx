@@ -27,6 +27,55 @@ const lending: ApiSchema<"AccountLending"> = {
     { netuid: 8, short_opened_u64f64_bits: "0", long_opened_u64f64_bits: "18446744073709551617" },
   ],
 };
+const positions: ApiSchema<"AccountLendingPositions"> = {
+  block_number: 9768079,
+  shorts: [
+    {
+      netuid: 7,
+      opened_at_block: 9767541,
+      charge_by_block: 9768300,
+      lifted_tao_rao: "2000000000",
+      collateral_tao_rao: "9007199254740992",
+      proceeds_tao_rao: "850000000",
+      owed_alpha_rao: "1200000001",
+      funding: "lift",
+      interest_base_tao_rao: null,
+    },
+    {
+      netuid: 8,
+      opened_at_block: 9767600,
+      charge_by_block: 9768450,
+      lifted_tao_rao: "0",
+      collateral_tao_rao: "1700000000",
+      proceeds_tao_rao: "320000000",
+      owed_alpha_rao: "700000000",
+      funding: "mint",
+      interest_base_tao_rao: "0",
+    },
+  ],
+  longs: [
+    {
+      netuid: 19,
+      hotkey,
+      opened_at_block: 9767901,
+      charge_by_block: 9768500,
+      lifted_tao_rao: "8000000000",
+      collateral_alpha_rao: "16100000001",
+      lifted_alpha_rao: "990000000",
+    },
+  ],
+  buy_longs: [
+    {
+      netuid: 21,
+      hotkey,
+      opened_at_block: 9768030,
+      charge_by_block: 9768650,
+      lifted_tao_rao: "230000000",
+      collateral_alpha_rao: "9007199254740993",
+      lifted_alpha_rao: "1600000000",
+    },
+  ],
+};
 const card = { schema_version: 1, ss58, lock_count: 0, captured_at, locks: [], lending };
 
 function stub(data: unknown, degraded: boolean) {
@@ -83,7 +132,7 @@ describe("account lock observations", () => {
       ">1.5<",
       ">0<",
       ">—<",
-      "A missing clock leaves position status unknown",
+      "Use the positions observation",
     ])
       expect(html).toContain(text);
     expect(html).not.toContain("18014398.509481986τ");
@@ -146,6 +195,52 @@ describe("account lock observations", () => {
       const result = await render(sample);
       expect(result).toContain("Lending observation unavailable");
       expect(result).not.toContain("No short collateral");
+    }
+  });
+
+  it("retains open contracts when the independent lock and clock observations fail", async () => {
+    const html = await render(
+      { ...card, lock_count: null, lending: null, lending_positions: positions },
+      true,
+    );
+    for (const text of [
+      "Buy long",
+      ">Long<",
+      ">Short<",
+      "9007199.254740993 α",
+      "16.100000001 α",
+      "9007199.254740992τ",
+      "/blocks/9768030",
+      "/subnets/21",
+      "Charge by block",
+      "Conviction lock census unavailable",
+      "Lending observation unavailable",
+    ])
+      expect(html).toContain(text);
+    expect(html).not.toContain("No open positions recorded");
+  });
+
+  it("only reports no positions on verified empties and keeps valid collateral on partial reads", async () => {
+    const empty = { block_number: 9768079, shorts: [], longs: [], buy_longs: [] };
+    expect(await render({ ...card, lending_positions: empty })).toContain(
+      "No open positions recorded",
+    );
+    const short = positions.shorts[0]!;
+    const long = positions.longs[0]!;
+    for (const sample of [
+      null,
+      { ...empty, block_number: -1 },
+      { ...empty, longs: null },
+      { ...empty, shorts: [short, short] },
+      { ...empty, shorts: [{ ...short, owed_alpha_rao: "-1" }] },
+      { ...empty, shorts: [{ ...short, interest_base_tao_rao: "" }] },
+      { ...empty, longs: [{ ...long, hotkey: "invalid" }] },
+      { ...empty, longs: [{ ...long, opened_at_block: 9768080 }] },
+    ]) {
+      const html = await render({ ...card, lending_positions: sample }, sample === null);
+      expect(html).toContain("Open Lending positions unavailable");
+      expect(html).not.toContain("No open positions recorded");
+      expect(html).toContain("9007199.254740993τ");
     }
   });
 
