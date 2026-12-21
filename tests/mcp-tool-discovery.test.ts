@@ -278,6 +278,30 @@ describe("bounded tool discovery", () => {
     assert.doesNotMatch(JSON.stringify(events), /zzzzexample|private input/);
   });
 
+  test("search and question events omit caller content even on invalid requests", async () => {
+    for (const [name, args] of [
+      ["search_tools", { query: "fixtureSecret", unexpected: true }],
+      ["ask", { question: "fixtureSecret" }],
+      ["semantic_search", { q: "fixtureSecret" }],
+      ["find_subnet_for_task", { task: "fixtureSecret", unexpected: true }],
+      ["query_graphql", { query: "fixtureSecret" }],
+      ["list_subnets", { q: "fixtureSecret", unexpected: true }],
+      ["invoke_tool", { name: "search_subnets", arguments: "fixtureSecret" }],
+      [
+        "invoke_read_tool",
+        { name: "search_subnets", arguments: { query: "fixtureSecret" } },
+      ],
+    ] as const) {
+      const { events } = await call(name, {
+        ...args,
+        context: "fixtureSecret",
+      });
+      assert.equal(events.length, 1, name);
+      assert.doesNotMatch(JSON.stringify(events), /fixtureSecret/, name);
+      assert.equal(events[0].searchResultCount, undefined);
+    }
+  });
+
   test("a bridged call uses the category of the target", async () => {
     const { events } = await call("invoke_read_tool", {
       name: "get_account_funding",

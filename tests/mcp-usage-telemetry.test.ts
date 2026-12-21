@@ -833,7 +833,12 @@ describe("MCP dispatchTool exception capture ($exception)", () => {
       assert.equal(exception.$exception_level, "error");
       assert.equal(exception.$mcp_llm_model, "calling-model");
       assert.equal(exception.$mcp_llm_model_source, "client_metadata");
-      assert.equal(exception.$mcp_intent, "Find image generation subnets");
+      assert.equal(exception.$mcp_intent, "Invoking semantic_search");
+      assert.equal(exception.$mcp_intent_source, "inferred");
+      assert.doesNotMatch(
+        JSON.stringify(posted),
+        /Find image generation subnets/,
+      );
       assert.equal(exception.$mcp_conversation_id, conversationId);
       assert.equal(exception.$mcp_protocol_session_id, protocolSession);
       assert.match(exception.$session_id, /^ses_[0-9a-f]{64}$/);

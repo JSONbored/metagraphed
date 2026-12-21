@@ -1083,18 +1083,13 @@ describe("askQuestion AI observability ($ai_generation, #7763)", () => {
       properties.$ai_input_cost_usd + properties.$ai_output_cost_usd,
     );
     assert.deepEqual(properties.$ai_model_parameters, { max_tokens: 512 });
-    // #8082: askQuestion() only ever answers questions about public
-    // registry data, so content capture is deliberately on -- the full
-    // prompt (system + user message, including retrieved context) and the
-    // generated answer both reach PostHog.
     assert.equal(properties.$ai_trace_name, "ask");
-    assert.ok(Array.isArray(properties.$ai_input));
-    assert.equal(properties.$ai_input[0].role, "system");
-    assert.equal(properties.$ai_input[1].role, "user");
-    assert.match(properties.$ai_input[1].content, /Which subnet does images\?/);
-    assert.deepEqual(properties.$ai_output_choices, [
-      { role: "assistant", content: "Subnet 1 does images [1]." },
-    ]);
+    assert.equal("$ai_input" in properties, false);
+    assert.equal("$ai_output_choices" in properties, false);
+    assert.doesNotMatch(
+      JSON.stringify(calls),
+      /Which subnet does images|Subnet 1 does images/,
+    );
   });
 
   test("omits cost fields when the model response carries no usage object", async () => {
@@ -1151,10 +1146,12 @@ describe("askQuestion AI observability ($ai_generation, #7763)", () => {
     const { properties } = generationOf(calls);
     assert.equal(properties.$ai_is_error, true);
     assert.equal(properties.$ai_http_status, 500);
-    assert.equal(properties.$ai_error, "Error: model server unavailable");
-    // The prompt is known regardless of whether the call succeeded -- still
-    // sent on the error path (there's just no answer yet to include).
-    assert.ok(Array.isArray(properties.$ai_input));
+    assert.equal(properties.$ai_error, "Error: Answer generation failed");
+    assert.doesNotMatch(
+      JSON.stringify(calls),
+      /Which subnet does images|model server unavailable/,
+    );
+    assert.equal("$ai_input" in properties, false);
     assert.equal("$ai_output_choices" in properties, false);
   });
 

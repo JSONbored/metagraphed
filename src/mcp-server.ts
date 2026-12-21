@@ -19088,6 +19088,25 @@ async function callTool(
     llmModel,
     rest: toolParameters,
   } = splitMcpAnalyticsArguments(rowOf(params?.arguments));
+  // Successful bridges already use the target name here. An unparsed
+  // bridge can still contain an arbitrary nested request.
+  const omitContent =
+    isFeedback ||
+    [
+      "ask",
+      "semantic_search",
+      "search_subnets",
+      "search_tools",
+      "find_subnet_for_task",
+      "query_graphql",
+      "invoke_tool",
+      "invoke_read_tool",
+    ].includes(toolLabel ?? "") ||
+    Object.keys(toolParameters).some((key) =>
+      ["query", "q", "question", "search", "task"].includes(key),
+    );
+  const parameters = omitContent ? undefined : toolParameters;
+  const inputResponses = omitContent ? undefined : params?.inputResponses;
   const conversation =
     isUsageTelemetryConfigured(ctx.env) &&
     toolLabel !== undefined &&
@@ -19106,7 +19125,7 @@ async function callTool(
     requestMeta,
     timestampMs: startedAt,
     ...(isFeedback ? {} : mcpInputProperties(params)),
-    ...(!isFeedback && intent
+    ...(!omitContent && intent
       ? { intent }
       : { intent: `Invoking ${toolLabel}`, intentSource: "inferred" as const }),
     ...conversation,
@@ -19157,16 +19176,16 @@ async function callTool(
         durationMs,
         isError: result.isError === true,
         errorCode: "unknown_tool",
-        parameters: toolParameters,
+        parameters,
       });
     }
   } else if (inputRequired) {
     scheduleMcpInputRequiredEvent(ctx, {
       ...nativeMcp,
       durationMs,
-      parameters: toolParameters,
+      parameters,
       inputRequests: result.structuredContent.inputRequests,
-      inputResponses: params?.inputResponses,
+      inputResponses,
       // A round carries no new handle to the client, so it cannot claim the
       // conversation that a later request would be unable to echo.
       ...(conversation?.conversationIdAccepted
@@ -19184,20 +19203,23 @@ async function callTool(
       durationMs,
       backendTimings,
       // Analytics arguments are never duplicated inside the parameter payload.
-      ...(isFeedback
-        ? { feedback }
-        : toolLabel === "search_tools"
-          ? {
-              searchResultCount: result.structuredContent.total,
-              intent: "Discover tools",
-              intentSource: "inferred",
-            }
-          : { parameters: toolParameters, response: result }),
-      inputResponses: isFeedback ? undefined : params?.inputResponses,
+      parameters,
+      inputResponses,
+      feedback,
+      response: omitContent ? undefined : result,
+      ...(toolLabel === "search_tools" &&
+      !result.isError &&
+      typeof result.structuredContent.total === "number"
+        ? {
+            searchResultCount: result.structuredContent.total,
+            intent: "Discover tools",
+            intentSource: "inferred",
+          }
+        : {}),
       ...(result.isError
         ? {
             errorCode,
-            errorMessage: isFeedback ? undefined : toolFailure?.message,
+            errorMessage: omitContent ? undefined : toolFailure?.message,
           }
         : {}),
     });

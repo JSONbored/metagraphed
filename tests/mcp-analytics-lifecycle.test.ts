@@ -2302,6 +2302,11 @@ describe("native PostHog query compatibility and wrapper attribution", () => {
       assert.equal(readError.$mcp_is_error, true);
       assert.equal(readError.$mcp_error_code, "invalid_params");
       assert.equal(searchError.$mcp_tool_name, "search_tools");
+      for (const call of calls) {
+        assert.equal(call.$mcp_parameters, undefined);
+        assert.equal(call.$mcp_response, undefined);
+        assert.equal(call.$mcp_input_responses, undefined);
+      }
       assert.equal(searchError.$mcp_is_error, true);
       assert.equal(searchError.$mcp_error_code, "invalid_params");
       for (const call of calls) {
