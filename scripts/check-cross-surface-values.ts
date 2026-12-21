@@ -85,6 +85,8 @@ const EXTRINSIC_EVENT_TOOL = "get_extrinsic_chain_events";
 type Subjects = [rest: Row, mcp: Row, graphql: Row];
 type SubjectCheck = (args: Row, rows: Subjects) => boolean;
 const SUBJECT_CHECKS: Record<string, SubjectCheck> = {
+  get_subnet_ohlc: ({ netuid, interval }, rows) =>
+    rows.every((row) => row.netuid === netuid && row.interval === interval),
   get_domain_summary: ({ domain }, rows) =>
     rows.every((row) => row.domain === domain),
   get_evm_address_mapping: ({ h160 }, rows) =>
@@ -247,6 +249,29 @@ export function feedQuery(tool: string) {
     .join(", ");
   const query = `{ ${feed.field}(${args}) { ${feed.selection} } }`;
   return { search, query, args: feed.args };
+}
+
+// The shared SN64 fixture has a full UTC day and a continuation into
+// the previous six days. Empty, shifted or reordered pages cannot agree.
+export function sameCandlePage(rest: Row, other: Row): boolean {
+  const rows = rest.candles;
+  const start = "2026-12-18T00:00:00.000Z";
+  return (
+    Array.isArray(rows) &&
+    rows.length === 24 &&
+    rows.every(
+      (row, i) =>
+        row?.bucket_start === Date.parse(start) + i * 3600000 &&
+        Number.isFinite(row.close) &&
+        Number.isFinite(row.close_usd) &&
+        Number.isFinite(row.usd_per_tao),
+    ) &&
+    rest.next_before === start &&
+    other.next_before === start &&
+    rest.candle_count === 168 &&
+    other.candle_count === 168 &&
+    isDeepStrictEqual(rows, other.candles)
+  );
 }
 
 export function sameEvmPage(rest: Row, other: Row): boolean {
@@ -655,6 +680,11 @@ export async function run(
       const { query } = projection;
       plan = { ...plan, query, narrowQuery: query };
     }
+    if (tool === "get_subnet_ohlc") {
+      const { netuid, limit, interval, days, before } = mcpArgs;
+      const query = `{ subnet_ohlc(netuid: ${netuid}, limit: ${limit}, interval: ${JSON.stringify(interval)}, days: ${days}, before: ${JSON.stringify(before)}) { netuid interval next_before candle_count candles { bucket_start bucket_start_iso open high low close volume_alpha volume_tao event_count open_usd high_usd low_usd close_usd volume_usd usd_per_tao } } }`;
+      plan = { ...plan, query, narrowQuery: query };
+    }
     if (tool === "get_subnet_services") {
       const query = `{ subnet_services(netuid: ${mcpArgs.netuid}) { netuid service_count services { hotkey service_url set_at } } }`;
       plan = { ...plan, query, narrowQuery: query };
@@ -953,6 +983,14 @@ export async function run(
       }
     }
     for (const [left, right, leftName, rightName] of pairs) {
+      if (tool === "get_subnet_ohlc" && !sameCandlePage(left, right)) {
+        report.divergences.push({
+          tool,
+          route: template,
+          key: "candles",
+          detail: `incomplete or unequal finalized candle page on ${leftName} and ${rightName}`,
+        });
+      }
       if (tool === "list_evm_transactions" && !sameEvmPage(left, right)) {
         report.divergences.push({
           tool,

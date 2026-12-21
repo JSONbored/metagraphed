@@ -116,7 +116,14 @@ export const READ_QUERIES: Record<string, Record<string, string | number>> = {
   // 2,000-candle cap (#10318, a deliberate split). Left to their own defaults
   // the surfaces answer different pages and next_before diverges by design,
   // so the shared question names one page size explicitly.
-  "/api/v1/subnets/{netuid}/ohlc": { limit: 168 },
+  // Freeze the upper bound too. Otherwise the latest bucket can change
+  // between requests even when each reader applies the same page size.
+  "/api/v1/subnets/{netuid}/ohlc": {
+    limit: 24,
+    interval: "1h",
+    days: 7,
+    before: "2026-12-19T00:00:00.000Z",
+  },
   "/api/v1/subnets/{netuid}/stake-quote": { amount: 1 },
   "/api/v1/subnets/{netuid}/swap-quote": {
     direction: "tao_for_alpha",
