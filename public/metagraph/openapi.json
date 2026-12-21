@@ -7494,21 +7494,21 @@
               "emission_price_gate_enabled": false,
               "emission_price_maturity_lambda": 0.5,
               "flow_params": {
-                "bar_quantile": "example",
+                "bar_quantile": "0.75",
                 "bar_rank": 1,
                 "burn_bonus_bps": "1844674407370955161",
                 "cover_cap_bps": "1844674407370955161",
                 "decay_rate": "1844674407370955161",
                 "flow_gate_enabled": false,
                 "flow_lock_bonus_bps": "1844674407370955161",
-                "gate_exponent": "example",
+                "gate_exponent": "0.75",
                 "maturity_rate": "1844674407370955161",
                 "pending_cover_bps": "1844674407370955161",
                 "price_gate_enabled": false,
-                "price_maturity_lambda": "example",
+                "price_maturity_lambda": "0.75",
                 "short_min_hold": "1844674407370955161",
                 "start_block": "1844674407370955161",
-                "temperature": "example"
+                "temperature": "0.75"
               },
               "lending": {
                 "buy_longing_enabled": false,
@@ -7749,21 +7749,21 @@
               "emission_price_gate_enabled": false,
               "emission_price_maturity_lambda": 0.5,
               "flow_params": {
-                "bar_quantile": "example",
+                "bar_quantile": "0.75",
                 "bar_rank": 1,
                 "burn_bonus_bps": "1844674407370955161",
                 "cover_cap_bps": "1844674407370955161",
                 "decay_rate": "1844674407370955161",
                 "flow_gate_enabled": false,
                 "flow_lock_bonus_bps": "1844674407370955161",
-                "gate_exponent": "example",
+                "gate_exponent": "0.75",
                 "maturity_rate": "1844674407370955161",
                 "pending_cover_bps": "1844674407370955161",
                 "price_gate_enabled": false,
-                "price_maturity_lambda": "example",
+                "price_maturity_lambda": "0.75",
                 "short_min_hold": "1844674407370955161",
                 "start_block": "1844674407370955161",
-                "temperature": "example"
+                "temperature": "0.75"
               },
               "lending": {
                 "buy_longing_enabled": false,
@@ -12804,21 +12804,21 @@
               "emission_price_gate_enabled": false,
               "emission_price_maturity_lambda": 0.5,
               "flow_params": {
-                "bar_quantile": "example",
+                "bar_quantile": "0.75",
                 "bar_rank": 1,
                 "burn_bonus_bps": "1844674407370955161",
                 "cover_cap_bps": "1844674407370955161",
                 "decay_rate": "1844674407370955161",
                 "flow_gate_enabled": false,
                 "flow_lock_bonus_bps": "1844674407370955161",
-                "gate_exponent": "example",
+                "gate_exponent": "0.75",
                 "maturity_rate": "1844674407370955161",
                 "pending_cover_bps": "1844674407370955161",
                 "price_gate_enabled": false,
-                "price_maturity_lambda": "example",
+                "price_maturity_lambda": "0.75",
                 "short_min_hold": "1844674407370955161",
                 "start_block": "1844674407370955161",
-                "temperature": "example"
+                "temperature": "0.75"
               },
               "lending": {
                 "buy_longing_enabled": false,
@@ -13029,24 +13029,24 @@
               "basket_sell_rate_u64f64": "1250000000000",
               "block": 5000000,
               "credited_flow": {
-                "credited_rao": "example",
+                "credited_rao": "-0.25",
                 "flow_rank": 1,
-                "net_rao": "example",
-                "unmatured_rao": "example"
+                "net_rao": "-1000",
+                "unmatured_rao": "0.75"
               },
               "cumulative_tao_emission_rao": "1250000000000",
               "emission_effective_price": 0.5,
               "emission_enabled": false,
               "emission_flow_gate_multiplier": 0.5,
               "emission_gate": {
-                "effective_price_tao": "example",
-                "final_weight": "example",
-                "flow_gate_multiplier": "example",
+                "effective_price_tao": "0.75",
+                "final_weight": "0.75",
+                "flow_gate_multiplier": "0.75",
                 "flow_rank": 1,
-                "initial_funding_rao": "example",
-                "price_gate_multiplier": "example",
-                "raw_price_tao": "example",
-                "unmatured_rao": "example"
+                "initial_funding_rao": "0.75",
+                "price_gate_multiplier": "0.75",
+                "raw_price_tao": "0.75",
+                "unmatured_rao": "0.75"
               },
               "emission_share": 0.5,
               "excess_tao": 0.5,

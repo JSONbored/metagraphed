@@ -104,6 +104,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ChainBurnArtifact: "ChainBurn",
   ChainBurnEntry: "ChainBurnEntry",
   ChainState: "EmissionPipelineChainState",
+  ChainStateFlowParams: "ChainStateFlowParams",
   ChainStateLending: "ChainStateLending",
   ChainStateLendingTerms: "ChainStateLendingTerms",
   ChainStateTaoRemoval: "ChainStateTaoRemoval",
@@ -350,6 +351,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   DomainSummaryArtifactEmissionConcentration: "ConcentrationMetrics",
   DomainsArtifact: "DomainOverview",
   EconomicsArtifact: "EconomicsList",
+  SubnetEconomicsCreditedFlow: "SubnetEconomicsCreditedFlow",
+  SubnetEconomicsEmissionGate: "SubnetEconomicsEmissionGate",
   SubnetEconomics: "SubnetEconomics",
   EconomicsArtifactSummary: "EconomicsSummary",
   EconomicsTrendsArtifact: "EconomicsTrends",
@@ -384,6 +387,10 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
     "RevenueVerificationCheck",
   EmissionPipelineArtifact: "EmissionPipeline",
   EmissionPipelineArtifactAggregate: "EmissionPipelineAggregate",
+  EmissionPipelineArtifactSubnetsCreditedFlow:
+    "EmissionPipelineArtifactSubnetsCreditedFlow",
+  EmissionPipelineArtifactSubnetsEmissionGate:
+    "EmissionPipelineArtifactSubnetsEmissionGate",
   EmissionPipelineArtifactSubnets: "SubnetEmissionDecomposition",
   EmissionPipelineArtifactVerification: "EmissionPipelineVerification",
   EmissionPipelineArtifactVerificationChecks: "EmissionIdentityCheck",
