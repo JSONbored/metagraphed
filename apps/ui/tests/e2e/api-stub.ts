@@ -118,6 +118,55 @@ const accountLocksFixture: Recorded = {
         captured_at: "2026-08-22T10:00:00.000Z",
         lock_count: 0,
         locks: [],
+        lending_positions: {
+          block_number: 9768079,
+          shorts: [
+            {
+              netuid: 7,
+              opened_at_block: 9767541,
+              charge_by_block: 9768300,
+              lifted_tao_rao: "2000000000",
+              collateral_tao_rao: "9007199254740992",
+              proceeds_tao_rao: "850000000",
+              owed_alpha_rao: "1200000001",
+              funding: "lift",
+              interest_base_tao_rao: null,
+            },
+            {
+              netuid: 8,
+              opened_at_block: 9767600,
+              charge_by_block: 9768450,
+              lifted_tao_rao: "0",
+              collateral_tao_rao: "1700000000",
+              proceeds_tao_rao: "320000000",
+              owed_alpha_rao: "700000000",
+              funding: "mint",
+              interest_base_tao_rao: "0",
+            },
+          ],
+          longs: [
+            {
+              netuid: 19,
+              hotkey: locksHotkey,
+              opened_at_block: 9767901,
+              charge_by_block: 9768500,
+              lifted_tao_rao: "8000000000",
+              collateral_alpha_rao: "16100000001",
+              lifted_alpha_rao: "990000000",
+            },
+          ],
+          buy_longs: [
+            {
+              netuid: 21,
+              hotkey: locksHotkey,
+              opened_at_block: 9768030,
+              charge_by_block: 9768650,
+              lifted_tao_rao: "230000000",
+              collateral_alpha_rao: "9007199254740993",
+              lifted_alpha_rao: "1600000000",
+            },
+          ],
+        },
         lending: {
           block_number: 9768079,
           short_root_collateral: [

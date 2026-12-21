@@ -10840,15 +10840,21 @@ export const accountLocksQuery = (ss58: string) =>
         `/api/v1/accounts/${ss58PathSegment(ss58)}/locks`,
         {
           signal,
-          // Either observation can succeed independently on a degraded read.
+          // A degraded read may contain one or two independently measured sections.
           acceptPartial: (card) =>
             card?.ss58 === ss58 &&
-            ((card.lock_count === null && card.lending != null) ||
-              (card.lock_count != null && card.lending === null)),
+            (card.lock_count === null ||
+              card.lending === null ||
+              card.lending_positions === null) &&
+            (card.lock_count != null || card.lending != null || card.lending_positions != null),
         },
       ),
     staleTime: ({ state }) =>
-      state.data?.data?.lending && state.data.data.lock_count != null ? STALE_SHORT : 0,
+      state.data?.data?.lending &&
+      state.data.data.lending_positions &&
+      state.data.data.lock_count != null
+        ? STALE_SHORT
+        : 0,
   });
 
 /** One account's Root basket positions, live from the runtime, each with what

@@ -10,6 +10,8 @@ import { accountLocksQuery } from "@/lib/metagraphed/queries";
 import type { ApiSchema } from "@/lib/metagraphed/types";
 import { asRao, parseUnsignedDecimal, raoToTao, u64f64ToNumber } from "@/lib/metagraphed/units";
 
+import { LendingPositions } from "./lending-positions";
+
 type Card = ApiSchema<"AccountLocksArtifact">;
 type Lending = ApiSchema<"AccountLending">;
 type Clock = Lending["flow_clocks"][number];
@@ -195,8 +197,8 @@ function LendingEvidence({ lending }: { lending: Card["lending"] }) {
             )}
           />
           <p className="mg-section-note">
-            Clocks track decay. A missing clock leaves position status unknown. Expand a row for
-            exact U64F64 bits.
+            Clocks track decay. Use the positions observation to check open contracts. Expand a row
+            for exact U64F64 bits.
           </p>
         </>
       )}
@@ -281,6 +283,7 @@ export function AccountLocks({ ss58 }: { ss58: string }) {
       ) : card || !query.isError ? (
         <>
           {query.isError && <p className="mg-section-note">Showing the last recorded response.</p>}
+          <LendingPositions data={card?.lending_positions} />
           <LendingEvidence lending={card?.lending} />
           <ConvictionEvidence card={card} />
         </>
