@@ -507,6 +507,9 @@ export interface UsageEvent {
   timestampMs?: number;
   route?: string;
   mcpTool?: string;
+  /** Verified monitor and pre-dispatch failure dimensions for MCP usage. */
+  probe?: string;
+  taskCreationRefused?: boolean;
   ok: boolean;
   durationMs: number;
   // #8963: the dimensions that make 6M events/month queryable. Before these,
@@ -760,6 +763,10 @@ export function usageEventProperties(
 
   const mcpTool = sanitizeLabel(event.mcpTool);
   if (mcpTool !== undefined) properties.mcp_tool = mcpTool;
+  const probe = sanitizeLabel(event.probe);
+  if (probe !== undefined) properties.mcp_probe = probe;
+  if (event.taskCreationRefused === true)
+    properties.task_creation_refused = true;
 
   // metagraphed#7726: categorizes WHY a failed call failed, so analytics can
   // break failures down by cause instead of only a success/fail ratio. Only

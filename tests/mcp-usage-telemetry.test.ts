@@ -413,7 +413,7 @@ describe("MCP tool-dispatch usage telemetry", () => {
       assert.ok(mcpPost, "$mcp_tool_call should be posted");
       assert.equal(
         mcpPost.body.properties.$mcp_parameters.credential,
-        "[redacted]",
+        undefined,
       );
       assert.equal(
         mcpPost.body.properties.$mcp_parameters.surface_id,

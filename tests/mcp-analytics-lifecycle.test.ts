@@ -803,7 +803,7 @@ describe("production input_required flow", () => {
       assert.equal(toolCalls.length, 1);
       assert.equal(toolCalls[0].isError, false);
       assert.deepEqual(toolCalls[0].inputResponses, {
-        confirm_write: { action: "accept", content: { confirm: true } },
+        confirm_write: { action: "accept" },
       });
       assert.equal(usage.length, 1);
       assert.equal(usage[0].mcpTool, "write_subnet_surface");
@@ -820,6 +820,7 @@ describe("production input_required flow", () => {
     assert.ok(tool);
     const handler = vi.spyOn(tool, "handler").mockResolvedValue({
       written: true,
+      body: "provider sentinel",
     });
     const originalFetch = globalThis.fetch;
     const posted: Row[] = [];
@@ -884,6 +885,11 @@ describe("production input_required flow", () => {
 
       posted.length = 0;
       await create({
+        arguments: {
+          ...writeArgs,
+          body: { name: "caller sentinel" },
+          context: "intent sentinel",
+        },
         inputResponses: {
           confirm_write: {
             action: "accept",
@@ -898,6 +904,11 @@ describe("production input_required flow", () => {
         false,
       );
       const retryProperties = retry.properties as Row;
+      assert.deepEqual(retryProperties.$mcp_parameters, {
+        surface_id: writeArgs.surface_id,
+        method: "POST",
+      });
+      assert.doesNotMatch(JSON.stringify(posted), /sentinel/);
       assert.deepEqual(retryProperties.$mcp_input_responses, {
         confirm_write: { action: "accept" },
       });
@@ -1267,7 +1278,7 @@ describe("task lifecycle correlation and native late delivery", () => {
   });
 
   test("cancellation records its status and the eventual tool outcome once", async () => {
-    const tool = MCP_TOOLS.find((entry) => entry.name === "get_contracts");
+    const tool = MCP_TOOLS.find((entry) => entry.name === "search_tools");
     assert.ok(tool);
     const run = deferred<Row>();
     const handler = vi.spyOn(tool, "handler").mockReturnValue(run.promise);
@@ -1287,14 +1298,15 @@ describe("task lifecycle correlation and native late delivery", () => {
           id: 1,
           method: "tools/call",
           params: {
-            name: "get_contracts",
-            arguments: {},
+            name: "search_tools",
+            arguments: { query: "subnet", context: "private search sentinel" },
             task: { ttl: 60_000 },
           },
         },
         { deps },
       );
       const taskId = ((created.body?.result as Row).task as Row).taskId;
+      const cancelStarted = Date.now();
       const cancelled = await rpc(
         {
           jsonrpc: "2.0",
@@ -1323,6 +1335,12 @@ describe("task lifecycle correlation and native late delivery", () => {
       );
       const settled = taskEvents.find((event) => event.phase === "settled")!;
       assert.equal(settled.status, "cancelled");
+      assert.ok(Number(cancelEvent.timestampMs) >= cancelStarted);
+      assert.ok(Number(settled.timestampMs) >= Number(cancelEvent.timestampMs));
+      assert.doesNotMatch(
+        JSON.stringify(taskEvents),
+        /private search sentinel/,
+      );
       assert.equal(settled.isError, true);
       assert.equal(settled.errorCode, "not_found");
 
@@ -1610,6 +1628,7 @@ describe("task lifecycle correlation and native late delivery", () => {
       assert.equal((refused.body?.error as Row)?.code, -32602);
       assert.equal(usage.length, 1);
       assert.equal(usage[0].ok, false);
+      assert.equal(usage[0].taskCreationRefused, true);
       assert.equal(usage[0].mcpTool, "get_contracts");
       assert.equal(usage[0].errorCode, "invalid_params");
     } finally {

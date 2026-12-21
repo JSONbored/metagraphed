@@ -554,6 +554,10 @@ describe("$mcp_missing_capability", () => {
     // unmet asks with calls that asked for nothing.
     const { missing, body } = await callTool(MCP_MISSING_CAPABILITY_TOOL, {});
     assert.deepEqual(missing, []);
+    assert.doesNotMatch(
+      String(body?.result?.structuredContent?.message),
+      /recorded/,
+    );
     // ...but the tool still answers, so the agent is still told to stop.
     assert.equal(
       (body?.result?.structuredContent as Row).additional_tools_available,
@@ -830,6 +834,7 @@ describe("$mcp_probe", () => {
 
   async function callWithHeaders(headers: Record<string, string>, env: Row) {
     const mcp: Row[] = [];
+    const usage: Row[] = [];
     await handleMcpRequest(
       new Request("https://api.metagraph.sh/mcp", {
         method: "POST",
@@ -843,12 +848,17 @@ describe("$mcp_probe", () => {
       }),
       env as unknown as Env,
       makeDeps({
+        recordUsageEvent: (_e: unknown, event: Row) => {
+          usage.push(event);
+          return true;
+        },
         recordMcpToolCallEvent: (_e: unknown, event: Row) => {
           mcp.push(event);
           return true;
         },
       }),
     );
+    assert.equal(usage[0].probe, mcp[0].probe);
     return mcp;
   }
 
