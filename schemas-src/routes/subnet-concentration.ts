@@ -50,10 +50,16 @@ export const SubnetConcentrationArtifactSchema = z
     ),
     entity_stake: ConcentrationMetricsSchema.nullable()
       .optional()
-      .describe("Summed across UIDs with matching coldkeys. " + VOTING_WEIGHT_DESCRIPTION),
+      .describe(
+        "Summed across UIDs with matching coldkeys. " +
+          VOTING_WEIGHT_DESCRIPTION,
+      ),
     entity_emission: ConcentrationMetricsSchema.nullable()
       .optional()
-      .describe("Summed across UIDs with matching coldkeys. " + EMISSION_UNIT_DESCRIPTION),
+      .describe(
+        "Summed across UIDs with matching coldkeys. " +
+          EMISSION_UNIT_DESCRIPTION,
+      ),
     validator_stake: ConcentrationMetricsSchema.nullable()
       .optional()
       .describe(

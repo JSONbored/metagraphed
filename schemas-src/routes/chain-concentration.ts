@@ -49,7 +49,8 @@ export const ChainConcentrationArtifactSchema = z
       "Summed across UIDs with matching coldkeys. " + VOTING_WEIGHT_DESCRIPTION,
     ),
     entity_emission: ConcentrationMetricsSchema.nullable().describe(
-      "Summed across UIDs with matching coldkeys. " + NETWORK_EMISSION_DESCRIPTION,
+      "Summed across UIDs with matching coldkeys. " +
+        NETWORK_EMISSION_DESCRIPTION,
     ),
     validator_stake: ConcentrationMetricsSchema.nullable().describe(
       "Per UID with a validator permit. " + VOTING_WEIGHT_DESCRIPTION,
