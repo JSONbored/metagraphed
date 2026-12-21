@@ -191,6 +191,22 @@ describe("selfComponents", () => {
     expect(selfComponents(components)[0]!.points.map((p) => p.v)).toEqual([57, 100]);
   });
 
+  it("excludes unmeasured days from the mean and chart while retaining a measured zero", () => {
+    const [api] = selfComponents([
+      {
+        component: "api",
+        days: [
+          { day: "2026-08-01", uptime_ratio: 0 },
+          { day: "2026-08-02", uptime_ratio: null },
+          { day: "2026-08-03", uptime_ratio: 1 },
+          { day: "2026-08-04", uptime_ratio: 2 },
+        ],
+      },
+    ]);
+    expect(api?.uptimePct).toBe(50);
+    expect(api?.points.map((p) => p.v)).toEqual([0, 100]);
+  });
+
   it("keeps current_ok false distinct from unknown", () => {
     expect(selfComponents(components)[1]!.currentOk).toBe(false);
     expect(selfComponents([{ component: "x" }])[0]!.currentOk).toBeNull();

@@ -192,7 +192,11 @@ export function selfComponents(
 ): SelfComponent[] {
   return (Array.isArray(components) ? components : []).map((component, i) => {
     const days = Array.isArray(component.days) ? (component.days as Record<string, unknown>[]) : [];
-    const ratios = days.map((day) => num(day.uptime_ratio)).filter((r): r is number => r != null);
+    const measured = days.flatMap((day) => {
+      const ratio = num(day.uptime_ratio);
+      return ratio == null || ratio < 0 || ratio > 1 ? [] : [{ day: day.day, ratio }];
+    });
+    const ratios = measured.map(({ ratio }) => ratio);
     return {
       key: str(component.component) ?? `component-${i}`,
       label: str(component.component) ?? `component ${i}`,
@@ -202,13 +206,13 @@ export function selfComponents(
           : null,
       currentOk: typeof component.current_ok === "boolean" ? component.current_ok : null,
       latencyMs: num(component.latency_ms),
-      points: days
+      points: measured
         .map((day) => ({
           t: Date.parse(`${str(day.day)}T00:00:00Z`),
           // Rounded, not raw: 0.57 * 100 is 56.99999999999999 in binary
           // floating point, and a tooltip reading "56.99999999999999%" is a
           // bug the chart cannot hide.
-          v: Math.round((num(day.uptime_ratio) ?? 0) * 1000) / 10,
+          v: Math.round(day.ratio * 1000) / 10,
         }))
         .filter((point) => Number.isFinite(point.t))
         .sort((a, b) => a.t - b.t),
