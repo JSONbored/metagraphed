@@ -5995,6 +5995,7 @@ const rootValue = {
     {
       pallet,
       method,
+      pool_tax_netuid,
       block,
       extrinsic,
       cursor,
@@ -6009,6 +6010,7 @@ const rootValue = {
         {
           pallet,
           method,
+          pool_tax_netuid,
           block,
           extrinsic,
           cursor,

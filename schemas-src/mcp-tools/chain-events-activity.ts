@@ -67,6 +67,9 @@ export const ListChainEventsInputSchema = z
         "Restrict to events emitted by this runtime call, by name (`set_weights`). Case-sensitive.",
       )
       .meta({ examples: ["set_weights"] }),
+    pool_tax_netuid: RouteQuery_chain_events.shape.pool_tax_netuid.meta({
+      examples: [18],
+    }),
     block: z
       .int()
       .min(0)

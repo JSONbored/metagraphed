@@ -5435,21 +5435,10 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/chain-events",
     "/metagraph/chain-events.json",
-    "Fetch the all-events feed (newest first) from the chain core's events, genesis to head — every raw pallet.method event, distinct from the curated account-attributed stream. ?pallet / ?method narrow by event id (1-64 ASCII identifier chars); ?block (+ optional ?extrinsic) scopes to one block or extrinsic; ?cursor is the lossless block_number.event_index keyset cursor and ?before is the legacy block_number-only cursor; ?limit caps the page (<=200, default 50). Pass ?format=csv to download the page as CSV. Each page reads one bounded block window below its ceiling, so a short page still carries a continuation rather than ending the feed. Served live, no static file.",
+    "Fetch raw pallet events newest first. Filter by pallet, method, block and extrinsic, or use pool_tax_netuid for one non-root subnet's PoolLiquidityTaxed reports. The limit is 1-100 (default 50). Each page reads a bounded window. Even after an empty page, pass next_cursor as cursor or, when absent, next_before as before. Stop when both are null. Use format=csv for this page.",
     "short",
     ["chain", "analytics"],
-    csvRouteQuery([
-      {
-        name: "cursor",
-        schema: {
-          type: "string",
-          pattern: "^\\d+\\.\\d+$",
-          maxLength: 33,
-          description:
-            "Opaque block_number.event_index cursor returned as next_cursor; both parts are non-negative safe integers.",
-        },
-      },
-    ]),
+    csvRouteQuery([]),
     [],
   ),
   route(

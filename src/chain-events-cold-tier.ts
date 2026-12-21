@@ -57,6 +57,7 @@ export interface ChainEventsQuery {
   limit: number;
   pallet?: unknown;
   method?: unknown;
+  pool_tax_netuid?: unknown;
   block?: unknown;
   extrinsic?: unknown;
   cursor?: unknown;
@@ -154,6 +155,17 @@ export function chainEventsQueryError(query: ChainEventsQuery): string | null {
   ] as [unknown, string][]) {
     if (value != null && safeBlockNumber(value) === null) return name;
   }
+  if (query.pool_tax_netuid != null) {
+    const id = safeBlockNumber(query.pool_tax_netuid);
+    if (
+      id === null ||
+      id < 1 ||
+      id > 65535 ||
+      (query.pallet != null && query.pallet !== "SubtensorModule") ||
+      (query.method != null && query.method !== "PoolLiquidityTaxed")
+    )
+      return "pool_tax_netuid";
+  }
   // `before` is only read when no cursor supersedes it, so an unusable one is
   // inert -- and rejecting it there would break a caller paging by cursor who
   // still echoes its old `before`.
@@ -206,6 +218,43 @@ export async function loadChainEventsPage(
   // dropped -- silently widening a filtered feed to everything would be a
   // wrong answer that looks like a working one.
   if (chainEventsQueryError(query) !== null) return null;
+  if (query.pool_tax_netuid != null) {
+    // Pool reports have no account. Bound the raw read even on old runtimes
+    // with an event per pool per block. Keep its continuation on sparse pages
+    // so callers can advance even when this batch has no matching subnet.
+    const batch = await loadChainEventsPage(
+      env,
+      {
+        ...query,
+        pool_tax_netuid: undefined,
+        pallet: "SubtensorModule",
+        method: "PoolLiquidityTaxed",
+        limit: 200,
+      },
+      network,
+    );
+    if (!batch) return null;
+    const netuid = safeBlockNumber(query.pool_tax_netuid);
+    const events = batch.page.events.filter((event) => {
+      const raw = (event.args as { netuid?: unknown } | null)?.netuid;
+      const value = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw;
+      return safeBlockNumber(value) === netuid;
+    });
+    if (events.length > query.limit) {
+      events.length = query.limit;
+      const tail = events[query.limit - 1]!;
+      batch.page.next_cursor = encodeCursor([
+        safeBlockNumber(tail.observed_at),
+        safeBlockNumber(tail.block_number),
+        safeBlockNumber(tail.event_index),
+      ]);
+      batch.page.next_before = null;
+    }
+    return {
+      final: batch.final,
+      page: { ...batch.page, events, count: events.length },
+    };
+  }
   const limit = safeBlockNumber(query.limit)!;
   const block = query.block == null ? null : safeBlockNumber(query.block);
   const extrinsic =

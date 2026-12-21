@@ -13182,7 +13182,7 @@
     {
       "artifact_path": "/metagraph/chain-events.json",
       "cache": "short",
-      "description": "Fetch the all-events feed (newest first) from the chain core's events, genesis to head — every raw pallet.method event, distinct from the curated account-attributed stream. ?pallet / ?method narrow by event id (1-64 ASCII identifier chars); ?block (+ optional ?extrinsic) scopes to one block or extrinsic; ?cursor is the lossless block_number.event_index keyset cursor and ?before is the legacy block_number-only cursor; ?limit caps the page (<=200, default 50). Pass ?format=csv to download the page as CSV. Each page reads one bounded block window below its ceiling, so a short page still carries a continuation rather than ending the feed. Served live, no static file.",
+      "description": "Fetch raw pallet events newest first. Filter by pallet, method, block and extrinsic, or use pool_tax_netuid for one non-root subnet's PoolLiquidityTaxed reports. The limit is 1-100 (default 50). Each page reads a bounded window. Even after an empty page, pass next_cursor as cursor or, when absent, next_before as before. Stop when both are null. Use format=csv for this page.",
       "id": "chain-events-feed",
       "mainnet_only": true,
       "method": "GET",
@@ -13209,6 +13209,15 @@
           }
         },
         {
+          "description": "Only SubtensorModule.PoolLiquidityTaxed reports for this non-root subnet. A page may be empty. Follow next_cursor first, otherwise next_before, until both are null.",
+          "name": "pool_tax_netuid",
+          "schema": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        {
           "description": "Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound.",
           "name": "block",
           "schema": {
@@ -13227,7 +13236,6 @@
           "description": "Opaque pagination token: pass back the `next_cursor` from the previous response verbatim. Its contents are not stable and must not be parsed or constructed. Stable across inserts, unlike a row offset.",
           "name": "cursor",
           "schema": {
-            "description": "Opaque block_number.event_index cursor returned as next_cursor; both parts are non-negative safe integers.",
             "type": "string"
           }
         },

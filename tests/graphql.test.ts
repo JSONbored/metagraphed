@@ -24403,6 +24403,33 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
     });
   });
 
+  test("filters pool tax reports without an account", async () => {
+    const rows = [18, 19].map((id, i) => ({
+      block_number: 9,
+      event_index: i,
+      pallet: "SubtensorModule",
+      method: "PoolLiquidityTaxed",
+      phase: "Initialization",
+      extrinsic_index: null,
+      observed_at: 1700000000000,
+      args: JSON.stringify({
+        netuid: [id],
+        tao_burned: [1],
+        alpha_burned: [2],
+      }),
+    }));
+    const { env } = lakehouse(rows);
+    const { body } = await gql(
+      "{ chain_events(pool_tax_netuid:18,block:9){ count events {event_index} } }",
+      env,
+    );
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.chain_events, {
+      count: 1,
+      events: [{ event_index: 0 }],
+    });
+  });
+
   test("every filter applies after the native block read", async () => {
     const base = {
       block_number: 9,

@@ -15069,6 +15069,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         ctx,
         ref,
         {
+          pool_tax_netuid: args?.pool_tax_netuid,
           limit: args?.limit,
           cursor: cursor ?? undefined,
           // #10793. `block` and `extrinsic` stay unexposed on purpose: both are
@@ -15118,6 +15119,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "args, phase, and emitting extrinsic index. For pool tax reports use " +
       "pallet=SubtensorModule and method=PoolLiquidityTaxed. A report can cover " +
       "an inclusive start_block to end_block range or just the emitting block. " +
+      "Use pool_tax_netuid for a specific subnet. Even on empty pages, pass next_cursor as cursor or, if absent, next_before as before until both are null. " +
       "Optionally filter by pallet, " +
       "method, block, or one extrinsic's events (extrinsic needs block); page with " +
       "limit (1-200, default 50), the opaque " +
@@ -15135,6 +15137,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         {
           pallet: optionalString(args, "pallet"),
           method: optionalString(args, "method"),
+          pool_tax_netuid: args?.pool_tax_netuid,
           block: args?.block,
           extrinsic: args?.extrinsic,
           cursor: optionalString(args, "cursor"),

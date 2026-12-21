@@ -5659,7 +5659,7 @@ export type Query = {
   chain_economics: ChainEconomics;
   /** Every subnet's current emission split and lifecycle state (MET-7365, runtime spec 497), with how many left the runtime's default split and how many route emission to gamma. With no capture observed, the list is empty and every count null. Mirrors GET /api/v1/chain/emission-splits. */
   chain_emission_splits: ChainEmissionSplits;
-  /** Paginated all-events feed (newest first) from the chain core's events, genesis to head: each event's block, event index, pallet, method, decoded args, phase, and emitting extrinsic index. Filter by pallet/method/block/extrinsic; page with limit (1-200, default 50) and the opaque keyset cursor (or legacy before=block_number). An invalid filter combo is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty feed, never a GraphQL error. Reads the raw all-events tier -- distinct from account_events/subnet_events (the curated account-attributed streams, a different data source) and from Subscription.chainEvents (live WebSocket firehose). Pass network to read testnet's decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events. */
+  /** Paginated all-events feed (newest first) from the chain core's events, genesis to head: each event's block, event index, pallet, method, decoded args, phase, and emitting extrinsic index. Filter by pallet/method/block/extrinsic or pool_tax_netuid for one subnet’s tax reports. Page with limit (1-200, default 50). Follow next_cursor first, otherwise next_before, even on empty pages. An invalid filter combo is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty feed, never a GraphQL error. Reads the raw all-events tier -- distinct from account_events/subnet_events (the curated account-attributed streams, a different data source) and from Subscription.chainEvents (live WebSocket firehose). Reads mainnet history. Mirrors GET /api/v1/chain-events. */
   chain_events: ChainEventsFeed;
   /** Chain-activity aggregate over the most recent N blocks the chain core holds (the blocks arg, 1-5000, default 1000, a stray large value silently capped) from the chain core's events: the pallet.method event distribution, each with its count, busiest first. A non-positive/non-integer blocks is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty aggregate, never a GraphQL error. The aggregate sibling of chain_events (the raw feed). Pass network to aggregate testnet's decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
   chain_events_stats: ChainEventsStats;
@@ -6427,6 +6427,7 @@ export type QueryChain_EventsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   method?: InputMaybe<Scalars['String']['input']>;
   pallet?: InputMaybe<Scalars['String']['input']>;
+  pool_tax_netuid?: InputMaybe<Scalars['Int']['input']>;
 };
 
 

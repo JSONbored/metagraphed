@@ -245,6 +245,115 @@ describe("the all-events feed reads the chain core", () => {
   });
 });
 
+describe("pool tax reports by subnet", () => {
+  const report = (index: number, netuid: unknown) => ({
+    ...row(HEAD, index, "PoolLiquidityTaxed"),
+    pallet: "SubtensorModule",
+    phase: "Initialization",
+    extrinsic_index: null,
+    args: JSON.stringify({ netuid, tao_burned: [1], alpha_burned: [2] }),
+  });
+
+  test("REST scopes the bounded page and preserves the last matching event when trimmed", async () => {
+    feed.mockResolvedValue([
+      report(9, [1]),
+      report(8, [18]),
+      report(7, [18, 19]),
+      report(6, 18),
+    ]);
+    const response = await coldTierChainEventsPayload(
+      {} as never,
+      new URL(
+        "https://api.metagraph.sh/api/v1/chain-events?pool_tax_netuid=18&limit=1",
+      ),
+    );
+    assert.deepEqual(feed.mock.lastCall?.[1], {
+      pallet: "SubtensorModule",
+      method: "PoolLiquidityTaxed",
+      ceiling: HEAD,
+      floor: HEAD - CHAIN_EVENTS_BLOCK_WINDOW,
+      cursorEventIndex: null,
+      limit: 200,
+    });
+    assert.equal(response?.data?.count, 1);
+    assert.equal(response?.data?.next_cursor, `1700000000000.${HEAD}.8`);
+    assert.equal(response?.data?.next_before, null);
+  });
+
+  test("a full batch with no matches advances and a short one continues at the older window", async () => {
+    feed.mockResolvedValue(
+      Array.from({ length: 200 }, (_, i) => report(200 - i, [3])),
+    );
+    const query = { pool_tax_netuid: 18, limit: 2 };
+    const page = await loadChainEventsColdTier({}, query, "testnet");
+    assert.equal(feed.mock.lastCall?.[2], "testnet");
+    assert.deepEqual(page?.events, []);
+    assert.equal(page?.next_cursor, `1700000000000.${HEAD}.1`);
+    feed.mockResolvedValue([report(0, 18)]);
+    const next = await loadChainEventsColdTier(
+      {},
+      { ...query, cursor: page?.next_cursor },
+      "testnet",
+    );
+    assert.equal(feed.mock.lastCall?.[1].cursorEventIndex, 1);
+    assert.equal(next?.count, 1);
+    assert.equal(next?.next_before, HEAD - CHAIN_EVENTS_BLOCK_WINDOW);
+    assert.equal(next?.next_cursor, null);
+    feed.mockResolvedValue(null);
+    assert.equal(await loadChainEventsColdTier({}, query), null);
+  });
+
+  test("exact block accepts an accumulated report without attributing it to a signer", async () => {
+    const args = {
+      netuid: [18],
+      start_block: 9667000,
+      end_block: 9668800,
+      tao_burned: [10],
+      alpha_burned: [45],
+    };
+    blockRead.mockResolvedValue({
+      block_number: 9668800,
+      count: 2,
+      events: [
+        { ...event(2, null, "SubtensorModule", "PoolLiquidityTaxed"), args },
+        {
+          ...event(3, null, "SubtensorModule", "PoolLiquidityTaxed"),
+          args: { netuid: [17] },
+        },
+      ],
+    });
+    const page = await loadChainEventsColdTier(
+      {},
+      {
+        pool_tax_netuid: "18",
+        block: 9668800,
+        limit: 4,
+        pallet: "SubtensorModule",
+        method: "PoolLiquidityTaxed",
+      },
+    );
+    assert.equal(page?.count, 1);
+    assert.deepEqual(page?.events[0]?.args, args);
+    assert.equal(page?.events[0]?.extrinsic_index, null);
+    assert.equal(page?.next_before, null);
+  });
+
+  test("root, malformed subnet ids and conflicting filters never widen the feed", () => {
+    for (const pool_tax_netuid of [0, "", false, -1, 65536, "x"]) {
+      assert.equal(
+        chainEventsQueryError({ limit: 2, pool_tax_netuid }),
+        "pool_tax_netuid",
+      );
+    }
+    for (const bad of [{ pallet: "Swap" }, { method: "StakeAdded" }]) {
+      assert.equal(
+        chainEventsQueryError({ limit: 2, pool_tax_netuid: 1, ...bad }),
+        "pool_tax_netuid",
+      );
+    }
+  });
+});
+
 describe("one block of the feed", () => {
   test("filters pallet, method and extrinsic and seeks by event index", async () => {
     blockRead.mockResolvedValue({
