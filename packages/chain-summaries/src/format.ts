@@ -14,6 +14,36 @@ export function formatTao(v?: number | null): string {
   return formatBalance(v, "τ");
 }
 
+/** JSON preserves large SCALE integers as decimal strings. Reject any number
+ * whose low bits have already been lost, even when it looks integral. */
+export function unsigned(raw: unknown, bits: 32 | 64 | 128 = 64): bigint | null {
+  const value = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw;
+  if (typeof value !== "string" && !(typeof value === "number" && Number.isSafeInteger(value)))
+    return null;
+  const digits = String(value);
+  if (!/^(0|[1-9][0-9]{0,38})$/.test(digits)) return null;
+  const n = BigInt(digits);
+  const limit = 1n << BigInt(bits);
+  return n < limit ? n : null;
+}
+
+function decimal(value: bigint, places: number): string {
+  const padded = value.toString().padStart(places + 1, "0");
+  const fraction = padded.slice(-places).replace(/0+$/, "");
+  return padded.slice(0, -places) + (fraction ? "." + fraction : "");
+}
+
+export function exactBalance(raw: unknown): string | null {
+  const amount = unsigned(raw);
+  return amount === null ? null : decimal(amount, 9);
+}
+
+/** U64F64 stores x * 2^64. Multiplying by 5^64 gives an exact base-ten scale. */
+export function fixed64(value: unknown): string | null {
+  const bits = unsigned((value as { bits?: unknown } | null)?.bits, 128);
+  return bits === null ? null : decimal(bits * 5n ** 64n, 64);
+}
+
 export function formatBalance(v: number | null | undefined, unit: "τ" | "α"): string {
   if (v == null || !Number.isFinite(v)) return "—";
   const magnitude = Math.abs(v);
