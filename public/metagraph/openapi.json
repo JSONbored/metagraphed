@@ -13067,6 +13067,11 @@
               "open_slots": 1,
               "owner_coldkey": "example",
               "owner_hotkey": "example",
+              "pending_pool_tax": {
+                "alpha_recycled_rao": "1844674407370955161",
+                "start_block": "1844674407370955161",
+                "tao_removed_rao": "1844674407370955161"
+              },
               "registered_at_block": 5000000,
               "registration_allowed": false,
               "registration_allowed_pinned": false,
@@ -43502,6 +43507,40 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "pending_pool_tax": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "SubtensorModule.PendingPoolLiquidityTax at chain_state.block, available since runtime 509. Exact decimal strings for charges awaiting a PoolLiquidityTaxed summary. The runtime clears this accumulator when it reports the interval. Null or absent when no pending reading is available.",
+                      "properties": {
+                        "alpha_recycled_rao": {
+                          "description": "Alpha already recycled from the reserve in atomic units (one billion per alpha).",
+                          "pattern": "^(0|[1-9][0-9]{0,19})$",
+                          "type": "string"
+                        },
+                        "start_block": {
+                          "description": "First block included in this pending pool tax total, inclusive.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})$",
+                          "type": "string"
+                        },
+                        "tao_removed_rao": {
+                          "description": "TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start_block",
+                        "tao_removed_rao",
+                        "alpha_recycled_rao"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "tao_in_emission": {
                   "description": "Stage 8, measured: the TAO injected into the subnet's pool this block.",
                   "type": [
@@ -63121,6 +63160,40 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "pending_pool_tax": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "description": "SubtensorModule.PendingPoolLiquidityTax at chain_state.block, available since runtime 509. Exact decimal strings for charges awaiting a PoolLiquidityTaxed summary. The runtime clears this accumulator when it reports the interval. Null or absent when no pending reading is available.",
+                "properties": {
+                  "alpha_recycled_rao": {
+                    "description": "Alpha already recycled from the reserve in atomic units (one billion per alpha).",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$",
+                    "type": "string"
+                  },
+                  "start_block": {
+                    "description": "First block included in this pending pool tax total, inclusive.",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$",
+                    "type": "string"
+                  },
+                  "tao_removed_rao": {
+                    "description": "TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it.",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "start_block",
+                  "tao_removed_rao",
+                  "alpha_recycled_rao"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "registered_at_block": {

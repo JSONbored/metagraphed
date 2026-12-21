@@ -73,7 +73,7 @@ describe("pool liquidity tax", () => {
       expect(html).toContain("/blocks/9765000");
       expect(html).toContain("through 9,767,059");
       expect(html).toContain("removed 9007199.254740993τ");
-      expect(html).toContain("0.000000001 α recycled");
+      expect(html).toContain("recycled 0.000000001 α");
     }
     expect(await withTax({ ...amounts, tao_removed_rao: "0" })).toContain("removed 0τ");
   });

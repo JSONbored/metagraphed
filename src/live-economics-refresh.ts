@@ -295,8 +295,9 @@ function decodePendingPoolTax(
   block: number,
 ): PendingPoolTax | null {
   if (!raw || !/^0x[0-9a-fA-F]{48}$/.test(raw)) return null;
-  const [start, tao, alpha] = decode(raw, (s) =>
-    [s.uint(8), s.uint(8), s.uint(8)] as const,
+  const [start, tao, alpha] = decode(
+    raw,
+    (s) => [s.uint(8), s.uint(8), s.uint(8)] as const,
   );
   if (start === 0n || start > BigInt(block)) return null;
   return {

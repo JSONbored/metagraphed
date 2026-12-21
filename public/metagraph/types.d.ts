@@ -11723,6 +11723,14 @@ export interface components {
                 /** @description SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price. */
                 moving_price?: number | null;
                 netuid: number;
+                pending_pool_tax?: {
+                    /** @description Alpha already recycled from the reserve in atomic units (one billion per alpha). */
+                    alpha_recycled_rao: string;
+                    /** @description First block included in this pending pool tax total, inclusive. */
+                    start_block: string;
+                    /** @description TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it. */
+                    tao_removed_rao: string;
+                } | null;
                 /** @description Stage 8, measured: the TAO injected into the subnet's pool this block. */
                 tao_in_emission: number | null;
                 /** @description Their sum -- the subnet's whole TAO intake this block. Null unless both channels were actually read. */
@@ -15920,6 +15928,14 @@ export interface components {
             open_slots?: number | null;
             owner_coldkey: string | null;
             owner_hotkey: string | null;
+            pending_pool_tax?: {
+                /** @description Alpha already recycled from the reserve in atomic units (one billion per alpha). */
+                alpha_recycled_rao: string;
+                /** @description First block included in this pending pool tax total, inclusive. */
+                start_block: string;
+                /** @description TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it. */
+                tao_removed_rao: string;
+            } | null;
             /** @description SubtensorModule.NetworkRegisteredAt -- the SUBNET's registration height, read in this same pinned sweep. Both the immunity clock's start and the deregistration order's tie-break. Not a neuron's registration block, and not the registry index's field of the same name, which is a publish cycle behind this one. */
             registered_at_block?: number | null;
             registration_allowed: boolean;
@@ -24758,6 +24774,11 @@ export interface operations {
                      *           "open_slots": 1,
                      *           "owner_coldkey": "example",
                      *           "owner_hotkey": "example",
+                     *           "pending_pool_tax": {
+                     *             "alpha_recycled_rao": "1844674407370955161",
+                     *             "start_block": "1844674407370955161",
+                     *             "tao_removed_rao": "1844674407370955161"
+                     *           },
                      *           "registered_at_block": 5000000,
                      *           "registration_allowed": false,
                      *           "registration_allowed_pinned": false,
@@ -52647,6 +52668,11 @@ export interface operations {
                      *           "open_slots": 1,
                      *           "owner_coldkey": "example",
                      *           "owner_hotkey": "example",
+                     *           "pending_pool_tax": {
+                     *             "alpha_recycled_rao": "1844674407370955161",
+                     *             "start_block": "1844674407370955161",
+                     *             "tao_removed_rao": "1844674407370955161"
+                     *           },
                      *           "registered_at_block": 5000000,
                      *           "registration_allowed": false,
                      *           "registration_allowed_pinned": false,
