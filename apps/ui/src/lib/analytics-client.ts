@@ -1,4 +1,15 @@
 import posthog from "posthog-js";
+import { analyticsUrl } from "./analytics-url";
+
+// Persisted entry and referrer properties can predate the current SDK settings.
+function cleanUrls(properties: unknown) {
+  if (!properties || typeof properties !== "object") return;
+  for (const [key, value] of Object.entries(properties)) {
+    if (typeof value === "string" && /(?:^|[_$])(?:url|referrer|href)$/i.test(key)) {
+      Reflect.set(properties, key, analyticsUrl(value));
+    }
+  }
+}
 
 // First-party proxy path (src/server.ts), never PostHog's own domain
 // directly -- see this module's own header comment. Overridable for local
@@ -67,9 +78,27 @@ export function initializeClient(token: string, blockReplay: boolean) {
     // admitClientException() budget now governs both paths. Returning
     // null drops the event client-side, which means it is never ingested
     // and therefore never billed (PostHog bills ingested $exception
-    // events; a drop before send costs nothing). Non-exception events
-    // pass through untouched.
+    // events; a drop before send costs nothing).
+    mask_personal_data_properties: true,
+    custom_personal_data_properties: [
+      "q",
+      "query",
+      "question",
+      "search",
+      "prompt",
+      "token",
+      "key",
+      "email",
+      "code",
+      "api_key",
+    ],
+    disable_capture_url_hashes: true,
     before_send: (event) => {
+      cleanUrls(event?.properties);
+      cleanUrls(event?.properties?.$set);
+      cleanUrls(event?.properties?.$set_once);
+      cleanUrls(event?.$set);
+      cleanUrls(event?.$set_once);
       if (event?.event !== "$exception") return event;
       if (isNativeBridgeRejection(event.properties)) return null;
       const values = event.properties?.["$exception_values"];
