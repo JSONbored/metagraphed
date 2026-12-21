@@ -156,6 +156,11 @@ export const ECONOMICS_FIELD_SOURCES = {
     storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
     read_at: "chain_state.block",
   },
+  pending_pool_tax: {
+    kind: "measured",
+    storage: "SubtensorModule.PendingPoolLiquidityTax",
+    read_at: "chain_state.block",
+  },
   // Runtime 508's measured alpha-staker yield, absent before a subnet's
   // first sample and on captures of earlier runtimes.
   staker_yield_bps: {
@@ -292,6 +297,7 @@ export const ECONOMICS_FIELD_SOURCES_LIVE_KV = {
   emission_flow_gate_multiplier: pinned(
     "SubnetInfoRuntimeApi.get_all_emission_gate_info",
   ),
+  pending_pool_tax: pinned("SubtensorModule.PendingPoolLiquidityTax"),
   staker_yield_bps: pinned("SubtensorModule.SubnetStakerYieldEma"),
   registered_at_block: pinned("SubtensorModule.NetworkRegisteredAt"),
   subnet_mechanism: pinned("SubtensorModule.SubnetMechanism"),

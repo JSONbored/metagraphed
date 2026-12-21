@@ -436,6 +436,24 @@ export const FlowParamsSchema = z
     "Effective parameters from SubnetInfoRuntimeApi.get_flow_params at chain_state.block from runtime 509. Fixed-point values and u64 integers are exact decimal strings. Omitted when unavailable.",
   );
 export type FlowParams = z.infer<typeof FlowParamsSchema>;
+const PoolTaxWord = z.string().regex(/^(0|[1-9][0-9]{0,19})$/);
+export const PendingPoolTaxSchema = z
+  .object({
+    start_block: PoolTaxWord.describe(
+      "First block included in this pending pool tax total, inclusive.",
+    ),
+    tao_removed_rao: PoolTaxWord.describe(
+      "TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it.",
+    ),
+    alpha_recycled_rao: PoolTaxWord.describe(
+      "Alpha already recycled from the reserve in atomic units (one billion per alpha).",
+    ),
+  })
+  .strict()
+  .describe(
+    "SubtensorModule.PendingPoolLiquidityTax at chain_state.block, available since runtime 509. Exact decimal strings for charges awaiting a PoolLiquidityTaxed summary. The runtime clears this accumulator when it reports the interval. Null or absent when no pending reading is available.",
+  );
+export type PendingPoolTax = z.infer<typeof PendingPoolTaxSchema>;
 
 export const SubnetEconomicsSchema = z
   .object({
@@ -614,6 +632,7 @@ export const SubnetEconomicsSchema = z
       .describe(
         "Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier.",
       ),
+    pending_pool_tax: PendingPoolTaxSchema.nullable().optional(),
     staker_yield_bps: z
       .number()
       .min(0)

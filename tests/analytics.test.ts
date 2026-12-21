@@ -2231,7 +2231,12 @@ describe("emission-pipeline route", () => {
     assert.notEqual(r2.body.data.subnets[0].spot_price_tao, undefined);
   });
 
-  test("returns the pinned gate inspection unchanged in economics and the pipeline", async () => {
+  test("returns pinned gate and pending tax readings unchanged in economics and the pipeline", async () => {
+    const pending_pool_tax = {
+      start_block: "9759910",
+      tao_removed_rao: "9007199254740993",
+      alpha_recycled_rao: "5",
+    };
     const emission_gate = {
       raw_price_tao: "0.5",
       unmatured_rao: "9007199254740993.5",
@@ -2249,6 +2254,7 @@ describe("emission-pipeline route", () => {
         {
           ...ECONOMICS_SUBNETS[1],
           emission_gate,
+          pending_pool_tax,
           emission_effective_price: 0.375,
         },
       ],
@@ -2261,6 +2267,12 @@ describe("emission-pipeline route", () => {
     assert.equal(economics.status, 200);
     const subnet = economics.body.data.subnets.find((s) => s.netuid === 2);
     assert.deepEqual(subnet?.emission_gate, emission_gate);
+    assert.deepEqual(subnet?.pending_pool_tax, pending_pool_tax);
+    assert.deepEqual(economics.body.data.field_sources?.pending_pool_tax, {
+      kind: "measured",
+      storage: "SubtensorModule.PendingPoolLiquidityTax",
+      read_at: "chain_state.block",
+    });
     const pipeline = await getJson(
       "https://api.metagraph.sh/api/v1/chain/emission-pipeline?netuid=2",
       env,
@@ -2271,6 +2283,10 @@ describe("emission-pipeline route", () => {
     assert.deepEqual(
       pipeline.body.data.subnets[0].emission_gate,
       emission_gate,
+    );
+    assert.deepEqual(
+      pipeline.body.data.subnets[0].pending_pool_tax,
+      pending_pool_tax,
     );
   });
 

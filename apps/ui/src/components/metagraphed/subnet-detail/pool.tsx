@@ -78,6 +78,7 @@ export function PoolEvidence({
     enabled: nearViewport && netuid > 0,
     retry: 0,
   });
+  const pipeline = tax.isError ? null : verifiedPipeline(tax.data?.data);
   const hydrated = useHydrated();
   const loading = nearViewport && (!hydrated || swap.isPending || assets.isPending);
   const pool = loading ? null : (swap.data?.data.swap ?? null);
@@ -148,7 +149,8 @@ export function PoolEvidence({
         <PoolTaxEvidence
           netuid={netuid}
           pending={tax.isPending}
-          state={tax.isError ? undefined : verifiedPipeline(tax.data?.data)?.chain_state}
+          state={pipeline?.chain_state}
+          pendingTax={pipeline?.subnets.find((row) => row.netuid === netuid)?.pending_pool_tax}
         />
       ) : null}
       {nearViewport && assets.isError ? (

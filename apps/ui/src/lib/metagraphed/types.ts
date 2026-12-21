@@ -4669,6 +4669,11 @@ export interface EmissionPipelineChainState {
  */
 export interface EmissionPipelineSubnet {
   netuid: number;
+  pending_pool_tax?: {
+    start_block: string;
+    tao_removed_rao: string;
+    alpha_recycled_rao: string;
+  } | null;
   ineligible_reason: string | null;
   /** Stage 1: the published price share (`emission_share`), before any gate. */
   emission_share: number | null;

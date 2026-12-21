@@ -2285,8 +2285,21 @@ function normalizeEmissionPipelineSubnet(raw: unknown): EmissionPipelineSubnet |
   if (!isRecord(raw)) return null;
   const netuid = firstFiniteNumber(raw.netuid);
   if (netuid == null) return null;
+  const tax = isRecord(raw.pending_pool_tax) ? raw.pending_pool_tax : null;
+  const start = unsignedText(tax?.start_block);
+  const tao = unsignedText(tax?.tao_removed_rao);
+  const alpha = unsignedText(tax?.alpha_recycled_rao);
   return {
     netuid,
+    ...(netuid > 0 && start !== null && tao !== null && alpha !== null
+      ? {
+          pending_pool_tax: {
+            start_block: start,
+            tao_removed_rao: tao,
+            alpha_recycled_rao: alpha,
+          },
+        }
+      : {}),
     ineligible_reason: firstString(raw.ineligible_reason) ?? null,
     emission_share: firstFiniteNumber(raw.emission_share) ?? null,
     miner_burned: firstFiniteNumber(raw.miner_burned) ?? null,

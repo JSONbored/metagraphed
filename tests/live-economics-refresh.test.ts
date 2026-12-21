@@ -73,6 +73,7 @@ type MapName = keyof typeof ECONOMICS_STORAGE_MAPS;
 
 const PREFIX = "658faa385070e074c85bf6b568cf0555";
 const ADDED = "0e30450fc4d507a846032a7fa65d9a43";
+const PENDING_TAX = "0600f524fd5f543c88470e23c93948a9";
 const TOTAL = "5f3bb7bcd0a076a48abf8c256d221721";
 const BLOCK_NUMBER = 8_755_519;
 const BLOCK_HASH =
@@ -184,6 +185,7 @@ const NETUID_9: Partial<Record<MapName, string>> = { tao_in_pool: u64(7n) };
 
 interface ChainState {
   members?: Record<number, string>;
+  pendingTax?: Record<number, string>;
   total?: string | null;
   maps: Partial<Record<MapName, Record<number, string>>>;
   values: Partial<Record<keyof typeof ECONOMICS_STORAGE_VALUES, string | null>>;
@@ -257,6 +259,7 @@ function chainFetch(chain: ChainState): {
     ]),
   );
   mapByHash.set(ADDED, members);
+  mapByHash.set(PENDING_TAX, chain.pendingTax ?? {});
   valueByHash.set(
     TOTAL,
     chain.total === undefined
@@ -1375,6 +1378,73 @@ test("native live economics reads the aggregate capability before relational own
   assert.equal(aggregateRows.mock.calls.length, 1);
   assert.equal(queries.length, 2);
 });
+describe("pending pool tax at the pinned post-state", () => {
+  const tuple = (start: bigint, tao: bigint, alpha: bigint) =>
+    u64(start) + u64(tao).slice(2) + u64(alpha).slice(2);
+  const read = async (spec: number, height: number, raw: string) => {
+    const chain = defaultChain();
+    chain.header = { number: "0x" + height.toString(16) };
+    chain.spec = spec;
+    chain.gateInfo = gateInfos([]);
+    chain.pendingTax = { 0: raw, 64: raw };
+    const { env, readArtifact, puts } = harness();
+    const { impl, calls } = chainFetch(chain);
+    const result = await refreshLiveEconomics(env, {
+      readArtifact,
+      fetchImpl: impl,
+      now: NOW,
+    });
+    assert.equal(result.ok, true);
+    const blob = JSON.parse(puts[0]!.value);
+    const row = (netuid: number) =>
+      SubnetEconomicsSchema.parse(
+        blob.subnets.find((r: Row) => r.netuid === netuid),
+      );
+    const prefix = "0x" + PREFIX + PENDING_TAX;
+    const batches = calls.filter(
+      (c) =>
+        c.method === "state_queryStorageAt" &&
+        (c.params[0] as string[]).some((key) => key.startsWith(prefix)),
+    );
+    assert.deepEqual(
+      batches.map((c) => c.params),
+      spec < 509
+        ? []
+        : [[[0, 9, 64].map((n) => prefix + u16(n).slice(2)), BLOCK_HASH]],
+    );
+    assert.equal(row(0).pending_pool_tax, undefined);
+    assert.equal(row(9).pending_pool_tax, spec < 509 ? undefined : null);
+    return row(64).pending_pool_tax;
+  };
+
+  test("one pinned batch from 509, preserving both u64 quantities without a gate row", async () => {
+    const exact = tuple(9_750_433n, 9_007_199_254_740_993n, (1n << 64n) - 1n);
+    assert.equal(await read(508, 9_750_432, exact), undefined);
+    assert.deepEqual(await read(509, 9_750_433, exact), {
+      start_block: "9750433",
+      tao_removed_rao: "9007199254740993",
+      alpha_recycled_rao: "18446744073709551615",
+    });
+    assert.deepEqual(await read(600, 9_760_000, tuple(9_759_930n, 0n, 1n)), {
+      start_block: "9759930",
+      tao_removed_rao: "0",
+      alpha_recycled_rao: "1",
+    });
+  });
+
+  test("malformed and future intervals cannot become measured totals", async () => {
+    const valid = tuple(9_759_930n, 3n, 2n);
+    for (const raw of [
+      valid.slice(0, -2),
+      valid + "00",
+      tuple(0n, 1n, 2n),
+      tuple(9_760_001n, 1n, 2n),
+    ]) {
+      assert.equal(await read(600, 9_760_000, raw), null);
+    }
+  });
+});
+
 describe("runtime 509+ maturity and gate switches", () => {
   test.each([
     { height: 9_750_432, spec: 508, inspect: false },

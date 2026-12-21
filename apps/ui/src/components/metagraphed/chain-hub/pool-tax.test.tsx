@@ -35,6 +35,64 @@ const report = (args: unknown) =>
     />,
   );
 describe("pool liquidity tax", () => {
+  const amounts = {
+    start_block: "9765000",
+    tao_removed_rao: "9007199254740993",
+    alpha_recycled_rao: "1",
+  };
+  const withTax = async (
+    tax: unknown,
+    spec = 600,
+    netuid = 18,
+    pending = false,
+    hash = "0x" + "a".repeat(64),
+  ) => {
+    const sample = normalizeEmissionPipeline({
+      chain_state: {
+        block: 9767059,
+        block_hash: hash,
+        spec_version: spec,
+        pool_liquidity_tax_bps: 0,
+      },
+      subnets: [{ netuid, pending_pool_tax: tax }],
+    });
+    return render(
+      <PoolTaxEvidence
+        state={sample.chain_state}
+        netuid={netuid}
+        pending={pending}
+        pendingTax={sample.subnets[0]?.pending_pool_tax}
+      />,
+    );
+  };
+  it("shows previously charged amounts awaiting a report even after the rate is disabled", async () => {
+    for (const spec of [509, 600]) {
+      const html = await withTax(amounts, spec);
+      expect(html).toContain("off (0%)");
+      expect(html).toContain("Awaiting a tax report");
+      expect(html).toContain("/blocks/9765000");
+      expect(html).toContain("through 9,767,059");
+      expect(html).toContain("removed 9007199.254740993τ");
+      expect(html).toContain("0.000000001 α recycled");
+    }
+    expect(await withTax({ ...amounts, tao_removed_rao: "0" })).toContain("removed 0τ");
+  });
+  it("withholds unpinned, malformed, missing and out-of-range readings", async () => {
+    for (const html of await Promise.all([
+      withTax(null),
+      withTax({}),
+      withTax(amounts, 508),
+      withTax(amounts, 509, 0),
+      withTax(amounts, 600, 18, true),
+      withTax(amounts, 600, 18, false, "0x00"),
+      withTax({ ...amounts, start_block: "9767060" }),
+      withTax({ ...amounts, tao_removed_rao: -1 }),
+      withTax({ ...amounts, alpha_recycled_rao: "18446744073709551616" }),
+    ])) {
+      expect(html).not.toContain("Awaiting a tax report");
+    }
+  });
+
   it("links a measured annual rate to the source block and filtered reports", async () => {
     const html = await evidence(1800, 18);
     for (const label of [

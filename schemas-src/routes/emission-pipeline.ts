@@ -9,6 +9,7 @@ import {
   CreditedFlowSchema,
   EmissionGateSchema,
   FieldSourcesSchema,
+  PendingPoolTaxSchema,
 } from "../shared.ts";
 
 /** A fraction of block emission. Null where stage 0 excluded the subnet. */
@@ -51,6 +52,7 @@ export const SubnetEmissionDecompositionSchema = z
       ),
     emission_gate: EmissionGateSchema.nullable().optional(),
     credited_flow: CreditedFlowSchema.nullable().optional(),
+    pending_pool_tax: PendingPoolTaxSchema.nullable().optional(),
     /** This route reconstructs Stage 1; legacy economics uses another denominator. */
     emission_share: ShareSchema.describe(PIPELINE_EMISSION_SHARE_DESCRIPTION),
     /** Stage 2 input. A FRACTION in [0,1] (U96F32), never an amount. */

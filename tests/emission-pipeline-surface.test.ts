@@ -80,6 +80,11 @@ describe("emission-pipeline surface — projectEmissionPipeline", () => {
       kind: "measured",
       storage: "SubnetInfoRuntimeApi.get_all_credited_flow",
     });
+    assert.equal(data.subnets[0].pending_pool_tax, null);
+    assert.deepEqual(data.field_sources.pending_pool_tax, {
+      kind: "measured",
+      storage: "SubtensorModule.PendingPoolLiquidityTax",
+    });
     assert.deepEqual(data.field_sources.emission_gate, {
       kind: "measured",
       storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
@@ -433,6 +438,7 @@ const GQL_ROWS_QUERY = `{
       netuid ineligible_reason moving_price emission_share miner_burned weighted_share
       emission_gate { flow_rank }
       credited_flow { flow_rank }
+      pending_pool_tax { start_block }
       gated_share emission_enabled final_share gate_delta distance_to_bar
       tao_in_emission excess_tao tao_total liquidity_fraction
       alpha_in_emission alpha_out_emission
@@ -572,6 +578,43 @@ describe("emission-pipeline surface — MCP", () => {
 });
 
 describe("emission-pipeline surface — tri-surface parity", () => {
+  test("pending tax remains separate from reported events and absent measurements", async () => {
+    const pending_pool_tax = {
+      start_block: "9759920",
+      tao_removed_rao: "9007199254740993",
+      alpha_recycled_rao: "1",
+    };
+    const economics = {
+      chain_state: { ...CHAIN_STATE, block: 9_760_000, spec_version: 600 },
+      subnets: [SUBNETS[0], { ...SUBNETS[1], pending_pool_tax }],
+    };
+    const expected = [
+      { netuid: 1, pending_pool_tax: null },
+      { netuid: 2, pending_pool_tax },
+    ];
+    const fields = ["netuid", "pending_pool_tax"];
+    const shared = projectEmissionPipeline(economics)!;
+    assert.deepEqual(
+      narrowEmissionPipeline(shared, { fields }).subnets,
+      expected,
+    );
+    const mcp = await callTool({ fields: fields.join(",") }, economics);
+    assert.deepEqual(mcp.structuredContent.subnets, expected);
+    const body = await gql(
+      `{
+        emission_pipeline {
+          subnets {
+            netuid
+            pending_pool_tax { start_block tao_removed_rao alpha_recycled_rao }
+          }
+        }
+      }`,
+      graphqlEnv(economics),
+    );
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.emission_pipeline.subnets, expected);
+  });
+
   test("preserves exact runtime inspection and a missing row across all three surfaces", async () => {
     const inspection = {
       raw_price_tao: "0.5",
