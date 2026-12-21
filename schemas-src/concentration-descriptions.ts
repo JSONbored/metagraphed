@@ -10,13 +10,13 @@ export const NETWORK_EMISSION_DESCRIPTION =
   " The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency.";
 
 export const GROUPING_DESCRIPTION =
-  "Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit.";
+  "Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit.";
 
 export const CONCENTRATION_METRICS_DESCRIPTION =
   "Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured.";
 
 export const NETWORK_CONCENTRATION_DESCRIPTION =
-  "Network-wide concentration by UID, coldkey and validator permit, including Gini, HHI and top shares. " +
+  "Network-wide concentration by UID, controlling account and validator permit, including Gini, HHI and top shares. " +
   VOTING_WEIGHT_DESCRIPTION +
   " " +
   NETWORK_EMISSION_DESCRIPTION +
@@ -26,7 +26,7 @@ export const NETWORK_CONCENTRATION_DESCRIPTION =
   CONCENTRATION_METRICS_DESCRIPTION;
 
 export const SUBNET_CONCENTRATION_DESCRIPTION =
-  "Concentration within one subnet by UID, coldkey and validator permit, including Gini, HHI and top shares. " +
+  "Concentration within one subnet by UID, controlling account and validator permit, including Gini, HHI and top shares. " +
   VOTING_WEIGHT_DESCRIPTION +
   " " +
   EMISSION_UNIT_DESCRIPTION +
@@ -55,7 +55,7 @@ export const SUBNET_CONCENTRATION_HISTORY_DESCRIPTION =
   EMISSION_UNIT_DESCRIPTION;
 
 export const CONCENTRATION_LENS_DESCRIPTION =
-  "Choose emission (default) or stake for per-UID distributions, entity_emission or entity_stake to group by coldkey, or validator_stake for permitted UIDs. Emission rankings exclude identified burn UIDs. " +
+  "Choose emission (default) or stake for per-UID distributions, entity_emission or entity_stake to group by controlling account, or validator_stake for permitted UIDs. Emission rankings exclude identified burn UIDs. " +
   VOTING_WEIGHT_DESCRIPTION +
   " " +
   EMISSION_UNIT_DESCRIPTION;
@@ -67,10 +67,10 @@ export const CONCENTRATION_ORDER_DESCRIPTION =
   "Defaults to asc for gini, top_1pct_share and netuid, and desc for nakamoto_coefficient, holders and total. Unmeasured distributions sort last in either direction.";
 
 export const ENTITY_COUNT_DESCRIPTION =
-  "Distinct reported coldkeys plus one group per UID with no reported coldkey. A person can control several coldkeys.";
+  "Distinct reported coldkeys plus one group per UID with no reported coldkey (controlling account). A person can control several coldkeys.";
 
 export const UIDS_PER_ENTITY_DESCRIPTION =
-  "UID count divided by the number of coldkey groups. Null when there are no groups.";
+  "UID count divided by the number of controlling account groups. Null when there are no groups.";
 
 export const CONCENTRATION_FIELD_DESCRIPTIONS = {
   holders:

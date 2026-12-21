@@ -476,7 +476,7 @@ type Query {
   subnet_performance_history(netuid: Int!, window: String): SubnetPerformanceHistory!
 
   """
-  Concentration within one subnet by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. Mirrors GET /api/v1/subnets/{netuid}/concentration.
+  Concentration within one subnet by UID, controlling account and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. Mirrors GET /api/v1/subnets/{netuid}/concentration.
   """
   subnet_concentration(netuid: Int!): SubnetConcentration!
 
@@ -491,7 +491,7 @@ type Query {
   chain_holders(sort: String, limit: Int): ChainHolders!
 
   """
-  Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Mirrors GET /api/v1/chain/concentration/history.
+  Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Mirrors GET /api/v1/chain/concentration/history.
   """
   chain_concentration_history(window: String): ChainConcentrationHistory!
 
@@ -1086,7 +1086,7 @@ type Query {
   chain_yield: ChainYield!
 
   """
-  Network-wide concentration by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. Mirrors GET /api/v1/chain/concentration.
+  Network-wide concentration by UID, controlling account and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. Mirrors GET /api/v1/chain/concentration.
   """
   chain_concentration: ChainConcentration!
 
@@ -6367,7 +6367,7 @@ type SubnetPerformanceHistoryPoint {
 }
 
 """
-Concentration within one subnet by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured.
+Concentration within one subnet by UID, controlling account and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured.
 """
 type SubnetConcentration {
   schema_version: Int!
@@ -6375,12 +6375,12 @@ type SubnetConcentration {
   neuron_count: Int!
 
   """
-  Distinct reported coldkeys plus one group per UID with no reported coldkey. A person can control several coldkeys.
+  Distinct reported coldkeys plus one group per UID with no reported coldkey (controlling account). A person can control several coldkeys.
   """
   entity_count: Int!
 
   """
-  UID count divided by the number of coldkey groups. Null when there are no groups.
+  UID count divided by the number of controlling account groups. Null when there are no groups.
   """
   uids_per_entity: Float
   captured_at: String
@@ -6396,12 +6396,12 @@ type SubnetConcentration {
   emission: ConcentrationMetrics
 
   """
-  Summed by coldkey. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint.
+  Summed across UIDs with matching coldkeys. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint.
   """
   entity_stake: ConcentrationMetrics
 
   """
-  Summed by coldkey. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere.
+  Summed across UIDs with matching coldkeys. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere.
   """
   entity_emission: ConcentrationMetrics
 
@@ -6540,7 +6540,7 @@ type ChainHoldersSubnet {
 }
 
 """
-Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit.
+Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit.
 """
 type ChainConcentrationHistory {
   schema_version: Int!
@@ -6581,7 +6581,7 @@ type ChainConcentrationHistoryPoint {
   subnet_count: Int
 
   """
-  Distinct reported coldkeys plus one group per UID with no reported coldkey. A person can control several coldkeys.
+  Distinct reported coldkeys plus one group per UID with no reported coldkey (controlling account). A person can control several coldkeys.
   """
   entity_count: Int
 
@@ -6596,7 +6596,7 @@ type ChainConcentrationHistoryPoint {
   builder_version: Int
 
   """
-  UID count divided by the number of coldkey groups. Null when there are no groups.
+  UID count divided by the number of controlling account groups. Null when there are no groups.
   """
   uids_per_entity: Float
 
@@ -6611,12 +6611,12 @@ type ChainConcentrationHistoryPoint {
   emission: ChainConcentrationScorecard
 
   """
-  Summed by coldkey. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint.
+  Summed across UIDs with matching coldkeys. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint.
   """
   entity_stake: ChainConcentrationScorecard
 
   """
-  Summed by coldkey. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency.
+  Summed across UIDs with matching coldkeys. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency.
   """
   entity_emission: ChainConcentrationScorecard
 
@@ -12532,7 +12532,7 @@ type YieldDistribution {
 }
 
 """
-Network-wide concentration by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured.
+Network-wide concentration by UID, controlling account and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured.
 """
 type ChainConcentration {
   schema_version: Int!
@@ -12542,12 +12542,12 @@ type ChainConcentration {
   neuron_count: Int!
 
   """
-  Distinct reported coldkeys plus one group per UID with no reported coldkey. A person can control several coldkeys.
+  Distinct reported coldkeys plus one group per UID with no reported coldkey (controlling account). A person can control several coldkeys.
   """
   entity_count: Int!
 
   """
-  UID count divided by the number of coldkey groups. Null when there are no groups.
+  UID count divided by the number of controlling account groups. Null when there are no groups.
   """
   uids_per_entity: Float
   captured_at: String
@@ -12563,12 +12563,12 @@ type ChainConcentration {
   emission: ConcentrationMetrics
 
   """
-  Summed by coldkey. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint.
+  Summed across UIDs with matching coldkeys. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint.
   """
   entity_stake: ConcentrationMetrics
 
   """
-  Summed by coldkey. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency.
+  Summed across UIDs with matching coldkeys. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency.
   """
   entity_emission: ConcentrationMetrics
 

@@ -44,7 +44,7 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Commitments](/docs/api-reference/subnets/subnet-commitments) — `GET /api/v1/subnets/{netuid}/commitments`\
   Fetch what a subnet's miners and validators have published on chain (MET-7365, runtime spec 497): each hotkey's current commitment — the deposit and Data fields it set with Commitments.set_commitment, such as model revisions, peer ids, endpoints, content hashes and timelocked payloads, each with its bytes and its text where printable — and the timelock payloads the chain has revealed for it.
 - [Subnet Concentration](/docs/api-reference/subnets/subnet-concentration) — `GET /api/v1/subnets/{netuid}/concentration`\
-  Concentration within one subnet by UID, coldkey and validator permit, including Gini, HHI and top shares.
+  Concentration within one subnet by UID, controlling account and validator permit, including Gini, HHI and top shares.
 - [Subnet Concentration History](/docs/api-reference/subnets/subnet-concentration-history) — `GET /api/v1/subnets/{netuid}/concentration/history`\
   Daily per-UID Gini, Nakamoto coefficient and top 10% share for one subnet over 7d, 30d (default) or 90d, newest first.
 - [Subnet Conviction](/docs/api-reference/subnets/subnet-conviction) — `GET /api/v1/subnets/{netuid}/conviction`\

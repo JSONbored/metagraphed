@@ -91,10 +91,10 @@ export const ChainConcentrationHistoryPointSchema = z
       "Per UID. " + NETWORK_EMISSION_DESCRIPTION,
     ),
     entity_stake: ChainConcentrationScorecardSchema.nullable().describe(
-      "Summed by coldkey. " + VOTING_WEIGHT_DESCRIPTION,
+      "Summed across UIDs with matching coldkeys. " + VOTING_WEIGHT_DESCRIPTION,
     ),
     entity_emission: ChainConcentrationScorecardSchema.nullable().describe(
-      "Summed by coldkey. " + NETWORK_EMISSION_DESCRIPTION,
+      "Summed across UIDs with matching coldkeys. " + NETWORK_EMISSION_DESCRIPTION,
     ),
     validator_stake: ChainConcentrationScorecardSchema.nullable().describe(
       "Per UID with a validator permit. " + VOTING_WEIGHT_DESCRIPTION,
