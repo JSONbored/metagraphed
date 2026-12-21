@@ -631,62 +631,66 @@ function removalMode(args) {
   const mode = callArgValue(args, "mode");
   return mode === "Burn" || mode === "Recycle" ? mode : null;
 }
-var settings = [
-  [
-    "staker_yield_half_life_blocks",
-    "SubtensorModule.StakerYieldHalfLifeBlocksSet",
-    "staker yield EMA half-life",
-    blocks("blocks")
-  ],
-  ["tao_removal_mode", "SubtensorModule.TaoRemovalModeSet", "TAO removal mode", removalMode],
-  ["flow_decay_rate", "AdminUtils.FlowDecayRateSet", "flow decay time", blocks("blocks")],
-  [
-    "flow_maturity_rate",
-    "AdminUtils.FlowMaturityRateSet",
-    "liquid purchase maturity",
-    blocks("value")
-  ],
-  ["flow_cover_cap_bps", "AdminUtils.FlowCoverCapBpsSet", "flow cover cap", basisPoints],
-  [
-    "flow_short_min_hold",
-    "AdminUtils.FlowShortMinHoldSet",
-    "minimum short interest period",
-    blocks("value", true)
-  ],
-  [
-    "flow_pending_cover_bps",
-    "AdminUtils.FlowPendingCoverBpsSet",
-    "pending short cover weight",
-    basisPoints
-  ],
-  ["flow_burn_bonus_bps", "AdminUtils.FlowBurnBonusBpsSet", "flow burn bonus", basisPoints],
-  [
-    "flow_gate_temperature",
-    "AdminUtils.FlowGateTemperatureSet",
-    "flow gate temperature",
-    temperature
-  ],
-  [
-    "flow_price_maturity_lambda",
-    "AdminUtils.FlowPriceMaturityLambdaSet",
-    "price maturity discount strength",
-    (args) => fixed64(callArgValue(args, "value"))
-  ],
-  ["price_gate_enabled", "AdminUtils.PriceGateEnabledSet", "price gate", priceGate],
-  ["flow_lock_bonus_bps", "AdminUtils.FlowLockBonusBpsSet", "flow lock bonus", basisPoints]
-];
-var settingCalls = {};
-var settingEvents = {};
-for (const [call, event, label, render] of settings) {
-  settingCalls[`AdminUtils.sudo_set_${call}`] = (args) => {
-    const value = render(args);
-    return value === null ? null : `Requested to set ${label} to ${value}.`;
-  };
-  settingEvents[event] = (args) => {
-    const value = render(args);
-    return value === null ? null : `${label[0].toUpperCase()}${label.slice(1)} set to ${value}.`;
-  };
+function buildSettings() {
+  const settings = [
+    [
+      "staker_yield_half_life_blocks",
+      "SubtensorModule.StakerYieldHalfLifeBlocksSet",
+      "staker yield EMA half-life",
+      blocks("blocks")
+    ],
+    ["tao_removal_mode", "SubtensorModule.TaoRemovalModeSet", "TAO removal mode", removalMode],
+    ["flow_decay_rate", "AdminUtils.FlowDecayRateSet", "flow decay time", blocks("blocks")],
+    [
+      "flow_maturity_rate",
+      "AdminUtils.FlowMaturityRateSet",
+      "liquid purchase maturity",
+      blocks("value")
+    ],
+    ["flow_cover_cap_bps", "AdminUtils.FlowCoverCapBpsSet", "flow cover cap", basisPoints],
+    [
+      "flow_short_min_hold",
+      "AdminUtils.FlowShortMinHoldSet",
+      "minimum short interest period",
+      blocks("value", true)
+    ],
+    [
+      "flow_pending_cover_bps",
+      "AdminUtils.FlowPendingCoverBpsSet",
+      "pending short cover weight",
+      basisPoints
+    ],
+    ["flow_burn_bonus_bps", "AdminUtils.FlowBurnBonusBpsSet", "flow burn bonus", basisPoints],
+    [
+      "flow_gate_temperature",
+      "AdminUtils.FlowGateTemperatureSet",
+      "flow gate temperature",
+      temperature
+    ],
+    [
+      "flow_price_maturity_lambda",
+      "AdminUtils.FlowPriceMaturityLambdaSet",
+      "price maturity discount strength",
+      (args) => fixed64(callArgValue(args, "value"))
+    ],
+    ["price_gate_enabled", "AdminUtils.PriceGateEnabledSet", "price gate", priceGate],
+    ["flow_lock_bonus_bps", "AdminUtils.FlowLockBonusBpsSet", "flow lock bonus", basisPoints]
+  ];
+  const settingCalls = {};
+  const settingEvents = {};
+  for (const [call, event, label, render] of settings) {
+    settingCalls[`AdminUtils.sudo_set_${call}`] = (args) => {
+      const value = render(args);
+      return value === null ? null : `Requested to set ${label} to ${value}.`;
+    };
+    settingEvents[event] = (args) => {
+      const value = render(args);
+      return value === null ? null : `${label[0].toUpperCase()}${label.slice(1)} set to ${value}.`;
+    };
+  }
+  return { settingCalls, settingEvents };
 }
+var runtimeSettings = /* @__PURE__ */ buildSettings();
 
 // src/chain-summaries.ts
 function subnetLabel(netuid) {
@@ -822,7 +826,6 @@ function poolTaxRate(args) {
   return bps === 0 ? "off" : `${bps / 100}% (${bps} bps)`;
 }
 var CALL_TEMPLATES = {
-  ...settingCalls,
   "AdminUtils.sudo_enable_flow_gate": (args) => args && typeof args === "object" && Object.keys(args).length === 0 ? "Requested activation of the credited flow gate." : null,
   "AdminUtils.sudo_set_pool_liquidity_tax_bps": (args) => {
     const rate = poolTaxRate(args);
@@ -968,7 +971,8 @@ function batchSentence(callArgs, ctx) {
 }
 function summarizeCall(callModule, callFunction, callArgs, ctx = {}) {
   if (!callModule || !callFunction) return null;
-  const template = CALL_TEMPLATES[`${callModule}.${callFunction}`] ?? patternTemplate(callModule, callFunction);
+  const key = `${callModule}.${callFunction}`;
+  const template = CALL_TEMPLATES[key] ?? runtimeSettings.settingCalls[key] ?? patternTemplate(callModule, callFunction);
   if (!template) return null;
   try {
     return template(callArgs, ctx);
@@ -1032,7 +1036,6 @@ function rootCollateral(action) {
   };
 }
 var EVENT_TEMPLATES = {
-  ...settingEvents,
   "SubtensorModule.StakerYieldSample": (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const paid = exactBalance(callArgValue(args, "paid"));
@@ -1236,7 +1239,8 @@ var EVENT_TEMPLATES = {
 };
 function summarizeEvent(pallet, method, args) {
   if (!pallet || !method) return null;
-  const template = EVENT_TEMPLATES[`${pallet}.${method}`];
+  const key = `${pallet}.${method}`;
+  const template = EVENT_TEMPLATES[key] ?? runtimeSettings.settingEvents[key];
   if (!template) return null;
   try {
     return template(args);
@@ -1245,10 +1249,10 @@ function summarizeEvent(pallet, method, args) {
   }
 }
 function summarizableCallKeys() {
-  return Object.keys(CALL_TEMPLATES);
+  return [...Object.keys(runtimeSettings.settingCalls), ...Object.keys(CALL_TEMPLATES)];
 }
 function summarizableEventKeys() {
-  return Object.keys(EVENT_TEMPLATES);
+  return [...Object.keys(runtimeSettings.settingEvents), ...Object.keys(EVENT_TEMPLATES)];
 }
 
 // src/bytes.ts
