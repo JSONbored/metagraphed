@@ -75,9 +75,13 @@ function concentrationRows(
   performance: SubnetPerformance | undefined,
 ): ConcentrationRow[] {
   return [
-    { key: "stake", label: "Stake weight, per UID", card: concentration?.stake },
-    { key: "entity_stake", label: "Stake weight, per coldkey", card: concentration?.entity_stake },
-    { key: "validator_stake", label: "Validator stake", card: concentration?.validator_stake },
+    { key: "stake", label: "Voting weight, per UID", card: concentration?.stake },
+    { key: "entity_stake", label: "Voting weight, per coldkey", card: concentration?.entity_stake },
+    {
+      key: "validator_stake",
+      label: "Validator voting weight",
+      card: concentration?.validator_stake,
+    },
     { key: "emission", label: "Emission, per UID", card: concentration?.emission },
     {
       key: "entity_emission",
@@ -120,10 +124,10 @@ export function SubnetDistributionPage() {
   const performance = performanceQuery.data?.data;
   const metagraph = result.data;
   const neurons = metagraph.neurons;
-  const unit = netuid === 0 ? "τ" : "α";
+  const unit = metric === "stake" ? "" : netuid === 0 ? " τ" : " α";
   const meta = METRIC_META[metric];
   const format = (value: number | null) =>
-    value == null ? "—" : meta.scale === "ratio" ? scoreStr(value) : `${taoCompact(value)} ${unit}`;
+    value == null ? "—" : meta.scale === "ratio" ? scoreStr(value) : `${taoCompact(value)}${unit}`;
 
   const paths = useMemo(
     () => [
@@ -182,7 +186,7 @@ export function SubnetDistributionPage() {
       },
       ...binned.bins.map((bin) => ({
         key: bin.key,
-        label: `${meta.label} ${bin.label}${meta.scale === "amount" ? ` ${unit}` : ""}`,
+        label: `${meta.label} ${bin.label}${meta.scale === "amount" ? unit : ""}`,
         axisLabel: bin.label,
         total: bin.validators + bin.miners,
         segments: segments(bin.validators, bin.miners),
@@ -227,7 +231,8 @@ export function SubnetDistributionPage() {
       label: "Gini",
       kind: "number",
       sortable: true,
-      definition: "0 when every holder holds the same, 1 when one holds it all.",
+      definition:
+        "Zero for equal values or one participant. Higher values indicate greater inequality.",
       value: (row) => row.card?.gini ?? null,
       format: (value) => (typeof value === "number" ? formatDecimal(value, 3) : "—"),
     },
@@ -462,7 +467,7 @@ export function SubnetDistributionPage() {
         <AnalyticsSection
           id="concentration"
           name="Concentration"
-          question="How few holders take the stake and the rewards, lens by lens."
+          question="How concentrated are voting weight and rewards?"
           visual={
             <DataTable
               rows={rows}

@@ -10,6 +10,11 @@ describe("concentrationLenses", () => {
       validator_stake: { gini: 0.5 },
     });
     expect(rows.map((row) => row.key)).toEqual(["stake", "validator_stake", "emission"]);
+    expect(rows.map((row) => row.lens)).toEqual([
+      "Voting weight by UID",
+      "Validator voting weight",
+      "Emission by UID",
+    ]);
     expect(rows[0]!.metrics.nakamoto_coefficient).toBe(1);
   });
 

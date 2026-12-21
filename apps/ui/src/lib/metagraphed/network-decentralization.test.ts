@@ -95,9 +95,10 @@ describe("networkDecentralizationModel", () => {
     expect(stakeGini?.hint).toBe("emission 0.899");
     expect(stakeGini?.tone).toBe("down");
 
-    // Nakamoto is an integer; 105 entities → resilient → "ok".
+    // Nakamoto is an integer; 105 UIDs → resilient → "ok".
     const nakamoto = findTile(model, "stake-nakamoto");
     expect(nakamoto?.value).toBe("105");
+    expect(nakamoto?.hint).toBe("UIDs above 50% combined");
     expect(nakamoto?.tone).toBe("ok");
 
     // The Emission Gini tile carries the *emission* Nakamoto (118) in its hint;
@@ -115,7 +116,7 @@ describe("networkDecentralizationModel", () => {
     // Normalized entropy ~0.69 → even-ish → "ok".
     const entropy = findTile(model, "stake-entropy");
     expect(entropy?.value).toBe("0.689");
-    expect(entropy?.hint).toBe("8.99 nats");
+    expect(entropy?.hint).toBe("8.99 bits");
     expect(entropy?.tone).toBe("ok");
 
     // The chain keeps no miner trust, so no tile shows its constant zero.

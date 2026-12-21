@@ -12,15 +12,15 @@ export interface MetricMeta {
 
 export const METRIC_META: Record<DistributionMetric, MetricMeta> = {
   stake: {
-    label: "Stake weight",
+    label: "Voting weight",
     scale: "amount",
     definition:
-      "The stake weight the chain uses for each UID, in the subnet's alpha: not the alpha its holders put in.",
+      "Metagraph voting weight per UID. Outside Root it combines subnet alpha with a weighted Root contribution.",
   },
   emission: {
     label: "Emission",
     scale: "amount",
-    definition: "What each UID earns per tempo, in the subnet's alpha.",
+    definition: "Each UID's emission per tempo, in TAO on Root and subnet alpha elsewhere.",
   },
   incentive: {
     label: "Incentive",
