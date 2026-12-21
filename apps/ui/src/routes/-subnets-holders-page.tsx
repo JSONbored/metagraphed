@@ -39,6 +39,8 @@ import { API_BASE } from "@/lib/metagraphed/config";
 import type { SubnetHolderEntry } from "@/lib/metagraphed/types";
 import { Route } from "./subnets.$netuid_.holders";
 
+const ROOT_HOLDERS_MESSAGE = "Root TAO holdings are outside the subnet alpha ledger.";
+
 const SECTIONS = [
   { id: "holders", name: "Holders" },
   { id: "concentration", name: "Concentration" },
@@ -105,7 +107,8 @@ const LENS_COLUMNS: DataTableColumn<ConcentrationLensRow>[] = [
     key: "gini",
     label: "Gini",
     kind: "number",
-    definition: "0 when every holder has the same, 1 when one holder has everything.",
+    definition:
+      "Zero for equal values or one participant. Higher values indicate greater inequality.",
     value: (row) => row.metrics.gini ?? null,
     format: (value) => (typeof value === "number" ? scoreStr(value) : "—"),
   },
@@ -121,7 +124,7 @@ const LENS_COLUMNS: DataTableColumn<ConcentrationLensRow>[] = [
     key: "nakamoto",
     label: "Nakamoto",
     kind: "number",
-    definition: "The fewest holders whose combined share passes half.",
+    definition: "The fewest UIDs or coldkeys with a combined share above 50%.",
     value: (row) => row.metrics.nakamoto_coefficient ?? null,
   },
   {
@@ -176,6 +179,7 @@ export function SubnetHoldersPage() {
     [history.data],
   );
   const unit = netuid === 0 ? "τ" : "α";
+  const asset = netuid === 0 ? "TAO" : "alpha";
   const rest = unlistedShare(rows.map((row) => row.share_of_total));
 
   const cells: FactCells = [
@@ -185,7 +189,7 @@ export function SubnetHoldersPage() {
       loading: holders.isPending,
     },
     {
-      label: "Alpha measured",
+      label: netuid === 0 ? "TAO measured" : "Alpha measured",
       value: answer?.total_alpha != null ? `${taoCompact(answer.total_alpha)} ${unit}` : "—",
       loading: holders.isPending,
     },
@@ -203,12 +207,12 @@ export function SubnetHoldersPage() {
       loading: holders.isPending,
     },
     {
-      label: "Owners to a majority",
+      label: "Majority by coldkey",
       value: formatNumber(entityStake?.nakamoto_coefficient ?? null),
       loading: concentration.isPending,
     },
     {
-      label: "Owner stake Gini",
+      label: "Voting weight Gini",
       value: typeof entityStake?.gini === "number" ? scoreStr(entityStake.gini) : "—",
       loading: concentration.isPending,
     },
@@ -237,19 +241,19 @@ export function SubnetHoldersPage() {
               name={`SN${netuid} holders`}
               sentence={
                 <FactSentence>
-                  Who owns the subnet&apos;s alpha, and how concentrated it is.{" "}
+                  How holdings and voting weight are distributed.{" "}
                   <Fact>
                     {holders.isPending
                       ? "loading holders"
                       : answer?.holder_count != null
-                        ? `${formatNumber(answer.holder_count)} coldkeys hold alpha`
+                        ? `${formatNumber(answer.holder_count)} coldkeys hold ${asset}`
                         : "holder count unavailable"}
                   </Fact>{" "}
                   <Fact>
                     {concentration.isPending
                       ? "loading concentration"
                       : entityStake?.nakamoto_coefficient != null
-                        ? `${formatNumber(entityStake.nakamoto_coefficient)} owners hold a majority of UID stake`
+                        ? `${formatNumber(entityStake.nakamoto_coefficient)} coldkeys account for over half the voting weight`
                         : "concentration unavailable"}
                   </Fact>
                 </FactSentence>
@@ -269,7 +273,7 @@ export function SubnetHoldersPage() {
         <AnalyticsSection
           id="holders"
           name="Holders"
-          question="The largest holders of the subnet's alpha."
+          question={`The largest holders of the subnet's ${asset}.`}
           visual={
             <div className="space-y-3">
               {rows.length > 0 ? (
@@ -321,12 +325,15 @@ export function SubnetHoldersPage() {
                     />
                   ) : answer?.degraded ? (
                     <p className="mg-section-empty">
-                      Holders are unavailable while the position ledger is unproven (
-                      {answer.degraded.reason}).
+                      {answer.degraded.reason === "root_not_in_alpha_map"
+                        ? ROOT_HOLDERS_MESSAGE
+                        : `Holders are unavailable while the position ledger is unproven (${answer.degraded.reason}).`}
                     </p>
                   ) : undefined
                 }
-                empty="No alpha holders recorded on this subnet."
+                empty={
+                  netuid === 0 ? ROOT_HOLDERS_MESSAGE : "No alpha holders recorded on this subnet."
+                }
                 pageSize={25}
                 mobile="cards"
                 source={`sn-${netuid}-holder`}
@@ -334,15 +341,17 @@ export function SubnetHoldersPage() {
             </div>
           }
           footnote={
-            rest != null
-              ? `the ${formatNumber(rows.length)} largest of ${formatNumber(answer?.holder_count ?? null)} · ${formatPct(rest, 1)} held by the rest · includes stake behind hotkeys with no UID here`
-              : "includes stake behind hotkeys with no UID on this subnet"
+            netuid === 0
+              ? "Voting weight below comes from registered UIDs."
+              : rest != null
+                ? `the ${formatNumber(rows.length)} largest of ${formatNumber(answer?.holder_count ?? null)} · ${formatPct(rest, 1)} held by the rest · includes stake behind hotkeys with no UID here`
+                : "includes stake behind hotkeys with no UID on this subnet"
           }
         />
         <AnalyticsSection
           id="concentration"
           name="Concentration"
-          question="How evenly stake and emission are spread."
+          question="How evenly voting weight and emission are spread."
           visual={
             <DataTable
               rows={lenses}
@@ -366,12 +375,12 @@ export function SubnetHoldersPage() {
               source={`sn-${netuid}-lens`}
             />
           }
-          footnote="registered UIDs' stake and emission · an owner is a coldkey with every UID it holds merged"
+          footnote="Each coldkey groups its registered UIDs. Voting weight can include a weighted Root contribution."
         />
         <AnalyticsSection
           id="drift"
           name="Drift"
-          question="Whether stake is concentrating over time."
+          question="Is voting weight becoming more concentrated?"
           visual={
             history.isPending ? (
               <LineWithWindow
@@ -379,7 +388,7 @@ export function SubnetHoldersPage() {
                 points={[]}
                 window={{ from: 0, to: 0 }}
                 unit=""
-                ariaLabel={`Subnet ${netuid} stake Gini by day`}
+                ariaLabel={`Subnet ${netuid} voting weight Gini by day`}
                 source={`sn-${netuid}-gini`}
                 loading
               />
@@ -397,14 +406,14 @@ export function SubnetHoldersPage() {
                 window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
                 unit=""
                 formatValue={(v) => scoreStr(v)}
-                ariaLabel={`Subnet ${netuid} stake Gini by day`}
+                ariaLabel={`Subnet ${netuid} voting weight Gini by day`}
                 source={`sn-${netuid}-gini`}
               />
             ) : (
               <p className="mg-section-empty">Fewer than two daily readings so far.</p>
             )
           }
-          footnote={`stake Gini by UID, one reading a day · ${formatNumber(points.length)} days`}
+          footnote={`voting weight Gini by UID, one reading a day · ${formatNumber(points.length)} days`}
         />
         <OwnerInsidersEvidence netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} holder API`} />

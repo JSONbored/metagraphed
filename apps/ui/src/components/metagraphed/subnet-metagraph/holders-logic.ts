@@ -16,11 +16,11 @@ const LENSES: ReadonlyArray<{
   lens: string;
   measure: "stake" | "emission";
 }> = [
-  { key: "stake", lens: "Stake by UID", measure: "stake" },
-  { key: "entity_stake", lens: "Stake by owner (coldkeys merged)", measure: "stake" },
-  { key: "validator_stake", lens: "Stake among validators", measure: "stake" },
+  { key: "stake", lens: "Voting weight by UID", measure: "stake" },
+  { key: "entity_stake", lens: "Voting weight by coldkey", measure: "stake" },
+  { key: "validator_stake", lens: "Validator voting weight", measure: "stake" },
   { key: "emission", lens: "Emission by UID", measure: "emission" },
-  { key: "entity_emission", lens: "Emission by owner (coldkeys merged)", measure: "emission" },
+  { key: "entity_emission", lens: "Emission by coldkey", measure: "emission" },
 ];
 
 /** The lenses the answer carries, in a fixed reading order; absent lenses are left out. */
