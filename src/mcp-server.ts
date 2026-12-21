@@ -15053,7 +15053,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "lakehouse tier (newest first). ref must be the composite id " +
       "'block_number-extrinsic_index' (e.g. '4200000-3'). Narrow to one pallet " +
       "or runtime call with pallet/method — an extrinsic usually emits events " +
-      "from several. Page with limit (1-200, " +
+      "from several. Page with limit (1-100, " +
       "default 50) or follow next_cursor for deeper pages. Distinct from the curated " +
       "account_events embedded in get_extrinsic. Pass network to read testnet's " +
       "decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events?block=&extrinsic=.",
@@ -15122,7 +15122,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Use pool_tax_netuid for a specific subnet. Even on empty pages, pass next_cursor as cursor or, if absent, next_before as before until both are null. " +
       "Optionally filter by pallet, " +
       "method, block, or one extrinsic's events (extrinsic needs block); page with " +
-      "limit (1-200, default 50), the opaque " +
+      "limit (1-100, default 50), the opaque " +
       "keyset cursor, or the legacy before=block_number cursor. The event-level " +
       "companion to list_extrinsics and get_chain_activity (the pallet.method " +
       "distribution). Pass network to read testnet's decoded history instead of " +

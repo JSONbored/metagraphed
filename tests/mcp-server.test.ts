@@ -5120,6 +5120,48 @@ describe("MCP get_chain_activity (lakehouse tier)", () => {
     );
   });
 
+  test("event tools clamp at 100 and retain a cursor for the last report", async () => {
+    const rows = Array.from({ length: 101 }, (_, index) => ({
+      block_number: 9,
+      event_index: 100 - index,
+      pallet: "SubtensorModule",
+      method: "PoolLiquidityTaxed",
+      args: JSON.stringify({
+        netuid: [18],
+        tao_burned: [1],
+        alpha_burned: [2],
+      }),
+      phase: "ApplyExtrinsic",
+      extrinsic_index: 1,
+      observed_at: 1700000000000,
+    }));
+    for (const [tool, filters] of [
+      ["list_chain_events", { block: 9 }],
+      ["get_extrinsic_chain_events", { ref: "9-1" }],
+    ] as const) {
+      for (const limit of [100, 101]) {
+        const { env } = makeLakehouse({ rows });
+        const args = { ...filters, pool_tax_netuid: 18, limit };
+        const first = await callTool(tool, args, { env });
+        const page = first.body.result.structuredContent;
+        assert.equal(page.events.length, 100);
+        assert.equal(page.events.at(-1).event_index, 1);
+        assert.ok(page.next_cursor);
+        const next = await callTool(
+          tool,
+          { ...args, cursor: page.next_cursor },
+          { env },
+        );
+        assert.deepEqual(
+          next.body.result.structuredContent.events.map(
+            (row: Row) => row.event_index,
+          ),
+          [0],
+        );
+      }
+    }
+  });
+
   test("list_chain_events returns the event feed and applies its filters", async () => {
     const lake = makeLakehouse({
       rows: [

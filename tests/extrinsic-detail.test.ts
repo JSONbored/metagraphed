@@ -404,13 +404,13 @@ describe("data-api-mcp", () => {
     assert.equal(out.events[0].method, "ExtrinsicSuccess");
   });
 
-  test("loadExtrinsicChainEvents clamps an oversized limit to this surface's 200", async () => {
+  test("loadExtrinsicChainEvents bounds direct reads at the REST page ceiling", async () => {
     const { ctx } = lakehouseCtx([]);
     const out = (await loadExtrinsicChainEvents(ctx, "4200000-3", {
       limit: 999,
     })) as Row;
 
-    assert.equal(out.limit, 200);
+    assert.equal(out.limit, 100);
     assert.equal(out.event_count, 0);
     assert.deepEqual(out.events, []);
     assert.equal(out.next_cursor, null);
