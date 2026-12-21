@@ -1,5 +1,5 @@
 // GET /api/v1/chain/tokenomics: TAO's supply, its emission and halving
-// schedule, and where the issued supply is held, from one economics capture.
+// schedule and reserve breakdown, from one economics capture.
 // Shared by the REST handler and the MCP tool, so the two cannot drift.
 //
 // EVERY FIGURE IS THE CHAIN'S OWN OR ITS RUNTIME'S ARITHMETIC.
@@ -12,10 +12,9 @@
 //     2 x 10,500,000 TAO. A halving n begins when issuance reaches
 //     21M x (1 - 2^-n): 10.5M, 15.75M, 18.375M, ... Each threshold is exact
 //     in rao.
-//   - Where the issued TAO is held is the subnets' reserves (`SubnetTAO`,
-//     measured per subnet at the same block), root's reserve (netuid 0's
-//     `SubnetTAO`), and the rest: issued TAO in no reserve, which is free
-//     and reserved balances and every other account-held TAO.
+//   - SubnetTAO gives the reserves for root and each subnet. Subtracting
+//     these from issuance leaves a residual that includes cumulative burns
+//     and any signed IssuanceAccountingGap between the two ledgers.
 //
 // THE NEXT HALVING'S DATE IS AN ESTIMATE, AND SAYS SO. It assumes the current
 // block emission every 12-second block. Recycled TAO leaves TotalIssuance,
@@ -25,8 +24,8 @@
 // BURNED TAO IS STILL IN TotalIssuance. Since runtime 508 the chain's default
 // removal mode is Burn: the TAO leaves the Balances ledger and TotalIssuance
 // keeps counting it, so the emission schedule treats it as issued for good.
-// `tao_removal` carries the mode and the running totals, so a reader can tell
-// the issued supply from the supply still in existence.
+// `tao_removal` carries the current mode and the independent running totals.
+// Switching to recycle leaves previously burned TAO counted as issued.
 //
 // THE DECLINE IS NULL. A capture without a block or a usable issuance gives
 // null, which the route answers with 503: a supply page computed without the
@@ -67,6 +66,7 @@ const record = (value: unknown): Row | null =>
     : null;
 
 const finite = (value: unknown): number | null => {
+  if (typeof value === "string" && !value.trim()) return null;
   const n = typeof value === "string" ? Number(value) : value;
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
@@ -94,19 +94,30 @@ function schedule(halvings: number): ChainTokenomicsHalving[] {
 }
 
 /**
- * Where the issued TAO is held: the subnets' reserves, root's, and the rest.
- * Null when a subnet row's reserve is missing, since a partial sum would put
- * that subnet's TAO in "outside reserves".
+ * Subtract each pool reserve exactly once. A duplicate subnet or missing
+ * reserve invalidates the residual even if the arithmetic still adds up.
  */
 function holdings(subnets: unknown, issuanceRao: bigint) {
   if (!Array.isArray(subnets) || subnets.length === 0) return null;
   let subnetRao = 0n;
   let rootRao: bigint | null = null;
+  const seen = new Set<number>();
   for (const entry of subnets) {
     const row = record(entry);
     const reserve = taoRao(row?.tao_in_pool_tao);
     if (row === null || reserve === null) return null;
-    if (row.netuid === 0) rootRao = reserve;
+    const netuid = row.netuid;
+    if (
+      typeof netuid !== "number" ||
+      !Number.isInteger(netuid) ||
+      netuid < 0 ||
+      netuid > 65_535 ||
+      seen.has(netuid)
+    ) {
+      return null;
+    }
+    seen.add(netuid);
+    if (netuid === 0) rootRao = reserve;
     else subnetRao += reserve;
   }
   if (rootRao === null) return null;
