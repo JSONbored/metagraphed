@@ -19165,6 +19165,7 @@ async function callTool(
   if (!inputRequired) {
     scheduleToolUsageEvent(ctx, {
       mcpTool: rawToolLabel,
+      timestampMs: startedAt,
       ok: result.isError !== true,
       durationMs,
       ...(execToolCallName ? { execToolCallName } : {}),
@@ -20477,6 +20478,7 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
             // reached callTool, so record its failure here instead of losing it.
             scheduleToolUsageEvent(ctx, {
               mcpTool: taskToolLabel,
+              timestampMs: startedAt,
               ok: false,
               durationMs: Math.max(0, mcpMonotonicNow() - startedMonotonic),
               errorCode: classifyMcpTaskCreationError(error),

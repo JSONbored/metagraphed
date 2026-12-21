@@ -349,6 +349,7 @@ describe("recordUsageEvent — configured", () => {
         mcpTool: "get_subnet",
         ok: true,
         durationMs: 42,
+        timestampMs: Date.parse("2026-01-01T00:59:59.999Z"),
       },
       { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
     );
@@ -382,7 +383,7 @@ describe("recordUsageEvent — configured", () => {
         // not omitted, because the default is the expensive direction.
         $process_person_profile: false,
       },
-      timestamp: calls[0].body.timestamp,
+      timestamp: "2026-01-01T00:59:59.999Z",
     });
     assert.equal(Number.isNaN(Date.parse(calls[0].body.timestamp)), false);
   });

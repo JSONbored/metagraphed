@@ -200,6 +200,7 @@ describe("MCP tool-dispatch usage telemetry", () => {
       "durationMs",
       "mcpTool",
       "ok",
+      "timestampMs",
     ]);
     // Drained through waitUntil rather than awaited in the tool path.
     // Two promises: one for usage_event, one for $mcp_tool_call.
@@ -304,6 +305,9 @@ describe("MCP tool-dispatch usage telemetry", () => {
   });
 
   test("falls back to the real recorder when none is injected", async () => {
+    // Advance on every read so choosing the completion time fails deterministically.
+    let now = Date.parse("2026-01-01T00:59:59Z");
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 1));
     // Exercises the default path end-to-end: no injected recorder, so the
     // module's own recordUsageEvent runs and posts through the platform fetch.
     const original = globalThis.fetch;
@@ -331,7 +335,9 @@ describe("MCP tool-dispatch usage telemetry", () => {
       assert.ok(mcpPost, "$mcp_tool_call should be posted");
       assert.equal(mcpPost.body.properties.$mcp_tool_name, TOOL);
       assert.equal(mcpPost.body.properties.$mcp_is_error, false);
+      assert.equal(usagePost.body.timestamp, mcpPost.body.timestamp);
     } finally {
+      clock.mockRestore();
       globalThis.fetch = original;
     }
   });
@@ -362,6 +368,9 @@ describe("MCP tool-dispatch usage telemetry", () => {
       assert.ok(usagePost, "usage_event should be posted");
       assert.equal(usagePost.body.properties.ok, false);
       assert.equal(usagePost.body.properties.error_code, "invalid_params");
+      const mcpPost = posted.find((p) => p.body.event === "$mcp_tool_call");
+      assert.ok(mcpPost);
+      assert.equal(usagePost.body.timestamp, mcpPost.body.timestamp);
     } finally {
       globalThis.fetch = original;
     }

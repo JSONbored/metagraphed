@@ -1570,6 +1570,7 @@ describe("call_subnet_surface MCP tool (#7014)", () => {
         "durationMs",
         "mcpTool",
         "ok",
+        "timestampMs",
       ]);
       assert.equal(recorded[0].mcpTool, "call_subnet_surface");
     });
@@ -1618,6 +1619,7 @@ describe("call_subnet_surface MCP tool (#7014)", () => {
         "errorCode",
         "mcpTool",
         "ok",
+        "timestampMs",
       ]);
       assert.equal(recorded[0].ok, false);
       assert.equal(recorded[0].errorCode, "invalid_params");
