@@ -493,6 +493,14 @@ def classify_name(raw_name, netuid, identity=None):
     return "chain"
 
 
+def snapshot_network(network):
+    """The public network label, never an RPC URL supplied to the SDK."""
+    if network in ("finney", "test"):
+        return network
+    # SUBTENSOR_RPC_URL overrides the primary network's transport only.
+    return "finney" if network == os.environ.get("SUBTENSOR_RPC_URL") else "custom"
+
+
 def main():
     import bittensor as bt  # lazy: keeps this module loadable (e.g. for unit tests)
     # without the heavy SDK installed, matching fetch-events.py's convention.
@@ -555,7 +563,7 @@ def main():
 
     payload = {
         "schema_version": 1,
-        "network": args.network,
+        "network": snapshot_network(args.network),
         "captured_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "source": {
             "kind": "bittensor-sdk",
@@ -601,4 +609,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        # SDK errors may include the RPC URL and its credentials.
+        raise SystemExit(f"Subnet snapshot failed ({type(error).__name__})") from None

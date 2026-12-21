@@ -11,6 +11,7 @@ import importlib.util
 import os
 import types
 import unittest
+from unittest.mock import patch
 
 _FNS_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fetch-native-subnets.py"
@@ -36,6 +37,16 @@ U64F64_SCALE = _fns.U64F64_SCALE
 class FakeBalance:
     def __init__(self, rao):
         self.rao = rao
+
+
+class SnapshotNetworkTests(unittest.TestCase):
+    def test_only_public_labels_are_returned(self):
+        endpoint = "wss://node.example.invalid/rpc"
+        with patch.dict(os.environ, {"SUBTENSOR_RPC_URL": endpoint}):
+            self.assertEqual(_fns.snapshot_network(endpoint), "finney")
+            self.assertEqual(_fns.snapshot_network("finney"), "finney")
+            self.assertEqual(_fns.snapshot_network("test"), "test")
+            self.assertEqual(_fns.snapshot_network("ws://other.example.invalid"), "custom")
 
 
 class ConversionHelpersTest(unittest.TestCase):

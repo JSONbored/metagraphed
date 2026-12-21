@@ -32,11 +32,9 @@ const testnetSnapshotPath = path.join(
   "registry/native/test-subnets.json",
 );
 
-// Same SUBTENSOR_RPC_URL convention as the other native chain-fetch scripts
-// (ADR 0012): unset -> "finney" (public), set -> route through our own node
-// without exposing it. fetchTestnetSnapshot() below is untouched -- it's a
-// distinct chain ("test"), not served by our mainnet fullnode.
-const snapshot = fetchNativeSnapshot(process.env.SUBTENSOR_RPC_URL || "finney");
+// The SDK helper reads the primary RPC override from the environment.
+// Keep endpoint values out of the command line and snapshot provenance.
+const snapshot = fetchNativeSnapshot();
 const existing = await readExistingSnapshot(snapshotPath);
 const tmcCount = await fetchTaoMarketCapCount();
 const diff = diffSnapshots(existing, snapshot);
@@ -104,7 +102,7 @@ function sleepSync(ms: number): void {
 // The chain RPC the Bittensor SDK hits is rate-limited and occasionally flaky —
 // the failure mode that previously stalled the sync for ~40h and cascaded into a
 // blocked publish. Retry with exponential backoff before giving up.
-function fetchNativeSnapshot(network = "finney"): NativeSnapshot {
+function fetchNativeSnapshot(network: "finney" | "test" = "finney"): NativeSnapshot {
   const maxAttempts = Number(process.env.METAGRAPH_NATIVE_FETCH_ATTEMPTS) || 3;
   let lastError: Error | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -115,8 +113,7 @@ function fetchNativeSnapshot(network = "finney"): NativeSnapshot {
         "bittensor==10.4.0",
         "python",
         "scripts/fetch-native-subnets.py",
-        "--network",
-        network,
+        ...(network === "test" ? ["--network", "test"] : []),
       ],
       {
         cwd: repoRoot,
@@ -127,30 +124,17 @@ function fetchNativeSnapshot(network = "finney"): NativeSnapshot {
 
     if (result.status === 0) {
       try {
-        return JSON.parse(result.stdout);
-      } catch (error) {
-        lastError = new Error(
-          `Native subnet snapshot was not valid JSON: ${(error as Error).message}`,
-        );
+        return { ...JSON.parse(result.stdout), network };
+      } catch {
+        // A parser error can quote SDK output containing the RPC endpoint.
+        lastError = new Error("Native subnet snapshot was not valid JSON.");
       }
     } else {
-      const errorMessage = result.error?.message
-        ? `spawn error: ${result.error.message}`
-        : null;
-      const stderr =
-        typeof result.stderr === "string" ? result.stderr.trim() : "";
-      const stdout =
-        typeof result.stdout === "string" ? result.stdout.trim() : "";
+      const failure = result.error
+        ? `spawn error: ${(result.error as NodeJS.ErrnoException).code ?? "unknown"}`
+        : `exit status ${result.status ?? result.signal}`;
       lastError = new Error(
-        [
-          "Failed to fetch native Bittensor subnet snapshot.",
-          "Install uv or run the Bittensor SDK helper manually.",
-          errorMessage,
-          stderr,
-          stdout,
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        `Failed to fetch native Bittensor subnet snapshot. ${failure}`,
       );
       // A spawn failure (e.g. uvx not installed) is permanent — fail fast instead
       // of burning the backoff. Only a non-zero EXIT (chain RPC rate-limit/flake)
