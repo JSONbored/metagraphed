@@ -575,6 +575,12 @@ export interface MechanismVector {
   values: number[];
 }
 
+/** Keep the weights_current index and decline while its rows are changing.
+ * The walk and the last observation advance together on the final chunk. */
+export const COMPLETED_WEIGHTS =
+  "o.family = 'weights' AND NOT EXISTS (SELECT 1 FROM walks x " +
+  "WHERE x.family = o.family AND x.block_number > o.block_number)";
+
 /** A mechanism's current Weights and its newest epoch's Bonds, by UID. Both
  * are keyed on chain by the mechanism's storage index, netuid + mechid *
  * 4096 (state.weights and state.bond_epochs, migration 0073), mechanism 0's
@@ -601,33 +607,29 @@ export async function mechanismVectors(
   )
     throw new TypeError("Invalid native mechanism identity");
   const index = netuid + mechid * MECHANISM_STRIDE;
-  const observed = new Set(
-    (
-      await state.query<{ family: string }>(
-        "SELECT family FROM observations WHERE family = ANY(?::text[])",
-        [["weights", "bonds"]],
-      )
-    ).map((row) => row.family),
+  const rows = await state.query<
+    | { uid: number; targets: number[]; weights: number[] }
+    | { uid: null; targets: null; weights: null }
+  >(
+    "SELECT w.uid, w.targets, w.weights FROM observations o " +
+      "LEFT JOIN weights w ON w.netuid_index = ? AND w.valid_to IS NULL " +
+      "AND (?::integer IS NULL OR w.uid = ?) " +
+      `WHERE ${COMPLETED_WEIGHTS} ORDER BY w.uid`,
+    [index, uid ?? null, uid ?? null],
   );
-  let weights: Map<number, MechanismVector> | null = null;
-  if (observed.has("weights")) {
-    weights = new Map();
-    for (const row of await state.query<{
-      uid: number;
-      targets: number[];
-      weights: number[];
-    }>(
-      "SELECT uid, targets, weights FROM weights WHERE netuid_index = ? " +
-        "AND valid_to IS NULL AND (?::integer IS NULL OR uid = ?) ORDER BY uid",
-      [index, uid ?? null, uid ?? null],
-    ))
+  // A null UID means a measured empty vector. No rows means no observation.
+  const weights = new Map<number, MechanismVector>();
+  for (const row of rows)
+    if (row.uid !== null)
       weights.set(Number(row.uid), {
         targets: row.targets.map(Number),
         values: row.weights.map(Number),
       });
-  }
+  const [observed] = await state.query<{ block: string }>(
+    "SELECT block_number::text AS block FROM observations WHERE family = 'bonds'",
+  );
   let bonds: Map<number, MechanismVector> | null = null;
-  if (observed.has("bonds")) {
+  if (observed) {
     const byUid = new Map<number, MechanismVector>();
     // The newest epoch's sparse (uid, target, bond) triplets, in UID order.
     for (const row of await state.query<{
@@ -636,10 +638,11 @@ export async function mechanismVectors(
       bond: number;
     }>(
       "SELECT t.uid, t.target, t.bond FROM (SELECT uids, targets, bonds " +
-        "FROM bond_epochs WHERE netuid_index = ? ORDER BY block_number DESC LIMIT 1) e " +
+        "FROM bond_epochs WHERE netuid_index = ? AND block_number <= ? " +
+        "ORDER BY block_number DESC LIMIT 1) e " +
         "CROSS JOIN LATERAL unnest(e.uids, e.targets, e.bonds) WITH ORDINALITY " +
         "AS t(uid, target, bond, i) WHERE (?::integer IS NULL OR t.uid = ?) ORDER BY t.i",
-      [index, uid ?? null, uid ?? null],
+      [index, observed.block, uid ?? null, uid ?? null],
     )) {
       let vector = byUid.get(Number(row.uid));
       if (!vector)
@@ -649,7 +652,7 @@ export async function mechanismVectors(
     }
     bonds = byUid;
   }
-  return { weights, bonds };
+  return { weights: rows.length ? weights : null, bonds };
 }
 
 /** Each selected day's neurons, newest or oldest day first, then by subnet

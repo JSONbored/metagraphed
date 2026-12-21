@@ -11,6 +11,7 @@ import importlib.util
 import os
 import types
 import unittest
+from unittest.mock import patch
 
 _FNS_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fetch-native-subnets.py"
@@ -36,6 +37,16 @@ U64F64_SCALE = _fns.U64F64_SCALE
 class FakeBalance:
     def __init__(self, rao):
         self.rao = rao
+
+
+class SnapshotNetworkTests(unittest.TestCase):
+    def test_only_public_labels_are_returned(self):
+        endpoint = "wss://node.example.invalid/rpc"
+        with patch.dict(os.environ, {"SUBTENSOR_RPC_URL": endpoint}):
+            self.assertEqual(_fns.snapshot_network(endpoint), "finney")
+            self.assertEqual(_fns.snapshot_network("finney"), "finney")
+            self.assertEqual(_fns.snapshot_network("test"), "test")
+            self.assertEqual(_fns.snapshot_network("ws://other.example.invalid"), "custom")
 
 
 class ConversionHelpersTest(unittest.TestCase):
@@ -185,8 +196,8 @@ def _pipeline_state(alpha_prices=None, **overrides):
         "block_hash": "0x0f",
         "total_issuance_rao": 1,
         "gate_params": {
-            "emission_gate_bar": round(0.00927284254359668 * U64F64_SCALE),
-            "emission_bar_quantile": round(0.75 * U64F64_SCALE),
+            "emission_gate_bar": 0.00927284254359668,
+            "emission_bar_quantile": 0.75,
             "emission_gate_exponent": None,
         },
         "by_item": by_item,
@@ -268,10 +279,14 @@ class NormalizePipelineTests(unittest.TestCase):
 
 class FetchPipelineStateTests(unittest.TestCase):
     class _FakeSubstrate:
-        """Answers the three RPCs fetch_pipeline_state makes."""
+        """Answers the pinned RPCs used by fetch_pipeline_state."""
 
-        def __init__(self, changes_by_item=None, reversed_order=False, prices="0x0401000100000000000000"):
-            self.changes_by_item = changes_by_item or {}
+        def __init__(self, reversed_order=False, prices="0x0401000100000000000000",
+                     spec=508, settings=None, gates="0x00", staker_yield=None):
+            self.spec = spec
+            self.gates = gates
+            self.staker_yield = staker_yield
+            self.settings = settings or {}
             self.reversed_order = reversed_order
             self.prices = prices
             self.requests = []
@@ -283,17 +298,118 @@ class FetchPipelineStateTests(unittest.TestCase):
             self.requests.append((method, params))
             if method == "chain_getHeader":
                 return {"result": {"number": "0x855bb5"}}
-            if method == "state_getStorage":
-                return {"result": "0xb7d6eeb1b2b92700"}
+            if method == "state_getRuntimeVersion":
+                return {"result": {"specVersion": self.spec}}
             if method == "state_call":
-                if isinstance(self.prices, Exception):
-                    raise self.prices
-                return {"result": self.prices}
+                result = self.prices if params[0] == ALPHA_PRICE_RUNTIME_CALL else self.gates
+                if isinstance(result, Exception):
+                    raise result
+                return {"result": result}
             keys = params[0]
-            changes = [[key, "0x0100000000000000"] for key in keys]
+            if _fns.TOTAL_ISSUANCE_STORAGE_KEY in keys:
+                names = {digest: name for name, digest in {
+                    **_fns.GATE_PARAM_STORAGE_ITEMS,
+                    **_fns.FLOW_STORAGE_ITEMS,
+                    **_fns.REMOVAL_STORAGE_ITEMS,
+                    "emission_bar_rank": _fns.BAR_RANK_KEY,
+                }.items()}
+                changes = [
+                    [key, "0xb7d6eeb1b2b92700" if key == _fns.TOTAL_ISSUANCE_STORAGE_KEY
+                     else self.settings.get(names[key[-32:]])]
+                    for key in keys
+                ]
+            elif _fns.STAKER_YIELD_EMA_KEY in keys[0]:
+                changes = [[key, self.staker_yield] for key in keys]
+            else:
+                changes = [[key, "0x0100000000000000"] for key in keys]
             if self.reversed_order:
                 changes.reverse()
             return {"result": [{"changes": changes}]}
+
+    @staticmethod
+    def gate_row(uid):
+        def fixed(value):
+            return int(value * U64F64_SCALE).to_bytes(16, "little")
+
+        return (uid.to_bytes(2, "little") + fixed(1) + fixed(2) + fixed(3)
+                + fixed(0.125) + fixed(0.5) + (7).to_bytes(2, "little")
+                + fixed(0.75) + fixed(0.25)).hex()
+
+    def test_snapshot_uses_pinned_runtime_gates_from_509(self):
+        for spec in (509, 600):
+            sub = self._FakeSubstrate(
+                spec=spec,
+                reversed_order=True,
+                gates="0x04" + self.gate_row(2),
+                settings={
+                    "emission_gate_bar": _le_hex(U64F64_SCALE // 4, 16),
+                    "emission_bar_quantile": _le_hex(U64F64_SCALE // 2, 16),
+                    "emission_gate_exponent": _le_hex(3 * U64F64_SCALE, 16),
+                    "emission_bar_rank": _le_hex(0, 2),
+                    "flow_price_maturity_lambda": _le_hex(U64F64_SCALE // 8, 16),
+                    "price_gate_enabled": "0x00",
+                    "flow_gate_enabled": "0x01",
+                },
+            )
+            state = fetch_pipeline_state(sub, [1, 2])
+            for _, params in sub.requests:
+                self.assertEqual(params[-1], "0xhead")
+            self.assertIn(("state_call", [_fns.GATE_RUNTIME_CALL, "0x", "0xhead"]), sub.requests)
+            settings = state["gate_params"]
+            self.assertEqual(settings["emission_gate_exponent"], 3)
+            self.assertEqual(settings["emission_gate_bar"], 0.25)
+            self.assertEqual(settings["emission_bar_quantile"], 0.5)
+            self.assertEqual(settings["emission_bar_rank"], 0)
+            self.assertEqual(settings["emission_price_maturity_lambda"], 0.125)
+            self.assertFalse(settings["emission_price_gate_enabled"])
+            self.assertTrue(settings["emission_flow_gate_enabled"])
+            self.assertNotIn("emission_effective_price", normalize_pipeline(state, 1))
+            self.assertEqual(normalize_pipeline(state, 2)["emission_effective_price"], 0.125)
+            self.assertEqual(normalize_pipeline(state, 2)["emission_flow_gate_multiplier"], 0.75)
+
+    def test_unset_controls_and_zero_exponent_are_distinct(self):
+        sub = self._FakeSubstrate(spec=509, gates="0x04" + self.gate_row(1))
+        state = fetch_pipeline_state(sub, [1])
+        settings = state["gate_params"]
+        self.assertEqual(settings["emission_bar_rank"], 32)
+        self.assertIsNone(settings["emission_gate_exponent"])
+        self.assertTrue(settings["emission_price_gate_enabled"])
+        self.assertFalse(settings["emission_flow_gate_enabled"])
+        self.assertIsNone(settings["emission_price_maturity_lambda"])
+        self.assertNotIn("emission_flow_gate_multiplier", normalize_pipeline(state, 1))
+        sub.settings["emission_gate_exponent"] = _le_hex(0, 16)
+        self.assertEqual(fetch_pipeline_state(sub, [1])["gate_params"]["emission_gate_exponent"], 0)
+
+    def test_508_yield_tax_and_removal_without_flow_inspection(self):
+        sub = self._FakeSubstrate(
+            spec=508, staker_yield=_le_hex(125_500_000_000, 8),
+            settings={"tao_removal_mode": "0x01", "total_tao_burned": _le_hex(10**9, 8),
+                      "pool_liquidity_tax_bps": _le_hex(125, 2)},
+        )
+        state = fetch_pipeline_state(sub, [1])
+        self.assertEqual(normalize_pipeline(state, 1)["staker_yield_bps"], 125.5)
+        self.assertEqual(state["gate_params"]["pool_liquidity_tax_bps"], 125)
+        self.assertEqual(state["gate_params"]["tao_removal"], {
+            "mode": "recycle", "burned_tao": 1, "recycled_tao": 0,
+        })
+        self.assertNotIn("emission_price_gate_enabled", state["gate_params"])
+        self.assertNotIn(("state_call", [_fns.GATE_RUNTIME_CALL, "0x", "0xhead"]), sub.requests)
+        older = fetch_pipeline_state(self._FakeSubstrate(spec=502), [1])
+        self.assertNotIn("tao_removal", older["gate_params"])
+        self.assertNotIn("pool_liquidity_tax_bps", older["gate_params"])
+        self.assertNotIn("emission_bar_rank", older["gate_params"])
+        self.assertNotIn("staker_yield_bps", normalize_pipeline(older, 1))
+
+    def test_failed_or_malformed_inspection_withholds_replay_but_keeps_prices(self):
+        row = self.gate_row(1)
+        for raw in (RuntimeError("unavailable"), "0x04", "0x04" + row + "00",
+                    "0x08" + row + row, "0x03", "0x00zz"):
+            state = fetch_pipeline_state(self._FakeSubstrate(spec=600, gates=raw), [1])
+            self.assertIsNone(state["gate_params"])
+            self.assertEqual(state["alpha_prices"], {1: 1})
+        for malformed in ({"price_gate_enabled": "0x02"}, {"emission_gate_exponent": "0x01"}):
+            state = fetch_pipeline_state(self._FakeSubstrate(spec=509, settings=malformed), [1])
+            self.assertIsNone(state["gate_params"])
 
     def test_pins_every_read_to_one_block(self):
         # theta recomputes when block % 360 == 0; reads straddling that
