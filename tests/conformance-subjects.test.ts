@@ -26,10 +26,14 @@ describe("the shared OHLC page", () => {
     // #10318 deliberately splits the defaults: the route serves its 2,000
     // cap, the tool a 168-candle page. Left to their own defaults the
     // surfaces answer different pages and next_before diverges by design.
-    assert.equal(toolArguments("/api/v1/subnets/{netuid}/ohlc").limit, 168);
+    const args = toolArguments("/api/v1/subnets/{netuid}/ohlc");
+    assert.equal(args.limit, 24);
+    assert.equal(args.interval, "1h");
+    assert.equal(args.days, 7);
+    assert.equal(args.before, "2026-12-19T00:00:00.000Z");
     assert.equal(
       concreteRoute("/api/v1/subnets/{netuid}/ohlc"),
-      "/api/v1/subnets/64/ohlc?limit=168",
+      "/api/v1/subnets/64/ohlc?limit=24&interval=1h&days=7&before=2026-12-19T00%3A00%3A00.000Z",
     );
   });
 });
