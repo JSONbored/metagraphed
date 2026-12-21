@@ -22,6 +22,27 @@ import { parseJsonBody, type Row } from "./row-type.ts";
 
 const CAPTURED_AT = "2026-12-07T00:00:00.000Z";
 
+const REMOVAL = {
+  mode: "recycle",
+  burned_tao: 3_677,
+  recycled_tao: 5,
+  burned_last_block_rao: "139435238",
+  recycled_last_block_rao: "0",
+  issuance_accounting_gap_rao: "-9007199254740993",
+};
+
+function removalCapture() {
+  return capture({
+    chain_state: {
+      block: 9_760_000,
+      total_issuance_tao: 11_800_000,
+      tao_removal: REMOVAL,
+      staker_yield_half_life_blocks: "50400",
+      staker_yield_half_life_defaulted: true,
+    },
+  });
+}
+
 // Past the first halving (10.5M), short of the second (15.75M); root's reserve
 // and a string-typed reserve, as the capture carries both forms.
 function capture(overrides: Row = {}): Row {
@@ -175,6 +196,41 @@ describe("buildChainTokenomics", () => {
       },
     );
     assert.equal(read("burn"), null);
+    assert.deepEqual(read(REMOVAL), REMOVAL);
+    const limits = {
+      ...REMOVAL,
+      burned_last_block_rao: "18446744073709551615",
+      issuance_accounting_gap_rao: (-(1n << 127n)).toString(),
+    };
+    assert.deepEqual(read(limits), limits);
+    for (const invalid of [null, 1, "-0", "00", "1.5", "1e9", "9".repeat(40)]) {
+      assert.deepEqual(
+        read({
+          ...REMOVAL,
+          burned_last_block_rao: invalid,
+          issuance_accounting_gap_rao: invalid,
+        }),
+        {
+          ...REMOVAL,
+          burned_last_block_rao: null,
+          issuance_accounting_gap_rao: null,
+        },
+      );
+    }
+    assert.deepEqual(
+      read({
+        ...REMOVAL,
+        burned_last_block_rao: "-1",
+        recycled_last_block_rao: (1n << 64n).toString(),
+        issuance_accounting_gap_rao: (1n << 127n).toString(),
+      }),
+      {
+        ...REMOVAL,
+        burned_last_block_rao: null,
+        recycled_last_block_rao: null,
+        issuance_accounting_gap_rao: null,
+      },
+    );
   });
 
   test("root stake, price and value come from the capture", () => {
@@ -323,6 +379,32 @@ describe("one GraphQL economics capture", () => {
     };
   }
 
+  test("preserves previous-block rao and the source of the yield half-life", async () => {
+    const fields = `tao_removal {
+      mode burned_tao recycled_tao burned_last_block_rao
+      recycled_last_block_rao issuance_accounting_gap_rao
+    }`;
+    const result = await query(
+      `chain_tokenomics { ${fields} }
+       economics { chain_state {
+         staker_yield_half_life_blocks staker_yield_half_life_defaulted
+         ${fields}
+       } }`,
+      removalCapture(),
+    );
+    assert.equal(result.errors, undefined);
+    assert.deepEqual(result.data, {
+      chain_tokenomics: { tao_removal: REMOVAL },
+      economics: {
+        chain_state: {
+          tao_removal: REMOVAL,
+          staker_yield_half_life_blocks: "50400",
+          staker_yield_half_life_defaulted: true,
+        },
+      },
+    });
+  });
+
   test("ranks only eligible registrations and preserves issuance units", async () => {
     const data = capture({
       chain_state: {
@@ -417,6 +499,20 @@ describe("GET /api/v1/chain/tokenomics", () => {
     assert.equal(body.data.holdings?.subnet_count, 2);
   });
 
+  test("serves previous-block amounts and the signed issuance gap as strings", async () => {
+    const res = await handleRequest(
+      new Request(URL),
+      envWithArtifact(removalCapture()) as never,
+      {} as never,
+    );
+    assert.equal(res.status, 200);
+    const body = await parseJsonBody(
+      res,
+      successEnvelopeSchema(ChainTokenomicsArtifactSchema),
+    );
+    assert.deepEqual(body.data.tao_removal, REMOVAL);
+  });
+
   test("503s when the capture carries no chain state", async () => {
     const res = await handleRequest(
       new Request(URL),
@@ -455,13 +551,7 @@ describe("get_chain_tokenomics", () => {
   }
 
   test("returns what the route serves", async () => {
-    const snapshot = capture({
-      chain_state: {
-        block: 9_760_000,
-        total_issuance_tao: 11_800_000,
-        tao_removal: { mode: "recycle", burned_tao: 3_677, recycled_tao: 5 },
-      },
-    });
+    const snapshot = removalCapture();
     const data = await tool().handler({}, ctx(snapshot));
     assert.deepEqual(data, buildChainTokenomics(snapshot));
   });

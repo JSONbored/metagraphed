@@ -132,6 +132,16 @@ function holdings(subnets: unknown, issuanceRao: bigint) {
   };
 }
 
+// Keep these words out of Number, including the signed gap. Reject
+// noncanonical decimal strings and values wider than the storage item.
+function exactRao(raw: unknown, signed: boolean): string | null {
+  if (typeof raw !== "string" || !/^(0|-?[1-9][0-9]{0,38})$/.test(raw))
+    return null;
+  const n = BigInt(raw);
+  const word = signed ? BigInt.asIntN(128, n) : BigInt.asUintN(64, n);
+  return word === n ? raw : null;
+}
+
 /** The capture's removal accounting, each part kept only in the form the
  * chain wrote it. Null when the capture carries none. */
 function removal(value: unknown): ChainTokenomicsArtifact["tao_removal"] {
@@ -142,11 +152,21 @@ function removal(value: unknown): ChainTokenomicsArtifact["tao_removal"] {
     return tao !== null && tao >= 0 ? tao : null;
   };
   const { mode } = row;
-  return {
+  const readings: NonNullable<ChainTokenomicsArtifact["tao_removal"]> = {
     mode: mode === "burn" || mode === "recycle" ? mode : null,
     burned_tao: total(row.burned_tao),
     recycled_tao: total(row.recycled_tao),
   };
+  for (const name of [
+    "burned_last_block_rao",
+    "recycled_last_block_rao",
+    "issuance_accounting_gap_rao",
+  ] as const) {
+    if (Object.hasOwn(row, name)) {
+      readings[name] = exactRao(row[name], name === "issuance_accounting_gap_rao");
+    }
+  }
+  return readings;
 }
 
 /** The tokenomics of one economics capture, or null when it carries no block

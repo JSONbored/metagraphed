@@ -406,6 +406,8 @@ class FetchPipelineStateTests(unittest.TestCase):
         self.assertEqual(state["gate_params"]["pool_liquidity_tax_bps"], 125)
         self.assertEqual(state["gate_params"]["tao_removal"], {
             "mode": "recycle", "burned_tao": 1, "recycled_tao": 0,
+            "burned_last_block_rao": None, "recycled_last_block_rao": None,
+            "issuance_accounting_gap_rao": None,
         })
         self.assertNotIn("emission_price_gate_enabled", state["gate_params"])
         self.assertNotIn(("state_call", [_fns.GATE_RUNTIME_CALL, "0x", "0xhead"]), sub.requests)
@@ -414,6 +416,44 @@ class FetchPipelineStateTests(unittest.TestCase):
         self.assertNotIn("pool_liquidity_tax_bps", older["gate_params"])
         self.assertNotIn("emission_bar_rank", older["gate_params"])
         self.assertNotIn("staker_yield_bps", normalize_pipeline(older, 1))
+
+    def test_published_spec_version_must_fit_u32(self):
+        for spec in (True, -1, 2**32):
+            with self.assertRaisesRegex(ValueError, "Invalid runtime version"):
+                fetch_pipeline_state(self._FakeSubstrate(spec=spec), [1])
+
+    def test_previous_block_counters_and_signed_gap_preserve_atomic_units(self):
+        def read(spec, **settings):
+            sub = self._FakeSubstrate(spec=spec, settings=settings)
+            state = fetch_pipeline_state(sub, [1])["gate_params"]
+            self.assertEqual(state["spec_version"], spec)
+            return state
+
+        before = read(507)
+        for key in ("tao_removal", "staker_yield_half_life_blocks", "staker_yield_half_life_defaulted"):
+            self.assertNotIn(key, before)
+        # Finney 9,768,079. Explicit zero measurements survive as strings.
+        live = read(600, tao_burned_last_block="0xe69c4f0800000000",
+                    tao_recycled_last_block=_le_hex(0, 8), issuance_accounting_gap=_le_hex(0, 16))
+        self.assertEqual(live["tao_removal"]["burned_last_block_rao"], "139435238")
+        self.assertEqual(live["tao_removal"]["recycled_last_block_rao"], "0")
+        self.assertEqual(live["tao_removal"]["issuance_accounting_gap_rao"], "0")
+        self.assertEqual(live["staker_yield_half_life_blocks"], "50400")
+        self.assertIs(live["staker_yield_half_life_defaulted"], True)
+        explicit = read(508, tao_recycled_last_block=_le_hex(2**64 - 1, 8),
+                        issuance_accounting_gap=_le_hex(2**128 - 9007199254740993, 16),
+                        staker_yield_half_life_blocks=_le_hex(50_400, 8))
+        self.assertEqual(explicit["tao_removal"]["recycled_last_block_rao"], "18446744073709551615")
+        self.assertEqual(explicit["tao_removal"]["issuance_accounting_gap_rao"], "-9007199254740993")
+        self.assertEqual(explicit["staker_yield_half_life_blocks"], "50400")
+        self.assertIs(explicit["staker_yield_half_life_defaulted"], False)
+        for raw in ("0x01", _le_hex(0, 8)):
+            bad = read(509, staker_yield_half_life_blocks=raw, tao_burned_last_block="0x",
+                       tao_recycled_last_block="0x01", issuance_accounting_gap=_le_hex(0, 8))
+            self.assertIsNone(bad["staker_yield_half_life_blocks"])
+            self.assertIsNone(bad["staker_yield_half_life_defaulted"])
+            for key in ("burned_last_block_rao", "recycled_last_block_rao", "issuance_accounting_gap_rao"):
+                self.assertIsNone(bad["tao_removal"][key])
 
     def test_failed_or_malformed_inspection_withholds_replay_but_keeps_prices(self):
         row = self.gate_row(1)

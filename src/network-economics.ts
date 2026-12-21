@@ -216,7 +216,10 @@ export const GET_ECONOMICS_MCP_TOOL = {
     "and miner counts, registration cost and whether registration is open, open " +
     "slots, stake, alpha price, emission share, and summary totals. When " +
     "available, chain_state includes the annual pool liquidity tax rate in " +
-    "basis points and lending rate settings and limits. From Finney 508 " +
+    "basis points, lending settings and the staker yield EMA half-life in " +
+    "blocks. Check staker_yield_half_life_defaulted for a runtime default. " +
+    "tao_removal includes previous-block burn and recycling in rao, plus " +
+    "the signed opening issuance gap. From Finney 508 " +
     "the stored short APR has no effect on interest. Served " +
     "live from the economics tier (~3h), falling back to the latest committed " +
     "snapshot. Filter by netuid or registration_allowed, search by name/slug " +

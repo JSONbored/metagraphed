@@ -404,10 +404,10 @@ export const CreditedFlowSchema = z
   );
 export type CreditedFlow = z.infer<typeof CreditedFlowSchema>;
 
-const FlowU64 = z.string().regex(/^(0|[1-9][0-9]{0,19})$/);
+const ChainU64Word = z.string().regex(/^(0|[1-9][0-9]{0,19})$/);
 export const FlowParamsSchema = z
   .object({
-    start_block: FlowU64.nullable().describe(
+    start_block: ChainU64Word.nullable().describe(
       "First block of forward-only flow accounting, null when unset.",
     ),
     price_gate_enabled: z.boolean(),
@@ -415,37 +415,36 @@ export const FlowParamsSchema = z
     price_maturity_lambda: GateDecimal.describe(
       "Strength of the moving price maturity discount.",
     ),
-    decay_rate: FlowU64.describe("Credited flow decay period in blocks."),
-    maturity_rate: FlowU64.describe("Purchase maturity period in blocks."),
+    decay_rate: ChainU64Word.describe("Credited flow decay period in blocks."),
+    maturity_rate: ChainU64Word.describe("Purchase maturity period in blocks."),
     bar_rank: z.int().min(0).max(65_535),
     bar_quantile: GateDecimal,
     gate_exponent: GateDecimal.describe(
       "Effective price gate exponent including the runtime default.",
     ),
     temperature: GateDecimal.describe("Flow gate temperature in ranks."),
-    burn_bonus_bps: FlowU64,
-    flow_lock_bonus_bps: FlowU64,
-    short_min_hold: FlowU64.describe(
+    burn_bonus_bps: ChainU64Word,
+    flow_lock_bonus_bps: ChainU64Word,
+    short_min_hold: ChainU64Word.describe(
       "Minimum interest duration in blocks on voluntary short close.",
     ),
-    cover_cap_bps: FlowU64,
-    pending_cover_bps: FlowU64,
+    cover_cap_bps: ChainU64Word,
+    pending_cover_bps: ChainU64Word,
   })
   .strict()
   .describe(
     "Effective parameters from SubnetInfoRuntimeApi.get_flow_params at chain_state.block from runtime 509. Fixed-point values and u64 integers are exact decimal strings. Omitted when unavailable.",
   );
 export type FlowParams = z.infer<typeof FlowParamsSchema>;
-const PoolTaxWord = z.string().regex(/^(0|[1-9][0-9]{0,19})$/);
 export const PendingPoolTaxSchema = z
   .object({
-    start_block: PoolTaxWord.describe(
+    start_block: ChainU64Word.describe(
       "First block included in this pending pool tax total, inclusive.",
     ),
-    tao_removed_rao: PoolTaxWord.describe(
+    tao_removed_rao: ChainU64Word.describe(
       "TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it.",
     ),
-    alpha_recycled_rao: PoolTaxWord.describe(
+    alpha_recycled_rao: ChainU64Word.describe(
       "Alpha already recycled from the reserve in atomic units (one billion per alpha).",
     ),
   })
@@ -639,7 +638,7 @@ export const SubnetEconomicsSchema = z
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.",
+        "SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (see chain_state.staker_yield_half_life_blocks, 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.",
       ),
     registration_allowed_pinned: z.boolean().nullable().optional(),
     // The two per-subnet inputs to the chain's own deregistration order
@@ -751,6 +750,19 @@ export const TaoRemovalSchema = z
       .describe(
         "SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know.",
       ),
+    burned_last_block_rao: ChainU64Word.nullish().describe(
+      "SubtensorModule.TaoBurnedLastBlock. Exact TAO burned in block N-1, in rao, read at block N. Null when no stored reading is available.",
+    ),
+    recycled_last_block_rao: ChainU64Word.nullish().describe(
+      "SubtensorModule.TaoRecycledLastBlock. Exact TAO recycled in block N-1, in rao, read at block N. Null when no stored reading is available.",
+    ),
+    issuance_accounting_gap_rao: z
+      .string()
+      .regex(/^(0|-?[1-9][0-9]{0,38})$/)
+      .nullish()
+      .describe(
+        "SubtensorModule.IssuanceAccountingGap. Signed difference in rao between Subtensor and Balances issuance frozen at the runtime 508 migration. Negative when Balances was higher. Null when no stored reading is available.",
+      ),
     burned_tao: z
       .number()
       .min(0)
@@ -830,6 +842,19 @@ export const ChainStateSchema = z
       .optional()
       .describe(
         "SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0.",
+      ),
+    staker_yield_half_life_blocks: z
+      .string()
+      .regex(/^[1-9][0-9]{0,19}$/)
+      .nullish()
+      .describe(
+        "Effective SubtensorModule.StakerYieldHalfLifeBlocks as an exact decimal block count. The runtime 508+ default is 50400. Null when unreadable.",
+      ),
+    staker_yield_half_life_defaulted: z
+      .boolean()
+      .nullish()
+      .describe(
+        "True when StakerYieldHalfLifeBlocks is unset and the runtime supplies 50400. False for an explicit storage value, including 50400. Null when unreadable.",
       ),
     tao_removal: TaoRemovalSchema.optional().describe(
       "How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures.",

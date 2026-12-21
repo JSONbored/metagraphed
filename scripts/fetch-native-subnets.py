@@ -111,6 +111,10 @@ GATE_PARAM_STORAGE_ITEMS = {
 BAR_RANK_KEY = "d33bd686290d014475513443305882be"
 STAKER_YIELD_EMA_KEY = "c65fe1b7623e85ea354c801b31ae35f8"
 REMOVAL_STORAGE_ITEMS = {
+    "tao_burned_last_block": "2691b8e1bf51be46f2d523e670d5ec1c",
+    "tao_recycled_last_block": "e150f83c641b0a98017a2dd1122d5ab9",
+    "issuance_accounting_gap": "c4e932510daf776c59b31dac102cd9b7",
+    "staker_yield_half_life_blocks": "89db9ac8a3964344aae4ef9860d9772e",
     "tao_removal_mode": "c85fdcb5bca625dcbfbc4618b50fd8cd",
     "total_tao_burned": "4c64018ba8475248d0e12a4c69d89bac",
     "total_tao_recycled": "5ebed771c1b5aa7118785d812b018b98",
@@ -229,6 +233,10 @@ def decode_le_uint(raw, byte_len):
 
     Returns None for absent storage or a word of the wrong width.
     """
+    return _decode_le_word(raw, byte_len, signed=False)
+
+
+def _decode_le_word(raw, byte_len, *, signed):
     if not isinstance(raw, str) or not raw.startswith("0x"):
         return None
     body = raw[2:]
@@ -236,7 +244,7 @@ def decode_le_uint(raw, byte_len):
         return None
     try:
         value = bytes.fromhex(body)
-        return int.from_bytes(value, "little") if len(value) == byte_len else None
+        return int.from_bytes(value, "little", signed=signed) if len(value) == byte_len else None
     except ValueError:
         return None
 
@@ -300,6 +308,7 @@ def fetch_network_settings(substrate, block_hash, spec):
     # rounding to float so even a one-bit fraction cannot pass as a whole.
     exponent = read("emission_gate_exponent", 16)
     settings = {
+        "spec_version": spec,
         "emission_gate_bar": fixed("emission_gate_bar"),
         "emission_bar_quantile": fixed("emission_bar_quantile"),
         "emission_gate_exponent_value": (
@@ -315,8 +324,19 @@ def fetch_network_settings(substrate, block_hash, spec):
     if spec >= 506:
         settings["emission_bar_rank"] = read("emission_bar_rank", 2, 32)
     if spec >= 508:
+        def measured_rao(name, width=8, *, signed=False):
+            value = _decode_le_word(changes[keys[name]], width, signed=signed)
+            return str(value) if value is not None else None
+
+        raw = changes[keys["staker_yield_half_life_blocks"]]
+        blocks = 50_400 if raw is None else decode_le_uint(raw, 8)
+        settings["staker_yield_half_life_blocks"] = str(blocks) if blocks else None
+        settings["staker_yield_half_life_defaulted"] = raw is None if blocks else None
         settings["pool_liquidity_tax_bps"] = read("pool_liquidity_tax_bps", 2, 0)
         settings["tao_removal"] = {
+            "burned_last_block_rao": measured_rao("tao_burned_last_block"),
+            "recycled_last_block_rao": measured_rao("tao_recycled_last_block"),
+            "issuance_accounting_gap_rao": measured_rao("issuance_accounting_gap", 16, signed=True),
             "mode": {0: "burn", 1: "recycle"}.get(read("tao_removal_mode", 1, 0)),
             "burned_tao": rao_to_tao_exact(read("total_tao_burned", 8, 0)),
             "recycled_tao": rao_to_tao_exact(read("total_tao_recycled", 8, 0)),
@@ -342,7 +362,7 @@ def fetch_pipeline_state(substrate, netuids):
 
     runtime = substrate.rpc_request("state_getRuntimeVersion", [block_hash])["result"]
     spec = runtime["specVersion"]
-    if type(spec) is not int or spec < 0:
+    if type(spec) is not int or not 0 <= spec < 2**32:
         raise ValueError("Invalid runtime version")
 
     by_item = {}

@@ -55,6 +55,16 @@ const ECONOMICS_BLOB = {
     spec_version: 600,
     block_hash: `0x${"ab".repeat(32)}`,
     total_issuance_tao: 9_500_000,
+    tao_removal: {
+      mode: "burn",
+      burned_tao: 3_677,
+      recycled_tao: 5,
+      burned_last_block_rao: "139435238",
+      recycled_last_block_rao: "0",
+      issuance_accounting_gap_rao: "-9007199254740993",
+    },
+    staker_yield_half_life_blocks: "50400",
+    staker_yield_half_life_defaulted: true,
     emission_gate_bar: null,
     emission_bar_quantile: null,
     lending: {
@@ -198,6 +208,12 @@ describe("economics: REST and MCP resolve one snapshot", () => {
     const restData = rest.data;
     assert.ok(restData.chain_state);
     assert.deepEqual(mcp.chain_state, restData.chain_state);
+    assert.deepEqual(
+      restData.chain_state.tao_removal,
+      ECONOMICS_BLOB.chain_state.tao_removal,
+    );
+    assert.equal(restData.chain_state.staker_yield_half_life_blocks, "50400");
+    assert.equal(restData.chain_state.staker_yield_half_life_defaulted, true);
     assert.deepEqual(
       restData.subnets[0].credited_flow,
       ECONOMICS_BLOB.subnets[0].credited_flow,

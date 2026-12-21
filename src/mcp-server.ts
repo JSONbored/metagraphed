@@ -8002,7 +8002,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "TAO still to issue and `earliest_at`, the date if every block issued " +
       "the current emission: recycled TAO leaves the issuance, so " +
       "the halving comes no earlier and usually later. `tao_removal` reports " +
-      "the current mode and both cumulative totals since runtime 508. Prior " +
+      "the current mode and both cumulative totals since runtime 508. " +
+      "burned_last_block_rao and recycled_last_block_rao are exact amounts " +
+      "for block N-1 at block N. issuance_accounting_gap_rao is the signed " +
+      "difference frozen at migration, in rao. Prior " +
       "burns remain in issuance after a switch to recycle mode. " +
       "`holdings.outside_reserves_tao` subtracts subnet and root reserves " +
       "from issuance. This residual includes counted burns and any opening " +
