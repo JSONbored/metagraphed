@@ -137,6 +137,13 @@ export function createStateNeuronSnapshotStore(
   };
 }
 
+// Chunks replace and delete current rows in place. A previous receipt
+// survives while the next walk lands, but its full membership does not.
+// Check the walk in the same statement as the rows it certifies.
+const NO_NEWER_WALK =
+  "NOT EXISTS (SELECT 1 FROM walks w " +
+  "WHERE w.family = o.family AND w.block_number > o.block_number)";
+
 export function createStateNeuronLiveStore(
   state: StateQuery,
   fallback: NeuronLiveStore,
@@ -144,12 +151,14 @@ export function createStateNeuronLiveStore(
   return {
     async newestCapture() {
       if (!(await metagraphObserved(state))) return fallback.newestCapture();
-      const [row] = await state.query<{ ms: string | null }>(
-        "SELECT (extract(epoch FROM max(CASE WHEN o.block_number >= c.block_number " +
-          "THEN o.observed_at ELSE c.block_time END)) * 1000)::bigint::text AS ms " +
-          "FROM metagraph_current c CROSS JOIN observations o WHERE o.family = 'metagraph'",
+      // Directory publication checks this stamp before and after the fold.
+      // A deletion-only chunk never advances max(current.block_time).
+      const [row] = await state.query<{ ms: string }>(
+        "SELECT (extract(epoch FROM o.observed_at) * 1000)::bigint::text AS ms " +
+          `FROM observations o WHERE o.family = 'metagraph' AND ${NO_NEWER_WALK} ` +
+          "AND EXISTS (SELECT 1 FROM metagraph_current)",
       );
-      return Number(row.ms);
+      return row ? Number(row.ms) : 0;
     },
     async economicsRows(netuid) {
       if (!(await metagraphObserved(state)))
@@ -327,19 +336,40 @@ export function createStateNeuronSummaryStore(
   state: StateQuery,
   fallback: Omit<NeuronSummaryStore, "nominatorCounts">,
 ): Omit<NeuronSummaryStore, "nominatorCounts"> {
+  async function observedPass() {
+    // LEFT JOIN retains the clock for both an empty complete pass and
+    // an in-progress walk. Only the latter has unknown membership.
+    const rows = await state.query<{
+      block: string;
+      ms: string;
+      ready: boolean;
+      netuid: number | null;
+    }>(
+      "WITH pass AS (SELECT o.block_number::text AS block, " +
+        "(extract(epoch FROM o.observed_at) * 1000)::bigint::text AS ms, " +
+        `(${NO_NEWER_WALK}) AS ready FROM observations o WHERE o.family = 'metagraph') ` +
+        "SELECT p.*, c.netuid FROM pass p LEFT JOIN metagraph_current c ON p.ready ORDER BY c.netuid",
+    );
+    const [pass] = rows;
+    if (!pass) return null;
+    return {
+      capturedAt: Number(pass.ms),
+      rows: pass.ready
+        ? rows
+            .filter((row) => row.netuid !== null)
+            .map((row) => ({
+              netuid: row.netuid,
+              block_number: Number(row.block),
+            }))
+        : null,
+    };
+  }
   return {
+    observedPass,
     async completeRows() {
-      // The observation is the whole pass: every chunk of it landed.
-      if (!(await metagraphObserved(state))) return fallback.completeRows();
-      const rows = await state.query<{ netuid: number; block: string }>(
-        "SELECT c.netuid, greatest(c.block_number, o.block_number)::text AS block " +
-          "FROM metagraph_current c CROSS JOIN observations o " +
-          "WHERE o.family = 'metagraph' ORDER BY c.netuid",
-      );
-      return rows.map((row) => ({
-        netuid: row.netuid,
-        block_number: Number(row.block),
-      }));
+      const pass = await observedPass();
+      if (!pass) return fallback.completeRows();
+      return pass.rows ?? [];
     },
     // Nominator counts are the stake routes' read (withStateNominatorCounts).
     async dailyValidators(startDate, endDate) {

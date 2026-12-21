@@ -145,7 +145,7 @@ export async function runSubnetLifecycleLane(
   if (!native || !db?.query) return { ok: false, reason: "no store bound" };
 
   const record = async (
-    verdict: "ok" | "stale",
+    verdict: "ok" | "stale" | "unknown",
     detail: string,
   ): Promise<void> => {
     await recordLaneVerdict(laneHealthStore(env, deps.laneHealthDb), {
@@ -160,7 +160,12 @@ export async function runSubnetLifecycleLane(
   try {
     // Receipt-backed distinct-row completeness: a recent partial pass above
     // the coverage floor is not evidence that missing subnets left.
-    const observedRows = await native.completeRows();
+    const pass = await native.observedPass?.();
+    if (pass?.rows === null) {
+      await record("unknown", "Metagraph walk in progress. No events written.");
+      return { ok: true, alerted: false, reason: "in_progress" };
+    }
+    const observedRows = pass?.rows ?? (await native.completeRows());
     const observed = new Set<number>();
     let blockNumber: number | null = null;
     let invalid = false;

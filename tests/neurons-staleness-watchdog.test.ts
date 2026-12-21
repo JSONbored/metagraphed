@@ -229,6 +229,51 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.deepEqual(recorded, []);
   });
 
+  test("only a completed walk can renew the capture clock or confirm membership", async () => {
+    const deps = {
+      now: () => NOW,
+      recordException: (async () => true) as never,
+    };
+    const complete = Array.from({ length: FULL }, (_, netuid) => ({ netuid }));
+    for (const [capturedAt, rows, reason, verdict] of [
+      [NOW - 60 * 60_000, null, "stale", "stale"],
+      [NOW - 60_000, null, "in_progress", "unknown"],
+      [0, null, "no_rows", "stale"],
+      [NOW, [], "partial", "stale"],
+      [NOW, complete, null, "ok"],
+    ] as const) {
+      const { env, asked, queries } = fakeDb(NOW);
+      const bound = {
+        ...env,
+        NEURON_SUMMARY_STORE: {
+          ...env.NEURON_SUMMARY_STORE,
+          observedPass: async () => ({ capturedAt, rows }),
+        },
+        ...(reason === "stale"
+          ? {
+              SUBNET_STATE_STORE: subnetStateStub({
+                owners: async () => ({
+                  rows: complete.map((row) => ({ ...row, owner_coldkey: "" })),
+                  captured_at: new Date(NOW).toISOString(),
+                }),
+              }),
+            }
+          : {}),
+      };
+      const result = await runNeuronsStalenessWatchdog(bound, deps);
+      assert.equal(result.latest_captured_at, capturedAt || null);
+      assert.equal(result.reason, reason);
+      assert.equal(result.alerted, verdict === "stale");
+      if (rows === null) assert.equal(result.covered_netuids, null);
+      if (reason === "stale") assert.equal(result.total_netuids, FULL);
+      assert.deepEqual(asked, []);
+      const written = queries.find((q) =>
+        q.text.includes("INSERT INTO ops.lane_verdicts"),
+      );
+      assert.equal(written?.values[1], verdict);
+    }
+  });
+
   test("it reads the native neuron state, never the Neon `neurons` table", async () => {
     // A read store serving every table is bound alongside the native stores:
     // the old read ran `... FROM neurons` through it, a relation no migration
@@ -359,9 +404,9 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.equal(recorded[0].errorCode, "stale_lane");
     const message = String(recorded[0].error?.message);
     // Distinct wording from the stalled case -- different place to go looking.
-    assert.match(message, /truncated/);
+    assert.match(message, /Incomplete neuron coverage/);
     assert.match(message, /64 networks \(active population unavailable\)/);
-    assert.match(message, /RECENT and PARTIAL/);
+    assert.match(message, /capture 5\.0 min old/);
     assert.doesNotMatch(message, /missed at least three ticks/);
   });
 
@@ -423,7 +468,7 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.match(String(recorded[0].error?.message), /threshold 45 min/);
   });
 
-  test("an empty store alerts with the no-rows wording", async () => {
+  test("an empty store alerts without claiming a capture time", async () => {
     const { env } = fakeDb(null, 0);
     const recorded: { error?: Error }[] = [];
     const result = await runNeuronsStalenessWatchdog(env, {
@@ -435,7 +480,7 @@ describe("runNeuronsStalenessWatchdog", () => {
     });
     assert.equal(result.alerted, true);
     assert.equal(result.reason, "no_rows");
-    assert.match(String(recorded[0].error?.message), /no rows at all/);
+    assert.match(String(recorded[0].error?.message), /no capture timestamp/);
   });
 
   test("the env threshold override wins over the default", async () => {
@@ -557,15 +602,12 @@ describe("the staleness threshold", () => {
     assert.equal(result.alerted, true);
     assert.equal(result.reason, "stale");
     assert.equal(result.threshold_ms, NEURONS_STALENESS_THRESHOLD_MS);
-    assert.match(
-      String(recorded[0].error?.message),
-      /newest READABLE snapshot/,
-    );
+    assert.match(String(recorded[0].error?.message), /Neuron capture age/);
   });
 });
 
 describe("the stall message names what was measured, not a cause", () => {
-  test("it names the producer, the only suspect", async () => {
+  test("it reports the age without inferring a producer failure", async () => {
     const recorded: { error?: Error }[] = [];
     const { env } = fakeDb(NOW - 5 * 60 * 60_000);
     await runNeuronsStalenessWatchdog(env, {
@@ -576,7 +618,8 @@ describe("the stall message names what was measured, not a cause", () => {
       }) as never,
     });
     const message = String(recorded[0].error?.message);
-    assert.match(message, /poller Container has stopped capturing/);
+    assert.doesNotMatch(message, /stopped capturing/);
+    assert.match(message, /300\.0 min old/);
     assert.ok(!message.includes("write buffer"));
     assert.ok(
       !message.includes("missed at least three ticks"),

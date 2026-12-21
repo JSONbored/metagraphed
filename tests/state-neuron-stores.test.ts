@@ -1165,7 +1165,7 @@ describe("after the producer's passes", () => {
   });
 });
 
-test("current rows hold as of the newest pass, or their own while one lands", async () => {
+test("subnet rows stay live while a newer walk blocks network certification", async () => {
   const { db, state, write } = await engine();
   const s = stores(state);
   await write(metagraph(100, D1, [root(95), subnetTwo(50)]));
@@ -1176,11 +1176,14 @@ test("current rows hold as of the newest pass, or their own while one lands", as
     chunk: { index: 0, count: 2 },
     range: { from: 0, to: 1 },
   });
-  assert.deepEqual(await s.summary.completeRows(), [
-    { netuid: 0, block_number: 300 },
-    { netuid: 2, block_number: 200 },
-  ]);
-  assert.equal(await s.live.newestCapture(), D3);
+  assert.deepEqual(await s.summary.completeRows(), []);
+  assert.equal(await s.live.newestCapture(), 0);
+  assert.equal(await s.enrichment.latestCompletedCapture(), D2);
+  assert.deepEqual(await s.summary.observedPass!(), {
+    capturedAt: D2,
+    rows: null,
+  });
+  assert.equal((await s.snapshot.subnetRows(0, false))[0].block_number, 300);
   assert.deepEqual(
     (await s.snapshot.subnetRows(2, false)).map((row) => [
       row.block_number,
@@ -1191,14 +1194,39 @@ test("current rows hold as of the newest pass, or their own while one lands", as
       [200, D2],
     ],
   );
-  // A whole pass that leaves no subnet: nothing is current.
+  // The second chunk certifies the remaining root row.
   await write({
     ...metagraph(300, D3, []),
     chunk: { index: 1, count: 2 },
     range: { from: 2, to: null },
   });
-  await write(metagraph(400, D3 + HOUR, []));
+  assert.deepEqual(await s.summary.completeRows(), [
+    { netuid: 0, block_number: 300 },
+  ]);
+  assert.equal(await s.live.newestCapture(), D3);
+  assert.equal(await s.enrichment.latestCompletedCapture(), D3);
+
+  // A deletion can leave the maximum row timestamp unchanged. It must
+  // still invalidate certification, even with no changed rows left.
+  await write(metagraph(400, D3 + HOUR, [root(295), subnetTwo(350)]));
+  await write({
+    ...metagraph(500, D3 + 2 * HOUR, []),
+    chunk: { index: 1, count: 2 },
+    range: { from: 2, to: null },
+  });
+  assert.deepEqual(await s.summary.completeRows(), []);
   assert.equal(await s.live.newestCapture(), 0);
+  assert.equal(await s.enrichment.latestCompletedCapture(), D3 + HOUR);
+  await write({
+    ...metagraph(500, D3 + 2 * HOUR, []),
+    chunk: { index: 0, count: 2 },
+    range: { from: 0, to: 1 },
+  });
+  assert.equal(await s.live.newestCapture(), 0);
+  assert.deepEqual(await s.summary.observedPass!(), {
+    capturedAt: D3 + 2 * HOUR,
+    rows: [],
+  });
   assert.deepEqual(await s.aggregate.aggregateRows(), []);
   await db.close();
 });
