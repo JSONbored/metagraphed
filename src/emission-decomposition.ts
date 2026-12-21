@@ -99,8 +99,8 @@ export const EMISSION_FIELD_SOURCES = {
     kind: "reconstructed",
     storage: null,
   },
-  // The raw price is measured; emission_share is its normalization over the
-  // eligible set. Only the raw measurement names this storage item (#10285).
+  // The raw measurement stays distinct from the effective price used to
+  // reconstruct emission_share on runtime 600 and later.
   moving_price: {
     kind: "measured",
     storage: "SubtensorModule.SubnetMovingPrice",
@@ -147,6 +147,7 @@ export const EMISSION_FIELD_SOURCES = {
 export interface SubnetDecomposition {
   netuid: number;
   ineligible_reason: string | null;
+  moving_price: number | null;
   /** Stage 1. Named to match the published `emission_share` (ADR 0023 #1). */
   emission_share: number | null;
   miner_burned: number;
@@ -283,6 +284,7 @@ export function buildEmissionDecomposition(input: {
     return {
       netuid: row.netuid,
       ineligible_reason: stages.ineligible_reason,
+      moving_price: stages.moving_price,
       emission_share: stages.price_share,
       miner_burned: stages.miner_burned,
       weighted_share: stages.weighted_share,

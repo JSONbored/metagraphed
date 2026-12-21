@@ -1405,7 +1405,12 @@ describe("runtime 600 maturity and gate switches", () => {
     assert.equal(decodeRaoTotal(u64(2_500_000_000n)), 2.5);
     assert.equal(decodeRaoTotal("0x01"), null);
     assert.equal(decodePoolLiquidityTaxBps("0x8813"), 5_000);
+    assert.equal(decodePoolLiquidityTaxBps("0x8913"), null);
+    assert.equal(decodePoolLiquidityTaxBps("0xffff"), null);
     assert.equal(decodePoolLiquidityTaxBps("0x0807ff"), null);
+    const rate = ChainStateSchema.shape.pool_liquidity_tax_bps;
+    assert.equal(rate.safeParse(5_000).success, true);
+    assert.equal(rate.safeParse(5_001).success, false);
   });
 
   test("captures the removal mode, its totals and the pool liquidity tax", async () => {

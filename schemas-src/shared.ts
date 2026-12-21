@@ -651,6 +651,9 @@ export const TaoRemovalSchema = z
   })
   .strict();
 
+/** Runtime ceiling for the annual pool liquidity tax, in basis points. */
+export const MAX_POOL_LIQUIDITY_TAX_BPS = 5_000;
+
 export const ChainStateSchema = z
   .object({
     block: z.int().min(0),
@@ -713,11 +716,11 @@ export const ChainStateSchema = z
     pool_liquidity_tax_bps: z
       .int()
       .min(0)
-      .max(65535)
+      .max(MAX_POOL_LIQUIDITY_TAX_BPS)
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures.",
+        "SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+), expressed as an annual rate in basis points. The chain takes the same prorated fraction of TAO and alpha reserves each block from eligible non-root pools. Zero means off. An unreadable or out-of-range value is null. Older captures omit the field.",
       ),
     lending: z
       .object({

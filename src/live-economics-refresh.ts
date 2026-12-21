@@ -53,6 +53,7 @@
 
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { shouldPublishEconomics } from "../scripts/economics-floor.ts";
+import { MAX_POOL_LIQUIDITY_TAX_BPS } from "../schemas-src/shared.ts";
 import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
 import {
   ALPHA_PRICE_DAYS_SQL,
@@ -306,7 +307,8 @@ export function decodePoolLiquidityTaxBps(
 ): number | null {
   if (raw === undefined || raw === null) return 0;
   if (!/^0x[0-9a-fA-F]{4}$/.test(raw)) return null;
-  return Number.parseInt(raw.slice(4, 6) + raw.slice(2, 4), 16);
+  const bps = Number.parseInt(raw.slice(4, 6) + raw.slice(2, 4), 16);
+  return bps <= MAX_POOL_LIQUIDITY_TAX_BPS ? bps : null;
 }
 
 /** AccountId32 storage value -> SS58, or null when absent/malformed. */

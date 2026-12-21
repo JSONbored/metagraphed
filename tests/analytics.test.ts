@@ -56,6 +56,7 @@ const ProjectedEmissionPipelineResponseSchema = successEnvelopeSchema(
       SubnetEmissionDecompositionSchema.pick({
         netuid: true,
         final_share: true,
+        moving_price: true,
       }),
     ),
   }),
@@ -2367,12 +2368,17 @@ describe("emission-pipeline route", () => {
     );
 
     const projected = await getJson(
-      `${base}?fields=netuid,final_share`,
+      `${base}?fields=netuid,final_share,moving_price`,
       env,
       ProjectedEmissionPipelineResponseSchema,
     );
+    assert.equal(projected.body.data.subnets[0].moving_price, 0.4);
     for (const row of projected.body.data.subnets) {
-      assert.deepEqual(Object.keys(row).sort(), ["final_share", "netuid"]);
+      assert.deepEqual(Object.keys(row).sort(), [
+        "final_share",
+        "moving_price",
+        "netuid",
+      ]);
     }
   });
 

@@ -420,7 +420,7 @@ const GQL_ROWS_QUERY = `{
     block_emission_halvings
     field_sources
     subnets {
-      netuid ineligible_reason emission_share miner_burned weighted_share
+      netuid ineligible_reason moving_price emission_share miner_burned weighted_share
       gated_share emission_enabled final_share gate_delta distance_to_bar
       tao_in_emission excess_tao tao_total liquidity_fraction
       alpha_in_emission alpha_out_emission
@@ -451,6 +451,7 @@ describe("emission-pipeline surface — GraphQL", () => {
     // consumer resolves it, exactly as chain_state's own contract says.
     assert.equal(data.chain_state.emission_gate_exponent, null);
     assert.equal(data.subnets.length, 2);
+    assert.equal(data.subnets[0].moving_price, 0.4);
     assert.equal(data.subnets[1].emission_enabled, false);
     assert.equal(data.subnets[1].final_share, 0);
     assert.equal(data.field_sources.final_share.kind, "reconstructed");
@@ -527,6 +528,16 @@ describe("emission-pipeline surface — MCP", () => {
     assert.equal(data.field_sources.emission_share.storage, null);
     assert.equal(data.field_sources.moving_price.kind, "measured");
     assert.equal(typeof data.verification.verified, "boolean");
+  });
+
+  test("projects the measured moving price for a single subnet", async () => {
+    const result = await callTool(
+      { netuid: 2, fields: "netuid,moving_price" },
+      ECONOMICS as Row,
+    );
+    assert.deepEqual(result.structuredContent.subnets, [
+      { netuid: 2, moving_price: 0.6 },
+    ]);
   });
 
   test("netuid narrows the rows only", async () => {
