@@ -736,15 +736,25 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         "health",
       ]).optional(),
     }),
-  // The export tier (#11600). Same feed as /api/v1/chain-events, same filters,
-  // a far higher ceiling -- and no cursor, because an export that needs paging
-  // is the paginated route with extra steps. `before` stays: it is how a
-  // caller walks a large range in deliberate, priced chunks.
+  // The export tier keeps its narrower filters. A continuation inside a
+  // block belongs on the ordinary feed, which accepts the full cursor.
   "/api/v1/export/chain-events": () =>
     z.object({
       pallet: z.string().max(CHAIN_EVENT_NAME_MAX_LENGTH).optional(),
-      method: z.string().max(CHAIN_EVENT_NAME_MAX_LENGTH).optional(),
-      before: blockBoundSchema("first").optional(),
+      method: z
+        .string()
+        .max(CHAIN_EVENT_NAME_MAX_LENGTH)
+        .optional()
+        .describe(
+          "Filter by the case-sensitive event name, e.g. `WeightsSet`.",
+        ),
+      before: z
+        .int()
+        .min(0)
+        .optional()
+        .describe(
+          "Return events strictly before this block height. If an export ends within a block, resume with next_cursor on /api/v1/chain-events.",
+        ),
       limit: limitSchema(
         EXPORT_CHAIN_EVENTS_LIMIT_MAX,
         EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
@@ -1696,7 +1706,12 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/chain-events": () =>
     z.object({
       pallet: z.string().max(CHAIN_EVENT_NAME_MAX_LENGTH).optional(),
-      method: z.string().max(CHAIN_EVENT_NAME_MAX_LENGTH).optional(),
+      method: z
+        .string()
+        .max(CHAIN_EVENT_NAME_MAX_LENGTH)
+        .optional()
+        .describe("Filter by the case-sensitive event name, e.g. `WeightsSet`.")
+        .meta({ examples: ["WeightsSet"] }),
       pool_tax_netuid: z
         .int()
         .min(1)
@@ -1705,8 +1720,20 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         .describe(
           "Only SubtensorModule.PoolLiquidityTaxed reports for this non-root subnet. A page may be empty. Follow next_cursor first, otherwise next_before, until both are null.",
         ),
-      block: blockBoundSchema("first").optional(),
-      extrinsic: z.int().min(0).optional(),
+      block: z
+        .int()
+        .min(0)
+        .optional()
+        .describe("Restrict events to this exact block height.")
+        .meta({ examples: [8783000] }),
+      extrinsic: z
+        .int()
+        .min(0)
+        .optional()
+        .describe(
+          "Restrict events to this zero-based extrinsic index. Requires `block`.",
+        )
+        .meta({ examples: [14] }),
       // OPAQUE, like the twelve sibling feeds -- and this is a live bug fix, not
       // a tidy-up (#10316). The hand-written `^\d+\.\d+$` here published a
       // TWO-part cursor while `chain-events-cold-tier.ts` decodes THREE
@@ -1723,17 +1750,27 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       // was a 400. The cold tier already treats an unusable cursor as inert
       // rather than an error (see its own comment), so an opaque token is what
       // this route has always actually accepted.
-      cursor: keysetCursorSchema().optional(),
-      before: blockBoundSchema("first").optional(),
+      cursor: keysetCursorSchema()
+        .meta({ examples: ["1786310148001.8809458.214"] })
+        .optional(),
+      before: z
+        .int()
+        .min(0)
+        .optional()
+        .describe(
+          "Return events strictly before this block height. A valid cursor takes precedence. Ignored for an exact block.",
+        )
+        .meta({ examples: [8783000] }),
       // Resolved (#10109): this published 200 while the serving path clamped at
       // 100, because TWO constants carried the name CHAIN_EVENTS_LIMIT_MAX with
       // different values and the contract was written from the one the request
       // path does not use. One constant now, in src/route-limits.ts, and it is
       // the number the route enforces.
-      limit: limitSchema(
-        CHAIN_EVENTS_LIMIT_MAX,
-        CHAIN_EVENTS_LIMIT_DEFAULT,
-      ).optional(),
+      limit: limitSchema(CHAIN_EVENTS_LIMIT_MAX, CHAIN_EVENTS_LIMIT_DEFAULT)
+        .describe(
+          `Maximum events per page (1-${CHAIN_EVENTS_LIMIT_MAX}, default ${CHAIN_EVENTS_LIMIT_DEFAULT}). A short or empty page can have a continuation.`,
+        )
+        .optional(),
       format: formatSchema().optional(),
     }),
   // A page of the newest EVM transactions (src/evm-transactions.ts): the

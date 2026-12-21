@@ -71,6 +71,10 @@ import { sampleFromSchema } from "./openapi-sample.ts";
 import {
   ACCOUNTS_LIST_LIMIT_DEFAULT,
   ACCOUNTS_LIST_LIMIT_MAX,
+  CHAIN_EVENTS_LIMIT_DEFAULT,
+  CHAIN_EVENTS_LIMIT_MAX,
+  EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
+  EXPORT_CHAIN_EVENTS_LIMIT_MAX,
   CHAIN_IDENTITY_HISTORY_LIMIT_DEFAULT,
   CHAIN_IDENTITY_HISTORY_LIMIT_MAX,
   GLOBAL_VALIDATOR_LIMIT_DEFAULT,
@@ -2458,7 +2462,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "export-chain-events",
     "/metagraph/export/chain-events.json",
-    "The all-events feed from the chain core as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). The export uses the same rows and filters as /api/v1/chain-events and allows up to 25,000 events per request under export rate limits.",
+    "A bounded export of up to 25,000 chain events, newest first. Filter by pallet, event name and exclusive upper block height. Continue on /api/v1/chain-events with the same event filters and next_cursor when present, otherwise next_before.",
     "ChainEventsFeedArtifact",
     COMPUTED_LIVE,
   ),
@@ -5422,14 +5426,18 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/export/chain-events",
     "/metagraph/export/chain-events.json",
-    "Fetch up to 25,000 chain events in one call, with the same rows, filters and ordering as /api/v1/chain-events. Use ?pallet and ?method to narrow by event id, ?before to read down from a block, and ?limit to cap results (<=25000, default 5000). An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.",
+    "Fetch up to 25,000 chain events, newest first. Filter by pallet and method (event name), or supply before to read strictly below a block. To continue without skipping events in a partially returned block, use /api/v1/chain-events with the same event filters and pass next_cursor as cursor. Only use next_before as before when next_cursor is null. An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.",
     "short",
     ["chain", "analytics"],
-    // `[]`, with the parameters declared path-keyed in
-    // schemas-src/route-queries.ts -- the same shape /api/v1/search/semantic
-    // uses. Not the "declares nothing" case: a route ABSENT from that map
-    // accepts any query string, which is why this one is in it.
-    [],
+    [
+      {
+        name: "limit",
+        description: `Maximum events per export (1-${EXPORT_CHAIN_EVENTS_LIMIT_MAX}, default ${EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT}). Even on a short or empty result, check next_cursor first, then next_before. Resume on /api/v1/chain-events.`,
+        // Only override the wording. queryParametersFromSchema loads the
+        // constraints from the route when a consumer asks for them.
+        schema: {},
+      },
+    ],
   ),
   route(
     "chain-events-feed",
@@ -5439,7 +5447,14 @@ export const API_ROUTES = [
     "Fetch raw pallet events newest first. Filter by pallet, method, block and extrinsic, or use pool_tax_netuid for one non-root subnet's PoolLiquidityTaxed reports. The limit is 1-100 (default 50). Each page reads a bounded window. Even after an empty page, pass next_cursor as cursor or, when absent, next_before as before. Stop when both are null. Use format=csv for this page.",
     "short",
     ["chain", "analytics"],
-    csvRouteQuery([]),
+    csvRouteQuery([
+      {
+        name: "limit",
+        description: `Maximum events per page (1-${CHAIN_EVENTS_LIMIT_MAX}, default ${CHAIN_EVENTS_LIMIT_DEFAULT}). Values outside that range return 400 \`invalid_query\`. Even on a short or empty page, follow next_cursor first, otherwise next_before, until both are null.`,
+        // Keep route construction lazy as on the export above.
+        schema: {},
+      },
+    ]),
     [],
   ),
   route(

@@ -2479,7 +2479,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "The all-events feed from the chain core as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). The export uses the same rows and filters as /api/v1/chain-events and allows up to 25,000 events per request under export rate limits.",
+      "description": "A bounded export of up to 25,000 chain events, newest first. Filter by pallet, event name and exclusive upper block height. Continue on /api/v1/chain-events with the same event filters and next_cursor when present, otherwise next_before.",
       "id": "export-chain-events",
       "path": "/metagraph/export/chain-events.json",
       "retirement": null,

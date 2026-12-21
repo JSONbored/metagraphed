@@ -93035,7 +93035,7 @@
             }
           },
           {
-            "description": "Filter to events with this method name within the pallet, e.g. `StakeAdded`.",
+            "description": "Filter by the case-sensitive event name, e.g. `WeightsSet`.",
             "in": "query",
             "name": "method",
             "required": false,
@@ -93056,7 +93056,7 @@
             }
           },
           {
-            "description": "Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound.",
+            "description": "Restrict events to this exact block height.",
             "in": "query",
             "name": "block",
             "required": false,
@@ -93066,7 +93066,7 @@
             }
           },
           {
-            "description": "Filter to events emitted by the extrinsic at this index within its block.",
+            "description": "Restrict events to this zero-based extrinsic index. Requires `block`.",
             "in": "query",
             "name": "extrinsic",
             "required": false,
@@ -93085,7 +93085,7 @@
             }
           },
           {
-            "description": "Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound.",
+            "description": "Return events strictly before this block height. A valid cursor takes precedence. Ignored for an exact block.",
             "in": "query",
             "name": "before",
             "required": false,
@@ -93095,7 +93095,7 @@
             }
           },
           {
-            "description": "Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50.",
+            "description": "Maximum events per page (1-100, default 50). Values outside that range return 400 `invalid_query`. Even on a short or empty page, follow next_cursor first, otherwise next_before, until both are null.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -101440,7 +101440,7 @@
     },
     "/api/v1/export/chain-events": {
       "get": {
-        "description": "Fetch up to 25,000 chain events in one call, with the same rows, filters and ordering as /api/v1/chain-events. Use ?pallet and ?method to narrow by event id, ?before to read down from a block, and ?limit to cap results (<=25000, default 5000). An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.",
+        "description": "Fetch up to 25,000 chain events, newest first. Filter by pallet and method (event name), or supply before to read strictly below a block. To continue without skipping events in a partially returned block, use /api/v1/chain-events with the same event filters and pass next_cursor as cursor. Only use next_before as before when next_cursor is null. An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.",
         "operationId": "exportChainEvents",
         "parameters": [
           {
@@ -101465,7 +101465,7 @@
             }
           },
           {
-            "description": "Filter to events with this method name within the pallet, e.g. `StakeAdded`.",
+            "description": "Filter by the case-sensitive event name, e.g. `WeightsSet`.",
             "in": "query",
             "name": "method",
             "required": false,
@@ -101475,7 +101475,7 @@
             }
           },
           {
-            "description": "Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound.",
+            "description": "Return events strictly before this block height. If an export ends within a block, resume with next_cursor on /api/v1/chain-events.",
             "in": "query",
             "name": "before",
             "required": false,
@@ -101485,7 +101485,7 @@
             }
           },
           {
-            "description": "Maximum number of rows to return in one page (at most 25000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 5000.",
+            "description": "Maximum events per export (1-25000, default 5000). Even on a short or empty result, check next_cursor first, then next_before. Resume on /api/v1/chain-events.",
             "in": "query",
             "name": "limit",
             "required": false,

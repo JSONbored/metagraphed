@@ -232,6 +232,8 @@ describe("the all-events feed reads the chain core", () => {
       { limit: 2, method: "bad'" },
       { limit: 2, block: -1 },
       { limit: 2, extrinsic: -1 },
+      { limit: 2, extrinsic: 0 },
+      { limit: 2, extrinsic: "3", pool_tax_netuid: "18" },
       { limit: 2, before: "bad" },
     ])
       assert.equal(await loadChainEventsColdTier({}, query), null);
@@ -252,6 +254,35 @@ describe("pool tax reports by subnet", () => {
     phase: "Initialization",
     extrinsic_index: null,
     args: JSON.stringify({ netuid, tao_burned: [1], alpha_burned: [2] }),
+  });
+
+  test("the ordinary feed can finish an export split within a pool report block", async () => {
+    const reports = Array.from({ length: 139 }, (_, i) =>
+      report(139 - i, i + 1),
+    );
+    const filter =
+      "?pallet=SubtensorModule&method=PoolLiquidityTaxed&limit=100";
+    feed
+      .mockResolvedValueOnce(reports.slice(0, 100))
+      .mockResolvedValueOnce(reports.slice(100));
+    const first = await coldTierChainEventsPayload(
+      {} as never,
+      new URL("https://api.metagraph.sh/api/v1/export/chain-events" + filter),
+    );
+    assert.equal(first?.data?.next_before, HEAD);
+    assert.equal(first?.data?.next_cursor, `1700000000000.${HEAD}.40`);
+    const rest = await coldTierChainEventsPayload(
+      {} as never,
+      new URL(
+        "https://api.metagraph.sh/api/v1/chain-events" +
+          filter +
+          "&cursor=" +
+          first?.data?.next_cursor,
+      ),
+    );
+    assert.equal(feed.mock.lastCall?.[1].ceiling, HEAD);
+    assert.equal(feed.mock.lastCall?.[1].cursorEventIndex, 40);
+    assert.equal(rest?.data?.count, 39);
   });
 
   test("REST scopes the bounded page and preserves the last matching event when trimmed", async () => {
@@ -634,6 +665,10 @@ describe("chainEventsQueryError names the unusable parameter", () => {
   test("a usable query is null", () => {
     assert.equal(chainEventsQueryError({ limit: 50 }), null);
     assert.equal(
+      chainEventsQueryError({ limit: 50, block: 0, extrinsic: 0 }),
+      null,
+    );
+    assert.equal(
       chainEventsQueryError({
         limit: 50,
         pallet: "SubtensorModule",
@@ -654,6 +689,7 @@ describe("chainEventsQueryError names the unusable parameter", () => {
       [{ limit: 50, method: "Weights'; DROP" }, "method"],
       [{ limit: 50, block: "soon" }, "block"],
       [{ limit: 50, extrinsic: -1 }, "extrinsic"],
+      [{ limit: 50, extrinsic: 0, block: null }, "extrinsic"],
       [{ limit: 50, before: "yesterday" }, "before"],
     ] as [Record<string, unknown>, string][]) {
       assert.equal(

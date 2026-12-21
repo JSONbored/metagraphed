@@ -6,7 +6,6 @@
 import { z } from "zod";
 import { ChainEventSchema } from "../routes/chain-events.ts";
 import { ROUTE_QUERY_SCHEMAS } from "../route-queries.ts";
-import { keysetCursorSchema } from "./shared.ts";
 import { McpNetworkSchema } from "../shared.ts";
 
 const RouteQuery_chain_events = ROUTE_QUERY_SCHEMAS["/api/v1/chain-events"];
@@ -73,24 +72,14 @@ export const GetExtrinsicChainEventsInputSchema = z
         "Restrict to events emitted by this pallet, by runtime name (`SubtensorModule`). Case-sensitive. Applied within this extrinsic's events, not across the feed.",
       )
       .meta({ examples: ["SubtensorModule"] }),
-    method: RouteQuery_chain_events.shape.method
-      .describe(
-        "Restrict to events emitted by this runtime call, by name (`set_weights`). Case-sensitive. Applied within this extrinsic's events, not across the feed.",
-      )
-      .meta({ examples: ["set_weights"] }),
+    method: RouteQuery_chain_events.shape.method,
     pool_tax_netuid: RouteQuery_chain_events.shape.pool_tax_netuid
       .describe(
         "Only pool tax reports for this non-root subnet within the selected extrinsic. Use list_chain_events for reports emitted outside extrinsics.",
       )
       .meta({ examples: [18] }),
     limit: RouteQuery_chain_events.shape.limit,
-    // `block_number.event_index`, not an opaque token -- the route publishes
-    // and enforces that shape, so a bare string advertised a value it rejects
-    // (#10118). keysetCursorSchema() stays for the genuinely opaque base64
-    // cursors, which have nothing to bound.
-    // Opaque, matching the route it mirrors. It published a two-part
-    // `block.index` shape for a feed whose cursor has three parts (#10316).
-    cursor: keysetCursorSchema().optional(),
+    cursor: RouteQuery_chain_events.shape.cursor,
     network: McpNetworkSchema.optional(),
   })
   .strict();

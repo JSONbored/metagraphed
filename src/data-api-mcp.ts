@@ -340,9 +340,10 @@ export async function loadChainEventsFeed(
     pool_tax_netuid,
     block,
     extrinsic,
-    // A cursor supersedes `before`, exactly as the REST route composes them.
+    // Let the shared reader decide whether the cursor decodes. Only a
+    // usable cursor supersedes the block boundary.
     cursor,
-    before: cursor == null ? before : undefined,
+    before,
   };
   // A filter this tier cannot express is the CALLER's error, distinct from an
   // unreachable tier -- the reader returns null for both, so the two are told
