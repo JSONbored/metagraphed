@@ -107,7 +107,7 @@ describe("buildChainTokenomics", () => {
     assert.equal(MAX_SUPPLY_TAO, 21_000_000);
   });
 
-  test("the issued TAO splits into reserves that sum to the issuance", () => {
+  test("reserves plus the residual sum to issuance", () => {
     const { holdings, total_issuance_tao } = buildChainTokenomics(capture())!;
     assert.deepEqual(holdings, {
       subnet_reserves_tao: 1_500_000.5,
@@ -121,6 +121,25 @@ describe("buildChainTokenomics", () => {
         holdings!.outside_reserves_tao,
       total_issuance_tao,
     );
+  });
+
+  test("a change of removal mode leaves previous burns in the issuance residual", () => {
+    for (const mode of ["burn", "recycle", null]) {
+      const tao_removal = { mode, burned_tao: 3_677, recycled_tao: 5 };
+      const result = buildChainTokenomics(
+        capture({
+          chain_state: {
+            block: 9_760_000,
+            total_issuance_tao: 11_800_000,
+            tao_removal,
+          },
+        }),
+      )!;
+      assert.deepEqual(result.tao_removal, tao_removal);
+      assert.equal(result.holdings!.outside_reserves_tao, 4_681_999.5);
+      assert.equal(result.issued_value_usd, 11_800_000 * 400);
+      assert.equal(result.next_halving.remaining_tao, 3_950_000);
+    }
   });
 
   test("removal accounting is carried as the capture wrote it", () => {
@@ -143,6 +162,10 @@ describe("buildChainTokenomics", () => {
       { mode: "burn", burned_tao: 3_677, recycled_tao: 1.5 },
     );
     assert.equal(read({ mode: "recycle" })!.mode, "recycle");
+    assert.deepEqual(
+      read({ mode: "recycle", burned_tao: " ", recycled_tao: "0" }),
+      { mode: "recycle", burned_tao: null, recycled_tao: 0 },
+    );
     assert.deepEqual(
       read({ mode: "melt", burned_tao: -1, recycled_tao: null }),
       {
@@ -235,6 +258,13 @@ describe("buildChainTokenomics", () => {
     ],
     ["no root row", [{ netuid: 1, tao_in_pool_tao: 1 }]],
     [
+      "a duplicate root reserve",
+      [
+        { netuid: 0, tao_in_pool_tao: 1 },
+        { netuid: 0, tao_in_pool_tao: 2 },
+      ],
+    ],
+    [
       "reserves above the issuance",
       [
         { netuid: 0, tao_in_pool_tao: 6_000_000 },
@@ -247,6 +277,15 @@ describe("buildChainTokenomics", () => {
       assert.ok(data);
       assert.equal(data.holdings, null);
       assert.equal(data.halvings, 1);
+    });
+  }
+
+  for (const netuid of [undefined, -1, 0.5, 65_536, 1]) {
+    test(`an invalid or duplicate subnet ID (${netuid}) invalidates the reserve split`, () => {
+      const subnets = [...capture().subnets, { netuid, tao_in_pool_tao: 1 }];
+      const data = buildChainTokenomics(capture({ subnets }))!;
+      assert.equal(data.holdings, null);
+      assert.equal(data.total_issuance_tao, 11_800_000);
     });
   }
 });
@@ -416,8 +455,15 @@ describe("get_chain_tokenomics", () => {
   }
 
   test("returns what the route serves", async () => {
-    const data = await tool().handler({}, ctx(capture()));
-    assert.deepEqual(data, buildChainTokenomics(capture()));
+    const snapshot = capture({
+      chain_state: {
+        block: 9_760_000,
+        total_issuance_tao: 11_800_000,
+        tao_removal: { mode: "recycle", burned_tao: 3_677, recycled_tao: 5 },
+      },
+    });
+    const data = await tool().handler({}, ctx(snapshot));
+    assert.deepEqual(data, buildChainTokenomics(snapshot));
   });
 
   test("errors when the capture carries no issuance", async () => {

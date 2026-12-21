@@ -274,3 +274,9 @@
   overflow-wrap: anywhere;
   font-size: var(--text-16);
 }
+
+/* Keep the issued percentage and halving countdown visible in narrow cells. */
+#chain-supply .mg-fact-value {
+  white-space: normal;
+  text-wrap: balance;
+}

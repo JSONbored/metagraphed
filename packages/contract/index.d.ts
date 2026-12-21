@@ -2653,7 +2653,7 @@ export interface paths {
         };
         /**
          * Fetch TAO supply, emission and halving schedule
-         * @description Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled TAO leaves the issuance, so the halving comes no earlier and usually later. tao_removal gives the chain's removal mode and its running burned and recycled totals (runtime 508+): under burn mode the burned TAO stays in total_issuance_tao. holdings splits the issued TAO into the subnets' pool reserves (SubnetTAO summed over every netuid but root), root's reserve and the TAO in no reserve, the three summing to the issuance; null when a subnet's reserve is missing from the capture. Returns 503 when the capture carries no block or total issuance.
+         * @description Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled TAO leaves the issuance, so the halving comes no earlier and usually later. tao_removal reports the current mode and cumulative amounts burned and recycled since runtime 508. Earlier burns stay counted in issuance after a switch to recycle mode. holdings reports subnet and root reserves and the remaining issuance. outside_reserves_tao includes counted burns and any opening ledger gap, so it cannot establish account balances. holdings is null when the reserve split is unavailable. Returns 503 when the capture carries no block or total issuance.
          */
         get: operations["chainTokenomics"];
         put?: never;
@@ -10445,7 +10445,7 @@ export interface components {
             /** @description Distinct subnets appearing in this page -- context for entry_count. */
             subnet_count: number;
         };
-        /** @description TAO's supply, block emission, halving schedule and the earliest date of the next halving, and where the issued supply is held, all read at one block. Mirrors GET /api/v1/chain/tokenomics. */
+        /** @description TAO issuance, block emission, halving schedule, earliest date of the next halving and reserve breakdown at one block. Mirrors GET /api/v1/chain/tokenomics. */
         ChainTokenomicsArtifact: {
             /** @description The block every chain figure here was read at. */
             block: number;
@@ -10457,9 +10457,9 @@ export interface components {
             daily_emission_tao: number;
             /** @description Halvings the chain has passed, derived from total issuance by the runtime's rule (never the stale BlockEmission storage item). */
             halvings: number;
-            /** @description Where the issued TAO is held, the three parts summing to total_issuance_tao. Null when a subnet's reserve is missing from the capture or the reserves exceed the issuance: a partial sum would misplace that TAO. */
+            /** @description Pool reserves and the remaining issuance sum to total_issuance_tao. Null if the capture lacks a root or reserve, has invalid or duplicate subnet IDs, or the reserves exceed issuance. */
             holdings: {
-                /** @description Issued TAO in no reserve: total_issuance_tao less both reserves. Free and reserved balances and all other account-held TAO. */
+                /** @description Total issuance less subnet and root reserves. This residual includes cumulative burns still counted as issued and any signed IssuanceAccountingGap between Subtensor and Balances at the accounting upgrade. Account balances cannot be inferred from it. */
                 outside_reserves_tao: number;
                 /** @description Root's reserve: SubnetTAO for netuid 0 at `block`. */
                 root_reserve_tao: number;
@@ -10470,7 +10470,7 @@ export interface components {
             } | null;
             /** @description total_issuance_tao / max_supply_tao. */
             issued_fraction: number;
-            /** @description total_issuance_tao x usd_per_tao; null without a price. */
+            /** @description Total issuance times the TAO/USD price, including burns still counted in issuance. Null without a price. */
             issued_value_usd: number | null;
             /** @description The supply the halving curve approaches: the runtime constant 2 x 10,500,000 TAO. */
             max_supply_tao: number;
@@ -10493,7 +10493,7 @@ export interface components {
             schedule: components["schemas"]["ChainTokenomicsHalving"][];
             /** @description The artifact's schema version. */
             schema_version: number;
-            /** @description How the chain destroys TAO at `block` and the running burned and recycled totals. Under burn mode, total_issuance_tao less burned_tao is the issued TAO that has not been burned since the count began. Null when the capture predates runtime 508. */
+            /** @description The current removal mode and cumulative amounts burned and recycled since runtime 508. Mode changes leave both counters intact. Null when the capture lacks removal accounting. */
             tao_removal: {
                 /** @description SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
                 burned_tao: number | null;
@@ -10502,7 +10502,7 @@ export interface components {
                 /** @description SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
                 recycled_tao: number | null;
             } | null;
-            /** @description SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled. Since runtime 508 a burn under the chain's burn mode stays counted here (see tao_removal); earlier burns and recycles are already excluded. */
+            /** @description SubtensorModule.TotalIssuance at `block` determines the halving schedule. Since runtime 508, TAO destroyed under burn mode stays counted here even after a switch to recycle mode. Recycling reduces issuance. */
             total_issuance_tao: number;
             /** @description max_supply_tao less total_issuance_tao. */
             unissued_tao: number;

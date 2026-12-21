@@ -7999,10 +7999,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "begins at (21M x (1 - 2^-n)) and its emission. `next_halving` gives the " +
       "TAO still to issue and `earliest_at`, the date if every block issued " +
       "the current emission: recycled TAO leaves the issuance, so " +
-      "the halving comes no earlier and usually later. `holdings` splits the " +
-      "issued TAO into the subnets' pool reserves (SubnetTAO), root's reserve " +
-      "and the TAO in no reserve, summing to the issuance; null when a subnet's " +
-      "reserve is missing. Errors when the capture carries no block or " +
+      "the halving comes no earlier and usually later. `tao_removal` reports " +
+      "the current mode and both cumulative totals since runtime 508. Prior " +
+      "burns remain in issuance after a switch to recycle mode. " +
+      "`holdings.outside_reserves_tao` subtracts subnet and root reserves " +
+      "from issuance. This residual includes counted burns and any opening " +
+      "ledger gap. It cannot establish account balances. `holdings` is null " +
+      "when the split is unavailable. Errors when the capture carries no block or " +
       "issuance. Mirrors GET /api/v1/chain/tokenomics.",
     inputSchema: inputJsonSchema(GetChainTokenomicsInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {

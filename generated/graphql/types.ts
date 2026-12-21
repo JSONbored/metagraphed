@@ -2766,7 +2766,7 @@ export type ChainSubnetLifecycle = {
   subnet_count: Scalars['Int']['output'];
 };
 
-/** TAO's supply, block emission, halving schedule and the earliest date of the next halving, and where the issued supply is held, all read at one block. Mirrors GET /api/v1/chain/tokenomics. */
+/** TAO issuance, block emission, halving schedule, earliest date of the next halving and reserve breakdown at one block. Mirrors GET /api/v1/chain/tokenomics. */
 export type ChainTokenomics = {
   __typename?: 'ChainTokenomics';
   /** The block every chain figure here was read at. */
@@ -2779,11 +2779,11 @@ export type ChainTokenomics = {
   daily_emission_tao: Scalars['Float']['output'];
   /** Halvings the chain has passed, derived from total issuance by the runtime's rule (never the stale BlockEmission storage item). */
   halvings: Scalars['Int']['output'];
-  /** Where the issued TAO is held, the three parts summing to total_issuance_tao. Null when a subnet's reserve is missing from the capture or the reserves exceed the issuance: a partial sum would misplace that TAO. */
+  /** Pool reserves and the remaining issuance sum to total_issuance_tao. Null if the capture lacks a root or reserve, has invalid or duplicate subnet IDs, or the reserves exceed issuance. */
   holdings?: Maybe<TokenomicsHoldings>;
   /** total_issuance_tao / max_supply_tao. */
   issued_fraction: Scalars['Float']['output'];
-  /** total_issuance_tao x usd_per_tao; null without a price. */
+  /** Total issuance times the TAO/USD price, including burns still counted in issuance. Null without a price. */
   issued_value_usd?: Maybe<Scalars['Float']['output']>;
   /** The supply the halving curve approaches: the runtime constant 2 x 10,500,000 TAO. */
   max_supply_tao: Scalars['Float']['output'];
@@ -2795,9 +2795,9 @@ export type ChainTokenomics = {
   schedule: Array<ChainTokenomicsHalving>;
   /** The artifact's schema version. */
   schema_version: Scalars['Int']['output'];
-  /** How the chain destroys TAO at `block` and the running burned and recycled totals. Under burn mode, total_issuance_tao less burned_tao is the issued TAO that has not been burned since the count began. Null when the capture predates runtime 508. */
+  /** The current removal mode and cumulative amounts burned and recycled since runtime 508. Mode changes leave both counters intact. Null when the capture lacks removal accounting. */
   tao_removal?: Maybe<ChainTokenomicsArtifactTaoRemoval>;
-  /** SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled. Since runtime 508 a burn under the chain's burn mode stays counted here (see tao_removal); earlier burns and recycles are already excluded. */
+  /** SubtensorModule.TotalIssuance at `block` determines the halving schedule. Since runtime 508, TAO destroyed under burn mode stays counted here even after a switch to recycle mode. Recycling reduces issuance. */
   total_issuance_tao: Scalars['Float']['output'];
   /** max_supply_tao less total_issuance_tao. */
   unissued_tao: Scalars['Float']['output'];
@@ -11415,7 +11415,7 @@ export type TaoUsdPoint = {
 
 export type TokenomicsHoldings = {
   __typename?: 'TokenomicsHoldings';
-  /** Issued TAO in no reserve: total_issuance_tao less both reserves. Free and reserved balances and all other account-held TAO. */
+  /** Total issuance less subnet and root reserves. This residual includes cumulative burns still counted as issued and any signed IssuanceAccountingGap between Subtensor and Balances at the accounting upgrade. Account balances cannot be inferred from it. */
   outside_reserves_tao: Scalars['Float']['output'];
   /** Root's reserve: SubnetTAO for netuid 0 at `block`. */
   root_reserve_tao: Scalars['Float']['output'];

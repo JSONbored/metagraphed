@@ -647,7 +647,7 @@ export function supplyFacts(t: ChainTokenomics | null | undefined, now = Date.no
     [
       {
         label: "Issued",
-        value: `${formatAmount(t.total_issuance_tao, "τ")} · ${formatPct(t.issued_fraction, 2)}`,
+        value: `${formatAmount(t.total_issuance_tao, "τ")} (${formatPct(t.issued_fraction, 2)})`,
       },
       { label: "Max supply", value: formatAmount(t.max_supply_tao, "τ") },
       { label: "Block emission", value: formatAmount(t.block_emission_tao, "τ") },
@@ -672,19 +672,18 @@ function earliestHalving(iso: string | null, now: number): string {
   if (!Number.isFinite(at)) return "—";
   const day = new Date(at).toISOString().slice(0, 10);
   const days = Math.round((at - now) / 86_400_000);
-  return days > 0 ? `${day} · ${formatNumber(days)} days` : day;
+  return days > 0 ? `${day} (${formatNumber(days)}\u00a0${days === 1 ? "day" : "days"})` : day;
 }
 
-/** Where the 21M lies: the subnets' reserves, root's, the issued TAO in no
- * reserve, and what is not issued yet. Empty when the holdings did not add
- * up, so no part is drawn from a partial sum. */
+/** Split the issuance ceiling into pool reserves, remaining issuance and
+ * unissued TAO. Leave the chart empty when the reserve split is unavailable. */
 export function supplySegments(t: ChainTokenomics | null | undefined): CallSegment[] {
   if (!t?.holdings) return [];
   const h = t.holdings;
   return [
     { key: "subnet-reserves", label: "Subnet reserves", value: h.subnet_reserves_tao },
     { key: "root-reserve", label: "Root reserve", value: h.root_reserve_tao },
-    { key: "outside-reserves", label: "In no reserve", value: h.outside_reserves_tao },
+    { key: "outside-reserves", label: "Issuance less reserves", value: h.outside_reserves_tao },
     { key: "unissued", label: "Not yet issued", value: t.unissued_tao },
   ];
 }
@@ -708,15 +707,20 @@ export function supplyNote(t: ChainTokenomics | null | undefined): string {
   const value =
     t.issued_value_usd === null
       ? ""
-      : ` · issued supply worth ${formatCompactUsd(t.issued_value_usd)}`;
+      : ` · issuance at current price ${formatCompactUsd(t.issued_value_usd)}`;
   const reserves = t.holdings
     ? ` · ${formatNumber(t.holdings.subnet_count)} subnet reserves`
-    : " · reserves not split: a subnet's reserve is missing from the capture";
-  // Under burn mode the chain keeps counting burned TAO as issued, so the
-  // issued figure above is not the supply still in existence.
+    : " · reserve split unavailable";
+  // The current mode applies to new removals. Both counters persist across switches.
+  const burnedTao = t.tao_removal?.burned_tao;
+  const recycledTao = t.tao_removal?.recycled_tao;
   const burned =
-    t.tao_removal?.mode === "burn" && t.tao_removal.burned_tao !== null
-      ? ` · ${formatAmount(t.tao_removal.burned_tao, "τ")} burned since runtime 508 and still counted as issued`
+    burnedTao != null && burnedTao >= 0
+      ? ` · issuance includes ${formatAmount(burnedTao, "τ")} burned since runtime 508`
       : "";
-  return `TotalIssuance at block ${formatNumber(t.block)}${reserves}${value}${burned} · the halving date assumes every block emits the current rate; recycled TAO pushes it later · chain-direct`;
+  const recycled =
+    recycledTao != null && recycledTao >= 0
+      ? ` · issuance excludes ${formatAmount(recycledTao, "τ")} recycled since runtime 508`
+      : "";
+  return `TotalIssuance at block ${formatNumber(t.block)}${reserves}${value}${burned}${recycled} · the halving date assumes the current emission rate and no further recycling · chain-direct`;
 }
