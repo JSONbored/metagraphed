@@ -19098,6 +19098,7 @@ async function callTool(
       "search_subnets",
       "search_tools",
       "find_subnet_for_task",
+      "find_subnets_by_capability",
       "query_graphql",
       "invoke_tool",
       "invoke_read_tool",

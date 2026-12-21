@@ -283,6 +283,21 @@ describe("bounded tool discovery", () => {
       ["search_tools", { query: "fixtureSecret", unexpected: true }],
       ["ask", { question: "fixtureSecret" }],
       ["semantic_search", { q: "fixtureSecret" }],
+      ["find_subnets_by_capability", { capability: "fixtureSecret" }],
+      [
+        "invoke_tool",
+        {
+          name: "find_subnets_by_capability",
+          arguments: { capability: "fixtureSecret" },
+        },
+      ],
+      [
+        "invoke_read_tool",
+        {
+          name: "find_subnets_by_capability",
+          arguments: { capability: "fixtureSecret", unexpected: true },
+        },
+      ],
       ["find_subnet_for_task", { task: "fixtureSecret", unexpected: true }],
       ["query_graphql", { query: "fixtureSecret" }],
       ["list_subnets", { q: "fixtureSecret", unexpected: true }],
