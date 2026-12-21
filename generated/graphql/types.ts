@@ -3852,15 +3852,15 @@ export type EmissionPipelineChainState = {
   emission_bar_quantile?: Maybe<Scalars['Float']['output']>;
   /** A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting. */
   emission_bar_rank?: Maybe<Scalars['Int']['output']>;
-  /** SubtensorModule.FlowGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is false. */
+  /** SubtensorModule.FlowGateEnabled at this block (runtime 509+). The default is false. Older captures may omit this field. */
   emission_flow_gate_enabled?: Maybe<Scalars['Boolean']['output']>;
   /** theta. Null when the bar is unset, which disables the gate outright. */
   emission_gate_bar?: Maybe<Scalars['Float']['output']>;
   /** h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
   emission_gate_exponent?: Maybe<Scalars['Int']['output']>;
-  /** SubtensorModule.PriceGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is true. */
+  /** SubtensorModule.PriceGateEnabled at this block (runtime 509+). The default is true. Older captures may omit this field. */
   emission_price_gate_enabled?: Maybe<Scalars['Boolean']['output']>;
-  /** SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0. */
+  /** SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0. */
   emission_price_maturity_lambda?: Maybe<Scalars['Float']['output']>;
   /** Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
   lending?: Maybe<ChainStateLending>;
@@ -5123,9 +5123,9 @@ export type OpportunityEntry = {
   basket_sell_rate_u64f64?: Maybe<Scalars['String']['output']>;
   /** Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
   cumulative_tao_emission_rao?: Maybe<Scalars['String']['output']>;
-  /** Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present. */
+  /** From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition. */
   emission_effective_price?: Maybe<Scalars['Float']['output']>;
-  /** Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it. */
+  /** Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier. */
   emission_flow_gate_multiplier?: Maybe<Scalars['Float']['output']>;
   /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
@@ -9115,10 +9115,10 @@ export type SubnetEconomics = {
   block?: Maybe<Scalars['Int']['output']>;
   /** Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
   cumulative_tao_emission_rao?: Maybe<Scalars['String']['output']>;
-  /** Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present. */
+  /** From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition. */
   emission_effective_price?: Maybe<Scalars['Float']['output']>;
   emission_enabled?: Maybe<Scalars['Boolean']['output']>;
-  /** Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it. */
+  /** Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier. */
   emission_flow_gate_multiplier?: Maybe<Scalars['Float']['output']>;
   /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
@@ -9198,7 +9198,7 @@ export type SubnetEmissionDecomposition = {
   liquidity_fraction?: Maybe<Scalars['Float']['output']>;
   /** Measured fraction withheld from miner rewards. Finney 506 removed it from subnet emission weighting. */
   miner_burned: Scalars['Float']['output'];
-  /** SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 600 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price. */
+  /** SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price. */
   moving_price?: Maybe<Scalars['Float']['output']>;
   netuid: Scalars['Int']['output'];
   /** Stage 8, measured: the TAO injected into the subnet's pool this block. */

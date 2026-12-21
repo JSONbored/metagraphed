@@ -73,7 +73,8 @@ test.each([
         };
       if (method === "state_getRuntimeVersion")
         return {
-          specVersion: params[0] === FIXTURE_PARENT_HASH ? parentSpec : childSpec,
+          specVersion:
+            params[0] === FIXTURE_PARENT_HASH ? parentSpec : childSpec,
         };
       if (method === "state_call") return gateInfoHex();
       return undefined;
