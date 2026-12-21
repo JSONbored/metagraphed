@@ -5,9 +5,8 @@
 // matching each hand-written literal field-for-field.
 import { z } from "zod";
 import { ChainEventSchema } from "../routes/chain-events.ts";
-import { CHAIN_EVENTS_LIMIT_DEFAULT } from "../../src/route-limits.ts";
 import { ROUTE_QUERY_SCHEMAS } from "../route-queries.ts";
-import { keysetCursorSchema, limitSchema } from "./shared.ts";
+import { keysetCursorSchema } from "./shared.ts";
 import { McpNetworkSchema } from "../shared.ts";
 
 const RouteQuery_chain_events = ROUTE_QUERY_SCHEMAS["/api/v1/chain-events"];
@@ -84,7 +83,7 @@ export const GetExtrinsicChainEventsInputSchema = z
         "Only pool tax reports for this non-root subnet within the selected extrinsic. Use list_chain_events for reports emitted outside extrinsics.",
       )
       .meta({ examples: [18] }),
-    limit: limitSchema(200, CHAIN_EVENTS_LIMIT_DEFAULT).optional(),
+    limit: RouteQuery_chain_events.shape.limit,
     // `block_number.event_index`, not an opaque token -- the route publishes
     // and enforces that shape, so a bare string advertised a value it rejects
     // (#10118). keysetCursorSchema() stays for the genuinely opaque base64

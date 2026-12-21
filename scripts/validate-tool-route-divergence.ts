@@ -130,17 +130,7 @@ function classify(route: Row, tool: Row): string | null {
  * standing admission with a reason, the list may only shrink, and a stale entry
  * fails below rather than sitting there.
  */
-const DECLARED: Record<string, string> = {
-  // #10109 examined exactly this pair and left it: workers/api.ts clamps
-  // /api/v1/chain-events at CHAIN_EVENTS_LIMIT_MAX (100) and the reader behind
-  // the MCP tools clamps at MCP_CHAIN_EVENTS_LIMIT_MAX (200). Two surfaces,
-  // two ceilings, both enforced. What was wrong was openapi.json publishing
-  // the MCP number for the REST route; the surface difference itself is a
-  // product decision with a written rationale (src/data-api-mcp.ts).
-  "list_chain_events.limit": "MCP reader clamps at 200, REST at 100 (#10109)",
-  "get_extrinsic_chain_events.limit":
-    "MCP reader clamps at 200, REST at 100 (#10109)",
-};
+const DECLARED: Record<string, string> = {};
 
 const errors: string[] = [];
 const usedDeclarations = new Set<string>();

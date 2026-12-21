@@ -15,7 +15,10 @@ import { chainDetailGapMessage } from "./chain-core-detail.ts";
 import { ANONYMOUS_CLIENT_KEY } from "../workers/config.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { hotTierBlockChainEvents } from "./chain-events-degraded.ts";
-import { CHAIN_EVENTS_LIMIT_DEFAULT } from "./route-limits.ts";
+import {
+  CHAIN_EVENTS_LIMIT_DEFAULT,
+  CHAIN_EVENTS_LIMIT_MAX,
+} from "./route-limits.ts";
 import {
   type ChainEventsStats,
   chainEventsQueryError,
@@ -36,24 +39,9 @@ function throwToolError(code: string, message: string): never {
   throw error;
 }
 
-/**
- * This surface's own page ceiling, deliberately WIDER than the REST route's
- * (#10109).
- *
- * The two are different public surfaces and always have been: workers/api.ts
- * clamps /api/v1/chain-events at CHAIN_EVENTS_LIMIT_MAX (100), and this reader
- * -- which serves the MCP tools and GraphQL, and which
- * loadExtrinsicChainEvents delegates to -- clamps at 200. What was WRONG is
- * that openapi.json published THIS number for the REST route, so /chain-events
- * advertised 200 while its request path returned 100 rows with HTTP 200 and no
- * error. Fixed by publishing what REST enforces; the surface difference itself
- * is left as it was found, because it is a product decision with a stated
- * rationale, not an accident.
- *
- * Named separately so the two can never again be confused for one number --
- * CHAIN_EVENTS_LIMIT_MAX is REST's, this is this reader's.
- */
-const MCP_CHAIN_EVENTS_LIMIT_MAX = 200;
+// GraphQL retains its published ceiling. Both MCP tools validate against
+// the REST limit before calling the shared reader.
+const GRAPHQL_CHAIN_EVENTS_LIMIT_MAX = 200;
 
 // The shared tool page-size rule (workers/request-params.ts). `Number(value)`
 // first because this surface receives the raw argument: Number(null) is 0 and
@@ -271,7 +259,7 @@ export async function loadExtrinsicChainEvents(
       "ref must be the composite id 'block_number-extrinsic_index' (e.g. '4200000-3').",
     );
   }
-  const lim = clampChainEventsLimit(limit, MCP_CHAIN_EVENTS_LIMIT_MAX);
+  const lim = clampChainEventsLimit(limit, CHAIN_EVENTS_LIMIT_MAX);
   // Through the feed loader rather than a hand-built query: a single-block,
   // single-extrinsic lookup is the SAME read with two filters, and composing it
   // here kept a second copy of the limit/cursor semantics alive that could
@@ -346,9 +334,7 @@ export async function loadChainEventsFeed(
 }> {
   if (!ctx.eventDocumentCharged) await enforceDataRateLimit(ctx);
   const query = {
-    // Clamped to THIS surface's published 1-200 bound, not REST's 1-100: both
-    // are already public API, and the reader takes the caller's word.
-    limit: clampChainEventsLimit(limit, MCP_CHAIN_EVENTS_LIMIT_MAX),
+    limit: clampChainEventsLimit(limit, GRAPHQL_CHAIN_EVENTS_LIMIT_MAX),
     pallet,
     method,
     pool_tax_netuid,

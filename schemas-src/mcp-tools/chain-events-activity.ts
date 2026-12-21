@@ -12,9 +12,8 @@
 // this file was called live and its response validated against the schema it
 // now publishes.
 import { z } from "zod";
-import { CHAIN_EVENTS_LIMIT_DEFAULT } from "../../src/route-limits.ts";
 import { ROUTE_QUERY_SCHEMAS } from "../route-queries.ts";
-import { keysetCursorSchema, limitSchema } from "./shared.ts";
+import { keysetCursorSchema } from "./shared.ts";
 import { McpNetworkSchema } from "../shared.ts";
 import { ChainActivityArtifactSchema } from "../routes/chain-analytics.ts";
 import {
@@ -99,7 +98,7 @@ export const ListChainEventsInputSchema = z
         "Legacy cursor: return rows strictly BEFORE this block height. Prefer `cursor` where a tool offers one.",
       )
       .meta({ examples: [8783000] }),
-    limit: limitSchema(200, CHAIN_EVENTS_LIMIT_DEFAULT).optional(),
+    limit: RouteQuery_chain_events.shape.limit,
     network: McpNetworkSchema.optional(),
   })
   .strict();
