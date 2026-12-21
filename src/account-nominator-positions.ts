@@ -52,7 +52,15 @@ function toIso(ms: number): string | null {
   return Number.isFinite(d.getTime()) ? d.toISOString() : null;
 }
 
+export const POSITION_QUANTITY_BASES = [
+  "pool_shares",
+  "neuron_weight_fraction",
+  "unverified",
+] as const;
+
 export interface AccountNominatorPosition {
+  quantity_basis: (typeof POSITION_QUANTITY_BASES)[number];
+  stake_alpha: number | null;
   hotkey: string;
   netuid: number;
   share_fraction: number | null;
@@ -194,12 +202,23 @@ export function buildAccountPositions(
       latestCapturedAt = capturedAt;
     }
 
+    const observedBlock = blockOrNull(row?.observed_block);
+    const basis =
+      alpha === undefined
+        ? "neuron_weight_fraction"
+        : netuid > 0 && observedBlock !== null
+          ? "pool_shares"
+          : "unverified";
     positions.push({
       hotkey,
+      quantity_basis: basis,
+      // Keep the pool ratio at the same precision as the holder endpoint.
+      // Only the compatibility field stake_tao uses nine-place rounding.
+      stake_alpha: basis === "pool_shares" ? hotkeyStake : null,
       netuid,
       share_fraction: round6(fraction),
       stake_tao: stakeTao,
-      observed_block: blockOrNull(row?.observed_block),
+      observed_block: observedBlock,
     });
   }
 
@@ -237,7 +256,11 @@ export function buildAccountPositions(
 
 /** A positive block number, or null. */
 function blockOrNull(value: unknown): number | null {
-  if (value == null) return null;
+  if (
+    typeof value !== "number" &&
+    (typeof value !== "string" || !/^\d+$/.test(value))
+  )
+    return null;
   const n = Number(value);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }

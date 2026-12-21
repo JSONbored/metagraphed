@@ -1233,7 +1233,7 @@ export interface paths {
         };
         /**
          * Fetch one account's periodic nominator records
-         * @description Fetch periodic nominator-side records for this account. Observed hotkey/subnet relationships and capture time remain useful; legacy reconstructed amounts and share fractions do not establish holdings, allocation or unstake Max because the wire response does not identify an authoritative asset-quantity basis. Root holdings are not covered.
+         * @description Fetch periodic nominator positions for one staking account. quantity_basis identifies how each row was calculated. Only pool_shares carries stake_alpha, in that subnet's alpha at observed_block. neuron_weight_fraction uses voting weight. An unverified row lacks a qualifying subnet or block. Do not interpret stake_tao as TAO, sum amounts across subnets or use these observations for unstake Max. Root holdings are outside this ledger. An empty response cannot establish an empty wallet.
          */
         get: operations["accountPositions"];
         put?: never;
@@ -7762,7 +7762,7 @@ export interface components {
             /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
             window_truncated?: boolean | null;
         };
-        /** @description Periodic nominator-side relationship records for one account, with capture time and coverage evidence. Legacy amount/share fields do not identify an authoritative holdings basis; Root holdings are not covered and an empty response does not establish an empty wallet. Mirrors GET /api/v1/accounts/{ss58}/positions. */
+        /** @description Fetch periodic nominator positions for one staking account. quantity_basis identifies how each row was calculated. Only pool_shares carries stake_alpha, in that subnet's alpha at observed_block. neuron_weight_fraction uses voting weight. An unverified row lacks a qualifying subnet or block. Do not interpret stake_tao as TAO, sum amounts across subnets or use these observations for unstake Max. Root holdings are outside this ledger. An empty response cannot establish an empty wallet. Mirrors GET /api/v1/accounts/{ss58}/positions. */
         AccountPositionsArtifact: {
             captured_at: string | null;
             degraded?: {
@@ -7782,9 +7782,16 @@ export interface components {
                 netuid: number;
                 /** @description The block this position was read at: its subnet's newest epoch observation at or before the newest whole stake-shares pass (that pass itself on a subnet with no epoch observation). The share (SubtensorModule.AlphaV2) and its pool (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read there. Null on a row that names no block. */
                 observed_block: number | null;
-                /** @description Legacy fraction reported by the nominator-position ledger (0..1). This wire response does not identify an authoritative asset-quantity basis; the fraction must not establish an ownership share, holdings allocation or unstake Max. */
+                /**
+                 * @description pool_shares uses the account's AlphaV2 shares and the staking pool totals at the same subnet block. neuron_weight_fraction multiplies a legacy share fraction by neuron voting weight. unverified lacks a qualifying block or subnet.
+                 * @enum {string}
+                 */
+                quantity_basis: "pool_shares" | "neuron_weight_fraction" | "unverified";
+                /** @description Reported fraction (0 to 1), rounded to six decimal places. It cannot establish a wallet allocation or an unstake Max. */
                 share_fraction: number;
-                /** @description Legacy reconstructed quantity for the sibling hotkey and netuid. Reconstruction can multiply a nominator fraction by neuron voting weight, so this field name does not establish a native-alpha or TAO holding. The response has no authoritative quantity-basis discriminator. Do not use it for holdings value, allocation or unstake Max. */
+                /** @description Approximate units of the subnet's own alpha from shares times TotalHotkeyAlpha divided by TotalHotkeySharesV2, at the same precision as the holder list. Null outside pool_shares. Each subnet has a distinct asset. */
+                stake_alpha: number | null;
+                /** @description Legacy numeric field. Its name does not establish TAO units. Read quantity_basis and stake_alpha for pool-derived quantities. */
                 stake_tao: number;
             }[];
             schema_version: number;
@@ -29208,18 +29215,15 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
-                     *         "degraded": {
-                     *           "latest_stake_event_at": "2026-06-01T00:00:00.000Z",
-                     *           "reason": "tier_unavailable",
-                     *           "snapshot_captured_at": "2026-06-01T00:00:00.000Z"
-                     *         },
                      *         "position_count": 1,
                      *         "positions": [
                      *           {
-                     *             "hotkey": "example",
+                     *             "hotkey": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
                      *             "netuid": 7,
                      *             "observed_block": 5000000,
+                     *             "quantity_basis": "pool_shares",
                      *             "share_fraction": 0.5,
+                     *             "stake_alpha": 0.5,
                      *             "stake_tao": 0.5
                      *           }
                      *         ],

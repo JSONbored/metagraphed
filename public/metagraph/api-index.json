@@ -11674,7 +11674,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/positions.json",
       "cache": "short",
-      "description": "Fetch periodic nominator-side records for this account. Observed hotkey/subnet relationships and capture time remain useful; legacy reconstructed amounts and share fractions do not establish holdings, allocation or unstake Max because the wire response does not identify an authoritative asset-quantity basis. Root holdings are not covered.",
+      "description": "Fetch periodic nominator positions for one staking account. quantity_basis identifies how each row was calculated. Only pool_shares carries stake_alpha, in that subnet's alpha at observed_block. neuron_weight_fraction uses voting weight. An unverified row lacks a qualifying subnet or block. Do not interpret stake_tao as TAO, sum amounts across subnets or use these observations for unstake Max. Root holdings are outside this ledger. An empty response cannot establish an empty wallet.",
       "id": "account-positions",
       "mainnet_only": true,
       "method": "GET",

@@ -947,6 +947,13 @@ function normalizeHistoryWindowSample(out: Sample) {
 }
 
 function normalizeObjectSample(out: Sample): Sample {
+  // The example shows a successful observation. A simultaneous
+  // tier_unavailable marker would make that reading unusable.
+  const firstPosition = (out.positions as Sample[] | undefined)?.[0];
+  if (firstPosition?.quantity_basis === "pool_shares") {
+    firstPosition.hotkey = SAMPLE_SS58;
+    delete out.degraded;
+  }
   normalizeHistoryWindowSample(out);
   normalizeCounterpartyRelationshipSample(out);
   normalizeAccountCounterpartiesSample(out);
