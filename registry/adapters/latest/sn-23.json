@@ -1,0 +1,108 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-21T20:56:20.918Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-21T20:56:20.918Z",
+          "content_type": "application/json",
+          "hash": "cc0e48759a69f2efdfa0d1e45f0fcffe7933e1f3df4c6ddebdb4e4cb610a1012",
+          "latency_ms": 323,
+          "name": "Trishool OpenAPI schema",
+          "provider": "trishool",
+          "schema_url": "https://api.trishool.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 218,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 7,
+              "get": 68,
+              "patch": 5,
+              "post": 47,
+              "put": 2
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 129,
+            "path_count": 114,
+            "sample_paths": [
+              "/.well-known/openid-configuration",
+              "/api/subnet/v1/pay/releases/latest",
+              "/api/subnet/v1/pay/releases/{epoch_block}",
+              "/gamma/balance",
+              "/gamma/keys",
+              "/gamma/keys/{key_id}",
+              "/gamma/models",
+              "/gamma/openapi.json",
+              "/gamma/services.json",
+              "/healthz",
+              "/oidc/jwks.json",
+              "/readyz",
+              "/v1/account/balance",
+              "/v1/account/keys",
+              "/v1/account/keys/{key_id}",
+              "/v1/account/keys/{key_id}/revoke",
+              "/v1/account/keys/{key_id}/rotate",
+              "/v1/account/requests",
+              "/v1/account/usage",
+              "/v1/aci/boxes"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Trishool API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-23-openapi-probe-api-trishool-ai",
+          "url": "https://api.trishool.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 129,
+      "total_path_count": 114
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-21T20:56:20.918Z",
+      "status": "captured",
+      "surface_count": 2,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-23-trishool-api-root",
+          "kind": "subnet-api",
+          "name": "Trishool API landing",
+          "probe_enabled": true,
+          "provider": "trishool",
+          "schema_url": null,
+          "url": "https://api.trishool.ai/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-23-trishool-submission-schema",
+          "kind": "data-artifact",
+          "name": "Trishool tri-check submission schema template",
+          "probe_enabled": true,
+          "provider": "trishool",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/TrishoolAI/trishool-phase2/main/tri-check/data/submission_schema.json"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-21T20:45:56.722Z",
+  "netuid": 23,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-23",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

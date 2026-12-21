@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:19.500Z",
+      "captured_at": "2026-12-21T20:56:24.327Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:19.500Z",
+          "captured_at": "2026-12-21T20:56:24.327Z",
           "content_type": "application/json",
-          "hash": "2cc5929db4739cb73a0a3fa7121876df22ffd7a73b3898a29da452a51b8de1de",
-          "latency_ms": 32,
+          "hash": "70fb63148b0b0e5fe37a16a7ec582427b9a83332fc6b17584478afc660303fc8",
+          "latency_ms": 115,
           "name": "Fugal OpenAPI JSON",
           "provider": "opentensor",
           "schema_url": "https://www.fugalai.com/openapi.json",
@@ -52,7 +52,7 @@
       "total_path_count": 7
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:19.500Z",
+      "captured_at": "2026-12-21T20:56:24.327Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -79,7 +79,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 70,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

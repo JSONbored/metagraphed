@@ -3,13 +3,13 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:29.673Z",
+      "captured_at": "2026-12-21T20:56:33.688Z",
       "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:29.673Z",
+          "captured_at": "2026-12-21T20:56:33.688Z",
           "content_type": null,
           "error": "This operation was aborted",
           "latency_ms": 12002,
@@ -27,7 +27,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:29.673Z",
+      "captured_at": "2026-12-21T20:56:33.688Z",
       "status": "captured",
       "surface_count": 32,
       "surfaces": [
@@ -354,7 +354,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 43,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

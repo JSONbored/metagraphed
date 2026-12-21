@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:35.001Z",
+      "captured_at": "2026-12-21T20:56:22.040Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.001Z",
+          "captured_at": "2026-12-21T20:56:22.040Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "cd62fc43e29dd4b1868be1b743b5df2aa6f2f66cf5fd102d83065d0973a99c99",
-          "latency_ms": 598,
+          "hash": "f3904f79e3f887eca3a4946f8ef977811d1e536efd4649d58ff7ffec07937961",
+          "latency_ms": 443,
           "name": "Kokoah OpenAPI schema",
           "provider": "one-covenant",
           "schema_url": "https://api.kokoah.com/docs/openapi.json",
@@ -21,14 +21,14 @@
             "has_global_security": false,
             "method_counts": {
               "delete": 19,
-              "get": 148,
+              "get": 149,
               "patch": 4,
               "post": 78,
               "put": 11
             },
             "openapi_version": "3.1.0",
-            "operation_count": 260,
-            "path_count": 230,
+            "operation_count": 261,
+            "path_count": 231,
             "sample_paths": [
               "/health",
               "/mcp",
@@ -64,11 +64,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 260,
-      "total_path_count": 230
+      "total_operation_count": 261,
+      "total_path_count": 231
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:35.001Z",
+      "captured_at": "2026-12-21T20:56:22.040Z",
       "status": "captured",
       "surface_count": 1,
       "surfaces": [
@@ -85,7 +85,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 39,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

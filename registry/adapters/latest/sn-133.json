@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:38.943Z",
+      "captured_at": "2026-12-21T20:56:28.280Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:38.943Z",
+          "captured_at": "2026-12-21T20:56:28.280Z",
           "content_type": "application/json",
           "hash": "7746c6c93dc21e4d52ccb8ba496b557da70c494027ee4b82f97ecec3d22ff8fb",
-          "latency_ms": 102,
+          "latency_ms": 216,
           "name": "signet OpenAPI schema",
           "provider": "signtech",
           "schema_url": "https://signtech.ai/api/openapi.json",
@@ -66,7 +66,7 @@
       "total_path_count": 35
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:38.943Z",
+      "captured_at": "2026-12-21T20:56:28.280Z",
       "status": "captured",
       "surface_count": 1,
       "surfaces": [
@@ -83,7 +83,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 133,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

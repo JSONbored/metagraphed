@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:23.087Z",
+      "captured_at": "2026-12-21T20:56:27.881Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:23.087Z",
+          "captured_at": "2026-12-21T20:56:27.881Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "aa2215a332924e7fbdcf849ff9492219d5a6f75d1fd6d30a3bf1dd80cf181f5d",
-          "latency_ms": 521,
+          "hash": "8960352e5036f8853f42f9df3ef7c406e0ab1144e84afe475837457f711ffd38",
+          "latency_ms": 533,
           "name": "Ditto Admin API OpenAPI schema",
           "provider": "ditto-assistant",
           "schema_url": "https://api.heyditto.ai/api/admin/v1/swagger/doc.json",
@@ -20,20 +20,22 @@
             "component_schema_count": 0,
             "has_global_security": false,
             "method_counts": {
-              "get": 9,
+              "get": 10,
               "patch": 3,
-              "post": 8,
+              "post": 10,
               "put": 2
             },
             "openapi_version": "2.0",
-            "operation_count": 22,
-            "path_count": 15,
+            "operation_count": 25,
+            "path_count": 18,
             "sample_paths": [
               "/agent-accounts",
               "/agent-accounts/{account_id}",
               "/agent-accounts/{account_id}/link",
               "/agent-accounts/{account_id}/readable-threads",
+              "/agent-accounts/{account_id}/rotate-key",
               "/agent-accounts/{account_id}/unlink",
+              "/app/audience",
               "/companies/{slug}/members",
               "/companies/{slug}/members/{user_id}",
               "/consent-requests",
@@ -43,7 +45,8 @@
               "/users/{user_id}/agent-accounts",
               "/users/{user_id}/grant-requests",
               "/users/{user_id}/keys",
-              "/users/{user_id}/keys/{provider}"
+              "/users/{user_id}/keys/{provider}",
+              "/users/{user_id}/memory-links"
             ],
             "security_scheme_count": 0,
             "server_count": 0,
@@ -58,11 +61,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 22,
-      "total_path_count": 15
+      "total_operation_count": 25,
+      "total_path_count": 18
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:23.087Z",
+      "captured_at": "2026-12-21T20:56:27.881Z",
       "status": "captured",
       "surface_count": 15,
       "surfaces": [
@@ -219,7 +222,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 118,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

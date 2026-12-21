@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:38.726Z",
+      "captured_at": "2026-12-21T20:56:27.176Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:38.726Z",
+          "captured_at": "2026-12-21T20:56:27.176Z",
           "content_type": "application/json",
           "hash": "feedee5283f6cb1297cd402bf71cbd3235accfe380e488d632b96df15cff7507",
-          "latency_ms": 929,
+          "latency_ms": 865,
           "name": "TAOstatus OpenAPI schema",
           "provider": "opentensor",
           "schema_url": "https://api.taostatus.com/openapi.json",
@@ -62,10 +62,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:38.320Z",
+          "captured_at": "2026-12-21T20:56:27.107Z",
           "content_type": "application/json",
           "hash": "feedee5283f6cb1297cd402bf71cbd3235accfe380e488d632b96df15cff7507",
-          "latency_ms": 699,
+          "latency_ms": 733,
           "name": "TAOstatus OpenAPI schema",
           "provider": "opentensor",
           "schema_url": "https://taostatus.com/api/openapi.json",
@@ -119,7 +119,7 @@
       "total_path_count": 126
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:38.726Z",
+      "captured_at": "2026-12-21T20:56:27.176Z",
       "status": "captured",
       "surface_count": 3,
       "surfaces": [
@@ -156,7 +156,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 104,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

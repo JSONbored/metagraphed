@@ -3,72 +3,31 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:21.954Z",
-      "captured_count": 1,
+      "captured_at": "2026-12-21T20:56:26.371Z",
+      "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:21.954Z",
-          "content_type": "application/json",
-          "hash": "61953d269816a569b33b86f74eaa7f2f35a92b4aed5cd946ee734a66538356ee",
-          "latency_ms": 202,
+          "captured_at": "2026-12-21T20:56:26.371Z",
+          "content_type": null,
+          "error": "fetch failed",
+          "latency_ms": 239,
           "name": "Plaτform BASE Challenge Proxy OpenAPI",
           "provider": "platform-network",
           "schema_url": "https://chain.joinbase.ai/openapi.json",
-          "shape": {
-            "component_schema_count": 2,
-            "has_global_security": false,
-            "method_counts": {
-              "delete": 1,
-              "get": 14,
-              "patch": 1,
-              "post": 10,
-              "put": 1
-            },
-            "openapi_version": "3.1.0",
-            "operation_count": 27,
-            "path_count": 22,
-            "sample_paths": [
-              "/challenge/{challenge_id}/{path}",
-              "/healthz",
-              "/livez",
-              "/readyz",
-              "/v1/admin/proof/drain",
-              "/v1/admin/proof/executor",
-              "/v1/admin/proof/setup",
-              "/v1/admin/proof/topics",
-              "/v1/admin/seal",
-              "/v1/bundle/root/{root}",
-              "/v1/bundle/{epoch}",
-              "/v1/metagraph/latest",
-              "/v1/proof/executor",
-              "/v1/proof/topics",
-              "/v1/proof/topics/{topic_id}",
-              "/v1/proof/topics/{topic_id}/{suffix}",
-              "/v1/status",
-              "/v1/submissions",
-              "/v1/submissions/lookup",
-              "/v1/submissions/{submission_id}"
-            ],
-            "security_scheme_count": 0,
-            "server_count": 0,
-            "tag_count": 0,
-            "title": "Cortex master",
-            "version": "0.1.0"
-          },
-          "status": "captured",
-          "status_code": 200,
+          "status": "failed",
+          "status_code": null,
           "surface_id": "sn-100-platform-network-openapi",
           "url": "https://chain.joinbase.ai/openapi.json"
         }
       ],
-      "status": "captured",
-      "total_operation_count": 27,
-      "total_path_count": 22
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:21.954Z",
+      "captured_at": "2026-12-21T20:56:26.371Z",
       "status": "captured",
       "surface_count": 27,
       "surfaces": [
@@ -345,7 +304,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 100,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -354,5 +313,5 @@
   "schema_version": 1,
   "slug": "sn-100",
   "source": "adapter-snapshot",
-  "status": "captured"
+  "status": "degraded"
 }

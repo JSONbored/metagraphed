@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:18.652Z",
+      "captured_at": "2026-12-21T20:56:23.422Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:18.652Z",
+          "captured_at": "2026-12-21T20:56:23.422Z",
           "content_type": "application/json",
           "hash": "ea895f80a74c1379c37981ca0d114e3f078df4d5b0dc40ce049cab810006775b",
-          "latency_ms": 137,
+          "latency_ms": 299,
           "name": "Bitsec.ai FastAPI",
           "provider": "bitsec-ai",
           "schema_url": "https://bitsec.ai/api/openapi.json",
@@ -65,7 +65,7 @@
       "total_path_count": 33
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:18.652Z",
+      "captured_at": "2026-12-21T20:56:23.422Z",
       "status": "captured",
       "surface_count": 31,
       "surfaces": [
@@ -382,7 +382,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 60,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

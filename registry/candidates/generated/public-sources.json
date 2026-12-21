@@ -1016,6 +1016,27 @@
     {
       "auth_required": false,
       "confidence": "low",
+      "id": "sn-3-website-link-www-teutonic-ai-dashboard-2",
+      "kind": "dashboard",
+      "name": "Teutonic dashboard",
+      "netuid": 3,
+      "provider": "one-covenant",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.teutonic.ai/",
+      "source_urls": [
+        "https://www.teutonic.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.teutonic.ai/mech1-dashboard.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
       "id": "sn-3-github-readme-unarbos-teutonic-data-artifact-1",
       "kind": "data-artifact",
       "name": "Teutonic data artifact",
@@ -1033,27 +1054,6 @@
       ],
       "state": "schema-valid",
       "url": "https://pub-41c7413282854bc5816ba78e1e21eec8.r2.dev/teutonic-text/manifest.json"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-3-website-link-www-teutonic-ai-data-artifact-3",
-      "kind": "data-artifact",
-      "name": "Teutonic data artifact",
-      "netuid": 3,
-      "provider": "one-covenant",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.teutonic.ai/",
-      "source_urls": [
-        "https://www.teutonic.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.teutonic.ai/datasets/inventory.json"
     },
     {
       "auth_required": false,
@@ -1117,27 +1117,6 @@
       ],
       "state": "schema-valid",
       "url": "https://www.teutonic.ai/docs"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-3-website-link-www-teutonic-ai-docs-2",
-      "kind": "docs",
-      "name": "Teutonic docs",
-      "netuid": 3,
-      "provider": "one-covenant",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.teutonic.ai/",
-      "source_urls": [
-        "https://www.teutonic.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://teutonic.ai/paper.html"
     },
     {
       "auth_required": false,
@@ -1329,27 +1308,6 @@
       ],
       "state": "schema-valid",
       "url": "https://teutonic.ai/llms.txt"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-3-website-link-www-teutonic-ai-website-4",
-      "kind": "website",
-      "name": "Teutonic website page",
-      "netuid": 3,
-      "provider": "one-covenant",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.teutonic.ai/",
-      "source_urls": [
-        "https://www.teutonic.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.teutonic.ai/benchmarks/results.json"
     },
     {
       "auth_required": false,
@@ -3446,6 +3404,27 @@
     },
     {
       "auth_required": false,
+      "confidence": "low",
+      "id": "sn-8-website-link-www-vantanetwork-io-website-8",
+      "kind": "website",
+      "name": "Vanta website page",
+      "netuid": 8,
+      "provider": "vanta",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.vantanetwork.io/",
+      "source_urls": [
+        "https://www.vantanetwork.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.vantanetwork.io/privacy"
+    },
+    {
+      "auth_required": false,
       "confidence": "medium",
       "id": "sn-9-backprop-dashboard",
       "kind": "dashboard",
@@ -3552,27 +3531,6 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-9-website-link-iota-macrocosmos-ai-dashboard-5",
-      "kind": "dashboard",
-      "name": "iota dashboard",
-      "netuid": 9,
-      "provider": "macrocosmos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://iota.macrocosmos.ai/",
-      "source_urls": [
-        "https://iota.macrocosmos.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://iota.macrocosmos.ai/dashboard"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
       "id": "sn-9-github-readme-macrocosm-os-iota-docs-2",
       "kind": "docs",
       "name": "iota docs",
@@ -3657,7 +3615,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-9-website-link-iota-macrocosmos-ai-docs-9",
+      "id": "sn-9-website-link-iota-macrocosmos-ai-docs-6",
       "kind": "docs",
       "name": "iota docs",
       "netuid": 9,
@@ -3844,7 +3802,28 @@
         "https://iota.macrocosmos.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://iota.macrocosmos.ai/how-iota-works"
+      "url": "https://iota.macrocosmos.ai/about"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-9-website-link-iota-macrocosmos-ai-website-10",
+      "kind": "website",
+      "name": "iota website page",
+      "netuid": 9,
+      "provider": "macrocosmos",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://iota.macrocosmos.ai/",
+      "source_urls": [
+        "https://iota.macrocosmos.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://iota.macrocosmos.ai/products/post-training"
     },
     {
       "auth_required": false,
@@ -3865,7 +3844,7 @@
         "https://iota.macrocosmos.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://iota.macrocosmos.ai/use-iota"
+      "url": "https://iota.macrocosmos.ai/products"
     },
     {
       "auth_required": false,
@@ -3886,7 +3865,7 @@
         "https://iota.macrocosmos.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://iota.macrocosmos.ai/sdk"
+      "url": "https://iota.macrocosmos.ai/blog"
     },
     {
       "auth_required": false,
@@ -3907,7 +3886,28 @@
         "https://iota.macrocosmos.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://iota.macrocosmos.ai/train-with-iota"
+      "url": "https://iota.macrocosmos.ai/news"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-9-website-link-iota-macrocosmos-ai-website-5",
+      "kind": "website",
+      "name": "iota website page",
+      "netuid": 9,
+      "provider": "macrocosmos",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://iota.macrocosmos.ai/",
+      "source_urls": [
+        "https://iota.macrocosmos.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://iota.macrocosmos.ai/research"
     },
     {
       "auth_required": false,
@@ -3928,7 +3928,7 @@
         "https://iota.macrocosmos.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://macrocosmos.ai/"
+      "url": "https://platform.macrocosmos.ai/sign-in"
     },
     {
       "auth_required": false,
@@ -3949,7 +3949,28 @@
         "https://iota.macrocosmos.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://macrocosmos.ai/about"
+      "url": "https://platform.macrocosmos.ai/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-9-website-link-iota-macrocosmos-ai-website-9",
+      "kind": "website",
+      "name": "iota website page",
+      "netuid": 9,
+      "provider": "macrocosmos",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://iota.macrocosmos.ai/",
+      "source_urls": [
+        "https://iota.macrocosmos.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://iota.macrocosmos.ai/products/pre-training"
     },
     {
       "auth_required": false,
@@ -9676,6 +9697,27 @@
     },
     {
       "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-23-openapi-probe-api-trishool-ai",
+      "kind": "openapi",
+      "name": "Trishool OpenAPI schema",
+      "netuid": 23,
+      "provider": "trishool",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.trishool.ai/",
+      "source_urls": [
+        "https://api.trishool.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.trishool.ai/openapi.json"
+    },
+    {
+      "auth_required": false,
       "confidence": "low",
       "id": "sn-23-website-common-openapi-json",
       "kind": "openapi",
@@ -9885,12 +9927,54 @@
         "https://trishool.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://trishool.ai/privacy/site"
+      "url": "https://trishool.ai/console/proofs"
     },
     {
       "auth_required": false,
       "confidence": "low",
       "id": "sn-23-website-link-trishool-ai-website-2",
+      "kind": "website",
+      "name": "Trishool website page",
+      "netuid": 23,
+      "provider": "trishool",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://trishool.ai/",
+      "source_urls": [
+        "https://trishool.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://trishool.ai/console"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-23-website-link-trishool-ai-website-3",
+      "kind": "website",
+      "name": "Trishool website page",
+      "netuid": 23,
+      "provider": "trishool",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://trishool.ai/",
+      "source_urls": [
+        "https://trishool.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://trishool.ai/privacy/site"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-23-website-link-trishool-ai-website-4",
       "kind": "website",
       "name": "Trishool website page",
       "netuid": 23,
@@ -10099,27 +10183,6 @@
     },
     {
       "auth_required": false,
-      "confidence": "medium",
-      "id": "sn-24-openapi-probe-api-ms-computer",
-      "kind": "openapi",
-      "name": "ms.computer OpenAPI schema",
-      "netuid": 24,
-      "provider": "silx-labs",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "openapi-probe",
-      "source_url": "https://api.ms.computer/",
-      "source_urls": [
-        "https://api.ms.computer/"
-      ],
-      "state": "schema-valid",
-      "url": "https://api.ms.computer/openapi.json"
-    },
-    {
-      "auth_required": false,
       "confidence": "low",
       "id": "sn-24-website-common-openapi-json",
       "kind": "openapi",
@@ -10313,6 +10376,27 @@
       "auth_required": false,
       "confidence": "low",
       "id": "sn-24-website-link-ms-computer-website-3",
+      "kind": "website",
+      "name": "ms.computer website page",
+      "netuid": 24,
+      "provider": "silx-labs",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://ms.computer/",
+      "source_urls": [
+        "https://ms.computer/"
+      ],
+      "state": "schema-valid",
+      "url": "https://ms.computer/blog"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-24-website-link-ms-computer-website-4",
       "kind": "website",
       "name": "ms.computer website page",
       "netuid": 24,
@@ -12734,6 +12818,27 @@
       ],
       "state": "schema-valid",
       "url": "https://docs.endure.network/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-30-openapi-probe-api-endure-network",
+      "kind": "openapi",
+      "name": "Endure Network OpenAPI schema",
+      "netuid": 30,
+      "provider": "endure",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.endure.network/",
+      "source_urls": [
+        "https://api.endure.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.endure.network/openapi.json"
     },
     {
       "auth_required": false,
@@ -16410,7 +16515,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-39-website-link-kokoah-com-dashboard-4",
+      "id": "sn-39-website-link-kokoah-com-dashboard-10",
       "kind": "dashboard",
       "name": "Kokoah dashboard",
       "netuid": 39,
@@ -16490,6 +16595,27 @@
       ],
       "state": "schema-valid",
       "url": "https://kokoah.com/docs"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-39-openapi-probe-api-kokoah-com",
+      "kind": "openapi",
+      "name": "Kokoah OpenAPI schema",
+      "netuid": 39,
+      "provider": "one-covenant",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.kokoah.com/",
+      "source_urls": [
+        "https://api.kokoah.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.kokoah.com/docs/openapi.json"
     },
     {
       "auth_required": false,
@@ -16701,28 +16827,7 @@
         "https://kokoah.com/"
       ],
       "state": "schema-valid",
-      "url": "https://kokoah.com/how-it-works"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-39-website-link-kokoah-com-website-10",
-      "kind": "website",
-      "name": "Kokoah website page",
-      "netuid": 39,
-      "provider": "one-covenant",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://kokoah.com/",
-      "source_urls": [
-        "https://kokoah.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://kokoah.com/subnet/swap"
+      "url": "https://kokoah.com/trade"
     },
     {
       "auth_required": false,
@@ -16743,7 +16848,7 @@
         "https://kokoah.com/"
       ],
       "state": "schema-valid",
-      "url": "https://kokoah.com/features"
+      "url": "https://kokoah.com/how-it-works"
     },
     {
       "auth_required": false,
@@ -16764,33 +16869,12 @@
         "https://kokoah.com/"
       ],
       "state": "schema-valid",
-      "url": "https://kokoah.com/subnet"
+      "url": "https://kokoah.com/features"
     },
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-39-website-link-kokoah-com-website-5",
-      "kind": "website",
-      "name": "Kokoah website page",
-      "netuid": 39,
-      "provider": "one-covenant",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://kokoah.com/",
-      "source_urls": [
-        "https://kokoah.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://kokoah.com/kokoah-wallet"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-39-website-link-kokoah-com-website-6",
+      "id": "sn-39-website-link-kokoah-com-website-4",
       "kind": "website",
       "name": "Kokoah website page",
       "netuid": 39,
@@ -16811,6 +16895,69 @@
     {
       "auth_required": false,
       "confidence": "low",
+      "id": "sn-39-website-link-kokoah-com-website-5",
+      "kind": "website",
+      "name": "Kokoah website page",
+      "netuid": 39,
+      "provider": "one-covenant",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://kokoah.com/",
+      "source_urls": [
+        "https://kokoah.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://kokoah.com/swap"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-39-website-link-kokoah-com-website-6",
+      "kind": "website",
+      "name": "Kokoah website page",
+      "netuid": 39,
+      "provider": "one-covenant",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://kokoah.com/",
+      "source_urls": [
+        "https://kokoah.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://kokoah.com/swap/trade"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-39-website-link-kokoah-com-website-7",
+      "kind": "website",
+      "name": "Kokoah website page",
+      "netuid": 39,
+      "provider": "one-covenant",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://kokoah.com/",
+      "source_urls": [
+        "https://kokoah.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://kokoah.com/swap/apps"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
       "id": "sn-39-website-link-kokoah-com-website-8",
       "kind": "website",
       "name": "Kokoah website page",
@@ -16827,7 +16974,7 @@
         "https://kokoah.com/"
       ],
       "state": "schema-valid",
-      "url": "https://kokoah.com/faq"
+      "url": "https://kokoah.com/subnet"
     },
     {
       "auth_required": false,
@@ -16848,7 +16995,7 @@
         "https://kokoah.com/"
       ],
       "state": "schema-valid",
-      "url": "https://kokoah.com/trade"
+      "url": "https://kokoah.com/subnet/register"
     },
     {
       "auth_required": false,
@@ -17527,27 +17674,6 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-41-website-subdomain-docs-docs-almnc-ai",
-      "kind": "docs",
-      "name": "Almanac docs subdomain",
-      "netuid": 41,
-      "provider": "almanac",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Docs subdomain candidate inferred from a public project website root for a subnet without project-level docs. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-docs-subdomain",
-      "source_url": "https://almnc.ai/",
-      "source_urls": [
-        "https://almnc.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://docs.almnc.ai/"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
       "id": "sn-41-website-common-openapi-json",
       "kind": "openapi",
       "name": "Almanac OpenAPI JSON",
@@ -18135,7 +18261,7 @@
         "https://cadmind.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://app.cadmind.ai/terms?lang=en"
+      "url": "https://platform.cadmind.ai/agent/setup"
     },
     {
       "auth_required": false,
@@ -18749,27 +18875,6 @@
       ],
       "state": "schema-valid",
       "url": "https://www.wearescore.com/"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-44-website-link-www-wearescore-com-website-1",
-      "kind": "website",
-      "name": "Score website page",
-      "netuid": 44,
-      "provider": "score",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.wearescore.com/",
-      "source_urls": [
-        "https://www.wearescore.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.wearescore.com/get-started"
     },
     {
       "auth_required": false,
@@ -20524,27 +20629,6 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-48-website-link-www-qbittensorlabs-com-website-10",
-      "kind": "website",
-      "name": "Quantum Compute website page",
-      "netuid": 48,
-      "provider": "qbittensor-labs",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.qbittensorlabs.com/",
-      "source_urls": [
-        "https://www.qbittensorlabs.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/enigma/rules"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
       "id": "sn-48-website-link-www-qbittensorlabs-com-website-2",
       "kind": "website",
       "name": "Quantum Compute website page",
@@ -20624,7 +20708,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/enigma/challenges/breaking-btc"
+      "url": "https://www.qbittensorlabs.com/partners/openquantum"
     },
     {
       "auth_required": false,
@@ -20645,7 +20729,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/partners/openquantum"
+      "url": "https://www.qbittensorlabs.com/enigma/treasury"
     },
     {
       "auth_required": false,
@@ -20666,7 +20750,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/enigma/treasury"
+      "url": "https://www.qbittensorlabs.com/terms"
     },
     {
       "auth_required": false,
@@ -20687,7 +20771,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/terms"
+      "url": "https://www.qbittensorlabs.com/privacy"
     },
     {
       "auth_required": false,
@@ -20708,7 +20792,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/privacy"
+      "url": "https://www.qbittensorlabs.com/enigma/rules"
     },
     {
       "auth_required": false,
@@ -21047,216 +21131,6 @@
       ],
       "state": "schema-valid",
       "url": "https://www.nepher.ai/"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-1",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/account"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-10",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/enterprise/contact?interest=nepher_verified"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-2",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/envhub"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-3",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/tournament"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-4",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/hackathon"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-5",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/enterprise"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-6",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://simstore.nepher.ai/"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-7",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://envhub.nepher.ai/"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-8",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/nepher-verified"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-49-website-link-www-nepher-ai-website-9",
-      "kind": "website",
-      "name": "Nepher Robotics website page",
-      "netuid": 49,
-      "provider": "nepher-robotics",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.nepher.ai/",
-      "source_urls": [
-        "https://www.nepher.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.nepher.ai/nepher-verified/validate"
     },
     {
       "auth_required": false,
@@ -22546,6 +22420,48 @@
       ],
       "state": "schema-valid",
       "url": "https://engy.ai/docs"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-53-openapi-probe-api-engy-ai",
+      "kind": "openapi",
+      "name": "engy OpenAPI schema",
+      "netuid": 53,
+      "provider": "hanlinai",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.engy.ai/",
+      "source_urls": [
+        "https://api.engy.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.engy.ai/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-53-openapi-probe-engy-ai",
+      "kind": "openapi",
+      "name": "engy OpenAPI schema",
+      "netuid": 53,
+      "provider": "hanlinai",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://engy.ai/",
+      "source_urls": [
+        "https://engy.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://engy.ai/api/v1/openapi.json"
     },
     {
       "auth_required": false,
@@ -24198,6 +24114,27 @@
     {
       "auth_required": false,
       "confidence": "low",
+      "id": "sn-57-website-link-roa-network-dashboard-4",
+      "kind": "dashboard",
+      "name": "Roa dashboard",
+      "netuid": 57,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://roa.network/",
+      "source_urls": [
+        "https://roa.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://roa.network/dashboard.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
       "id": "sn-57-taopedia-article",
       "kind": "docs",
       "name": "Roa Taopedia article",
@@ -24257,6 +24194,27 @@
       ],
       "state": "schema-valid",
       "url": "https://roa.network/docs"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-57-website-link-roa-network-docs-5",
+      "kind": "docs",
+      "name": "Roa docs",
+      "netuid": 57,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://roa.network/",
+      "source_urls": [
+        "https://roa.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://roa.network/docs.html"
     },
     {
       "auth_required": false,
@@ -24405,6 +24363,111 @@
       ],
       "state": "schema-valid",
       "url": "https://roa.network/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-57-website-link-roa-network-website-1",
+      "kind": "website",
+      "name": "Roa website page",
+      "netuid": 57,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://roa.network/",
+      "source_urls": [
+        "https://roa.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://roa.network/index.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-57-website-link-roa-network-website-2",
+      "kind": "website",
+      "name": "Roa website page",
+      "netuid": 57,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://roa.network/",
+      "source_urls": [
+        "https://roa.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://roa.network/economy.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-57-website-link-roa-network-website-3",
+      "kind": "website",
+      "name": "Roa website page",
+      "netuid": 57,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://roa.network/",
+      "source_urls": [
+        "https://roa.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://roa.network/buyback.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-57-website-link-roa-network-website-6",
+      "kind": "website",
+      "name": "Roa website page",
+      "netuid": 57,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://roa.network/",
+      "source_urls": [
+        "https://roa.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://roa.network/start.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-57-website-link-roa-network-website-7",
+      "kind": "website",
+      "name": "Roa website page",
+      "netuid": 57,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://roa.network/",
+      "source_urls": [
+        "https://roa.network/"
+      ],
+      "state": "schema-valid",
+      "url": "https://roa.network/charter.html"
     },
     {
       "auth_required": false,
@@ -24658,6 +24721,27 @@
       ],
       "state": "schema-valid",
       "url": "https://vector.robotensor.ai/docs/rules/what-you-submit"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-58-openapi-probe-api-robotensor-ai",
+      "kind": "openapi",
+      "name": "Attune OpenAPI schema",
+      "netuid": 58,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.robotensor.ai/",
+      "source_urls": [
+        "https://api.robotensor.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.robotensor.ai/openapi.json"
     },
     {
       "auth_required": false,
@@ -26480,27 +26564,6 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-63-website-link-www-qbittensorlabs-com-website-10",
-      "kind": "website",
-      "name": "Enigma website page",
-      "netuid": 63,
-      "provider": "qbittensor-labs",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.qbittensorlabs.com/",
-      "source_urls": [
-        "https://www.qbittensorlabs.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/enigma/rules"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
       "id": "sn-63-website-link-www-qbittensorlabs-com-website-2",
       "kind": "website",
       "name": "Enigma website page",
@@ -26580,7 +26643,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/enigma/challenges/breaking-btc"
+      "url": "https://www.qbittensorlabs.com/partners/openquantum"
     },
     {
       "auth_required": false,
@@ -26601,7 +26664,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/partners/openquantum"
+      "url": "https://www.qbittensorlabs.com/enigma/treasury"
     },
     {
       "auth_required": false,
@@ -26622,7 +26685,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/enigma/treasury"
+      "url": "https://www.qbittensorlabs.com/terms"
     },
     {
       "auth_required": false,
@@ -26643,7 +26706,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/terms"
+      "url": "https://www.qbittensorlabs.com/privacy"
     },
     {
       "auth_required": false,
@@ -26664,7 +26727,7 @@
         "https://www.qbittensorlabs.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.qbittensorlabs.com/privacy"
+      "url": "https://www.qbittensorlabs.com/enigma/rules"
     },
     {
       "auth_required": false,
@@ -26753,7 +26816,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-64-website-link-chutes-ai-dashboard-6",
+      "id": "sn-64-website-link-chutes-ai-dashboard-7",
       "kind": "dashboard",
       "name": "Chutes dashboard",
       "netuid": 64,
@@ -26774,7 +26837,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-64-website-link-chutes-ai-data-artifact-2",
+      "id": "sn-64-website-link-chutes-ai-data-artifact-3",
       "kind": "data-artifact",
       "name": "Chutes data artifact",
       "netuid": 64,
@@ -27130,7 +27193,7 @@
         "https://chutes.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://chutes.ai/inference"
+      "url": "https://chat.chutes.ai/"
     },
     {
       "auth_required": false,
@@ -27151,12 +27214,12 @@
         "https://chutes.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://chutes.ai/account"
+      "url": "https://chutes.ai/agents"
     },
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-64-website-link-chutes-ai-website-3",
+      "id": "sn-64-website-link-chutes-ai-website-2",
       "kind": "website",
       "name": "Chutes website page",
       "netuid": 64,
@@ -27172,7 +27235,7 @@
         "https://chutes.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://chutes.ai/pricing"
+      "url": "https://chutes.ai/inference"
     },
     {
       "auth_required": false,
@@ -27193,7 +27256,7 @@
         "https://chutes.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://chutes.ai/compute"
+      "url": "https://chutes.ai/pricing"
     },
     {
       "auth_required": false,
@@ -27214,12 +27277,12 @@
         "https://chutes.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://chutes.ai/network"
+      "url": "https://chutes.ai/compute"
     },
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-64-website-link-chutes-ai-website-8",
+      "id": "sn-64-website-link-chutes-ai-website-6",
       "kind": "website",
       "name": "Chutes website page",
       "netuid": 64,
@@ -27235,7 +27298,7 @@
         "https://chutes.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://chutes.ai/create-account?next=%2Faccount%2Faccess%2F"
+      "url": "https://chutes.ai/network"
     },
     {
       "auth_required": false,
@@ -27256,7 +27319,7 @@
         "https://chutes.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://chutes.ai/agents"
+      "url": "https://chutes.ai/create-account?next=%2Faccount%2Faccess%2F"
     },
     {
       "auth_required": false,
@@ -27643,7 +27706,7 @@
       "confidence": "medium",
       "id": "sn-66-backprop-dashboard",
       "kind": "dashboard",
-      "name": "conjectures Backprop Finance dashboard",
+      "name": "Arbos Backprop Finance dashboard",
       "netuid": 66,
       "provider": "backprop-finance",
       "public_safe": true,
@@ -27652,19 +27715,19 @@
       "schema_version": 1,
       "source_tier": "third-party-index",
       "source_type": "backprop-dashboard",
-      "source_url": "https://backprop.finance/dtao/subnets/66-conjectures",
+      "source_url": "https://backprop.finance/dtao/subnets/66-arbos",
       "source_urls": [
-        "https://backprop.finance/dtao/subnets/66-conjectures"
+        "https://backprop.finance/dtao/subnets/66-arbos"
       ],
       "state": "schema-valid",
-      "url": "https://backprop.finance/dtao/subnets/66-conjectures"
+      "url": "https://backprop.finance/dtao/subnets/66-arbos"
     },
     {
       "auth_required": false,
       "confidence": "medium",
       "id": "sn-66-subnetradar-dashboard",
       "kind": "dashboard",
-      "name": "conjectures SubnetRadar dashboard",
+      "name": "Arbos SubnetRadar dashboard",
       "netuid": 66,
       "provider": "subnetradar",
       "public_safe": true,
@@ -27685,7 +27748,7 @@
       "confidence": "medium",
       "id": "sn-66-taomarketcap-dashboard",
       "kind": "dashboard",
-      "name": "conjectures TaoMarketCap dashboard",
+      "name": "Arbos TaoMarketCap dashboard",
       "netuid": 66,
       "provider": "taomarketcap",
       "public_safe": true,
@@ -27706,7 +27769,7 @@
       "confidence": "medium",
       "id": "sn-66-taostats-metagraph",
       "kind": "dashboard",
-      "name": "conjectures Taostats metagraph",
+      "name": "Arbos Taostats metagraph",
       "netuid": 66,
       "provider": "taostats",
       "public_safe": true,
@@ -27727,7 +27790,7 @@
       "confidence": "low",
       "id": "sn-66-taopedia-article",
       "kind": "docs",
-      "name": "conjectures Taopedia article",
+      "name": "Arbos Taopedia article",
       "netuid": 66,
       "provider": "taopedia-articles",
       "public_safe": true,
@@ -27748,7 +27811,7 @@
       "confidence": "medium",
       "id": "sn-66-tensorplex-docs",
       "kind": "docs",
-      "name": "conjectures Tensorplex subnet docs",
+      "name": "Arbos Tensorplex subnet docs",
       "netuid": 66,
       "provider": "tensorplex-subnet-docs",
       "public_safe": true,
@@ -27769,7 +27832,7 @@
       "confidence": "low",
       "id": "sn-66-website-common-docs",
       "kind": "docs",
-      "name": "conjectures docs",
+      "name": "Arbos docs",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27778,19 +27841,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-common-path",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/docs"
+      "url": "https://arbos.life/docs"
     },
     {
       "auth_required": false,
       "confidence": "low",
       "id": "sn-66-website-common-openapi-json",
       "kind": "openapi",
-      "name": "conjectures OpenAPI JSON",
+      "name": "Arbos OpenAPI JSON",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27799,19 +27862,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-common-path",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/openapi.json"
+      "url": "https://arbos.life/openapi.json"
     },
     {
       "auth_required": false,
       "confidence": "low",
       "id": "sn-66-website-common-swagger",
       "kind": "openapi",
-      "name": "conjectures Swagger UI",
+      "name": "Arbos Swagger UI",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27820,19 +27883,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-common-path",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/swagger"
+      "url": "https://arbos.life/swagger"
     },
     {
       "auth_required": false,
       "confidence": "low",
       "id": "sn-66-website-common-swagger-json",
       "kind": "openapi",
-      "name": "conjectures Swagger JSON",
+      "name": "Arbos Swagger JSON",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27841,19 +27904,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-common-path",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/swagger.json"
+      "url": "https://arbos.life/swagger.json"
     },
     {
       "auth_required": false,
       "confidence": "high",
       "id": "sn-66-native-chain-github",
       "kind": "source-repo",
-      "name": "conjectures GitHub source repository",
+      "name": "Arbos GitHub source repository",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27868,14 +27931,14 @@
         "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html"
       ],
       "state": "schema-valid",
-      "url": "https://github.com/conjectures-io/conjectures-validator"
+      "url": "https://github.com/Arbos-Life/arbos-subnet"
     },
     {
       "auth_required": false,
       "confidence": "medium",
       "id": "sn-66-tensorplex-source-repo-1",
       "kind": "source-repo",
-      "name": "conjectures source repository",
+      "name": "Arbos source repository",
       "netuid": 66,
       "provider": "tensorplex-subnet-docs",
       "public_safe": true,
@@ -27896,7 +27959,7 @@
       "confidence": "low",
       "id": "sn-66-website-common-api",
       "kind": "subnet-api",
-      "name": "conjectures API",
+      "name": "Arbos API",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27905,19 +27968,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-common-path",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/api"
+      "url": "https://arbos.life/api"
     },
     {
       "auth_required": false,
       "confidence": "low",
       "id": "sn-66-website-common-health",
       "kind": "subnet-api",
-      "name": "conjectures health endpoint",
+      "name": "Arbos health endpoint",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27926,19 +27989,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-common-path",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/health"
+      "url": "https://arbos.life/health"
     },
     {
       "auth_required": false,
       "confidence": "high",
       "id": "sn-66-native-chain-website",
       "kind": "website",
-      "name": "conjectures website",
+      "name": "Arbos website",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27953,14 +28016,14 @@
         "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/"
+      "url": "https://arbos.life/"
     },
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-1",
+      "id": "sn-66-website-link-arbos-life-website-1",
       "kind": "website",
-      "name": "conjectures website page",
+      "name": "Arbos website page",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27969,19 +28032,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/problems"
+      "url": "https://arbos.life/download/mac"
     },
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-10",
+      "id": "sn-66-website-link-arbos-life-website-2",
       "kind": "website",
-      "name": "conjectures website page",
+      "name": "Arbos website page",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -27990,19 +28053,19 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/results/c16c51a8-730f-4a9c-8f3c-b6d417249936"
+      "url": "https://arbos.life/web"
     },
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-2",
+      "id": "sn-66-website-link-arbos-life-website-3",
       "kind": "website",
-      "name": "conjectures website page",
+      "name": "Arbos website page",
       "netuid": 66,
       "provider": "unarbos",
       "public_safe": true,
@@ -28011,159 +28074,12 @@
       "schema_version": 1,
       "source_tier": "provider-claimed",
       "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
+      "source_url": "https://arbos.life/",
       "source_urls": [
-        "https://conjectures.io/"
+        "https://arbos.life/"
       ],
       "state": "schema-valid",
-      "url": "https://conjectures.io/results"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-3",
-      "kind": "website",
-      "name": "conjectures website page",
-      "netuid": 66,
-      "provider": "unarbos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
-      "source_urls": [
-        "https://conjectures.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://conjectures.io/how-it-works"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-4",
-      "kind": "website",
-      "name": "conjectures website page",
-      "netuid": 66,
-      "provider": "unarbos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
-      "source_urls": [
-        "https://conjectures.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://conjectures.io/faq"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-5",
-      "kind": "website",
-      "name": "conjectures website page",
-      "netuid": 66,
-      "provider": "unarbos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
-      "source_urls": [
-        "https://conjectures.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://conjectures.io/blog"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-6",
-      "kind": "website",
-      "name": "conjectures website page",
-      "netuid": 66,
-      "provider": "unarbos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
-      "source_urls": [
-        "https://conjectures.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://conjectures.io/submit"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-7",
-      "kind": "website",
-      "name": "conjectures website page",
-      "netuid": 66,
-      "provider": "unarbos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
-      "source_urls": [
-        "https://conjectures.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://conjectures.io/competitions/exact-integer-kernels"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-8",
-      "kind": "website",
-      "name": "conjectures website page",
-      "netuid": 66,
-      "provider": "unarbos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
-      "source_urls": [
-        "https://conjectures.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://conjectures.io/results/b03bcd66-f923-4d67-a866-76f87400bb8c"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-66-website-link-conjectures-io-website-9",
-      "kind": "website",
-      "name": "conjectures website page",
-      "netuid": 66,
-      "provider": "unarbos",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://conjectures.io/",
-      "source_urls": [
-        "https://conjectures.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://conjectures.io/results/d6ee7801-b2a7-44c8-9e6e-9cb261f2e680"
+      "url": "https://arbos.life/privacy"
     },
     {
       "auth_required": false,
@@ -28205,7 +28121,7 @@
         "https://github.com/harnyx/harnyx/blob/main/README.md"
       ],
       "state": "schema-valid",
-      "url": "https://dashboard.harnyx.ai/benchmark"
+      "url": "https://dashboard.harnyx.ai/evaluations"
     },
     {
       "auth_required": false,
@@ -29772,7 +29688,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-70-website-link-www-fugalai-com-docs-8",
+      "id": "sn-70-website-link-www-fugalai-com-docs-10",
       "kind": "docs",
       "name": "Fugal docs",
       "netuid": 70,
@@ -29788,7 +29704,7 @@
         "https://www.fugalai.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.fugalai.com/docs/integrations"
+      "url": "https://www.fugalai.com/docs/choose-who-serves"
     },
     {
       "auth_required": false,
@@ -29809,7 +29725,7 @@
         "https://www.fugalai.com/"
       ],
       "state": "schema-valid",
-      "url": "https://www.fugalai.com/docs/choose-who-serves"
+      "url": "https://www.fugalai.com/docs/integrations"
     },
     {
       "auth_required": false,
@@ -29961,27 +29877,6 @@
     },
     {
       "auth_required": false,
-      "confidence": "low",
-      "id": "sn-70-website-link-www-fugalai-com-subnet-api-10",
-      "kind": "subnet-api",
-      "name": "Fugal API surface",
-      "netuid": 70,
-      "provider": "opentensor",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.fugalai.com/",
-      "source_urls": [
-        "https://www.fugalai.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://www.fugalai.com/docs/api"
-    },
-    {
-      "auth_required": false,
       "confidence": "high",
       "id": "sn-70-native-chain-website",
       "kind": "website",
@@ -30084,12 +29979,33 @@
         "https://www.fugalai.com/"
       ],
       "state": "schema-valid",
-      "url": "https://status.fugalai.com/"
+      "url": "https://www.fugalai.com/routerarena"
     },
     {
       "auth_required": false,
       "confidence": "low",
       "id": "sn-70-website-link-www-fugalai-com-website-7",
+      "kind": "website",
+      "name": "Fugal website page",
+      "netuid": 70,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.fugalai.com/",
+      "source_urls": [
+        "https://www.fugalai.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://status.fugalai.com/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-70-website-link-www-fugalai-com-website-8",
       "kind": "website",
       "name": "Fugal website page",
       "netuid": 70,
@@ -31883,27 +31799,6 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-75-website-link-hippius-com-dashboard-10",
-      "kind": "dashboard",
-      "name": "Hippius dashboard",
-      "netuid": 75,
-      "provider": "hippius",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://hippius.com/",
-      "source_urls": [
-        "https://hippius.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://console.hippius.com/dashboard/storage/drive/plans"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
       "id": "sn-75-taopedia-article",
       "kind": "docs",
       "name": "Hippius Taopedia article",
@@ -32180,6 +32075,27 @@
     {
       "auth_required": false,
       "confidence": "low",
+      "id": "sn-75-website-link-hippius-com-website-10",
+      "kind": "website",
+      "name": "Hippius website page",
+      "netuid": 75,
+      "provider": "hippius",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://hippius.com/",
+      "source_urls": [
+        "https://hippius.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://hippius.com/confidential-compute"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
       "id": "sn-75-website-link-hippius-com-website-2",
       "kind": "website",
       "name": "Hippius website page",
@@ -32280,7 +32196,7 @@
         "https://hippius.com/"
       ],
       "state": "schema-valid",
-      "url": "https://console.hippius.com/login?mode=signup&amp;redirect=%2Fdashboard%2Fstorage%2Fdrive"
+      "url": "https://console.hippius.com/login?mode=signup"
     },
     {
       "auth_required": false,
@@ -32301,7 +32217,7 @@
         "https://hippius.com/"
       ],
       "state": "schema-valid",
-      "url": "https://hippius.com/drive"
+      "url": "https://console.hippius.com/login?mode=signup&amp;redirect=%2Fdashboard%2Fstorage%2Fdrive"
     },
     {
       "auth_required": false,
@@ -32322,7 +32238,7 @@
         "https://hippius.com/"
       ],
       "state": "schema-valid",
-      "url": "https://hippius.com/cloud"
+      "url": "https://hippius.com/s3-compatible"
     },
     {
       "auth_required": false,
@@ -32343,7 +32259,7 @@
         "https://hippius.com/"
       ],
       "state": "schema-valid",
-      "url": "https://console.hippius.com/login?mode=signup"
+      "url": "https://hippius.com/sandboxes"
     },
     {
       "auth_required": false,
@@ -32596,6 +32512,27 @@
       ],
       "state": "schema-valid",
       "url": "https://ormas.ai/docs/getting-started"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-76-openapi-probe-api-ormas-ai",
+      "kind": "openapi",
+      "name": "Ormas OpenAPI schema",
+      "netuid": 76,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.ormas.ai/",
+      "source_urls": [
+        "https://api.ormas.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.ormas.ai/openapi.json"
     },
     {
       "auth_required": false,
@@ -34371,7 +34308,7 @@
         "https://www.reliqua.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://app.reliqua.ai/docs/operators/miners"
+      "url": "https://app.reliqua.ai/docs/guides/batch"
     },
     {
       "auth_required": false,
@@ -36487,27 +36424,6 @@
     },
     {
       "auth_required": false,
-      "confidence": "medium",
-      "id": "sn-86-openapi-probe-api-racksdock-com",
-      "kind": "openapi",
-      "name": "RacksDock OpenAPI schema",
-      "netuid": 86,
-      "provider": "opentensor",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "openapi-probe",
-      "source_url": "https://api.racksdock.com/",
-      "source_urls": [
-        "https://api.racksdock.com/"
-      ],
-      "state": "schema-valid",
-      "url": "https://api.racksdock.com/openapi.json"
-    },
-    {
-      "auth_required": false,
       "confidence": "low",
       "id": "sn-86-website-common-openapi-json",
       "kind": "openapi",
@@ -37925,7 +37841,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-dashboard-1",
+      "id": "sn-90-website-link-kubetee-ai-dashboard-8",
       "kind": "dashboard",
       "name": "KubeTEE dashboard",
       "netuid": 90,
@@ -37967,7 +37883,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-data-artifact-2",
+      "id": "sn-90-website-link-kubetee-ai-data-artifact-1",
       "kind": "data-artifact",
       "name": "KubeTEE data artifact",
       "netuid": 90,
@@ -38200,7 +38116,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-website-3",
+      "id": "sn-90-website-link-kubetee-ai-website-2",
       "kind": "website",
       "name": "KubeTEE website page",
       "netuid": 90,
@@ -38221,7 +38137,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-website-4",
+      "id": "sn-90-website-link-kubetee-ai-website-3",
       "kind": "website",
       "name": "KubeTEE website page",
       "netuid": 90,
@@ -38242,7 +38158,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-website-5",
+      "id": "sn-90-website-link-kubetee-ai-website-4",
       "kind": "website",
       "name": "KubeTEE website page",
       "netuid": 90,
@@ -38263,7 +38179,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-website-6",
+      "id": "sn-90-website-link-kubetee-ai-website-5",
       "kind": "website",
       "name": "KubeTEE website page",
       "netuid": 90,
@@ -38284,7 +38200,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-website-7",
+      "id": "sn-90-website-link-kubetee-ai-website-6",
       "kind": "website",
       "name": "KubeTEE website page",
       "netuid": 90,
@@ -38305,7 +38221,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-90-website-link-kubetee-ai-website-8",
+      "id": "sn-90-website-link-kubetee-ai-website-7",
       "kind": "website",
       "name": "KubeTEE website page",
       "netuid": 90,
@@ -38659,7 +38575,7 @@
         "https://www.cascade.industries/"
       ],
       "state": "schema-valid",
-      "url": "https://ephemeris.cascade.industries/sign-in"
+      "url": "https://www.cascade.industries/research"
     },
     {
       "auth_required": false,
@@ -38680,12 +38596,33 @@
         "https://www.cascade.industries/"
       ],
       "state": "schema-valid",
-      "url": "https://www.cascade.industries/weir"
+      "url": "https://ephemeris.cascade.industries/sign-in"
     },
     {
       "auth_required": false,
       "confidence": "low",
       "id": "sn-91-website-link-www-cascade-industries-website-3",
+      "kind": "website",
+      "name": "cascade website page",
+      "netuid": 91,
+      "provider": "alphacore",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.cascade.industries/",
+      "source_urls": [
+        "https://www.cascade.industries/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.cascade.industries/weir"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-91-website-link-www-cascade-industries-website-4",
       "kind": "website",
       "name": "cascade website page",
       "netuid": 91,
@@ -41617,6 +41554,27 @@
     },
     {
       "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-98-openapi-probe-api-neverplayalone-ai",
+      "kind": "openapi",
+      "name": "NeverPlayAlone OpenAPI schema",
+      "netuid": 98,
+      "provider": "forevermoney",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.neverplayalone.ai/",
+      "source_urls": [
+        "https://api.neverplayalone.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.neverplayalone.ai/openapi.json"
+    },
+    {
+      "auth_required": false,
       "confidence": "low",
       "id": "sn-98-website-common-openapi-json",
       "kind": "openapi",
@@ -44086,6 +44044,48 @@
     },
     {
       "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-104-openapi-probe-api-taostatus-com",
+      "kind": "openapi",
+      "name": "TAOstatus OpenAPI schema",
+      "netuid": 104,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.taostatus.com/",
+      "source_urls": [
+        "https://api.taostatus.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.taostatus.com/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-104-openapi-probe-taostatus-com",
+      "kind": "openapi",
+      "name": "TAOstatus OpenAPI schema",
+      "netuid": 104,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://taostatus.com/",
+      "source_urls": [
+        "https://taostatus.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://taostatus.com/api/openapi.json"
+    },
+    {
+      "auth_required": false,
       "confidence": "low",
       "id": "sn-104-website-common-openapi-json",
       "kind": "openapi",
@@ -45284,7 +45284,7 @@
         "https://nodexo.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://nodexo.ai/security"
+      "url": "https://nodexo.ai/account/settings"
     },
     {
       "auth_required": false,
@@ -45305,7 +45305,7 @@
         "https://nodexo.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://nodexo.ai/rent?gpu=NVIDIA+GeForce+RTX+4090&amp;count=1"
+      "url": "https://nodexo.ai/status"
     },
     {
       "auth_required": false,
@@ -45326,7 +45326,7 @@
         "https://nodexo.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://nodexo.ai/rent?gpu=NVIDIA+GeForce+RTX+5090&amp;count=2"
+      "url": "https://nodexo.ai/security"
     },
     {
       "auth_required": false,
@@ -45347,7 +45347,7 @@
         "https://nodexo.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://nodexo.ai/rent?gpu=NVIDIA+A100+80GB+PCIe&amp;count=1"
+      "url": "https://nodexo.ai/billing"
     },
     {
       "auth_required": false,
@@ -45368,7 +45368,7 @@
         "https://nodexo.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://nodexo.ai/status"
+      "url": "https://nodexo.ai/operator"
     },
     {
       "auth_required": false,
@@ -47120,48 +47120,6 @@
     },
     {
       "auth_required": false,
-      "confidence": "medium",
-      "id": "sn-111-openapi-probe-api-claims111-ai",
-      "kind": "openapi",
-      "name": "Claims OpenAPI schema",
-      "netuid": 111,
-      "provider": "oneoneone",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "openapi-probe",
-      "source_url": "https://api.claims111.ai/",
-      "source_urls": [
-        "https://api.claims111.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://api.claims111.ai/openapi.json"
-    },
-    {
-      "auth_required": false,
-      "confidence": "medium",
-      "id": "sn-111-openapi-probe-artifacts-claims111-ai",
-      "kind": "openapi",
-      "name": "Claims OpenAPI schema",
-      "netuid": 111,
-      "provider": "oneoneone",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "openapi-probe",
-      "source_url": "https://artifacts.claims111.ai/",
-      "source_urls": [
-        "https://artifacts.claims111.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://artifacts.claims111.ai/openapi.json"
-    },
-    {
-      "auth_required": false,
       "confidence": "high",
       "id": "sn-111-native-chain-github",
       "kind": "source-repo",
@@ -47690,6 +47648,27 @@
     {
       "auth_required": false,
       "confidence": "low",
+      "id": "sn-113-website-link-elobrowser-com-dashboard-1",
+      "kind": "dashboard",
+      "name": "Elo dashboard",
+      "netuid": 113,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://elobrowser.com/",
+      "source_urls": [
+        "https://elobrowser.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://elobrowser.com/dashboard"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
       "id": "sn-113-taopedia-article",
       "kind": "docs",
       "name": "Elo Taopedia article",
@@ -47902,7 +47881,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-113-website-link-elobrowser-com-website-1",
+      "id": "sn-113-website-link-elobrowser-com-website-2",
       "kind": "website",
       "name": "Elo website page",
       "netuid": 113,
@@ -49273,6 +49252,69 @@
     {
       "auth_required": false,
       "confidence": "low",
+      "id": "sn-117-website-subdomain-docs-docs-everyframe-studio",
+      "kind": "docs",
+      "name": "everyframe.studio docs subdomain",
+      "netuid": 117,
+      "provider": "glyph-research",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Docs subdomain candidate inferred from a public project website root for a subnet without project-level docs. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-docs-subdomain",
+      "source_url": "https://everyframe.studio/",
+      "source_urls": [
+        "https://everyframe.studio/"
+      ],
+      "state": "schema-valid",
+      "url": "https://docs.everyframe.studio/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-117-openapi-probe-api-everyframe-studio",
+      "kind": "openapi",
+      "name": "everyframe.studio OpenAPI schema",
+      "netuid": 117,
+      "provider": "glyph-research",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.everyframe.studio/",
+      "source_urls": [
+        "https://api.everyframe.studio/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.everyframe.studio/v1/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-117-openapi-probe-everyframe-studio",
+      "kind": "openapi",
+      "name": "everyframe.studio OpenAPI schema",
+      "netuid": 117,
+      "provider": "glyph-research",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://everyframe.studio/",
+      "source_urls": [
+        "https://everyframe.studio/"
+      ],
+      "state": "schema-valid",
+      "url": "https://everyframe.studio/api/v1/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
       "id": "sn-117-website-common-openapi-json",
       "kind": "openapi",
       "name": "everyframe.studio OpenAPI JSON",
@@ -50453,7 +50495,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-120-website-link-www-affine-io-data-artifact-5",
+      "id": "sn-120-website-link-www-affine-io-data-artifact-7",
       "kind": "data-artifact",
       "name": "Affine data artifact",
       "netuid": 120,
@@ -50533,6 +50575,27 @@
       ],
       "state": "schema-valid",
       "url": "https://www.affine.io/docs"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-120-website-link-www-affine-io-docs-4",
+      "kind": "docs",
+      "name": "Affine docs",
+      "netuid": 120,
+      "provider": "affine",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.affine.io/",
+      "source_urls": [
+        "https://www.affine.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.affine.io/paper.html"
     },
     {
       "auth_required": false,
@@ -50708,6 +50771,27 @@
     {
       "auth_required": false,
       "confidence": "low",
+      "id": "sn-120-website-link-www-affine-io-website-10",
+      "kind": "website",
+      "name": "Affine website page",
+      "netuid": 120,
+      "provider": "affine",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.affine.io/",
+      "source_urls": [
+        "https://www.affine.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.affine.io/cdn-cgi/l/email-protection"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
       "id": "sn-120-website-link-www-affine-io-website-2",
       "kind": "website",
       "name": "Affine website page",
@@ -50724,7 +50808,7 @@
         "https://www.affine.io/"
       ],
       "state": "schema-valid",
-      "url": "https://www.affine.io/research.html"
+      "url": "https://www.affine.io/affine-i-9b.html"
     },
     {
       "auth_required": false,
@@ -50745,12 +50829,12 @@
         "https://www.affine.io/"
       ],
       "state": "schema-valid",
-      "url": "https://affine.io/public/evals.json"
+      "url": "https://www.affine.io/research.html"
     },
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-120-website-link-www-affine-io-website-4",
+      "id": "sn-120-website-link-www-affine-io-website-5",
       "kind": "website",
       "name": "Affine website page",
       "netuid": 120,
@@ -50766,7 +50850,7 @@
         "https://www.affine.io/"
       ],
       "state": "schema-valid",
-      "url": "https://affine.io/public/evals/rollouts/index.json"
+      "url": "https://affine.io/public/evals.json"
     },
     {
       "auth_required": false,
@@ -50787,28 +50871,7 @@
         "https://www.affine.io/"
       ],
       "state": "schema-valid",
-      "url": "https://affine.io/llms.txt?raw=1"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-120-website-link-www-affine-io-website-7",
-      "kind": "website",
-      "name": "Affine website page",
-      "netuid": 120,
-      "provider": "affine",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://www.affine.io/",
-      "source_urls": [
-        "https://www.affine.io/"
-      ],
-      "state": "schema-valid",
-      "url": "https://affine.io/mining.json"
+      "url": "https://affine.io/public/evals/rollouts/index.json"
     },
     {
       "auth_required": false,
@@ -50829,7 +50892,28 @@
         "https://www.affine.io/"
       ],
       "state": "schema-valid",
-      "url": "https://www.affine.io/cdn-cgi/l/email-protection"
+      "url": "https://affine.io/llms.txt?raw=1"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-120-website-link-www-affine-io-website-9",
+      "kind": "website",
+      "name": "Affine website page",
+      "netuid": 120,
+      "provider": "affine",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.affine.io/",
+      "source_urls": [
+        "https://www.affine.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://affine.io/mining.json"
     },
     {
       "auth_required": false,
@@ -53197,6 +53281,27 @@
     },
     {
       "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-126-openapi-probe-api-attelier-ai",
+      "kind": "openapi",
+      "name": "Attelier OpenAPI schema",
+      "netuid": 126,
+      "provider": "poker44",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.attelier.ai/",
+      "source_urls": [
+        "https://api.attelier.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.attelier.ai/openapi.json"
+    },
+    {
+      "auth_required": false,
       "confidence": "low",
       "id": "sn-126-website-common-openapi-json",
       "kind": "openapi",
@@ -53726,7 +53831,7 @@
     {
       "auth_required": false,
       "confidence": "low",
-      "id": "sn-127-website-link-zils-ai-docs-10",
+      "id": "sn-127-website-link-zils-ai-docs-9",
       "kind": "docs",
       "name": "Zils docs",
       "netuid": 127,
@@ -53742,7 +53847,7 @@
         "https://zils.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://docs.zils.ai/sdks/ranking"
+      "url": "https://docs.zils.ai/sdks/primitives"
     },
     {
       "auth_required": false,
@@ -53894,6 +53999,27 @@
     },
     {
       "auth_required": false,
+      "confidence": "low",
+      "id": "sn-127-website-link-zils-ai-subnet-api-8",
+      "kind": "subnet-api",
+      "name": "Zils API surface",
+      "netuid": 127,
+      "provider": "astrid",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://zils.ai/",
+      "source_urls": [
+        "https://zils.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://docs.zils.ai/api/reference"
+    },
+    {
+      "auth_required": false,
       "confidence": "high",
       "id": "sn-127-native-chain-website",
       "kind": "website",
@@ -53933,7 +54059,28 @@
         "https://zils.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://zils.ai/z3"
+      "url": "https://zils.ai/product"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-127-website-link-zils-ai-website-10",
+      "kind": "website",
+      "name": "Zils website page",
+      "netuid": 127,
+      "provider": "astrid",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://zils.ai/",
+      "source_urls": [
+        "https://zils.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://benchmark.zils.ai/?track=approve"
     },
     {
       "auth_required": false,
@@ -53954,7 +54101,7 @@
         "https://zils.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://zils.ai/soup"
+      "url": "https://benchmark.zils.ai/"
     },
     {
       "auth_required": false,
@@ -53975,28 +54122,7 @@
         "https://zils.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://zils.ai/merge"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-127-website-link-zils-ai-website-5",
-      "kind": "website",
-      "name": "Zils website page",
-      "netuid": 127,
-      "provider": "astrid",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://zils.ai/",
-      "source_urls": [
-        "https://zils.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://zils.ai/miners"
+      "url": "https://zils.ai/pricing"
     },
     {
       "auth_required": false,
@@ -54017,7 +54143,7 @@
         "https://zils.ai/"
       ],
       "state": "schema-valid",
-      "url": "https://zils.ai/pricing"
+      "url": "https://zils.ai/sign-in"
     },
     {
       "auth_required": false,
@@ -54039,27 +54165,6 @@
       ],
       "state": "schema-valid",
       "url": "https://zils.ai/contact"
-    },
-    {
-      "auth_required": false,
-      "confidence": "low",
-      "id": "sn-127-website-link-zils-ai-website-9",
-      "kind": "website",
-      "name": "Zils website page",
-      "netuid": 127,
-      "provider": "astrid",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "project-website-link",
-      "source_url": "https://zils.ai/",
-      "source_urls": [
-        "https://zils.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://zils.ai/sign-in"
     },
     {
       "auth_required": false,
@@ -56028,6 +56133,27 @@
     },
     {
       "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-133-openapi-probe-signtech-ai",
+      "kind": "openapi",
+      "name": "signet OpenAPI schema",
+      "netuid": 133,
+      "provider": "signtech",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://signtech.ai/",
+      "source_urls": [
+        "https://signtech.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://signtech.ai/api/openapi.json"
+    },
+    {
+      "auth_required": false,
       "confidence": "low",
       "id": "sn-133-website-common-openapi-json",
       "kind": "openapi",
@@ -56264,7 +56390,7 @@
       "confidence": "medium",
       "id": "sn-134-backprop-dashboard",
       "kind": "dashboard",
-      "name": "Subnet 134 Backprop Finance dashboard",
+      "name": "Chain Insights Backprop Finance dashboard",
       "netuid": 134,
       "provider": "backprop-finance",
       "public_safe": true,
@@ -56273,19 +56399,19 @@
       "schema_version": 1,
       "source_tier": "third-party-index",
       "source_type": "backprop-dashboard",
-      "source_url": "https://backprop.finance/dtao/subnets/134-subnet-134",
+      "source_url": "https://backprop.finance/dtao/subnets/134-chain-insights",
       "source_urls": [
-        "https://backprop.finance/dtao/subnets/134-subnet-134"
+        "https://backprop.finance/dtao/subnets/134-chain-insights"
       ],
       "state": "schema-valid",
-      "url": "https://backprop.finance/dtao/subnets/134-subnet-134"
+      "url": "https://backprop.finance/dtao/subnets/134-chain-insights"
     },
     {
       "auth_required": false,
       "confidence": "medium",
       "id": "sn-134-subnetradar-dashboard",
       "kind": "dashboard",
-      "name": "Subnet 134 SubnetRadar dashboard",
+      "name": "Chain Insights SubnetRadar dashboard",
       "netuid": 134,
       "provider": "subnetradar",
       "public_safe": true,
@@ -56306,7 +56432,7 @@
       "confidence": "medium",
       "id": "sn-134-taomarketcap-dashboard",
       "kind": "dashboard",
-      "name": "Subnet 134 TaoMarketCap dashboard",
+      "name": "Chain Insights TaoMarketCap dashboard",
       "netuid": 134,
       "provider": "taomarketcap",
       "public_safe": true,
@@ -56327,7 +56453,7 @@
       "confidence": "medium",
       "id": "sn-134-taostats-metagraph",
       "kind": "dashboard",
-      "name": "Subnet 134 Taostats metagraph",
+      "name": "Chain Insights Taostats metagraph",
       "netuid": 134,
       "provider": "taostats",
       "public_safe": true,
@@ -56342,6 +56468,343 @@
       ],
       "state": "schema-valid",
       "url": "https://taostats.io/subnets/134/metagraph"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-dashboard-10",
+      "kind": "dashboard",
+      "name": "Chain Insights dashboard",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/subnet/dashboard/mining"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-dashboard-2",
+      "kind": "dashboard",
+      "name": "Chain Insights dashboard",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/subnet/dashboard"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-data-artifact-9",
+      "kind": "data-artifact",
+      "name": "Chain Insights data artifact",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/subnet"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-common-docs",
+      "kind": "docs",
+      "name": "Chain Insights docs",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/docs"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-example-3",
+      "kind": "example",
+      "name": "Chain Insights code example",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/getting-started"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-example-5",
+      "kind": "example",
+      "name": "Chain Insights code example",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/getting-started/payments"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-common-openapi-json",
+      "kind": "openapi",
+      "name": "Chain Insights OpenAPI JSON",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-common-swagger",
+      "kind": "openapi",
+      "name": "Chain Insights Swagger UI",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/swagger"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-common-swagger-json",
+      "kind": "openapi",
+      "name": "Chain Insights Swagger JSON",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/swagger.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-common-api",
+      "kind": "subnet-api",
+      "name": "Chain Insights API",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/api"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-common-health",
+      "kind": "subnet-api",
+      "name": "Chain Insights health endpoint",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/health"
+    },
+    {
+      "auth_required": false,
+      "confidence": "high",
+      "id": "sn-134-native-chain-website",
+      "kind": "website",
+      "name": "Chain Insights website",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from native Subtensor SubnetIdentitiesV3 metadata. Candidate still requires safe probe verification and maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "native-chain",
+      "source_type": "subtensor-subnet-identities-v3",
+      "source_url": "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html",
+      "source_urls": [
+        "https://api.taomarketcap.com/public/v1/subnets/134",
+        "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-website-4",
+      "kind": "website",
+      "name": "Chain Insights website page",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/pricing"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-website-6",
+      "kind": "website",
+      "name": "Chain Insights website page",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/vision"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-website-7",
+      "kind": "website",
+      "name": "Chain Insights website page",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/privacy"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-134-website-link-chain-insights-ai-website-8",
+      "kind": "website",
+      "name": "Chain Insights website page",
+      "netuid": 134,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://chain-insights.ai/",
+      "source_urls": [
+        "https://chain-insights.ai/"
+      ],
+      "state": "schema-valid",
+      "url": "https://chain-insights.ai/products/investigator"
     },
     {
       "auth_required": false,
@@ -56809,27 +57272,6 @@
     },
     {
       "auth_required": false,
-      "confidence": "medium",
-      "id": "sn-136-openapi-probe-api-livedreams-ai",
-      "kind": "openapi",
-      "name": "Livedreams OpenAPI schema",
-      "netuid": 136,
-      "provider": "opentensor",
-      "public_safe": true,
-      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
-      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
-      "schema_version": 1,
-      "source_tier": "provider-claimed",
-      "source_type": "openapi-probe",
-      "source_url": "https://api.livedreams.ai/",
-      "source_urls": [
-        "https://api.livedreams.ai/"
-      ],
-      "state": "schema-valid",
-      "url": "https://api.livedreams.ai/v1/openapi.json"
-    },
-    {
-      "auth_required": false,
       "confidence": "low",
       "id": "sn-136-website-common-openapi-json",
       "kind": "openapi",
@@ -57168,6 +57610,48 @@
     },
     {
       "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-137-openapi-probe-api-prexonai-com",
+      "kind": "openapi",
+      "name": "Prexon AI OpenAPI schema",
+      "netuid": 137,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.prexonai.com/",
+      "source_urls": [
+        "https://api.prexonai.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.prexonai.com/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-137-openapi-probe-prexonai-com",
+      "kind": "openapi",
+      "name": "Prexon AI OpenAPI schema",
+      "netuid": 137,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://prexonai.com/",
+      "source_urls": [
+        "https://prexonai.com/"
+      ],
+      "state": "schema-valid",
+      "url": "https://prexonai.com/api/openapi.json"
+    },
+    {
+      "auth_required": false,
       "confidence": "low",
       "id": "sn-137-website-common-openapi-json",
       "kind": "openapi",
@@ -57503,13 +57987,750 @@
       ],
       "state": "schema-valid",
       "url": "https://taostats.io/subnets/139/metagraph"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-140-backprop-dashboard",
+      "kind": "dashboard",
+      "name": "Honmono Backprop Finance dashboard",
+      "netuid": 140,
+      "provider": "backprop-finance",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal Backprop Finance dTAO subnet dashboard candidate. Third-party enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "backprop-dashboard",
+      "source_url": "https://backprop.finance/dtao/subnets/140-honmono",
+      "source_urls": [
+        "https://backprop.finance/dtao/subnets/140-honmono"
+      ],
+      "state": "schema-valid",
+      "url": "https://backprop.finance/dtao/subnets/140-honmono"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-140-subnetradar-dashboard",
+      "kind": "dashboard",
+      "name": "Honmono SubnetRadar dashboard",
+      "netuid": 140,
+      "provider": "subnetradar",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal SubnetRadar subnet dashboard candidate. Third-party risk/market analytics enrichment, not Metagraphed endpoint health authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "subnetradar-dashboard",
+      "source_url": "https://subnetradar.com/subnet/140",
+      "source_urls": [
+        "https://subnetradar.com/subnet/140"
+      ],
+      "state": "schema-valid",
+      "url": "https://subnetradar.com/subnet/140"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-140-taomarketcap-dashboard",
+      "kind": "dashboard",
+      "name": "Honmono TaoMarketCap dashboard",
+      "netuid": 140,
+      "provider": "taomarketcap",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal TaoMarketCap subnet dashboard candidate. Third-party enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "taomarketcap-dashboard",
+      "source_url": "https://api.taomarketcap.com/public/v1/subnets/140",
+      "source_urls": [
+        "https://api.taomarketcap.com/public/v1/subnets/140"
+      ],
+      "state": "schema-valid",
+      "url": "https://taomarketcap.com/subnets/140"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-140-taostats-metagraph",
+      "kind": "dashboard",
+      "name": "Honmono Taostats metagraph",
+      "netuid": 140,
+      "provider": "taostats",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal Taostats subnet metagraph dashboard candidate. Third-party explorer enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "taostats-metagraph-dashboard",
+      "source_url": "https://taostats.io/subnets/140/metagraph",
+      "source_urls": [
+        "https://taostats.io/subnets/140/metagraph"
+      ],
+      "state": "schema-valid",
+      "url": "https://taostats.io/subnets/140/metagraph"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-140-website-common-docs",
+      "kind": "docs",
+      "name": "Honmono docs",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://honmono.io/",
+      "source_urls": [
+        "https://honmono.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://honmono.io/docs"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-140-openapi-probe-api-honmono-io",
+      "kind": "openapi",
+      "name": "Honmono OpenAPI schema",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "OpenAPI/Swagger document confirmed by a safe probe (validated spec structure) at a conventional path. Requires maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "openapi-probe",
+      "source_url": "https://api.honmono.io/",
+      "source_urls": [
+        "https://api.honmono.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.honmono.io/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-140-website-common-openapi-json",
+      "kind": "openapi",
+      "name": "Honmono OpenAPI JSON",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://honmono.io/",
+      "source_urls": [
+        "https://honmono.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://honmono.io/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-140-website-common-swagger",
+      "kind": "openapi",
+      "name": "Honmono Swagger UI",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://honmono.io/",
+      "source_urls": [
+        "https://honmono.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://honmono.io/swagger"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-140-website-common-swagger-json",
+      "kind": "openapi",
+      "name": "Honmono Swagger JSON",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://honmono.io/",
+      "source_urls": [
+        "https://honmono.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://honmono.io/swagger.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "high",
+      "id": "sn-140-native-chain-github",
+      "kind": "source-repo",
+      "name": "Honmono GitHub source repository",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from native Subtensor SubnetIdentitiesV3 metadata. Candidate still requires safe probe verification and maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "native-chain",
+      "source_type": "subtensor-subnet-identities-v3",
+      "source_url": "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html",
+      "source_urls": [
+        "https://api.taomarketcap.com/public/v1/subnets/140",
+        "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html"
+      ],
+      "state": "schema-valid",
+      "url": "https://github.com/Honmono-ai/honmono-subnet"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-140-website-common-api",
+      "kind": "subnet-api",
+      "name": "Honmono API",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://honmono.io/",
+      "source_urls": [
+        "https://honmono.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://honmono.io/api"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-140-website-common-health",
+      "kind": "subnet-api",
+      "name": "Honmono health endpoint",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://honmono.io/",
+      "source_urls": [
+        "https://honmono.io/"
+      ],
+      "state": "schema-valid",
+      "url": "https://honmono.io/health"
+    },
+    {
+      "auth_required": false,
+      "confidence": "high",
+      "id": "sn-140-native-chain-website",
+      "kind": "website",
+      "name": "Honmono website",
+      "netuid": 140,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from native Subtensor SubnetIdentitiesV3 metadata. Candidate still requires safe probe verification and maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "native-chain",
+      "source_type": "subtensor-subnet-identities-v3",
+      "source_url": "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html",
+      "source_urls": [
+        "https://api.taomarketcap.com/public/v1/subnets/140",
+        "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html"
+      ],
+      "state": "schema-valid",
+      "url": "https://honmono.io/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-141-backprop-dashboard",
+      "kind": "dashboard",
+      "name": "TensorArx Backprop Finance dashboard",
+      "netuid": 141,
+      "provider": "backprop-finance",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal Backprop Finance dTAO subnet dashboard candidate. Third-party enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "backprop-dashboard",
+      "source_url": "https://backprop.finance/dtao/subnets/141-tensorarx",
+      "source_urls": [
+        "https://backprop.finance/dtao/subnets/141-tensorarx"
+      ],
+      "state": "schema-valid",
+      "url": "https://backprop.finance/dtao/subnets/141-tensorarx"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-141-subnetradar-dashboard",
+      "kind": "dashboard",
+      "name": "TensorArx SubnetRadar dashboard",
+      "netuid": 141,
+      "provider": "subnetradar",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal SubnetRadar subnet dashboard candidate. Third-party risk/market analytics enrichment, not Metagraphed endpoint health authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "subnetradar-dashboard",
+      "source_url": "https://subnetradar.com/subnet/141",
+      "source_urls": [
+        "https://subnetradar.com/subnet/141"
+      ],
+      "state": "schema-valid",
+      "url": "https://subnetradar.com/subnet/141"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-141-taomarketcap-dashboard",
+      "kind": "dashboard",
+      "name": "TensorArx TaoMarketCap dashboard",
+      "netuid": 141,
+      "provider": "taomarketcap",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal TaoMarketCap subnet dashboard candidate. Third-party enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "taomarketcap-dashboard",
+      "source_url": "https://api.taomarketcap.com/public/v1/subnets/141",
+      "source_urls": [
+        "https://api.taomarketcap.com/public/v1/subnets/141"
+      ],
+      "state": "schema-valid",
+      "url": "https://taomarketcap.com/subnets/141"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-141-taostats-metagraph",
+      "kind": "dashboard",
+      "name": "TensorArx Taostats metagraph",
+      "netuid": 141,
+      "provider": "taostats",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal Taostats subnet metagraph dashboard candidate. Third-party explorer enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "taostats-metagraph-dashboard",
+      "source_url": "https://taostats.io/subnets/141/metagraph",
+      "source_urls": [
+        "https://taostats.io/subnets/141/metagraph"
+      ],
+      "state": "schema-valid",
+      "url": "https://taostats.io/subnets/141/metagraph"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-142-backprop-dashboard",
+      "kind": "dashboard",
+      "name": "RADiant Backprop Finance dashboard",
+      "netuid": 142,
+      "provider": "backprop-finance",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal Backprop Finance dTAO subnet dashboard candidate. Third-party enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "backprop-dashboard",
+      "source_url": "https://backprop.finance/dtao/subnets/142-radiant",
+      "source_urls": [
+        "https://backprop.finance/dtao/subnets/142-radiant"
+      ],
+      "state": "schema-valid",
+      "url": "https://backprop.finance/dtao/subnets/142-radiant"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-github-readme-radiant-subnet-radiant-subnet-dashboard-1",
+      "kind": "dashboard",
+      "name": "RADiant dashboard",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a project-affiliated public GitHub README link after README noise filters. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "community-docs",
+      "source_type": "github-readme-link",
+      "source_url": "https://github.com/RADiant-subnet/RADiant-subnet/blob/main/README.md",
+      "source_urls": [
+        "https://github.com/RADiant-subnet/RADiant-subnet/blob/main/README.md"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.joinradiant.app/dashboard"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-142-subnetradar-dashboard",
+      "kind": "dashboard",
+      "name": "RADiant SubnetRadar dashboard",
+      "netuid": 142,
+      "provider": "subnetradar",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal SubnetRadar subnet dashboard candidate. Third-party risk/market analytics enrichment, not Metagraphed endpoint health authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "subnetradar-dashboard",
+      "source_url": "https://subnetradar.com/subnet/142",
+      "source_urls": [
+        "https://subnetradar.com/subnet/142"
+      ],
+      "state": "schema-valid",
+      "url": "https://subnetradar.com/subnet/142"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-142-taomarketcap-dashboard",
+      "kind": "dashboard",
+      "name": "RADiant TaoMarketCap dashboard",
+      "netuid": 142,
+      "provider": "taomarketcap",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal TaoMarketCap subnet dashboard candidate. Third-party enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "taomarketcap-dashboard",
+      "source_url": "https://api.taomarketcap.com/public/v1/subnets/142",
+      "source_urls": [
+        "https://api.taomarketcap.com/public/v1/subnets/142"
+      ],
+      "state": "schema-valid",
+      "url": "https://taomarketcap.com/subnets/142"
+    },
+    {
+      "auth_required": false,
+      "confidence": "medium",
+      "id": "sn-142-taostats-metagraph",
+      "kind": "dashboard",
+      "name": "RADiant Taostats metagraph",
+      "netuid": 142,
+      "provider": "taostats",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Universal Taostats subnet metagraph dashboard candidate. Third-party explorer enrichment, not protocol authority.",
+      "schema_version": 1,
+      "source_tier": "third-party-index",
+      "source_type": "taostats-metagraph-dashboard",
+      "source_url": "https://taostats.io/subnets/142/metagraph",
+      "source_urls": [
+        "https://taostats.io/subnets/142/metagraph"
+      ],
+      "state": "schema-valid",
+      "url": "https://taostats.io/subnets/142/metagraph"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-common-docs",
+      "kind": "docs",
+      "name": "RADiant docs",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/docs"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-common-openapi-json",
+      "kind": "openapi",
+      "name": "RADiant OpenAPI JSON",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-common-swagger",
+      "kind": "openapi",
+      "name": "RADiant Swagger UI",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/swagger"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-common-swagger-json",
+      "kind": "openapi",
+      "name": "RADiant Swagger JSON",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/swagger.json"
+    },
+    {
+      "auth_required": false,
+      "confidence": "high",
+      "id": "sn-142-native-chain-github",
+      "kind": "source-repo",
+      "name": "RADiant GitHub source repository",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from native Subtensor SubnetIdentitiesV3 metadata. Candidate still requires safe probe verification and maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "native-chain",
+      "source_type": "subtensor-subnet-identities-v3",
+      "source_url": "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html",
+      "source_urls": [
+        "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html"
+      ],
+      "state": "schema-valid",
+      "url": "https://github.com/RADiant-subnet/RADiant-subnet"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-github-readme-radiant-subnet-radiant-subnet-subnet-api-2",
+      "kind": "subnet-api",
+      "name": "RADiant API surface",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a project-affiliated public GitHub README link after README noise filters. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "community-docs",
+      "source_type": "github-readme-link",
+      "source_url": "https://github.com/RADiant-subnet/RADiant-subnet/blob/main/README.md",
+      "source_urls": [
+        "https://github.com/RADiant-subnet/RADiant-subnet/blob/main/README.md"
+      ],
+      "state": "schema-valid",
+      "url": "https://api.joinradiant.app/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-common-api",
+      "kind": "subnet-api",
+      "name": "RADiant API",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/api"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-common-health",
+      "kind": "subnet-api",
+      "name": "RADiant health endpoint",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Common read-only path discovered from a public project website root. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-common-path",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/health"
+    },
+    {
+      "auth_required": false,
+      "confidence": "high",
+      "id": "sn-142-native-chain-website",
+      "kind": "website",
+      "name": "RADiant website",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from native Subtensor SubnetIdentitiesV3 metadata. Candidate still requires safe probe verification and maintainer review before promotion.",
+      "schema_version": 1,
+      "source_tier": "native-chain",
+      "source_type": "subtensor-subnet-identities-v3",
+      "source_url": "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html",
+      "source_urls": [
+        "https://docs.learnbittensor.org/python-api/html/_modules/bittensor/core/chain_data/subnet_identity.html"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-link-www-phaosai-org-website-1",
+      "kind": "website",
+      "name": "RADiant website page",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/index.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-link-www-phaosai-org-website-2",
+      "kind": "website",
+      "name": "RADiant website page",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/projects.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-link-www-phaosai-org-website-3",
+      "kind": "website",
+      "name": "RADiant website page",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/partners.html"
+    },
+    {
+      "auth_required": false,
+      "confidence": "low",
+      "id": "sn-142-website-link-www-phaosai-org-website-4",
+      "kind": "website",
+      "name": "RADiant website page",
+      "netuid": 142,
+      "provider": "opentensor",
+      "public_safe": true,
+      "rate_limit_notes": "Candidate only; no recurring probe is configured until maintainer review.",
+      "review_notes": "Discovered from a public project website link. Requires verification before promotion.",
+      "schema_version": 1,
+      "source_tier": "provider-claimed",
+      "source_type": "project-website-link",
+      "source_url": "https://www.phaosai.org/",
+      "source_urls": [
+        "https://www.phaosai.org/"
+      ],
+      "state": "schema-valid",
+      "url": "https://www.phaosai.org/contact.html"
     }
   ],
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "generated_by": "metagraphed-discover-candidates",
-  "native_snapshot_captured_at": "2026-12-15T18:20:22Z",
+  "native_snapshot_captured_at": "2026-12-21T20:46:57Z",
   "notes": "Generated candidate surfaces from public sources. These are not verified registry surfaces until maintainer review promotes them into registry/subnets.",
-  "observed_at": "2026-12-15T18:19:22.450Z",
+  "observed_at": "2026-12-21T20:45:56.722Z",
   "schema_version": 1,
   "sources": [
     {
