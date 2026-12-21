@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -29,8 +29,8 @@ import { stakeValueTao } from "@/lib/metagraphed/compare-values";
 import { Route, parseHotkeys, parseNetuids } from "./compare";
 import type { CompareSubnet, CompareValidator } from "@/lib/metagraphed/types";
 
-/** Uptime as a 0–100 percentage from the compare payload's own probe counts. */
-function uptimePct(health: CompareSubnet["health"]): number | null {
+/** Share of the latest surface statuses marked OK, as a percentage. */
+function healthySurfacePct(health: CompareSubnet["health"]): number | null {
   const total = health?.surface_count;
   const ok = health?.ok_count;
   if (!total || ok == null) return null;
@@ -54,6 +54,24 @@ function ApiSources() {
   return null;
 }
 
+// Keep identifiers local. Refetching the same selection (including a retry)
+// is not another view, and placeholder columns are not compared entities.
+function useComparisonView(
+  kind: "validators" | "subnets",
+  selected: readonly (string | number)[],
+  matched: number,
+  ready: boolean,
+) {
+  const selection = selected.join(",");
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    if (previous.current !== selection) previous.current = null;
+    if (!ready || matched < 2 || previous.current === selection) return;
+    previous.current = selection;
+    captureProductEvent("comparison_viewed", { kind, entity_count: matched });
+  }, [kind, selection, matched, ready]);
+}
+
 export function ComparePage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
@@ -64,19 +82,6 @@ export function ComparePage() {
   );
   const kind =
     search.kind || (validators.length > 0 && subnets.length === 0 ? "validators" : "subnets");
-  const comparisonKind = kind === "validators" ? "validators" : "subnets";
-  const entities = comparisonKind === "validators" ? validators : subnets;
-  useEffect(() => {
-    // Which entities stays in the URL; the event says only that a comparison
-    // of this size was shown.
-    if (entities.length >= 2) {
-      captureProductEvent("comparison_viewed", {
-        kind: comparisonKind,
-        entity_count: entities.length,
-      });
-    }
-  }, [comparisonKind, entities]);
-
   return (
     <AppShell>
       <ApiSources />
@@ -155,6 +160,13 @@ function SubnetLedger({ netuids }: { netuids: number[] }) {
     for (const s of rows) map.set(s.netuid, s);
     return map;
   }, [rows]);
+
+  useComparisonView(
+    "subnets",
+    netuids,
+    netuids.filter((key) => bySubnet.get(key)?.found).length,
+    enabled && !isPending && !isError,
+  );
 
   const entities: CompareEntity[] = netuids.map((netuid) => ({
     key: String(netuid),
@@ -257,9 +269,9 @@ function SubnetLedger({ netuids }: { netuids: number[] }) {
           format: (v) => (typeof v === "number" ? `${Math.round(v)}/100` : String(v)),
         },
         {
-          key: "uptime",
-          label: "Uptime",
-          values: at((s) => uptimePct(s?.health)),
+          key: "healthy",
+          label: "Surfaces OK now",
+          values: at((s) => healthySurfacePct(s?.health)),
           better: "high",
           format: pct,
         },
@@ -325,6 +337,13 @@ function ValidatorLedger({ hotkeys }: { hotkeys: string[] }) {
     for (const v of rows) map.set(v.hotkey, v);
     return map;
   }, [rows]);
+
+  useComparisonView(
+    "validators",
+    hotkeys,
+    hotkeys.filter((key) => byHotkey.has(key)).length,
+    enabled && !isPending && !isError,
+  );
 
   const entities: CompareEntity[] = hotkeys.map((hotkey) => ({
     key: hotkey,

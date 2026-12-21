@@ -453,7 +453,7 @@ export function HealthPage() {
       <AnalyticsSection
         id="self-health"
         name="Self-health"
-        question="Whether the thing telling you this is itself up."
+        question="Average daily uptime for each Metagraphed component."
         visual={
           self.isPending ? (
             <MarkerRail
@@ -461,7 +461,7 @@ export function HealthPage() {
               loadingRows={4}
               max={100}
               formatValue={(value) => `${value}%`}
-              columns={{ ratio: "Uptime", name: "Component", scale: "Share of checks that passed" }}
+              columns={{ ratio: "Uptime", name: "Component", scale: "Average daily uptime" }}
               ariaLabel="metagraphed's own component uptime"
               source="self-health"
             />
@@ -476,14 +476,11 @@ export function HealthPage() {
               items={components.map((component) => ({
                 key: component.key,
                 label: component.label,
-                value: component.uptimePct ?? 0,
-                detail: `${component.currentOk === null ? "unknown" : component.currentOk ? "ok now" : "down now"}${
-                  component.latencyMs == null ? "" : ` · ${formatNumber(component.latencyMs)} ms`
-                } · ${formatNumber(component.points.length)} days measured`,
+                value: component.uptimePct,
               }))}
               max={100}
               formatValue={(value) => `${value}%`}
-              columns={{ ratio: "Uptime", name: "Component", scale: "Share of checks that passed" }}
+              columns={{ ratio: "Uptime", name: "Component", scale: "Average daily uptime" }}
               ariaLabel="metagraphed's own component uptime"
               source="self-health"
             />
@@ -499,7 +496,7 @@ export function HealthPage() {
               ? "self-health is unavailable — this section cannot tell you whether the site is up"
               : components.length === 0
                 ? "No self-health components are published"
-                : "over the days each component reports · self-probed"
+                : "Each measured day has equal weight. A dash means no measurements."
         }
       />
 
