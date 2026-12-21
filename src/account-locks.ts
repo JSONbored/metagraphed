@@ -118,15 +118,19 @@ export async function accountLockCard(
   async function lendingObservation() {
     if (!store) return null;
     try {
-      return await store.read(ss58);
+      if (store.readCard) return await store.readCard(ss58);
+      return { lending: await store.read(ss58), lending_positions: null };
     } catch (error) {
       console.error("account lending store read failed:", error);
       return null;
     }
   }
-  const [locks, lending] = await Promise.all([
+  const [locks, observations] = await Promise.all([
     loadAccountLocks(env, ss58),
     lendingObservation(),
   ]);
-  return { ...buildAccountLocks(locks, ss58), lending };
+  return {
+    ...buildAccountLocks(locks, ss58),
+    ...(observations ?? { lending: null, lending_positions: null }),
+  };
 }

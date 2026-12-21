@@ -11863,7 +11863,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/locks.json",
       "cache": "short",
-      "description": "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
+      "description": "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
       "id": "account-locks",
       "mainnet_only": true,
       "method": "GET",

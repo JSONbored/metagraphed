@@ -1209,6 +1209,44 @@
                 }
               ]
             },
+            "lending_positions": {
+              "block_number": 5000000,
+              "buy_longs": [
+                {
+                  "charge_by_block": 5000000,
+                  "collateral_alpha_rao": "1844674407370955161",
+                  "hotkey": "example",
+                  "lifted_alpha_rao": "1844674407370955161",
+                  "lifted_tao_rao": "1844674407370955161",
+                  "netuid": 7,
+                  "opened_at_block": 5000000
+                }
+              ],
+              "longs": [
+                {
+                  "charge_by_block": 5000000,
+                  "collateral_alpha_rao": "1844674407370955161",
+                  "hotkey": "example",
+                  "lifted_alpha_rao": "1844674407370955161",
+                  "lifted_tao_rao": "1844674407370955161",
+                  "netuid": 7,
+                  "opened_at_block": 5000000
+                }
+              ],
+              "shorts": [
+                {
+                  "charge_by_block": 5000000,
+                  "collateral_tao_rao": "1844674407370955161",
+                  "funding": "lift",
+                  "interest_base_tao_rao": "1844674407370955161",
+                  "lifted_tao_rao": "1844674407370955161",
+                  "netuid": 7,
+                  "opened_at_block": 5000000,
+                  "owed_alpha_rao": "1844674407370955161",
+                  "proceeds_tao_rao": "1844674407370955161"
+                }
+              ]
+            },
             "lock_count": 1,
             "locks": [
               {
@@ -22712,9 +22750,41 @@
         ],
         "type": "object"
       },
+      "AccountLendingPositions": {
+        "additionalProperties": false,
+        "properties": {
+          "block_number": {
+            "description": "Finalized block of the position observation.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "buy_longs": {
+            "description": "The lifted TAO buys alpha that is locked with the holder's collateral.",
+            "items": { "$ref": "#/components/schemas/LendingLongPosition" },
+            "type": "array"
+          },
+          "longs": {
+            "description": "The holder receives the lifted TAO.",
+            "items": { "$ref": "#/components/schemas/LendingLongPosition" },
+            "type": "array"
+          },
+          "shorts": {
+            "items": { "$ref": "#/components/schemas/LendingShortPosition" },
+            "type": "array"
+          }
+        },
+        "required": [
+          "block_number",
+          "shorts",
+          "longs",
+          "buy_longs"
+        ],
+        "type": "object"
+      },
       "AccountLocksArtifact": {
         "additionalProperties": false,
-        "description": "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
+        "description": "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
         "properties": {
           "captured_at": {
             "type": [
@@ -22730,6 +22800,15 @@
               }
             ],
             "description": "Null until a complete matching observation is available. Independent of the lock census."
+          },
+          "lending_positions": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountLendingPositions" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Open positions reconciled against the holder index at one completed observation. Null if unavailable. All amounts are decimal strings in atomic units of the named asset."
           },
           "lock_count": {
             "anyOf": [
@@ -50462,6 +50541,124 @@
           "netuid",
           "short_opened_u64f64_bits",
           "long_opened_u64f64_bits"
+        ],
+        "type": "object"
+      },
+      "LendingLongPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "charge_by_block": {
+            "description": "Last block of the next interest charge window, not the scheduled charge block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "collateral_alpha_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "hotkey": {
+            "description": "Hotkey where the collateral was staked.",
+            "type": "string"
+          },
+          "lifted_alpha_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "lifted_tao_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "opened_at_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "opened_at_block",
+          "charge_by_block",
+          "hotkey",
+          "collateral_alpha_rao",
+          "lifted_tao_rao",
+          "lifted_alpha_rao"
+        ],
+        "type": "object"
+      },
+      "LendingShortPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "charge_by_block": {
+            "description": "Last block of the next interest charge window, not the scheduled charge block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "collateral_tao_rao": {
+            "description": "Includes root stake securing this short. Do not add the same amount again from short_root_collateral.",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "funding": {
+            "description": "Funding method at open.",
+            "enum": [
+              "lift",
+              "mint"
+            ],
+            "type": "string"
+          },
+          "interest_base_tao_rao": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null."
+          },
+          "lifted_tao_rao": {
+            "description": "TAO reserved for return to the pool. Zero for minted shorts.",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "opened_at_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "owed_alpha_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "proceeds_tao_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "netuid",
+          "opened_at_block",
+          "charge_by_block",
+          "funding",
+          "owed_alpha_rao",
+          "proceeds_tao_rao",
+          "collateral_tao_rao",
+          "lifted_tao_rao",
+          "interest_base_tao_rao"
         ],
         "type": "object"
       },
@@ -88669,7 +88866,7 @@
     },
     "/api/v1/accounts/{ss58}/locks": {
       "get": {
-        "description": "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
+        "description": "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
         "operationId": "accountLocks",
         "parameters": [
           {
@@ -88746,7 +88943,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch conviction locks and Lending collateral for one account",
+        "summary": "Fetch conviction locks, Lending collateral and open positions for one account",
         "tags": [
           "accounts"
         ],

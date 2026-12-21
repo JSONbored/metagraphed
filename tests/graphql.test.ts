@@ -26461,6 +26461,14 @@ describe("graphql — subnet_alpha_dividends (#13163)", () => {
 // the MCP tool, so the decline and the served locks match exactly.
 describe("graphql — account_locks (#13163)", () => {
   const COLDKEY = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
+  const POSITIONS = `{ account_locks(ss58: "${COLDKEY}") {
+      lending_positions {
+        block_number
+        shorts { netuid opened_at_block charge_by_block funding owed_alpha_rao proceeds_tao_rao collateral_tao_rao lifted_tao_rao interest_base_tao_rao }
+        longs { netuid hotkey }
+        buy_longs { netuid hotkey lifted_tao_rao lifted_alpha_rao collateral_alpha_rao opened_at_block charge_by_block }
+      }
+    } }`;
   const SELECTION = `{ account_locks(ss58: "${COLDKEY}") {
       schema_version ss58 lock_count captured_at
       locks { hotkey netuid kind amount maturity_block captured_at }
@@ -26484,6 +26492,10 @@ describe("graphql — account_locks (#13163)", () => {
       locks: [],
       lending: null,
     });
+    const positions = await gql(POSITIONS);
+    assert.equal(positions.status, 200);
+    assert.equal(positions.body.errors, undefined);
+    assert.equal(positions.body.data.account_locks.lending_positions, null);
   });
 
   test("a bound store serves the locks", async () => {
@@ -26503,8 +26515,39 @@ describe("graphql — account_locks (#13163)", () => {
         },
       ],
     };
+    const lending_positions = {
+      block_number: 9_768_079,
+      shorts: [
+        {
+          netuid: 7,
+          opened_at_block: 9_767_990,
+          charge_by_block: 9_768_990,
+          funding: "lift",
+          owed_alpha_rao: "1000",
+          proceeds_tao_rao: "300",
+          collateral_tao_rao: "9007199254740993",
+          lifted_tao_rao: "301",
+          interest_base_tao_rao: null,
+        },
+      ],
+      longs: [],
+      buy_longs: [
+        {
+          netuid: 21,
+          hotkey: COLDKEY,
+          lifted_tao_rao: "700",
+          lifted_alpha_rao: "401",
+          collateral_alpha_rao: "800",
+          opened_at_block: 9_767_990,
+          charge_by_block: 9_768_990,
+        },
+      ],
+    };
     const env = {
-      ACCOUNT_LENDING_STORE: { read: async () => lending },
+      ACCOUNT_LENDING_STORE: {
+        read: async () => lending,
+        readCard: async () => ({ lending, lending_positions }),
+      },
       ACCOUNT_LOCKS_STORE: {
         rows: async () => [
           {
@@ -26521,6 +26564,13 @@ describe("graphql — account_locks (#13163)", () => {
     const { status, body } = await gql(SELECTION, env);
     assert.equal(status, 200);
     assert.equal(body.errors, undefined);
+    const positions = await gql(POSITIONS, env);
+    assert.equal(positions.status, 200);
+    assert.equal(positions.body.errors, undefined);
+    assert.deepEqual(
+      positions.body.data.account_locks.lending_positions,
+      lending_positions,
+    );
     assert.deepEqual(body.data.account_locks.lending, lending);
     assert.equal(body.data.account_locks.lock_count, 1);
     assert.deepEqual(body.data.account_locks.locks, [

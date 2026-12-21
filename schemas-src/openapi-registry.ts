@@ -483,6 +483,9 @@ import {
   RootStakeLockedTotalSchema,
   LendingFlowClockSchema,
   AccountLendingSchema,
+  LendingShortPositionSchema,
+  LendingLongPositionSchema,
+  AccountLendingPositionsSchema,
   StakeLockSchema,
   AccountLocksArtifactSchema,
 } from "./routes/account-locks.ts";
@@ -1241,6 +1244,9 @@ register(ShortRootCollateralSchema, "ShortRootCollateral");
 register(RootStakeLockedTotalSchema, "RootStakeLockedTotal");
 register(LendingFlowClockSchema, "LendingFlowClock");
 register(AccountLendingSchema, "AccountLending");
+register(LendingShortPositionSchema, "LendingShortPosition");
+register(LendingLongPositionSchema, "LendingLongPosition");
+register(AccountLendingPositionsSchema, "AccountLendingPositions");
 register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
 register(AccountBalanceHistoryPointSchema, "AccountBalanceHistoryPoint");
