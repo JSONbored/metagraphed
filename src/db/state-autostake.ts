@@ -9,9 +9,9 @@
 // storage_values_accounts (a GIN index) without decoding any other. A value
 // is the chain's account rendered as 0x hex, or a list of them.
 //
-// Null until a pass has read both items (state.storage_items names each item
-// a pass read whole), so an unfilled table is the decline and never "no
-// autostake".
+// Each chunk updates storage_items and the open ranges together. Only the
+// last chunk advances observations, so both items must match that completed
+// pass before an empty result can mean "no autostake".
 
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
@@ -40,11 +40,13 @@ const ss58 = (hex: string) =>
 
 const ACCOUNT_HEX = /^0x[0-9a-f]{64}$/;
 
-/** (account hex): both items' read blocks, and the account's current entries
- * in each, by subnet. An item no pass has read has no storage_items row. */
+/** Read both items and their current entries in one snapshot. The left join
+ * keeps a completed map even when this account has no entries in it. */
 const READ_SQL =
   "SELECT i.item, i.block_number::text AS block, v.netuid, v.value::text AS value " +
-  "FROM storage_items i LEFT JOIN storage_values v ON v.item = i.id " +
+  "FROM storage_items i JOIN observations o ON o.family = 'storage_values' " +
+  "AND o.block_number = i.block_number " +
+  "LEFT JOIN storage_values v ON v.item = i.id " +
   "AND v.valid_to IS NULL AND v.accounts @> ARRAY[decode(?, 'hex')] " +
   `WHERE i.pallet = 'SubtensorModule' AND i.item IN ('${DESTINATION}', '${COLDKEYS}') ` +
   `ORDER BY i.item, v.netuid LIMIT ${ROW_CAP}`;
@@ -77,12 +79,13 @@ export function createStateAutostakeStore(state: Query): AutostakeStore {
       const rows = await state.query<AutostakeStorageRow>(READ_SQL, [hex]);
       const blocks = new Map<string, number>();
       for (const row of rows) blocks.set(row.item, Number(row.block));
-      if (!blocks.has(DESTINATION) || !blocks.has(COLDKEYS)) return null;
+      const block = blocks.get(DESTINATION);
+      if (block === undefined || block !== blocks.get(COLDKEYS)) return null;
       const entries = rows.filter(
         (row) => row.netuid !== null && row.value !== null,
       );
       return {
-        block_number: Math.min(blocks.get(DESTINATION)!, blocks.get(COLDKEYS)!),
+        block_number: block,
         destinations: entries
           .filter((row) => row.item === DESTINATION)
           .map((row) => ({
