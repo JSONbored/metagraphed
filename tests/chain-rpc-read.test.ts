@@ -139,6 +139,32 @@ describe("method-level chain reads", () => {
     }
   });
 
+  test("reuses only a successful runtime read for the same reader and hash", async () => {
+    const parent = "0x" + "cd".repeat(32);
+    const hashes: string[] = [];
+    const reader = () =>
+      createSubtensorPinnedStorage({
+        rpcUrl: "https://rpc.test",
+        fetchImpl: (async (_url, init) => {
+          const { method, params } = JSON.parse(String(init?.body));
+          assert.equal(method, "state_getRuntimeVersion");
+          hashes.push(params[0]);
+          if (hashes.length === 1) return Response.json({ result: {} });
+          return Response.json({
+            result: { specVersion: params[0] === parent ? 508 : 509 },
+          });
+        }) as typeof fetch,
+      });
+    const storage = reader();
+    await assert.rejects(storage.runtimeSpec(HASH), /Missing runtime spec/);
+    assert.equal(await storage.runtimeSpec(HASH), 509);
+    assert.equal(await storage.runtimeSpec(HASH), 509);
+    assert.equal(await storage.runtimeSpec(parent), 508);
+    assert.equal(await storage.runtimeSpec(parent), 508);
+    assert.equal(await reader().runtimeSpec(parent), 508);
+    assert.deepEqual(hashes, [HASH, HASH, parent, parent]);
+  });
+
   test("the shared pinned reader rejects the recorded null-header failure before state reads", async () => {
     const methods: string[] = [];
     const storage = createSubtensorPinnedStorage({

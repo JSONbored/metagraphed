@@ -1392,6 +1392,10 @@ describe("runtime 509+ maturity and gate switches", () => {
       });
       assert.equal(result.ok, true);
       assert.deepEqual(
+        calls.filter((call) => call.method === "state_getRuntimeVersion"),
+        [{ method: "state_getRuntimeVersion", params: [BLOCK_HASH] }],
+      );
+      assert.deepEqual(
         calls
           .filter(
             (call) =>
