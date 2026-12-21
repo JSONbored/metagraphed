@@ -58,6 +58,40 @@ function gateInfoHex(): string {
   return "0x" + prefix + entries.join("");
 }
 
+test.each([
+  { height: 9_750_433, parentSpec: 508, childSpec: 509, inspect: false },
+  { height: 9_750_434, parentSpec: 509, childSpec: 509, inspect: true },
+  { height: 9_751_811, parentSpec: 509, childSpec: 600, inspect: true },
+])(
+  "drift at $height uses the parent's runtime $parentSpec for emission gates",
+  async ({ height, parentSpec, childSpec, inspect }) => {
+    const { impl, calls } = fixtureFetch((method, params) => {
+      if (method === "chain_getHeader")
+        return {
+          number: "0x" + height.toString(16),
+          parentHash: FIXTURE_PARENT_HASH,
+        };
+      if (method === "state_getRuntimeVersion")
+        return {
+          specVersion:
+            params[0] === FIXTURE_PARENT_HASH ? parentSpec : childSpec,
+        };
+      if (method === "state_call") return gateInfoHex();
+      return undefined;
+    });
+    await checkEmissionDrift({ rpcUrl: "https://rpc.test", fetchImpl: impl });
+    const paramsFor = (method: string) =>
+      calls.filter((call) => call.method === method).map((call) => call.params);
+    assert.deepEqual(paramsFor("state_getRuntimeVersion"), [
+      [FIXTURE_PARENT_HASH],
+    ]);
+    assert.deepEqual(
+      paramsFor("state_call"),
+      inspect ? [[EMISSION_GATE_RUNTIME_API, "0x", FIXTURE_PARENT_HASH]] : [],
+    );
+  },
+);
+
 test("runtime 600 numerator uses maturity-discounted effective prices", async () => {
   const gateHex = gateInfoHex();
   const base = fixtureFetch((method) => {

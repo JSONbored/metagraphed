@@ -46,6 +46,7 @@ import {
 } from "./emission-rpc.ts";
 import {
   decodeEmissionGateRuntimeInfo,
+  EMISSION_GATE_FROM_SPEC,
   EMISSION_GATE_RUNTIME_API,
 } from "./emission-gate-runtime-api.ts";
 
@@ -199,8 +200,10 @@ export async function checkEmissionDrift(
       >
     | undefined;
   if (blockNumber >= FINNEY_PRICE_ONLY_FROM) {
-    const spec = await storage.runtimeSpec(blockHash);
-    if (spec >= 600) {
+    // The upgrade block still executes its parent's runtime. Inspect the
+    // spec at the very state where the gate API will be called.
+    const spec = await storage.runtimeSpec(parentHash);
+    if (spec >= EMISSION_GATE_FROM_SPEC) {
       const flags = await storage.readValues(
         {
           price_gate_enabled: PRICE_GATE_ENABLED_KEY,

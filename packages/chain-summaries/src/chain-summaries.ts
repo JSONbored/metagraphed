@@ -13,7 +13,8 @@
 
 import { asDecodedCall, callArgValue, type DecodedCall } from "./extrinsics";
 import { summarizeChainEvent } from "./chain-event-summary";
-import { formatBalance, formatTao, shortHash } from "./format";
+import { exactBalance, formatBalance, formatTao, shortHash, unsigned } from "./format";
+import { settingCalls, settingEvents } from "./runtime-settings";
 
 export interface SummaryContext {
   /** The extrinsic's signer, or the account that authored a chain event. */
@@ -144,9 +145,8 @@ function humanizeParam(name: string): string {
 }
 
 /**
- * AdminUtils is subtensor's root-origin hyperparameter pathway, and it is
- * uniform by construction: every call is `sudo_set_<param>` taking a `netuid`
- * plus that parameter's new value. That regularity is why this is derived from
+ * Many AdminUtils setters are `sudo_set_<param>` taking a `netuid` plus
+ * that parameter's new value. That regularity is why this is derived from
  * the decoded call rather than written out as ~80 near-identical templates --
  * a hand-maintained list would go stale the next time the pallet gains a
  * setter, and silently return to publishing null for it.
@@ -223,6 +223,11 @@ function poolTaxRate(args: unknown): string | null {
 }
 
 const CALL_TEMPLATES: Record<string, CallTemplate> = {
+  ...settingCalls,
+  "AdminUtils.sudo_enable_flow_gate": (args) =>
+    args && typeof args === "object" && Object.keys(args).length === 0
+      ? "Requested activation of the credited flow gate."
+      : null,
   "AdminUtils.sudo_set_pool_liquidity_tax_bps": (args) => {
     const rate = poolTaxRate(args);
     return rate ? `Requested annual pool liquidity tax setting of ${rate}.` : null;
@@ -236,6 +241,16 @@ const CALL_TEMPLATES: Record<string, CallTemplate> = {
       : `Requested a childkey update on ${subnet}.`;
   },
   "Lending.open_short": lendingRequest("open a short"),
+  "Lending.open_short_with_root_stake": (args, ctx) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const quantity = exactBalance(callArgValue(args, "q"));
+    const collateral = exactBalance(callArgValue(args, "collateral"));
+    const minimum = exactBalance(callArgValue(args, "min_tao_out"));
+    const hotkey = callArgValue(args, "hotkey");
+    if (!subnet || !quantity || !collateral || !minimum || typeof hotkey !== "string" || !hotkey)
+      return null;
+    return `${addressLabel(ctx.signer)} requested a ${quantity} α short on ${subnet} with ${collateral} τ of root stake on ${addressLabel(hotkey)} as collateral and minimum proceeds of ${minimum} τ.`;
+  },
   "Lending.close_short": lendingRequest("close a short"),
   "Lending.open_long": lendingRequest("open a long"),
   "Lending.close_long": lendingRequest("close a long"),
@@ -304,6 +319,23 @@ const CALL_TEMPLATES: Record<string, CallTemplate> = {
     `${addressLabel(ctx.signer)} announced the next MEV-shield key.`,
   "Timestamp.set": () => "Set the chain timestamp.",
   "SubtensorModule.add_stake": stakeMoveTemplate("staked", "to", "amount_staked"),
+  "SubtensorModule.add_stake_and_lock": (args, ctx) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const amount = exactBalance(callArgValue(args, "amount_staked"));
+    const hotkey = callArgValue(args, "hotkey");
+    const partial = callArgValue(args, "allow_partial");
+    if (!subnet || !amount || typeof hotkey !== "string" || !hotkey || typeof partial !== "boolean")
+      return null;
+    const limit = callArgValue(args, "limit_price");
+    let terms = "";
+    // Without a limit the runtime ignores allow_partial and requests the full amount.
+    if (limit !== null) {
+      const price = exactBalance(limit);
+      if (!price) return null;
+      terms = ` (limit ${price} τ/α, ${partial ? "partial fill allowed" : "full fill required"})`;
+    }
+    return `${addressLabel(ctx.signer)} requested to stake ${amount} τ on ${addressLabel(hotkey)} in ${subnet} and lock all purchased α${terms}.`;
+  },
   "SubtensorModule.add_stake_limit": stakeMoveTemplate("staked", "to", "amount_staked"),
   "SubtensorModule.remove_stake": stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
   "SubtensorModule.remove_stake_limit": stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
@@ -466,28 +498,34 @@ function lendingSwitch(mode: string): EventTemplate {
   };
 }
 
-// A u64 above Number.MAX_SAFE_INTEGER arrives as decimal text. Keep every
-// atomic unit for both the per-block and accumulated forms.
-function taxAmount(raw: unknown): string | null {
-  const value = unwrapScalar(raw);
-  if (typeof value !== "string" && !(typeof value === "number" && Number.isSafeInteger(value)))
-    return null;
-  const digits = String(value);
-  if (!/^(0|[1-9][0-9]{0,19})$/.test(digits) || BigInt(digits) > 18446744073709551615n) return null;
-  const padded = digits.padStart(10, "0");
-  const fraction = padded.slice(-9).replace(/0+$/, "");
-  return padded.slice(0, -9) + (fraction ? "." + fraction : "");
+function rootCollateral(action: "locked" | "drawn" | "released"): EventTemplate {
+  return (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const amount = exactBalance(callArgValue(args, action));
+    if (!subnet || !amount) return null;
+    return `${subnet} short collateral ${action} (${amount} τ of root stake).`;
+  };
 }
 
 const EVENT_TEMPLATES: Record<string, EventTemplate> = {
+  ...settingEvents,
+  "SubtensorModule.StakerYieldSample": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const paid = exactBalance(callArgValue(args, "paid"));
+    const stake = exactBalance(callArgValue(args, "stake"));
+    const instant = unsigned(callArgValue(args, "instant_bps"), 32);
+    const ema = unsigned(callArgValue(args, "ema_bps"), 32);
+    if (!subnet || !paid || !stake || instant === null || ema === null) return null;
+    return `${subnet} annualized staker yield ${Number(instant) / 100}% this epoch, ${Number(ema) / 100}% EMA (${paid} α paid on ${stake} α peak stake).`;
+  },
   "SubtensorModule.PoolLiquidityTaxBpsSet": (args) => {
     const rate = poolTaxRate(args);
     return rate ? `Annual pool liquidity tax set to ${rate}.` : null;
   },
   "SubtensorModule.PoolLiquidityTaxed": (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
-    const tao = taxAmount(callArgValue(args, "tao_burned"));
-    const alpha = taxAmount(callArgValue(args, "alpha_burned"));
+    const tao = exactBalance(callArgValue(args, "tao_burned"));
+    const alpha = exactBalance(callArgValue(args, "alpha_burned"));
     if (!subnet || tao === null || alpha === null) return null;
     const start = unwrapScalar(callArgValue(args, "start_block"));
     const end = unwrapScalar(callArgValue(args, "end_block"));
@@ -542,10 +580,23 @@ const EVENT_TEMPLATES: Record<string, EventTemplate> = {
   "Lending.PositionOpened": lendingEvent("Short opened"),
   "Lending.PositionClosed": lendingEvent("Short closed"),
   "Lending.InterestCharged": lendingEvent("Short interest charged"),
-  "Lending.ShortDefaulted": lendingEvent("Short defaulted"),
-  "Lending.ShortRootCollateralLocked": lendingEvent("Root collateral locked for a short"),
-  "Lending.ShortRootCollateralDrawn": lendingEvent("Root collateral drawn for a short"),
-  "Lending.ShortRootCollateralReleased": lendingEvent("Root collateral released from a short"),
+  "Lending.ShortDefaulted": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const bought = exactBalance(callArgValue(args, "alpha_bought"));
+    const spent = exactBalance(callArgValue(args, "tao_spent"));
+    const pool = exactBalance(callArgValue(args, "tao_to_pool"));
+    const residual = exactBalance(callArgValue(args, "residual_alpha"));
+    if (!subnet || !bought || !spent || !pool || !residual) return null;
+    // Before runtime 508 there was no separate reserve burn field.
+    const raw = callArgValue(args, "residual_burned");
+    const burned = exactBalance(raw);
+    if (raw !== undefined && burned === null) return null;
+    const burn = burned === null ? "" : `, ${burned} α burned from reserves`;
+    return `Short defaulted on ${subnet}. Bought back ${bought} α for ${spent} τ, ${pool} τ to the pool${burn}, ${residual} α residual.`;
+  },
+  "Lending.ShortRootCollateralLocked": rootCollateral("locked"),
+  "Lending.ShortRootCollateralDrawn": rootCollateral("drawn"),
+  "Lending.ShortRootCollateralReleased": rootCollateral("released"),
   "Lending.ShortExpired": lendingEvent("Short expired"),
   "Lending.ShortOverdue": lendingEvent("Short overdue"),
   "Lending.ShortSettledOnDissolution": lendingEvent("Short settled at dissolution"),

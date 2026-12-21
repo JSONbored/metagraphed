@@ -5,7 +5,15 @@
 // the wrong shape is a configuration error worth throwing on, not degrading
 // over.
 
+/** The census stamp dates even a measured empty list. */
+export interface AccountLocksRead {
+  rows: Record<string, unknown>[];
+  captured_at: string | null;
+}
+
 export interface AccountLocksStore {
+  /** Read the rows and their census stamp in one snapshot when supported. */
+  read?(coldkey: string): Promise<AccountLocksRead>;
   /** One coldkey's conviction-lock rows, ordered by (netuid, hotkey, kind). */
   rows(coldkey: string): Promise<Record<string, unknown>[]>;
   /** When the lock census was last read whole (epoch ms text), or null before

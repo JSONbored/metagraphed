@@ -53,6 +53,7 @@
 
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { shouldPublishEconomics } from "../scripts/economics-floor.ts";
+import { MAX_POOL_LIQUIDITY_TAX_BPS } from "../schemas-src/shared.ts";
 import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
 import {
   ALPHA_PRICE_DAYS_SQL,
@@ -68,6 +69,7 @@ import {
 } from "./emission-pipeline.ts";
 import {
   decodeEmissionGateRuntimeInfo,
+  EMISSION_GATE_FROM_SPEC,
   EMISSION_GATE_RUNTIME_API,
 } from "./emission-gate-runtime-api.ts";
 import { readFinneyMarkets } from "./finney-markets.ts";
@@ -306,7 +308,8 @@ export function decodePoolLiquidityTaxBps(
 ): number | null {
   if (raw === undefined || raw === null) return 0;
   if (!/^0x[0-9a-fA-F]{4}$/.test(raw)) return null;
-  return Number.parseInt(raw.slice(4, 6) + raw.slice(2, 4), 16);
+  const bps = Number.parseInt(raw.slice(4, 6) + raw.slice(2, 4), 16);
+  return bps <= MAX_POOL_LIQUIDITY_TAX_BPS ? bps : null;
 }
 
 /** AccountId32 storage value -> SS58, or null when absent/malformed. */
@@ -737,31 +740,25 @@ export async function refreshLiveEconomics(
       blockNumber >= FINNEY_PRICE_ONLY_FROM
         ? await storage.runtimeSpec(blockHash)
         : null;
-    const runtimeGateInfo =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeEmissionGateRuntimeInfo(
-            await storage.callRuntime(
-              EMISSION_GATE_RUNTIME_API,
-              "0x",
-              blockHash,
-            ),
-          )
-        : null;
+    const hasGateApi =
+      runtimeSpec !== null && runtimeSpec >= EMISSION_GATE_FROM_SPEC;
+    const runtimeGateInfo = hasGateApi
+      ? decodeEmissionGateRuntimeInfo(
+          await storage.callRuntime(EMISSION_GATE_RUNTIME_API, "0x", blockHash),
+        )
+      : null;
     const runtimeGateByNetuid = runtimeGateInfo
       ? new Map(runtimeGateInfo.map((info) => [info.netuid, info]))
       : null;
-    const priceGateEnabled =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeOptionalBool(values.price_gate_enabled ?? undefined, true)
-        : true;
-    const flowGateEnabled =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeOptionalBool(values.flow_gate_enabled ?? undefined, false)
-        : false;
-    const maturityLambdaRaw =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeLeU128(values.flow_price_maturity_lambda)
-        : null;
+    const priceGateEnabled = hasGateApi
+      ? decodeOptionalBool(values.price_gate_enabled ?? undefined, true)
+      : true;
+    const flowGateEnabled = hasGateApi
+      ? decodeOptionalBool(values.flow_gate_enabled ?? undefined, false)
+      : false;
+    const maturityLambdaRaw = hasGateApi
+      ? decodeLeU128(values.flow_price_maturity_lambda)
+      : null;
     const markets = await readFinneyMarkets(
       storage,
       blockNumber,
@@ -849,7 +846,7 @@ export async function refreshLiveEconomics(
                 values.emission_bar_rank,
                 blockNumber,
               ),
-              ...(runtimeSpec !== null && runtimeSpec >= 600
+              ...(hasGateApi
                 ? {
                     emission_price_gate_enabled: priceGateEnabled,
                     emission_flow_gate_enabled: flowGateEnabled,

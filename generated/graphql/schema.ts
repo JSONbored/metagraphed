@@ -1493,12 +1493,12 @@ type SubnetEconomics {
   moving_price_pinned: Float
 
   """
-  Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present.
+  From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition.
   """
   emission_effective_price: Float
 
   """
-  Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.
+  Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier.
   """
   emission_flow_gate_multiplier: Float
 
@@ -7214,17 +7214,17 @@ type EmissionPipelineChainState {
   emission_bar_rank: Int
 
   """
-  SubtensorModule.PriceGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is true.
+  SubtensorModule.PriceGateEnabled at this block (runtime 509+). The default is true. Older captures may omit this field.
   """
   emission_price_gate_enabled: Boolean
 
   """
-  SubtensorModule.FlowGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is false.
+  SubtensorModule.FlowGateEnabled at this block (runtime 509+). The default is false. Older captures may omit this field.
   """
   emission_flow_gate_enabled: Boolean
 
   """
-  SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0.
+  SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0.
   """
   emission_price_maturity_lambda: Float
 
@@ -7234,7 +7234,7 @@ type EmissionPipelineChainState {
   tao_removal: ChainStateTaoRemoval
 
   """
-  SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures.
+  SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+), expressed as an annual rate in basis points. The chain takes the same prorated fraction of TAO and alpha reserves each block from eligible non-root pools. Zero means off. An unreadable or out-of-range value is null. Older captures omit the field.
   """
   pool_liquidity_tax_bps: Int
 
@@ -8675,12 +8675,12 @@ type OpportunityEntry {
   slug: String
 
   """
-  Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present.
+  From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition.
   """
   emission_effective_price: Float
 
   """
-  Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.
+  Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier.
   """
   emission_flow_gate_multiplier: Float
 
@@ -10858,7 +10858,7 @@ type SubnetEmissionDecomposition {
   ineligible_reason: String
 
   """
-  SubtensorModule.SubnetMovingPrice in TAO -- the EMA of the subnet's alpha price and stage 1's raw input. Published unnormalized because it is the quantity the runtime compares when deciding which subnet to deregister; emission_share divides it by the sum across subnets, so a caller cannot recover it from anything else here. Null for a subnet with no positive moving price (root, and the never-emitted set).
+  SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.
   """
   moving_price: Float
 

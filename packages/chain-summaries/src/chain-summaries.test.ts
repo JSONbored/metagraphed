@@ -7,8 +7,7 @@ import {
 } from "./chain-summaries";
 import { formatTao, shortHash } from "./format";
 
-// Every fixture below is a real decoded call_args/args shape captured live
-// from api.metagraph.sh during #8371's investigation, not synthesized --
+// Use decoded call_args/args shapes from api.metagraph.sh and runtime metadata.
 // the top-level array-of-{name,value} shape and the nested flat-object
 // shape are both exercised since real extrinsics use either depending on
 // nesting depth (callArgValue handles both). Expected amounts/addresses are
@@ -814,24 +813,42 @@ describe("summarizeEvent", () => {
   it("labels the Lending call separately from the finalized outcome", () => {
     const calls = summarizableCallKeys().filter((key) => key.startsWith("Lending."));
     const events = summarizableEventKeys().filter((key) => key.startsWith("Lending."));
-    expect(calls).toHaveLength(15);
+    expect(calls).toHaveLength(16);
     expect(events).toHaveLength(35);
-    const collateral = { who: SIGNER, netuid: [77], hotkey: HOTKEY, amount: 1 };
-    expect(summarizeEvent("Lending", "ShortRootCollateralLocked", collateral)).toBe(
-      "Root collateral locked for a short on SN77.",
-    );
-    expect(summarizeEvent("Lending", "ShortRootCollateralDrawn", collateral)).toBe(
-      "Root collateral drawn for a short on SN77.",
-    );
-    expect(summarizeEvent("Lending", "ShortRootCollateralReleased", collateral)).toBe(
-      "Root collateral released from a short on SN77.",
-    );
+    const collateral = { who: SIGNER, netuid: [77], hotkey: HOTKEY };
+    for (const [event, field] of [
+      ["Locked", "locked"],
+      ["Drawn", "drawn"],
+      ["Released", "released"],
+    ]) {
+      const method = `ShortRootCollateral${event}`;
+      expect(summarizeEvent("Lending", method, { ...collateral, [field]: 1 })).toBe(
+        `SN77 short collateral ${field} (0.000000001 τ of root stake).`,
+      );
+      expect(summarizeEvent("Lending", method, { ...collateral, amount: 1 })).toBeNull();
+    }
     for (const key of calls) {
-      const args = [{ name: "netuid", type: "NetUid", value: 77 }];
+      const args = [
+        { name: "netuid", type: "NetUid", value: 77 },
+        { name: "q", type: "u64", value: 1 },
+        { name: "collateral", type: "u64", value: 2 },
+        { name: "min_tao_out", type: "u64", value: 0 },
+        { name: "hotkey", type: "AccountId32", value: HOTKEY },
+      ];
       expect(summarizeCall("Lending", key.split(".")[1], args)).toMatch(/requested/i);
     }
     for (const key of events) {
-      const args = { netuid: [77], enabled: true };
+      const args = {
+        netuid: [77],
+        enabled: true,
+        locked: 1,
+        drawn: 2,
+        released: 3,
+        alpha_bought: 10,
+        tao_spent: 5,
+        tao_to_pool: 2,
+        residual_alpha: 8,
+      };
       expect(summarizeEvent("Lending", key.split(".")[1], args)).toBeTruthy();
     }
     const closed = { who: SIGNER, netuid: [77], alpha: 3000000000000, cost: 12288063070 };
@@ -843,6 +860,116 @@ describe("summarizeEvent", () => {
     expect(summarizeEvent("Lending", "PositionOpened", { netuid: [1, 2] })).toBeNull();
     expect(summarizeEvent("Lending", "IsShortingEnabledSet", {})).toBeNull();
     expect(summarizeEvent("Other", "PositionClosed", closed)).toBeNull();
+  });
+
+  it("identifies requested short terms and distinguishes reserve burns from residuals", () => {
+    const request = (args: unknown) =>
+      summarizeCall("Lending", "open_short_with_root_stake", args, { signer: SIGNER });
+    const args = {
+      hotkey: HOTKEY,
+      netuid: 12,
+      q: 3000000000,
+      collateral: 2000000000,
+      min_tao_out: 1,
+    };
+    expect(request(args)).toBe(
+      `${label(SIGNER)} requested a 3 α short on SN12 with 2 τ of root stake on ${label(HOTKEY)} as collateral and minimum proceeds of 0.000000001 τ.`,
+    );
+    for (const bad of [
+      { netuid: 0 },
+      { q: -1 },
+      { collateral: null },
+      { min_tao_out: -1 },
+      { hotkey: 1 },
+      { hotkey: "" },
+    ])
+      expect(request({ ...args, ...bad })).toBeNull();
+    const report = (changes: Record<string, unknown>) =>
+      summarizeEvent("Lending", "ShortDefaulted", {
+        who: SIGNER,
+        netuid: [12],
+        alpha_bought: 3000000000,
+        tao_spent: 2000000000,
+        tao_to_pool: 1,
+        residual_alpha: 500000000,
+        ...changes,
+      });
+    const legacy = "Short defaulted on SN12. Bought back 3 α for 2 τ, 0.000000001 τ to the pool";
+    expect(report({})).toBe(`${legacy}, 0.5 α residual.`);
+    expect(report({ residual_burned: 200000000 })).toBe(
+      `${legacy}, 0.2 α burned from reserves, 0.5 α residual.`,
+    );
+    for (const key of [
+      "netuid",
+      "alpha_bought",
+      "tao_spent",
+      "tao_to_pool",
+      "residual_alpha",
+      "residual_burned",
+    ])
+      expect(report({ [key]: null })).toBeNull();
+  });
+
+  it("keeps a stake-and-lock request distinct from the alpha actually purchased", () => {
+    const stake = (changes: Record<string, unknown>) => {
+      const args = {
+        netuid: 5,
+        hotkey: HOTKEY,
+        amount_staked: "9007199254740993",
+        limit_price: null,
+        allow_partial: true,
+        ...changes,
+      };
+      return summarizeCall(
+        "SubtensorModule",
+        "add_stake_and_lock",
+        Object.entries(args).map(([name, value]) => ({ name, value })),
+        { signer: SIGNER },
+      );
+    };
+    const action = `${label(SIGNER)} requested to stake 9007199.254740993 τ on ${label(HOTKEY)} in SN5 and lock all purchased α`;
+    expect(stake({})).toBe(`${action}.`);
+    expect(stake({ limit_price: 15000000 })).toBe(
+      `${action} (limit 0.015 τ/α, partial fill allowed).`,
+    );
+    expect(stake({ limit_price: 1, allow_partial: false })).toBe(
+      `${action} (limit 0.000000001 τ/α, full fill required).`,
+    );
+    for (const bad of [
+      { netuid: 0 },
+      { amount_staked: NaN },
+      { allow_partial: 1 },
+      { limit_price: undefined },
+      { hotkey: "" },
+      { hotkey: null },
+    ])
+      expect(stake(bad)).toBeNull();
+  });
+
+  it("labels annualized staker yields and both alpha quantities without recalculating the EMA", () => {
+    const sample = (changes: Record<string, unknown>) =>
+      summarizeEvent("SubtensorModule", "StakerYieldSample", {
+        paid: [17952377727],
+        stake: [78891860216959],
+        netuid: [135],
+        ema_bps: 17559,
+        instant_bps: 16611,
+        ...changes,
+      });
+    expect(sample({})).toBe(
+      "SN135 annualized staker yield 166.11% this epoch, 175.59% EMA (17.952377727 α paid on 78891.860216959 α peak stake).",
+    );
+    expect(sample({ instant_bps: 0, ema_bps: 1, paid: 0 })).toContain(
+      "0% this epoch, 0.01% EMA (0 α paid",
+    );
+    for (const bad of [
+      { netuid: [135, 1] },
+      { paid: -1 },
+      { stake: 2 ** 53 },
+      { instant_bps: 2 ** 32 },
+      { ema_bps: 1.5 },
+    ])
+      expect(sample(bad)).toBeNull();
   });
 
   it("summarizableEventKeys reports every registered event template", () => {

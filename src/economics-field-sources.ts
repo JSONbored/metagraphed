@@ -135,7 +135,7 @@ export const ECONOMICS_FIELD_SOURCES = {
     storage: "SubtensorModule.SubnetMovingPrice",
     read_at: "chain_state.block",
   },
-  // Runtime 600 stage-1/stage-3 inspection; both are runtime-computed reads at
+  // Runtime 509 stage-1/stage-3 inspection; both are runtime-computed reads at
   // the same pinned block, absent on captures before that runtime.
   emission_effective_price: {
     kind: "measured",
