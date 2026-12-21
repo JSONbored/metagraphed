@@ -598,7 +598,10 @@ async function embedQuery(
   const response = await capability.inference
     .embed([input], telemetry.executionCtx?.signal)
     .catch(async (error: unknown) => {
-      await finishAiCapture(record(true, error), telemetry.executionCtx);
+      await finishAiCapture(
+        record(true, new Error("Query embedding failed")),
+        telemetry.executionCtx,
+      );
       throw error;
     });
   const vector = response?.data?.[0];
@@ -941,9 +944,8 @@ export async function askQuestion(
             traceName: ASK_TRACE_NAME,
             latencyMs: Date.now() - generationStart,
             isError: true,
-            error,
+            error: new Error("Answer generation failed"),
             modelParameters,
-            input: messages,
           },
           { distinctId: deps.distinctId },
         ),
@@ -975,8 +977,6 @@ export async function askQuestion(
             ? undefined
             : costUsd(outputTokens, identity.completion.outputUsdPerMillion),
         modelParameters,
-        input: messages,
-        outputChoices: [{ role: "assistant", content: answer }],
       },
       { distinctId: deps.distinctId },
     ),
