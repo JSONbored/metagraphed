@@ -108,8 +108,11 @@ for (const workflow of workflows) {
     workflow,
     "workflows must not post alerts to a webhook; a failed run's GitHub notification is the signal",
   );
+  // The shared sync-merge workflow only calls GitHub's API. Keeping it free of
+  // a checkout also keeps repository code away from its release credential.
   check(
-    /uses:\s+actions\/checkout@/.test(content),
+    workflow === "merge-sync-pr.yml" ||
+      /uses:\s+actions\/checkout@/.test(content),
     workflow,
     "missing checkout action",
   );
