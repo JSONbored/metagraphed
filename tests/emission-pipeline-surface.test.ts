@@ -75,6 +75,11 @@ describe("emission-pipeline surface — projectEmissionPipeline", () => {
     assert.ok(Math.abs(data.subnets[0].final_share! - 1) < 1e-9);
     assert.equal(data.field_sources.final_share.kind, "reconstructed");
     assert.equal(data.subnets[0].emission_gate, null);
+    assert.equal(data.subnets[0].credited_flow, null);
+    assert.deepEqual(data.field_sources.credited_flow, {
+      kind: "measured",
+      storage: "SubnetInfoRuntimeApi.get_all_credited_flow",
+    });
     assert.deepEqual(data.field_sources.emission_gate, {
       kind: "measured",
       storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
@@ -427,6 +432,7 @@ const GQL_ROWS_QUERY = `{
     subnets {
       netuid ineligible_reason moving_price emission_share miner_burned weighted_share
       emission_gate { flow_rank }
+      credited_flow { flow_rank }
       gated_share emission_enabled final_share gate_delta distance_to_bar
       tao_in_emission excess_tao tao_total liquidity_fraction
       alpha_in_emission alpha_out_emission
@@ -577,12 +583,41 @@ describe("emission-pipeline surface — tri-surface parity", () => {
       flow_gate_multiplier: "1",
       final_weight: "0.75",
     };
+    const flow = {
+      net_rao: "-9007199254740993",
+      unmatured_rao: "9007199254740993.5",
+      credited_rao: "-18014398509481986.5",
+      flow_rank: 1,
+    };
+    const params = {
+      start_block: "9750433",
+      price_gate_enabled: true,
+      flow_gate_enabled: false,
+      price_maturity_lambda: "0.5",
+      decay_rate: "432000",
+      maturity_rate: "216000",
+      bar_rank: 32,
+      bar_quantile: "0.75",
+      gate_exponent: "3",
+      temperature: "50",
+      burn_bonus_bps: "0",
+      flow_lock_bonus_bps: "0",
+      short_min_hold: "50400",
+      cover_cap_bps: "10000",
+      pending_cover_bps: "10000",
+    };
     const economics = {
-      chain_state: { ...CHAIN_STATE, block: 9_760_000, spec_version: 600 },
+      chain_state: {
+        ...CHAIN_STATE,
+        block: 9_760_000,
+        spec_version: 600,
+        flow_params: params,
+      },
       subnets: [
         {
           ...SUBNETS[0],
           emission_gate: inspection,
+          credited_flow: flow,
           emission_effective_price: 0.375,
         },
         SUBNETS[1],
@@ -592,10 +627,10 @@ describe("emission-pipeline surface — tri-surface parity", () => {
     // The inspected weight must never replace our independent replay.
     assert.equal(surface.subnets[0].final_share, 1);
     const expected = [
-      { netuid: 1, emission_gate: inspection },
-      { netuid: 2, emission_gate: null },
+      { netuid: 1, emission_gate: inspection, credited_flow: flow },
+      { netuid: 2, emission_gate: null, credited_flow: null },
     ];
-    const fields = ["netuid", "emission_gate"];
+    const fields = ["netuid", "emission_gate", "credited_flow"];
     assert.deepEqual(
       narrowEmissionPipeline(surface, { fields }).subnets,
       expected,
@@ -603,12 +638,21 @@ describe("emission-pipeline surface — tri-surface parity", () => {
     const mcp = await callTool({ fields: fields.join(",") }, economics);
     assert.deepEqual(mcp.structuredContent.subnets, expected);
     assert.equal(mcp.structuredContent.chain_state.spec_version, 600);
+    assert.deepEqual(mcp.structuredContent.chain_state.flow_params, params);
     const body = await gql(
       `{
         emission_pipeline {
-          chain_state { spec_version }
+          chain_state {
+            spec_version
+            flow_params {
+              start_block price_gate_enabled flow_gate_enabled price_maturity_lambda
+              decay_rate maturity_rate bar_rank bar_quantile gate_exponent temperature
+              burn_bonus_bps flow_lock_bonus_bps short_min_hold cover_cap_bps pending_cover_bps
+            }
+          }
           subnets {
             netuid
+            credited_flow { net_rao unmatured_rao credited_rao flow_rank }
             emission_gate {
               raw_price_tao unmatured_rao initial_funding_rao effective_price_tao
               price_gate_multiplier flow_rank flow_gate_multiplier final_weight
@@ -620,7 +664,26 @@ describe("emission-pipeline surface — tri-surface parity", () => {
     );
     assert.equal(body.errors, undefined);
     assert.equal(body.data.emission_pipeline.chain_state.spec_version, 600);
+    assert.deepEqual(
+      body.data.emission_pipeline.chain_state.flow_params,
+      params,
+    );
     assert.deepEqual(body.data.emission_pipeline.subnets, expected);
+    const listing = await gql(
+      `{
+        economics(netuid: 1) {
+          chain_state { flow_params { start_block } }
+          subnets { credited_flow { net_rao unmatured_rao credited_rao flow_rank } }
+        }
+      }`,
+      graphqlEnv(economics),
+    );
+    assert.equal(listing.errors, undefined);
+    assert.equal(
+      listing.data.economics.chain_state.flow_params.start_block,
+      params.start_block,
+    );
+    assert.deepEqual(listing.data.economics.subnets, [{ credited_flow: flow }]);
   });
 
   test("REST, GraphQL, and MCP decompose one capture identically", async () => {

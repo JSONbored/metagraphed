@@ -73,6 +73,7 @@ import {
   EMISSION_GATE_RUNTIME_API,
   type EmissionGateRuntimeInfo,
 } from "./emission-gate-runtime-api.ts";
+import { readCreditedFlow } from "./credited-flow-runtime-api.ts";
 import { readFinneyMarkets } from "./finney-markets.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
 import {
@@ -747,6 +748,9 @@ export async function refreshLiveEconomics(
           await storage.callRuntime(EMISSION_GATE_RUNTIME_API, "0x", blockHash),
         )
       : null;
+    const flow = hasGateApi
+      ? await readCreditedFlow(storage, blockHash)
+      : null;
     const runtimeGateByNetuid = runtimeGateInfo
       ? new Map(runtimeGateInfo.map((info) => [info.netuid, info]))
       : null;
@@ -771,6 +775,7 @@ export async function refreshLiveEconomics(
       if (!subnetHasChainData(netuid, maps)) continue;
       const row = directory.get(netuid);
       const gate = runtimeGateByNetuid?.get(netuid);
+      const credited = flow?.rows?.get(netuid);
       const economics = buildSubnetEconomics(
         netuid,
         maps,
@@ -781,6 +786,7 @@ export async function refreshLiveEconomics(
       );
       economicsByNetuid.set(netuid, {
         ...economics,
+        ...(credited ? { credited_flow: credited } : {}),
         ...markets?.rows.get(netuid),
       });
       if (
@@ -832,6 +838,7 @@ export async function refreshLiveEconomics(
               block_hash: blockHash,
               ...(runtimeSpec !== null ? { spec_version: runtimeSpec } : {}),
               ...(markets ? { lending: markets.lending } : {}),
+              ...(flow?.params ? { flow_params: flow.params } : {}),
               total_issuance_tao: raoBigToTao(totalIssuance),
               emission_gate_bar:
                 gateBar === null ? null : u64f64U128ToFloat(gateBar),

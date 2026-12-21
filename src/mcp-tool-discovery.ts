@@ -195,7 +195,7 @@ const TASK_VOCABULARY = new Map([
   ],
   [
     "get_emission_pipeline",
-    "subnet emissions calculated calculation formula explain price flow gates maturity lambda",
+    "subnet emissions calculated calculation formula explain price credited flow gates maturity lambda decay rank",
   ],
   [
     "get_subnet_emission_split",

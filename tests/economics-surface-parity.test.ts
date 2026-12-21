@@ -42,7 +42,7 @@ import { parseJsonBody } from "./row-type.ts";
 // now keeps the blob perpetually fresh, which is the precondition of the test,
 // not its subject.
 const CAPTURED_AT = new Date(Date.now() - 60_000).toISOString();
-const BLOCK = 8_775_311;
+const BLOCK = 9_760_000;
 
 const ECONOMICS_BLOB = {
   contract_version: "test-contract",
@@ -52,6 +52,7 @@ const ECONOMICS_BLOB = {
   network: "finney",
   chain_state: {
     block: BLOCK,
+    spec_version: 600,
     block_hash: `0x${"ab".repeat(32)}`,
     total_issuance_tao: 9_500_000,
     emission_gate_bar: null,
@@ -81,6 +82,12 @@ const ECONOMICS_BLOB = {
   subnets: [
     {
       netuid: 7,
+      credited_flow: {
+        net_rao: "-9007199254740993",
+        unmatured_rao: "0.25",
+        credited_rao: "-9007199254740993.25",
+        flow_rank: 0,
+      },
       alpha_price_tao: 0.01,
       alpha_out_pool: null,
       max_stake_alpha: null,
@@ -191,6 +198,14 @@ describe("economics: REST and MCP resolve one snapshot", () => {
     const restData = rest.data;
     assert.ok(restData.chain_state);
     assert.deepEqual(mcp.chain_state, restData.chain_state);
+    assert.deepEqual(
+      restData.subnets[0].credited_flow,
+      ECONOMICS_BLOB.subnets[0].credited_flow,
+    );
+    assert.deepEqual(
+      mcp.subnets[0].credited_flow,
+      restData.subnets[0].credited_flow,
+    );
     assert.equal(
       restData.captured_at,
       CAPTURED_AT,

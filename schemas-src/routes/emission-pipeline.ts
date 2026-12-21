@@ -6,6 +6,7 @@ import { z } from "zod";
 import { PIPELINE_EMISSION_SHARE_DESCRIPTION } from "../legacy-emission-share.ts";
 import {
   ChainStateSchema,
+  CreditedFlowSchema,
   EmissionGateSchema,
   FieldSourcesSchema,
 } from "../shared.ts";
@@ -49,6 +50,7 @@ export const SubnetEmissionDecompositionSchema = z
         "SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.",
       ),
     emission_gate: EmissionGateSchema.nullable().optional(),
+    credited_flow: CreditedFlowSchema.nullable().optional(),
     /** This route reconstructs Stage 1; legacy economics uses another denominator. */
     emission_share: ShareSchema.describe(PIPELINE_EMISSION_SHARE_DESCRIPTION),
     /** Stage 2 input. A FRACTION in [0,1] (U96F32), never an amount. */

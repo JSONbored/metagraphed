@@ -57,6 +57,10 @@ import {
 } from "../src/alpha-price-change.ts";
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { CONTRACT_VERSION } from "../src/contracts.ts";
+import {
+  CREDITED_FLOW_RUNTIME_API,
+  FLOW_PARAMS_RUNTIME_API,
+} from "../src/credited-flow-runtime-api.ts";
 import { EMISSION_GATE_RUNTIME_API } from "../src/emission-gate-runtime-api.ts";
 import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
 import {
@@ -189,6 +193,8 @@ interface ChainState {
   prices?: unknown;
   /** get_all_emission_gate_info's answer for runtime 600 tests. */
   gateInfo?: string;
+  creditedFlow?: string;
+  flowParams?: string;
 }
 
 function defaultChain(): ChainState {
@@ -293,10 +299,12 @@ function chainFetch(chain: ChainState): {
         valueByHash.get((body.params[0] as string).slice(2 + PREFIX.length)) ??
         null;
     } else if (body.method === "state_call") {
-      result =
-        body.params[0] === ALPHA_PRICE_RUNTIME_CALL
-          ? chain.prices
-          : chain.gateInfo;
+      const [method] = body.params;
+      if (method === ALPHA_PRICE_RUNTIME_CALL) result = chain.prices;
+      else if (method === CREDITED_FLOW_RUNTIME_API)
+        result = chain.creditedFlow;
+      else if (method === FLOW_PARAMS_RUNTIME_API) result = chain.flowParams;
+      else result = chain.gateInfo;
     } else {
       throw new Error(`unexpected method ${body.method}`);
     }
@@ -1383,6 +1391,20 @@ describe("runtime 509+ maturity and gate switches", () => {
       chain.gateInfo = gateInfos([
         { netuid: 64, effectivePrice: 0.5, flowGateMultiplier: 0.25 },
       ]);
+      // Netuid 9 has no gate row, but the flow API includes unranked subnets.
+      chain.creditedFlow =
+        "0x04" +
+        u16(9).slice(2) +
+        u128(-2n).slice(2) +
+        u128(1n << 63n).slice(2) +
+        u128(-5n << 31n).slice(2) +
+        u16(0).slice(2);
+      chain.flowParams =
+        "0x01" +
+        u64(9_750_433n).slice(2) +
+        "0001" +
+        u128(1n << 64n).slice(2) +
+        "00".repeat(106);
       const { env, readArtifact, puts } = harness();
       const { impl, calls } = chainFetch(chain);
       const result = await refreshLiveEconomics(env, {
@@ -1408,6 +1430,32 @@ describe("runtime 509+ maturity and gate switches", () => {
       const blob = JSON.parse(puts[0]!.value);
       const state = blob.chain_state;
       const row = blob.subnets.find((r: Row) => r.netuid === 64);
+      for (const method of [CREDITED_FLOW_RUNTIME_API, FLOW_PARAMS_RUNTIME_API])
+        assert.deepEqual(
+          calls
+            .filter((call) => call.params[0] === method)
+            .map((call) => call.params),
+          inspect ? [[method, "0x", BLOCK_HASH]] : [],
+        );
+      assert.equal(
+        state.flow_params?.start_block,
+        inspect ? "9750433" : undefined,
+      );
+      assert.equal(row.credited_flow, undefined);
+      const unranked = blob.subnets.find((r: Row) => r.netuid === 9);
+      assert.deepEqual(
+        unranked.credited_flow,
+        inspect
+          ? {
+              net_rao: "-2",
+              unmatured_rao: "0.5",
+              credited_rao: "-2.5",
+              flow_rank: 0,
+            }
+          : undefined,
+      );
+      ChainStateSchema.parse(state);
+      SubnetEconomicsSchema.parse(unranked);
       assert.equal(state.spec_version, spec);
       assert.equal(row.emission_gate?.flow_rank, inspect ? 0 : undefined);
       assert.equal(
@@ -1545,6 +1593,11 @@ describe("runtime 509+ maturity and gate switches", () => {
           flowGateMultiplier: flowGate ? 0.25 : 1,
         },
       ]);
+      // Each optional call can fail independently of the gate inspection.
+      chain.creditedFlow = flowGate
+        ? "0x044000" + "00".repeat(48) + "0700"
+        : "0x04";
+      chain.flowParams = flowGate ? undefined : "0x000100" + "00".repeat(122);
       const { env, readArtifact, puts } = harness();
       const { impl, calls } = chainFetch(chain);
       const result = await refreshLiveEconomics(env, {
@@ -1559,6 +1612,11 @@ describe("runtime 509+ maturity and gate switches", () => {
         0.5,
       );
       const row = blob.subnets.find((r: Row) => r.netuid === 64);
+      assert.equal(row.credited_flow?.flow_rank, flowGate ? 7 : undefined);
+      assert.equal(
+        blob.chain_state.flow_params?.start_block,
+        flowGate ? undefined : null,
+      );
       assert.equal(blob.chain_state.spec_version, 600);
       assert.deepEqual(row.emission_gate, {
         raw_price_tao: "1",

@@ -262,6 +262,7 @@ describe("bounded tool discovery", () => {
     ["measured staker yield", "get_subnet_economics"],
     ["TAO removal mode", "get_chain_tokenomics"],
     ["flow gate maturity lambda", "get_emission_pipeline"],
+    ["credited flow rank and decay", "get_emission_pipeline"],
   ])("first result for %s", async (query, expected) => {
     const { body, events } = await call("search_tools", {
       query,
