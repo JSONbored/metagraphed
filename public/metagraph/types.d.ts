@@ -1873,7 +1873,7 @@ export interface paths {
         };
         /**
          * Fetch the event distribution over recent blocks
-         * @description Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the chain core holds — from the chain core's events. ?blocks sets the window (default 1000, capped 5000); activity is ordered by count descending (top 100). Backs the get_chain_activity MCP tool. Served live, no static file.
+         * @description Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the chain core holds — from the chain core's events. ?blocks sets the window (default 1000, capped 5000); activity is ordered by count descending (top 100). groups counts the returned rows. total_events and total_groups cover the full measured window and are absent when degraded. Backs the get_chain_activity MCP tool. Served live, no static file.
          */
         get: operations["chainEventsStats"];
         put?: never;
@@ -9751,9 +9751,10 @@ export interface components {
             /** @description Every subnet the chain held, ascending by netuid. */
             subnets: components["schemas"]["ChainEmissionSplitEntry"][];
         };
-        /** @description Paginated all-events feed from the chain core's events, genesis to head. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents. */
+        /** @description Paginated all-events feed from the chain core's events, genesis to head. A degraded result is an unavailable read. On measured pages, follow next_cursor or, if absent, next_before even if no events matched. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents. */
         ChainEventsFeedArtifact: {
             count: number;
+            degraded?: components["schemas"]["DegradedInfo"] | null;
             events: {
                 args?: ({
                     [key: string]: unknown;
@@ -9770,14 +9771,20 @@ export interface components {
             next_before?: number | null;
             next_cursor?: string | null;
         };
-        /** @description Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
+        /** @description Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. A degraded result is an unavailable read and omits the window totals. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
         ChainEventsStatsArtifact: {
             activity: {
                 count: number;
                 method: string | null;
                 pallet: string | null;
             }[];
+            degraded?: components["schemas"]["DegradedInfo"] | null;
+            /** @description Number of activity rows returned (up to 100). */
             groups: number;
+            /** @description All events in the measured window, including groups beyond the 100 busiest. */
+            total_events?: number;
+            /** @description Distinct pallet.method groups in the full measured window, before the row cap. */
+            total_groups?: number;
             window_blocks: number;
         };
         /** @description Per-UTC-day network fee/tip series plus the top fee payers over the window. Mirrors GET /api/v1/chain/fees's data envelope. */
@@ -33516,6 +33523,10 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "count": 1,
+                     *         "degraded": {
+                     *           "detail": "example",
+                     *           "reason": "example"
+                     *         },
                      *         "events": [
                      *           {
                      *             "block_number": 5000000,
@@ -33681,7 +33692,13 @@ export interface operations {
                      *             "pallet": "example"
                      *           }
                      *         ],
+                     *         "degraded": {
+                     *           "detail": "example",
+                     *           "reason": "example"
+                     *         },
                      *         "groups": 1,
+                     *         "total_events": 1,
+                     *         "total_groups": 1,
                      *         "window_blocks": 5000000
                      *       },
                      *       "meta": {
@@ -43568,6 +43585,10 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "count": 1,
+                     *         "degraded": {
+                     *           "detail": "example",
+                     *           "reason": "example"
+                     *         },
                      *         "events": [
                      *           {
                      *             "block_number": 5000000,

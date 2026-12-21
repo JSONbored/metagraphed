@@ -2163,20 +2163,27 @@ export type ChainEventRow = {
   summary?: Maybe<Scalars['String']['output']>;
 };
 
-/** Paginated all-events feed from the chain core's events, genesis to head. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents. */
+/** Paginated all-events feed from the chain core's events, genesis to head. A degraded result is an unavailable read. On measured pages, follow next_cursor or, if absent, next_before even if no events matched. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents. */
 export type ChainEventsFeed = {
   __typename?: 'ChainEventsFeed';
   count: Scalars['Int']['output'];
+  degraded?: Maybe<DegradedInfo>;
   events: Array<ChainEventRow>;
   next_before?: Maybe<Scalars['Int']['output']>;
   next_cursor?: Maybe<Scalars['String']['output']>;
 };
 
-/** Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
+/** Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. A degraded result is an unavailable read and omits the window totals. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
 export type ChainEventsStats = {
   __typename?: 'ChainEventsStats';
   activity: Array<ChainEventsStatsRow>;
+  degraded?: Maybe<DegradedInfo>;
+  /** Number of activity rows returned (up to 100). */
   groups: Scalars['Int']['output'];
+  /** All events in the measured window, including groups beyond the 100 busiest. */
+  total_events?: Maybe<Scalars['Int']['output']>;
+  /** Distinct pallet.method groups in the full measured window, before the row cap. */
+  total_groups?: Maybe<Scalars['Int']['output']>;
   window_blocks: Scalars['Int']['output'];
 };
 
@@ -5659,9 +5666,9 @@ export type Query = {
   chain_economics: ChainEconomics;
   /** Every subnet's current emission split and lifecycle state (MET-7365, runtime spec 497), with how many left the runtime's default split and how many route emission to gamma. With no capture observed, the list is empty and every count null. Mirrors GET /api/v1/chain/emission-splits. */
   chain_emission_splits: ChainEmissionSplits;
-  /** Paginated all-events feed (newest first) from the chain core's events, genesis to head: each event's block, event index, pallet, method, decoded args, phase, and emitting extrinsic index. Filter by pallet/method/block/extrinsic or pool_tax_netuid for one subnet’s tax reports. Page with limit (1-200, default 50). Follow next_cursor first, otherwise next_before, even on empty pages. An invalid filter combo is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty feed, never a GraphQL error. Reads the raw all-events tier -- distinct from account_events/subnet_events (the curated account-attributed streams, a different data source) and from Subscription.chainEvents (live WebSocket firehose). Reads mainnet history. Mirrors GET /api/v1/chain-events. */
+  /** Paginated mainnet events, newest first, with block, event index, pallet, method, decoded args, phase, and emitting extrinsic index. Filter by pallet/method/block/extrinsic or pool_tax_netuid for one subnet’s tax reports. Page with limit (1-200, default 50). Select degraded { reason } to distinguish tier_unavailable or data_rate_limited from a measured page. On measured pages follow next_cursor first, otherwise next_before, even on empty pages. Invalid filter combinations raise BAD_USER_INPUT. Mirrors GET /api/v1/chain-events. Distinct from the curated account_events and subnet_events streams and the live Subscription.chainEvents firehose. */
   chain_events: ChainEventsFeed;
-  /** Chain-activity aggregate over the most recent N blocks the chain core holds (the blocks arg, 1-5000, default 1000, a stray large value silently capped) from the chain core's events: the pallet.method event distribution, each with its count, busiest first. A non-positive/non-integer blocks is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty aggregate, never a GraphQL error. The aggregate sibling of chain_events (the raw feed). Pass network to aggregate testnet's decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
+  /** Mainnet event counts by pallet.method for the 100 busiest groups, with total_events and total_groups across all groups, over the most recent N blocks (blocks defaults to 1000 and is clamped to 1-5000). Select degraded { reason } to distinguish tier_unavailable or data_rate_limited from a measured window. The aggregate sibling of chain_events. Mirrors GET /api/v1/chain-events/stats and MCP get_chain_activity. */
   chain_events_stats: ChainEventsStats;
   /** Per-UTC-day network fee/tip series over a 7d/30d window (default 7d): each day's extrinsic count and total/avg/median fee + tip in TAO, plus the top fee-paying signers (limit default 25, max 100), optionally scoped to a single call_module. Computed live from the extrinsics tier; a cold store yields a schema-stable empty series, never a GraphQL error. Mirrors GET /api/v1/chain/fees. */
   chain_fees: ChainFees;
@@ -14891,6 +14898,7 @@ export type ChainEventRowResolvers<ContextType = GqlContext, ParentType extends 
 
 export type ChainEventsFeedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainEventsFeed'] = ResolversParentTypes['ChainEventsFeed']> = ResolversObject<{
   count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  degraded?: Resolver<Maybe<ResolversTypes['DegradedInfo']>, ParentType, ContextType>;
   events?: Resolver<Array<ResolversTypes['ChainEventRow']>, ParentType, ContextType>;
   next_before?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -14898,7 +14906,10 @@ export type ChainEventsFeedResolvers<ContextType = GqlContext, ParentType extend
 
 export type ChainEventsStatsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainEventsStats'] = ResolversParentTypes['ChainEventsStats']> = ResolversObject<{
   activity?: Resolver<Array<ResolversTypes['ChainEventsStatsRow']>, ParentType, ContextType>;
+  degraded?: Resolver<Maybe<ResolversTypes['DegradedInfo']>, ParentType, ContextType>;
   groups?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  total_events?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  total_groups?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   window_blocks?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
