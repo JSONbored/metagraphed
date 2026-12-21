@@ -103,13 +103,13 @@ describe("rollupChainConcentration", () => {
       {
         day: "2026-08-04",
         neuron_count: 5,
-        builder_version: 1,
+        builder_version: 2,
         source_captured_at: T,
       },
       {
         day: "2026-08-05",
         neuron_count: 5,
-        builder_version: 1,
+        builder_version: 2,
         source_captured_at: T,
       },
     ]);
@@ -155,6 +155,27 @@ describe("rollupChainConcentration", () => {
     const second = await rollupChainConcentration(asDb(sqlite), { nowMs: T });
     expect(second.rolled).toBe(false);
     expect(second.days_pending).toBe(0);
+  });
+
+  it("preserves earlier cards and identifies the strict-majority builder on new days", async () => {
+    const sqlite = sqliteDb();
+    seedDay(sqlite, "2026-08-04", 5);
+    seedDay(sqlite, "2026-08-05", 5);
+    sqlite.exec(`INSERT INTO ${CHAIN_CONCENTRATION_DAILY_TABLE}
+      VALUES ('2026-08-04', 5, '{"stake":{"nakamoto_coefficient":2}}', NULL, 1, 1);
+      UPDATE neuron_daily SET stake_tao = CASE WHEN uid = 1 THEN 0.2 ELSE 0.1 END;`);
+    const result = await rollupChainConcentration(asDb(sqlite), { nowMs: T });
+    expect(result.days_rolled).toEqual(["2026-08-05"]);
+    const stored = sqlite
+      .prepare(
+        `SELECT day, builder_version, json_extract(card, '$.stake.nakamoto_coefficient') AS coefficient
+       FROM ${CHAIN_CONCENTRATION_DAILY_TABLE} ORDER BY day`,
+      )
+      .all();
+    expect(stored).toEqual([
+      { day: "2026-08-04", builder_version: 1, coefficient: 2 },
+      { day: "2026-08-05", builder_version: 2, coefficient: 3 },
+    ]);
   });
 
   it("processes the NEWEST pending days first, bounded per tick", async () => {
@@ -336,25 +357,20 @@ describe("rollupChainConcentration", () => {
     ).toEqual({ n: 0 });
   });
 
-  it("stores version 1 when the card cannot state its own schema_version", async () => {
-    // The column is NOT NULL, and a card whose version is unreadable must not
-    // take the whole day down -- it stores the floor, and the reader publishes
-    // what it finds rather than guessing.
+  it("records the current builder even without a source timestamp", async () => {
     const sqlite = sqliteDb();
     seedDay(sqlite, "2026-08-05", 2);
     const base = asDb(sqlite);
-    const noVersion = {
+    const noTimestamp = {
       async query<T>(sql: string, values: unknown[] = []) {
         if (sql.includes("FROM neuron_daily WHERE snapshot_date")) {
-          // No captured_at either, so the builder's schema_version is the
-          // only thing distinguishing this from a normal day.
           return [{ stake_tao: 1, emission_tao: 1, coldkey: "a" }] as T[];
         }
         return base.query<T>(sql, values);
       },
       run: base.run,
     } as never;
-    await rollupChainConcentration(noVersion, { nowMs: T });
+    await rollupChainConcentration(noTimestamp, { nowMs: T });
     expect(
       sqlite
         .prepare(
@@ -362,7 +378,7 @@ describe("rollupChainConcentration", () => {
              FROM ${CHAIN_CONCENTRATION_DAILY_TABLE}`,
         )
         .get(),
-    ).toEqual({ builder_version: 1, source_captured_at: null });
+    ).toEqual({ builder_version: 2, source_captured_at: null });
   });
 
   it("scans with an anti-join that excludes today", () => {

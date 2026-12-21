@@ -49,6 +49,26 @@ describe("computeConcentration", () => {
     assert.equal(c.entropy_normalized, 1);
   });
 
+  test("a strict majority excludes exact halves and includes the next rao", () => {
+    for (const tail of [0.1, 0.100000001]) {
+      const weights = [0.2, 0.1, 0.1, 0.1, tail];
+      assert.equal(
+        computeConcentration(weights)!.nakamoto_coefficient,
+        tail === 0.1 ? 3 : 2,
+      );
+    }
+    const odd = computeConcentration([0.000000003, 0.000000002])!;
+    assert.equal(odd.nakamoto_coefficient, 1);
+    // 12 million whole units exceed Number.MAX_SAFE_INTEGER in rao.
+    const tied = [6_000_000, 3_000_000, 3_000_000];
+    assert.equal(computeConcentration(tied)!.nakamoto_coefficient, 2);
+    assert.equal(
+      computeConcentration([6_000_000, 3_000_000, 2_999_999.999999999])!
+        .nakamoto_coefficient,
+      1,
+    );
+  });
+
   test("matches hand-computed stats for [1,2,3,4]", () => {
     const c = computeConcentration([1, 2, 3, 4])!;
     assert.equal(c.total, 10);

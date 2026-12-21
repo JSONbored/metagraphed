@@ -156,7 +156,18 @@ describe(
           "SELECT day,neuron_count::int,card,source_captured_at::float8,computed_at::float8,builder_version::int FROM app.chain_concentration_daily ORDER BY day",
         )
       ).rows;
-      assert.deepEqual(pgRows, reference.next("rollup-rows"));
+      // Preserve the recorded reference. These inputs have no half ties,
+      // so only the independent computation version should change.
+      const legacy = reference.next("rollup-rows") as {
+        builder_version: number;
+      }[];
+      assert.deepEqual(
+        pgRows,
+        legacy.map((row) => {
+          assert.equal(row.builder_version, 1);
+          return { ...row, builder_version: 2 };
+        }),
+      );
       assert.deepEqual(await native.pendingDays("2026-11-04", 3), []);
     });
 

@@ -83,14 +83,14 @@ function hhiNormalized(h: number, n: number): number {
   return (h - 1 / n) / (1 - 1 / n);
 }
 
-// Nakamoto coefficient: the fewest top holders whose cumulative share strictly
-// exceeds 50% — the smallest set that could collude to control the subnet.
-function nakamoto(descending: number[], total: number): number {
-  const half = total / 2;
-  let acc = 0;
+// Use the same integer units as the total. A floating prefix can
+// round above half even at an exact tie (0.2 + 0.1 versus 0.6 / 2).
+function nakamoto(descending: number[], totalRao: bigint): number {
+  const half = totalRao / 2n;
+  let acc = 0n;
   let count = 0;
   for (const value of descending) {
-    acc += value;
+    acc += toRaoBig(value);
     count += 1;
     if (acc > half) break;
   }
@@ -158,12 +158,11 @@ export function computeConcentration(
   // The distribution total is the ratio denominator for every metric below
   // (gini/hhi/entropy/topShares) -- summing potentially thousands of holders'
   // values in rao-BigInt space, not plain float `+=`, keeps it exact (#2922).
-  const total = raoBigToTao(
-    positives.reduce((sum, v) => sum + toRaoBig(v), 0n),
-  );
+  const totalRao = positives.reduce((sum, v) => sum + toRaoBig(v), 0n);
+  const total = raoBigToTao(totalRao);
   if (total <= 0) return null;
-  const ascending = [...positives].sort((a, b) => a - b);
-  const descending = [...positives].sort((a, b) => b - a);
+  const ascending = positives.sort((a, b) => a - b);
+  const descending = [...ascending].reverse();
   const h = hhi(descending, total);
   const { bits, normalized } = entropy(descending, total);
   return {
@@ -172,7 +171,7 @@ export function computeConcentration(
     gini: roundRatio(gini(ascending, total)),
     hhi: roundRatio(h),
     hhi_normalized: roundRatio(hhiNormalized(h, holders)),
-    nakamoto_coefficient: nakamoto(descending, total),
+    nakamoto_coefficient: nakamoto(descending, totalRao),
     ...topShares(descending, total),
     entropy: roundDpOrNull(bits, 6),
     entropy_normalized: roundRatio(normalized),

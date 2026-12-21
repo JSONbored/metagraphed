@@ -65,7 +65,7 @@ test("the native selector requires the complete explicit capability", () => {
     );
 });
 
-test("native rollup retains the existing builder and exact stored card fields", async () => {
+test("native rollup records the builder separately from the wire schema", async () => {
   const { native, records } = fixture();
   const result = await rollupChainConcentration(null, { nowMs: now, native });
   assert.deepEqual(result, {
@@ -82,7 +82,7 @@ test("native rollup retains the existing builder and exact stored card fields", 
       card: JSON.stringify(card),
       capturedAt: now - 1,
       computedAt: now,
-      builderVersion: card.schema_version,
+      builderVersion: 2,
     },
   ]);
 });

@@ -41,6 +41,10 @@ type Row = Record<string, unknown>;
  */
 export const CHAIN_CONCENTRATION_ROLLUP_MAX_DAYS_PER_TICK = 3;
 
+// The wire schema stays at 1. Builder 2 tests strict majority in
+// integer units. Historical cards retain their original builder.
+const BUILDER_VERSION = 2;
+
 export const CHAIN_CONCENTRATION_DAILY_TABLE = "chain_concentration_daily";
 
 /** The columns buildChainConcentration reads, from the DATED table. */
@@ -146,7 +150,7 @@ export async function rollupChainConcentration(
           card: JSON.stringify(card),
           capturedAt: capturedAtMs(rows),
           computedAt: nowMs,
-          builderVersion: Number(card.schema_version),
+          builderVersion: BUILDER_VERSION,
         });
       } else
         await db!.run!(
@@ -171,12 +175,7 @@ export async function rollupChainConcentration(
             JSON.stringify(card),
             capturedAtMs(rows),
             nowMs,
-            // No fallback: the builder declares this, and if it ever stops, the
-            // NOT NULL column rejects the row, the day is marked failed, and the
-            // next tick retries it. A defaulted version would instead record a
-            // point as computed under a definition it was not, which is the one
-            // thing this column exists to prevent.
-            Number(card.schema_version),
+            BUILDER_VERSION,
           ],
         );
       rolled.push(day);
