@@ -3075,6 +3075,63 @@
     },
     {
       "generated_at": "1970-01-01T00:00:00.000Z",
+      "netuid": 134,
+      "schema_version": 1,
+      "sentences": [
+        {
+          "citations": [
+            "chain:sn134:hyperparam:9763304:subnet_is_active",
+            "chain:sn134:hyperparam:9733275:tempo",
+            "chain:sn134:hyperparam:9733275:activity_cutoff"
+          ],
+          "text": "Subnet 134 recorded three hyperparameter changes between 16 December and 20 December."
+        }
+      ],
+      "slug": "2026-w51",
+      "sources": [
+        {
+          "id": "chain:sn134:hyperparam:9763304:subnet_is_active",
+          "summary": "Subnet active changed from disabled to enabled at block #9763304.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn134"
+          ],
+          "timestamp": "2026-12-20T10:55:00.000Z",
+          "title": "Subnet 134: Subnet active disabled → enabled",
+          "url": "https://metagraph.sh/blocks/9763304"
+        },
+        {
+          "id": "chain:sn134:hyperparam:9733275:tempo",
+          "summary": "Tempo changed from 360 to 7200 at block #9733275.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn134"
+          ],
+          "timestamp": "2026-12-16T06:47:12.000Z",
+          "title": "Subnet 134: Tempo 360 → 7200",
+          "url": "https://metagraph.sh/blocks/9733275"
+        },
+        {
+          "id": "chain:sn134:hyperparam:9733275:activity_cutoff",
+          "summary": "Activity cutoff changed from 5000 to 100000 at block #9733275.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn134"
+          ],
+          "timestamp": "2026-12-16T06:47:12.000Z",
+          "title": "Subnet 134: Activity cutoff 5000 → 100000",
+          "url": "https://metagraph.sh/blocks/9733275"
+        }
+      ],
+      "substantive_count": 3,
+      "week": 51,
+      "year": 2026
+    },
+    {
+      "generated_at": "1970-01-01T00:00:00.000Z",
       "netuid": 135,
       "schema_version": 1,
       "sentences": [
@@ -3237,6 +3294,128 @@
       ],
       "substantive_count": 6,
       "week": 50,
+      "year": 2026
+    },
+    {
+      "generated_at": "1970-01-01T00:00:00.000Z",
+      "netuid": 139,
+      "schema_version": 1,
+      "sentences": [
+        {
+          "citations": [
+            "chain:sn139:hyperparam:9748339:commit_reveal_enabled",
+            "chain:sn139:hyperparam:9742514:min_burn_tao",
+            "chain:sn139:hyperparam:9737271:subnet_is_active",
+            "chain:sn139:hyperparam:9736682:immunity_period",
+            "chain:sn139:hyperparam:9736682:activity_cutoff",
+            "chain:sn139:hyperparam:9736657:min_burn_tao",
+            "chain:sn139:hyperparam:9730685:min_burn_tao",
+            "chain:sn139:hyperparam:9728473:min_burn_tao"
+          ],
+          "text": "Subnet 139 recorded eight hyperparameter changes between 15 December and 18 December."
+        }
+      ],
+      "slug": "2026-w51",
+      "sources": [
+        {
+          "id": "chain:sn139:hyperparam:9748339:commit_reveal_enabled",
+          "summary": "Commit-reveal changed from enabled to disabled at block #9748339.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-18T09:02:00.000Z",
+          "title": "Subnet 139: Commit-reveal enabled → disabled",
+          "url": "https://metagraph.sh/blocks/9748339"
+        },
+        {
+          "id": "chain:sn139:hyperparam:9742514:min_burn_tao",
+          "summary": "Minimum burn changed from 0.01 to 0.2 at block #9742514.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-17T13:37:00.000Z",
+          "title": "Subnet 139: Minimum burn 0.01 → 0.2",
+          "url": "https://metagraph.sh/blocks/9742514"
+        },
+        {
+          "id": "chain:sn139:hyperparam:9737271:subnet_is_active",
+          "summary": "Subnet active changed from disabled to enabled at block #9737271.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-16T20:06:48.000Z",
+          "title": "Subnet 139: Subnet active disabled → enabled",
+          "url": "https://metagraph.sh/blocks/9737271"
+        },
+        {
+          "id": "chain:sn139:hyperparam:9736682:immunity_period",
+          "summary": "Immunity period changed from 5000 to 14400 at block #9736682.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-16T18:09:00.000Z",
+          "title": "Subnet 139: Immunity period 5000 → 14400",
+          "url": "https://metagraph.sh/blocks/9736682"
+        },
+        {
+          "id": "chain:sn139:hyperparam:9736682:activity_cutoff",
+          "summary": "Activity cutoff changed from 5000 to 10800 at block #9736682.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-16T18:09:00.000Z",
+          "title": "Subnet 139: Activity cutoff 5000 → 10800",
+          "url": "https://metagraph.sh/blocks/9736682"
+        },
+        {
+          "id": "chain:sn139:hyperparam:9736657:min_burn_tao",
+          "summary": "Minimum burn changed from 0.2 to 0.01 at block #9736657.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-16T18:04:00.000Z",
+          "title": "Subnet 139: Minimum burn 0.2 → 0.01",
+          "url": "https://metagraph.sh/blocks/9736657"
+        },
+        {
+          "id": "chain:sn139:hyperparam:9730685:min_burn_tao",
+          "summary": "Minimum burn changed from 0.01 to 0.2 at block #9730685.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-15T22:09:12.000Z",
+          "title": "Subnet 139: Minimum burn 0.01 → 0.2",
+          "url": "https://metagraph.sh/blocks/9730685"
+        },
+        {
+          "id": "chain:sn139:hyperparam:9728473:min_burn_tao",
+          "summary": "Minimum burn changed from 0.0005 to 0.01 at block #9728473.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn139"
+          ],
+          "timestamp": "2026-12-15T14:46:48.000Z",
+          "title": "Subnet 139: Minimum burn 0.0005 → 0.01",
+          "url": "https://metagraph.sh/blocks/9728473"
+        }
+      ],
+      "substantive_count": 8,
+      "week": 51,
       "year": 2026
     },
     {
@@ -5343,6 +5522,76 @@
       ],
       "substantive_count": 4,
       "week": 32,
+      "year": 2026
+    },
+    {
+      "generated_at": "1970-01-01T00:00:00.000Z",
+      "netuid": 3,
+      "schema_version": 1,
+      "sentences": [
+        {
+          "citations": [
+            "chain:sn3:hyperparam:9766682:max_validators",
+            "chain:sn3:hyperparam:9766138:serving_rate_limit",
+            "chain:sn3:hyperparam:9765321:min_burn_tao",
+            "chain:sn3:hyperparam:9765321:commit_reveal_enabled"
+          ],
+          "text": "Subnet 3 recorded four hyperparameter changes on 20 December."
+        }
+      ],
+      "slug": "2026-w51",
+      "sources": [
+        {
+          "id": "chain:sn3:hyperparam:9766682:max_validators",
+          "summary": "Max validators changed from 64 to 1 at block #9766682.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn3"
+          ],
+          "timestamp": "2026-12-20T22:10:36.000Z",
+          "title": "Subnet 3: Max validators 64 → 1",
+          "url": "https://metagraph.sh/blocks/9766682"
+        },
+        {
+          "id": "chain:sn3:hyperparam:9766138:serving_rate_limit",
+          "summary": "Serving rate limit changed from 250 to 0 at block #9766138.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn3"
+          ],
+          "timestamp": "2026-12-20T20:21:48.000Z",
+          "title": "Subnet 3: Serving rate limit 250 → 0",
+          "url": "https://metagraph.sh/blocks/9766138"
+        },
+        {
+          "id": "chain:sn3:hyperparam:9765321:min_burn_tao",
+          "summary": "Minimum burn changed from 0.05 to 0 at block #9765321.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn3"
+          ],
+          "timestamp": "2026-12-20T17:38:24.000Z",
+          "title": "Subnet 3: Minimum burn 0.05 → 0",
+          "url": "https://metagraph.sh/blocks/9765321"
+        },
+        {
+          "id": "chain:sn3:hyperparam:9765321:commit_reveal_enabled",
+          "summary": "Commit-reveal changed from enabled to disabled at block #9765321.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn3"
+          ],
+          "timestamp": "2026-12-20T17:38:24.000Z",
+          "title": "Subnet 3: Commit-reveal enabled → disabled",
+          "url": "https://metagraph.sh/blocks/9765321"
+        }
+      ],
+      "substantive_count": 4,
+      "week": 51,
       "year": 2026
     },
     {
