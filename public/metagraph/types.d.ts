@@ -1153,7 +1153,7 @@ export interface paths {
         };
         /**
          * Fetch conviction locks and Lending collateral for one account
-         * @description One coldkey's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.
+         * @description One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.
          */
         get: operations["accountLocks"];
         put?: never;
@@ -7589,7 +7589,7 @@ export interface components {
             root_stake_locked_totals: components["schemas"]["RootStakeLockedTotal"][];
             short_root_collateral: components["schemas"]["ShortRootCollateral"][];
         };
-        /** @description One coldkey's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
+        /** @description One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
         AccountLocksArtifact: {
             captured_at: string | null;
             /** @description Null until a complete matching observation is available. Independent of the lock census. */

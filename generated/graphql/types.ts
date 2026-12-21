@@ -680,7 +680,7 @@ export type AccountList = {
   total: Scalars['Int']['output'];
 };
 
-/** One coldkey's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
+/** One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
 export type AccountLocks = {
   __typename?: 'AccountLocks';
   captured_at?: Maybe<Scalars['String']['output']>;
