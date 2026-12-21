@@ -86,3 +86,25 @@ describe("chainEventsInfiniteQuery", () => {
     }
   });
 });
+
+describe("sparse event windows", () => {
+  it("retains a pool filter through empty windows and prioritizes event cursors", async () => {
+    const filter = { pool_tax_netuid: 18 };
+    resolveWith({ events: [], next_before: 9010, next_cursor: null });
+    const page = await runPage(filter);
+    expect(page.meta?._next_cursor).toBe("before:9010");
+    resolveWith({ events: [], next_before: 8020, next_cursor: "1000.8020.2" });
+    const second = await runPage(filter, "before:9010");
+    expect(mockedApiFetch).toHaveBeenLastCalledWith("/api/v1/chain-events", {
+      params: { ...filter, limit: 50, before: 9010 },
+      signal: expect.any(AbortSignal),
+    });
+    expect(second.meta?._next_cursor).toBe("1000.8020.2");
+  });
+  it("stops at genesis or a non-advancing block boundary", async () => {
+    for (const next_before of [0, null, 9010, 9011, -3, 1.5]) {
+      resolveWith({ events: [], next_before });
+      expect((await runPage({}, "before:9010")).meta?._next_cursor).toBeNull();
+    }
+  });
+});

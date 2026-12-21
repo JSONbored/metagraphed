@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   booleanSearch,
+  numberSearch,
   defineSearchSchema,
   stripDefaultSearchParams,
   stringSearch,
@@ -13,6 +14,7 @@ const eventsSearchSchema = defineSearchSchema({
   // meaningful alongside a `pallet`, matching the embedded explorer feed (#6268).
   pallet: stringSearch(),
   method: stringSearch(),
+  pool_tax_netuid: numberSearch(0, { integer: true, min: 1, max: 65535 }),
   cursor: stringSearch(),
   // #8253: hide the high-volume plumbing events (ExtrinsicSuccess /
   // ExtrinsicFailed / TransactionFeePaid) that were 68% of the unfiltered

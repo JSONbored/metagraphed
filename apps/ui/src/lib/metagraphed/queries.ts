@@ -2382,6 +2382,7 @@ function normalizeChainLending(raw: unknown): ChainLending | null {
 export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
   const d = isRecord(raw) ? raw : {};
   const chainState = isRecord(d.chain_state) ? d.chain_state : {};
+  const bps = chainState.pool_liquidity_tax_bps;
   const aggregate = isRecord(d.aggregate) ? d.aggregate : {};
   const verification = isRecord(d.verification) ? d.verification : {};
   return {
@@ -2392,6 +2393,8 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
       emission_bar_quantile: firstFiniteNumber(chainState.emission_bar_quantile) ?? null,
       emission_bar_rank: firstFiniteNumber(chainState.emission_bar_rank) ?? null,
       lending: normalizeChainLending(chainState.lending),
+      pool_liquidity_tax_bps:
+        typeof bps === "number" && Number.isInteger(bps) && bps >= 0 && bps <= 5000 ? bps : null,
       emission_gate_bar: firstFiniteNumber(chainState.emission_gate_bar) ?? null,
       emission_gate_exponent: firstFiniteNumber(chainState.emission_gate_exponent) ?? null,
       total_issuance_tao: firstFiniteNumber(chainState.total_issuance_tao) ?? null,
@@ -9788,10 +9791,22 @@ async function fetchChainEventsInfinitePage(
   signal?: AbortSignal,
 ): Promise<InfinitePage<ChainEvent>> {
   const params: QueryParams = { ...baseParams, limit: baseParams.limit ?? 50 };
-  if (pageParam) params.cursor = pageParam;
+  // An empty window can still have older matches. Keep the two continuation
+  // types distinct so an event cursor always wins over a block boundary.
+  const before = /^before:(\d+)$/.exec(pageParam);
+  if (before) params.before = Number(before[1]);
+  else if (pageParam) params.cursor = pageParam;
   const res = await chainHistoryFetch<unknown>("/api/v1/chain-events", { params, signal });
   const feed = normalizeChainEventsFeed(res.data);
-  const v = validateFeedNextCursor(feed.next_cursor, pageParam || undefined);
+  const older = feed.next_before;
+  const boundary =
+    typeof older === "number" &&
+    Number.isSafeInteger(older) &&
+    older > 0 &&
+    (!before || older < Number(before[1]))
+      ? `before:${older}`
+      : null;
+  const v = validateFeedNextCursor(feed.next_cursor ?? boundary, pageParam || undefined);
   const meta = { ...(res.meta ?? {}), _next_cursor: v.cursor };
   return { data: feed.events, meta, url: res.url, cursorInvalid: v.invalid };
 }

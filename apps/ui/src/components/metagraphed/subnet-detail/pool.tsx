@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { FactStrip, SectionHead, type FactCells } from "@jsonbored/ui-kit";
 import {
+  emissionPipelineQuery,
   subnetAlphaAssetsQuery,
   subnetPoolQuery,
   subnetSwapQuery,
@@ -10,6 +11,8 @@ import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/f
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
+import { PoolTaxEvidence } from "../chain-hub/pool-tax";
+import { verifiedPipeline } from "../chain-hub/chain-hub-logic";
 import { ErrorState } from "@/components/metagraphed/states";
 import {
   ONE_WHOLE_RAW,
@@ -46,6 +49,7 @@ export function PoolEvidence({
   useRegisterApiSource(
     nearViewport
       ? [
+          ...(netuid > 0 ? ["/api/v1/chain/emission-pipeline"] : []),
           `/api/v1/subnets/${netuid}/swap`,
           `/api/v1/subnets/${netuid}/alpha-assets`,
           `/api/v1/subnets/${netuid}/pool`,
@@ -69,6 +73,11 @@ export function PoolEvidence({
   const assets = useQuery({ ...subnetAlphaAssetsQuery(netuid), enabled: nearViewport, retry: 0 });
   // The pool's emission and flow storage, sampled at chain blocks.
   const sampled = useQuery({ ...subnetPoolQuery(netuid), enabled: nearViewport, retry: 0 });
+  const tax = useQuery({
+    ...emissionPipelineQuery(),
+    enabled: nearViewport && netuid > 0,
+    retry: 0,
+  });
   const hydrated = useHydrated();
   const loading = nearViewport && (!hydrated || swap.isPending || assets.isPending);
   const pool = loading ? null : (swap.data?.data.swap ?? null);
@@ -134,6 +143,13 @@ export function PoolEvidence({
         <div className="mg-section-visual">
           <FactStrip cells={poolCells} />
         </div>
+      ) : null}
+      {nearViewport ? (
+        <PoolTaxEvidence
+          netuid={netuid}
+          pending={tax.isPending}
+          state={tax.isError ? undefined : verifiedPipeline(tax.data?.data)?.chain_state}
+        />
       ) : null}
       {nearViewport && assets.isError ? (
         <div className="mg-section-visual">

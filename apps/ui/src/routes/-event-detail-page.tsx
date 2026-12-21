@@ -10,6 +10,7 @@ import {
   type FactCells,
   type RawRow,
 } from "@jsonbored/ui-kit";
+import { PoolTaxReport } from "@/components/metagraphed/chain-hub/pool-tax";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import {
@@ -168,6 +169,7 @@ export function EventDetailPage() {
         live={{ updatedAt: event?.observed_at ?? null, source: "chain-direct" }}
       />
 
+      <PoolTaxReport event={event} />
       <Raw title="Decoded arguments, identifiers and API" rows={rawRows} defaultOpen />
       {event?.observed_at ? (
         <p className="mg-provenance-line">

@@ -228,7 +228,7 @@ export function eventColumns(): DataTableColumn<ChainEvent>[] {
       key: "block",
       label: "Block",
       kind: "link",
-      width: 130,
+      width: 196,
       value: (row) => row.block_number,
       href: (row) => (row.block_number == null ? undefined : `/blocks/${row.block_number}`),
       format: (value, row) =>
@@ -236,7 +236,7 @@ export function eventColumns(): DataTableColumn<ChainEvent>[] {
           ? `#${formatNumber(value)}${row.event_index == null ? "" : `·${row.event_index}`}`
           : "—",
     },
-    { key: "kind", label: "Event", width: 280, value: (row) => eventLabel(row) },
+    { key: "kind", label: "Event", width: 280, wrap: true, value: (row) => eventLabel(row) },
     // Bounded: unbounded it took 617px of a 1254px table on a 1198px card and
     // pushed the last column off the edge (#11696).
     {
@@ -244,6 +244,7 @@ export function eventColumns(): DataTableColumn<ChainEvent>[] {
       label: "Summary",
       kind: "text",
       width: 560,
+      wrap: true,
       value: (row) => asText(row.summary),
     },
     {
