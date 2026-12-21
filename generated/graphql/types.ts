@@ -3839,6 +3839,27 @@ export type EmissionPipelineAggregate = {
   total_final_share: Scalars['Float']['output'];
 };
 
+/** SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection. */
+export type EmissionPipelineArtifactSubnetsEmissionGate = {
+  __typename?: 'EmissionPipelineArtifactSubnetsEmissionGate';
+  /** Moving price in TAO per alpha after the maturity discount. */
+  effective_price_tao: Scalars['String']['output'];
+  /** Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently. */
+  final_weight: Scalars['String']['output'];
+  /** Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights. */
+  flow_gate_multiplier: Scalars['String']['output'];
+  /** One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking. */
+  flow_rank: Scalars['Int']['output'];
+  /** Remaining unmatured initial pool funding in rao used for the price discount. */
+  initial_funding_rao: Scalars['String']['output'];
+  /** Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive. */
+  price_gate_multiplier: Scalars['String']['output'];
+  /** Moving price in TAO per alpha before the maturity discount. */
+  raw_price_tao: Scalars['String']['output'];
+  /** Unmatured liquid flow in rao, excluding initial pool funding. */
+  unmatured_rao: Scalars['String']['output'];
+};
+
 /** The chain state the decomposition's inputs were pinned to. theta/q/h are read AS STORED at this block -- the runtime gates with the stored bar between its 360-block recomputes, so a live read is the wrong number for 359 blocks out of 360. */
 export type EmissionPipelineChainState = {
   __typename?: 'EmissionPipelineChainState';
@@ -3872,6 +3893,8 @@ export type EmissionPipelineChainState = {
   pruning_required?: Maybe<Scalars['Boolean']['output']>;
   /** Registrations waiting in NetworkRegistrationQueue at this block. */
   queued_registrations?: Maybe<Scalars['Int']['output']>;
+  /** Runtime spec version in this block's post-state, used for the pinned runtime API reads. */
+  spec_version?: Maybe<Scalars['Float']['output']>;
   /** Stored SubnetLimit for non-root registrations. Null when unset. */
   subnet_limit?: Maybe<Scalars['Int']['output']>;
   /** Dissolved registrations whose slots remain occupied during cleanup. */
@@ -5127,6 +5150,8 @@ export type OpportunityEntry = {
   emission_effective_price?: Maybe<Scalars['Float']['output']>;
   /** Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier. */
   emission_flow_gate_multiplier?: Maybe<Scalars['Float']['output']>;
+  /** SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection. */
+  emission_gate?: Maybe<SubnetEconomicsEmissionGate>;
   /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   /** Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout. */
@@ -9120,6 +9145,8 @@ export type SubnetEconomics = {
   emission_enabled?: Maybe<Scalars['Boolean']['output']>;
   /** Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier. */
   emission_flow_gate_multiplier?: Maybe<Scalars['Float']['output']>;
+  /** SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection. */
+  emission_gate?: Maybe<SubnetEconomicsEmissionGate>;
   /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   excess_tao?: Maybe<Scalars['Float']['output']>;
@@ -9175,6 +9202,27 @@ export type SubnetEconomics = {
   validator_count: Scalars['Int']['output'];
 };
 
+/** SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection. */
+export type SubnetEconomicsEmissionGate = {
+  __typename?: 'SubnetEconomicsEmissionGate';
+  /** Moving price in TAO per alpha after the maturity discount. */
+  effective_price_tao: Scalars['String']['output'];
+  /** Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently. */
+  final_weight: Scalars['String']['output'];
+  /** Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights. */
+  flow_gate_multiplier: Scalars['String']['output'];
+  /** One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking. */
+  flow_rank: Scalars['Int']['output'];
+  /** Remaining unmatured initial pool funding in rao used for the price discount. */
+  initial_funding_rao: Scalars['String']['output'];
+  /** Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive. */
+  price_gate_multiplier: Scalars['String']['output'];
+  /** Moving price in TAO per alpha before the maturity discount. */
+  raw_price_tao: Scalars['String']['output'];
+  /** Unmatured liquid flow in rao, excluding initial pool funding. */
+  unmatured_rao: Scalars['String']['output'];
+};
+
 /** One subnet's path through stages 0-8. Every share is a fraction of block emission, null where stage 0 excluded the subnet from the distribution entirely. */
 export type SubnetEmissionDecomposition = {
   __typename?: 'SubnetEmissionDecomposition';
@@ -9184,6 +9232,7 @@ export type SubnetEmissionDecomposition = {
   distance_to_bar?: Maybe<Scalars['Float']['output']>;
   /** PUBLISHED, NOT INFERRED. A subnet far enough below the bar has its gated share underflow to exactly 0, so an enabled-but-deeply-gated subnet and a disabled one both read final_share: 0 -- this flag is the only thing that separates them. */
   emission_enabled: Scalars['Boolean']['output'];
+  emission_gate?: Maybe<EmissionPipelineArtifactSubnetsEmissionGate>;
   /** Reconstructed v440 Stage-1 price share over the eligible non-root set at chain_state.block. This is distinct from the artifact-normalized emission_share on economics and legacy snapshot routes. It is not final TAO emission; inspect final_share and verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   /** Stage 7, measured: the TAO that reached the subnet by chain buys instead. */
@@ -12306,6 +12355,7 @@ export type ResolversTypes = ResolversObject<{
   EmissionIdentityCheck: ResolverTypeWrapper<EmissionIdentityCheck>;
   EmissionPipeline: ResolverTypeWrapper<EmissionPipeline>;
   EmissionPipelineAggregate: ResolverTypeWrapper<EmissionPipelineAggregate>;
+  EmissionPipelineArtifactSubnetsEmissionGate: ResolverTypeWrapper<EmissionPipelineArtifactSubnetsEmissionGate>;
   EmissionPipelineChainState: ResolverTypeWrapper<EmissionPipelineChainState>;
   EmissionPipelineVerification: ResolverTypeWrapper<EmissionPipelineVerification>;
   EmissionSlotParts: ResolverTypeWrapper<EmissionSlotParts>;
@@ -12504,6 +12554,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetDeregistrationEvent: ResolverTypeWrapper<SubnetDeregistrationEvent>;
   SubnetDeregistrations: ResolverTypeWrapper<SubnetDeregistrations>;
   SubnetEconomics: ResolverTypeWrapper<SubnetEconomics>;
+  SubnetEconomicsEmissionGate: ResolverTypeWrapper<SubnetEconomicsEmissionGate>;
   SubnetEmissionDecomposition: ResolverTypeWrapper<SubnetEmissionDecomposition>;
   SubnetEmissionSplit: ResolverTypeWrapper<SubnetEmissionSplit>;
   SubnetEmissionSplitHistory: ResolverTypeWrapper<SubnetEmissionSplitHistory>;
@@ -12954,6 +13005,7 @@ export type ResolversParentTypes = ResolversObject<{
   EmissionIdentityCheck: EmissionIdentityCheck;
   EmissionPipeline: EmissionPipeline;
   EmissionPipelineAggregate: EmissionPipelineAggregate;
+  EmissionPipelineArtifactSubnetsEmissionGate: EmissionPipelineArtifactSubnetsEmissionGate;
   EmissionPipelineChainState: EmissionPipelineChainState;
   EmissionPipelineVerification: EmissionPipelineVerification;
   EmissionSlotParts: EmissionSlotParts;
@@ -13151,6 +13203,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetDeregistrationEvent: SubnetDeregistrationEvent;
   SubnetDeregistrations: SubnetDeregistrations;
   SubnetEconomics: SubnetEconomics;
+  SubnetEconomicsEmissionGate: SubnetEconomicsEmissionGate;
   SubnetEmissionDecomposition: SubnetEmissionDecomposition;
   SubnetEmissionSplit: SubnetEmissionSplit;
   SubnetEmissionSplitHistory: SubnetEmissionSplitHistory;
@@ -16118,6 +16171,17 @@ export type EmissionPipelineAggregateResolvers<ContextType = GqlContext, ParentT
   total_final_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
+export type EmissionPipelineArtifactSubnetsEmissionGateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EmissionPipelineArtifactSubnetsEmissionGate'] = ResolversParentTypes['EmissionPipelineArtifactSubnetsEmissionGate']> = ResolversObject<{
+  effective_price_tao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  final_weight?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  flow_gate_multiplier?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  flow_rank?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  initial_funding_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  price_gate_multiplier?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  raw_price_tao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unmatured_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EmissionPipelineChainState'] = ResolversParentTypes['EmissionPipelineChainState']> = ResolversObject<{
   active_subnets?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   available_slots?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -16135,6 +16199,7 @@ export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, Parent
   pool_liquidity_tax_bps?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pruning_required?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   queued_registrations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  spec_version?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   subnet_limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   subnets_in_cleanup?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_removal?: Resolver<Maybe<ResolversTypes['ChainStateTaoRemoval']>, ParentType, ContextType>;
@@ -17038,6 +17103,7 @@ export type OpportunityEntryResolvers<ContextType = GqlContext, ParentType exten
   cumulative_tao_emission_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   emission_effective_price?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_flow_gate_multiplier?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  emission_gate?: Resolver<Maybe<ResolversTypes['SubnetEconomicsEmissionGate']>, ParentType, ContextType>;
   emission_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   historical_auto_burn_parts?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   historical_auto_recycle_parts?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -18574,6 +18640,7 @@ export type SubnetEconomicsResolvers<ContextType = GqlContext, ParentType extend
   emission_effective_price?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_enabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   emission_flow_gate_multiplier?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  emission_gate?: Resolver<Maybe<ResolversTypes['SubnetEconomicsEmissionGate']>, ParentType, ContextType>;
   emission_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   excess_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   first_emission_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -18614,11 +18681,23 @@ export type SubnetEconomicsResolvers<ContextType = GqlContext, ParentType extend
   validator_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type SubnetEconomicsEmissionGateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEconomicsEmissionGate'] = ResolversParentTypes['SubnetEconomicsEmissionGate']> = ResolversObject<{
+  effective_price_tao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  final_weight?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  flow_gate_multiplier?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  flow_rank?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  initial_funding_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  price_gate_multiplier?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  raw_price_tao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unmatured_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type SubnetEmissionDecompositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionDecomposition'] = ResolversParentTypes['SubnetEmissionDecomposition']> = ResolversObject<{
   alpha_in_emission?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   alpha_out_emission?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   distance_to_bar?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  emission_gate?: Resolver<Maybe<ResolversTypes['EmissionPipelineArtifactSubnetsEmissionGate']>, ParentType, ContextType>;
   emission_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   excess_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   final_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -20881,6 +20960,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   EmissionIdentityCheck?: EmissionIdentityCheckResolvers<ContextType>;
   EmissionPipeline?: EmissionPipelineResolvers<ContextType>;
   EmissionPipelineAggregate?: EmissionPipelineAggregateResolvers<ContextType>;
+  EmissionPipelineArtifactSubnetsEmissionGate?: EmissionPipelineArtifactSubnetsEmissionGateResolvers<ContextType>;
   EmissionPipelineChainState?: EmissionPipelineChainStateResolvers<ContextType>;
   EmissionPipelineVerification?: EmissionPipelineVerificationResolvers<ContextType>;
   EmissionSlotParts?: EmissionSlotPartsResolvers<ContextType>;
@@ -21075,6 +21155,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetDeregistrationEvent?: SubnetDeregistrationEventResolvers<ContextType>;
   SubnetDeregistrations?: SubnetDeregistrationsResolvers<ContextType>;
   SubnetEconomics?: SubnetEconomicsResolvers<ContextType>;
+  SubnetEconomicsEmissionGate?: SubnetEconomicsEmissionGateResolvers<ContextType>;
   SubnetEmissionDecomposition?: SubnetEmissionDecompositionResolvers<ContextType>;
   SubnetEmissionSplit?: SubnetEmissionSplitResolvers<ContextType>;
   SubnetEmissionSplitHistory?: SubnetEmissionSplitHistoryResolvers<ContextType>;

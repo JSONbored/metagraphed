@@ -1493,6 +1493,11 @@ type SubnetEconomics {
   moving_price_pinned: Float
 
   """
+  SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+  """
+  emission_gate: SubnetEconomicsEmissionGate
+
+  """
   From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition.
   """
   emission_effective_price: Float
@@ -1521,6 +1526,45 @@ type SubnetEconomics {
   tao_in_pool_tao: Float
   total_stake_alpha: Float
   validator_count: Int!
+}
+
+"""
+SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+"""
+type SubnetEconomicsEmissionGate {
+  """Moving price in TAO per alpha before the maturity discount."""
+  raw_price_tao: String!
+
+  """Unmatured liquid flow in rao, excluding initial pool funding."""
+  unmatured_rao: String!
+
+  """
+  Remaining unmatured initial pool funding in rao used for the price discount.
+  """
+  initial_funding_rao: String!
+
+  """Moving price in TAO per alpha after the maturity discount."""
+  effective_price_tao: String!
+
+  """
+  Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.
+  """
+  price_gate_multiplier: String!
+
+  """
+  One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
+  """
+  flow_rank: Int!
+
+  """
+  Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.
+  """
+  flow_gate_multiplier: String!
+
+  """
+  Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.
+  """
+  final_weight: String!
 }
 
 type Surface {
@@ -7199,6 +7243,11 @@ type EmissionPipelineChainState {
   block: Int!
 
   """
+  Runtime spec version in this block's post-state, used for the pinned runtime API reads.
+  """
+  spec_version: Float
+
+  """
   The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg.
   """
   block_hash: String!
@@ -8673,6 +8722,11 @@ type OpportunityEntry {
   registration_allowed: Boolean
   registration_cost_tao: Float
   slug: String
+
+  """
+  SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+  """
+  emission_gate: SubnetEconomicsEmissionGate
 
   """
   From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition.
@@ -10847,6 +10901,7 @@ type SubnetEmissionDecomposition {
   SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.
   """
   moving_price: Float
+  emission_gate: EmissionPipelineArtifactSubnetsEmissionGate
 
   """
   Reconstructed v440 Stage-1 price share over the eligible non-root set at chain_state.block. This is distinct from the artifact-normalized emission_share on economics and legacy snapshot routes. It is not final TAO emission; inspect final_share and verification.verified.
@@ -10897,6 +10952,45 @@ type SubnetEmissionDecomposition {
   liquidity_fraction: Float
   alpha_in_emission: Float
   alpha_out_emission: Float
+}
+
+"""
+SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+"""
+type EmissionPipelineArtifactSubnetsEmissionGate {
+  """Moving price in TAO per alpha before the maturity discount."""
+  raw_price_tao: String!
+
+  """Unmatured liquid flow in rao, excluding initial pool funding."""
+  unmatured_rao: String!
+
+  """
+  Remaining unmatured initial pool funding in rao used for the price discount.
+  """
+  initial_funding_rao: String!
+
+  """Moving price in TAO per alpha after the maturity discount."""
+  effective_price_tao: String!
+
+  """
+  Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.
+  """
+  price_gate_multiplier: String!
+
+  """
+  One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
+  """
+  flow_rank: Int!
+
+  """
+  Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.
+  """
+  flow_gate_multiplier: String!
+
+  """
+  Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.
+  """
+  final_weight: String!
 }
 
 """

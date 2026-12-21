@@ -7506,6 +7506,7 @@
               "pool_liquidity_tax_bps": 1,
               "pruning_required": true,
               "queued_registrations": 1,
+              "spec_version": 1,
               "subnet_limit": 1,
               "subnets_in_cleanup": 1,
               "tao_removal": {
@@ -7743,6 +7744,7 @@
               "pool_liquidity_tax_bps": 1,
               "pruning_required": true,
               "queued_registrations": 1,
+              "spec_version": 1,
               "subnet_limit": 1,
               "subnets_in_cleanup": 1,
               "tao_removal": {
@@ -12780,6 +12782,7 @@
               "pool_liquidity_tax_bps": 1,
               "pruning_required": true,
               "queued_registrations": 1,
+              "spec_version": 1,
               "subnet_limit": 1,
               "subnets_in_cleanup": 1,
               "tao_removal": {
@@ -12978,6 +12981,16 @@
               "emission_effective_price": 0.5,
               "emission_enabled": false,
               "emission_flow_gate_multiplier": 0.5,
+              "emission_gate": {
+                "effective_price_tao": "example",
+                "final_weight": "example",
+                "flow_gate_multiplier": "example",
+                "flow_rank": 1,
+                "initial_funding_rao": "example",
+                "price_gate_multiplier": "example",
+                "raw_price_tao": "example",
+                "unmatured_rao": "example"
+              },
               "emission_share": 0.5,
               "excess_tao": 0.5,
               "first_emission_block": 5000000,
@@ -36695,6 +36708,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "spec_version": {
+            "$ref": "#/components/schemas/ChainU32",
+            "description": "Runtime spec version in this block's post-state, used for the pinned runtime API reads."
+          },
           "subnet_limit": {
             "anyOf": [
               {
@@ -43137,6 +43154,71 @@
                 "emission_enabled": {
                   "description": "PUBLISHED, NOT INFERRED. A subnet far enough below the bar has its gated share underflow to exactly 0, so an enabled-but-deeply-gated subnet and a disabled one both read final_share: 0 -- this flag is the only thing that separates them.",
                   "type": "boolean"
+                },
+                "emission_gate": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.",
+                      "properties": {
+                        "effective_price_tao": {
+                          "description": "Moving price in TAO per alpha after the maturity discount.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "final_weight": {
+                          "description": "Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "flow_gate_multiplier": {
+                          "description": "Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "flow_rank": {
+                          "description": "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "initial_funding_rao": {
+                          "description": "Remaining unmatured initial pool funding in rao used for the price discount.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "price_gate_multiplier": {
+                          "description": "Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "raw_price_tao": {
+                          "description": "Moving price in TAO per alpha before the maturity discount.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "unmatured_rao": {
+                          "description": "Unmatured liquid flow in rao, excluding initial pool funding.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "raw_price_tao",
+                        "unmatured_rao",
+                        "initial_funding_rao",
+                        "effective_price_tao",
+                        "price_gate_multiplier",
+                        "flow_rank",
+                        "flow_gate_multiplier",
+                        "final_weight"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "emission_share": {
                   "description": "Reconstructed v440 Stage-1 price share over the eligible non-root set at chain_state.block. This is distinct from the artifact-normalized emission_share on economics and legacy snapshot routes. It is not final TAO emission; inspect final_share and verification.verified.",
@@ -62612,6 +62694,64 @@
               "number",
               "null"
             ]
+          },
+          "emission_gate": {
+            "additionalProperties": false,
+            "description": "SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.",
+            "properties": {
+              "effective_price_tao": {
+                "description": "Moving price in TAO per alpha after the maturity discount.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "final_weight": {
+                "description": "Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "flow_gate_multiplier": {
+                "description": "Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "flow_rank": {
+                "description": "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "initial_funding_rao": {
+                "description": "Remaining unmatured initial pool funding in rao used for the price discount.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "price_gate_multiplier": {
+                "description": "Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "raw_price_tao": {
+                "description": "Moving price in TAO per alpha before the maturity discount.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "unmatured_rao": {
+                "description": "Unmatured liquid flow in rao, excluding initial pool funding.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "raw_price_tao",
+              "unmatured_rao",
+              "initial_funding_rao",
+              "effective_price_tao",
+              "price_gate_multiplier",
+              "flow_rank",
+              "flow_gate_multiplier",
+              "final_weight"
+            ],
+            "type": "object"
           },
           "emission_share": {
             "anyOf": [
@@ -94147,7 +94287,7 @@
     },
     "/api/v1/chain/emission-pipeline": {
       "get": {
-        "description": "Fetch the Finney emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the gate input (equal to the price share since Finney 506), the post-Hill-gate share, SubnetEmissionEnabled, the final share of block emission actually received, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the gate input, and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. EVERY SHARE IS RECONSTRUCTED, NOT READ: the chain publishes the inputs, not the decomposition. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item behind it; every value is pinned to `chain_state.block`; and the aggregate and individual share checks are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.",
+        "description": "Fetch the Finney emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the gate input (equal to the price share since Finney 506), the post-Hill-gate share, SubnetEmissionEnabled, the reconstructed final share of block emission, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the gate input, and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. From runtime 509, `emission_gate` carries the pinned runtime inspection when captured, with exact prices, maturity inputs in rao, both multipliers, flow rank and final weight. The runtime's `final_weight` is distinct from the reconstructed `final_share`. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item or runtime method behind it; every value is pinned to `chain_state.block`; and the aggregate and individual share checks are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.",
         "operationId": "emissionPipeline",
         "parameters": [
           {
