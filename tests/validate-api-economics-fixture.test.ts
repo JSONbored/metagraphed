@@ -25,6 +25,6 @@ test("the API fixture aligns runtime effective prices with its TAO channels (#14
     true,
     JSON.stringify(result.verification.checks),
   );
-  assert.equal(result.subnets[1]?.final_share, 0.25);
-  assert.equal(result.subnets[2]?.final_share, 0.75);
+  assert.equal(result.subnets[1]?.final_share, 1 / 3);
+  assert.equal(result.subnets[2]?.final_share, 2 / 3);
 });
