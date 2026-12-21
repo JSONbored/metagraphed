@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test } from "vitest";
 import { StateSyncSchema } from "../schemas-src/state-sync.ts";
+import { loadAccountLocks } from "../src/account-locks.ts";
 import { loadEmissionChanges } from "../src/emission-gate-changes.ts";
 import { selectedEmissionChangesStateStore } from "../src/emission-changes-state-store.ts";
 import {
@@ -126,6 +127,54 @@ describe("the census-backed stores", () => {
       store.rows("not-an-address"),
       /Invalid native account locks identity/,
     );
+  });
+
+  test("a partial lock refresh cannot change a measured balance or zero", async () => {
+    let calls = 0;
+    const store = createStateAccountLocksStore({
+      query: async <T>(text: string, values?: unknown[]) => {
+        calls++;
+        return run(db)<T>(text, values);
+      },
+    });
+    const load = (n: number) =>
+      loadAccountLocks({ ACCOUNT_LOCKS_STORE: store }, ss58(n));
+    const pass = (block: number, owner: number) => ({
+      family: "stake-locks",
+      ...read(block),
+      locks: [
+        {
+          coldkey: k(owner),
+          netuid: 3,
+          hotkey: k(9),
+          locked_mass: "5",
+          conviction: "1",
+          last_update: 7,
+        },
+      ],
+      hotkey_locks: [],
+      decaying: [],
+    });
+    await write(pass(100, 1));
+    const initial = await load(1);
+    assert.equal(initial?.rows[0]?.amount, "5");
+    assert.equal(initial?.captured_at, String(read(100).block_time));
+
+    const next = pass(200, 2);
+    await write({ ...next, chunk: { index: 0, count: 2 } });
+    assert.deepEqual(await load(1), initial);
+    assert.deepEqual(await load(2), {
+      rows: [],
+      captured_at: String(read(100).block_time),
+    });
+
+    await write({ ...next, chunk: { index: 1, count: 2 } });
+    assert.deepEqual(await load(1), {
+      rows: [],
+      captured_at: String(read(200).block_time),
+    });
+    assert.equal((await load(2))?.rows[0]?.amount, "5");
+    assert.equal(calls, 5, "one snapshot per load, including empty results");
   });
 
   test("alpha dividends join both items by hotkey, largest first", async () => {

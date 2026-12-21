@@ -27,19 +27,12 @@ interface Query {
   ): Promise<T[]>;
 }
 
-/** The newest block a family was observed whole at, in epoch ms (as text),
- * or null before its first pass. */
-async function observedMs(
-  state: Query,
-  family: string,
-): Promise<string | null> {
-  const [row] = await state.query<{ ms: string }>(
-    "SELECT (extract(epoch FROM observed_at) * 1000)::bigint::text AS ms " +
-      "FROM observations WHERE family = ?",
-    [family],
-  );
-  return row?.ms ?? null;
-}
+// A chunk can close the previous range before the pass completes. Read
+// the range containing the observation block and its stamp in one snapshot.
+const CAPTURED_AT =
+  "(extract(epoch FROM o.observed_at) * 1000)::bigint::text AS captured_at";
+const AT_OBSERVATION =
+  "valid_from <= o.block_number AND (valid_to IS NULL OR valid_to > o.block_number)";
 
 /** A finney address as its key's hex, or the refusal the app store gave. */
 function keyHex(value: string, what: string): string {
@@ -74,8 +67,9 @@ export function createStateChildKeysStore(
     const other = side === "parent" ? "child" : "parent";
     const ranges = await state.query<RangeRow>(
       "SELECT encode(parent, 'hex') AS parent, netuid, encode(child, 'hex') AS child, " +
-        "proportion::text AS proportion, valid_from::text AS valid_from FROM child_keys " +
-        `WHERE ${side} = decode(?, 'hex') ORDER BY valid_from DESC, netuid, ${other} LIMIT ?`,
+        "proportion::text AS proportion, r.valid_from::text AS valid_from FROM child_keys r " +
+        "JOIN observations o ON o.family = 'child_keys' AND r.valid_from <= o.block_number " +
+        `WHERE r.${side} = decode(?, 'hex') ORDER BY r.valid_from DESC, netuid, ${other} LIMIT ?`,
       [hex, CHILD_KEYS_HISTORY_ROW_CAP],
     );
     const blocks = [...new Set(ranges.map((row) => row.valid_from))];
@@ -112,58 +106,51 @@ export function createStateChildKeysStore(
   return Object.freeze({
     async takes(hotkey: string) {
       const hex = keyHex(hotkey, "childkey take");
-      const at = await observedMs(state, "takes");
-      if (at === null) return [];
-      const rows = await state.query<{ netuid: number; take: number }>(
-        "SELECT netuid, take FROM childkey_takes " +
-          "WHERE hotkey = decode(?, 'hex') AND valid_to IS NULL ORDER BY netuid",
+      return state.query<{ netuid: number; take: number; captured_at: string }>(
+        `SELECT netuid, take, ${CAPTURED_AT} FROM childkey_takes ` +
+          "JOIN observations o ON o.family = 'takes' " +
+          `WHERE hotkey = decode(?, 'hex') AND ${AT_OBSERVATION} ORDER BY netuid`,
         [hex],
       );
-      return rows.map((row) => ({ ...row, captured_at: at }));
     },
     async pending(parent: string) {
       const hex = keyHex(parent, "pending child keys");
-      const at = await observedMs(state, "child_keys");
-      if (at === null) return [];
       const rows = await state.query<{
         netuid: number;
         child: string;
         proportion: string;
         cool_down_block: string;
+        captured_at: string;
       }>(
         "SELECT netuid, encode(child, 'hex') AS child, proportion::text AS proportion, " +
-          "cool_down_block::text AS cool_down_block FROM pending_child_keys " +
-          "WHERE parent = decode(?, 'hex') AND valid_to IS NULL",
+          `cool_down_block::text AS cool_down_block, ${CAPTURED_AT} FROM pending_child_keys ` +
+          "JOIN observations o ON o.family = 'child_keys' " +
+          `WHERE parent = decode(?, 'hex') AND ${AT_OBSERVATION}`,
         [hex],
       );
       return rows
-        .map((row) => ({ ...row, child: ss58(row.child), captured_at: at }))
+        .map((row) => ({ ...row, child: ss58(row.child) }))
         .sort((a, b) => a.netuid - b.netuid || byText(a.child, b.child));
     },
     async threshold(parent: string) {
       const hex = keyHex(parent, "childkey threshold");
-      const at = await observedMs(state, "childkey_thresholds");
-      if (at === null) return [];
       // A parent in neither map holds no row.
-      const rows = await state.query<{
+      return state.query<{
         pending_check: boolean;
         suspended: boolean;
+        captured_at: string;
       }>(
-        "SELECT pending_check, suspended FROM childkey_thresholds " +
-          "WHERE parent = decode(?, 'hex') AND valid_to IS NULL",
+        `SELECT pending_check, suspended, ${CAPTURED_AT} FROM childkey_thresholds ` +
+          "JOIN observations o ON o.family = 'childkey_thresholds' " +
+          `WHERE parent = decode(?, 'hex') AND ${AT_OBSERVATION}`,
         [hex],
       );
-      return rows.map((row) => ({ ...row, captured_at: at }));
     },
     async historyByParent(parent: string) {
-      const hex = keyHex(parent, "child keys history");
-      if ((await observedMs(state, "child_keys")) === null) return [];
-      return history("parent", hex);
+      return history("parent", keyHex(parent, "child keys history"));
     },
     async historyByChild(child: string) {
-      const hex = keyHex(child, "child keys history");
-      if ((await observedMs(state, "child_keys")) === null) return [];
-      return history("child", hex);
+      return history("child", keyHex(child, "child keys history"));
     },
   });
 }

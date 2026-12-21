@@ -26,7 +26,7 @@ export interface AutostakeIncomingRow {
 }
 
 export interface AutostakeRead {
-  /** The block the producer last read both maps whole at (the older one). */
+  /** The block of the completed storage pass covering both maps. */
   block_number: number;
   /** One per subnet where the account set a destination as a coldkey: the
    * published `AutostakeDestination`, so a row cannot drift from the schema. */
@@ -39,8 +39,8 @@ export interface AutostakeRead {
 export const AUTOSTAKE_COLDKEY_CAP = 1000;
 
 export interface AutostakeStore {
-  /** The account's autostake state, or null before the producer has read
-   * both maps. */
+  /** The account's autostake state, or null unless both maps reflect the
+   * latest completed storage pass. */
   read(account: string): Promise<AutostakeRead | null>;
 }
 

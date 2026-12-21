@@ -9,8 +9,10 @@ import {
   GAMMA_DEPOSIT_SEED_BLOCK,
   StateSyncSchema,
 } from "../schemas-src/state-sync.ts";
+import { createStateAutostakeStore } from "../src/db/state-autostake.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
 import type { StateSyncStore } from "../src/state-sync-store.ts";
 
 const k = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -374,6 +376,54 @@ describe("the storage writer lands passes in the state schema", () => {
       ),
       [{ observed: "300" }],
     );
+  });
+
+  test("autostake reads only maps from the latest completed storage pass", async () => {
+    const autostake = createStateAutostakeStore({ query: run(db) });
+    const ss58 = (n: number) =>
+      encodeAccountId32(Uint8Array.from(Buffer.from(k(n).slice(2), "hex")))!;
+    const account = ss58(1);
+    const destination = (block: number, entries: object[]) =>
+      storage(block, "SubtensorModule", "AutoStakeDestination", entries, {
+        count: 3,
+      });
+    const incoming = (block: number) =>
+      storage(block, "SubtensorModule", "AutoStakeDestinationColdkeys", [], {
+        index: 1,
+        count: 3,
+      });
+    const last = (block: number) =>
+      storage(block, "Aura", "Authorities", [], { index: 2, count: 3 });
+
+    const row = entry("0x01", k(2), { accounts: [k(1)], netuid: 4 });
+    await write(destination(100, [row]));
+    await write(incoming(100));
+    assert.equal(await autostake.read(account), null, "no completed pass");
+    await write(last(100));
+    assert.deepEqual(await autostake.read(account), {
+      block_number: 100,
+      destinations: [{ netuid: 4, hotkey: ss58(2) }],
+      incoming: [],
+    });
+
+    await write(destination(200, []));
+    assert.equal(await autostake.read(account), null, "different map blocks");
+    await write(incoming(200));
+    await assert.rejects(
+      write({ ...last(200), entries: [row, row], total: 2 }),
+      /names 0x01 twice/,
+    );
+    assert.equal(await autostake.read(account), null, "failed final chunk");
+    await write(last(200));
+    assert.deepEqual(await autostake.read(account), {
+      block_number: 200,
+      destinations: [],
+      incoming: [],
+    });
+
+    // A runtime dropping the maps leaves both item rows at the old block.
+    await write(storage(300, "Aura", "Authorities", []));
+    assert.equal(await autostake.read(account), null, "both maps stale");
   });
 
   test("a chunk's entries lie in its range, each once", async () => {

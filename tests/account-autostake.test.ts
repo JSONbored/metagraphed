@@ -203,6 +203,14 @@ describe("createStateAutostakeStore", () => {
     assert.equal(await createStateAutostakeStore(state).read(ACCOUNT), null);
   });
 
+  test("maps from different blocks do not describe a single reading", async () => {
+    const state = fakeState([
+      item("AutoStakeDestination"),
+      item("AutoStakeDestinationColdkeys", "9645000"),
+    ]);
+    assert.equal(await createStateAutostakeStore(state).read(ACCOUNT), null);
+  });
+
   test("one bounded read through the accounts index, values as SS58", async () => {
     const state = fakeState([
       {
@@ -213,20 +221,20 @@ describe("createStateAutostakeStore", () => {
       },
       {
         item: "AutoStakeDestinationColdkeys",
-        block: "9645000",
+        block: "9646000",
         netuid: 9,
         value: JSON.stringify([`0x${COLDKEY_HEX}`]),
       },
       // The chain keeps an emptied list: no incoming there.
       {
         item: "AutoStakeDestinationColdkeys",
-        block: "9645000",
+        block: "9646000",
         netuid: 11,
         value: "[]",
       },
     ]);
     const read = await createStateAutostakeStore(state).read(ACCOUNT);
-    assert.deepEqual(read, { ...READ, block_number: 9_645_000 });
+    assert.deepEqual(read, READ);
     assert.equal(state.calls.length, 1);
     assert.deepEqual(state.calls[0]!.values, [ACCOUNT_HEX]);
     assert.match(

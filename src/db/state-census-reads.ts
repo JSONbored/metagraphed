@@ -11,8 +11,8 @@
 import type { AccountLocksStore } from "../account-locks-store.ts";
 import type { EmissionChangesStateStore } from "../emission-changes-state-store.ts";
 import { mechanismShares } from "../chain-gamma-capture.ts";
-import { isFinneySs58Address } from "../finney-ss58.ts";
-import { decodeSs58, encodeAccountId32 } from "../ss58.ts";
+import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
+import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetAlphaDividendsStore } from "../subnet-alpha-dividends-store.ts";
 import type { SubnetMechanismsStore } from "../subnet-mechanisms-store.ts";
 import { SUBNET_ALPHA_DIVIDENDS_ROW_CAP } from "../pg-subnet-alpha-dividends.ts";
@@ -46,39 +46,40 @@ const byText = (left: string, right: string) =>
   Number(left > right) - Number(left < right);
 
 export function createStateAccountLocksStore(state: Query): AccountLocksStore {
+  async function read(coldkey: string) {
+    if (!isFinneySs58Address(coldkey))
+      throw new TypeError("Invalid native account locks identity");
+    // The left join dates a measured zero in the same snapshot as the rows.
+    // The old range remains valid until the next pass completes.
+    const result = await state.query<{
+      hotkey: string | null;
+      netuid: number | null;
+      amount: string | null;
+      captured_at: string;
+    }>(
+      "SELECT encode(hotkey, 'hex') AS hotkey, netuid, locked_mass::text AS amount, " +
+        "(extract(epoch FROM o.observed_at) * 1000)::bigint::text AS captured_at " +
+        "FROM observations o LEFT JOIN stake_locks ON coldkey = decode(?, 'hex') " +
+        "AND valid_from <= o.block_number AND (valid_to IS NULL OR valid_to > o.block_number) " +
+        "WHERE o.family = 'stake_locks'",
+      [Buffer.from(accountIdFromSs58(coldkey)!).toString("hex")],
+    );
+    const rows = result
+      .filter((row) => row.hotkey !== null)
+      .map((row) => ({
+        hotkey: ss58(row.hotkey!),
+        netuid: Number(row.netuid),
+        kind: "Lock",
+        amount: row.amount,
+        maturity_block: null,
+        captured_at: row.captured_at,
+      }))
+      .sort((a, b) => a.netuid - b.netuid || byText(a.hotkey, b.hotkey));
+    return { rows, captured_at: result[0]?.captured_at ?? null };
+  }
   return {
-    async rows(coldkey: string) {
-      const at = await observedMs(state, "stake_locks");
-      if (at === null) {
-        // The identity bound the app store enforced before its read.
-        if (!isFinneySs58Address(coldkey))
-          throw new TypeError("Invalid native account locks identity");
-        return [];
-      }
-      const decoded = decodeSs58(coldkey);
-      if (!decoded)
-        throw new TypeError("Invalid native account locks identity");
-      const rows = await state.query<{
-        hotkey: string;
-        netuid: number;
-        amount: string;
-      }>(
-        "SELECT encode(hotkey, 'hex') AS hotkey, netuid, locked_mass::text AS amount " +
-          "FROM stake_locks WHERE coldkey = decode(?, 'hex') AND valid_to IS NULL",
-        [Buffer.from(decoded.publicKey).toString("hex")],
-      );
-      // `kind` spells the storage item, as the table this replaces did.
-      return rows
-        .map((row) => ({
-          hotkey: ss58(row.hotkey),
-          netuid: Number(row.netuid),
-          kind: "Lock",
-          amount: row.amount,
-          maturity_block: null,
-          captured_at: at,
-        }))
-        .sort((a, b) => a.netuid - b.netuid || byText(a.hotkey, b.hotkey));
-    },
+    read,
+    rows: async (coldkey) => (await read(coldkey)).rows,
     capturedAt: () => observedMs(state, "stake_locks"),
   };
 }
