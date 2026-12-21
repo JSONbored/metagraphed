@@ -11,6 +11,13 @@ export interface DirectoryNominatorRow extends Record<string, unknown> {
   scan_at: number | null;
 }
 export interface NeuronSummaryStore {
+  /** The completion clock and its exact membership in one read. A newer
+   * walk keeps the clock, but rows are null until it completes. No state
+   * receipt yet returns null and leaves the document stores in charge. */
+  observedPass?(): Promise<{
+    capturedAt: number;
+    rows: Record<string, unknown>[] | null;
+  } | null>;
   completeRows(): Promise<Record<string, unknown>[]>;
   nominatorCounts(hotkeys: readonly string[]): Promise<DirectoryNominatorRow[]>;
   dailyValidators(

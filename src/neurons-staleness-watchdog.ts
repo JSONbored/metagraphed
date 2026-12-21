@@ -54,8 +54,8 @@ export const NEURONS_STALENESS_THRESHOLD_MS = missedTicksMs("metagraph", 3);
  *
  * ## What this watchdog actually measures
  *
- * `now - MAX(captured_at)`, where `captured_at` is the PRODUCER's clock but
- * the row is only in the table once it has been WRITTEN. So the age is
+ * Age since the latest completed observation on the producer’s clock. The
+ * row is only in the table once it has been WRITTEN. So the age is
  * producer lag plus write-visibility lag, and until 2026-08-11 the second term
  * was ~zero because every lane wrote straight through.
  *
@@ -176,11 +176,9 @@ export async function runNeuronsStalenessWatchdog(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  // The native neuron state, the same two stores the neurons routes and the
-  // subnet lifecycle lane read: the newest capture stamp from the live store,
-  // and the netuids of the newest COMPLETE pass from the summary store. The
-  // Neon `neurons` table this once read is not in the native schema, so the
-  // watchdog returned here every tick and recorded no verdict at all.
+  // Use the completion clock even while the next walk has made the
+  // current rows ineligible for a complete coverage count. Older stores
+  // without a separate receipt clock use their newest capture.
   const live = selectedNeuronLiveStore(env);
   const summary = selectedNeuronSummaryStore(env);
   if (!live || !summary) return { ok: false, reason: "no store bound" };
@@ -188,9 +186,36 @@ export async function runNeuronsStalenessWatchdog(
   const thresholdMs = neuronsStalenessThresholdMs(env);
 
   try {
+    const pass = await summary.observedPass?.();
+    const checkedAt = now();
+    if (
+      pass?.rows === null &&
+      pass.capturedAt > 0 &&
+      checkedAt - pass.capturedAt <= thresholdMs
+    ) {
+      // A fresh completion followed by a walk still landing chunks gives
+      // no current membership to count. Sustained unknowns are monitored
+      // by the lane alarm. An expired completion still alarms below.
+      const age = checkedAt - pass.capturedAt;
+      await recordLaneVerdict(laneHealthStore(env, deps.laneHealthDb), {
+        lane: "neurons-staleness",
+        verdict: "unknown",
+        age_ms: age,
+        detail: "Metagraph walk in progress. Coverage unavailable.",
+        checked_at: checkedAt,
+      });
+      return {
+        ok: true,
+        alerted: false,
+        reason: "in_progress",
+        latest_captured_at: pass.capturedAt,
+        age_ms: age,
+        covered_netuids: null,
+      };
+    }
     const [newest, complete, membership] = await Promise.all([
-      live.newestCapture(),
-      summary.completeRows(),
+      pass ? pass.capturedAt : live.newestCapture(),
+      pass ? (pass.rows ?? []) : summary.completeRows(),
       selectedSubnetStateStore(env)
         ?.owners()
         .catch(() => null),
@@ -221,34 +246,24 @@ export async function runNeuronsStalenessWatchdog(
       latestCapturedAtMs: Number.isFinite(newest) && newest > 0 ? newest : null,
       coveredNetuids: covered,
       totalNetuids: known ? active.size : covered,
-      nowMs: now(),
+      nowMs: checkedAt,
       thresholdMs,
       coverageFloorNetuids,
     });
     if (verdict.stale) {
-      // The two faults get different wording on purpose -- "the Container
-      // stopped" and "the Container is running and the scan is not finishing"
-      // send whoever reads the alert to different places.
+      // A newer walk can temporarily prevent verifying membership, even
+      // when the previous pass is recent. Do not infer a producer failure.
       const age =
         verdict.age_ms === null
-          ? "no rows at all"
+          ? "unknown (no capture timestamp)"
           : `${(verdict.age_ms / 60_000).toFixed(1)} min old`;
-      // NAMES WHAT WAS MEASURED, NOT A CAUSE IT DID NOT CHECK (#10665). This
-      // used to end "the poller Container has missed at least three ticks",
-      // which is one of two explanations and the watchdog can tell them apart
-      // from neither end: it reads the table, so a producer that stopped and a
-      // write path that is holding rows are the same observation. It said the
-      // first for three hours on 2026-08-11 while the truth was the second,
-      // and an alert that asserts a cause sends its reader to the wrong place
-      // before they have read the second line.
-      const suspects = "the poller Container has stopped capturing";
       const population = known
         ? `of ${verdict.total_netuids} active networks`
         : "networks (active population unavailable)";
       const message =
         verdict.reason === "partial"
-          ? `neurons lane truncated: the newest pass covered only ${verdict.covered_netuids} ${population} against a floor of ${verdict.coverage_floor_netuids} (newest stamp ${age}) -- the capture is RECENT and PARTIAL, so every route over a subnet the scan never reached is serving a pass-old metagraph behind a MAX(captured_at) that just advanced`
-          : `neurons lane stalled: the newest READABLE snapshot is ${age} (threshold ${thresholdMs / 60_000} min) -- ${suspects}`;
+          ? `Incomplete neuron coverage. Verified ${verdict.covered_netuids} ${population} against a floor of ${verdict.coverage_floor_netuids} (capture ${age}).`
+          : `Neuron capture age is ${age} (threshold ${thresholdMs / 60_000} min).`;
       await record(env, {
         error: new Error(message),
         route: "watchdog:neurons-staleness",
@@ -264,12 +279,15 @@ export async function runNeuronsStalenessWatchdog(
       lane: "neurons-staleness",
       verdict: verdict.stale ? "stale" : "ok",
       age_ms: verdict.age_ms,
-      detail: laneVerdictDetail(verdict.reason, {
-        covered: verdict.covered_netuids,
-        total: verdict.total_netuids,
-        floor: verdict.coverage_floor_netuids,
-      }),
-      checked_at: now(),
+      detail:
+        pass?.rows === null
+          ? "Metagraph walk in progress. No fresh completion."
+          : laneVerdictDetail(verdict.reason, {
+              covered: verdict.covered_netuids,
+              total: verdict.total_netuids,
+              floor: verdict.coverage_floor_netuids,
+            }),
+      checked_at: checkedAt,
     });
     // `ok` describes whether the TICK ran, not whether the lane is fresh.
     return {
@@ -277,6 +295,9 @@ export async function runNeuronsStalenessWatchdog(
       alerted: verdict.stale,
       membership_known: known,
       ...verdict,
+      ...(pass?.rows === null
+        ? { covered_netuids: null, total_netuids: known ? active.size : null }
+        : {}),
     };
   } catch (err) {
     return {

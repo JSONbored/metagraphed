@@ -196,6 +196,36 @@ describe("the lane tick", () => {
     }),
   });
 
+  test("an in-progress walk defers the diff until the completed membership is available", async () => {
+    const rows = active.map((netuid) => ({ netuid, block_number: 8_800_000 }));
+    const store = (ready: boolean) => ({
+      ...withMembership(active),
+      NEURON_SUMMARY_STORE: {
+        ...summaryStore(),
+        completeRows: async () => {
+          throw new Error("Unpinned membership read");
+        },
+        observedPass: async () => ({
+          capturedAt: 1_800_000_000_000,
+          rows: ready ? rows : null,
+        }),
+      },
+    });
+    const waiting = await runSubnetLifecycleLane(store(false));
+    assert.equal(waiting.reason, "in_progress");
+    assert.equal(waiting.alerted, false);
+    assert.equal(verdict().verdict, "unknown");
+    assert.equal(inserts().length, 0);
+    answer(
+      active,
+      active.map((id) => [id, "registered"]),
+    );
+    const completed = await runSubnetLifecycleLane(store(true));
+    assert.equal(completed.events, 0);
+    assert.equal(completed.alerted, false);
+    assert.equal(inserts().length, 0);
+  });
+
   test("a missing or substituted ID above the floor cannot become a departure", async () => {
     const known: [number, string][] = active.map((id) => [id, "registered"]);
     const swapped = active.map((n) => (n === 256 ? 7 : n));
