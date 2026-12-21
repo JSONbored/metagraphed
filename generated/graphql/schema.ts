@@ -1493,6 +1493,16 @@ type SubnetEconomics {
   moving_price_pinned: Float
 
   """
+  SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+  """
+  emission_gate: SubnetEconomicsEmissionGate
+
+  """
+  SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown.
+  """
+  credited_flow: SubnetEconomicsCreditedFlow
+
+  """
   From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition.
   """
   emission_effective_price: Float
@@ -1521,6 +1531,66 @@ type SubnetEconomics {
   tao_in_pool_tao: Float
   total_stake_alpha: Float
   validator_count: Int!
+}
+
+"""
+SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+"""
+type SubnetEconomicsEmissionGate {
+  """Moving price in TAO per alpha before the maturity discount."""
+  raw_price_tao: String!
+
+  """Unmatured liquid flow in rao, excluding initial pool funding."""
+  unmatured_rao: String!
+
+  """
+  Remaining unmatured initial pool funding in rao used for the price discount.
+  """
+  initial_funding_rao: String!
+
+  """Moving price in TAO per alpha after the maturity discount."""
+  effective_price_tao: String!
+
+  """
+  Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.
+  """
+  price_gate_multiplier: String!
+
+  """
+  One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
+  """
+  flow_rank: Int!
+
+  """
+  Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.
+  """
+  flow_gate_multiplier: String!
+
+  """
+  Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.
+  """
+  final_weight: String!
+}
+
+"""
+SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown.
+"""
+type SubnetEconomicsCreditedFlow {
+  """N, signed decaying net traded rao as an exact integer."""
+  net_rao: String!
+
+  """U, unmatured flow including pending covers in rao (unsigned Q64.64)."""
+  unmatured_rao: String!
+
+  """
+  R, signed credited flow in rao from the runtime's saturating N minus U calculation (I96F32), before any ranking normalization.
+  """
+  credited_rao: String!
+
+  """
+  One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
+  """
+  flow_rank: Int!
 }
 
 type Surface {
@@ -7199,6 +7269,11 @@ type EmissionPipelineChainState {
   block: Int!
 
   """
+  Runtime spec version in this block's post-state, used for the pinned runtime API reads.
+  """
+  spec_version: Float
+
+  """
   The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg.
   """
   block_hash: String!
@@ -7212,6 +7287,11 @@ type EmissionPipelineChainState {
   A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting.
   """
   emission_bar_rank: Int
+
+  """
+  Effective parameters from SubnetInfoRuntimeApi.get_flow_params at chain_state.block from runtime 509. Fixed-point values and u64 integers are exact decimal strings. Omitted when unavailable.
+  """
+  flow_params: ChainStateFlowParams
 
   """
   SubtensorModule.PriceGateEnabled at this block (runtime 509+). The default is true. Older captures may omit this field.
@@ -7277,6 +7357,40 @@ type EmissionPipelineChainState {
 }
 
 """
+Effective parameters from SubnetInfoRuntimeApi.get_flow_params at chain_state.block from runtime 509. Fixed-point values and u64 integers are exact decimal strings. Omitted when unavailable.
+"""
+type ChainStateFlowParams {
+  """First block of forward-only flow accounting, null when unset."""
+  start_block: String
+  price_gate_enabled: Boolean!
+  flow_gate_enabled: Boolean!
+
+  """Strength of the moving price maturity discount."""
+  price_maturity_lambda: String!
+
+  """Credited flow decay period in blocks."""
+  decay_rate: String!
+
+  """Purchase maturity period in blocks."""
+  maturity_rate: String!
+  bar_rank: Int!
+  bar_quantile: String!
+
+  """Effective price gate exponent including the runtime default."""
+  gate_exponent: String!
+
+  """Flow gate temperature in ranks."""
+  temperature: String!
+  burn_bonus_bps: String!
+  flow_lock_bonus_bps: String!
+
+  """Minimum interest duration in blocks on voluntary short close."""
+  short_min_hold: String!
+  cover_cap_bps: String!
+  pending_cover_bps: String!
+}
+
+"""
 How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures.
 """
 type ChainStateTaoRemoval {
@@ -7309,13 +7423,13 @@ type ChainStateLending {
   long_yield_multiplier: Float!
 
   """
-  Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms.
+  Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). From runtime 508 only long positions use an APR floor. Long terms include buy longs. Both rate formulas ignore the deprecated yield margin. Actual interest depends on the subnet and position. Older observations may omit terms.
   """
   terms: ChainStateLendingTerms
 }
 
 """
-Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms.
+Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). From runtime 508 only long positions use an APR floor. Long terms include buy longs. Both rate formulas ignore the deprecated yield margin. Actual interest depends on the subnet and position. Older observations may omit terms.
 """
 type ChainStateLendingTerms {
   short_cover_bps: Float!
@@ -7324,9 +7438,17 @@ type ChainStateLendingTerms {
   long_dump_cover_bps: Float!
   max_long_share_bps: Float!
   max_long_duration_blocks: Float!
+
+  """
+  Long APR floor in basis points. The base rate is the greater of this floor and the long yield multiplier times the root proportion, subject to the long rate cap. Applies to longs and buy longs.
+  """
   long_apr_bps: Float!
   long_rate_cap_bps: Float!
   min_notional_rao: String!
+
+  """
+  Short APR floor in basis points through runtime 507. From runtime 508 this setting is retained for compatibility and has no effect on interest. Shorts use measured staker yield, falling back to the short yield multiplier times the root proportion when the yield EMA is absent. Utilization scales the capped yield toward the short rate cap.
+  """
   short_apr_bps: Float!
   deprecated_yield_margin_bps: Float!
   short_rate_cap_bps: Float!
@@ -8673,6 +8795,16 @@ type OpportunityEntry {
   registration_allowed: Boolean
   registration_cost_tao: Float
   slug: String
+
+  """
+  SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+  """
+  emission_gate: SubnetEconomicsEmissionGate
+
+  """
+  SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown.
+  """
+  credited_flow: SubnetEconomicsCreditedFlow
 
   """
   From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition.
@@ -10861,6 +10993,8 @@ type SubnetEmissionDecomposition {
   SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.
   """
   moving_price: Float
+  emission_gate: EmissionPipelineArtifactSubnetsEmissionGate
+  credited_flow: EmissionPipelineArtifactSubnetsCreditedFlow
 
   """
   Reconstructed v440 Stage-1 price share over the eligible non-root set at chain_state.block. This is distinct from the artifact-normalized emission_share on economics and legacy snapshot routes. It is not final TAO emission; inspect final_share and verification.verified.
@@ -10911,6 +11045,66 @@ type SubnetEmissionDecomposition {
   liquidity_fraction: Float
   alpha_in_emission: Float
   alpha_out_emission: Float
+}
+
+"""
+SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.
+"""
+type EmissionPipelineArtifactSubnetsEmissionGate {
+  """Moving price in TAO per alpha before the maturity discount."""
+  raw_price_tao: String!
+
+  """Unmatured liquid flow in rao, excluding initial pool funding."""
+  unmatured_rao: String!
+
+  """
+  Remaining unmatured initial pool funding in rao used for the price discount.
+  """
+  initial_funding_rao: String!
+
+  """Moving price in TAO per alpha after the maturity discount."""
+  effective_price_tao: String!
+
+  """
+  Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.
+  """
+  price_gate_multiplier: String!
+
+  """
+  One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
+  """
+  flow_rank: Int!
+
+  """
+  Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.
+  """
+  flow_gate_multiplier: String!
+
+  """
+  Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.
+  """
+  final_weight: String!
+}
+
+"""
+SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown.
+"""
+type EmissionPipelineArtifactSubnetsCreditedFlow {
+  """N, signed decaying net traded rao as an exact integer."""
+  net_rao: String!
+
+  """U, unmatured flow including pending covers in rao (unsigned Q64.64)."""
+  unmatured_rao: String!
+
+  """
+  R, signed credited flow in rao from the runtime's saturating N minus U calculation (I96F32), before any ranking normalization.
+  """
+  credited_rao: String!
+
+  """
+  One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
+  """
+  flow_rank: Int!
 }
 
 """

@@ -119,6 +119,9 @@ export function createSubtensorPinnedStorage(
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? 20_000;
   let rpcId = 0;
+  // Economics and lending inspect the same immutable post-state. Retain one
+  // successful read per reader, keyed by the exact hash (including on forks).
+  let lastRuntime: { blockHash: string; spec: number } | undefined;
 
   async function call<T>(method: string, params: unknown[]): Promise<T> {
     // The incrementing id is carried through rather than dropped -- see
@@ -148,6 +151,7 @@ export function createSubtensorPinnedStorage(
   return {
     readKeys,
     async runtimeSpec(blockHash) {
+      if (lastRuntime?.blockHash === blockHash) return lastRuntime.spec;
       const version = await call<{ specVersion: number }>(
         "state_getRuntimeVersion",
         [blockHash],
@@ -155,6 +159,7 @@ export function createSubtensorPinnedStorage(
       if (!Number.isSafeInteger(version.specVersion)) {
         throw new Error("Missing runtime spec");
       }
+      lastRuntime = { blockHash, spec: version.specVersion };
       return version.specVersion;
     },
     async pinHead(finalized = false): Promise<PinnedBlock> {

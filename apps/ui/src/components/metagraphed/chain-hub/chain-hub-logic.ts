@@ -343,13 +343,38 @@ export function verifiedPipeline(sample: EmissionPipeline | undefined) {
     : null;
 }
 
-export function gateLabel({ chain_state: state }: EmissionPipeline): string {
+function priceGateRule(state: EmissionPipeline["chain_state"], measured = false): string {
   const rank = state.emission_bar_rank;
-  if (rank != null && rank > 0) return `Gate rank ${formatNumber(rank)}`;
-  if (rank === 0 && state.emission_bar_quantile != null) {
-    return `Cumulative share ${fmtShare(state.emission_bar_quantile)}`;
+  if (rank != null && rank > 0) {
+    return `${measured ? "Price gate" : "Gate"} rank ${formatNumber(rank)}`;
   }
-  return "Gate rule unavailable";
+  if (rank === 0 && state.emission_bar_quantile != null) {
+    return `${measured ? "Price gate · " : ""}Cumulative share ${fmtShare(state.emission_bar_quantile)}`;
+  }
+  return measured ? "Price gate on" : "Gate rule unavailable";
+}
+
+export function gateLabel({ chain_state: state }: EmissionPipeline): string {
+  // Finney 509 added independent switches. A stored bar rank alone no longer
+  // tells us whether the price gate was active.
+  const legacy =
+    state.spec_version == null
+      ? state.block != null && state.block < 9_750_433
+      : state.spec_version < 509;
+  if (legacy) return priceGateRule(state);
+  const price = state.emission_price_gate_enabled;
+  const flow = state.emission_flow_gate_enabled;
+  const maturity = state.emission_price_maturity_lambda;
+  const labels = [
+    price == null
+      ? "Price gate unavailable"
+      : price
+        ? priceGateRule(state, true)
+        : "Price gate off",
+    flow == null ? "Flow gate unavailable" : flow ? "Flow gate on" : "Flow gate off",
+  ];
+  if (maturity != null) labels.push(`Maturity λ ${formatNumber(maturity)}`);
+  return labels.join(" · ");
 }
 
 /**
@@ -386,11 +411,11 @@ export function pipelineRails(
       href: `/subnets/${subnet.netuid}`,
       detail: [
         { key: "raw", label: "Price share", value: fmtShare(subnet.emission_share, 3) },
-        { key: "weighted", label: "Gate input", value: fmtShare(subnet.weighted_share, 3) },
-        { key: "gated", label: "After the gate", value: fmtShare(subnet.gated_share, 3) },
+        { key: "weighted", label: "Price gate input", value: fmtShare(subnet.weighted_share, 3) },
+        { key: "gated", label: "After price gate", value: fmtShare(subnet.gated_share, 3) },
         {
           key: "delta",
-          label: "Gate gave/took",
+          label: "Price gate change",
           value:
             typeof subnet.gate_delta === "number"
               ? `${subnet.gate_delta >= 0 ? "+" : ""}${formatPct(subnet.gate_delta, 3)}`

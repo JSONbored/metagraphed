@@ -7503,6 +7503,23 @@
               "emission_gate_exponent": 1,
               "emission_price_gate_enabled": false,
               "emission_price_maturity_lambda": 0.5,
+              "flow_params": {
+                "bar_quantile": "0.75",
+                "bar_rank": 1,
+                "burn_bonus_bps": "1844674407370955161",
+                "cover_cap_bps": "1844674407370955161",
+                "decay_rate": "1844674407370955161",
+                "flow_gate_enabled": false,
+                "flow_lock_bonus_bps": "1844674407370955161",
+                "gate_exponent": "0.75",
+                "maturity_rate": "1844674407370955161",
+                "pending_cover_bps": "1844674407370955161",
+                "price_gate_enabled": false,
+                "price_maturity_lambda": "0.75",
+                "short_min_hold": "1844674407370955161",
+                "start_block": "1844674407370955161",
+                "temperature": "0.75"
+              },
               "lending": {
                 "buy_longing_enabled": false,
                 "long_yield_multiplier": 1,
@@ -7516,6 +7533,7 @@
               "pool_liquidity_tax_bps": 1,
               "pruning_required": true,
               "queued_registrations": 1,
+              "spec_version": 1,
               "subnet_limit": 1,
               "subnets_in_cleanup": 1,
               "tao_removal": {
@@ -7740,6 +7758,23 @@
               "emission_gate_exponent": 1,
               "emission_price_gate_enabled": false,
               "emission_price_maturity_lambda": 0.5,
+              "flow_params": {
+                "bar_quantile": "0.75",
+                "bar_rank": 1,
+                "burn_bonus_bps": "1844674407370955161",
+                "cover_cap_bps": "1844674407370955161",
+                "decay_rate": "1844674407370955161",
+                "flow_gate_enabled": false,
+                "flow_lock_bonus_bps": "1844674407370955161",
+                "gate_exponent": "0.75",
+                "maturity_rate": "1844674407370955161",
+                "pending_cover_bps": "1844674407370955161",
+                "price_gate_enabled": false,
+                "price_maturity_lambda": "0.75",
+                "short_min_hold": "1844674407370955161",
+                "start_block": "1844674407370955161",
+                "temperature": "0.75"
+              },
               "lending": {
                 "buy_longing_enabled": false,
                 "long_yield_multiplier": 1,
@@ -7753,6 +7788,7 @@
               "pool_liquidity_tax_bps": 1,
               "pruning_required": true,
               "queued_registrations": 1,
+              "spec_version": 1,
               "subnet_limit": 1,
               "subnets_in_cleanup": 1,
               "tao_removal": {
@@ -12777,6 +12813,23 @@
               "emission_gate_exponent": 1,
               "emission_price_gate_enabled": false,
               "emission_price_maturity_lambda": 0.5,
+              "flow_params": {
+                "bar_quantile": "0.75",
+                "bar_rank": 1,
+                "burn_bonus_bps": "1844674407370955161",
+                "cover_cap_bps": "1844674407370955161",
+                "decay_rate": "1844674407370955161",
+                "flow_gate_enabled": false,
+                "flow_lock_bonus_bps": "1844674407370955161",
+                "gate_exponent": "0.75",
+                "maturity_rate": "1844674407370955161",
+                "pending_cover_bps": "1844674407370955161",
+                "price_gate_enabled": false,
+                "price_maturity_lambda": "0.75",
+                "short_min_hold": "1844674407370955161",
+                "start_block": "1844674407370955161",
+                "temperature": "0.75"
+              },
               "lending": {
                 "buy_longing_enabled": false,
                 "long_yield_multiplier": 1,
@@ -12790,6 +12843,7 @@
               "pool_liquidity_tax_bps": 1,
               "pruning_required": true,
               "queued_registrations": 1,
+              "spec_version": 1,
               "subnet_limit": 1,
               "subnets_in_cleanup": 1,
               "tao_removal": {
@@ -12984,10 +13038,26 @@
               "basket_live_alpha_rao": "1250000000000",
               "basket_sell_rate_u64f64": "1250000000000",
               "block": 5000000,
+              "credited_flow": {
+                "credited_rao": "-0.25",
+                "flow_rank": 1,
+                "net_rao": "-1000",
+                "unmatured_rao": "0.75"
+              },
               "cumulative_tao_emission_rao": "1250000000000",
               "emission_effective_price": 0.5,
               "emission_enabled": false,
               "emission_flow_gate_multiplier": 0.5,
+              "emission_gate": {
+                "effective_price_tao": "0.75",
+                "final_weight": "0.75",
+                "flow_gate_multiplier": "0.75",
+                "flow_rank": 1,
+                "initial_funding_rao": "0.75",
+                "price_gate_multiplier": "0.75",
+                "raw_price_tao": "0.75",
+                "unmatured_rao": "0.75"
+              },
               "emission_share": 0.5,
               "excess_tao": 0.5,
               "first_emission_block": 5000000,
@@ -36622,6 +36692,103 @@
               "null"
             ]
           },
+          "flow_params": {
+            "additionalProperties": false,
+            "description": "Effective parameters from SubnetInfoRuntimeApi.get_flow_params at chain_state.block from runtime 509. Fixed-point values and u64 integers are exact decimal strings. Omitted when unavailable.",
+            "properties": {
+              "bar_quantile": {
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "bar_rank": {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "burn_bonus_bps": {
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              "cover_cap_bps": {
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              "decay_rate": {
+                "description": "Credited flow decay period in blocks.",
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              "flow_gate_enabled": {
+                "type": "boolean"
+              },
+              "flow_lock_bonus_bps": {
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              "gate_exponent": {
+                "description": "Effective price gate exponent including the runtime default.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "maturity_rate": {
+                "description": "Purchase maturity period in blocks.",
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              "pending_cover_bps": {
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              "price_gate_enabled": {
+                "type": "boolean"
+              },
+              "price_maturity_lambda": {
+                "description": "Strength of the moving price maturity discount.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "short_min_hold": {
+                "description": "Minimum interest duration in blocks on voluntary short close.",
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              "start_block": {
+                "anyOf": [
+                  {
+                    "pattern": "^(0|[1-9][0-9]{0,19})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "First block of forward-only flow accounting, null when unset."
+              },
+              "temperature": {
+                "description": "Flow gate temperature in ranks.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "start_block",
+              "price_gate_enabled",
+              "flow_gate_enabled",
+              "price_maturity_lambda",
+              "decay_rate",
+              "maturity_rate",
+              "bar_rank",
+              "bar_quantile",
+              "gate_exponent",
+              "temperature",
+              "burn_bonus_bps",
+              "flow_lock_bonus_bps",
+              "short_min_hold",
+              "cover_cap_bps",
+              "pending_cover_bps"
+            ],
+            "type": "object"
+          },
           "lending": {
             "additionalProperties": false,
             "description": "Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.",
@@ -36646,11 +36813,14 @@
               },
               "terms": {
                 "additionalProperties": false,
-                "description": "Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms.",
+                "description": "Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). From runtime 508 only long positions use an APR floor. Long terms include buy longs. Both rate formulas ignore the deprecated yield margin. Actual interest depends on the subnet and position. Older observations may omit terms.",
                 "properties": {
                   "charge_interval_blocks": { "$ref": "#/components/schemas/ChainU32" },
                   "deprecated_yield_margin_bps": { "$ref": "#/components/schemas/ChainU32" },
-                  "long_apr_bps": { "$ref": "#/components/schemas/ChainU32" },
+                  "long_apr_bps": {
+                    "$ref": "#/components/schemas/ChainU32",
+                    "description": "Long APR floor in basis points. The base rate is the greater of this floor and the long yield multiplier times the root proportion, subject to the long rate cap. Applies to longs and buy longs."
+                  },
                   "long_dump_cover_bps": { "$ref": "#/components/schemas/ChainU32" },
                   "long_rate_cap_bps": { "$ref": "#/components/schemas/ChainU32" },
                   "max_long_duration_blocks": { "$ref": "#/components/schemas/ChainU32" },
@@ -36661,7 +36831,10 @@
                     "pattern": "^(0|[1-9][0-9]*)$",
                     "type": "string"
                   },
-                  "short_apr_bps": { "$ref": "#/components/schemas/ChainU32" },
+                  "short_apr_bps": {
+                    "$ref": "#/components/schemas/ChainU32",
+                    "description": "Short APR floor in basis points through runtime 507. From runtime 508 this setting is retained for compatibility and has no effect on interest. Shorts use measured staker yield, falling back to the short yield multiplier times the root proportion when the yield EMA is absent. Utilization scales the capped yield toward the short rate cap."
+                  },
                   "short_cover_bps": { "$ref": "#/components/schemas/ChainU32" },
                   "short_rate_cap_bps": { "$ref": "#/components/schemas/ChainU32" }
                 },
@@ -36733,6 +36906,10 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "spec_version": {
+            "$ref": "#/components/schemas/ChainU32",
+            "description": "Runtime spec version in this block's post-state, used for the pinned runtime API reads."
           },
           "subnet_limit": {
             "anyOf": [
@@ -43166,6 +43343,47 @@
                     "null"
                   ]
                 },
+                "credited_flow": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown.",
+                      "properties": {
+                        "credited_rao": {
+                          "description": "R, signed credited flow in rao from the runtime's saturating N minus U calculation (I96F32), before any ranking normalization.",
+                          "pattern": "^-?(0|[1-9][0-9]{0,28})(\\.[0-9]{1,32})?$",
+                          "type": "string"
+                        },
+                        "flow_rank": {
+                          "description": "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "net_rao": {
+                          "description": "N, signed decaying net traded rao as an exact integer.",
+                          "pattern": "^(0|-?[1-9][0-9]{0,38})$",
+                          "type": "string"
+                        },
+                        "unmatured_rao": {
+                          "description": "U, unmatured flow including pending covers in rao (unsigned Q64.64).",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "net_rao",
+                        "unmatured_rao",
+                        "credited_rao",
+                        "flow_rank"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "distance_to_bar": {
                   "description": "weighted_share / theta. Null when the bar is unset.",
                   "type": [
@@ -43176,6 +43394,71 @@
                 "emission_enabled": {
                   "description": "PUBLISHED, NOT INFERRED. A subnet far enough below the bar has its gated share underflow to exactly 0, so an enabled-but-deeply-gated subnet and a disabled one both read final_share: 0 -- this flag is the only thing that separates them.",
                   "type": "boolean"
+                },
+                "emission_gate": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.",
+                      "properties": {
+                        "effective_price_tao": {
+                          "description": "Moving price in TAO per alpha after the maturity discount.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "final_weight": {
+                          "description": "Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "flow_gate_multiplier": {
+                          "description": "Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "flow_rank": {
+                          "description": "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "initial_funding_rao": {
+                          "description": "Remaining unmatured initial pool funding in rao used for the price discount.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "price_gate_multiplier": {
+                          "description": "Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "raw_price_tao": {
+                          "description": "Moving price in TAO per alpha before the maturity discount.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        },
+                        "unmatured_rao": {
+                          "description": "Unmatured liquid flow in rao, excluding initial pool funding.",
+                          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "raw_price_tao",
+                        "unmatured_rao",
+                        "initial_funding_rao",
+                        "effective_price_tao",
+                        "price_gate_multiplier",
+                        "flow_rank",
+                        "flow_gate_multiplier",
+                        "final_weight"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "emission_share": {
                   "description": "Reconstructed v440 Stage-1 price share over the eligible non-root set at chain_state.block. This is distinct from the artifact-normalized emission_share on economics and legacy snapshot routes. It is not final TAO emission; inspect final_share and verification.verified.",
@@ -62627,6 +62910,40 @@
               }
             ]
           },
+          "credited_flow": {
+            "additionalProperties": false,
+            "description": "SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown.",
+            "properties": {
+              "credited_rao": {
+                "description": "R, signed credited flow in rao from the runtime's saturating N minus U calculation (I96F32), before any ranking normalization.",
+                "pattern": "^-?(0|[1-9][0-9]{0,28})(\\.[0-9]{1,32})?$",
+                "type": "string"
+              },
+              "flow_rank": {
+                "description": "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "net_rao": {
+                "description": "N, signed decaying net traded rao as an exact integer.",
+                "pattern": "^(0|-?[1-9][0-9]{0,38})$",
+                "type": "string"
+              },
+              "unmatured_rao": {
+                "description": "U, unmatured flow including pending covers in rao (unsigned Q64.64).",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "net_rao",
+              "unmatured_rao",
+              "credited_rao",
+              "flow_rank"
+            ],
+            "type": "object"
+          },
           "cumulative_tao_emission_rao": {
             "description": "Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions.",
             "pattern": "^(0|[1-9][0-9]*)$",
@@ -62651,6 +62968,64 @@
               "number",
               "null"
             ]
+          },
+          "emission_gate": {
+            "additionalProperties": false,
+            "description": "SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.",
+            "properties": {
+              "effective_price_tao": {
+                "description": "Moving price in TAO per alpha after the maturity discount.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "final_weight": {
+                "description": "Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "flow_gate_multiplier": {
+                "description": "Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "flow_rank": {
+                "description": "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "initial_funding_rao": {
+                "description": "Remaining unmatured initial pool funding in rao used for the price discount.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "price_gate_multiplier": {
+                "description": "Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "raw_price_tao": {
+                "description": "Moving price in TAO per alpha before the maturity discount.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              },
+              "unmatured_rao": {
+                "description": "Unmatured liquid flow in rao, excluding initial pool funding.",
+                "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "raw_price_tao",
+              "unmatured_rao",
+              "initial_funding_rao",
+              "effective_price_tao",
+              "price_gate_multiplier",
+              "flow_rank",
+              "flow_gate_multiplier",
+              "final_weight"
+            ],
+            "type": "object"
           },
           "emission_share": {
             "anyOf": [
@@ -94186,7 +94561,7 @@
     },
     "/api/v1/chain/emission-pipeline": {
       "get": {
-        "description": "Fetch the Finney emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the gate input (equal to the price share since Finney 506), the post-Hill-gate share, SubnetEmissionEnabled, the final share of block emission actually received, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the gate input, and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. EVERY SHARE IS RECONSTRUCTED, NOT READ: the chain publishes the inputs, not the decomposition. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item behind it; every value is pinned to `chain_state.block`; and the aggregate and individual share checks are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.",
+        "description": "Fetch the Finney emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the gate input (equal to the price share since Finney 506), the post-Hill-gate share, SubnetEmissionEnabled, the reconstructed final share of block emission, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the gate input, and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. From runtime 509, `credited_flow` reports exact net, unmatured and credited rao with flow rank. `chain_state.flow_params` reports the effective flow settings when available. `emission_gate` carries the pinned runtime inspection when captured, with exact prices, maturity inputs in rao, both multipliers, flow rank and final weight. The runtime's `final_weight` is distinct from the reconstructed `final_share`. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item or runtime method behind it; every value is pinned to `chain_state.block`; and the aggregate and individual share checks are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.",
         "operationId": "emissionPipeline",
         "parameters": [
           {
@@ -99165,7 +99540,7 @@
     },
     "/api/v1/economics": {
       "get": {
-        "description": "List per-subnet validator and economic metrics (counts, stake, registration cost, alpha price, alpha market-cap proxy, alpha FDV proxy, emission share, and registration block height). Default order is the legacy price share descending. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. Filter by netuid/registration_allowed, search by name/slug, and sort with `sort=<field>&order=asc|desc` — the two are separate parameters (e.g. `?sort=alpha_market_cap_tao&order=desc` or `?sort=block&order=asc`), NOT a combined `field:desc` token. Per-subnet recipient-class economics (who the emission actually goes to -- validators, miners, the burn sink, in alpha and derived USD per day) are NOT here: /subnets/{netuid}/emission-split/history measures that split per day; never reconstruct it from an assumed constant. Registry screening signals (repo health via github_commits_weekly/github_last_push_at, testnet lineage via also_on, the declared miner hardware floor via gpu_required/min_vram_gb) are also NOT here: /api/v1/subnets serves them in bulk behind its fields= projection, e.g. ?fields=netuid,github_commits_weekly,also_on,gpu_required.",
+        "description": "List per-subnet validator and economic metrics (counts, stake, registration cost, alpha price, alpha market-cap proxy, alpha FDV proxy, emission share, and registration block height). Default order is the legacy price share descending. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. From runtime 509, `credited_flow` gives exact net, unmatured and credited rao per active non-root subnet. `chain_state.flow_params` gives the effective runtime settings when captured. Filter by netuid/registration_allowed, search by name/slug, and sort with `sort=<field>&order=asc|desc` — the two are separate parameters (e.g. `?sort=alpha_market_cap_tao&order=desc` or `?sort=block&order=asc`), NOT a combined `field:desc` token. Per-subnet recipient-class economics (who the emission actually goes to -- validators, miners, the burn sink, in alpha and derived USD per day) are NOT here: /subnets/{netuid}/emission-split/history measures that split per day; never reconstruct it from an assumed constant. Registry screening signals (repo health via github_commits_weekly/github_last_push_at, testnet lineage via also_on, the declared miner hardware floor via gpu_required/min_vram_gb) are also NOT here: /api/v1/subnets serves them in bulk behind its fields= projection, e.g. ?fields=netuid,github_commits_weekly,also_on,gpu_required.",
         "operationId": "economics",
         "parameters": [
           {

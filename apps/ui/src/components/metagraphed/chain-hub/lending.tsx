@@ -8,7 +8,18 @@ import { asRao, raoToTao } from "@/lib/metagraphed/units";
 const enabled = (on: boolean) => (on ? "Enabled" : "Disabled");
 const rate = (bps: number) => formatPct(bps / 10_000, 2);
 
-function LendingTerms({ terms }: { terms: NonNullable<ChainLending["terms"]> }) {
+// Finney v508 post-state. Lending retains the short APR word for compatibility.
+const MEASURED_SHORT_YIELD_FROM = 9_737_440;
+
+function LendingTerms({
+  terms,
+  measuredShortYield,
+  shortMultiplier,
+}: {
+  terms: NonNullable<ChainLending["terms"]>;
+  measuredShortYield: boolean;
+  shortMultiplier: number;
+}) {
   const minimum = raoToTao(asRao(BigInt(terms.min_notional_rao)));
   return (
     <details className="mt-2 min-w-0 border-t border-rule">
@@ -19,19 +30,29 @@ function LendingTerms({ terms }: { terms: NonNullable<ChainLending["terms"]> }) 
         Minimum position size {minimum} TAO · Interest interval{" "}
         {formatNumber(terms.charge_interval_blocks)} blocks. Actual interest depends on the subnet
         and the position.
+        {measuredShortYield && (
+          <>
+            {" "}
+            Shorts use measured staker yield or, until the first measurement,{" "}
+            {formatNumber(shortMultiplier)} × the root proportion. Higher utilization raises the
+            rate toward the cap.
+          </>
+        )}
       </p>
       <div className="grid min-w-0 gap-4 py-2 md:grid-cols-2">
         {[
           {
             name: "Shorts",
-            apr: terms.short_apr_bps,
+            basis: measuredShortYield
+              ? ["Rate basis", "Staker yield"]
+              : ["APR floor", rate(terms.short_apr_bps)],
             cap: terms.short_rate_cap_bps,
             share: terms.max_short_share_bps,
             duration: terms.max_short_duration_blocks,
           },
           {
             name: "Longs and buy longs",
-            apr: terms.long_apr_bps,
+            basis: ["APR floor", rate(terms.long_apr_bps)],
             cap: terms.long_rate_cap_bps,
             share: terms.max_long_share_bps,
             duration: terms.max_long_duration_blocks,
@@ -41,7 +62,7 @@ function LendingTerms({ terms }: { terms: NonNullable<ChainLending["terms"]> }) 
             <h4 className="font-medium text-ink-strong">{side.name}</h4>
             <dl className="grid gap-1">
               {[
-                ["Base APR setting", rate(side.apr)],
+                side.basis,
                 ["Rate cap", rate(side.cap)],
                 ["Pool share limit", rate(side.share)],
                 ["Maximum duration", `${formatNumber(side.duration)} blocks`],
@@ -108,7 +129,15 @@ export function ChainLendingEvidence({
             shorts keep their original funding method.
           </p>
           {lending.terms ? (
-            <LendingTerms terms={lending.terms} />
+            <LendingTerms
+              terms={lending.terms}
+              measuredShortYield={
+                state.spec_version == null
+                  ? block >= MEASURED_SHORT_YIELD_FROM
+                  : state.spec_version >= 508
+              }
+              shortMultiplier={lending.short_yield_multiplier}
+            />
           ) : (
             <p className="mg-section-note">Rates and limits were unavailable at this block.</p>
           )}

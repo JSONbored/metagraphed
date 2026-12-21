@@ -71,7 +71,9 @@ import {
   decodeEmissionGateRuntimeInfo,
   EMISSION_GATE_FROM_SPEC,
   EMISSION_GATE_RUNTIME_API,
+  type EmissionGateRuntimeInfo,
 } from "./emission-gate-runtime-api.ts";
+import { readCreditedFlow } from "./credited-flow-runtime-api.ts";
 import { readFinneyMarkets } from "./finney-markets.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
 import {
@@ -533,10 +535,8 @@ export function buildSubnetEconomics(
   maps: StorageMaps,
   neurons: NeuronAggregate | undefined,
   prices: ReadonlyMap<number, number>,
-  runtimeGate?: {
-    effectivePrice: number;
-    flowGateMultiplier?: number;
-  } | null,
+  runtimeGate?: EmissionGateRuntimeInfo,
+  flowGateEnabled = false,
 ): Row {
   const get = (name: MapName) => maps[name].get(netuid);
   const registrationAllowed = decodeOptionalBool(
@@ -581,8 +581,9 @@ export function buildSubnetEconomics(
     moving_price_pinned: decodeMovingPrice(get("moving_price")),
     ...(runtimeGate
       ? {
+          emission_gate: runtimeGate.inspection,
           emission_effective_price: runtimeGate.effectivePrice,
-          ...(runtimeGate.flowGateMultiplier !== undefined
+          ...(flowGateEnabled
             ? {
                 emission_flow_gate_multiplier: runtimeGate.flowGateMultiplier,
               }
@@ -747,6 +748,7 @@ export async function refreshLiveEconomics(
           await storage.callRuntime(EMISSION_GATE_RUNTIME_API, "0x", blockHash),
         )
       : null;
+    const flow = hasGateApi ? await readCreditedFlow(storage, blockHash) : null;
     const runtimeGateByNetuid = runtimeGateInfo
       ? new Map(runtimeGateInfo.map((info) => [info.netuid, info]))
       : null;
@@ -771,22 +773,18 @@ export async function refreshLiveEconomics(
       if (!subnetHasChainData(netuid, maps)) continue;
       const row = directory.get(netuid);
       const gate = runtimeGateByNetuid?.get(netuid);
+      const credited = flow?.rows?.get(netuid);
       const economics = buildSubnetEconomics(
         netuid,
         maps,
         neurons.get(netuid),
         prices,
-        gate
-          ? {
-              effectivePrice: gate.effectivePrice,
-              ...(flowGateEnabled
-                ? { flowGateMultiplier: gate.flowGateMultiplier }
-                : {}),
-            }
-          : null,
+        gate,
+        flowGateEnabled,
       );
       economicsByNetuid.set(netuid, {
         ...economics,
+        ...(credited ? { credited_flow: credited } : {}),
         ...markets?.rows.get(netuid),
       });
       if (
@@ -836,7 +834,9 @@ export async function refreshLiveEconomics(
           : {
               block: blockNumber,
               block_hash: blockHash,
+              ...(runtimeSpec !== null ? { spec_version: runtimeSpec } : {}),
               ...(markets ? { lending: markets.lending } : {}),
+              ...(flow?.params ? { flow_params: flow.params } : {}),
               total_issuance_tao: raoBigToTao(totalIssuance),
               emission_gate_bar:
                 gateBar === null ? null : u64f64U128ToFloat(gateBar),

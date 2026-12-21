@@ -37,9 +37,15 @@ const settings: ChainLending = {
   terms,
 };
 
-async function render(lending: unknown, pending = false, hash = "0x" + "a".repeat(64)) {
+async function render(
+  lending: unknown,
+  pending = false,
+  hash = "0x" + "a".repeat(64),
+  block = 9_730_627,
+  specVersion?: unknown,
+) {
   const { chain_state } = normalizeEmissionPipeline({
-    chain_state: { block: 9730627, block_hash: hash, lending },
+    chain_state: { block, block_hash: hash, lending, spec_version: specVersion },
   });
   const root = createRootRoute({
     component: () => <ChainLendingEvidence pending={pending} state={chain_state} />,
@@ -68,6 +74,42 @@ describe("network lending settings", () => {
     expect(html).not.toContain("99.99%");
   });
 
+  it("uses the captured runtime and falls back to the activation block for legacy captures", async () => {
+    expect(await render(settings, false, undefined, 9_737_439, 508)).toContain(
+      "measured staker yield",
+    );
+    expect(await render(settings, false, undefined, 9_737_440, 507)).not.toContain(
+      "measured staker yield",
+    );
+    expect(await render(settings, false, undefined, 9_737_440, 0)).toContain(
+      "measured staker yield",
+    );
+  });
+
+  it.each([9_737_439, 9_737_440, 9_750_433, 9_751_811])(
+    "uses the lending rules at finalized block %i",
+    async (block) => {
+      const html = await render(
+        { ...settings, terms: { ...terms, short_apr_bps: 1800 } },
+        false,
+        undefined,
+        block,
+      );
+      expect(html).toContain("12.50%");
+      if (block === 9_737_439) {
+        expect(html).toContain("18.00%");
+        expect(html.match(/APR floor/g)).toHaveLength(2);
+        expect(html).not.toContain("measured staker yield");
+      } else {
+        expect(html).not.toContain("18.00%");
+        expect(html.match(/APR floor/g)).toHaveLength(1);
+        expect(html).toContain("measured staker yield");
+        expect(html).toContain("2 × the root proportion");
+        expect(html).toContain("utilization");
+      }
+    },
+  );
+
   it("preserves settings if terms are absent, malformed or outside the contract", async () => {
     for (const sample of [
       undefined,
@@ -78,7 +120,7 @@ describe("network lending settings", () => {
       const html = await render({ ...settings, short_funding: "mint", terms: sample });
       expect(html).toContain("newly minted alpha");
       expect(html).toContain("Rates and limits were unavailable");
-      expect(html).not.toContain("Base APR");
+      expect(html).not.toContain("APR floor");
     }
   });
 

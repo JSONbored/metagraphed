@@ -2329,7 +2329,7 @@ function normalizeEmissionPipelineFieldSources(
   return out;
 }
 
-const lendingWord = (v: unknown): v is number =>
+const runtimeWord = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0xffff_ffff;
 
 function hasLendingTerms(raw: unknown): raw is NonNullable<ChainLending["terms"]> {
@@ -2349,7 +2349,7 @@ function hasLendingTerms(raw: unknown): raw is NonNullable<ChainLending["terms"]
       raw.short_rate_cap_bps,
       raw.charge_interval_blocks,
       raw.deprecated_yield_margin_bps,
-    ].every(lendingWord)
+    ].every(runtimeWord)
   );
 }
 
@@ -2360,9 +2360,9 @@ function normalizeChainLending(raw: unknown): ChainLending | null {
     typeof raw.longing_enabled !== "boolean" ||
     typeof raw.buy_longing_enabled !== "boolean" ||
     (raw.short_funding !== "lift" && raw.short_funding !== "mint") ||
-    !lendingWord(raw.total_positions) ||
-    !lendingWord(raw.short_yield_multiplier) ||
-    !lendingWord(raw.long_yield_multiplier)
+    !runtimeWord(raw.total_positions) ||
+    !runtimeWord(raw.short_yield_multiplier) ||
+    !runtimeWord(raw.long_yield_multiplier)
   ) {
     return null;
   }
@@ -2382,15 +2382,28 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
   const d = isRecord(raw) ? raw : {};
   const chainState = isRecord(d.chain_state) ? d.chain_state : {};
   const bps = chainState.pool_liquidity_tax_bps;
+  const priceGate = chainState.emission_price_gate_enabled;
+  const flowGate = chainState.emission_flow_gate_enabled;
+  const maturity = chainState.emission_price_maturity_lambda;
   const aggregate = isRecord(d.aggregate) ? d.aggregate : {};
   const verification = isRecord(d.verification) ? d.verification : {};
   return {
     schema_version: firstFiniteNumber(d.schema_version) ?? 1,
     chain_state: {
       block: firstFiniteNumber(chainState.block) ?? null,
+      spec_version:
+        runtimeWord(chainState.spec_version) && chainState.spec_version > 0
+          ? chainState.spec_version
+          : null,
       block_hash: firstString(chainState.block_hash) ?? null,
       emission_bar_quantile: firstFiniteNumber(chainState.emission_bar_quantile) ?? null,
       emission_bar_rank: firstFiniteNumber(chainState.emission_bar_rank) ?? null,
+      emission_price_gate_enabled: typeof priceGate === "boolean" ? priceGate : null,
+      emission_flow_gate_enabled: typeof flowGate === "boolean" ? flowGate : null,
+      emission_price_maturity_lambda:
+        typeof maturity === "number" && Number.isFinite(maturity) && maturity >= 0
+          ? maturity
+          : null,
       lending: normalizeChainLending(chainState.lending),
       pool_liquidity_tax_bps:
         typeof bps === "number" && Number.isInteger(bps) && bps >= 0 && bps <= 5000 ? bps : null,

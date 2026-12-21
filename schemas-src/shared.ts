@@ -341,6 +341,102 @@ export const ALPHA_USD_ROW_OVERLAY = {
 const MarketWord = z.string().regex(/^(0|[1-9][0-9]*)$/);
 export const ChainU32Schema = z.int().min(0).max(4_294_967_295);
 
+// U64F64 has up to 20 integral and 64 fractional decimal digits. The runtime
+// also uses it for the two maturity inputs, which can include fractions of a rao.
+const GateDecimal = z.string().regex(/^(0|[1-9][0-9]{0,19})(\.[0-9]{1,64})?$/);
+export const EmissionGateSchema = z
+  .object({
+    raw_price_tao: GateDecimal.describe(
+      "Moving price in TAO per alpha before the maturity discount.",
+    ),
+    unmatured_rao: GateDecimal.describe(
+      "Unmatured liquid flow in rao, excluding initial pool funding.",
+    ),
+    initial_funding_rao: GateDecimal.describe(
+      "Remaining unmatured initial pool funding in rao used for the price discount.",
+    ),
+    effective_price_tao: GateDecimal.describe(
+      "Moving price in TAO per alpha after the maturity discount.",
+    ),
+    price_gate_multiplier: GateDecimal.describe(
+      "Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.",
+    ),
+    flow_rank: z
+      .int()
+      .min(0)
+      .max(65_535)
+      .describe(
+        "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+      ),
+    flow_gate_multiplier: GateDecimal.describe(
+      "Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.",
+    ),
+    final_weight: GateDecimal.describe(
+      "Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.",
+    ),
+  })
+  .strict()
+  .describe(
+    "SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.",
+  );
+export type EmissionGate = z.infer<typeof EmissionGateSchema>;
+
+export const CreditedFlowSchema = z
+  .object({
+    net_rao: z
+      .string()
+      .regex(/^(0|-?[1-9][0-9]{0,38})$/)
+      .describe("N, signed decaying net traded rao as an exact integer."),
+    unmatured_rao: GateDecimal.describe(
+      "U, unmatured flow including pending covers in rao (unsigned Q64.64).",
+    ),
+    credited_rao: z
+      .string()
+      .regex(/^-?(0|[1-9][0-9]{0,28})(\.[0-9]{1,32})?$/)
+      .describe(
+        "R, signed credited flow in rao from the runtime's saturating N minus U calculation (I96F32), before any ranking normalization.",
+      ),
+    flow_rank: EmissionGateSchema.shape.flow_rank,
+  })
+  .strict()
+  .describe(
+    "SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown.",
+  );
+export type CreditedFlow = z.infer<typeof CreditedFlowSchema>;
+
+const FlowU64 = z.string().regex(/^(0|[1-9][0-9]{0,19})$/);
+export const FlowParamsSchema = z
+  .object({
+    start_block: FlowU64.nullable().describe(
+      "First block of forward-only flow accounting, null when unset.",
+    ),
+    price_gate_enabled: z.boolean(),
+    flow_gate_enabled: z.boolean(),
+    price_maturity_lambda: GateDecimal.describe(
+      "Strength of the moving price maturity discount.",
+    ),
+    decay_rate: FlowU64.describe("Credited flow decay period in blocks."),
+    maturity_rate: FlowU64.describe("Purchase maturity period in blocks."),
+    bar_rank: z.int().min(0).max(65_535),
+    bar_quantile: GateDecimal,
+    gate_exponent: GateDecimal.describe(
+      "Effective price gate exponent including the runtime default.",
+    ),
+    temperature: GateDecimal.describe("Flow gate temperature in ranks."),
+    burn_bonus_bps: FlowU64,
+    flow_lock_bonus_bps: FlowU64,
+    short_min_hold: FlowU64.describe(
+      "Minimum interest duration in blocks on voluntary short close.",
+    ),
+    cover_cap_bps: FlowU64,
+    pending_cover_bps: FlowU64,
+  })
+  .strict()
+  .describe(
+    "Effective parameters from SubnetInfoRuntimeApi.get_flow_params at chain_state.block from runtime 509. Fixed-point values and u64 integers are exact decimal strings. Omitted when unavailable.",
+  );
+export type FlowParams = z.infer<typeof FlowParamsSchema>;
+
 export const SubnetEconomicsSchema = z
   .object({
     // The serve-time USD twins (#10381), declared with the schema they are
@@ -502,6 +598,8 @@ export const SubnetEconomicsSchema = z
       .describe(
         "SubnetMovingPrice at chain_state.block: the moving average of the alpha price that the chain weights emission by, and the price emission_share is the share of (ADR 0023 stage 1). It lags the market, so it is not a mark for valuing a position; alpha_price_tao is.",
       ),
+    emission_gate: EmissionGateSchema.optional(),
+    credited_flow: CreditedFlowSchema.optional(),
     emission_effective_price: z
       .number()
       .nullable()
@@ -657,6 +755,9 @@ export const MAX_POOL_LIQUIDITY_TAX_BPS = 5_000;
 export const ChainStateSchema = z
   .object({
     block: z.int().min(0),
+    spec_version: ChainU32Schema.optional().describe(
+      "Runtime spec version in this block's post-state, used for the pinned runtime API reads.",
+    ),
     block_hash: z
       .string()
       .regex(/^0x[0-9a-fA-F]{64}$/)
@@ -689,6 +790,7 @@ export const ChainStateSchema = z
       .describe(
         "A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting.",
       ),
+    flow_params: FlowParamsSchema.optional(),
     emission_price_gate_enabled: z
       .boolean()
       .nullable()
@@ -739,10 +841,14 @@ export const ChainStateSchema = z
             long_dump_cover_bps: ChainU32Schema,
             max_long_share_bps: ChainU32Schema,
             max_long_duration_blocks: ChainU32Schema,
-            long_apr_bps: ChainU32Schema,
+            long_apr_bps: ChainU32Schema.describe(
+              "Long APR floor in basis points. The base rate is the greater of this floor and the long yield multiplier times the root proportion, subject to the long rate cap. Applies to longs and buy longs.",
+            ),
             long_rate_cap_bps: ChainU32Schema,
             min_notional_rao: MarketWord,
-            short_apr_bps: ChainU32Schema,
+            short_apr_bps: ChainU32Schema.describe(
+              "Short APR floor in basis points through runtime 507. From runtime 508 this setting is retained for compatibility and has no effect on interest. Shorts use measured staker yield, falling back to the short yield multiplier times the root proportion when the yield EMA is absent. Utilization scales the capped yield toward the short rate cap.",
+            ),
             deprecated_yield_margin_bps: ChainU32Schema,
             short_rate_cap_bps: ChainU32Schema,
             charge_interval_blocks: ChainU32Schema,
@@ -750,7 +856,7 @@ export const ChainStateSchema = z
           .strict()
           .optional()
           .describe(
-            "Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). Each side has its own base APR and rate cap. Long terms include buying longs. The deprecated yield margin is stored but ignored by both rate formulas. These settings do not measure an individual position's interest. Older observations may omit terms.",
+            "Lending terms at the snapshot block. Minimum notional is a decimal string in TAO rao. Durations and the interest interval are in blocks. Rates, cover and pool share limits are basis points (10,000 per unit). From runtime 508 only long positions use an APR floor. Long terms include buy longs. Both rate formulas ignore the deprecated yield margin. Actual interest depends on the subnet and position. Older observations may omit terms.",
           ),
       })
       .strict()

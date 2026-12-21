@@ -214,7 +214,10 @@ export const GET_ECONOMICS_MCP_TOOL = {
   description:
     "Fetch the live network-wide economics scorecard: per-subnet validator " +
     "and miner counts, registration cost and whether registration is open, open " +
-    "slots, stake, alpha price, emission share, and summary totals. Served " +
+    "slots, stake, alpha price, emission share, and summary totals. When " +
+    "available, chain_state includes the annual pool liquidity tax rate in " +
+    "basis points and lending rate settings and limits. From Finney 508 " +
+    "the stored short APR has no effect on interest. Served " +
     "live from the economics tier (~3h), falling back to the latest committed " +
     "snapshot. Filter by netuid or registration_allowed, search by name/slug " +
     "(q), sort with sort + order, and page with limit (1-1000) / cursor. " +

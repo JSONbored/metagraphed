@@ -407,6 +407,37 @@ describe("verified emission samples", () => {
     expect(gateLabel(sample(9_729_426, 0))).toContain("Cumulative share 75");
     expect(gateLabel(sample(9_729_426, null))).toBe("Gate rule unavailable");
   });
+
+  it("uses the pinned spec when the capture includes one", () => {
+    const label = (spec_version: unknown) =>
+      gateLabel(
+        normalizeEmissionPipeline({
+          chain_state: { spec_version, emission_bar_rank: 48, emission_flow_gate_enabled: true },
+        }),
+      );
+    expect(label(508)).toBe("Gate rank 48");
+    expect(label(509)).toContain("Flow gate on");
+    expect(label(600)).toContain("Flow gate on");
+  });
+
+  it("uses the measured gate switches from Finney 509, preserving false and zero", () => {
+    const label = (price: unknown, flow: unknown, maturity: unknown) =>
+      gateLabel(
+        normalizeEmissionPipeline({
+          chain_state: {
+            block: 9_750_433,
+            emission_bar_rank: 48,
+            emission_price_gate_enabled: price,
+            emission_flow_gate_enabled: flow,
+            emission_price_maturity_lambda: maturity,
+          },
+        }),
+      );
+    expect(label(false, true, 0)).toBe("Price gate off · Flow gate on · Maturity λ 0");
+    expect(label(true, false, 1)).toBe("Price gate rank 48 · Flow gate off · Maturity λ 1");
+    expect(label("false", 1, -1)).toBe("Price gate unavailable · Flow gate unavailable");
+    expect(gateLabel(sample(9_751_811, 48))).toBe("Price gate unavailable · Flow gate unavailable");
+  });
 });
 
 describe("pipelineRails", () => {
@@ -426,6 +457,7 @@ describe("pipelineRails", () => {
   it("carries all four stages, and signs the gate delta", () => {
     const [first, second] = pipelineRails(pipeline, pipelineName);
     expect(first!.detail.map((d) => d.key)).toEqual(["raw", "weighted", "gated", "delta"]);
+    expect(first!.detail.find((d) => d.key === "delta")?.label).toBe("Price gate change");
     expect(first!.detail.find((d) => d.key === "delta")?.value).toBe("+5.000%");
     expect(second!.detail.find((d) => d.key === "delta")?.value).toBe("-2.500%");
   });

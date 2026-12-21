@@ -2,6 +2,8 @@
 // SubnetInfoRuntimeApi v5 exposes the maturity-adjusted price and gate stages.
 // In v600 the ranking divides signed credited flow by the square root of the
 // pool TAO reserve. The runtime still returns the same EmissionGateInfo layout.
+import type { EmissionGate } from "../schemas-src/shared.ts";
+import { fixedPointText } from "./market-capture.ts";
 import { u64f64U128ToFloat } from "./network-parameters.ts";
 
 export const EMISSION_GATE_FROM_SPEC = 509;
@@ -11,20 +13,23 @@ export const EMISSION_GATE_RUNTIME_API =
 /** Runtime-computed inspection for one emission-eligible subnet. */
 export interface EmissionGateRuntimeInfo {
   netuid: number;
-  rawPrice: number;
-  unmaturedU: number;
-  initialFundingU: number;
+  inspection: EmissionGate;
+  // Keep the numeric inputs used by the existing reconstruction and drift check.
   effectivePrice: number;
-  priceGateMultiplier: number;
-  flowRank: number;
   flowGateMultiplier: number;
-  finalShare: number;
 }
 
 const MAX_ENTRIES = 4096;
 const ENTRY_BYTES = 2 + 16 * 7 + 2;
+// Widen to 17 bytes to keep the unsigned high bit positive.
+const exact = (bits: bigint) => fixedPointText(bits, 17, 64);
 
 function toBytes(hex: string): Uint8Array {
+  // At most five bytes for the compact count. Bound the allocation before
+  // validating or copying a malformed RPC response.
+  if (hex.length > 2 + 2 * (5 + MAX_ENTRIES * ENTRY_BYTES)) {
+    throw new RangeError("Emission gate runtime result is too large");
+  }
   if (!/^0x(?:[0-9a-fA-F]{2})*$/.test(hex)) {
     throw new TypeError("Emission gate runtime result is not hex");
   }
@@ -112,18 +117,22 @@ export function decodeEmissionGateRuntimeInfo(
     offset += 2;
     const flowGateMultiplier = readU128(bytes, offset);
     offset += 16;
-    const finalShare = readU128(bytes, offset);
+    const finalWeight = readU128(bytes, offset);
     offset += 16;
     result.push({
       netuid,
-      rawPrice: u64f64U128ToFloat(rawPrice),
-      unmaturedU: u64f64U128ToFloat(unmaturedU),
-      initialFundingU: u64f64U128ToFloat(initialFundingU),
+      inspection: {
+        raw_price_tao: exact(rawPrice),
+        unmatured_rao: exact(unmaturedU),
+        initial_funding_rao: exact(initialFundingU),
+        effective_price_tao: exact(effectivePrice),
+        price_gate_multiplier: exact(priceGateMultiplier),
+        flow_rank: flowRank,
+        flow_gate_multiplier: exact(flowGateMultiplier),
+        final_weight: exact(finalWeight),
+      },
       effectivePrice: u64f64U128ToFloat(effectivePrice),
-      priceGateMultiplier: u64f64U128ToFloat(priceGateMultiplier),
-      flowRank,
       flowGateMultiplier: u64f64U128ToFloat(flowGateMultiplier),
-      finalShare: u64f64U128ToFloat(finalShare),
     });
   }
   return result;

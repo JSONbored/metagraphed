@@ -52,6 +52,12 @@ function valueForPattern(pattern: string, name = ""): string {
       // JSON number is the wrong type for one (the emission pipeline's
       // aggregate identity tolerance). 1000 rao is the real tolerance.
       return "1000";
+    case "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$":
+      return "0.75";
+    case "^-?(0|[1-9][0-9]{0,28})(\\.[0-9]{1,32})?$":
+      return "-0.25";
+    case "^(0|-?[1-9][0-9]{0,38})$":
+      return "-1000";
     case "^(0|[1-9][0-9]{0,19})$":
       // u64 parts of u64::MAX in canonical decimal (an emission split's slots
       // and gamma shares, MET-7365): 10%, SN3's real share to SN51's gamma.
