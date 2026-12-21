@@ -245,6 +245,35 @@ describe("analytics (PostHog web analytics)", () => {
       });
     });
 
+    it("keeps campaign attribution without search text on navigation or stored session URLs", async () => {
+      vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "phc_test_token");
+      const { capturePageview } = await import("./analytics");
+      const url =
+        "https://metagraph.sh/subnets?q=privateSample&utm_source=sample&query=privateSample#privateSample";
+      capturePageview(url);
+      await vi.waitFor(() => expect(capture).toHaveBeenCalled());
+      const expected = "https://metagraph.sh/subnets?utm_source=sample";
+      expect(capture).toHaveBeenCalledWith("$pageview", { $current_url: expected });
+      const config = init.mock.calls[0][1];
+      expect(config.disable_capture_url_hashes).toBe(true);
+      expect(config.mask_personal_data_properties).toBe(true);
+      const event = config.before_send({
+        event: "$set",
+        properties: {
+          $current_url: url,
+          $session_entry_url: url,
+          $referrer: "$direct",
+          $set: { $referrer: url },
+          $set_once: { $initial_current_url: url },
+        },
+        $set: { $current_url: url },
+        $set_once: { $initial_referrer: url },
+      });
+      expect(JSON.stringify(event)).not.toContain("privateSample");
+      expect(event.properties.$session_entry_url).toBe(expected);
+      expect(event.properties.$referrer).toBe("$direct");
+    });
+
     it("capturePageview omits $current_url (posthog-js's own current-URL read) when no URL is given (no document global)", async () => {
       vi.stubEnv("VITE_POSTHOG_PROJECT_TOKEN", "phc_test_token");
       const { capturePageview } = await import("./analytics");

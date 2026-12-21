@@ -67,6 +67,7 @@
  */
 
 import type { PostHog } from "posthog-js";
+import { analyticsUrl } from "./analytics-url";
 
 // Same VITE_*-prefixed / build-time-injected convention as every other
 // client-exposed env var this app reads. A PostHog project token IS safe to
@@ -166,7 +167,7 @@ export function capturePageview(url?: string): void {
   if (!POSTHOG_TOKEN) return;
   // A second navigation can finish while the SDK chunk is still loading.
   const page = {
-    ...(url ? { $current_url: url } : undefined),
+    ...(url ? { $current_url: analyticsUrl(url) } : undefined),
     ...(typeof document !== "undefined" ? { page_title: document.title } : undefined),
   };
   void loadPostHog().then((posthog) => posthog?.capture("$pageview", page));
