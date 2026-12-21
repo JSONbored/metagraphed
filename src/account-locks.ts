@@ -3,12 +3,12 @@
 // Pure + exported for tests; callers resolve the store (the native seam in
 // account-locks-store.ts) and hand the rows in.
 //
-// THE DECLINE IS NULL, NEVER ZERO. The lock state's writers -- the engine's
-// SubtensorModule.Lock / HotkeyLock / DecayingLock / OwnerLock decode --
-// land separately (#13163 defers them), so an empty result is not "this
-// account holds no locks": it is "the lock capture has not run", and
-// `lock_count: null` with an empty `locks` is how the artifact says so.
-import { selectedAccountLocksStore } from "./account-locks-store.ts";
+// The lock count is null before the first census. A completed census dates
+// an empty list, which then measures zero.
+import {
+  type AccountLocksRead,
+  selectedAccountLocksStore,
+} from "./account-locks-store.ts";
 import { u64TextOrNull } from "./subnet-alpha-dividends.ts";
 
 type Row = Record<string, unknown>;
@@ -47,12 +47,7 @@ function formatLock(row: Row): Row | null {
   };
 }
 
-/** One account's lock rows with the census read they came from: its stamp
- * is what makes an empty list a measured "no locks". */
-export interface AccountLocksRead {
-  rows: Row[];
-  captured_at: string | null;
-}
+export type { AccountLocksRead };
 
 export function buildAccountLocks(
   read: readonly Row[] | AccountLocksRead | null,
@@ -100,6 +95,7 @@ export async function loadAccountLocks(
   const store = selectedAccountLocksStore(env);
   if (!store) return null;
   try {
+    if (store.read) return await store.read(ss58);
     const [rows, capturedAt] = await Promise.all([
       store.rows(ss58),
       store.capturedAt ? store.capturedAt() : Promise.resolve(null),
