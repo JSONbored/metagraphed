@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:19.545Z",
+      "captured_at": "2026-12-21T20:56:23.752Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:19.545Z",
+          "captured_at": "2026-12-21T20:56:23.752Z",
           "content_type": "application/json",
-          "hash": "786d732c5708f6b59cd1b0cc0ac8ea72b45ffd5c56437c99c82095fe0e5b6438",
-          "latency_ms": 703,
+          "hash": "d2ea99bcfa924bbc3a1bc2807bd65f1d36ef4408e071228c732e214721823c0a",
+          "latency_ms": 287,
           "name": "Chutes OpenAPI schema",
           "provider": "chutes",
           "schema_url": "https://api.chutes.ai/openapi.json",
@@ -21,15 +21,15 @@
             "has_global_security": false,
             "method_counts": {
               "delete": 22,
-              "get": 139,
+              "get": 138,
               "head": 1,
               "patch": 5,
               "post": 62,
               "put": 12
             },
             "openapi_version": "3.1.0",
-            "operation_count": 241,
-            "path_count": 198,
+            "operation_count": 240,
+            "path_count": 197,
             "sample_paths": [
               "/.well-known/openid-configuration",
               "/_metrics",
@@ -65,11 +65,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 241,
-      "total_path_count": 198
+      "total_operation_count": 240,
+      "total_path_count": 197
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:19.545Z",
+      "captured_at": "2026-12-21T20:56:23.752Z",
       "status": "captured",
       "surface_count": 59,
       "surfaces": [
@@ -655,7 +655,7 @@
         },
         {
           "auth_required": false,
-          "id": "sn-64-website-link-chutes-ai-data-artifact-2",
+          "id": "sn-64-website-link-chutes-ai-data-artifact-3",
           "kind": "data-artifact",
           "name": "Chutes data artifact",
           "probe_enabled": true,
@@ -666,7 +666,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 64,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

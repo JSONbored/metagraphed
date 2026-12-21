@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:15.449Z",
+      "captured_at": "2026-12-21T20:56:19.545Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:15.449Z",
+          "captured_at": "2026-12-21T20:56:19.545Z",
           "content_type": "application/json",
           "hash": "14a9d508824a8e2d04a885258cd7298956b829daf28ae0993b4aafa7313bdecf",
-          "latency_ms": 592,
+          "latency_ms": 313,
           "name": "Templar Grafana HTTP API OpenAPI",
           "provider": "one-covenant",
           "schema_url": "https://grafana.tplr.ai/public/openapi3.json",
@@ -68,9 +68,9 @@
       "total_path_count": 208
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:15.449Z",
+      "captured_at": "2026-12-21T20:56:19.545Z",
       "status": "captured",
-      "surface_count": 10,
+      "surface_count": 9,
       "surfaces": [
         {
           "auth_required": false,
@@ -161,21 +161,11 @@
           "provider": "one-covenant",
           "schema_url": null,
           "url": "https://raw.githubusercontent.com/one-covenant/templar/main/min_compute.yml"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-3-website-link-www-teutonic-ai-data-artifact-3",
-          "kind": "data-artifact",
-          "name": "Teutonic data artifact",
-          "probe_enabled": true,
-          "provider": "one-covenant",
-          "schema_url": null,
-          "url": "https://www.teutonic.ai/datasets/inventory.json"
         }
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 3,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

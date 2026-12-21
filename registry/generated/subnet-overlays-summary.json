@@ -1,9 +1,9 @@
 {
-  "generated_overlay_count": 27,
+  "generated_overlay_count": 30,
   "generated_without_surfaces": [],
   "manual_overlay_count": 113,
   "mode": "write",
-  "native_subnet_count": 140,
+  "native_subnet_count": 143,
   "overlays": [
     {
       "checksum": "7f276f97118f167728cce86476c9e376b2abf93a6ec789373222812d89608f98",
@@ -30,16 +30,16 @@
       "surface_count": 6
     },
     {
-      "checksum": "4008409b6073dfed370c7cdf5bf86c3399339ad4a0fa183447e4e6c4599f8c91",
+      "checksum": "a1b7e1896c73de8845c6b09596f467c204fe3ce5e59f5ac6e1daebf90cfd951e",
       "netuid": 57,
       "slug": "sn-57",
-      "surface_count": 7
+      "surface_count": 8
     },
     {
-      "checksum": "8c8a2ab2eef94fc1203ce6e41983888dfa6d920917d0e5cdc7f68bdcfc336cd0",
+      "checksum": "7bedd55ac9edb4325a8ef0b778d11efd1ff7e5c66006fb8f311e8fa6bb66c5c8",
       "netuid": 58,
       "slug": "sn-58",
-      "surface_count": 9
+      "surface_count": 10
     },
     {
       "checksum": "682aa0d726134e5edae5a04da519cf4b28ccc151ee806953ac655202c10e16fc",
@@ -48,7 +48,7 @@
       "surface_count": 5
     },
     {
-      "checksum": "448bc0bab138b3aad8d4d2bc6c6565d33e8a5869c7d3ef4ac3377e971032ad56",
+      "checksum": "a7532064c9b848f58d688ed476f332a00f51882ee79e8d5bcb765efb95404d27",
       "netuid": 70,
       "slug": "sn-70",
       "surface_count": 13
@@ -60,10 +60,10 @@
       "surface_count": 9
     },
     {
-      "checksum": "ed66f2e9bee886f6be965c12a0760e29970929295243ce9b6c2ab357c7a244cc",
+      "checksum": "22bb6719244646088afdd919602720b65e72fb3fd00b204455c2a042868d2f7f",
       "netuid": 76,
       "slug": "sn-76",
-      "surface_count": 10
+      "surface_count": 11
     },
     {
       "checksum": "059c1f9c45ce584882037f8f7bcc8e7a4c20ac720bcdceb20cd431a565b1ed72",
@@ -84,10 +84,10 @@
       "surface_count": 8
     },
     {
-      "checksum": "6051b2ad2d829353949f361c4958a273dba77381c3e0bdebcda647f126b83dce",
+      "checksum": "d2d24c6233807c91d5d54a207c2aeae624ab1b50116643474d4b3243d7be2d2a",
       "netuid": 86,
       "slug": "sn-86",
-      "surface_count": 9
+      "surface_count": 8
     },
     {
       "checksum": "5661acba008e6d80baf3ae748a7119e18f847821673036abd51bdb08e3130f74",
@@ -138,22 +138,22 @@
       "surface_count": 5
     },
     {
-      "checksum": "6df68984d45c3132118ea2216f444f729cef1df161796ccfaac116c40509fe8f",
+      "checksum": "bdb28f487a4f575dd33a4d30ce9ac3dd8f80196f80e600f1e6f7364a88f11052",
       "netuid": 134,
       "slug": "sn-134",
-      "surface_count": 3
+      "surface_count": 8
     },
     {
-      "checksum": "1be98649a790a297295152485e27b9e411a6a7990d32b2398598ffec8254b73d",
+      "checksum": "00fdcc7c687a8bdebc5c116e51c71f9e76aa3089f09d15d1fa5f38860848730f",
       "netuid": 136,
       "slug": "sn-136",
-      "surface_count": 5
+      "surface_count": 4
     },
     {
-      "checksum": "b590f0d3adc186b7bf328b720f3581abacfabfd92873294ceedd419c8c4a527e",
+      "checksum": "57da4b1b509633406d4a768a26337a403c088900c770fa3e8c50061ba2c22ba8",
       "netuid": 137,
       "slug": "sn-137",
-      "surface_count": 6
+      "surface_count": 8
     },
     {
       "checksum": "24739ff67a51b0b0fa08311ed8460eda637b2eb26bf2dd68e83e88d86a4942c6",
@@ -166,10 +166,28 @@
       "netuid": 139,
       "slug": "sn-139",
       "surface_count": 3
+    },
+    {
+      "checksum": "e5c5b4d795b7502c4023efd596d44ca32689113f2f8164e7c3fe955c59268e7c",
+      "netuid": 140,
+      "slug": "sn-140",
+      "surface_count": 6
+    },
+    {
+      "checksum": "142a3c37d514ed3773d2fce98317240de08713fa1036876d4692c70d176977b0",
+      "netuid": 141,
+      "slug": "sn-141",
+      "surface_count": 3
+    },
+    {
+      "checksum": "16b822ea0c92d7791a225da3668b91fa242f188bfd547e3af26103525debaa95",
+      "netuid": 142,
+      "slug": "sn-142",
+      "surface_count": 6
     }
   ],
-  "promoted_surface_count": 189,
+  "promoted_surface_count": 212,
   "schema_version": 1,
-  "total_overlay_count": 140,
-  "verification_result_count": 2724
+  "total_overlay_count": 143,
+  "verification_result_count": 2782
 }

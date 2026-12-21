@@ -3,21 +3,21 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:19.894Z",
+      "captured_at": "2026-12-21T20:56:24.590Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:19.894Z",
+          "captured_at": "2026-12-21T20:56:24.590Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "2f469c53816dbac7699754ce7ea2a9bded377ae4ef412eab5cbe39434e1e4112",
-          "latency_ms": 900,
+          "hash": "498c4aac1de7ef97614f16c8d27dcc5fb7327fba5ed74539a0f5ea55e30c339c",
+          "latency_ms": 811,
           "name": "Harnyx OpenAPI surface",
           "provider": "harnyx",
           "schema_url": "https://harnyx.ai/api/research.openapi.json",
           "shape": {
-            "component_schema_count": 27,
+            "component_schema_count": 29,
             "has_global_security": false,
             "method_counts": {
               "get": 4,
@@ -50,7 +50,7 @@
       "total_path_count": 5
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:19.894Z",
+      "captured_at": "2026-12-21T20:56:24.590Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -77,7 +77,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 67,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:17.636Z",
+      "captured_at": "2026-12-21T20:56:21.539Z",
       "captured_count": 3,
       "schema_count": 3,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:16.755Z",
+          "captured_at": "2026-12-21T20:56:20.408Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "d89584f520d32f92a16d9c845b1c4ee466e69a5bc3f1314de2e2fd166fb83f5d",
-          "latency_ms": 200,
+          "latency_ms": 142,
           "name": "Desearch OpenAPI schema",
           "provider": "desearch",
           "schema_url": "https://www.desearch.ai/openapi.json",
@@ -63,25 +63,25 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:17.636Z",
+          "captured_at": "2026-12-21T20:56:21.539Z",
           "content_type": "application/json",
-          "hash": "4153daedd2ac7e76b31161b25ee67df6d119cecc3e394ca5cd9f07c40ec206d9",
-          "latency_ms": 863,
+          "hash": "3f6f2ed06c63e8ebe051bc8ececa827dec4a1b07ea4106054827548d187e8a34",
+          "latency_ms": 1280,
           "name": "Desearch community openapi",
           "provider": "desearch",
           "schema_url": "https://api.desearch.ai/openapi.json",
           "shape": {
-            "component_schema_count": 262,
+            "component_schema_count": 266,
             "has_global_security": true,
             "method_counts": {
               "delete": 3,
-              "get": 62,
+              "get": 63,
               "patch": 1,
               "post": 30
             },
             "openapi_version": "3.1.0",
-            "operation_count": 96,
-            "path_count": 91,
+            "operation_count": 97,
+            "path_count": 92,
             "sample_paths": [
               "/desearch/auth/key-scope",
               "/desearch/balance",
@@ -117,10 +117,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:16.838Z",
+          "captured_at": "2026-12-21T20:56:20.605Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "d89584f520d32f92a16d9c845b1c4ee466e69a5bc3f1314de2e2fd166fb83f5d",
-          "latency_ms": 113,
+          "latency_ms": 206,
           "name": "Desearch OpenAPI JSON",
           "provider": "desearch",
           "schema_url": "https://desearch.ai/openapi.json",
@@ -171,11 +171,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 282,
-      "total_path_count": 271
+      "total_operation_count": 283,
+      "total_path_count": 272
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:17.636Z",
+      "captured_at": "2026-12-21T20:56:21.539Z",
       "status": "captured",
       "surface_count": 40,
       "surfaces": [
@@ -582,7 +582,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 22,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

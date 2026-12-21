@@ -1,34 +1,67 @@
 {
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "generated_by": "metagraphed-review-queue",
   "notes": "Suggested maintainer-review elevations: provenance-strong, live callable APIs on each subnet's own on-chain-asserted domain that are not yet at the top trust tier. Machine-proposed; promote by moving an entry into maintainer-reviewed.json. Regenerate with `npm run review:queue`.",
   "queue": [
     {
+      "current_level": "community-seeded",
+      "domain": "kokoah.com",
+      "kinds": ["openapi"],
+      "netuid": 39,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (kokoah.com). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-39",
+      "source_urls": ["https://api.kokoah.com/docs/openapi.json"]
+    },
+    {
+      "current_level": "machine-verified",
+      "domain": "robotensor.ai",
+      "kinds": ["openapi"],
+      "netuid": 58,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (robotensor.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-58",
+      "source_urls": ["https://api.robotensor.ai/openapi.json"]
+    },
+    {
       "current_level": "machine-verified",
       "domain": "ormas.ai",
-      "kinds": ["subnet-api"],
+      "kinds": ["openapi", "subnet-api"],
       "netuid": 76,
-      "rationale": "Live subnet-api on the subnet's on-chain-asserted domain (ormas.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "rationale": "Live openapi + subnet-api on the subnet's on-chain-asserted domain (ormas.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
       "slug": "sn-76",
-      "source_urls": ["https://api.ormas.ai/v1/public/catalog.json"]
+      "source_urls": [
+        "https://api.ormas.ai/openapi.json",
+        "https://api.ormas.ai/v1/public/catalog.json"
+      ]
+    },
+    {
+      "current_level": "community-seeded",
+      "domain": "signtech.ai",
+      "kinds": ["openapi"],
+      "netuid": 133,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (signtech.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-133",
+      "source_urls": ["https://signtech.ai/api/openapi.json"]
     },
     {
       "current_level": "machine-verified",
-      "domain": "racksdock.com",
+      "domain": "prexonai.com",
       "kinds": ["openapi"],
-      "netuid": 86,
-      "rationale": "Live openapi on the subnet's on-chain-asserted domain (racksdock.com). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
-      "slug": "sn-86",
-      "source_urls": ["https://api.racksdock.com/openapi.json"]
+      "netuid": 137,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (prexonai.com). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-137",
+      "source_urls": [
+        "https://api.prexonai.com/openapi.json",
+        "https://prexonai.com/api/openapi.json"
+      ]
     },
     {
       "current_level": "machine-verified",
-      "domain": "livedreams.ai",
+      "domain": "honmono.io",
       "kinds": ["openapi"],
-      "netuid": 136,
-      "rationale": "Live openapi on the subnet's on-chain-asserted domain (livedreams.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
-      "slug": "sn-136",
-      "source_urls": ["https://api.livedreams.ai/v1/openapi.json"]
+      "netuid": 140,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (honmono.io). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-140",
+      "source_urls": ["https://api.honmono.io/openapi.json"]
     }
   ],
   "schema_version": 1

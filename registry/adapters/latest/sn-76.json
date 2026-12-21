@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:36.575Z",
+      "captured_at": "2026-12-21T20:56:24.809Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:36.575Z",
+          "captured_at": "2026-12-21T20:56:24.809Z",
           "content_type": "application/json",
-          "hash": "90a244f542a0556f7a5b6e23e14732ec0c0225c31faab49aeddbdc65c7e9958b",
-          "latency_ms": 402,
+          "hash": "b71bf3957f2394a6169f1e9d0a6b9c496715b78fc447cb890628d3cb4f0beba6",
+          "latency_ms": 348,
           "name": "Ormas OpenAPI schema",
           "provider": "opentensor",
           "schema_url": "https://api.ormas.ai/openapi.json",
@@ -21,13 +21,14 @@
             "has_global_security": false,
             "method_counts": {
               "delete": 2,
-              "get": 91,
+              "get": 93,
+              "options": 2,
               "patch": 2,
-              "post": 87
+              "post": 89
             },
             "openapi_version": "3.1.0",
-            "operation_count": 182,
-            "path_count": 172,
+            "operation_count": 188,
+            "path_count": 176,
             "sample_paths": [
               "/api/runner/v1/graded-rounds",
               "/api/runner/v1/graded-rounds/{request_id}",
@@ -39,6 +40,7 @@
               "/api/runner/v1/leases/{task_id}/heartbeat",
               "/api/runner/v1/leases/{task_id}/publication",
               "/api/runner/v1/leases/{task_id}/repo-credential",
+              "/api/runner/v1/market/clearing",
               "/api/runner/v1/offers",
               "/api/runner/v1/offers/{bid_id}",
               "/api/runner/v1/queue",
@@ -47,8 +49,7 @@
               "/api/runner/v1/registrations",
               "/api/runner/v1/repositories",
               "/api/runner/v1/runners/me",
-              "/api/runner/v1/tasks/{task_id}/failure-evidence",
-              "/api/runner/v1/tasks/{task_id}/retention"
+              "/api/runner/v1/tasks/{task_id}/failure-evidence"
             ],
             "security_scheme_count": 0,
             "server_count": 0,
@@ -63,17 +64,17 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 182,
-      "total_path_count": 172
+      "total_operation_count": 188,
+      "total_path_count": 176
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:36.575Z",
+      "captured_at": "2026-12-21T20:56:24.809Z",
       "status": "captured",
       "surface_count": 0,
       "surfaces": []
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 76,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

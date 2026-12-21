@@ -1,0 +1,86 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-21T20:56:28.674Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-21T20:56:28.674Z",
+          "content_type": "application/json",
+          "hash": "799f63679ea7834502ad524a1d09723b5ad7ccb2398680309e0fff481dd0d66d",
+          "latency_ms": 486,
+          "name": "Honmono OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://api.honmono.io/openapi.json",
+          "shape": {
+            "component_schema_count": 25,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 2,
+              "get": 22,
+              "post": 16,
+              "put": 5
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 45,
+            "path_count": 36,
+            "sample_paths": [
+              "/health",
+              "/v1/admin/allowlist",
+              "/v1/admin/allowlist/export",
+              "/v1/admin/dt/leaderboard",
+              "/v1/admin/dt/miners",
+              "/v1/admin/dt/pin-attestation",
+              "/v1/admin/dt/publish-jobs",
+              "/v1/admin/dt/receipt",
+              "/v1/admin/dt/receipts",
+              "/v1/admin/dt/round",
+              "/v1/admin/dt/rounds",
+              "/v1/admin/leaderboard",
+              "/v1/admin/participation",
+              "/v1/admin/participation/mode",
+              "/v1/admin/serving",
+              "/v1/admin/weight-whitelist",
+              "/v1/admin/weight-whitelist/export",
+              "/v1/admin/weight-whitelist/{uid}",
+              "/v1/auth/login",
+              "/v1/auth/logout"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Honmono API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-140-openapi-probe-api-honmono-io",
+          "url": "https://api.honmono.io/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 45,
+      "total_path_count": 36
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-21T20:56:28.674Z",
+      "status": "captured",
+      "surface_count": 0,
+      "surfaces": []
+    }
+  },
+  "generated_at": "2026-12-21T20:45:56.722Z",
+  "netuid": 140,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-140",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

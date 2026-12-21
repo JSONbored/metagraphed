@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:35.665Z",
+      "captured_at": "2026-12-21T20:56:23.256Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.665Z",
+          "captured_at": "2026-12-21T20:56:23.256Z",
           "content_type": "application/json",
           "hash": "600a433bc51e6886e564ec7b3da828b8e061b2e9bfe644ad05f8908e7b168b00",
-          "latency_ms": 296,
+          "latency_ms": 306,
           "name": "Attune OpenAPI schema",
           "provider": "opentensor",
           "schema_url": "https://api.robotensor.ai/openapi.json",
@@ -65,13 +65,13 @@
       "total_path_count": 21
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:35.665Z",
+      "captured_at": "2026-12-21T20:56:23.256Z",
       "status": "captured",
       "surface_count": 0,
       "surfaces": []
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 58,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T18:29:30.252Z",
+  "generated_at": "2026-12-21T20:56:34.348Z",
   "requirements": [
     {
       "evidence": {
@@ -671,9 +671,9 @@
   "summary": {
     "files_found": 27,
     "read_without_spec": 3,
-    "repos_probed": 127,
+    "repos_probed": 129,
     "retained": 0,
     "specs_parsed": 24,
-    "uncited": 100
+    "uncited": 102
   }
 }

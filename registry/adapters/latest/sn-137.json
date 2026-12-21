@@ -3,16 +3,50 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:39.270Z",
-      "captured_count": 1,
-      "schema_count": 1,
+      "captured_at": "2026-12-21T20:56:28.499Z",
+      "captured_count": 2,
+      "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:39.270Z",
+          "captured_at": "2026-12-21T20:56:28.272Z",
           "content_type": "application/json",
-          "hash": "6e0608936d2d1dacce929074a3101f8edb137624e0b12dc4ec99a1f975afb60e",
-          "latency_ms": 327,
+          "hash": "6c6999e760008151d24e4bc46b5e67defd6d7b9e9eafa1acd3b0ebf46960db55",
+          "latency_ms": 255,
+          "name": "Prexon AI OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://api.prexonai.com/openapi.json",
+          "shape": {
+            "component_schema_count": 3,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 1,
+              "post": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 2,
+            "path_count": 2,
+            "sample_paths": [
+              "/health",
+              "/v1/uploads"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Prexon upload API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-137-openapi-probe-api-prexonai-com",
+          "url": "https://api.prexonai.com/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-21T20:56:28.499Z",
+          "content_type": "application/json",
+          "hash": "6c6999e760008151d24e4bc46b5e67defd6d7b9e9eafa1acd3b0ebf46960db55",
+          "latency_ms": 242,
           "name": "Prexon AI OpenAPI schema",
           "provider": "opentensor",
           "schema_url": "https://prexonai.com/api/openapi.json",
@@ -27,8 +61,8 @@
             "operation_count": 2,
             "path_count": 2,
             "sample_paths": [
-              "/api/health",
-              "/api/v1/uploads"
+              "/health",
+              "/v1/uploads"
             ],
             "security_scheme_count": 0,
             "server_count": 0,
@@ -43,17 +77,17 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 2,
-      "total_path_count": 2
+      "total_operation_count": 4,
+      "total_path_count": 4
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:39.270Z",
+      "captured_at": "2026-12-21T20:56:28.499Z",
       "status": "captured",
       "surface_count": 0,
       "surfaces": []
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 137,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

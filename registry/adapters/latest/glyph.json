@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:38.424Z",
+      "captured_at": "2026-12-21T20:56:27.648Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:38.424Z",
+          "captured_at": "2026-12-21T20:56:27.377Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "7cae4f2fa11b705a5df6ce1fa2d3a253948ecb866483a79c2351897e8c0f16d7",
-          "latency_ms": 127,
+          "latency_ms": 138,
           "name": "everyframe.studio OpenAPI schema",
           "provider": "glyph-research",
           "schema_url": "https://api.everyframe.studio/v1/openapi.json",
@@ -57,10 +57,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:38.411Z",
+          "captured_at": "2026-12-21T20:56:27.648Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "7cae4f2fa11b705a5df6ce1fa2d3a253948ecb866483a79c2351897e8c0f16d7",
-          "latency_ms": 109,
+          "latency_ms": 360,
           "name": "everyframe.studio OpenAPI schema",
           "provider": "glyph-research",
           "schema_url": "https://everyframe.studio/api/v1/openapi.json",
@@ -109,13 +109,13 @@
       "total_path_count": 32
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:38.424Z",
+      "captured_at": "2026-12-21T20:56:27.648Z",
       "status": "captured",
       "surface_count": 0,
       "surfaces": []
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 117,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -3,33 +3,38 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:22.906Z",
+      "captured_at": "2026-12-21T20:56:28.011Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:22.906Z",
+          "captured_at": "2026-12-21T20:56:28.011Z",
           "content_type": "application/json",
-          "hash": "5aa8cd0e39fbf5a186b7f5bbee52e9e64b9d26c7bec8e6f9a59c85083c311753",
-          "latency_ms": 95,
+          "hash": "ea54caf3c6b2f366f9ddb5ccf1315144bc973bca85ca44ee39d244e403a961ca",
+          "latency_ms": 291,
           "name": "Unidroid API OpenAPI spec",
           "provider": "unidroid",
           "schema_url": "https://api.unidroid.ai/openapi.json",
           "shape": {
-            "component_schema_count": 75,
+            "component_schema_count": 80,
             "has_global_security": false,
             "method_counts": {
               "delete": 19,
-              "get": 70,
+              "get": 72,
               "patch": 9,
-              "post": 76,
+              "post": 82,
               "put": 6
             },
             "openapi_version": "3.1.0",
-            "operation_count": 180,
-            "path_count": 157,
+            "operation_count": 188,
+            "path_count": 165,
             "sample_paths": [
+              "/v1/account/2fa",
+              "/v1/account/2fa/disable",
+              "/v1/account/2fa/enable",
+              "/v1/account/2fa/recovery-codes",
+              "/v1/account/2fa/setup",
               "/v1/account/api-keys",
               "/v1/account/api-keys/{key_id}",
               "/v1/account/api-keys/{key_id}/revoke",
@@ -44,12 +49,7 @@
               "/v1/account/email/request",
               "/v1/account/ledger",
               "/v1/account/password",
-              "/v1/account/profile",
-              "/v1/account/submissions",
-              "/v1/admin/audit-log",
-              "/v1/admin/benchmarks",
-              "/v1/admin/benchmarks/downloads",
-              "/v1/admin/benchmarks/queue"
+              "/v1/account/profile"
             ],
             "security_scheme_count": 0,
             "server_count": 0,
@@ -64,11 +64,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 180,
-      "total_path_count": 157
+      "total_operation_count": 188,
+      "total_path_count": 165
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:22.906Z",
+      "captured_at": "2026-12-21T20:56:28.011Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -95,7 +95,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 131,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

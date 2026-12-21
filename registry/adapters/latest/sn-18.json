@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-15T18:29:17.118Z",
+      "captured_at": "2026-12-21T20:56:20.813Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-15T18:29:17.118Z",
+          "captured_at": "2026-12-21T20:56:20.813Z",
           "content_type": "application/json",
-          "hash": "b18cdf10a2d1161e9d45603971f56cd80adbe58d7303633fd6c3fced4995598a",
-          "latency_ms": 1055,
+          "hash": "cd7dd4200d9ac2a158f2cc660332e9ccbb2de9b505b42c564c998085d4b3dbaf",
+          "latency_ms": 724,
           "name": "Zeus BOREAS Edge API (public)",
           "provider": "zeus",
           "schema_url": "https://api.zeussubnet.com/openapi.json",
@@ -53,7 +53,7 @@
       "total_path_count": 8
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-15T18:29:17.118Z",
+      "captured_at": "2026-12-21T20:56:20.813Z",
       "status": "captured",
       "surface_count": 8,
       "surfaces": [
@@ -140,7 +140,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-15T18:19:22.450Z",
+  "generated_at": "2026-12-21T20:45:56.722Z",
   "netuid": 18,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
