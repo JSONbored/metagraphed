@@ -7,7 +7,7 @@ export function pg18FixtureUrl(): URL {
   const url = new URL(supplied);
   assert.equal(url.protocol, "postgresql:");
   assert.equal(url.hostname, "127.0.0.1");
-  assert.equal(url.port, "54329");
+  assert.equal(url.port, "15429");
   assert.equal(url.pathname, "/metagraphed_pg18_fixture");
   assert.equal(url.username, "metagraphed_fixture");
   assert.equal(url.password, "fixture-only");
@@ -24,7 +24,7 @@ export function tsdbFixtureUrl(): URL {
   const url = new URL(supplied);
   assert.equal(url.protocol, "postgresql:");
   assert.equal(url.hostname, "127.0.0.1");
-  assert.equal(url.port, "54330");
+  assert.equal(url.port, "15430");
   assert.equal(url.pathname, "/metagraphed_tsdb_fixture");
   assert.equal(url.username, "metagraphed_fixture");
   assert.equal(url.password, "fixture-only");
@@ -44,7 +44,7 @@ export function pgvectorFixtureUrl(): URL {
   const url = new URL(supplied);
   assert.equal(url.protocol, "postgresql:");
   assert.equal(url.hostname, "127.0.0.1");
-  assert.equal(url.port, "54331");
+  assert.equal(url.port, "15431");
   assert.equal(url.pathname, "/metagraphed_pgvector_fixture");
   assert.equal(url.username, "metagraphed_fixture");
   assert.equal(url.password, "fixture-only");
