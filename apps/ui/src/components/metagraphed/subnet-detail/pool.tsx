@@ -7,13 +7,19 @@ import {
   subnetSwapQuery,
   subnetSwapQuoteQuery,
 } from "@/lib/metagraphed/queries";
-import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/format";
+import {
+  formatAtomicAmount,
+  formatNumber,
+  formatPct,
+  formatSignificantPct,
+} from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { PoolTaxEvidence } from "../chain-hub/pool-tax";
 import { verifiedPipeline } from "../chain-hub/chain-hub-logic";
 import { ErrorState } from "@/components/metagraphed/states";
+import { PoolRuntime } from "./pool-runtime";
 import {
   ONE_WHOLE_RAW,
   poolFlowFacts,
@@ -73,15 +79,16 @@ export function PoolEvidence({
   const assets = useQuery({ ...subnetAlphaAssetsQuery(netuid), enabled: nearViewport, retry: 0 });
   // The pool's emission and flow storage, sampled at chain blocks.
   const sampled = useQuery({ ...subnetPoolQuery(netuid), enabled: nearViewport, retry: 0 });
-  const tax = useQuery({
+  const emission = useQuery({
     ...emissionPipelineQuery(),
     enabled: nearViewport && netuid > 0,
     retry: 0,
   });
-  const pipeline = tax.isError ? null : verifiedPipeline(tax.data?.data);
+  const pipeline = emission.isError ? null : verifiedPipeline(emission.data?.data);
+  const subnet = pipeline?.subnets.find((row) => row.netuid === netuid);
   const hydrated = useHydrated();
   const loading = nearViewport && (!hydrated || swap.isPending || assets.isPending);
-  const pool = loading ? null : (swap.data?.data.swap ?? null);
+  const pool = loading || swap.isError ? null : (swap.data?.data.swap ?? null);
   // What the pool holds is the subnet's own reserves (`SubnetTAO`,
   // `SubnetAlphaIn`), the pair its price is the ratio of. The balancer's
   // `BalancerTaoReservoir`/`BalancerAlphaReservoir` read zero on every subnet
@@ -89,33 +96,34 @@ export function PoolEvidence({
   const reserves = poolReserveCells(loading ? null : sampled.data?.data.latest);
   const accounting = loading ? null : (assets.data?.data.alpha_assets ?? null);
 
-  const poolCells: FactCells | null = pool
-    ? [
-        ...reserves,
-        {
-          label: "Swap fee",
-          value: (
-            <span
-              title={
-                pool.fee_rate === null
-                  ? undefined
-                  : `Swap.FeeRate ${formatNumber(pool.fee_rate)} of 65,535`
-              }
-            >
-              {formatPct(swapFeeShare(pool.fee_rate), 2)}
-            </span>
-          ),
-        },
-        {
-          label: "Staker yield",
-          value: (
-            <span title="SubtensorModule.SubnetStakerYieldEma · trailing, a year, after validator take">
-              {formatPct(stakerYieldShare(stakerYieldBps), 1)}
-            </span>
-          ),
-        },
-      ]
-    : null;
+  const poolCells: FactCells | null =
+    nearViewport && !loading
+      ? [
+          ...reserves,
+          {
+            label: "Swap fee",
+            value: (
+              <span
+                title={
+                  pool?.fee_rate == null
+                    ? undefined
+                    : `Swap.FeeRate ${formatNumber(pool.fee_rate)} of 65,535`
+                }
+              >
+                {formatPct(swapFeeShare(pool?.fee_rate ?? null), 2)}
+              </span>
+            ),
+          },
+          {
+            label: "Staker yield",
+            value: (
+              <span title="SubtensorModule.SubnetStakerYieldEma · trailing, a year, after validator take">
+                {formatSignificantPct(stakerYieldShare(stakerYieldBps))}
+              </span>
+            ),
+          },
+        ]
+      : null;
   const accountingCells: FactCells | null = accounting
     ? [
         { label: "Alpha issued", value: formatAtomicAmount(accounting.total_issuance, "α") },
@@ -140,18 +148,22 @@ export function PoolEvidence({
         <div className="mg-section-visual">
           <ErrorState error={swap.error} onRetry={() => void swap.refetch()} context="pool state" />
         </div>
-      ) : poolCells ? (
+      ) : null}
+      {poolCells ? (
         <div className="mg-section-visual">
           <FactStrip cells={poolCells} />
         </div>
       ) : null}
-      {nearViewport ? (
-        <PoolTaxEvidence
-          netuid={netuid}
-          pending={tax.isPending}
-          state={pipeline?.chain_state}
-          pendingTax={pipeline?.subnets.find((row) => row.netuid === netuid)?.pending_pool_tax}
-        />
+      {nearViewport && netuid > 0 ? (
+        <>
+          <PoolRuntime pipeline={pipeline} subnet={subnet} pending={emission.isPending} />
+          <PoolTaxEvidence
+            netuid={netuid}
+            pending={emission.isPending}
+            state={pipeline?.chain_state}
+            pendingTax={subnet?.pending_pool_tax}
+          />
+        </>
       ) : null}
       {nearViewport && assets.isError ? (
         <div className="mg-section-visual">
