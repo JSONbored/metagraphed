@@ -7,6 +7,7 @@
 // own tables are named unqualified; the chain core it builds from is named
 // `chain.` in full. The trusted process that runs the builds reads both.
 
+import type { MarketMarks } from "../schemas-src/market-sync.ts";
 import type { TaoUsdIndexRow } from "./tao-usd-ingest.ts";
 import type {
   BasketFund,
@@ -719,6 +720,10 @@ export interface MarketStore {
   ): Promise<number>;
   anchorTaoUsdFeed(state: TaoUsdFeedState): Promise<{ disagreed: boolean }>;
   writeTaoUsd(row: TaoUsdIndexRow): Promise<boolean>;
+  missingChainMarks(): Promise<{ block_number: number; block_hash: string }[]>;
+  fillChainMarks(
+    read: MarketMarks,
+  ): Promise<"filled" | "already_applied" | "conflict">;
   /** The chain-wide sample of one capture block; false when already held. */
   writeChainSample(
     block: number,
@@ -1033,6 +1038,69 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         return written;
       });
       return row.n;
+    },
+    async missingChainMarks() {
+      // Prefer daily closes, then work through the other archive hours.
+      // Bound the selection before sorting so it cannot grow with chain age.
+      const rows = await database.read.query<{
+        block_number: string;
+        block_hash: string;
+      }>(
+        "WITH candidates AS (SELECT block_number, block_hash, observed_at FROM chain_samples " +
+          "WHERE spec_version IS NULL ORDER BY block_number DESC LIMIT 2160) " +
+          "SELECT block_number::text, '0x' || encode(block_hash, 'hex') AS block_hash FROM candidates " +
+          "ORDER BY ((observed_at AT TIME ZONE 'UTC')::date IS DISTINCT FROM " +
+          "(SELECT (next.observed_at AT TIME ZONE 'UTC')::date FROM chain_samples next " +
+          "WHERE next.block_number > candidates.block_number ORDER BY next.block_number LIMIT 1)) DESC, " +
+          "candidates.block_number DESC LIMIT 24",
+      );
+      return rows.map(({ block_number, block_hash }) => ({
+        block_number: Number(block_number),
+        block_hash,
+      }));
+    },
+    async fillChainMarks(read: MarketMarks) {
+      const { sample } = read;
+      const identity =
+        "block_number = ? AND block_hash = decode(substr(?, 3), 'hex') " +
+        "AND observed_at = to_timestamp(?::double precision / 1000)";
+      const values = [read.block_number, read.block_hash, read.observed_at];
+      const marks = [
+        sample.root_basket_nav,
+        sample.bag_index,
+        sample.stake_index,
+        sample.basket_trading_enabled,
+      ];
+      return database.transaction(async (tx) => {
+        const updated = await tx.query(
+          "UPDATE chain_samples SET spec_version = ?, " +
+            "root_basket_nav = coalesce(root_basket_nav, ?::bigint), " +
+            "bag_index = coalesce(bag_index, ?::numeric), " +
+            "stake_index = coalesce(stake_index, ?::numeric), " +
+            "basket_trading_enabled = coalesce(basket_trading_enabled, ?::boolean) " +
+            "WHERE spec_version IS NULL AND " +
+            identity +
+            " AND (root_basket_nav IS NULL OR root_basket_nav = ?::bigint)" +
+            " AND (bag_index IS NULL OR bag_index = ?::numeric)" +
+            " AND (stake_index IS NULL OR stake_index = ?::numeric)" +
+            " AND (basket_trading_enabled IS NULL OR basket_trading_enabled = ?::boolean) RETURNING 1",
+          [sample.spec_version, ...marks, ...values, ...marks],
+        );
+        if (updated.length) return "filled" as const;
+        const held = await tx.query(
+          "SELECT 1 FROM chain_samples WHERE " +
+            identity +
+            " AND spec_version = ?" +
+            " AND root_basket_nav IS NOT DISTINCT FROM ?::bigint" +
+            " AND bag_index IS NOT DISTINCT FROM ?::numeric" +
+            " AND stake_index IS NOT DISTINCT FROM ?::numeric" +
+            " AND basket_trading_enabled IS NOT DISTINCT FROM ?::boolean",
+          [...values, sample.spec_version, ...marks],
+        );
+        return held.length
+          ? ("already_applied" as const)
+          : ("conflict" as const);
+      });
     },
     async writeChainSample(
       block: number,

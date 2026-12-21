@@ -10,6 +10,8 @@ export function marketStoreDouble(
     anchorTaoUsdFeed: async () => ({ disagreed: false }),
     writeTaoUsd: async () => true,
     writeChainSample: async () => true,
+    missingChainMarks: async () => [],
+    fillChainMarks: async () => "filled",
     writeBasketSamples: async () => 0,
     replaceBasketHoldings: async () => 0,
     sampledRange: async () => ({ oldest_block: null, newest_block: null }),
