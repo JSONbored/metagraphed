@@ -339,6 +339,8 @@ export function EventsPage() {
     });
 
   const params: Record<string, string | number> = { limit: PAGE_SIZE };
+  const subnet = search.pool_tax_netuid;
+  if (subnet) params.pool_tax_netuid = subnet;
   if (search.pallet) params.pallet = search.pallet;
   if (search.method) params.method = search.method;
 
@@ -347,7 +349,7 @@ export function EventsPage() {
   // to and no "1-50 of" to print. `LoadMore` is what the design system offers
   // for exactly that shape; the numbered pager on the other two streams is
   // only possible because their endpoints take an offset.
-  const feed = useInfiniteQuery({ ...chainEventsInfiniteQuery(params), retry: 0 });
+  const feed = useInfiniteQuery({ ...chainEventsInfiniteQuery(params, search.cursor), retry: 0 });
   const stats = useQuery({ ...chainEventsStatsQuery(EVENT_STATS_BLOCKS), retry: 0 });
 
   const fetched = useMemo(
@@ -355,8 +357,8 @@ export function EventsPage() {
     [feed.data],
   );
   const { rows, hidden } = useMemo(
-    () => withoutNoise(fetched, search.noise),
-    [fetched, search.noise],
+    () => withoutNoise(fetched, search.noise || Boolean(search.method)),
+    [fetched, search.noise, search.method],
   );
   const facts = eventsFacts(stats.data?.data, fmt, stats.isPending);
 
@@ -380,20 +382,33 @@ export function EventsPage() {
   return (
     <StreamShell
       name="Events"
-      lede="What the runtime emitted while executing those calls, newest first."
+      lede={
+        subnet
+          ? `SN${subnet} pool tax reports cover the full interval shown. Statistics below are chain-wide.`
+          : "Runtime events including block initialization and finalization, newest first."
+      }
       facts={facts}
       updatedAt={rows[0]?.observed_at ?? null}
       refreshing={feed.isFetching && !feed.isFetchingNextPage}
       onRefresh={() => void feed.refetch()}
-      apiPaths={EVENT_PATHS}
+      apiPaths={
+        subnet
+          ? [`/api/v1/chain-events?pool_tax_netuid=${subnet}`, "/api/v1/chain-events/stats"]
+          : EVENT_PATHS
+      }
     >
       <DataTable
         id="events"
+        className="mg-event-feed"
         rows={rows}
         columns={eventColumns()}
         rowKey={(row) => `${row.block_number ?? "?"}-${row.event_index ?? "?"}`}
         caption={
-          hidden > 0 ? `Chain events (${formatNumber(hidden)} plumbing hidden)` : "Chain events"
+          subnet
+            ? `SN${subnet} pool tax reports`
+            : hidden > 0
+              ? `Chain events (${formatNumber(hidden)} routine events hidden)`
+              : "Chain events"
         }
         rowHref={(row) => eventHref(row) ?? undefined}
         link={BlockStreamLink}
@@ -402,7 +417,7 @@ export function EventsPage() {
         paginate={false}
         loading={feed.isPending}
         error={
-          feed.isError ? (
+          feed.isError && !feed.isFetchNextPageError ? (
             <ErrorState
               error={feed.error}
               context="chain events"
@@ -420,52 +435,102 @@ export function EventsPage() {
         }
         filters={
           <>
-            <FilterField label="Pallet">
-              <FilterSelect
-                value={search.pallet}
-                onChange={(event) =>
-                  setSearch({ pallet: event.target.value, method: "", cursor: "" })
-                }
-              >
-                <option value="">Any pallet</option>
-                {pallets.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </FilterSelect>
-            </FilterField>
-            <FilterField label="Event">
-              <FilterSelect
-                value={search.method}
-                onChange={(event) => setSearch({ method: event.target.value, cursor: "" })}
-              >
-                <option value="">Any event</option>
-                {methods.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </FilterSelect>
-            </FilterField>
-            <FilterField label="Plumbing">
-              <FilterSelect
-                value={search.noise ? "1" : ""}
-                onChange={(event) => setSearch({ noise: event.target.value === "1" })}
-              >
-                <option value="">Hidden</option>
-                <option value="1">Shown</option>
-              </FilterSelect>
-            </FilterField>
+            {subnet ? (
+              <>
+                <button
+                  type="button"
+                  className="mg-focus-ring text-13 underline"
+                  onClick={() =>
+                    setSearch({
+                      pool_tax_netuid: 0,
+                      cursor: "",
+                      pallet: "SubtensorModule",
+                      method: "PoolLiquidityTaxed",
+                    })
+                  }
+                >
+                  Show all pools
+                </button>
+                <button
+                  type="button"
+                  className="mg-focus-ring text-13 underline"
+                  onClick={() =>
+                    setSearch({
+                      pool_tax_netuid: 0,
+                      cursor: "",
+                      pallet: "",
+                      method: "",
+                      noise: true,
+                    })
+                  }
+                >
+                  All events
+                </button>
+              </>
+            ) : (
+              <>
+                <FilterField label="Pallet" className="mg-event-filter">
+                  <FilterSelect
+                    value={search.pallet}
+                    onChange={(event) =>
+                      setSearch({
+                        pallet: event.target.value,
+                        method: "",
+                        cursor: "",
+                        pool_tax_netuid: 0,
+                      })
+                    }
+                  >
+                    <option value="">Any pallet</option>
+                    {Array.from(new Set([...pallets, search.pallet].filter(Boolean))).map(
+                      (value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ),
+                    )}
+                  </FilterSelect>
+                </FilterField>
+                <FilterField label="Event" className="mg-event-filter">
+                  <FilterSelect
+                    value={search.method}
+                    onChange={(event) =>
+                      setSearch({ method: event.target.value, cursor: "", pool_tax_netuid: 0 })
+                    }
+                  >
+                    <option value="">Any event</option>
+                    {Array.from(new Set([...methods, search.method].filter(Boolean))).map(
+                      (value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ),
+                    )}
+                  </FilterSelect>
+                </FilterField>
+                {!search.method ? (
+                  <FilterField label="Routine events">
+                    <FilterSelect
+                      value={search.noise ? "1" : ""}
+                      onChange={(event) => setSearch({ noise: event.target.value === "1" })}
+                    >
+                      <option value="">Hide routine events</option>
+                      <option value="1">Show routine events</option>
+                    </FilterSelect>
+                  </FilterField>
+                ) : null}
+              </>
+            )}{" "}
           </>
         }
         // `hidden > 0` counts as a filter: an empty table under the plumbing
         // switch means "we hid them all", not "the feed is empty", and only
         // the second deserves the API link.
         empty={streamEmpty(
-          Boolean(search.pallet || search.method || hidden > 0),
+          Boolean(subnet || search.pallet || search.method || hidden > 0),
           "chain events",
           "/api/v1/chain-events",
+          feed.hasNextPage,
         )}
       />
       {/* Only while there is more to fetch. A cursor feed has no total or

@@ -196,3 +196,81 @@
   background-color: var(--color-accent);
   opacity: var(--mg-wm-level, 0);
 }
+
+/* Keep event names and full report intervals in separate table cells on
+   desktop and let both fields use the full card width on touch screens. */
+.mg-event-feed td[data-wrap="true"],
+.mg-event-feed td[data-wrap="true"] .mg-dt-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  line-height: 1.5;
+}
+.mg-event-feed td[data-wrap="true"] {
+  padding-block: 10px;
+}
+.mg-event-feed .mg-dt-link {
+  color: var(--ink-strong);
+}
+.mg-event-feed .mg-dt-tools select {
+  appearance: auto;
+  border-color: var(--rule);
+  padding-inline: 8px;
+  max-width: 100%;
+}
+.mg-event-feed .mg-dt-tools {
+  justify-content: flex-start;
+}
+@media (min-width: 1024px) {
+  .mg-event-feed td[data-wrap="true"] {
+    display: table-cell;
+  }
+}
+@media (max-width: 1023px) {
+  .mg-event-feed .mg-dt-row td[data-wrap="true"] {
+    grid-column: 1 / -1;
+    padding-block: 6px;
+  }
+  .mg-event-feed .mg-dt-row td[data-mobile-lead="true"] {
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+  }
+  .mg-event-feed .mg-dt-tools {
+    width: 100%;
+  }
+  .mg-event-feed .mg-dt-tools select {
+    min-height: 40px;
+  }
+}
+@media (max-width: 639px) {
+  .mg-event-feed .mg-dt-tools .mg-event-filter {
+    flex-basis: 100%;
+    flex-direction: row;
+    align-items: center;
+  }
+  .mg-event-feed .mg-dt-tools .mg-event-filter .sr-only {
+    position: static;
+    width: 56px;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    clip-path: none;
+    flex-shrink: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-13);
+  }
+  .mg-event-feed .mg-dt-tools label:not(.mg-event-filter) {
+    flex: 1;
+  }
+}
+
+.mg-event-feed .mg-dt-tools > button {
+  min-height: 40px;
+  margin-right: 8px;
+}
+.mg-hero--chain-stream .mg-fact-value--text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--text-16);
+}

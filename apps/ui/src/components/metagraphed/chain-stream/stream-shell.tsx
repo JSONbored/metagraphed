@@ -102,7 +102,20 @@ export function StreamShell({
  * on the second. Offering it on a filtered-empty view sends the reader to the
  * UNFILTERED endpoint, which will be full — the page then looks like it lied.
  */
-export function streamEmpty(filtersActive: boolean, subject: string, path: string) {
+export function streamEmpty(
+  filtersActive: boolean,
+  subject: string,
+  path: string,
+  hasNextPage = false,
+) {
+  if (hasNextPage) {
+    return (
+      <EmptyState
+        title="No matching events in the loaded blocks"
+        description="Load more to check older blocks with the same filters."
+      />
+    );
+  }
   return filtersActive ? (
     <EmptyState
       title={`No ${subject} match these filters`}

@@ -31,6 +31,7 @@ import { ErrorState } from "@/components/metagraphed/states";
 import { GammaDetails } from "@/components/metagraphed/chain-hub/gamma";
 import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
 import { ChainSupplyEvidence } from "@/components/metagraphed/chain-hub/supply";
+import { PoolTaxEvidence } from "@/components/metagraphed/chain-hub/pool-tax";
 import { ChainLendingEvidence } from "@/components/metagraphed/chain-hub/lending";
 import {
   ChainHoldersEvidence,
@@ -860,6 +861,7 @@ export function ExplorerPage() {
             <>
               <ChainSupplyEvidence />
               <ChainYieldEvidence />
+              <PoolTaxEvidence pending={pipeline.isPending} state={sample?.chain_state} />
               <ChainLendingEvidence
                 sectionRef={lendingRef}
                 pending={pipeline.isPending}
