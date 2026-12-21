@@ -53,6 +53,10 @@ describe("sync lanes share the checked merge contract (#14360)", () => {
       assert.equal(merge.needs, producerName);
       assert.equal(merge.if, `needs.${producerName}.outputs.pr-number != ''`);
       assert.equal(merge.uses, MERGE_WORKFLOW);
+      assert.deepEqual(merge.permissions, {
+        contents: "write",
+        "pull-requests": "write",
+      });
       assert.deepEqual(merge.with, {
         "pr-number": `\${{ needs.${producerName}.outputs.pr-number }}`,
       });
