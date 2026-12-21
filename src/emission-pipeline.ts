@@ -48,7 +48,7 @@ export function emissionBarRank(raw: string | null, block: number) {
 /** One subnet's captured stage-0..2 inputs. */
 export interface SubnetPipelineInput {
   netuid: number;
-  /** `SubnetMovingPrice` (I64F64). Stage 1's input. */
+  /** `SubnetMovingPrice` (I96F32). Raw price before any maturity discount. */
   moving_price: number;
   /** `MinerBurned` as a fraction in [0, 1] (U96F32). Stage 2. */
   miner_burned: number;
@@ -61,13 +61,13 @@ export interface SubnetPipelineInput {
   /** `NetworkRegistrationAllowed`. Stage 0. */
   registration_allowed: boolean;
   /**
-   * Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's
+   * Runtime 509+ stage-1 demand price: SubnetMovingPrice after the runtime's
    * maturity discount (`effective_price` from get_all_emission_gate_info).
    * Absent on historical captures, where raw moving_price is the input.
    */
   effective_price?: number | null;
   /**
-   * Runtime 600+ stage-3 credited-flow multiplier for this subnet. Used only
+   * Runtime 509+ stage-3 credited-flow multiplier for this subnet. Used only
    * when `flowGateEnabled`; absent/undefined means 1.
    */
   flow_gate_multiplier?: number | null;
@@ -82,7 +82,7 @@ export interface PipelineParameters {
   exponent: number;
   /** PriceGateEnabled; absent means true (runtime default). */
   priceGateEnabled?: boolean;
-  /** FlowGateEnabled; absent means false (runtime 600 default). */
+  /** FlowGateEnabled; absent means false (runtime 509 default). */
   flowGateEnabled?: boolean;
 }
 
@@ -312,7 +312,7 @@ export function reconstructEmissionPipeline(input: {
   }
 
   // Stage 3/5: optional credited-flow multiplier and disabled-subnet
-  // redistribution. Runtime 600 multiplies enabled stage-2 shares by the
+  // redistribution. Runtime 509+ multiplies enabled stage-2 shares by the
   // flow multiplier before normalizing over enabled subnets.
   const totalEnabled = eligible.reduce(
     (sum, e) =>

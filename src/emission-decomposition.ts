@@ -100,7 +100,7 @@ export const EMISSION_FIELD_SOURCES = {
     storage: null,
   },
   // The raw measurement stays distinct from the effective price used to
-  // reconstruct emission_share on runtime 600 and later.
+  // reconstruct emission_share on runtime 509 and later.
   moving_price: {
     kind: "measured",
     storage: "SubtensorModule.SubnetMovingPrice",

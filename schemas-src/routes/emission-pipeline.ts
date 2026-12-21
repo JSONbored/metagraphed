@@ -42,7 +42,7 @@ export const SubnetEmissionDecompositionSchema = z
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 600 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.",
+        "SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.",
       ),
     /** This route reconstructs Stage 1; legacy economics uses another denominator. */
     emission_share: ShareSchema.describe(PIPELINE_EMISSION_SHARE_DESCRIPTION),

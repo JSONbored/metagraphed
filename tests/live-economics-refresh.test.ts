@@ -1366,7 +1366,58 @@ test("native live economics reads the aggregate capability before relational own
   assert.equal(aggregateRows.mock.calls.length, 1);
   assert.equal(queries.length, 2);
 });
-describe("runtime 600 maturity and gate switches", () => {
+describe("runtime 509+ maturity and gate switches", () => {
+  test.each([
+    { height: 9_750_432, spec: 508, inspect: false },
+    { height: 9_750_433, spec: 509, inspect: true },
+  ])(
+    "live economics at $height uses post-state runtime $spec",
+    async ({ height, spec, inspect }) => {
+      const chain = defaultChain();
+      chain.header = { number: "0x" + height.toString(16) };
+      chain.spec = spec;
+      chain.values.price_gate_enabled = "0x00";
+      chain.values.flow_gate_enabled = "0x01";
+      chain.values.flow_price_maturity_lambda = u128(1n << 64n);
+      chain.gateInfo = gateInfos([
+        { netuid: 64, effectivePrice: 0.5, flowGateMultiplier: 0.25 },
+      ]);
+      const { env, readArtifact, puts } = harness();
+      const { impl, calls } = chainFetch(chain);
+      const result = await refreshLiveEconomics(env, {
+        readArtifact,
+        fetchImpl: impl,
+        now: NOW,
+      });
+      assert.equal(result.ok, true);
+      assert.deepEqual(
+        calls
+          .filter(
+            (call) =>
+              call.method === "state_call" &&
+              call.params[0] === EMISSION_GATE_RUNTIME_API,
+          )
+          .map((call) => call.params),
+        inspect ? [[EMISSION_GATE_RUNTIME_API, "0x", BLOCK_HASH]] : [],
+      );
+      const blob = JSON.parse(puts[0]!.value);
+      const state = blob.chain_state;
+      const row = blob.subnets.find((r: Row) => r.netuid === 64);
+      assert.deepEqual(
+        [
+          state.emission_price_gate_enabled,
+          state.emission_flow_gate_enabled,
+          state.emission_price_maturity_lambda,
+          row.emission_effective_price,
+          row.emission_flow_gate_multiplier,
+        ],
+        inspect
+          ? [false, true, 1, 0.5, 0.25]
+          : [undefined, undefined, undefined, undefined, undefined],
+      );
+    },
+  );
+
   test("runtime 600 defaults absent gate flags and leaves lambda null", async () => {
     const chain = defaultChain();
     chain.header = { number: "0x" + (9_760_000).toString(16) };

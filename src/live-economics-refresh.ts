@@ -69,6 +69,7 @@ import {
 } from "./emission-pipeline.ts";
 import {
   decodeEmissionGateRuntimeInfo,
+  EMISSION_GATE_FROM_SPEC,
   EMISSION_GATE_RUNTIME_API,
 } from "./emission-gate-runtime-api.ts";
 import { readFinneyMarkets } from "./finney-markets.ts";
@@ -739,31 +740,25 @@ export async function refreshLiveEconomics(
       blockNumber >= FINNEY_PRICE_ONLY_FROM
         ? await storage.runtimeSpec(blockHash)
         : null;
-    const runtimeGateInfo =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeEmissionGateRuntimeInfo(
-            await storage.callRuntime(
-              EMISSION_GATE_RUNTIME_API,
-              "0x",
-              blockHash,
-            ),
-          )
-        : null;
+    const hasGateApi =
+      runtimeSpec !== null && runtimeSpec >= EMISSION_GATE_FROM_SPEC;
+    const runtimeGateInfo = hasGateApi
+      ? decodeEmissionGateRuntimeInfo(
+          await storage.callRuntime(EMISSION_GATE_RUNTIME_API, "0x", blockHash),
+        )
+      : null;
     const runtimeGateByNetuid = runtimeGateInfo
       ? new Map(runtimeGateInfo.map((info) => [info.netuid, info]))
       : null;
-    const priceGateEnabled =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeOptionalBool(values.price_gate_enabled ?? undefined, true)
-        : true;
-    const flowGateEnabled =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeOptionalBool(values.flow_gate_enabled ?? undefined, false)
-        : false;
-    const maturityLambdaRaw =
-      runtimeSpec !== null && runtimeSpec >= 600
-        ? decodeLeU128(values.flow_price_maturity_lambda)
-        : null;
+    const priceGateEnabled = hasGateApi
+      ? decodeOptionalBool(values.price_gate_enabled ?? undefined, true)
+      : true;
+    const flowGateEnabled = hasGateApi
+      ? decodeOptionalBool(values.flow_gate_enabled ?? undefined, false)
+      : false;
+    const maturityLambdaRaw = hasGateApi
+      ? decodeLeU128(values.flow_price_maturity_lambda)
+      : null;
     const markets = await readFinneyMarkets(
       storage,
       blockNumber,
@@ -851,7 +846,7 @@ export async function refreshLiveEconomics(
                 values.emission_bar_rank,
                 blockNumber,
               ),
-              ...(runtimeSpec !== null && runtimeSpec >= 600
+              ...(hasGateApi
                 ? {
                     emission_price_gate_enabled: priceGateEnabled,
                     emission_flow_gate_enabled: flowGateEnabled,
