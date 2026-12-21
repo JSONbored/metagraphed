@@ -10619,8 +10619,8 @@ const graphqlHeaders = (extra = {}) => ({
 
 /**
  * A document selecting a costly root field (src/graphql-field-cost.ts) is
- * held to the data routes' per-client limits and charged its cost against
- * the caller's daily quota, as the same work over REST is; any other
+ * charged for every selection against the client's minute budget and
+ * daily quota, including aliased reads. Any other
  * document is left to the GraphQL request limiter alone. Return the refusal,
  * "charged" on admission, or null when no data limit applied.
  */
@@ -10653,7 +10653,7 @@ async function chargeCostlyDocument(
     request,
     env,
     DATA_TIERED_RATE_LIMIT,
-    { costUnits },
+    { minuteCostUnits: costUnits, costUnits },
   );
   const rejection = tieredRejectionResponse(rateLimit, {
     code: "graphql_rate_limited",

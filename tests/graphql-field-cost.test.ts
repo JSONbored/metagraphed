@@ -138,12 +138,15 @@ describe("the handler", () => {
     });
   const limiterEnv = (success: boolean) => {
     const keys: string[] = [];
+    const debits: number[] = [];
     return {
       keys,
+      debits,
       env: {
         DATA_RATE_LIMITER: {
-          limit: async ({ key }: { key: string }) => {
+          limit: async ({ key, cost }: { key: string; cost?: number }) => {
             keys.push(key);
+            debits.push(cost ?? 1);
             return { success };
           },
         },
@@ -179,7 +182,7 @@ describe("the handler", () => {
       stats: chain_events_stats { groups }
     }`;
     assert.equal(cost(query), 3 * DEEP);
-    const { env, keys } = limiterEnv(true);
+    const { env, keys, debits } = limiterEnv(true);
     for (const ip of ["203.0.113.9", "203.0.113.10"]) {
       const request = post(query);
       request.headers.set("cf-connecting-ip", ip);
@@ -193,6 +196,27 @@ describe("the handler", () => {
       });
     }
     assert.deepEqual(keys, ["data:203.0.113.9", "data:203.0.113.10"]);
+    assert.deepEqual(debits, [3 * DEEP, 3 * DEEP]);
+  });
+
+  test("rejects combined event reads over the minute budget before resolution", async () => {
+    const { env } = limiterEnv(true);
+    const debits: number[] = [];
+    Object.assign(env, {
+      DATA_RATE_LIMITER: {
+        limit: async ({ cost = 1 }: { cost?: number }) => {
+          debits.push(cost);
+          return { success: cost <= DEEP };
+        },
+      },
+    });
+    const res = await handleGraphQLRequest(
+      post("{ chain_events { count } chain_events_stats { groups } }"),
+      env,
+    );
+    assert.equal(res.status, 429);
+    assert.deepEqual(debits, [2 * DEEP]);
+    assert.equal(((await res.json()) as { data?: unknown }).data, undefined);
   });
 
   test("a document with no priced field never touches the data limiter", async () => {
