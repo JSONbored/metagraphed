@@ -5446,7 +5446,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/chain-events/stats",
     "/metagraph/chain-events/stats.json",
-    "Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the chain core holds — from the chain core's events. ?blocks sets the window (default 1000, capped 5000); activity is ordered by count descending (top 100). Backs the get_chain_activity MCP tool. Served live, no static file.",
+    "Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the chain core holds — from the chain core's events. ?blocks sets the window (default 1000, capped 5000); activity is ordered by count descending (top 100). groups counts the returned rows. total_events and total_groups cover the full measured window and are absent when degraded. Backs the get_chain_activity MCP tool. Served live, no static file.",
     "short",
     ["chain", "analytics"],
     [],

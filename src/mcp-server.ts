@@ -15089,8 +15089,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get recent chain-activity aggregate",
     description:
       "Fetch the chain-activity aggregate from the all-events tier: the " +
-      "pallet.method event distribution (each with its count, busiest first) " +
-      "over the most recent `blocks` blocks. Use it to see what the chain has " +
+      "100 busiest pallet.method groups and their counts over the most recent " +
+      "`blocks` blocks. groups counts the returned rows. total_events and " +
+      "total_groups cover the full window. Use it to see what the chain has " +
       "been doing lately — which pallets and calls dominate recent traffic — " +
       "before drilling into specific blocks (get_block) or extrinsics " +
       "(list_extrinsics). Pass network to aggregate testnet's decoded history " +

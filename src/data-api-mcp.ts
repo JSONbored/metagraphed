@@ -16,6 +16,7 @@ import { clampToolLimit } from "../workers/request-params.ts";
 import { hotTierBlockChainEvents } from "./chain-events-degraded.ts";
 import { CHAIN_EVENTS_LIMIT_DEFAULT } from "./route-limits.ts";
 import {
+  type ChainEventsStats,
   chainEventsQueryError,
   loadChainEventsColdTier,
   loadChainEventsStatsColdTier,
@@ -412,7 +413,7 @@ export async function loadChainActivity(
   ctx: DataApiMcpContext,
   blocks: number,
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
-): Promise<{ window_blocks: unknown; groups: unknown; activity: unknown[] }> {
+): Promise<ChainEventsStats> {
   await enforceDataRateLimit(ctx);
   const stats = await loadChainEventsStatsColdTier(ctx.env, blocks, network);
   if (!stats) {
@@ -421,9 +422,5 @@ export async function loadChainActivity(
       "The all-events tier could not answer this aggregate. Try again shortly.",
     );
   }
-  return {
-    window_blocks: stats.window_blocks,
-    groups: stats.groups,
-    activity: stats.activity,
-  };
+  return stats;
 }

@@ -252,6 +252,8 @@ describe("stats and the block route read the same records", () => {
     assert.deepEqual(await loadChainEventsStatsColdTier(env, 5000), {
       window_blocks: 5000,
       groups: 2,
+      total_groups: 2,
+      total_events: 3,
       activity: [
         { pallet: "System", method: "ExtrinsicSuccess", count: 2 },
         { pallet: "SubtensorModule", method: "NetworkAdded", count: 1 },

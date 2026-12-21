@@ -663,7 +663,10 @@ import { loadValidatorNominatorsColdTier } from "./account-feeds-cold-tier.ts";
 import { loadAccountPositionsFromStore } from "./nominator-positions-hot-tier.ts";
 import {
   coldTierChainEventsPayload,
+  declinedEventsFeed,
+  declinedEventsStats,
   markedChainEventsPayloadOrThrow,
+  TIER_UNAVAILABLE_REASON,
 } from "./chain-events-degraded.ts";
 import { subnetOwnershipHistoryNode } from "./subnet-ownership-answer.ts";
 import { SUBNET_CONVICTION_FIELD_SOURCES } from "./subnet-conviction.ts";
@@ -1140,6 +1143,8 @@ type AnyFn = (...args: any[]) => any;
 export interface GqlContext {
   env: Env;
   cache: Map<string, unknown>;
+  /** A field declined to answer even if the caller omitted its marker. */
+  declinedEventRead?: boolean;
   /**
    * The artifact reader every MCP loader reached for.
    *
@@ -1609,6 +1614,13 @@ function rowOf(value: unknown): Row | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Row)
     : null;
+}
+
+function declineEventRead(context: GqlContext, error: unknown) {
+  context.declinedEventRead = true;
+  return rowOf(error)?.code === "data_rate_limited"
+    ? ("data_rate_limited" as const)
+    : TIER_UNAVAILABLE_REASON;
 }
 
 // Artifact data, or null when cold/absent — resolvers degrade to empty shapes
@@ -5986,11 +5998,8 @@ const rootValue = {
     };
   },
 
-  // #7171: reuse loadChainEventsFeed (the same DATA_API path MCP
-  // list_chain_events already calls). invalid_params (bad filter combo) is
-  // BAD_USER_INPUT; a cold/unbound/rate-limited tier degrades to a
-  // schema-stable empty feed, never a GraphQL error — matching extrinsics'
-  // cold-empty convention. Distinct from Subscription.chainEvents.
+  // The same loader as MCP list_chain_events. Keep invalid filters distinct
+  // from a declined read and from a successfully read empty page.
   async chain_events(
     {
       pallet,
@@ -6050,14 +6059,7 @@ const rootValue = {
           extensions: { code: "BAD_USER_INPUT" },
         });
       }
-      // tier_unavailable / data_rate_limited (and any other loader failure):
-      // schema-stable empty feed, never a GraphQL error.
-      return {
-        count: 0,
-        next_before: null,
-        next_cursor: null,
-        events: [],
-      };
+      return declinedEventsFeed(declineEventRead(context, rawErr));
     }
   },
 
@@ -6082,11 +6084,8 @@ const rootValue = {
     }
     try {
       return await loadChainActivity(context, window, DEFAULT_CHAIN_NETWORK);
-    } catch {
-      // A cold/unbound/rate-limited tier degrades to a schema-stable empty
-      // aggregate (echoing the validated window), never a GraphQL error —
-      // matching chain_events' cold-empty convention.
-      return { window_blocks: window, groups: 0, activity: [] };
+    } catch (rawErr) {
+      return declinedEventsStats(window, declineEventRead(context, rawErr));
     }
   },
 
@@ -10879,11 +10878,18 @@ export async function handleGraphQLRequest(
   const costly = await chargeCostlyDocument(request, env, document);
   if (costly) return costly;
 
+  const contextValue: GqlContext = {
+    env,
+    cache: new Map(),
+    request,
+    ctx,
+    readArtifact,
+  };
   const result = await execute({
     schema,
     document,
     rootValue: parsedRootValue,
-    contextValue: { env, cache: new Map(), request, ctx, readArtifact },
+    contextValue,
     variableValues: variables ?? undefined,
     operationName: operationName ?? undefined,
   });
@@ -10927,11 +10933,12 @@ export async function handleGraphQLRequest(
   return new Response(JSON.stringify(result), {
     status: 200,
     headers: graphqlHeaders({
-      // A GraphQL error is a 200 with a populated `errors` array; never advertise
-      // it as cacheable, or a fronting cache could pin a transient backend failure.
-      "cache-control": result.errors?.length
-        ? "no-store"
-        : "public, max-age=60, stale-while-revalidate=300",
+      // Both GraphQL errors and in-band event declines can arrive in a 200.
+      // Keep transient failures out of caches even for legacy field selections.
+      "cache-control":
+        result.errors?.length || contextValue.declinedEventRead
+          ? "no-store"
+          : "public, max-age=60, stale-while-revalidate=300",
       vary: "Accept-Encoding",
       ...(errorCode ? { "x-metagraph-error-code": errorCode } : {}),
     }),

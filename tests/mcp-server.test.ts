@@ -4955,6 +4955,8 @@ describe("MCP get_chain_activity (lakehouse tier)", () => {
     const out = res.body.result.structuredContent;
     assert.equal(res.body.result.isError, false);
     assert.equal(out.window_blocks, 1000);
+    assert.equal(out.total_events, 49);
+    assert.equal(out.total_groups, 2);
     assert.equal(out.groups, 2);
     assert.equal(out.activity.length, 2);
     assert.equal(out.activity[0].pallet, "SubtensorModule");
