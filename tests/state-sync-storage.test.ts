@@ -211,6 +211,61 @@ describe("the storage writer lands passes in the state schema", () => {
       );
   });
 
+  test("long authority suffixes keep their exact bytes and range boundaries", async () => {
+    const prefix = "0x" + "ab".repeat(1331);
+    const first = prefix + "00";
+    const split = prefix + "01";
+    const last = split + "fe".repeat(2048 - 1332);
+    const oversized = last + "00";
+    const chunk = (
+      keys: string[],
+      from: string | null,
+      to: string | null,
+      index: number,
+    ) =>
+      storage(
+        101,
+        "AdminUtils",
+        "AuthorityAccount",
+        keys.map((key) => entry(key, "authority")),
+        { range: { from, to }, total: 3, index, count: 2 },
+      );
+    const a = chunk([first], null, split, 0);
+    const b = chunk([split, last], split, null, 1);
+    for (const bad of [
+      chunk([oversized], null, null, 0),
+      chunk([], oversized, null, 1),
+      chunk([], null, oversized, 0),
+    ]) {
+      assert.equal(StateSyncSchema.safeParse(bad).success, false);
+    }
+    await write(
+      storage(100, "AdminUtils", "AuthorityAccount", [entry("0x01", "prior")]),
+    );
+    await db.exec(migration("0142_storage_key_width.sql"));
+    await write(a);
+    await write(b);
+    const held = await sql<{ suffix: string }>(
+      "SELECT '0x'||encode(key,'hex') AS suffix FROM storage_values WHERE valid_to IS NULL ORDER BY key",
+    );
+    assert.deepEqual(
+      held.map((row) => row.suffix),
+      [first, split, last],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT valid_to::text FROM storage_values WHERE valid_from=100",
+      ),
+      [{ valid_to: "101" }],
+    );
+    await assert.rejects(
+      sql(
+        "UPDATE storage_values SET key = decode(repeat('01',2049),'hex') WHERE valid_from=100",
+      ),
+      /storage_values_key_check/,
+    );
+  });
+
   test("an item's entries are ranges, cut by key and closed when they leave", async () => {
     const authorities = [entry("0x", ["0x01", "0x02"])];
     const locks = (block: number, amount: string, count = 2, index = 0) => [

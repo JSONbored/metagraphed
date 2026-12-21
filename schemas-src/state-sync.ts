@@ -667,7 +667,7 @@ export const HotkeyOwnersSyncSchema = z.strictObject({
 
 /** A storage key past its 32-byte pallet and item prefix, as lowercase hex
  * (empty for a plain value): its bytes order an item's keyspace. */
-const storageKey = z.string().regex(/^0x(?:[0-9a-f]{2}){0,1024}$/);
+const storageKey = z.string().regex(/^0x(?:[0-9a-f]{2}){0,2048}$/);
 const u32 = z.int().min(0).max(4_294_967_295);
 
 export const StorageValuesSyncSchema = z
