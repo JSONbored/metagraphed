@@ -8137,7 +8137,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/concentration.json",
       "cache": "short",
-      "description": "Fetch stake & emission concentration metrics (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) for one subnet across per-UID, per-entity (coldkeys collapsed), and validator-only consensus-power lenses (computed live from the neurons store).",
+      "description": "Concentration within one subnet by UID, controlling account and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured.",
       "id": "subnet-concentration",
       "mainnet_only": true,
       "method": "GET",
@@ -8169,7 +8169,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/idle-stake.json",
       "cache": "short",
-      "description": "Fetch stake delegated to a hotkey currently earning zero dividends for one subnet — dividends are the only stream delegated stake ever receives in dTAO, so this covers both no-permit and zero-weight-output hotkeys alike (computed live from the neurons store).",
+      "description": "The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. Check neuron_count and captured_at before interpreting zeros. An unavailable snapshot can return a zeroed card.",
       "id": "subnet-idle-stake",
       "mainnet_only": true,
       "method": "GET",
@@ -8226,7 +8226,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/concentration/history.json",
       "cache": "short",
-      "description": "Fetch the per-day stake & emission concentration trend (Gini, Nakamoto coefficient, top-10% share) for one subnet over a 7d/30d/90d window (computed live from the neuron_daily rollup). Pass ?format=csv to download the per-day series as CSV.",
+      "description": "Daily per-UID Gini, Nakamoto coefficient and top 10% share for one subnet over 7d, 30d (default) or 90d, newest first. Each day samples the distribution at its observation. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Pass ?format=csv to download the per-day series as CSV.",
       "id": "subnet-concentration-history",
       "mainnet_only": true,
       "method": "GET",
@@ -8239,6 +8239,7 @@
       "query_filter_names": [],
       "query_parameters": [
         {
+          "description": "Include observations since the UTC date `7d`, `30d` (default) or `90d` before today. Missing days are absent.",
           "name": "window",
           "schema": {
             "default": "30d",
@@ -12647,7 +12648,7 @@
     {
       "artifact_path": "/metagraph/chain/concentration/history.json",
       "cache": "short",
-      "description": "Fetch the network-wide concentration series. Is the NETWORK getting more concentrated (#9628) -- the network-wide concentration card as a per-day series. /subnets/{netuid}/concentration/history has answered that one subnet at a time since it shipped; /chain/concentration had no series at all, so 'is subnet 74 concentrating?' was one request and 'is Bittensor concentrating?' was unanswerable. Each point carries the same five lenses the live card does -- stake, emission, entity_stake, entity_emission, validator_stake, each with holders/total/gini/hhi/hhi_normalized/nakamoto_coefficient/top-K shares/entropy -- plus uids_per_entity and the shape of the day it was computed over (neuron_count, subnet_count, entity_count). THIS READS A ROLLUP, AND THE ROLLUP RAN THE SERVING BUILDER. The per-subnet route computes Gini/HHI/Nakamoto in JS from raw per-UID rows, which works because a netuid slice is about 256 of them; network-wide it is not a slice -- neuron_daily holds 816,803 rows across 27 days, ~30,100 a day (measured 2026-08-06), so a 30-day series computed that way would pull ~900,000 rows into one request. An hourly cron instead computes each COMPLETE day once with buildChainConcentration, the same function /chain/concentration serves, so a historical point and the live card are the same computation by construction rather than a SQL reimplementation that agrees until it quietly does not. The rollup BACKFILLS ITSELF, bounded to a few days a tick, so the history that already exists fills in without a separate recovery path. A STORED COMPUTATION FREEZES THE CODE THAT PRODUCED IT, and that is published rather than hidden: if the builder changes, points computed before and after disagree BY CONSTRUCTION, not because the network moved. Every point carries the builder_version it was computed under and the series reports builder_versions -- more than one means the series changes DEFINITION partway along, and a trend drawn across that boundary is not a trend. THE DEPTH IS THE ROLLUP'S, NOT THE WINDOW'S. neuron_daily is itself only ~27 days deep and the rollup cannot predate it, so a 90d window returns what EXISTS; oldest_day/newest_day and point_count come from the rows, and a day the capture did not run is ABSENT rather than a zero-concentration point, which would read as a perfectly distributed network on a day nothing was measured. Today is never rolled up: neuron_daily gains rows as the capture proceeds, so a mid-day card would be computed over a partial network and then never revisited. A NULL scorecard means no measurable distribution, not a missing one -- computeConcentration returns null when a distribution has no positive values, and substituting zeros would invent a perfectly equal one. ?window= is 7d, 30d (default) or 90d. An EMPTY window is a measurement, not an error. Mainnet-only: neuron_daily carries no network dimension.",
+      "description": "Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit.",
       "id": "chain-concentration-history",
       "mainnet_only": true,
       "method": "GET",
@@ -12660,6 +12661,7 @@
       "query_filter_names": [],
       "query_parameters": [
         {
+          "description": "Include observations since the UTC date `7d`, `30d` (default) or `90d` before today. Missing days are absent.",
           "name": "window",
           "schema": {
             "default": "30d",
@@ -14702,7 +14704,7 @@
     {
       "artifact_path": "/metagraph/chain/concentration.json",
       "cache": "short",
-      "description": "Fetch network-wide stake and emission concentration metrics (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) aggregated across all subnets' neurons over three lenses (per-UID, per-entity with coldkeys collapsed across subnets into the network control distribution, and validator-only consensus power), computed live from the neurons store; schema-stable nulls when cold.",
+      "description": "Network-wide concentration by UID, controlling account and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured.",
       "id": "chain-concentration",
       "mainnet_only": true,
       "method": "GET",
@@ -14718,7 +14720,7 @@
     {
       "artifact_path": "/metagraph/chain/concentration/subnets.json",
       "cache": "short",
-      "description": "Fetch every subnet ranked by distribution spread. Every subnet ranked by how widely one lens of its distribution is SPREAD (#9717) — the screening question a prospective miner actually asks, and the one that used to cost 129 requests. Per subnet: holders, the measured total, gini, hhi, hhi_normalized, nakamoto_coefficient, top1/top5/top10/top20 shares, entropy, plus neuron_count/entity_count/uids_per_entity. THE SAME COMPUTATION /subnets/{netuid}/concentration SERVES: this groups the neurons read by netuid and runs buildConcentration on each group, so a subnet's row here and its own detail route agree BY CONSTRUCTION rather than by two implementations staying in step — a SQL reimplementation of gini/nakamoto would agree until it quietly did not. DISTINCT FROM /chain/concentration, which performs this same read and then collapses every subnet into ONE network aggregate, discarding the per-subnet structure. DISTINCT FROM /chain/holders, which ranks alpha OWNERSHIP off the position ledger: who owns the token is a different question from who receives the emissions, and for \"should I work here\" it is the wrong one. ?lens= is emission, stake, entity_emission, entity_stake, validator_stake (default emission, the reward question) — ONE lens per response, because five scorecards across ~129 subnets is a payload nobody asked for and a flat row is what a sort can act on. ?sort= is nakamoto_coefficient, gini, holders, top_1pct_share, total, netuid (default nakamoto_coefficient). EACH SORT KEY HAS ITS OWN \"WIDEST FIRST\" DIRECTION and that is the default, because getting it wrong inverts the answer: a HIGH nakamoto coefficient means widely shared while a HIGH gini means the opposite. ?order= overrides. A subnet whose lens has no positive distribution sorts LAST in EITHER direction and is flagged unmeasured — riding its nulls up an ascending gini ranking would read as the most perfectly equal subnet on the network when in fact nothing was measured. limit caps the returned subnets (default 20, max 512) and the max sits above the subnet count on purpose, so ranking the whole network is one request. The network rollup carries dimension-free facts only — MEDIAN gini/nakamoto/top-1 share and how many subnets have a single holder taking the lens — because each subnet's alpha is a different token and a cross-subnet sum of it means nothing. Mainnet-only: the neurons tier carries no network dimension.",
+      "description": "Fetch every subnet ranked by distribution spread. Rank subnets by one concentration lens (emission, stake, entity_emission, entity_stake, validator_stake). The default lens is emission. Choose emission (default) or stake for per-UID distributions, entity_emission or entity_stake to group by controlling account, or validator_stake for permitted UIDs. Emission rankings exclude identified burn UIDs. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Sort by nakamoto_coefficient, gini, holders, top_1pct_share, total, netuid (default nakamoto_coefficient). The default direction depends on the sort key. Use order to override it. Unmeasured distributions sort last in either direction. The limit defaults to 20 and cannot exceed 512. Compare ratios across subnets. Totals use subnet-specific units. Mainnet only.",
       "id": "chain-concentration-subnets",
       "mainnet_only": true,
       "method": "GET",
@@ -14731,6 +14733,7 @@
       "query_filter_names": [],
       "query_parameters": [
         {
+          "description": "Choose emission (default) or stake for per-UID distributions, entity_emission or entity_stake to group by controlling account, or validator_stake for permitted UIDs. Emission rankings exclude identified burn UIDs. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere.",
           "name": "lens",
           "schema": {
             "enum": [
@@ -14760,10 +14763,9 @@
           }
         },
         {
-          "description": "Sort direction for the chosen sort key: `asc` smallest-first, `desc` largest-first. Defaults to desc.",
+          "description": "Defaults to asc for gini, top_1pct_share and netuid, and desc for nakamoto_coefficient, holders and total. Unmeasured distributions sort last in either direction.",
           "name": "order",
           "schema": {
-            "default": "desc",
             "enum": [
               "asc",
               "desc"
@@ -14802,7 +14804,7 @@
     {
       "artifact_path": "/metagraph/chain/idle-stake.json",
       "cache": "short",
-      "description": "Fetch the network-wide idle-stake rollup: every subnet's own idle-stake scorecard (stake delegated to a currently-zero-dividends hotkey) ranked by idle_stake_alpha descending, plus the network total, computed live from the neurons store; schema-stable empty ranking when cold.",
+      "description": "Rank subnets by idle_stake_alpha descending. The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. The legacy total_idle_stake_alpha field sums those voting weights across subnet memberships. The same Root stake can contribute on several subnets, so the sum cannot measure unique capital. An unavailable snapshot can return an empty ranking.",
       "id": "chain-idle-stake",
       "mainnet_only": true,
       "method": "GET",

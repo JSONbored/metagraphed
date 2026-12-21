@@ -4,6 +4,11 @@
 // set), cross-checked against the hand-edited SubnetIdleStakeArtifact
 // component it replaces.
 import { z } from "zod";
+import {
+  IDLE_NEURON_COUNT_DESCRIPTION,
+  IDLE_WEIGHT_DESCRIPTION,
+  SUBNET_IDLE_STAKE_DESCRIPTION,
+} from "../concentration-descriptions.ts";
 
 export const SubnetIdleStakeArtifactSchema = z
   .object({
@@ -11,13 +16,11 @@ export const SubnetIdleStakeArtifactSchema = z
     netuid: z.int().min(0),
     captured_at: z.string().nullable().optional(),
     neuron_count: z.int().min(0),
-    idle_neuron_count: z.int().min(0),
-    idle_stake_alpha: z.number().min(0),
+    idle_neuron_count: z.int().min(0).describe(IDLE_NEURON_COUNT_DESCRIPTION),
+    idle_stake_alpha: z.number().min(0).describe(IDLE_WEIGHT_DESCRIPTION),
   })
   .strict()
-  .describe(
-    "Per-subnet idle-stake scorecard (#7172). Zeroed card on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
-  );
+  .describe(SUBNET_IDLE_STAKE_DESCRIPTION);
 export type SubnetIdleStakeArtifact = z.infer<
   typeof SubnetIdleStakeArtifactSchema
 >;

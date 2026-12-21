@@ -1,3 +1,8 @@
+import {
+  CONCENTRATION_LENS_DESCRIPTION,
+  CONCENTRATION_ORDER_DESCRIPTION,
+  CONCENTRATION_WINDOW_DESCRIPTION,
+} from "./concentration-descriptions.ts";
 import { lazySchemaMap } from "./lazy-schema-map.ts";
 // What every route accepts as a query parameter, in ONE place (#10062).
 //
@@ -860,10 +865,9 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     }),
   "/api/v1/subnets/{netuid}/concentration/history": () =>
     z.object({
-      window: windowSchema(
-        TREND_WINDOWS as [string, ...string[]],
-        "30d",
-      ).optional(),
+      window: windowSchema(TREND_WINDOWS as [string, ...string[]], "30d")
+        .optional()
+        .describe(CONCENTRATION_WINDOW_DESCRIPTION),
       format: formatSchema().optional(),
     }),
   "/api/v1/subnets/{netuid}/turnover": () =>
@@ -1611,7 +1615,9 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       window: windowSchema(
         CHAIN_CONCENTRATION_HISTORY_WINDOWS as [string, ...string[]],
         "30d",
-      ).optional(),
+      )
+        .optional()
+        .describe(CONCENTRATION_WINDOW_DESCRIPTION),
     }),
   "/api/v1/subnets/{netuid}/emission-pipeline/history": () =>
     z.object({
@@ -2146,7 +2152,8 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
           "entity_stake",
           "validator_stake",
         ] as const)
-        .optional(),
+        .optional()
+        .describe(CONCENTRATION_LENS_DESCRIPTION),
       sort: sortSchema(
         [
           "nakamoto_coefficient",
@@ -2158,7 +2165,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         ] as const,
         "nakamoto_coefficient",
       ).optional(),
-      order: orderSchema("desc").optional(),
+      order: orderSchema().optional().describe(CONCENTRATION_ORDER_DESCRIPTION),
       limit: limitSchema(
         CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX,
         CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT,

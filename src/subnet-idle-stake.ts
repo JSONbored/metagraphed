@@ -1,13 +1,8 @@
-import { raoBigToTao, toRaoBig } from "./lib/rao.ts"; // Per-subnet / network-wide idle-stake rollup (#6789, follow-up to #6645's
+// Legacy idle-stake routes (#6789). The neurons read supplies the metagraph
+// voting weight as stake_tao. Retain the published *_alpha names for wire
+// compatibility. Weighted Root stake can recur across subnet memberships.
+import { raoBigToTao, toRaoBig } from "./lib/rao.ts";
 import { captureStamp } from "./lib/capture-stamp.ts";
-// design spike). Dividends are the ONLY
-// stream delegated stake ever receives in dTAO (incentive goes to the
-// hotkey owner alone, never split with delegators); dividends are zero for
-// a hotkey with no validator permit, or a permitted hotkey whose weight-
-// setting output is currently zero either way. Stake sitting on such a
-// hotkey is "idle": earning nothing, right now. Pure shaping over the neurons tier's own
-// dividends/stake_tao columns -- zero new capture, mirrors src/alpha-
-// volume.mjs's own "already-captured rows, no new polling" convention.
 
 type Row = Record<string, unknown>;
 
@@ -27,18 +22,11 @@ function newestCapturedAt(rows: Row[]): string | null {
   return newest?.value ?? null;
 }
 
-// A hotkey earning zero dividends right now -- matches TaoSwap's "idle"
-// framing (stake sitting on a hotkey that currently pays its delegators
-// nothing), regardless of WHY dividends are zero (no permit, or a permit
-// with a currently-zero weight-setting output -- both collapse to the same
-// observable from a delegator's perspective).
+// A zero dividends score identifies a UID in this snapshot. It cannot
+// establish why the score is zero or how much any delegator received.
 function isIdle(row: Row | null | undefined): boolean {
-  // Explicit null/undefined check BEFORE coercion: Number(null) === 0
-  // (finite), which would otherwise treat a genuinely-missing/uncaptured
-  // dividends value as a real zero (a hotkey earning nothing) rather than
-  // "unknown". Postgres NUMERIC columns (dividends included) often arrive
-  // as a numeric STRING, not a JS number -- Number("0") === 0 is correct,
-  // so the coercion itself is right; only the null/undefined case is wrong.
+  // Check for missing observations before coercion since Number(null) is
+  // zero. PostgreSQL NUMERIC can return a measured zero as the string "0".
   if (row?.dividends == null) return false;
   return Number(row.dividends) === 0;
 }

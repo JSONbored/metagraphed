@@ -44,9 +44,9 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Commitments](/docs/api-reference/subnets/subnet-commitments) — `GET /api/v1/subnets/{netuid}/commitments`\
   Fetch what a subnet's miners and validators have published on chain (MET-7365, runtime spec 497): each hotkey's current commitment — the deposit and Data fields it set with Commitments.set_commitment, such as model revisions, peer ids, endpoints, content hashes and timelocked payloads, each with its bytes and its text where printable — and the timelock payloads the chain has revealed for it.
 - [Subnet Concentration](/docs/api-reference/subnets/subnet-concentration) — `GET /api/v1/subnets/{netuid}/concentration`\
-  Fetch stake & emission concentration metrics (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) for one subnet across per-UID, per-entity (coldkeys collapsed), and validator-only consensus-power lenses (computed live from the neurons store).
+  Concentration within one subnet by UID, controlling account and validator permit, including Gini, HHI and top shares.
 - [Subnet Concentration History](/docs/api-reference/subnets/subnet-concentration-history) — `GET /api/v1/subnets/{netuid}/concentration/history`\
-  Fetch the per-day stake & emission concentration trend (Gini, Nakamoto coefficient, top-10% share) for one subnet over a 7d/30d/90d window (computed live from the neuron_daily rollup).
+  Daily per-UID Gini, Nakamoto coefficient and top 10% share for one subnet over 7d, 30d (default) or 90d, newest first.
 - [Subnet Conviction](/docs/api-reference/subnets/subnet-conviction) — `GET /api/v1/subnets/{netuid}/conviction`\
   Fetch the live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e.
 - [Subnet Cost To Participate](/docs/api-reference/subnets/subnet-cost-to-participate) — `GET /api/v1/subnets/{netuid}/cost-to-participate`\
@@ -86,7 +86,7 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Identity History](/docs/api-reference/subnets/subnet-identity-history) — `GET /api/v1/subnets/{netuid}/identity-history`\
   Fetch the append-only on-chain identity timeline for one subnet (#1647): each entry is a SubnetIdentitiesV3 snapshot recorded when any tracked field changed.
 - [Subnet Idle Stake](/docs/api-reference/subnets/subnet-idle-stake) — `GET /api/v1/subnets/{netuid}/idle-stake`\
-  Fetch stake delegated to a hotkey currently earning zero dividends for one subnet — dividends are the only stream delegated stake ever receives in dTAO, so this covers both no-permit and zero-weight-output hotkeys alike (computed live from the neurons store).
+  The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot.
 - [Subnet Insider Score](/docs/api-reference/subnets/subnet-insider-score) — `GET /api/v1/subnets/{netuid}/insider-score`\
   Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors.
 - [Subnet Insider Score History](/docs/api-reference/subnets/subnet-insider-score-history) — `GET /api/v1/subnets/{netuid}/insider-score/history`\

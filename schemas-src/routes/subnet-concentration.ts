@@ -14,6 +14,14 @@
 // a type it already had a name for.
 import { z } from "zod";
 import {
+  EMISSION_UNIT_DESCRIPTION,
+  ENTITY_COUNT_DESCRIPTION,
+  SUBNET_CONCENTRATION_DESCRIPTION,
+  SUBNET_CONCENTRATION_HISTORY_DESCRIPTION,
+  UIDS_PER_ENTITY_DESCRIPTION,
+  VOTING_WEIGHT_DESCRIPTION,
+} from "../concentration-descriptions.ts";
+import {
   ConcentrationMetricsSchema,
   DailyHistoryWindowFields,
   subnetHistoryArtifactSchema,
@@ -27,44 +35,39 @@ export const SubnetConcentrationArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0),
     neuron_count: z.int().min(0),
-    entity_count: z
-      .int()
-      .min(0)
-      .describe(
-        "Distinct controlling entities (coldkeys) behind the subnet's UIDs.",
-      ),
+    entity_count: z.int().min(0).describe(ENTITY_COUNT_DESCRIPTION),
     uids_per_entity: z
       .number()
       .nullable()
       .optional()
-      .describe(
-        "UIDs per controlling entity -- a Sybil/consolidation signal (1.0 = every UID a distinct owner; higher = fewer operators each running many hotkeys). Null on an empty subnet.",
-      ),
+      .describe(UIDS_PER_ENTITY_DESCRIPTION),
     captured_at: z.string().nullable().optional(),
     stake: ConcentrationMetricsSchema.nullable().describe(
-      "Stake concentration across all UIDs.",
+      "Per UID. " + VOTING_WEIGHT_DESCRIPTION,
     ),
     emission: ConcentrationMetricsSchema.nullable().describe(
-      "Emission concentration across all UIDs.",
+      "Per UID. " + EMISSION_UNIT_DESCRIPTION,
     ),
     entity_stake: ConcentrationMetricsSchema.nullable()
       .optional()
       .describe(
-        "Stake concentration collapsed to one holder per controlling entity.",
+        "Summed across UIDs with matching coldkeys. " +
+          VOTING_WEIGHT_DESCRIPTION,
       ),
     entity_emission: ConcentrationMetricsSchema.nullable()
       .optional()
       .describe(
-        "Emission concentration collapsed to one holder per controlling entity.",
+        "Summed across UIDs with matching coldkeys. " +
+          EMISSION_UNIT_DESCRIPTION,
       ),
     validator_stake: ConcentrationMetricsSchema.nullable()
       .optional()
-      .describe("Stake concentration across permitted validators only."),
+      .describe(
+        "Per UID with a validator permit. " + VOTING_WEIGHT_DESCRIPTION,
+      ),
   })
   .strict()
-  .describe(
-    "Per-subnet stake & emission concentration card (#5901) over the current neurons snapshot. Metric blocks are null on a cold/empty subnet. Mirrors GET /api/v1/subnets/{netuid}/concentration.",
-  );
+  .describe(SUBNET_CONCENTRATION_DESCRIPTION);
 export type SubnetConcentrationArtifact = z.infer<
   typeof SubnetConcentrationArtifactSchema
 >;
@@ -85,9 +88,7 @@ const SubnetConcentrationHistoryPointSchema = z
 export const SubnetConcentrationHistoryArtifactSchema =
   subnetHistoryArtifactSchema(SubnetConcentrationHistoryPointSchema)
     .extend(DailyHistoryWindowFields)
-    .describe(
-      "Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
-    );
+    .describe(SUBNET_CONCENTRATION_HISTORY_DESCRIPTION);
 export type SubnetConcentrationHistoryArtifact = z.infer<
   typeof SubnetConcentrationHistoryArtifactSchema
 >;
