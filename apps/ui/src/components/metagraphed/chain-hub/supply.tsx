@@ -51,7 +51,7 @@ const HALVING_COLUMNS: DataTableColumn<HalvingRow>[] = [
 
 /**
  * TAO's supply and halving schedule: what is issued against the 21M the curve
- * approaches, what a block emits now, where the issued TAO sits, and when the
+ * approaches, what a block emits now, how much is in reserves, and when the
  * next halving can come. Evidence under Emission, which ranks where each
  * block's emission goes; this says how large that emission is and how it
  * shrinks. Nothing is fetched until the block nears the viewport, and
@@ -101,7 +101,7 @@ export function ChainSupplyEvidence() {
                 segments={segments}
                 formatValue={tao}
                 legendCols={4}
-                ariaLabel="Where the 21M TAO supply lies"
+                ariaLabel="TAO issuance, pool reserves and unissued supply"
                 source="chain-supply"
               />
             </div>

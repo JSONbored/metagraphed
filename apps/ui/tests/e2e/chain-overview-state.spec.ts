@@ -18,6 +18,44 @@ test.describe("Chain overview secondary query states", () => {
   // contract used by the first regression.
   test.use({ serviceWorkers: "block" });
 
+  test("shows the full supply percentage and halving countdown at 375px", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.route("**/api/v1/chain/tokenomics*", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          ok: true,
+          data: {
+            block: 9_760_000,
+            total_issuance_tao: 11_810_000,
+            max_supply_tao: 21_000_000,
+            block_emission_tao: 0.5,
+            halvings: 1,
+            next_halving: {
+              starts_at_issuance_tao: 15_750_000,
+              remaining_tao: 3_940_000,
+              earliest_at: new Date(Date.now() + 1_095 * 86_400_000).toISOString(),
+            },
+            tao_removal: { mode: "recycle", burned_tao: 3_677, recycled_tao: 5 },
+          },
+        },
+      }),
+    );
+    await gotoThroughRestart(page, "/chain");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    const section = page.locator("#chain-supply");
+    await section.scrollIntoViewIfNeeded();
+    const values = section.locator(".mg-facts .mg-fact-value");
+    await expect(values.first()).toHaveText("11.81Mτ (56.24%)");
+    await expect(values.last()).toContainText("1,095 days");
+    await expect(section).toContainText("issuance includes 3.7kτ burned since runtime 508");
+    await page.evaluate(() => document.fonts.ready);
+    const clipped = await values.evaluateAll((nodes) =>
+      nodes.filter((node) => node.scrollWidth > node.clientWidth).map((node) => node.textContent),
+    );
+    expect(clipped).toEqual([]);
+  });
+
   test("defers Gamma reads until expanded and reveals linked panels", async ({ page }) => {
     const reads: string[] = [];
     page.on("request", (request) => {
