@@ -30,24 +30,44 @@ import {
   DailyHistoryWindowFields,
   subnetHistoryArtifactSchema,
 } from "../shared.ts";
-import { POSITIONS_DEGRADED_REASONS } from "../../src/account-nominator-positions.ts";
+import {
+  POSITIONS_DEGRADED_REASONS,
+  POSITION_QUANTITY_BASES,
+} from "../../src/account-nominator-positions.ts";
+
+export const ACCOUNT_POSITIONS_DESCRIPTION =
+  "Fetch periodic nominator positions for one staking account. quantity_basis identifies how each row was calculated. Only pool_shares carries stake_alpha, in that subnet's alpha at observed_block. " +
+  "neuron_weight_fraction uses voting weight. An unverified row lacks a qualifying subnet or block. " +
+  "Do not interpret stake_tao as TAO, sum amounts across subnets or use these observations for unstake Max. Root holdings are outside this ledger. An empty response cannot establish an empty wallet.";
 
 const NominatorPositionSchema = z
   .object({
     hotkey: z.string(),
     netuid: z.int().min(0),
+    quantity_basis: z
+      .enum(POSITION_QUANTITY_BASES)
+      .describe(
+        "pool_shares uses the account's AlphaV2 shares and the staking pool totals at the same subnet block. neuron_weight_fraction multiplies a legacy share fraction by neuron voting weight. unverified lacks a qualifying block or subnet.",
+      ),
+    stake_alpha: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        "Approximate units of the subnet's own alpha from shares times TotalHotkeyAlpha divided by TotalHotkeySharesV2, at the same precision as the holder list. Null outside pool_shares. Each subnet has a distinct asset.",
+      ),
     share_fraction: z
       .number()
       .min(0)
       .max(1)
       .describe(
-        "Legacy fraction reported by the nominator-position ledger (0..1). This wire response does not identify an authoritative asset-quantity basis; the fraction must not establish an ownership share, holdings allocation or unstake Max.",
+        "Reported fraction (0 to 1), rounded to six decimal places. It cannot establish a wallet allocation or an unstake Max.",
       ),
     stake_tao: z
       .number()
       .min(0)
       .describe(
-        "Legacy reconstructed quantity for the sibling hotkey and netuid. Reconstruction can multiply a nominator fraction by neuron voting weight, so this field name does not establish a native-alpha or TAO holding. The response has no authoritative quantity-basis discriminator. Do not use it for holdings value, allocation or unstake Max.",
+        "Legacy numeric field. Its name does not establish TAO units. Read quantity_basis and stake_alpha for pool-derived quantities.",
       ),
     observed_block: z
       .int()
@@ -111,7 +131,8 @@ export const AccountPositionsArtifactSchema = z
   })
   .strict()
   .describe(
-    "Periodic nominator-side relationship records for one account, with capture time and coverage evidence. Legacy amount/share fields do not identify an authoritative holdings basis; Root holdings are not covered and an empty response does not establish an empty wallet. Mirrors GET /api/v1/accounts/{ss58}/positions.",
+    ACCOUNT_POSITIONS_DESCRIPTION +
+      " Mirrors GET /api/v1/accounts/{ss58}/positions.",
   );
 export type AccountPositionsArtifact = z.infer<
   typeof AccountPositionsArtifactSchema

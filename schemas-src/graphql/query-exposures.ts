@@ -1,3 +1,4 @@
+import { ACCOUNT_POSITIONS_DESCRIPTION } from "../routes/account-positions.ts";
 // Which OPERATION each GraphQL field exposes (#10781).
 //
 // THE FIELD NAMES AN OPERATION ID, NOT A PATH, and that is the change. Until
@@ -1333,7 +1334,8 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "account-positions",
     returns: "AccountPositions!",
     description:
-      "Periodic nominator-side records for this address, with observed hotkey relationships and capture time. Use account_portfolio for pool-backed holdings, including Root stake. Mirrors GET /api/v1/accounts/{ss58}/positions.",
+      ACCOUNT_POSITIONS_DESCRIPTION +
+      " Mirrors GET /api/v1/accounts/{ss58}/positions.",
   },
   {
     field: "account_subnets",

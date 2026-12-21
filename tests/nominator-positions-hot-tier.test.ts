@@ -16,6 +16,11 @@ import {
   loadAccountPositionsFromStore,
 } from "../src/nominator-positions-hot-tier.ts";
 import type { StakeStateRead } from "../src/stake-state-store.ts";
+import { handleRequest } from "../workers/api.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
+import { MCP_TOOLS } from "../src/mcp-server.ts";
+import { AccountPositionsArtifactSchema } from "../schemas-src/routes/account-positions.ts";
+import type { Row } from "./row-type.ts";
 import {
   POSITIONS_DEGRADED_SNAPSHOT_PREDATES_ACTIVITY,
   POSITIONS_DEGRADED_TIER_UNAVAILABLE,
@@ -75,6 +80,55 @@ beforeEach(() => {
 });
 
 describe("loadAccountPositionsFromStore", () => {
+  test("REST, GraphQL and MCP expose the same pool quantity and block", async () => {
+    const env = observed([
+      { ...stateRow(HOTKEY_A, 18, 4.1250000004), observed_block: 123 },
+    ]);
+    const response = await handleRequest(
+      new Request(
+        `https://api.metagraph.sh/api/v1/accounts/${COLDKEY}/positions`,
+      ),
+      env,
+      {},
+    );
+    assert.equal(response.status, 200);
+    const rest = AccountPositionsArtifactSchema.parse(
+      ((await response.json()) as Row).data,
+    );
+    assert.deepEqual(rest.positions, [
+      {
+        hotkey: HOTKEY_A,
+        netuid: 18,
+        share_fraction: 0.5,
+        quantity_basis: "pool_shares",
+        stake_alpha: 4.1250000004,
+        stake_tao: 4.125,
+        observed_block: 123,
+      },
+    ]);
+    const tool = MCP_TOOLS.find((t) => t.name === "get_account_positions")!;
+    const mcp = await tool.handler(
+      { ss58: COLDKEY } as never,
+      { env } as never,
+    );
+    assert.deepEqual(
+      AccountPositionsArtifactSchema.parse(mcp).positions,
+      rest.positions,
+    );
+    const gql = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: `{ account_positions(ss58:"${COLDKEY}") { positions { hotkey netuid share_fraction quantity_basis stake_alpha stake_tao observed_block } } }`,
+        }),
+      }),
+      env,
+    );
+    const body = (await gql.json()) as Row;
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.account_positions.positions, rest.positions);
+  });
   test("carries each position's own alpha, asking one row past the cap", async () => {
     const result = await loadAccountPositionsFromStore(
       observed([stateRow(HOTKEY_A, 18, 400), stateRow(HOTKEY_B, 64, 50)]),

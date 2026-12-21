@@ -877,7 +877,7 @@ export type AccountPositionHistoryPoint = {
   yield?: Maybe<Scalars['Float']['output']>;
 };
 
-/** Periodic nominator-side relationship records for one account, with capture time and coverage evidence. Legacy amount/share fields do not identify an authoritative holdings basis; Root holdings are not covered and an empty response does not establish an empty wallet. Mirrors GET /api/v1/accounts/{ss58}/positions. */
+/** Fetch periodic nominator positions for one staking account. quantity_basis identifies how each row was calculated. Only pool_shares carries stake_alpha, in that subnet's alpha at observed_block. neuron_weight_fraction uses voting weight. An unverified row lacks a qualifying subnet or block. Do not interpret stake_tao as TAO, sum amounts across subnets or use these observations for unstake Max. Root holdings are outside this ledger. An empty response cannot establish an empty wallet. Mirrors GET /api/v1/accounts/{ss58}/positions. */
 export type AccountPositions = {
   __typename?: 'AccountPositions';
   captured_at?: Maybe<Scalars['String']['output']>;
@@ -5271,9 +5271,13 @@ export type NominatorPosition = {
   netuid: Scalars['Int']['output'];
   /** The block this position was read at: its subnet's newest epoch observation at or before the newest whole stake-shares pass (that pass itself on a subnet with no epoch observation). The share (SubtensorModule.AlphaV2) and its pool (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read there. Null on a row that names no block. */
   observed_block?: Maybe<Scalars['Int']['output']>;
-  /** Legacy fraction reported by the nominator-position ledger (0..1). This wire response does not identify an authoritative asset-quantity basis; the fraction must not establish an ownership share, holdings allocation or unstake Max. */
+  /** pool_shares uses the account's AlphaV2 shares and the staking pool totals at the same subnet block. neuron_weight_fraction multiplies a legacy share fraction by neuron voting weight. unverified lacks a qualifying block or subnet. */
+  quantity_basis: Scalars['String']['output'];
+  /** Reported fraction (0 to 1), rounded to six decimal places. It cannot establish a wallet allocation or an unstake Max. */
   share_fraction: Scalars['Float']['output'];
-  /** Legacy reconstructed quantity for the sibling hotkey and netuid. Reconstruction can multiply a nominator fraction by neuron voting weight, so this field name does not establish a native-alpha or TAO holding. The response has no authoritative quantity-basis discriminator. Do not use it for holdings value, allocation or unstake Max. */
+  /** Approximate units of the subnet's own alpha from shares times TotalHotkeyAlpha divided by TotalHotkeySharesV2, at the same precision as the holder list. Null outside pool_shares. Each subnet has a distinct asset. */
+  stake_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Legacy numeric field. Its name does not establish TAO units. Read quantity_basis and stake_alpha for pool-derived quantities. */
   stake_tao: Scalars['Float']['output'];
 };
 
@@ -5779,7 +5783,7 @@ export type Query = {
   account_portfolio: AccountPortfolio;
   /** One account's per-subnet position (uid/role/active plus stake/emission/rank/trust/incentive/dividends/yield) day-by-day over a 7d/30d/90d/1y/all window (default 30d), newest first, one point per neuron_daily snapshot. An account with no rows for the subnet in the window resolves to a schema-stable empty-points card, never null. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
   account_position_history: AccountPositionHistory;
-  /** Periodic nominator-side records for this address, with observed hotkey relationships and capture time. Use account_portfolio for pool-backed holdings, including Root stake. Mirrors GET /api/v1/accounts/{ss58}/positions. */
+  /** Fetch periodic nominator positions for one staking account. quantity_basis identifies how each row was calculated. Only pool_shares carries stake_alpha, in that subnet's alpha at observed_block. neuron_weight_fraction uses voting weight. An unverified row lacks a qualifying subnet or block. Do not interpret stake_tao as TAO, sum amounts across subnets or use these observations for unstake Max. Root holdings are outside this ledger. An empty response cannot establish an empty wallet. Mirrors GET /api/v1/accounts/{ss58}/positions. */
   account_positions: AccountPositions;
   /** One account's Prometheus telemetry-serving footprint across subnets over a 7d/30d/90d window (default 30d) -- which subnets it announces a Prometheus endpoint on, how often, first/last announcement times, and an HHI concentration of where that activity is focused. An address with no matching announcements resolves to a schema-stable zeroed footprint, never null. Mirrors GET /api/v1/accounts/{ss58}/prometheus. */
   account_prometheus: AccountPrometheus;
@@ -17414,7 +17418,9 @@ export type NominatorPositionResolvers<ContextType = GqlContext, ParentType exte
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  quantity_basis?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   share_fraction?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stake_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   stake_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 

@@ -1,3 +1,4 @@
+import { ACCOUNT_POSITIONS_DESCRIPTION } from "../schemas-src/routes/account-positions.ts";
 import { EMISSION_CHANGES_DESCRIPTION } from "../schemas-src/routes/emission-gate-changes.ts";
 import {
   CONCENTRATION_LENS_DESCRIPTION,
@@ -13592,14 +13593,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_account_positions",
     title: "Get an account's nominator-side positions",
     description:
-      "Fetch periodic nominator-side records for one SS58 coldkey. Preserve " +
-      "observed hotkey/subnet relationships and capture time. Legacy stake_tao " +
-      "reconstruction can use neuron voting weight, and these wire keys do not " +
-      "identify an authoritative asset-quantity basis. Amounts and share " +
-      "fractions must not establish holdings, allocation or unstake Max. Root " +
-      "holdings are not covered; an empty response does not establish an empty " +
-      "wallet. Mirrors " +
-      "GET /api/v1/accounts/{ss58}/positions.",
+      ACCOUNT_POSITIONS_DESCRIPTION +
+      " Mirrors GET /api/v1/accounts/{ss58}/positions.",
     inputSchema: inputJsonSchema(GetAccountPositionsInputSchema),
     async handler(
       args: z.infer<typeof GetAccountPositionsInputSchema>,

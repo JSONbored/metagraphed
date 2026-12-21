@@ -1,3 +1,4 @@
+import { ACCOUNT_POSITIONS_DESCRIPTION } from "../schemas-src/routes/account-positions.ts";
 import { EMISSION_CHANGES_DESCRIPTION } from "../schemas-src/routes/emission-gate-changes.ts";
 import {
   CONCENTRATION_LENS_DESCRIPTION,
@@ -2093,7 +2094,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-positions",
     "/metagraph/accounts/{ss58}/positions.json",
-    "Periodic nominator-side records for one account, served at /api/v1/accounts/{ss58}/positions (no static file). Preserve observed hotkey/subnet relationships and capture time. Legacy stake_tao reconstruction can use neuron voting weight; the public response does not identify an authoritative asset-quantity basis, so its amounts and share fractions must not establish holdings, allocation or unstake Max. Root holdings are not covered.",
+    ACCOUNT_POSITIONS_DESCRIPTION,
     "AccountPositionsArtifact",
     COMPUTED_LIVE,
   ),
@@ -4769,7 +4770,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/positions",
     "/metagraph/accounts/{ss58}/positions.json",
-    "Fetch periodic nominator-side records for this account. Observed hotkey/subnet relationships and capture time remain useful; legacy reconstructed amounts and share fractions do not establish holdings, allocation or unstake Max because the wire response does not identify an authoritative asset-quantity basis. Root holdings are not covered.",
+    ACCOUNT_POSITIONS_DESCRIPTION,
     "short",
     ["accounts", "analytics"],
     [],
