@@ -35,15 +35,14 @@ export const SubnetEmissionDecompositionSchema = z
      * registers (#10285). `emission_share` normalizes it away, so a caller
      * cannot recover it from anything else served here.
      *
-     * Null for a subnet with no positive moving price -- root and the
-     * never-emitted set.
+     * Null for a subnet with no positive moving price.
      */
     moving_price: z
       .number()
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.SubnetMovingPrice in TAO -- the EMA of the subnet's alpha price and stage 1's raw input. Published unnormalized because it is the quantity the runtime compares when deciding which subnet to deregister; emission_share divides it by the sum across subnets, so a caller cannot recover it from anything else here. Null for a subnet with no positive moving price (root, and the never-emitted set).",
+        "SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.",
       ),
     /** This route reconstructs Stage 1; legacy economics uses another denominator. */
     emission_share: ShareSchema.describe(PIPELINE_EMISSION_SHARE_DESCRIPTION),

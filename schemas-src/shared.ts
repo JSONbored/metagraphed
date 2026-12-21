@@ -507,14 +507,14 @@ export const SubnetEconomicsSchema = z
       .nullable()
       .optional()
       .describe(
-        "Runtime 600+ stage-1 demand price: SubnetMovingPrice after the runtime's credited-flow maturity discount (effective_price from SubnetInfoRuntimeApi.get_all_emission_gate_info) at chain_state.block. Absent on captures before that runtime; emission_share in the decomposition uses this when present.",
+        "From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition.",
       ),
     emission_flow_gate_multiplier: z
       .number()
       .nullable()
       .optional()
       .describe(
-        "Runtime 600+ credited-flow stage multiplier for this subnet when emission_flow_gate_enabled is true. Absent when the flow gate is off or on captures before the runtime exposed it.",
+        "Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier.",
       ),
     staker_yield_bps: z
       .number()
@@ -651,6 +651,9 @@ export const TaoRemovalSchema = z
   })
   .strict();
 
+/** Runtime ceiling for the annual pool liquidity tax, in basis points. */
+export const MAX_POOL_LIQUIDITY_TAX_BPS = 5_000;
+
 export const ChainStateSchema = z
   .object({
     block: z.int().min(0),
@@ -691,21 +694,21 @@ export const ChainStateSchema = z
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.PriceGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is true.",
+        "SubtensorModule.PriceGateEnabled at this block (runtime 509+). The default is true. Older captures may omit this field.",
       ),
     emission_flow_gate_enabled: z
       .boolean()
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.FlowGateEnabled at this block (runtime 600+). Absent on older captures; the runtime default is false.",
+        "SubtensorModule.FlowGateEnabled at this block (runtime 509+). The default is false. Older captures may omit this field.",
       ),
     emission_price_maturity_lambda: z
       .number()
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.FlowPriceMaturityLambda at this block (runtime 600+, U64F64). Null when unset; the runtime default is 0.",
+        "SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0.",
       ),
     tao_removal: TaoRemovalSchema.optional().describe(
       "How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures.",
@@ -713,11 +716,11 @@ export const ChainStateSchema = z
     pool_liquidity_tax_bps: z
       .int()
       .min(0)
-      .max(65535)
+      .max(MAX_POOL_LIQUIDITY_TAX_BPS)
       .nullable()
       .optional()
       .describe(
-        "SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures.",
+        "SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+), expressed as an annual rate in basis points. The chain takes the same prorated fraction of TAO and alpha reserves each block from eligible non-root pools. Zero means off. An unreadable or out-of-range value is null. Older captures omit the field.",
       ),
     lending: z
       .object({

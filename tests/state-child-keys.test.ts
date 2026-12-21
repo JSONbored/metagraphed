@@ -200,6 +200,61 @@ describe("the state-backed child-keys store", () => {
     assert.deepEqual(await keys.threshold(ss58(2)), []);
   });
 
+  test("a partial refresh cannot expose new ranges or hide previous ones", async () => {
+    const keys = store();
+    const passes = (block: number) => {
+      const relation = {
+        parent: k(1),
+        netuid: 4,
+        child: k(2),
+        proportion: String(block),
+      };
+      return [
+        {
+          family: "takes",
+          ...read(block),
+          delegates: [],
+          childkeys: [{ hotkey: k(1), netuid: 4, take: block }],
+        },
+        {
+          family: "child-keys",
+          ...read(block),
+          children: [relation],
+          pending: [{ ...relation, cool_down_block: 500 }],
+        },
+        {
+          family: "childkey-thresholds",
+          ...read(block),
+          parents: [
+            { parent: k(1), pending_check: true, suspended: block > 10 },
+          ],
+        },
+      ];
+    };
+    const detail = async () => ({
+      takes: await keys.takes(ss58(1)),
+      pending: await keys.pending(ss58(1)),
+      threshold: await keys.threshold(ss58(1)),
+      children: await keys.historyByParent(ss58(1)),
+      parents: await keys.historyByChild(ss58(2)),
+    });
+    for (const body of passes(10)) await write(body);
+    const previous = await detail();
+    for (const body of passes(20))
+      await write({ ...body, chunk: { index: 0, count: 2 } });
+    assert.deepEqual(await detail(), previous);
+    assert.deepEqual(blocksAsked, [["10"], ["10"], ["10"], ["10"]]);
+
+    for (const body of passes(20))
+      await write({ ...body, chunk: { index: 1, count: 2 } });
+    const latest = await detail();
+    assert.equal(latest.takes[0]?.take, 20);
+    assert.equal(latest.pending[0]?.proportion, "20");
+    assert.equal(latest.threshold[0]?.suspended, true);
+    assert.equal(latest.children[0]?.captured_at, String(at(20)));
+    assert.deepEqual(latest.parents, latest.children);
+  });
+
   test("the history is one row per change, newest first, with its block's time", async () => {
     const relation = (
       parent: number,
@@ -300,7 +355,7 @@ describe("the state-backed child-keys store", () => {
   test("the history is capped at the store's bound", async () => {
     await write({
       family: "child-keys",
-      ...read(100),
+      ...read(99),
       children: Array.from(
         { length: CHILD_KEYS_HISTORY_ROW_CAP + 5 },
         (_, i) => ({
@@ -312,10 +367,16 @@ describe("the state-backed child-keys store", () => {
       ),
       pending: [],
     });
-    assert.equal(
-      (await store().historyByParent(ss58(1))).length,
-      CHILD_KEYS_HISTORY_ROW_CAP,
-    );
+    // Order block numbers numerically before the cap cuts the older rows.
+    await write({
+      family: "child-keys",
+      ...read(100),
+      children: [{ parent: k(1), netuid: 4, child: k(2), proportion: "2" }],
+      pending: [],
+    });
+    const rows = await store().historyByParent(ss58(1));
+    assert.equal(rows.length, CHILD_KEYS_HISTORY_ROW_CAP);
+    assert.equal(rows[0]?.captured_at, String(at(100)));
   });
 
   test("the routes' loader reads the bound store", async () => {

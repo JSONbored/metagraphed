@@ -1,15 +1,10 @@
-// Runtime-computed emission gate inputs (Finney runtime 600+).
-//
-// Runtime 600 moved stage 1 from raw SubnetMovingPrice to a maturity-discounted
-// effective price (FlowPriceMaturityLambda) and made the price/flow gates
-// toggleable. Reimplementing the credited-flow decay arithmetic here would be
-// a second copy of storage that only moves every block at 432,000-block time
-// constants; the runtime already exposes the exact stage-1/2/3 inspection via
-// SubnetInfoRuntimeApi.get_all_emission_gate_info. Decode that bounded SCALE
-// result and use its measured effective price as stage 1's input.
-
+// Subtensor v509, runtime/src/lib.rs and pallets/subtensor/src/rpc_info/flow_info.rs:
+// SubnetInfoRuntimeApi v5 exposes the maturity-adjusted price and gate stages.
+// In v600 the ranking divides signed credited flow by the square root of the
+// pool TAO reserve. The runtime still returns the same EmissionGateInfo layout.
 import { u64f64U128ToFloat } from "./network-parameters.ts";
 
+export const EMISSION_GATE_FROM_SPEC = 509;
 export const EMISSION_GATE_RUNTIME_API =
   "SubnetInfoRuntimeApi_get_all_emission_gate_info";
 

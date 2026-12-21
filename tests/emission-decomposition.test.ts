@@ -447,10 +447,22 @@ describe("Finney 600 maturity price and gate switches in the decomposition", () 
       subnets: rows,
       chainState: base,
     });
+    expect(data.subnets.map((row) => row.moving_price)).toEqual([10, 10]);
     expect(data.subnets[0]!.emission_share).toBeCloseTo(0.2, 12);
     expect(data.subnets[1]!.emission_share).toBeCloseTo(0.8, 12);
     expect(data.subnets[0]!.final_share).toBeCloseTo(0.2, 12);
     expect(data.verification.verified).toBe(true);
+  });
+
+  it("keeps a missing or zero moving price null even with an effective price", () => {
+    const data = buildEmissionDecomposition({
+      subnets: [
+        { ...rows[0]!, moving_price_pinned: null },
+        { ...rows[1]!, moving_price_pinned: 0 },
+      ],
+      chainState: base,
+    });
+    expect(data.subnets.map((row) => row.moving_price)).toEqual([null, null]);
   });
 
   it("applies stream flow multipliers when the flow gate is enabled and price gate off", () => {
