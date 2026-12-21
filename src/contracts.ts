@@ -5433,9 +5433,9 @@ export const API_ROUTES = [
       {
         name: "limit",
         description: `Maximum events per export (1-${EXPORT_CHAIN_EVENTS_LIMIT_MAX}, default ${EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT}). Even on a short or empty result, check next_cursor first, then next_before. Resume on /api/v1/chain-events.`,
-        schema: parameterSchema(
-          ROUTE_QUERY_SCHEMAS["/api/v1/export/chain-events"].shape.limit,
-        ),
+        // Only override the wording. queryParametersFromSchema loads the
+        // constraints from the route when a consumer asks for them.
+        schema: {},
       },
     ],
   ),
@@ -5451,9 +5451,8 @@ export const API_ROUTES = [
       {
         name: "limit",
         description: `Maximum events per page (1-${CHAIN_EVENTS_LIMIT_MAX}, default ${CHAIN_EVENTS_LIMIT_DEFAULT}). Values outside that range return 400 \`invalid_query\`. Even on a short or empty page, follow next_cursor first, otherwise next_before, until both are null.`,
-        schema: parameterSchema(
-          ROUTE_QUERY_SCHEMAS["/api/v1/chain-events"].shape.limit,
-        ),
+        // Keep route construction lazy as on the export above.
+        schema: {},
       },
     ]),
     [],
