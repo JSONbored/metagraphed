@@ -341,6 +341,46 @@ export const ALPHA_USD_ROW_OVERLAY = {
 const MarketWord = z.string().regex(/^(0|[1-9][0-9]*)$/);
 export const ChainU32Schema = z.int().min(0).max(4_294_967_295);
 
+// U64F64 has up to 20 integral and 64 fractional decimal digits. The runtime
+// also uses it for the two maturity inputs, which can include fractions of a rao.
+const GateDecimal = z.string().regex(/^(0|[1-9][0-9]{0,19})(\.[0-9]{1,64})?$/);
+export const EmissionGateSchema = z
+  .object({
+    raw_price_tao: GateDecimal.describe(
+      "Moving price in TAO per alpha before the maturity discount.",
+    ),
+    unmatured_rao: GateDecimal.describe(
+      "Unmatured liquid flow in rao, excluding initial pool funding.",
+    ),
+    initial_funding_rao: GateDecimal.describe(
+      "Remaining unmatured initial pool funding in rao used for the price discount.",
+    ),
+    effective_price_tao: GateDecimal.describe(
+      "Moving price in TAO per alpha after the maturity discount.",
+    ),
+    price_gate_multiplier: GateDecimal.describe(
+      "Price gate multiplier before renormalization. The runtime reports 1 when the price gate is inactive.",
+    ),
+    flow_rank: z
+      .int()
+      .min(0)
+      .max(65_535)
+      .describe(
+        "One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.",
+      ),
+    flow_gate_multiplier: GateDecimal.describe(
+      "Flow gate multiplier before renormalization. The runtime reports 1 when the gate is off, the subnet is unranked or the gate falls back to price weights.",
+    ),
+    final_weight: GateDecimal.describe(
+      "Runtime inspection's final normalized emission weight, zero for disabled subnets. The pipeline computes final_share independently.",
+    ),
+  })
+  .strict()
+  .describe(
+    "SubnetInfoRuntimeApi.get_all_emission_gate_info at chain_state.block, available for eligible subnets from runtime 509. Fixed-point values are exact decimal strings. Missing when the runtime returned no row or the capture predates this inspection.",
+  );
+export type EmissionGate = z.infer<typeof EmissionGateSchema>;
+
 export const SubnetEconomicsSchema = z
   .object({
     // The serve-time USD twins (#10381), declared with the schema they are
@@ -502,6 +542,7 @@ export const SubnetEconomicsSchema = z
       .describe(
         "SubnetMovingPrice at chain_state.block: the moving average of the alpha price that the chain weights emission by, and the price emission_share is the share of (ADR 0023 stage 1). It lags the market, so it is not a mark for valuing a position; alpha_price_tao is.",
       ),
+    emission_gate: EmissionGateSchema.optional(),
     emission_effective_price: z
       .number()
       .nullable()
@@ -657,6 +698,9 @@ export const MAX_POOL_LIQUIDITY_TAX_BPS = 5_000;
 export const ChainStateSchema = z
   .object({
     block: z.int().min(0),
+    spec_version: ChainU32Schema.optional().describe(
+      "Runtime spec version in this block's post-state, used for the pinned runtime API reads.",
+    ),
     block_hash: z
       .string()
       .regex(/^0x[0-9a-fA-F]{64}$/)

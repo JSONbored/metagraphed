@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { decodeEmissionGateRuntimeInfo } from "../src/emission-gate-runtime-api.ts";
+import { EmissionGateSchema } from "../schemas-src/shared.ts";
 
 const U = 1n << 64n;
 
@@ -57,7 +58,7 @@ test("decodes the runtime gate inspection fields in SCALE order", () => {
     "0x" +
     compact(2) +
     entry(7, {
-      rawPrice: 2n * U,
+      rawPrice: 3n * U,
       unmaturedU: (U * 3n) / 2n,
       initialFundingU: U / 4n,
       effectivePrice: (U * 5n) / 2n,
@@ -71,17 +72,55 @@ test("decodes the runtime gate inspection fields in SCALE order", () => {
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[0], {
     netuid: 7,
-    rawPrice: 2,
-    unmaturedU: 1.5,
-    initialFundingU: 0.25,
+    inspection: {
+      raw_price_tao: "3",
+      unmatured_rao: "1.5",
+      initial_funding_rao: "0.25",
+      effective_price_tao: "2.5",
+      price_gate_multiplier: "0.5",
+      flow_rank: 9,
+      flow_gate_multiplier: "0.75",
+      final_weight: "0.125",
+    },
     effectivePrice: 2.5,
-    priceGateMultiplier: 0.5,
-    flowRank: 9,
     flowGateMultiplier: 0.75,
-    finalShare: 0.125,
   });
   assert.equal(rows[1]!.netuid, 9);
   assert.equal(rows[1]!.effectivePrice, 1);
+  assert.equal(rows[1]!.inspection.flow_rank, 0);
+});
+
+test("keeps all 128 unsigned bits, including fractions of a rao", () => {
+  const [row] = decodeEmissionGateRuntimeInfo(
+    "0x04" +
+      entry(64, {
+        unmaturedU: U * U - 1n,
+        initialFundingU: 1n,
+        flowRank: 65_535,
+      }),
+  );
+  const actual = EmissionGateSchema.parse(row!.inspection);
+  assert.equal(
+    actual.unmatured_rao,
+    "18446744073709551615.9999999999999999999457898913757247782996273599565029144287109375",
+  );
+  assert.equal(
+    actual.initial_funding_rao,
+    "0.0000000000000000000542101086242752217003726400434970855712890625",
+  );
+  assert.equal(actual.flow_rank, 65_535);
+  for (const invalid of [
+    { flow_rank: -1 },
+    { flow_rank: 65_536 },
+    { final_weight: 1 },
+    { unmatured_rao: "-1" },
+    { initial_funding_rao: "1e-9" },
+  ]) {
+    assert.equal(
+      EmissionGateSchema.safeParse({ ...actual, ...invalid }).success,
+      false,
+    );
+  }
 });
 
 test("supports empty, mode-1, mode-2 and mode-3 vector counts", () => {
@@ -109,6 +148,10 @@ test("supports empty, mode-1, mode-2 and mode-3 vector counts", () => {
 });
 
 test("rejects malformed, truncated, oversized and duplicate results", () => {
+  assert.throws(
+    () => decodeEmissionGateRuntimeInfo("0x" + "00".repeat(5 + 4096 * 116 + 1)),
+    RangeError,
+  );
   for (const hex of ["", "0x0", "0xzz", "0x"]) {
     assert.throws(() => decodeEmissionGateRuntimeInfo(hex), TypeError);
   }

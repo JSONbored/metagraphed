@@ -111,6 +111,7 @@ function gateInfos(
   entries: {
     netuid: number;
     effectivePrice: number;
+    flowRank?: number;
     flowGateMultiplier?: number;
   }[],
 ): string {
@@ -130,7 +131,7 @@ function gateInfos(
           u128(0n).slice(2) +
           u128(u64f64(entry.effectivePrice)).slice(2) +
           u128(1n << 64n).slice(2) +
-          u16(0).slice(2) +
+          u16(entry.flowRank ?? 0).slice(2) +
           u128(u64f64(entry.flowGateMultiplier ?? 1)).slice(2) +
           u128(u64f64(entry.effectivePrice)).slice(2),
       )
@@ -1403,6 +1404,12 @@ describe("runtime 509+ maturity and gate switches", () => {
       const blob = JSON.parse(puts[0]!.value);
       const state = blob.chain_state;
       const row = blob.subnets.find((r: Row) => r.netuid === 64);
+      assert.equal(state.spec_version, spec);
+      assert.equal(row.emission_gate?.flow_rank, inspect ? 0 : undefined);
+      assert.equal(
+        blob.subnets.find((r: Row) => r.netuid === 9).emission_gate,
+        undefined,
+      );
       assert.deepEqual(
         [
           state.emission_price_gate_enabled,
@@ -1530,7 +1537,8 @@ describe("runtime 509+ maturity and gate switches", () => {
         {
           netuid: 64,
           effectivePrice: 0.5,
-          flowGateMultiplier: 0.25,
+          flowRank: 7,
+          flowGateMultiplier: flowGate ? 0.25 : 1,
         },
       ]);
       const { env, readArtifact, puts } = harness();
@@ -1547,6 +1555,17 @@ describe("runtime 509+ maturity and gate switches", () => {
         0.5,
       );
       const row = blob.subnets.find((r: Row) => r.netuid === 64);
+      assert.equal(blob.chain_state.spec_version, 600);
+      assert.deepEqual(row.emission_gate, {
+        raw_price_tao: "1",
+        unmatured_rao: "0",
+        initial_funding_rao: "0",
+        effective_price_tao: "0.5",
+        price_gate_multiplier: "1",
+        flow_rank: 7,
+        flow_gate_multiplier: flowGate ? "0.25" : "1",
+        final_weight: "0.5",
+      });
       if (flowGate) {
         assert.equal(row.emission_flow_gate_multiplier, 0.25);
       } else {

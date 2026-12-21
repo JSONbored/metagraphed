@@ -27,6 +27,7 @@ import {
   type SubnetPipelineInput,
 } from "./emission-pipeline.ts";
 import { blockEmissionForIssuance } from "./block-emission.ts";
+import type { EmissionGate } from "../schemas-src/shared.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import { RAO_PER_TAO } from "./lib/rao.ts";
 import { raoBigToTao } from "./lib/rao.ts";
@@ -60,6 +61,7 @@ export function taoToRao(value: unknown): bigint | null {
 export interface EconomicsPipelineRow {
   netuid: number;
   moving_price_pinned?: number | null;
+  emission_gate?: EmissionGate;
   emission_effective_price?: number | null;
   emission_flow_gate_multiplier?: number | null;
   miner_burned_fraction?: number | null;
@@ -76,6 +78,7 @@ export interface EconomicsPipelineRow {
 export interface DecompositionChainState {
   block: number;
   block_hash: string;
+  spec_version?: number;
   total_issuance_tao: number;
   emission_gate_bar: number | null;
   emission_bar_quantile: number | null;
@@ -104,6 +107,10 @@ export const EMISSION_FIELD_SOURCES = {
   moving_price: {
     kind: "measured",
     storage: "SubtensorModule.SubnetMovingPrice",
+  },
+  emission_gate: {
+    kind: "measured",
+    storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
   },
   miner_burned: { kind: "measured", storage: "SubtensorModule.MinerBurned" },
   emission_enabled: {
@@ -148,6 +155,7 @@ export interface SubnetDecomposition {
   netuid: number;
   ineligible_reason: string | null;
   moving_price: number | null;
+  emission_gate: EmissionGate | null;
   /** Stage 1. Named to match the published `emission_share` (ADR 0023 #1). */
   emission_share: number | null;
   miner_burned: number;
@@ -285,6 +293,7 @@ export function buildEmissionDecomposition(input: {
       netuid: row.netuid,
       ineligible_reason: stages.ineligible_reason,
       moving_price: stages.moving_price,
+      emission_gate: row.emission_gate ?? null,
       emission_share: stages.price_share,
       miner_burned: stages.miner_burned,
       weighted_share: stages.weighted_share,

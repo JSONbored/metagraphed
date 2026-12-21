@@ -71,6 +71,7 @@ import {
   decodeEmissionGateRuntimeInfo,
   EMISSION_GATE_FROM_SPEC,
   EMISSION_GATE_RUNTIME_API,
+  type EmissionGateRuntimeInfo,
 } from "./emission-gate-runtime-api.ts";
 import { readFinneyMarkets } from "./finney-markets.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
@@ -533,10 +534,8 @@ export function buildSubnetEconomics(
   maps: StorageMaps,
   neurons: NeuronAggregate | undefined,
   prices: ReadonlyMap<number, number>,
-  runtimeGate?: {
-    effectivePrice: number;
-    flowGateMultiplier?: number;
-  } | null,
+  runtimeGate?: EmissionGateRuntimeInfo,
+  flowGateEnabled = false,
 ): Row {
   const get = (name: MapName) => maps[name].get(netuid);
   const registrationAllowed = decodeOptionalBool(
@@ -581,8 +580,9 @@ export function buildSubnetEconomics(
     moving_price_pinned: decodeMovingPrice(get("moving_price")),
     ...(runtimeGate
       ? {
+          emission_gate: runtimeGate.inspection,
           emission_effective_price: runtimeGate.effectivePrice,
-          ...(runtimeGate.flowGateMultiplier !== undefined
+          ...(flowGateEnabled
             ? {
                 emission_flow_gate_multiplier: runtimeGate.flowGateMultiplier,
               }
@@ -776,14 +776,8 @@ export async function refreshLiveEconomics(
         maps,
         neurons.get(netuid),
         prices,
-        gate
-          ? {
-              effectivePrice: gate.effectivePrice,
-              ...(flowGateEnabled
-                ? { flowGateMultiplier: gate.flowGateMultiplier }
-                : {}),
-            }
-          : null,
+        gate,
+        flowGateEnabled,
       );
       economicsByNetuid.set(netuid, {
         ...economics,
@@ -836,6 +830,7 @@ export async function refreshLiveEconomics(
           : {
               block: blockNumber,
               block_hash: blockHash,
+              ...(runtimeSpec !== null ? { spec_version: runtimeSpec } : {}),
               ...(markets ? { lending: markets.lending } : {}),
               total_issuance_tao: raoBigToTao(totalIssuance),
               emission_gate_bar:

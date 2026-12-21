@@ -2231,6 +2231,49 @@ describe("emission-pipeline route", () => {
     assert.notEqual(r2.body.data.subnets[0].spot_price_tao, undefined);
   });
 
+  test("returns the pinned gate inspection unchanged in economics and the pipeline", async () => {
+    const emission_gate = {
+      raw_price_tao: "0.5",
+      unmatured_rao: "9007199254740993.5",
+      initial_funding_rao: "0.25",
+      effective_price_tao: "0.375",
+      price_gate_multiplier: "1",
+      flow_rank: 0,
+      flow_gate_multiplier: "1",
+      final_weight: "0",
+    };
+    const env = envWithEconomics({
+      chain_state: { ...CHAIN_STATE, block: 9_760_000, spec_version: 600 },
+      subnets: [
+        ECONOMICS_SUBNETS[0],
+        {
+          ...ECONOMICS_SUBNETS[1],
+          emission_gate,
+          emission_effective_price: 0.375,
+        },
+      ],
+    });
+    const economics = await getJson(
+      "https://api.metagraph.sh/api/v1/economics",
+      env,
+      successEnvelopeSchema(EconomicsArtifactSchema),
+    );
+    assert.equal(economics.status, 200);
+    const subnet = economics.body.data.subnets.find((s) => s.netuid === 2);
+    assert.deepEqual(subnet?.emission_gate, emission_gate);
+    const pipeline = await getJson(
+      "https://api.metagraph.sh/api/v1/chain/emission-pipeline?netuid=2",
+      env,
+      successEnvelopeSchema(EmissionPipelineArtifactSchema),
+    );
+    assert.equal(pipeline.status, 200);
+    assert.equal(pipeline.body.data.chain_state.spec_version, 600);
+    assert.deepEqual(
+      pipeline.body.data.subnets[0].emission_gate,
+      emission_gate,
+    );
+  });
+
   test("serves the decomposition with its pinned block", async () => {
     const { status, body } = await getJson(
       "https://api.metagraph.sh/api/v1/chain/emission-pipeline",

@@ -8031,8 +8031,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the Finney emission pipeline decomposed per subnet at the block the " +
       "economics capture was pinned to: stage 1's price share (the published " +
       "`emission_share`), MinerBurned, the gate input (equal to price share since Finney 506), the " +
-      "post-Hill-gate share, SubnetEmissionEnabled, the final share of block " +
-      "emission actually received, the gate's give-or-take (`gate_delta`), " +
+      "post-Hill-gate share, SubnetEmissionEnabled, the reconstructed final " +
+      "share of block emission, the gate's give-or-take (`gate_delta`), " +
       "`distance_to_bar`, and the TAO split -- `tao_in_emission` (pool " +
       "liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, " +
       "and `liquidity_fraction`. Plus the network aggregate and the " +
@@ -8041,9 +8041,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "question is how much TAO a subnet actually receives -- the economics " +
       "field normalizes the reported price set, while this tool reconstructs " +
       "the eligible runtime pipeline from pinned inputs. " +
-      "EVERY SHARE HERE IS RECONSTRUCTED, NOT READ: the chain publishes the " +
-      "inputs, not the decomposition. `field_sources` gives each field its " +
-      "kind (measured|reconstructed) and, for measurements, the storage item " +
+      "From runtime 509, `emission_gate` carries the pinned runtime inspection " +
+      "when captured. It includes exact price and maturity inputs, both gate " +
+      "multipliers, flow_rank (0 means unranked) and final_weight. This weight " +
+      "is distinct from the reconstructed `final_share`. " +
+      "`field_sources` gives each field its kind (measured|reconstructed) and, " +
+      "for measurements, the storage item or runtime method " +
       "behind it; every value is pinned to `chain_state.block`; and the " +
       "aggregate and individual shares are checked on the rows being served, so " +
       "`verification.verified: false` MEANS THE RESPONSE IS NOT DEFENSIBLE " +

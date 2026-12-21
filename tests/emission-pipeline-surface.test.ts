@@ -74,6 +74,11 @@ describe("emission-pipeline surface — projectEmissionPipeline", () => {
     assert.equal(data.subnets[1].final_share, 0);
     assert.ok(Math.abs(data.subnets[0].final_share! - 1) < 1e-9);
     assert.equal(data.field_sources.final_share.kind, "reconstructed");
+    assert.equal(data.subnets[0].emission_gate, null);
+    assert.deepEqual(data.field_sources.emission_gate, {
+      kind: "measured",
+      storage: "SubnetInfoRuntimeApi.get_all_emission_gate_info",
+    });
     assert.equal(
       data.field_sources.tao_in_emission.storage,
       "SubtensorModule.SubnetTaoInEmission",
@@ -421,6 +426,7 @@ const GQL_ROWS_QUERY = `{
     field_sources
     subnets {
       netuid ineligible_reason moving_price emission_share miner_burned weighted_share
+      emission_gate { flow_rank }
       gated_share emission_enabled final_share gate_delta distance_to_bar
       tao_in_emission excess_tao tao_total liquidity_fraction
       alpha_in_emission alpha_out_emission
@@ -560,6 +566,63 @@ describe("emission-pipeline surface — MCP", () => {
 });
 
 describe("emission-pipeline surface — tri-surface parity", () => {
+  test("preserves exact runtime inspection and a missing row across all three surfaces", async () => {
+    const inspection = {
+      raw_price_tao: "0.5",
+      unmatured_rao: "9007199254740993.5",
+      initial_funding_rao: "0.25",
+      effective_price_tao: "0.375",
+      price_gate_multiplier: "1",
+      flow_rank: 1,
+      flow_gate_multiplier: "1",
+      final_weight: "0.75",
+    };
+    const economics = {
+      chain_state: { ...CHAIN_STATE, block: 9_760_000, spec_version: 600 },
+      subnets: [
+        {
+          ...SUBNETS[0],
+          emission_gate: inspection,
+          emission_effective_price: 0.375,
+        },
+        SUBNETS[1],
+      ],
+    };
+    const surface = projectEmissionPipeline(economics)!;
+    // The inspected weight must never replace our independent replay.
+    assert.equal(surface.subnets[0].final_share, 1);
+    const expected = [
+      { netuid: 1, emission_gate: inspection },
+      { netuid: 2, emission_gate: null },
+    ];
+    const fields = ["netuid", "emission_gate"];
+    assert.deepEqual(
+      narrowEmissionPipeline(surface, { fields }).subnets,
+      expected,
+    );
+    const mcp = await callTool({ fields: fields.join(",") }, economics);
+    assert.deepEqual(mcp.structuredContent.subnets, expected);
+    assert.equal(mcp.structuredContent.chain_state.spec_version, 600);
+    const body = await gql(
+      `{
+        emission_pipeline {
+          chain_state { spec_version }
+          subnets {
+            netuid
+            emission_gate {
+              raw_price_tao unmatured_rao initial_funding_rao effective_price_tao
+              price_gate_multiplier flow_rank flow_gate_multiplier final_weight
+            }
+          }
+        }
+      }`,
+      graphqlEnv(economics),
+    );
+    assert.equal(body.errors, undefined);
+    assert.equal(body.data.emission_pipeline.chain_state.spec_version, 600);
+    assert.deepEqual(body.data.emission_pipeline.subnets, expected);
+  });
+
   test("REST, GraphQL, and MCP decompose one capture identically", async () => {
     // The shared projection IS what REST serves (workers/request-handlers/
     // analytics-routes.ts hands it straight to the envelope), so comparing the
