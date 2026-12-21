@@ -3909,6 +3909,17 @@ export type EmissionPipelineArtifactSubnetsEmissionGate = {
   unmatured_rao: Scalars['String']['output'];
 };
 
+/** SubtensorModule.PendingPoolLiquidityTax at chain_state.block, available since runtime 509. Exact decimal strings for charges awaiting a PoolLiquidityTaxed summary. The runtime clears this accumulator when it reports the interval. Null or absent when no pending reading is available. */
+export type EmissionPipelineArtifactSubnetsPendingPoolTax = {
+  __typename?: 'EmissionPipelineArtifactSubnetsPendingPoolTax';
+  /** Alpha already recycled from the reserve in atomic units (one billion per alpha). */
+  alpha_recycled_rao: Scalars['String']['output'];
+  /** First block included in this pending pool tax total, inclusive. */
+  start_block: Scalars['String']['output'];
+  /** TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it. */
+  tao_removed_rao: Scalars['String']['output'];
+};
+
 /** The chain state the decomposition's inputs were pinned to. theta/q/h are read AS STORED at this block -- the runtime gates with the stored bar between its 360-block recomputes, so a live read is the wrong number for 359 blocks out of 360. */
 export type EmissionPipelineChainState = {
   __typename?: 'EmissionPipelineChainState';
@@ -5221,6 +5232,7 @@ export type OpportunityEntry = {
   name?: Maybe<Scalars['String']['output']>;
   netuid?: Maybe<Scalars['Int']['output']>;
   open_slots?: Maybe<Scalars['Int']['output']>;
+  pending_pool_tax?: Maybe<SubnetEconomicsPendingPoolTax>;
   registration_allowed?: Maybe<Scalars['Boolean']['output']>;
   registration_cost_tao?: Maybe<Scalars['Float']['output']>;
   /** Unrecovered minted alpha remaining in issuance after defaults, in alpha rao. */
@@ -9227,6 +9239,7 @@ export type SubnetEconomics = {
   open_slots?: Maybe<Scalars['Int']['output']>;
   owner_coldkey?: Maybe<Scalars['String']['output']>;
   owner_hotkey?: Maybe<Scalars['String']['output']>;
+  pending_pool_tax?: Maybe<SubnetEconomicsPendingPoolTax>;
   /** SubtensorModule.NetworkRegisteredAt -- the SUBNET's registration height, read in this same pinned sweep. Both the immunity clock's start and the deregistration order's tie-break. Not a neuron's registration block, and not the registry index's field of the same name, which is a publish cycle behind this one. */
   registered_at_block?: Maybe<Scalars['Int']['output']>;
   registration_allowed: Scalars['Boolean']['output'];
@@ -9291,6 +9304,17 @@ export type SubnetEconomicsEmissionGate = {
   unmatured_rao: Scalars['String']['output'];
 };
 
+/** SubtensorModule.PendingPoolLiquidityTax at chain_state.block, available since runtime 509. Exact decimal strings for charges awaiting a PoolLiquidityTaxed summary. The runtime clears this accumulator when it reports the interval. Null or absent when no pending reading is available. */
+export type SubnetEconomicsPendingPoolTax = {
+  __typename?: 'SubnetEconomicsPendingPoolTax';
+  /** Alpha already recycled from the reserve in atomic units (one billion per alpha). */
+  alpha_recycled_rao: Scalars['String']['output'];
+  /** First block included in this pending pool tax total, inclusive. */
+  start_block: Scalars['String']['output'];
+  /** TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it. */
+  tao_removed_rao: Scalars['String']['output'];
+};
+
 /** One subnet's path through stages 0-8. Every share is a fraction of block emission, null where stage 0 excluded the subnet from the distribution entirely. */
 export type SubnetEmissionDecomposition = {
   __typename?: 'SubnetEmissionDecomposition';
@@ -9319,6 +9343,7 @@ export type SubnetEmissionDecomposition = {
   /** SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 509 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price. */
   moving_price?: Maybe<Scalars['Float']['output']>;
   netuid: Scalars['Int']['output'];
+  pending_pool_tax?: Maybe<EmissionPipelineArtifactSubnetsPendingPoolTax>;
   /** Stage 8, measured: the TAO injected into the subnet's pool this block. */
   tao_in_emission?: Maybe<Scalars['Float']['output']>;
   /** Their sum -- the subnet's whole TAO intake this block. Null unless both channels were actually read. */
@@ -12427,6 +12452,7 @@ export type ResolversTypes = ResolversObject<{
   EmissionPipelineAggregate: ResolverTypeWrapper<EmissionPipelineAggregate>;
   EmissionPipelineArtifactSubnetsCreditedFlow: ResolverTypeWrapper<EmissionPipelineArtifactSubnetsCreditedFlow>;
   EmissionPipelineArtifactSubnetsEmissionGate: ResolverTypeWrapper<EmissionPipelineArtifactSubnetsEmissionGate>;
+  EmissionPipelineArtifactSubnetsPendingPoolTax: ResolverTypeWrapper<EmissionPipelineArtifactSubnetsPendingPoolTax>;
   EmissionPipelineChainState: ResolverTypeWrapper<EmissionPipelineChainState>;
   EmissionPipelineVerification: ResolverTypeWrapper<EmissionPipelineVerification>;
   EmissionSlotParts: ResolverTypeWrapper<EmissionSlotParts>;
@@ -12627,6 +12653,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetEconomics: ResolverTypeWrapper<SubnetEconomics>;
   SubnetEconomicsCreditedFlow: ResolverTypeWrapper<SubnetEconomicsCreditedFlow>;
   SubnetEconomicsEmissionGate: ResolverTypeWrapper<SubnetEconomicsEmissionGate>;
+  SubnetEconomicsPendingPoolTax: ResolverTypeWrapper<SubnetEconomicsPendingPoolTax>;
   SubnetEmissionDecomposition: ResolverTypeWrapper<SubnetEmissionDecomposition>;
   SubnetEmissionSplit: ResolverTypeWrapper<SubnetEmissionSplit>;
   SubnetEmissionSplitHistory: ResolverTypeWrapper<SubnetEmissionSplitHistory>;
@@ -13080,6 +13107,7 @@ export type ResolversParentTypes = ResolversObject<{
   EmissionPipelineAggregate: EmissionPipelineAggregate;
   EmissionPipelineArtifactSubnetsCreditedFlow: EmissionPipelineArtifactSubnetsCreditedFlow;
   EmissionPipelineArtifactSubnetsEmissionGate: EmissionPipelineArtifactSubnetsEmissionGate;
+  EmissionPipelineArtifactSubnetsPendingPoolTax: EmissionPipelineArtifactSubnetsPendingPoolTax;
   EmissionPipelineChainState: EmissionPipelineChainState;
   EmissionPipelineVerification: EmissionPipelineVerification;
   EmissionSlotParts: EmissionSlotParts;
@@ -13279,6 +13307,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetEconomics: SubnetEconomics;
   SubnetEconomicsCreditedFlow: SubnetEconomicsCreditedFlow;
   SubnetEconomicsEmissionGate: SubnetEconomicsEmissionGate;
+  SubnetEconomicsPendingPoolTax: SubnetEconomicsPendingPoolTax;
   SubnetEmissionDecomposition: SubnetEmissionDecomposition;
   SubnetEmissionSplit: SubnetEmissionSplit;
   SubnetEmissionSplitHistory: SubnetEmissionSplitHistory;
@@ -16286,6 +16315,12 @@ export type EmissionPipelineArtifactSubnetsEmissionGateResolvers<ContextType = G
   unmatured_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type EmissionPipelineArtifactSubnetsPendingPoolTaxResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EmissionPipelineArtifactSubnetsPendingPoolTax'] = ResolversParentTypes['EmissionPipelineArtifactSubnetsPendingPoolTax']> = ResolversObject<{
+  alpha_recycled_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  start_block?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tao_removed_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EmissionPipelineChainState'] = ResolversParentTypes['EmissionPipelineChainState']> = ResolversObject<{
   active_subnets?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   available_slots?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -17221,6 +17256,7 @@ export type OpportunityEntryResolvers<ContextType = GqlContext, ParentType exten
   name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   open_slots?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pending_pool_tax?: Resolver<Maybe<ResolversTypes['SubnetEconomicsPendingPoolTax']>, ParentType, ContextType>;
   registration_allowed?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   registration_cost_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   residual_alpha_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -18767,6 +18803,7 @@ export type SubnetEconomicsResolvers<ContextType = GqlContext, ParentType extend
   open_slots?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  pending_pool_tax?: Resolver<Maybe<ResolversTypes['SubnetEconomicsPendingPoolTax']>, ParentType, ContextType>;
   registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   registration_allowed?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   registration_allowed_pinned?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
@@ -18806,6 +18843,12 @@ export type SubnetEconomicsEmissionGateResolvers<ContextType = GqlContext, Paren
   unmatured_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type SubnetEconomicsPendingPoolTaxResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEconomicsPendingPoolTax'] = ResolversParentTypes['SubnetEconomicsPendingPoolTax']> = ResolversObject<{
+  alpha_recycled_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  start_block?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tao_removed_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type SubnetEmissionDecompositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionDecomposition'] = ResolversParentTypes['SubnetEmissionDecomposition']> = ResolversObject<{
   alpha_in_emission?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   alpha_out_emission?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -18823,6 +18866,7 @@ export type SubnetEmissionDecompositionResolvers<ContextType = GqlContext, Paren
   miner_burned?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   moving_price?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  pending_pool_tax?: Resolver<Maybe<ResolversTypes['EmissionPipelineArtifactSubnetsPendingPoolTax']>, ParentType, ContextType>;
   tao_in_emission?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_total?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   weighted_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -21078,6 +21122,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   EmissionPipelineAggregate?: EmissionPipelineAggregateResolvers<ContextType>;
   EmissionPipelineArtifactSubnetsCreditedFlow?: EmissionPipelineArtifactSubnetsCreditedFlowResolvers<ContextType>;
   EmissionPipelineArtifactSubnetsEmissionGate?: EmissionPipelineArtifactSubnetsEmissionGateResolvers<ContextType>;
+  EmissionPipelineArtifactSubnetsPendingPoolTax?: EmissionPipelineArtifactSubnetsPendingPoolTaxResolvers<ContextType>;
   EmissionPipelineChainState?: EmissionPipelineChainStateResolvers<ContextType>;
   EmissionPipelineVerification?: EmissionPipelineVerificationResolvers<ContextType>;
   EmissionSlotParts?: EmissionSlotPartsResolvers<ContextType>;
@@ -21274,6 +21319,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetEconomics?: SubnetEconomicsResolvers<ContextType>;
   SubnetEconomicsCreditedFlow?: SubnetEconomicsCreditedFlowResolvers<ContextType>;
   SubnetEconomicsEmissionGate?: SubnetEconomicsEmissionGateResolvers<ContextType>;
+  SubnetEconomicsPendingPoolTax?: SubnetEconomicsPendingPoolTaxResolvers<ContextType>;
   SubnetEmissionDecomposition?: SubnetEmissionDecompositionResolvers<ContextType>;
   SubnetEmissionSplit?: SubnetEmissionSplitResolvers<ContextType>;
   SubnetEmissionSplitHistory?: SubnetEmissionSplitHistoryResolvers<ContextType>;

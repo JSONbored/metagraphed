@@ -8046,6 +8046,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Check `emission_enabled` to distinguish disabled subnets from enabled " +
       "ones paid zero. `tao_in_emission` measures pool injection and " +
       "`excess_tao` measures chain buys for this block alone. " +
+      "`pending_pool_tax` gives accumulated charges awaiting a report from " +
+      "runtime 509. Keep those amounts separate from PoolLiquidityTaxed events. " +
       "From runtime 509, `credited_flow` gives exact net, unmatured and " +
       "credited rao, with the effective settings in `chain_state.flow_params` " +
       "when captured. `emission_gate` reports exact price and maturity " +

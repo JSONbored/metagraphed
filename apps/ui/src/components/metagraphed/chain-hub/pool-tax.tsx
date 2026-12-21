@@ -1,7 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { formatNumber, formatPct } from "@/lib/metagraphed/format";
-import type { ChainEvent, EmissionPipelineChainState } from "@/lib/metagraphed/types";
+import type {
+  ChainEvent,
+  EmissionPipelineChainState,
+  EmissionPipelineSubnet,
+} from "@/lib/metagraphed/types";
+import {
+  asRao,
+  asRawAlpha,
+  parseUnsignedDecimal,
+  raoToTao,
+  rawAlphaToAlpha,
+} from "@/lib/metagraphed/units";
 
 function ReportsLink({ netuid }: { netuid?: number }) {
   return (
@@ -23,24 +34,30 @@ export function PoolTaxEvidence({
   state,
   pending,
   netuid,
+  pendingTax,
 }: {
   state?: EmissionPipelineChainState;
   pending: boolean;
   netuid?: number;
+  pendingTax?: EmissionPipelineSubnet["pending_pool_tax"];
 }) {
   if (netuid === 0) return null;
   const rate = state?.pool_liquidity_tax_bps;
   const block = state?.block;
+  const pinned =
+    block != null &&
+    Number.isSafeInteger(block) &&
+    block > 0 &&
+    /^0x[0-9a-f]{64}$/i.test(state?.block_hash ?? "");
+  const start = Number(pendingTax?.start_block);
+  const tao = parseUnsignedDecimal(pendingTax?.tao_removed_rao);
+  const alpha = parseUnsignedDecimal(pendingTax?.alpha_recycled_rao);
   return (
     <p className="mg-section-note">
       <strong>Annual pool liquidity tax</strong>{" "}
       {pending ? (
         "loading"
-      ) : rate == null ||
-        !block ||
-        !Number.isSafeInteger(block) ||
-        block < 0 ||
-        !/^0x[0-9a-f]{64}$/i.test(state?.block_hash ?? "") ? (
+      ) : rate == null || !pinned ? (
         "unavailable"
       ) : (
         <>
@@ -51,7 +68,26 @@ export function PoolTaxEvidence({
         </>
       )}
       . When enabled, the chain takes the same fraction of TAO and alpha reserves from eligible
-      non-root pools each block. <ReportsLink netuid={netuid} />
+      non-root pools each block.{" "}
+      {!pending &&
+      pinned &&
+      netuid != null &&
+      (state?.spec_version ?? 0) >= 509 &&
+      tao !== null &&
+      alpha !== null &&
+      Number.isSafeInteger(start) &&
+      start > 0 &&
+      start <= block ? (
+        <>
+          <strong>Awaiting a tax report</strong> · From{" "}
+          <RouterLink href={`/blocks/${start}`} className="mg-focus-ring underline">
+            block {formatNumber(start)}
+          </RouterLink>{" "}
+          through {formatNumber(block)}, the chain removed {raoToTao(asRao(tao))}τ and recycled{" "}
+          {rawAlphaToAlpha(asRawAlpha(alpha))} α.{" "}
+        </>
+      ) : null}
+      <ReportsLink netuid={netuid} />
       {" · "}
       <Link
         className="mg-focus-ring underline"

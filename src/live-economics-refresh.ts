@@ -53,7 +53,11 @@
 
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { shouldPublishEconomics } from "../scripts/economics-floor.ts";
-import { MAX_POOL_LIQUIDITY_TAX_BPS } from "../schemas-src/shared.ts";
+import {
+  MAX_POOL_LIQUIDITY_TAX_BPS,
+  type PendingPoolTax,
+} from "../schemas-src/shared.ts";
+import { decode } from "./chain-storage-read.ts";
 import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
 import {
   ALPHA_PRICE_DAYS_SQL,
@@ -281,6 +285,27 @@ export function decodeOptionalBool(
 
 /** First runtime with TAO removal accounting and the pool liquidity tax. */
 export const TAO_REMOVAL_FROM_SPEC = 508;
+
+// Runtime 508 emitted a report for each charge. From 509 this Identity
+// map holds charges through the pinned state until the next report.
+const PENDING_POOL_TAX_KEY = "0600f524fd5f543c88470e23c93948a9";
+
+function decodePendingPoolTax(
+  raw: string | undefined,
+  block: number,
+): PendingPoolTax | null {
+  if (!raw || !/^0x[0-9a-fA-F]{48}$/.test(raw)) return null;
+  const [start, tao, alpha] = decode(
+    raw,
+    (s) => [s.uint(8), s.uint(8), s.uint(8)] as const,
+  );
+  if (start === 0n || start > BigInt(block)) return null;
+  return {
+    start_block: start.toString(),
+    tao_removed_rao: tao.toString(),
+    alpha_recycled_rao: alpha.toString(),
+  };
+}
 
 /**
  * SubtensorModule.RemovalMode. Absent is the runtime default, Burn: removed
@@ -761,6 +786,10 @@ export async function refreshLiveEconomics(
     const maturityLambdaRaw = hasGateApi
       ? decodeLeU128(values.flow_price_maturity_lambda)
       : null;
+    const pendingTax =
+      runtimeSpec !== null && runtimeSpec >= 509
+        ? await storage.readNetuidMap(PENDING_POOL_TAX_KEY, blockHash, netuids)
+        : null;
     const markets = await readFinneyMarkets(
       storage,
       blockNumber,
@@ -785,6 +814,14 @@ export async function refreshLiveEconomics(
       economicsByNetuid.set(netuid, {
         ...economics,
         ...(credited ? { credited_flow: credited } : {}),
+        ...(pendingTax && netuid !== 0
+          ? {
+              pending_pool_tax: decodePendingPoolTax(
+                pendingTax.get(netuid),
+                blockNumber,
+              ),
+            }
+          : {}),
         ...markets?.rows.get(netuid),
       });
       if (

@@ -353,6 +353,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   EconomicsArtifact: "EconomicsList",
   SubnetEconomicsCreditedFlow: "SubnetEconomicsCreditedFlow",
   SubnetEconomicsEmissionGate: "SubnetEconomicsEmissionGate",
+  SubnetEconomicsPendingPoolTax: "SubnetEconomicsPendingPoolTax",
   SubnetEconomics: "SubnetEconomics",
   EconomicsArtifactSummary: "EconomicsSummary",
   EconomicsTrendsArtifact: "EconomicsTrends",
@@ -391,6 +392,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
     "EmissionPipelineArtifactSubnetsCreditedFlow",
   EmissionPipelineArtifactSubnetsEmissionGate:
     "EmissionPipelineArtifactSubnetsEmissionGate",
+  EmissionPipelineArtifactSubnetsPendingPoolTax:
+    "EmissionPipelineArtifactSubnetsPendingPoolTax",
   EmissionPipelineArtifactSubnets: "SubnetEmissionDecomposition",
   EmissionPipelineArtifactVerification: "EmissionPipelineVerification",
   EmissionPipelineArtifactVerificationChecks: "EmissionIdentityCheck",

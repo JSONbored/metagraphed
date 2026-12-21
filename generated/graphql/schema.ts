@@ -1511,6 +1511,7 @@ type SubnetEconomics {
   Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier.
   """
   emission_flow_gate_multiplier: Float
+  pending_pool_tax: SubnetEconomicsPendingPoolTax
 
   """
   SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
@@ -1591,6 +1592,24 @@ type SubnetEconomicsCreditedFlow {
   One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
   """
   flow_rank: Int!
+}
+
+"""
+SubtensorModule.PendingPoolLiquidityTax at chain_state.block, available since runtime 509. Exact decimal strings for charges awaiting a PoolLiquidityTaxed summary. The runtime clears this accumulator when it reports the interval. Null or absent when no pending reading is available.
+"""
+type SubnetEconomicsPendingPoolTax {
+  """First block included in this pending pool tax total, inclusive."""
+  start_block: String!
+
+  """
+  TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it.
+  """
+  tao_removed_rao: String!
+
+  """
+  Alpha already recycled from the reserve in atomic units (one billion per alpha).
+  """
+  alpha_recycled_rao: String!
 }
 
 type Surface {
@@ -8815,6 +8834,7 @@ type OpportunityEntry {
   Credited-flow gate multiplier from SubnetInfoRuntimeApi.get_all_emission_gate_info when emission_flow_gate_enabled is true. Runtime 509 ranks signed credited flow directly. From runtime 600 the rank uses signed credited flow divided by the square root of the pool TAO reserve. Older captures and captures with the gate off omit the multiplier.
   """
   emission_flow_gate_multiplier: Float
+  pending_pool_tax: SubnetEconomicsPendingPoolTax
 
   """
   SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
@@ -10995,6 +11015,7 @@ type SubnetEmissionDecomposition {
   moving_price: Float
   emission_gate: EmissionPipelineArtifactSubnetsEmissionGate
   credited_flow: EmissionPipelineArtifactSubnetsCreditedFlow
+  pending_pool_tax: EmissionPipelineArtifactSubnetsPendingPoolTax
 
   """
   Reconstructed v440 Stage-1 price share over the eligible non-root set at chain_state.block. This is distinct from the artifact-normalized emission_share on economics and legacy snapshot routes. It is not final TAO emission; inspect final_share and verification.verified.
@@ -11105,6 +11126,24 @@ type EmissionPipelineArtifactSubnetsCreditedFlow {
   One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking.
   """
   flow_rank: Int!
+}
+
+"""
+SubtensorModule.PendingPoolLiquidityTax at chain_state.block, available since runtime 509. Exact decimal strings for charges awaiting a PoolLiquidityTaxed summary. The runtime clears this accumulator when it reports the interval. Null or absent when no pending reading is available.
+"""
+type EmissionPipelineArtifactSubnetsPendingPoolTax {
+  """First block included in this pending pool tax total, inclusive."""
+  start_block: String!
+
+  """
+  TAO already removed from the reserve in rao. The removal mode at each charge determines whether the chain burned or recycled it.
+  """
+  tao_removed_rao: String!
+
+  """
+  Alpha already recycled from the reserve in atomic units (one billion per alpha).
+  """
+  alpha_recycled_rao: String!
 }
 
 """
