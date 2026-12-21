@@ -282,10 +282,14 @@ class FetchPipelineStateTests(unittest.TestCase):
         """Answers the pinned RPCs used by fetch_pipeline_state."""
 
         def __init__(self, reversed_order=False, prices="0x0401000100000000000000",
-                     spec=508, settings=None, gates="0x00", staker_yield=None):
+                     spec=508, settings=None, gates="0x00", staker_yield=None,
+                     flow="0x00", flow_params=None, pending=None):
             self.spec = spec
             self.gates = gates
             self.staker_yield = staker_yield
+            self.flow = flow
+            self.flow_params = flow_params
+            self.pending = pending or {}
             self.settings = settings or {}
             self.reversed_order = reversed_order
             self.prices = prices
@@ -301,7 +305,12 @@ class FetchPipelineStateTests(unittest.TestCase):
             if method == "state_getRuntimeVersion":
                 return {"result": {"specVersion": self.spec}}
             if method == "state_call":
-                result = self.prices if params[0] == ALPHA_PRICE_RUNTIME_CALL else self.gates
+                result = {
+                    ALPHA_PRICE_RUNTIME_CALL: self.prices,
+                    _fns.GATE_RUNTIME_CALL: self.gates,
+                    _fns.CREDITED_FLOW_RUNTIME_CALL: self.flow,
+                    _fns.FLOW_PARAMS_RUNTIME_CALL: self.flow_params,
+                }[params[0]]
                 if isinstance(result, Exception):
                     raise result
                 return {"result": result}
@@ -320,6 +329,11 @@ class FetchPipelineStateTests(unittest.TestCase):
                 ]
             elif _fns.STAKER_YIELD_EMA_KEY in keys[0]:
                 changes = [[key, self.staker_yield] for key in keys]
+            elif _fns.PENDING_POOL_TAX_KEY in keys[0]:
+                if isinstance(self.pending, Exception):
+                    raise self.pending
+                changes = [[key, self.pending.get(int.from_bytes(bytes.fromhex(key[-4:]), "little"))]
+                           for key in keys]
             else:
                 changes = [[key, "0x0100000000000000"] for key in keys]
             if self.reversed_order:
@@ -366,6 +380,111 @@ class FetchPipelineStateTests(unittest.TestCase):
             self.assertNotIn("emission_effective_price", normalize_pipeline(state, 1))
             self.assertEqual(normalize_pipeline(state, 2)["emission_effective_price"], 0.125)
             self.assertEqual(normalize_pipeline(state, 2)["emission_flow_gate_multiplier"], 0.75)
+            self.assertEqual(normalize_pipeline(state, 2)["emission_gate"], {
+                "raw_price_tao": "1", "unmatured_rao": "2", "initial_funding_rao": "3",
+                "effective_price_tao": "0.125", "price_gate_multiplier": "0.5",
+                "flow_rank": 7, "flow_gate_multiplier": "0.75", "final_weight": "0.25",
+            })
+
+    # SubnetInfoRuntimeApi.get_flow_params at Finney 9,768,079 (runtime 600).
+    FLOW_PARAMS = (
+        "0x01a2c79400000000000100000000000000000001000000000000008097060000000000"
+        "c04b030000000000300000000000000000c0000000000000000000000000000000000300"
+        "000000000000000000000000000032000000000000000000000000000000000000000000"
+        "0000e0c400000000000010270000000000001027000000000000"
+    )
+    FLOW_ROW = "0200" + "00" * 15 + "80" + "ff" * 32 + "0000"
+
+    def test_exact_flow_and_pending_charges_are_independent_of_gate_eligibility(self):
+        for spec in (509, 600):
+            sub = self._FakeSubstrate(
+                spec=spec, reversed_order=True, gates="0x04" + self.gate_row(1),
+                flow="0x04" + self.FLOW_ROW, flow_params=self.FLOW_PARAMS,
+                pending={2: "0x0100000000000000" + "ff" * 8 + "00" * 8},
+            )
+            state = fetch_pipeline_state(sub, [0, 1, 2])
+            self.assertTrue(all(params[-1] == "0xhead" for _, params in sub.requests))
+            self.assertEqual(state["gate_params"]["flow_params"], {
+                "start_block": "9750434", "price_gate_enabled": True, "flow_gate_enabled": False,
+                "price_maturity_lambda": "1", "decay_rate": "432000", "maturity_rate": "216000",
+                "bar_rank": 48, "bar_quantile": "0.75", "gate_exponent": "3", "temperature": "50",
+                "burn_bonus_bps": "0", "flow_lock_bonus_bps": "0", "short_min_hold": "50400",
+                "cover_cap_bps": "10000", "pending_cover_bps": "10000",
+            })
+            self.assertNotIn("pending_pool_tax", normalize_pipeline(state, 0))
+            self.assertIsNone(normalize_pipeline(state, 1)["pending_pool_tax"])
+            self.assertNotIn("credited_flow", normalize_pipeline(state, 1))
+            row = normalize_pipeline(state, 2)
+            self.assertNotIn("emission_gate", row)
+            self.assertEqual(row["credited_flow"], {
+                "net_rao": "-170141183460469231731687303715884105728",
+                "unmatured_rao": "18446744073709551615.9999999999999999999457898913757247782996273599565029144287109375",
+                "credited_rao": "-0.00000000023283064365386962890625", "flow_rank": 0,
+            })
+            self.assertEqual(row["pending_pool_tax"], {
+                "start_block": "1", "tao_removed_rao": "18446744073709551615",
+                "alpha_recycled_rao": "0",
+            })
+
+    def test_flow_params_distinguish_unset_from_zero_and_reject_malformed_words(self):
+        body = self.FLOW_PARAMS[20:]
+        self.assertIsNone(_fns.decode_flow_params("0x00" + body)["start_block"])
+        bonuses = "".join(_le_hex(value, 8)[2:] for value in (9, 10, 50400, 12000, 3000))
+        zero = _fns.decode_flow_params("0x01" + "00" * 8 + "0001" + body[4:-80] + bonuses)
+        self.assertEqual(zero["start_block"], "0")
+        self.assertFalse(zero["price_gate_enabled"])
+        self.assertTrue(zero["flow_gate_enabled"])
+        self.assertEqual(zero["burn_bonus_bps"], "9")
+        self.assertEqual(zero["flow_lock_bonus_bps"], "10")
+        self.assertEqual(zero["cover_cap_bps"], "12000")
+        self.assertEqual(zero["pending_cover_bps"], "3000")
+        for raw in (None, "0x02" + body, "0x01" + body, self.FLOW_PARAMS + "00",
+                    "0x0002" + body[2:], "0x000102" + body[4:], "0x00ff", "0x00" + "zz" * 124):
+            with self.assertRaises(ValueError):
+                _fns.decode_flow_params(raw)
+
+    def test_flow_rejects_duplicate_out_of_range_and_incomplete_rows(self):
+        row = self.FLOW_ROW
+        for raw in ("0x0800", "0x08" + row * 2, "0x040000" + row[4:],
+                    "0x040010" + row[4:], "0x04" + row + "00", "0x0500" + row):
+            with self.assertRaises(ValueError):
+                _fns.decode_credited_flow(raw)
+        self.assertEqual(_fns.decode_credited_flow("0x00"), {})
+
+    def test_many_flow_rows_use_two_byte_count_and_unsigned_ranks(self):
+        rows = "".join(_le_hex(uid, 2)[2:] + "00" * 48 + _le_hex(uid, 2)[2:]
+                       for uid in range(1, 142))
+        result = _fns.decode_credited_flow("0x3502" + rows)
+        self.assertEqual(len(result), 141)
+        self.assertEqual(result[141], {
+            "net_rao": "0", "unmatured_rao": "0", "credited_rao": "0", "flow_rank": 141,
+        })
+
+    def test_pending_requires_a_real_interval_and_complete_response_at_the_pinned_block(self):
+        raw = "0x0500000000000000" + "00" * 16
+        self.assertEqual(_fns._pending_pool_tax(raw, 5)["start_block"], "5")
+        for value in (None, "0x" + "00" * 24, raw, raw[:-2], raw + "00"):
+            self.assertIsNone(_fns._pending_pool_tax(value, 4))
+        sub = self._FakeSubstrate()
+        key = _fns._pipeline_storage_key(_fns.PENDING_POOL_TAX_KEY, 1)
+        for block, keys in (("other", [key]), ("head", []), ("head", [key, key]), ("head", ["x"])):
+            batch = {"block": block, "changes": [[k, raw] for k in keys]}
+            with patch.object(sub, "rpc_request", return_value={"result": [batch]}):
+                self.assertEqual(_fns._read_pending_pool_tax(sub, "head", 5, [1]), {})
+
+    def test_failed_runtime_views_do_not_discard_each_other_or_the_reconstruction(self):
+        for failed in ("flow", "flow_params", "pending"):
+            sub = self._FakeSubstrate(
+                spec=600, gates="0x04" + self.gate_row(2), flow="0x04" + self.FLOW_ROW,
+                flow_params=self.FLOW_PARAMS, pending={2: "0x01" + "00" * 23},
+            )
+            setattr(sub, failed, RuntimeError("unavailable"))
+            state = fetch_pipeline_state(sub, [2])
+            row = normalize_pipeline(state, 2)
+            self.assertIn("emission_gate", row)
+            self.assertEqual("flow_params" in state["gate_params"], failed != "flow_params")
+            self.assertEqual("credited_flow" in row, failed != "flow")
+            self.assertEqual("pending_pool_tax" in row, failed != "pending")
 
     def test_unset_controls_and_zero_exponent_are_distinct(self):
         sub = self._FakeSubstrate(spec=509, gates="0x04" + self.gate_row(1))
@@ -410,6 +529,12 @@ class FetchPipelineStateTests(unittest.TestCase):
             "issuance_accounting_gap_rao": None,
         })
         self.assertNotIn("emission_price_gate_enabled", state["gate_params"])
+        self.assertNotIn("flow_params", state["gate_params"])
+        self.assertNotIn("credited_flow", normalize_pipeline(state, 1))
+        self.assertNotIn("pending_pool_tax", normalize_pipeline(state, 1))
+        self.assertFalse(any(_fns.PENDING_POOL_TAX_KEY in str(args) for _, args in sub.requests))
+        self.assertNotIn(("state_call", [_fns.CREDITED_FLOW_RUNTIME_CALL, "0x", "0xhead"]), sub.requests)
+        self.assertNotIn(("state_call", [_fns.FLOW_PARAMS_RUNTIME_CALL, "0x", "0xhead"]), sub.requests)
         self.assertNotIn(("state_call", [_fns.GATE_RUNTIME_CALL, "0x", "0xhead"]), sub.requests)
         older = fetch_pipeline_state(self._FakeSubstrate(spec=502), [1])
         self.assertNotIn("tao_removal", older["gate_params"])
