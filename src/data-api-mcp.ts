@@ -12,6 +12,7 @@
 // the neurons families); that binding is alive, just not for chain events.
 
 import { chainDetailGapMessage } from "./chain-core-detail.ts";
+import { ANONYMOUS_CLIENT_KEY } from "../workers/config.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { hotTierBlockChainEvents } from "./chain-events-degraded.ts";
 import { CHAIN_EVENTS_LIMIT_DEFAULT } from "./route-limits.ts";
@@ -90,6 +91,8 @@ function eventCountFromDataApi(data: unknown): unknown {
 export interface DataApiMcpContext {
   env: Env;
   clientIp?: string | null;
+  /** Only set after the tiered limiter admits a priced HTTP GraphQL document. */
+  eventDocumentCharged?: boolean;
 }
 
 /**
@@ -103,7 +106,7 @@ export interface DataApiMcpContext {
 async function enforceDataRateLimit(ctx: DataApiMcpContext): Promise<void> {
   if (!ctx.env?.DATA_RATE_LIMITER?.limit) return;
   const { success } = await ctx.env.DATA_RATE_LIMITER.limit({
-    key: `data:${ctx.clientIp}`,
+    key: `data:${ctx.clientIp ?? ANONYMOUS_CLIENT_KEY}`,
   });
   if (!success) {
     throwToolError(
@@ -341,7 +344,7 @@ export async function loadChainEventsFeed(
   next_cursor: unknown;
   events: unknown[];
 }> {
-  await enforceDataRateLimit(ctx);
+  if (!ctx.eventDocumentCharged) await enforceDataRateLimit(ctx);
   const query = {
     // Clamped to THIS surface's published 1-200 bound, not REST's 1-100: both
     // are already public API, and the reader takes the caller's word.
@@ -414,7 +417,7 @@ export async function loadChainActivity(
   blocks: number,
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainEventsStats> {
-  await enforceDataRateLimit(ctx);
+  if (!ctx.eventDocumentCharged) await enforceDataRateLimit(ctx);
   const stats = await loadChainEventsStatsColdTier(ctx.env, blocks, network);
   if (!stats) {
     throwToolError(

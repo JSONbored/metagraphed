@@ -172,6 +172,29 @@ describe("the handler", () => {
     assert.deepEqual(keys, ["data:203.0.113.9"]);
   });
 
+  test("charges each client once per document while pricing every event selection", async () => {
+    const query = `{
+      page: chain_events { count }
+      again: chain_events(block: 9) { count }
+      stats: chain_events_stats { groups }
+    }`;
+    assert.equal(cost(query), 3 * DEEP);
+    const { env, keys } = limiterEnv(true);
+    for (const ip of ["203.0.113.9", "203.0.113.10"]) {
+      const request = post(query);
+      request.headers.set("cf-connecting-ip", ip);
+      const response = await handleGraphQLRequest(request, env);
+      assert.equal(response.status, 200);
+      const result = (await response.json()) as { data?: unknown };
+      assert.deepEqual(result.data, {
+        page: { count: 0 },
+        again: { count: 0 },
+        stats: { groups: 0 },
+      });
+    }
+    assert.deepEqual(keys, ["data:203.0.113.9", "data:203.0.113.10"]);
+  });
+
   test("a document with no priced field never touches the data limiter", async () => {
     const { env, keys } = limiterEnv(false);
     const response = await handleGraphQLRequest(post("{ __typename }"), env);

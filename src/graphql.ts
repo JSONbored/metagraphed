@@ -219,6 +219,7 @@ import { loadSearchIndexList } from "./search-index-mcp.ts";
 // sibling), reusing loadChainActivity + optionalBlocksWindow that MCP's
 // get_chain_activity already calls — both relocated here from mcp-server.ts.
 import {
+  type DataApiMcpContext,
   loadChainActivity,
   loadChainEventsFeed,
   optionalBlocksWindow,
@@ -749,6 +750,7 @@ import { KV_HEALTH_META } from "./kv-keys.ts";
 import {
   ANALYTICS_WINDOW_DAYS,
   DEFAULT_ANALYTICS_WINDOW,
+  resolveClientIp,
 } from "../workers/config.ts";
 import { answerRpcUsage } from "./rpc-usage-answer.ts";
 import { loadChainServingColdTier } from "./chain-serving-loader.ts";
@@ -1140,8 +1142,7 @@ type AnyFn = (...args: any[]) => any;
 // populate different subsets. Exported (types-epic D, #7862) as the
 // `contextType` graphql-codegen's typescript-resolvers plugin is configured
 // against.
-export interface GqlContext {
-  env: Env;
+export interface GqlContext extends DataApiMcpContext {
   cache: Map<string, unknown>;
   /** A field declined to answer even if the caller omitted its marker. */
   declinedEventRead?: boolean;
@@ -1160,7 +1161,6 @@ export interface GqlContext {
   request?: Request;
   /** The request's ExecutionContext, threaded to the resolvers (#10086). */
   ctx?: { waitUntil?: (promise: Promise<unknown>) => void };
-  clientIp?: string | null;
   graphqlWsConnection?: unknown;
   chainFirehose?: unknown;
 }
@@ -10621,14 +10621,14 @@ const graphqlHeaders = (extra = {}) => ({
  * A document selecting a costly root field (src/graphql-field-cost.ts) is
  * held to the data routes' per-client limits and charged its cost against
  * the caller's daily quota, as the same work over REST is; any other
- * document is left to the GraphQL request limiter alone. Null when it may
- * run, else the refusal.
+ * document is left to the GraphQL request limiter alone. Return the refusal,
+ * "charged" on admission, or null when no data limit applied.
  */
 async function chargeCostlyDocument(
   request: Request,
   env: Env,
   document: DocumentNode,
-): Promise<Response | null> {
+): Promise<Response | "charged" | null> {
   const costUnits = graphqlCostUnits(document);
   // Too many selections to price is too complex to run: refused, never free.
   if (costUnits === null)
@@ -10659,7 +10659,7 @@ async function chargeCostlyDocument(
     code: "graphql_rate_limited",
     message: "Too many costly GraphQL reads from this client; slow down.",
   });
-  if (!rejection) return null;
+  if (!rejection) return "charged";
   return new Response(
     JSON.stringify({
       errors: [
@@ -10876,10 +10876,14 @@ export async function handleGraphQLRequest(
   }
 
   const costly = await chargeCostlyDocument(request, env, document);
-  if (costly) return costly;
+  if (costly instanceof Response) return costly;
 
   const contextValue: GqlContext = {
     env,
+    // Both event fields are priced per selection above. Their shared MCP
+    // loaders must not spend another anonymous minute debit per field.
+    eventDocumentCharged: costly === "charged",
+    clientIp: resolveClientIp(request),
     cache: new Map(),
     request,
     ctx,

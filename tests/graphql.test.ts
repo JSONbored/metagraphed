@@ -8,6 +8,7 @@ import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import * as accountFeeds from "../src/indexed-account-feeds.ts";
+import * as eventLoaders from "../src/data-api-mcp.ts";
 import assert from "node:assert/strict";
 import { resetSurfacesMemo } from "../src/revenue-load.ts";
 import { markedChainEventsPayload } from "../src/chain-events-degraded.ts";
@@ -24300,30 +24301,28 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
 
   test("a loader refusal is scoped to its field and prevents caching the document", async () => {
     const { env, calls } = lakehouse([]);
-    let attempts = 0;
-    const { body, headers } = await gql(
-      `{
-        page: chain_events(block: 9) { count degraded { reason } }
-        stats: chain_events_stats { groups degraded { reason } }
-      }`,
-      {
-        ...env,
-        DATA_RATE_LIMITER: {
-          async limit() {
-            // Admit the document and its first field, decline the second.
-            return { success: ++attempts <= 2 };
-          },
-        },
-      },
-    );
-    assert.equal(body.errors, undefined);
-    assert.equal(headers.get("cache-control"), "no-store");
-    assert.equal(calls.length, 1);
-    assert.deepEqual(body.data.page, { count: 0, degraded: null });
-    assert.deepEqual(body.data.stats, {
-      groups: 0,
-      degraded: { reason: "data_rate_limited" },
-    });
+    const refusal = vi
+      .spyOn(eventLoaders, "loadChainActivity")
+      .mockRejectedValueOnce({ toolError: true, code: "data_rate_limited" });
+    try {
+      const { body, headers } = await gql(
+        `{
+          page: chain_events(block: 9) { count degraded { reason } }
+          stats: chain_events_stats { groups degraded { reason } }
+        }`,
+        env,
+      );
+      assert.equal(body.errors, undefined);
+      assert.equal(headers.get("cache-control"), "no-store");
+      assert.equal(calls.length, 1);
+      assert.deepEqual(body.data.page, { count: 0, degraded: null });
+      assert.deepEqual(body.data.stats, {
+        groups: 0,
+        degraded: { reason: "data_rate_limited" },
+      });
+    } finally {
+      refusal.mockRestore();
+    }
   });
 
   test("resolves lakehouse rows and maps event fields", async () => {
