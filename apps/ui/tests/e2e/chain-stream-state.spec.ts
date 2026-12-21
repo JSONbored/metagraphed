@@ -69,6 +69,56 @@ test.describe("block activity arrival motion", () => {
   });
 });
 
+test.describe("manual stream refresh", () => {
+  for (const stream of ["blocks", "extrinsics"] as const) {
+    test(`refreshes the selected ${stream} page without jumping to the head`, async ({ page }) => {
+      await gotoThroughRestart(page, `/chain/${stream}?offset=50`);
+      const refresh = page.locator(".mg-live-meta-refresh");
+      await expect(refresh).toBeEnabled();
+      const reads = [
+        page.waitForRequest(
+          (request) => {
+            const url = new URL(request.url());
+            return url.pathname === `/api/v1/${stream}` && url.searchParams.get("offset") === "50";
+          },
+          { timeout: 8000 },
+        ),
+      ];
+      if (stream === "blocks") {
+        reads.push(page.waitForRequest("**/api/v1/blocks/summary*", { timeout: 8000 }));
+      }
+      await Promise.all([...reads, refresh.click()]);
+      await expect(refresh).toBeEnabled();
+      expect(new URL(page.url()).searchParams.get("offset")).toBe("50");
+    });
+  }
+
+  test("keeps events available when statistics fail and refreshes both reads", async ({ page }) => {
+    let recover = false;
+    await page.route("**/api/v1/chain-events/stats*", async (route) => {
+      await route.fulfill({
+        json: recover
+          ? {
+              ok: true,
+              data: { window_blocks: 1000, total_events: 12345, total_groups: 10, activity: [] },
+            }
+          : { ok: true, data: { degraded: { reason: "tier_unavailable" } } },
+      });
+    });
+    await gotoThroughRestart(page, "/chain/events");
+    await expect(page.getByText(/event statistics/i).first()).toBeVisible();
+    await expect(page.locator("#events tbody tr").first()).toBeVisible();
+    recover = true;
+    await Promise.all([
+      page.waitForRequest("**/api/v1/chain-events?*", { timeout: 8000 }),
+      page.waitForRequest("**/api/v1/chain-events/stats*", { timeout: 8000 }),
+      page.locator(".mg-live-meta-refresh").click(),
+    ]);
+    await expect(page.locator(".mg-hero--chain-stream .mg-facts")).toContainText("12,345");
+    await expect(page.getByText(/event statistics/i)).toHaveCount(0);
+  });
+});
+
 test.describe("chain event stream states", () => {
   test.use({ hasTouch: true, isMobile: true });
 
