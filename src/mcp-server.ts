@@ -15069,6 +15069,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         ctx,
         ref,
         {
+          pool_tax_netuid: args?.pool_tax_netuid,
           limit: args?.limit,
           cursor: cursor ?? undefined,
           // #10793. `block` and `extrinsic` stay unexposed on purpose: both are

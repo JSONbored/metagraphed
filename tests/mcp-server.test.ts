@@ -5097,6 +5097,25 @@ describe("MCP get_chain_activity (lakehouse tier)", () => {
     assert.equal(out.count, 1);
     assert.equal(out.events[0].event_index, 0);
     assert.match(out.events[0].summary, /pool tax/);
+    const scoped = makeLakehouse({
+      rows: rows.map((row) => ({
+        ...row,
+        phase: "ApplyExtrinsic",
+        extrinsic_index: 1,
+      })),
+    });
+    const result = await callTool(
+      "get_extrinsic_chain_events",
+      { ref: "9-1", pool_tax_netuid: 19 },
+      { env: scoped.env },
+    );
+    assert.equal(result.body.result.isError, false);
+    assert.deepEqual(
+      result.body.result.structuredContent.events.map(
+        (row: Row) => row.event_index,
+      ),
+      [1],
+    );
   });
 
   test("list_chain_events returns the event feed and applies its filters", async () => {
