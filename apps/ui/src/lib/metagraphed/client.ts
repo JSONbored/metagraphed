@@ -155,6 +155,8 @@ export async function apiFetch<T>(
   }
 
   // Envelope or raw payload
+  let data = body as T;
+  let meta: ApiMeta = {};
   if (body && typeof body === "object" && "ok" in (body as object)) {
     const env = body as ApiEnvelope<T>;
     if (env.ok === false) {
@@ -167,27 +169,35 @@ export async function apiFetch<T>(
         catalogReason: env.meta?.catalog_paging?.reason,
       });
     }
-    // Some collection routes deliberately return a schema-stable empty 200
-    // when their backing tier cannot answer. The response header is the contract
-    // that separates that fallback from a measured empty result. Promote it to
-    // the same typed error the UI already uses for unavailable data tiers so a
-    // zero-row fallback can never be presented as real network activity.
-    if (res.headers.get("x-metagraph-degraded") === "tier_unavailable") {
-      throw new ApiError("The data tier could not verify this response", {
-        status: res.status,
-        code: "data_tier_unavailable",
-        url: redactUrlForError(url),
-      });
-    }
-    return { data: env.data, meta: env.meta ?? {}, url };
+    data = env.data;
+    meta = env.meta ?? {};
   }
 
-  if (res.headers.get("x-metagraph-degraded") === "tier_unavailable") {
+  // Event reads also carry a marker in the body so a proxy stripping
+  // response headers cannot turn an unavailable read into a measured zero.
+  // Leave other resources' partial-data markers to their own normalizers.
+  const reason =
+    path === "/api/v1/chain-events" ||
+    path === "/api/v1/chain-events/stats" ||
+    path === "/api/v1/export/chain-events"
+      ? (data as { degraded?: { reason?: unknown } } | null)?.degraded?.reason
+      : undefined;
+  if (reason === "data_rate_limited") {
+    throw new ApiError("Too many event requests. Try again shortly.", {
+      status: 429,
+      code: reason,
+      url: redactUrlForError(url),
+    });
+  }
+  if (
+    reason === "tier_unavailable" ||
+    res.headers.get("x-metagraph-degraded") === "tier_unavailable"
+  ) {
     throw new ApiError("The data tier could not verify this response", {
       status: res.status,
       code: "data_tier_unavailable",
       url: redactUrlForError(url),
     });
   }
-  return { data: body as T, meta: {}, url };
+  return { data, meta, url };
 }

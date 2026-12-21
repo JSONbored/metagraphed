@@ -1130,14 +1130,14 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "chain-events-feed",
     returns: "ChainEventsFeed!",
     description:
-      "Paginated all-events feed (newest first) from the chain core's events, genesis to head: each event's block, event index, pallet, method, decoded args, phase, and emitting extrinsic index. Filter by pallet/method/block/extrinsic or pool_tax_netuid for one subnet’s tax reports. Page with limit (1-200, default 50). Follow next_cursor first, otherwise next_before, even on empty pages. An invalid filter combo is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty feed, never a GraphQL error. Reads the raw all-events tier -- distinct from account_events/subnet_events (the curated account-attributed streams, a different data source) and from Subscription.chainEvents (live WebSocket firehose). Reads mainnet history. Mirrors GET /api/v1/chain-events.",
+      "Paginated mainnet events, newest first, with block, event index, pallet, method, decoded args, phase, and emitting extrinsic index. Filter by pallet/method/block/extrinsic or pool_tax_netuid for one subnet’s tax reports. Page with limit (1-200, default 50). Select degraded { reason } to distinguish tier_unavailable or data_rate_limited from a measured page. On measured pages follow next_cursor first, otherwise next_before, even on empty pages. Invalid filter combinations raise BAD_USER_INPUT. Mirrors GET /api/v1/chain-events. Distinct from the curated account_events and subnet_events streams and the live Subscription.chainEvents firehose.",
   },
   {
     field: "chain_events_stats",
     operation: "chain-events-stats",
     returns: "ChainEventsStats!",
     description:
-      "Chain-activity aggregate over the most recent N blocks the chain core holds (the blocks arg, 1-5000, default 1000, a stray large value silently capped) from the chain core's events: the pallet.method event distribution, each with its count, busiest first. A non-positive/non-integer blocks is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty aggregate, never a GraphQL error. The aggregate sibling of chain_events (the raw feed). Pass network to aggregate testnet's decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity).",
+      "Mainnet event counts by pallet.method for the 100 busiest groups, with total_events and total_groups across all groups, over the most recent N blocks (blocks defaults to 1000 and is clamped to 1-5000). Select degraded { reason } to distinguish tier_unavailable or data_rate_limited from a measured window. The aggregate sibling of chain_events. Mirrors GET /api/v1/chain-events/stats and MCP get_chain_activity.",
   },
   {
     field: "extrinsic",

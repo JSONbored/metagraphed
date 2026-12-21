@@ -446,6 +446,8 @@ describe("the chain-activity aggregate", () => {
       assert.deepEqual(result, {
         window_blocks: width,
         groups: 1,
+        total_groups: 1,
+        total_events: 7,
         activity: [{ pallet: "System", method: "ExtrinsicSuccess", count: 7 }],
       });
       assert.deepEqual(stats.mock.lastCall, [{}, width, "mainnet"]);
@@ -466,6 +468,8 @@ describe("the chain-activity aggregate", () => {
     });
     const result = await loadChainEventsStatsColdTier({}, 1000);
     assert.equal(result?.groups, 100);
+    assert.equal(result?.total_groups, 130);
+    assert.equal(result?.total_events, 17_615);
     assert.equal(result?.activity.length, 100);
     assert.equal(result?.activity[99]?.method, "M99");
   });
@@ -496,7 +500,13 @@ describe("the route dispatch labels the chain core", () => {
       url("/api/v1/chain-events/stats?blocks=10"),
     );
     assert.deepEqual(answered, {
-      data: { window_blocks: 10, groups: 0, activity: [] },
+      data: {
+        window_blocks: 10,
+        groups: 0,
+        total_groups: 0,
+        total_events: 0,
+        activity: [],
+      },
       source: "chain-detail-hot-tier",
       final: false,
     });
