@@ -348,13 +348,12 @@ export function ExplorerPage() {
 
   const concentrationRail = useMemo(() => {
     const rows = [
-      // Percentile shares, not counts: the endpoint publishes "the top 1% of
-      // holders hold X", which is the reading that survives the holder count
-      // changing underneath it.
-      { key: "stake-top1", label: "Top 1% of holders", value: stake?.top_1pct_share },
+      // The stake lens counts each positive UID membership separately.
+      // Keep Gini off the percentage axis.
+      { key: "stake-top1", label: "Top 1% of UIDs", value: stake?.top_1pct_share },
       { key: "stake-top5", label: "Top 5%", value: stake?.top_5pct_share },
       { key: "stake-top10", label: "Top 10%", value: stake?.top_10pct_share },
-      { key: "stake-gini", label: "Gini", value: stake?.gini },
+      { key: "stake-top20", label: "Top 20%", value: stake?.top_20pct_share },
     ];
     return rows
       .filter((row) => typeof row.value === "number")
@@ -732,7 +731,7 @@ export function ExplorerPage() {
         <AnalyticsSection
           id="concentration"
           name="Concentration"
-          question="How concentrated the stake is."
+          question="How is voting weight distributed across subnet UIDs?"
           visualRef={concentrationRef}
           visual={
             !concentrationNearViewport || concentration.isPending ? (
@@ -742,7 +741,7 @@ export function ExplorerPage() {
                 max={100}
                 formatValue={(value) => `${formatDecimal(value, 1)}%`}
                 columns={{ ratio: "Share", name: "Measure", scale: "0–100%" }}
-                ariaLabel="Stake concentration measures"
+                ariaLabel="Voting weight concentration by UID"
                 source="chain-concentration"
               />
             ) : concentrationRail.length > 0 ? (
@@ -751,27 +750,27 @@ export function ExplorerPage() {
                 max={100}
                 formatValue={(value) => `${formatDecimal(value, 1)}%`}
                 columns={{ ratio: "Share", name: "Measure", scale: "0–100%" }}
-                ariaLabel="Stake concentration measures"
+                ariaLabel="Voting weight concentration by UID"
                 source="chain-concentration"
               />
             ) : null
           }
           empty={
             concentration.isError
-              ? "Stake concentration is temporarily unavailable."
+              ? "Voting weight concentration is temporarily unavailable."
               : "No concentration measure for this window."
           }
           footnote={
             !concentrationNearViewport
-              ? "holder shares and Nakamoto coefficient · chain-direct"
+              ? "UID shares and Nakamoto coefficient · chain-direct"
               : concentration.isPending
-                ? "Loading stake concentration · chain-direct"
+                ? "Loading voting weight concentration · chain-direct"
                 : concentration.isError
-                  ? "Stake concentration is temporarily unavailable · chain-direct"
+                  ? "Voting weight concentration is temporarily unavailable · chain-direct"
                   : stake
-                    ? `${formatNumber(stake.holders ?? 0)} holders · Nakamoto ${formatNumber(
-                        stake.nakamoto_coefficient ?? 0,
-                      )} — the smallest number of holders that together control half the stake · chain-direct`
+                    ? `${formatNumber(stake.holders ?? null)} UIDs with weight · Gini ${formatDecimal(stake.gini ?? null, 3)} · Nakamoto ${formatNumber(
+                        stake.nakamoto_coefficient ?? null,
+                      )} (fewest UIDs above 50% combined). Root stake can contribute on multiple subnets.`
                     : "No concentration reading is published for this window · chain-direct"
           }
           after={<ChainHoldersEvidence nameOf={nameOf} />}

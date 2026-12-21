@@ -56,6 +56,24 @@ test.describe("Chain overview secondary query states", () => {
     expect(clipped).toEqual([]);
   });
 
+  test("distinguishes unsupported Root holdings from an empty ledger", async ({ page }) => {
+    await page.route("**/api/v1/subnets/0/holders*", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          ok: true,
+          data: { netuid: 0, holders: [], degraded: { reason: "root_not_in_alpha_map" } },
+        },
+      }),
+    );
+    await gotoThroughRestart(page, "/subnets/0/holders");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    const section = page.locator("section#holders");
+    await expect(section).toContainText("Root TAO holdings are outside the subnet alpha ledger.");
+    await expect(section).not.toContainText("No TAO holders");
+    await expect(section).not.toContainText("unproven");
+  });
+
   test("defers Gamma reads until expanded and reveals linked panels", async ({ page }) => {
     const reads: string[] = [];
     page.on("request", (request) => {
@@ -137,6 +155,36 @@ test.describe("Chain overview secondary query states", () => {
     expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
   });
 
+  test("keeps the UID share scale separate from the Gini coefficient", async ({ page }) => {
+    await page.route("**/api/v1/chain/concentration*", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          ok: true,
+          data: {
+            stake: {
+              holders: 100,
+              nakamoto_coefficient: 3,
+              gini: 0.715,
+              top_1pct_share: 0.3,
+              top_20pct_share: 0.8,
+            },
+          },
+        },
+      }),
+    );
+    await gotoThroughRestart(page, "/chain");
+    const section = page.locator("section#concentration");
+    await section.scrollIntoViewIfNeeded();
+    const rail = section.getByRole("group", { name: "Voting weight concentration by UID" });
+    await expect(rail).toContainText("Top 1% of UIDs");
+    await expect(rail).toContainText("80.0%");
+    await expect(rail).not.toContainText("Gini");
+    await expect(section).toContainText("Gini 0.715");
+    await expect(section).toContainText("Nakamoto 3");
+    await expect(section).toContainText("Root stake can contribute on multiple subnets");
+  });
+
   test("starts only the opening throughput reading and keeps later analytics structured", async ({
     page,
   }) => {
@@ -161,7 +209,7 @@ test.describe("Chain overview secondary query states", () => {
     const throughput = page.locator("#throughput .mg-composition");
     const fees = page.locator("#chain-fees .mg-line-plot");
     const flow = page.getByRole("group", { name: "Stake moved per subnet" });
-    const concentration = page.getByRole("group", { name: "Stake concentration measures" });
+    const concentration = page.getByRole("group", { name: "Voting weight concentration by UID" });
     const emission = page.getByRole("group", {
       name: "Subnets by the share of emission they receive",
     });
