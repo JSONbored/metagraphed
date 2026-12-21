@@ -3025,7 +3025,7 @@ export const MCP_INSTRUCTIONS =
   GET_ECONOMICS_INSTRUCTIONS +
   "get_economics_trends the network-wide " +
   "per-day economics series (stake, alpha price, validator/miner counts), " +
-  "get_emission_pipeline the separately reconstructed v440 pipeline -- how " +
+  "get_emission_pipeline the reconstructed Finney pipeline including price and flow gates, how " +
   "much TAO each subnet actually receives, and the split between pool " +
   "injection and chain buys, " +
   "get_subnet_trajectory its week-over-week trend, get_subnet_uptime its " +
@@ -7505,7 +7505,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch one subnet's live economics: validator and miner counts, " +
       "registration cost and whether registration is open, open slots and a " +
       "miner-readiness signal, total and max stake, alpha price, emission " +
-      "share, and pool reserves. Served live from the economics tier " +
+      "share, and pool reserves. When available, `staker_yield_bps` is the " +
+      "measured annualized staker yield in basis points. A missing measurement " +
+      "does not imply zero yield. Served live from the economics tier " +
       "(refreshed ~3h), falling back to the latest committed snapshot. Use it " +
       "to decide whether (and where) to register, mine, or validate. " +
       LEGACY_EMISSION_SHARE_DESCRIPTION +
@@ -7999,7 +8001,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "begins at (21M x (1 - 2^-n)) and its emission. `next_halving` gives the " +
       "TAO still to issue and `earliest_at`, the date if every block issued " +
       "the current emission: recycled TAO leaves the issuance, so " +
-      "the halving comes no earlier and usually later. `holdings` splits the " +
+      "the halving comes no earlier and usually later. From runtime 508, " +
+      "`tao_removal` reports the burn or recycle mode and cumulative totals " +
+      "when captured. Burned TAO remains counted in issuance. `holdings` splits the " +
       "issued TAO into the subnets' pool reserves (SubnetTAO), root's reserve " +
       "and the TAO in no reserve, summing to the issuance; null when a subnet's " +
       "reserve is missing. Errors when the capture carries no block or " +
@@ -8028,35 +8032,26 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_emission_pipeline",
     title: "Get the Finney emission pipeline decomposition",
     description:
-      "Fetch the Finney emission pipeline decomposed per subnet at the block the " +
-      "economics capture was pinned to: stage 1's price share (the published " +
-      "`emission_share`), MinerBurned, the gate input (equal to price share since Finney 506), the " +
-      "post-Hill-gate share, SubnetEmissionEnabled, the reconstructed final " +
-      "share of block emission, the gate's give-or-take (`gate_delta`), " +
-      "`distance_to_bar`, and the TAO split -- `tao_in_emission` (pool " +
-      "liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, " +
-      "and `liquidity_fraction`. Plus the network aggregate and the " +
-      "issuance-derived block emission. " +
-      "USE THIS RATHER THAN get_economics's `emission_share` whenever the " +
-      "question is how much TAO a subnet actually receives -- the economics " +
-      "field normalizes the reported price set, while this tool reconstructs " +
-      "the eligible runtime pipeline from pinned inputs. " +
-      "From runtime 509, `emission_gate` carries the pinned runtime inspection " +
-      "when captured. It includes exact price and maturity inputs, both gate " +
-      "multipliers, flow_rank (0 means unranked) and final_weight. This weight " +
-      "is distinct from the reconstructed `final_share`. " +
-      "`field_sources` gives each field its kind (measured|reconstructed) and, " +
-      "for measurements, the storage item or runtime method " +
-      "behind it; every value is pinned to `chain_state.block`; and the " +
-      "aggregate and individual shares are checked on the rows being served, so " +
-      "`verification.verified: false` MEANS THE RESPONSE IS NOT DEFENSIBLE " +
-      "and must not be presented as fact. `emission_enabled` is published " +
-      "rather than inferred, because a deeply gated ENABLED subnet and a " +
-      "disabled one both read `final_share: 0`. The two TAO channels are " +
-      "point samples at that block, not a window average. `netuid` filters " +
-      "the subnet list and deliberately leaves the aggregate network-wide. " +
-      "Errors rather than returning a body when the capture carries no pinned " +
-      "block. Mirrors GET /api/v1/chain/emission-pipeline.",
+      "Reconstruct Finney emission per subnet at `chain_state.block`. " +
+      "Use `final_share` for the fraction received and `tao_total` for the TAO amount. " +
+      "The `emission_share` in get_economics normalizes the reported price " +
+      "set. This tool reconstructs the eligible runtime pipeline from pinned inputs. " +
+      "Here `emission_share` is the stage 1 price share. MinerBurned stopped " +
+      "affecting the gate input in Finney 506. From 509, stage 1 uses the " +
+      "maturity-adjusted price when captured. Check `chain_state` for " +
+      "price and flow gate switches and the maturity lambda. " +
+      "`gate_delta` measures the price gate's effect. `gated_share` precedes " +
+      "the optional credited-flow gate. `final_share` includes its effect. " +
+      "Check `emission_enabled` to distinguish disabled subnets from enabled " +
+      "ones paid zero. `tao_in_emission` measures pool injection and " +
+      "`excess_tao` measures chain buys for this block alone. " +
+      "From runtime 509, `emission_gate` reports exact price and maturity " +
+      "inputs, both multipliers, flow_rank (0 means unranked) and final_weight " +
+      "when captured. The runtime weight is distinct from the reconstructed " +
+      "`final_share`. Check `field_sources` for provenance " +
+      "and withhold shares when `verification.verified` is false. " +
+      "`netuid` filters rows only. Aggregates and checks remain network-wide. " +
+      "Requires a pinned block. Mirrors GET /api/v1/chain/emission-pipeline.",
     inputSchema: inputJsonSchema(GetEmissionPipelineInputSchema),
     async handler(
       args: z.infer<typeof GetEmissionPipelineInputSchema>,

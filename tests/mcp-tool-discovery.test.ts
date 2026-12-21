@@ -257,6 +257,11 @@ describe("bounded tool discovery", () => {
     ["validator delegators", "get_validator_nominators"],
     ["indexed data coverage", "get_coverage"],
     ["pool liquidity tax events", "list_chain_events"],
+    ["pool liquidity tax rate", "get_economics"],
+    ["short lending rates", "get_economics"],
+    ["measured staker yield", "get_subnet_economics"],
+    ["TAO removal mode", "get_chain_tokenomics"],
+    ["flow gate maturity lambda", "get_emission_pipeline"],
   ])("first result for %s", async (query, expected) => {
     const { body, events } = await call("search_tools", {
       query,

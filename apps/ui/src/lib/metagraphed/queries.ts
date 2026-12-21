@@ -2383,6 +2383,9 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
   const d = isRecord(raw) ? raw : {};
   const chainState = isRecord(d.chain_state) ? d.chain_state : {};
   const bps = chainState.pool_liquidity_tax_bps;
+  const priceGate = chainState.emission_price_gate_enabled;
+  const flowGate = chainState.emission_flow_gate_enabled;
+  const maturity = chainState.emission_price_maturity_lambda;
   const aggregate = isRecord(d.aggregate) ? d.aggregate : {};
   const verification = isRecord(d.verification) ? d.verification : {};
   return {
@@ -2392,6 +2395,10 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
       block_hash: firstString(chainState.block_hash) ?? null,
       emission_bar_quantile: firstFiniteNumber(chainState.emission_bar_quantile) ?? null,
       emission_bar_rank: firstFiniteNumber(chainState.emission_bar_rank) ?? null,
+      emission_price_gate_enabled: typeof priceGate === "boolean" ? priceGate : null,
+      emission_flow_gate_enabled: typeof flowGate === "boolean" ? flowGate : null,
+      emission_price_maturity_lambda:
+        typeof maturity === "number" && Number.isFinite(maturity) && maturity >= 0 ? maturity : null,
       lending: normalizeChainLending(chainState.lending),
       pool_liquidity_tax_bps:
         typeof bps === "number" && Number.isInteger(bps) && bps >= 0 && bps <= 5000 ? bps : null,
