@@ -351,6 +351,83 @@ test("readR2 for a schema document reads the literal latest/ key even when the p
   );
 });
 
+const schemaPath = "/metagraph/schemas/example.json";
+const capture = { surface_id: "example", hash: "current" };
+const indexed = { ...capture, path: schemaPath, status: "captured" };
+
+test.each([
+  [{ ...capture, hash: "previous" }, [indexed]],
+  [capture, [{ ...indexed, status: "not-found" }]],
+  [capture, [{ ...indexed, path: "/metagraph/schemas/other.json" }]],
+  [capture, [{ ...indexed, surface_id: "other" }]],
+  [{ ...capture, surface_id: "other" }, [indexed]],
+  [{ ...capture, surface_id: null }, [indexed]],
+  [{ ...capture, hash: "" }, [indexed]],
+  [{ ...capture, hash: null }, [indexed]],
+  [null, [indexed]],
+  [capture, [null]],
+  [capture, null],
+  [capture, []],
+])(
+  "declines an unverifiable schema capture %j against %j",
+  async (detail, schemas) => {
+    const env = {
+      METAGRAPH_ARCHIVE: {
+        async get(key: string) {
+          return r2Object(
+            key === "latest/schemas/index.json" ? { schemas } : detail,
+          );
+        },
+      },
+    } as unknown as Env;
+    const result = await readArtifact(env, schemaPath);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 503);
+    assert.equal(result.code, "schema_capture_unavailable");
+  },
+);
+
+test("a malformed index cannot verify an otherwise available document", async () => {
+  const env = {
+    METAGRAPH_ARCHIVE: {
+      async get(key: string) {
+        return r2Object(key === "latest/schemas/index.json" ? null : capture);
+      },
+    },
+  } as unknown as Env;
+  const result = await readArtifact(env, schemaPath);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "schema_capture_unavailable");
+});
+
+test("a missing index cannot verify an otherwise available document", async () => {
+  const env = {
+    METAGRAPH_ARCHIVE: {
+      async get(key: string) {
+        return key === "latest/schemas/index.json" ? null : r2Object(capture);
+      },
+    },
+    ASSETS: assetsMiss(),
+  } as unknown as Env;
+  const result = await readArtifact(env, schemaPath);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "artifact_not_found");
+});
+
+test("the bundled index can verify a matching document during a cold start", async () => {
+  const env = {
+    ASSETS: assetsHit({ schemas: [indexed] }),
+    METAGRAPH_ARCHIVE: {
+      async get(key: string) {
+        return key === "latest/schemas/index.json" ? null : r2Object(capture);
+      },
+    },
+  } as unknown as Env;
+  const result = await readArtifact(env, schemaPath);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data, capture);
+});
+
 // ---- R2-preferred dual artifacts (lines 78-87) -----------------------------
 // R2_PREFERRED_DUAL_PATTERNS holds operational-surfaces.json (#8658): the cron
 // prober's input list and call_subnet_surface's resolution catalog, which must

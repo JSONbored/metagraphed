@@ -64,6 +64,40 @@ test("selected registry serves exact JSON and reports KV without consulting R2",
   );
 });
 
+test("the schema index and detail use the selected publication even with an older bundled index", async () => {
+  const { kv, values } = binding();
+  const path = "/metagraph/schemas/example.json";
+  const indexPath = "/metagraph/schemas/index.json";
+  const snapshot = { surface_id: "example", hash: "current" };
+  const row = { ...snapshot, path, status: "captured" };
+  const records = [
+    { path, sha256: OBJECT, data: snapshot },
+    { path: indexPath, sha256: "d".repeat(64), data: { schemas: [row] } },
+  ];
+  const artifacts = records.map(({ path, sha256, data }) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(data)).buffer;
+    values.set(registryObjectKey(sha256), bytes);
+    return { path, sha256, size_bytes: bytes.byteLength };
+  });
+  values.set("metagraph:latest", pointer);
+  values.set(registryManifestKey(CURRENT), { version: 1, artifacts });
+  const fetch = vi.fn(async () =>
+    Response.json({ schemas: [{ ...row, hash: "bundled" }] }),
+  );
+  const env = {
+    METAGRAPH_CONTROL: kv,
+    ASSETS: { fetch },
+  } as unknown as Env;
+  const index = await readArtifact(env, indexPath);
+  const detail = await readArtifact(env, path);
+  assert.equal(index.ok, true);
+  assert.equal(detail.ok, true);
+  assert.equal(index.source, "kv");
+  assert.deepEqual(index.data, { schemas: [row] });
+  assert.deepEqual(detail.data, snapshot);
+  assert.equal(fetch.mock.calls.length, 0);
+});
+
 test("binary artifacts preserve every byte and need no archive binding", async () => {
   const raw = new Uint8Array([137, 80, 78, 71, 0, 255]).buffer;
   const { kv } = binding(

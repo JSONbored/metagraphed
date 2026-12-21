@@ -238,7 +238,11 @@ describe("isR2OnlyArtifactPath", () => {
 });
 
 describe("isR2PreferredDualArtifactPath", () => {
-  test("returns false for dual artifacts because the preferred-dual set is empty", () => {
+  test("prefers the published schema index but keeps contract files static first", () => {
+    assert.equal(
+      isR2PreferredDualArtifactPath("/metagraph/schemas/index.json"),
+      true,
+    );
     assert.equal(
       isR2PreferredDualArtifactPath("/metagraph/contracts.json"),
       false,
