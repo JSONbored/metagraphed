@@ -3394,7 +3394,9 @@ export async function handleAccountLocks(
     },
     "short",
   );
-  return data.lock_count === null || data.lending === null
+  return data.lock_count === null ||
+    data.lending === null ||
+    data.lending_positions === null
     ? markDataApiTierFallbackResponse(response)
     : response;
 }

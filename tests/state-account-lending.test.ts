@@ -158,3 +158,162 @@ describe("the account lending observation", () => {
       );
   });
 });
+
+describe("open Lending positions", () => {
+  const short = {
+    q: max,
+    proceeds: "500",
+    collateral: "600",
+    opened_at: "9767990",
+    charge_by: "9768190",
+    kind: "Lift",
+    lifted_tao: "490",
+    interest_base: { Some: "501" },
+  };
+  const long = {
+    hotkey: key,
+    lifted_tao: "21",
+    lifted_alpha: "22",
+    collateral: "23",
+    opened_at: "9767970",
+    charge_by: "9768170",
+  };
+  const noLongs = [item("LongPositions"), item("BuyLongPositions")];
+  const noPositions = [item("Positions"), ...noLongs, item("HolderPositions")];
+  const shortRow = item("Positions", short, 4);
+  const holder = item("HolderPositions", ["Short", "4"]);
+  const read = (rows: object[]) => fake(rows).readCard!(coldkey);
+  const emptyPositions = {
+    block_number: 9768000,
+    shorts: [],
+    longs: [],
+    buy_longs: [],
+  };
+
+  test("reconciles all three sides by subnet and preserves exact units", async () => {
+    const card = await read([
+      ...empty,
+      shortRow,
+      item(
+        "Positions",
+        { ...short, kind: "Mint", lifted_tao: "0", interest_base: "None" },
+        7,
+      ),
+      item("LongPositions", long, 11),
+      item("BuyLongPositions", { ...long, lifted_tao: "25" }, 4),
+      item("HolderPositions", [
+        ["Long", "11"],
+        ["Short", "4"],
+        ["BuyLong", "4"],
+        ["Short", "7"],
+      ]),
+    ]);
+    const lift = {
+      netuid: 4,
+      opened_at_block: 9767990,
+      charge_by_block: 9768190,
+      funding: "lift",
+      owed_alpha_rao: max,
+      proceeds_tao_rao: "500",
+      collateral_tao_rao: "600",
+      lifted_tao_rao: "490",
+      interest_base_tao_rao: "501",
+    };
+    const position = {
+      netuid: 11,
+      opened_at_block: 9767970,
+      charge_by_block: 9768170,
+      hotkey,
+      lifted_tao_rao: "21",
+      lifted_alpha_rao: "22",
+      collateral_alpha_rao: "23",
+    };
+    assert.deepEqual(card.lending_positions, {
+      block_number: 9768000,
+      shorts: [
+        lift,
+        {
+          ...lift,
+          funding: "mint",
+          netuid: 7,
+          lifted_tao_rao: "0",
+          interest_base_tao_rao: null,
+        },
+      ],
+      longs: [position],
+      buy_longs: [{ ...position, netuid: 4, lifted_tao_rao: "25" }],
+    });
+    assert.equal(card.lending?.block_number, 9768000);
+  });
+
+  test("empty maps, an explicit empty index and a singleton remain distinguishable from unavailable", async () => {
+    for (const index of [
+      item("HolderPositions"),
+      item("HolderPositions", []),
+    ]) {
+      const card = await read([item("Positions"), ...noLongs, index]);
+      assert.deepEqual(card.lending_positions, emptyPositions);
+      assert.equal(card.lending, null);
+    }
+    const card = await read([
+      ...empty,
+      item("ShortFlowOpened", null, 2),
+      shortRow,
+      ...noLongs,
+      holder,
+    ]);
+    assert.equal(card.lending, null);
+    assert.equal(card.lending_positions?.shorts[0].netuid, 4);
+    assert.equal(card.lending_positions?.shorts.length, 1);
+    assert.deepEqual(await read(Array(4097).fill(shortRow)), {
+      lending: null,
+      lending_positions: null,
+    });
+  });
+
+  test("missing maps, malformed positions and stale indexes leave the collateral observation intact", async () => {
+    for (const rows of [
+      noPositions.slice(1),
+      [...noPositions, holder],
+      [shortRow, ...noLongs, { ...holder, block: "9767999" }],
+      [shortRow, ...noLongs, item("HolderPositions")],
+      [shortRow, shortRow, ...noLongs, holder],
+      [item("Positions"), ...noLongs, holder],
+      ...[null, -1, 0, 0.1, 65536].map((netuid) => [
+        { ...shortRow, netuid },
+        ...noLongs,
+        holder,
+      ]),
+      ...[
+        null,
+        "Short",
+        ["Short"],
+        [[1, "4"]],
+        ["Short", 4],
+        ["BuyLong", "4"],
+        ["Short", "5"],
+        [
+          ["Short", "4"],
+          ["Short", "4"],
+        ],
+      ].map((index) => [shortRow, ...noLongs, item("HolderPositions", index)]),
+      ...[
+        { kind: "Other" },
+        { q: 4 },
+        { lifted_tao: "18446744073709551616" },
+        { interest_base: { Some: "-1" } },
+        { opened_at: "9768001" },
+        { charge_by: "9767989" },
+        { charge_by: "4294967296" },
+      ].map((patch) => [
+        item("Positions", { ...short, ...patch }, 4),
+        ...noLongs,
+        holder,
+      ]),
+    ]) {
+      const card = await read([...empty, ...rows]);
+      assert.equal(card.lending?.block_number, 9768000);
+      assert.equal(card.lending_positions, null);
+    }
+  });
+});

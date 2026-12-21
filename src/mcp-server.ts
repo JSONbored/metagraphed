@@ -10102,9 +10102,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_account_locks",
-    title: "Get account locks and Lending collateral",
+    title: "Get account locks, Lending collateral and open positions",
     description:
-      "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. Mirrors GET /api/v1/accounts/{ss58}/locks.",
+      "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. Mirrors GET /api/v1/accounts/{ss58}/locks.",
     inputSchema: inputJsonSchema(GetAccountLocksInputSchema),
     async handler(
       args: z.infer<typeof GetAccountLocksInputSchema>,

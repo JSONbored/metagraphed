@@ -2131,7 +2131,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-locks",
     "/metagraph/accounts/{ss58}/locks.json",
-    "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
+    "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
     "AccountLocksArtifact",
     COMPUTED_LIVE,
   ),
@@ -4831,7 +4831,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/locks",
     "/metagraph/accounts/{ss58}/locks.json",
-    "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
+    "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
     "short",
     ["accounts"],
     [],
@@ -7560,8 +7560,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "gamma-spends": "Fetch the chain's gamma spend totals",
   "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-balance-history": "Fetch one account's balance by day",
-  "account-locks":
-    "Fetch conviction locks and Lending collateral for one account",
+  "account-locks": "Fetch account locks, Lending collateral and positions",
   "account-autostake": "Fetch one account's autostake destinations and payouts",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",

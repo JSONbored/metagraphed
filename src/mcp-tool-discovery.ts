@@ -201,6 +201,10 @@ const TASK_VOCABULARY = new Map([
     "get_subnet_emission_split",
     "subnet emissions split miners validators owner",
   ],
+  [
+    "get_account_locks",
+    "wallet open short long buy lending positions root collateral",
+  ],
   ["get_account_funding", "wallet funded origin source"],
   ["get_runtime", "runtime version block"],
   ["get_extrinsic", "transaction receipt hash status"],

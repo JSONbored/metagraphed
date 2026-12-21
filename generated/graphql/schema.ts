@@ -1196,7 +1196,7 @@ type Query {
   account_root_claim(ss58: String!, network: Network): AccountRootClaim
 
   """
-  One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). An account the lock census read and found no locks for resolves to an empty locks array with lock_count 0, dated by that read; lock_count is NULL only when no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.
+  One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. Mirrors GET /api/v1/accounts/{ss58}/locks.
   """
   account_locks(ss58: String!): AccountLocks!
 
@@ -13627,11 +13627,16 @@ type RootClaimBasketClaims {
 }
 
 """
-One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.
+One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.
 """
 type AccountLocks {
   schema_version: Int!
   ss58: String!
+
+  """
+  Open positions reconciled against the holder index at one completed observation. Null if unavailable. All amounts are decimal strings in atomic units of the named asset.
+  """
+  lending_positions: AccountLendingPositions
 
   """
   Null until a complete matching observation is available. Independent of the lock census.
@@ -13646,6 +13651,62 @@ type AccountLocks {
 
   """The account's locks, ordered by (netuid, hotkey, kind)."""
   locks: [StakeLock!]!
+}
+
+type AccountLendingPositions {
+  """Finalized block of the position observation."""
+  block_number: Int!
+  shorts: [LendingShortPosition!]!
+
+  """The holder receives the lifted TAO."""
+  longs: [LendingLongPosition!]!
+
+  """The lifted TAO buys alpha that is locked with the holder's collateral."""
+  buy_longs: [LendingLongPosition!]!
+}
+
+type LendingShortPosition {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Funding method at open."""
+  funding: String!
+  owed_alpha_rao: String!
+  proceeds_tao_rao: String!
+
+  """
+  Includes root stake securing this short. Do not add the same amount again from short_root_collateral.
+  """
+  collateral_tao_rao: String!
+
+  """TAO reserved for return to the pool. Zero for minted shorts."""
+  lifted_tao_rao: String!
+
+  """
+  Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null.
+  """
+  interest_base_tao_rao: String
+}
+
+type LendingLongPosition {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Hotkey where the collateral was staked."""
+  hotkey: String!
+  collateral_alpha_rao: String!
+  lifted_tao_rao: String!
+  lifted_alpha_rao: String!
 }
 
 type AccountLending {

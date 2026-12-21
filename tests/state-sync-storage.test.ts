@@ -507,6 +507,69 @@ describe("the storage writer lands passes in the state schema", () => {
     assert.equal(await lending.read(ss58(1)), null);
   });
 
+  test("open positions require a completed storage pass for the correct holder", async () => {
+    const lending = createStateAccountLendingStore({ query: run(db) });
+    const ss58 = (n: number) =>
+      encodeAccountId32(Uint8Array.from(Buffer.from(k(n).slice(2), "hex")))!;
+    const items = [
+      "Positions",
+      "LongPositions",
+      "BuyLongPositions",
+      "HolderPositions",
+    ];
+    const writeMap = (block: number, index: number, entries: object[]) =>
+      write(
+        storage(block, "Lending", items[index], entries, {
+          index,
+          count: items.length,
+        }),
+      );
+    const positions = async (n: number) =>
+      (await lending.readCard!(ss58(n))).lending_positions;
+    await writeMap(100, 0, []);
+    await writeMap(100, 1, []);
+    await writeMap(100, 2, [
+      entry(
+        "0x01",
+        {
+          hotkey: k(2),
+          lifted_tao: "123",
+          lifted_alpha: "456",
+          collateral: "9007199254740993",
+          opened_at: "99",
+          charge_by: "107",
+        },
+        { accounts: [k(1)], key_parts: ["4", k(1)], netuid: 4 },
+      ),
+    ]);
+    assert.equal(await positions(1), null);
+    await writeMap(100, 3, [
+      entry("0x02", ["BuyLong", "4"], { accounts: [k(1)], key_parts: [k(1)] }),
+    ]);
+    assert.deepEqual(await positions(1), {
+      block_number: 100,
+      shorts: [],
+      longs: [],
+      buy_longs: [
+        {
+          netuid: 4,
+          hotkey: ss58(2),
+          lifted_tao_rao: "123",
+          lifted_alpha_rao: "456",
+          collateral_alpha_rao: "9007199254740993",
+          opened_at_block: 99,
+          charge_by_block: 107,
+        },
+      ],
+    });
+    const empty = { shorts: [], longs: [], buy_longs: [] };
+    assert.deepEqual(await positions(2), { block_number: 100, ...empty });
+    await writeMap(200, 0, []);
+    assert.equal(await positions(1), null);
+    for (const i of [1, 2, 3]) await writeMap(200, i, []);
+    assert.deepEqual(await positions(1), { block_number: 200, ...empty });
+  });
+
   test("autostake reads only maps from the latest completed storage pass", async () => {
     const autostake = createStateAutostakeStore({ query: run(db) });
     const ss58 = (n: number) =>
