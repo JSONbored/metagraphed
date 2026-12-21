@@ -102,7 +102,9 @@ function sleepSync(ms: number): void {
 // The chain RPC the Bittensor SDK hits is rate-limited and occasionally flaky —
 // the failure mode that previously stalled the sync for ~40h and cascaded into a
 // blocked publish. Retry with exponential backoff before giving up.
-function fetchNativeSnapshot(network: "finney" | "test" = "finney"): NativeSnapshot {
+function fetchNativeSnapshot(
+  network: "finney" | "test" = "finney",
+): NativeSnapshot {
   const maxAttempts = Number(process.env.METAGRAPH_NATIVE_FETCH_ATTEMPTS) || 3;
   let lastError: Error | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
