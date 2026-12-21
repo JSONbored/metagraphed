@@ -77,58 +77,52 @@ describe("sync lanes share the checked merge contract (#14360)", () => {
     });
   }
 
-  test(
-    "the reusable workflow reopens with the PAT and waits for required checks",
-    () => {
-      const workflow = readWorkflow("merge-sync-pr.yml");
-      const call = workflow.on.workflow_call;
-      assert.equal(call.inputs["pr-number"].required, true);
-      assert.equal(call.inputs["pr-number"].type, "string");
-      assert.equal(call.secrets.RELEASE_PLEASE_TOKEN.required, true);
-      assert.deepEqual(workflow.permissions, { contents: "read" });
+  test("the reusable workflow reopens with the PAT and waits for required checks", () => {
+    const workflow = readWorkflow("merge-sync-pr.yml");
+    const call = workflow.on.workflow_call;
+    assert.equal(call.inputs["pr-number"].required, true);
+    assert.equal(call.inputs["pr-number"].type, "string");
+    assert.equal(call.secrets.RELEASE_PLEASE_TOKEN.required, true);
+    assert.deepEqual(workflow.permissions, { contents: "read" });
 
-      const job = workflow.jobs.merge as Job;
-      assert.deepEqual(job.permissions, {
-        contents: "write",
-        "pull-requests": "write",
-      });
-      assert.ok(
-        (job["timeout-minutes"] ?? 0) >= 90,
-        "the merge job must have room for a complete repository CI run",
-      );
-      assert.equal(job.steps?.length, 2);
+    const job = workflow.jobs.merge as Job;
+    assert.deepEqual(job.permissions, {
+      contents: "write",
+      "pull-requests": "write",
+    });
+    assert.ok(
+      (job["timeout-minutes"] ?? 0) >= 90,
+      "the merge job must have room for a complete repository CI run",
+    );
+    assert.equal(job.steps?.length, 2);
 
-      const jobSource = JSON.stringify(job);
-      assert.ok(!jobSource.includes("actions/checkout"));
-      assert.ok(!/\b(?:npm|npx|node)\b/.test(jobSource));
+    const jobSource = JSON.stringify(job);
+    assert.ok(!jobSource.includes("actions/checkout"));
+    assert.ok(!/\b(?:npm|npx|node)\b/.test(jobSource));
 
-      const [reopen, merge] = job.steps!;
-      for (const step of [reopen, merge]) {
-        assert.equal(step.env?.GH_TOKEN, "${{ secrets.RELEASE_PLEASE_TOKEN }}");
-        assert.equal(step.env?.PR_NUMBER, "${{ inputs.pr-number }}");
-      }
-      assert.match(
-        reopen.run ?? "",
-        /gh pr close "\$PR_NUMBER"\n\s+gh pr reopen "\$PR_NUMBER"/,
-      );
-      assert.match(
-        merge.run ?? "",
-        /sleep 60\n\s+gh pr checks "\$PR_NUMBER" --watch --fail-fast\n\s+gh pr merge "\$PR_NUMBER" --squash/,
-      );
-    },
-  );
+    const [reopen, merge] = job.steps!;
+    for (const step of [reopen, merge]) {
+      assert.equal(step.env?.GH_TOKEN, "${{ secrets.RELEASE_PLEASE_TOKEN }}");
+      assert.equal(step.env?.PR_NUMBER, "${{ inputs.pr-number }}");
+    }
+    assert.match(
+      reopen.run ?? "",
+      /gh pr close "\$PR_NUMBER"\ngh pr reopen "\$PR_NUMBER"/,
+    );
+    assert.match(
+      merge.run ?? "",
+      /sleep 60\ngh pr checks "\$PR_NUMBER" --watch --fail-fast\ngh pr merge "\$PR_NUMBER" --squash/,
+    );
+  });
 
-  test(
-    "the public validator's no-checkout exemption is scoped to the merge workflow",
-    () => {
-      const validator = readFileSync(
-        path.join(repoRoot, "scripts/validate-workflows.ts"),
-        "utf8",
-      );
-      assert.match(
-        validator,
-        /workflow === "merge-sync-pr\.yml" \|\|\s+\/uses:\\s\+actions\\\/checkout@\/\.test\(content\)/,
-      );
-    },
-  );
+  test("the public validator's no-checkout exemption is scoped to the merge workflow", () => {
+    const validator = readFileSync(
+      path.join(repoRoot, "scripts/validate-workflows.ts"),
+      "utf8",
+    );
+    assert.match(
+      validator,
+      /workflow === "merge-sync-pr\.yml" \|\|\s+\/uses:\\s\+actions\\\/checkout@\/\.test\(content\)/,
+    );
+  });
 });
