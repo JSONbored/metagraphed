@@ -3213,7 +3213,7 @@ export interface paths {
         };
         /**
          * Fetch up to 25,000 chain events in one paid call
-         * @description Fetch up to 25,000 chain events in one call, with the same rows, filters and ordering as /api/v1/chain-events. Use ?pallet and ?method to narrow by event id, ?before to read down from a block, and ?limit to cap results (<=25000, default 5000). An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.
+         * @description Fetch up to 25,000 chain events, newest first. Filter by pallet and method (event name), or supply before to read strictly below a block. To continue without skipping events in a partially returned block, use /api/v1/chain-events with the same event filters and pass next_cursor as cursor. Only use next_before as before when next_cursor is null. An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.
          */
         get: operations["exportChainEvents"];
         put?: never;
@@ -33698,19 +33698,19 @@ export interface operations {
             query?: {
                 /** @description Filter to events emitted by this pallet, e.g. `SubtensorModule` or `Balances`. */
                 pallet?: string;
-                /** @description Filter to events with this method name within the pallet, e.g. `StakeAdded`. */
+                /** @description Filter by the case-sensitive event name, e.g. `WeightsSet`. */
                 method?: string;
                 /** @description Only SubtensorModule.PoolLiquidityTaxed reports for this non-root subnet. A page may be empty. Follow next_cursor first, otherwise next_before, until both are null. */
                 pool_tax_netuid?: number;
-                /** @description Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound. */
+                /** @description Restrict events to this exact block height. */
                 block?: number;
-                /** @description Filter to events emitted by the extrinsic at this index within its block. */
+                /** @description Restrict events to this zero-based extrinsic index. Requires `block`. */
                 extrinsic?: number;
                 /** @description Opaque pagination token: pass back the `next_cursor` from the previous response verbatim. Its contents are not stable and must not be parsed or constructed. Stable across inserts, unlike a row offset. */
                 cursor?: string;
-                /** @description Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound. */
+                /** @description Return events strictly before this block height. A valid cursor takes precedence. Ignored for an exact block. */
                 before?: number;
-                /** @description Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
+                /** @description Maximum events per page (1-100, default 50). Values outside that range return 400 `invalid_query`. Even on a short or empty page, follow next_cursor first, otherwise next_before, until both are null. */
                 limit?: number;
                 /** @description Response format override. Use `csv` to download the route rows as text/csv; `json` keeps the default response envelope. */
                 format?: "json" | "csv";
@@ -43836,11 +43836,11 @@ export interface operations {
             query?: {
                 /** @description Filter to events emitted by this pallet, e.g. `SubtensorModule` or `Balances`. */
                 pallet?: string;
-                /** @description Filter to events with this method name within the pallet, e.g. `StakeAdded`. */
+                /** @description Filter by the case-sensitive event name, e.g. `WeightsSet`. */
                 method?: string;
-                /** @description Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound. */
+                /** @description Return events strictly before this block height. If an export ends within a block, resume with next_cursor on /api/v1/chain-events. */
                 before?: number;
-                /** @description Maximum number of rows to return in one page (at most 25000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 5000. */
+                /** @description Maximum events per export (1-25000, default 5000). Even on a short or empty result, check next_cursor first, then next_before. Resume on /api/v1/chain-events. */
                 limit?: number;
             };
             header?: {

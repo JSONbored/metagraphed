@@ -2206,7 +2206,11 @@ import { buildNetworksPayload } from "./network-capabilities.ts";
 import { NETWORK_PUBLISHED_ARTIFACT_PATHS } from "./network-artifacts.ts";
 import { LIVE_CHAIN_ROUTE_PATHS } from "./live-chain-routes.ts";
 import { CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS } from "./chain-history-routes.ts";
-import { chainNetworkFromChainName } from "./chain-network.ts";
+import {
+  CHAIN_NAME_BY_NETWORK,
+  chainNetworkFromChainName,
+  INGESTED_CHAIN_NETWORKS,
+} from "./chain-network.ts";
 // #8699: the router's own network map and mainnet-only predicate. Imported
 // rather than restated so the MCP tool and the REST route cannot disagree
 // about what testnet serves -- a wrong capability matrix is worse than none.
@@ -3292,6 +3296,12 @@ function chainDetailAnswerOrThrow<T>(
 // networkArtifactPath, whose non-finney branch is otherwise reachable by any
 // unvalidated string off the wire.
 const MCP_NETWORK_VALUES = McpNetworkSchema.options;
+
+// A chain can support live RPC reads without an indexed event history.
+const EVENT_HISTORY_NETWORK_NOTE =
+  "Indexed events are available only on " +
+  INGESTED_CHAIN_NETWORKS.map((id) => CHAIN_NAME_BY_NETWORK[id]).join(", ") +
+  ". ";
 
 // #9082: the Neuron field names `fields` may name, read off the SAME published
 // list the three tools advertise (schemas-src/mcp-tools/shared.ts, itself read
@@ -14882,16 +14892,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "List every network this API can address — mainnet, testnet, local — with " +
       "its canonical id, chain name, every accepted alias, and the route families " +
-      "it serves, does not serve, or serves only partially. Use this BEFORE " +
-      "planning a multi-step task against a non-mainnet network: it answers " +
-      '"can I get chain data on testnet?" without issuing a request that 404s. ' +
-      "The served/unserved split is derived from the router's own routing rules, " +
-      "not a hand-maintained list. Mirrors GET /api/v1/networks. NOTE: the ids " +
-      "and aliases listed here are REST URL-path segments (/api/v1/testnet/...). " +
-      "An MCP tool's `network` ARGUMENT takes the chain name — `finney` or " +
-      "`test` — the same spelling call_rpc uses; `mainnet`/`testnet`/`local` are " +
-      "rejected there. Only list_subnets and get_subnet_detail take `network` at " +
-      "all; `local` is a per-developer chain with no hosted data on any surface.",
+      "it serves, does not serve, or serves only partially. Check route availability " +
+      "before planning a task on testnet. The ids and aliases are REST URL-path " +
+      "segments (/api/v1/testnet/...). Where an MCP tool accepts `network`, use " +
+      "the chain name `finney` or `test`. Support varies by tool. " +
+      EVENT_HISTORY_NETWORK_NOTE +
+      "The `local` network has no hosted data. Mirrors GET /api/v1/networks.",
     inputSchema: inputJsonSchema(GetNetworksInputSchema),
     async handler() {
       // Pure derivation over the route table — no artifact read, no upstream,
@@ -15024,11 +15030,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_block_chain_events",
     title: "Get every raw chain event in one block",
     description:
-      "Fetch every raw pallet.method event in one block from the Postgres-backed " +
-      "all-events tier (ADR 0013), in natural read order (event_index ASC). " +
+      "Fetch every raw pallet.method event in one block in ascending event_index order. " +
       "Distinct from get_block_events (the curated account-attributed stream). " +
-      "Returns event_count:0 + events:[] when the tier is empty for that block. " +
-      "Requires the all-events data Worker (tier_unavailable in preview deploys). " +
+      "A covered block with no events returns an empty list. Missing coverage " +
+      "returns tier_unavailable or block_detail_unavailable. " +
+      EVENT_HISTORY_NETWORK_NOTE +
       "Mirrors GET /api/v1/blocks/{ref}/chain-events.",
     inputSchema: inputJsonSchema(GetBlockChainEventsInputSchema),
     async handler(
@@ -15049,14 +15055,14 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_extrinsic_chain_events",
     title: "Get raw chain events emitted by one extrinsic",
     description:
-      "Fetch raw pallet.method events one extrinsic emitted from the all-events " +
-      "lakehouse tier (newest first). ref must be the composite id " +
+      "Fetch raw pallet.method events one extrinsic emitted, newest first. " +
+      "ref must be the composite id " +
       "'block_number-extrinsic_index' (e.g. '4200000-3'). Narrow to one pallet " +
-      "or runtime call with pallet/method — an extrinsic usually emits events " +
-      "from several. Page with limit (1-100, " +
+      "or event name with pallet/method. Page with limit (1-100, " +
       "default 50) or follow next_cursor for deeper pages. Distinct from the curated " +
-      "account_events embedded in get_extrinsic. Pass network to read testnet's " +
-      "decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events?block=&extrinsic=.",
+      "account_events embedded in get_extrinsic. " +
+      EVENT_HISTORY_NETWORK_NOTE +
+      "Mirrors GET /api/v1/chain-events?block=&extrinsic=.",
     inputSchema: inputJsonSchema(GetExtrinsicChainEventsInputSchema),
     async handler(
       args: z.infer<typeof GetExtrinsicChainEventsInputSchema>,
@@ -15091,10 +15097,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "100 busiest pallet.method groups and their counts over the most recent " +
       "`blocks` blocks. groups counts the returned rows. total_events and " +
       "total_groups cover the full window. Use it to see what the chain has " +
-      "been doing lately — which pallets and calls dominate recent traffic — " +
+      "been doing lately — which pallets and events dominate recent traffic — " +
       "before drilling into specific blocks (get_block) or extrinsics " +
-      "(list_extrinsics). Pass network to aggregate testnet's decoded history " +
-      "instead of mainnet's. Mirrors GET /api/v1/chain-events/stats.",
+      "(list_extrinsics). " +
+      EVENT_HISTORY_NETWORK_NOTE +
+      "Mirrors GET /api/v1/chain-events/stats.",
     inputSchema: inputJsonSchema(GetChainActivityInputSchema),
     async handler(
       args: z.infer<typeof GetChainActivityInputSchema>,
@@ -15125,8 +15132,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "limit (1-100, default 50), the opaque " +
       "keyset cursor, or the legacy before=block_number cursor. The event-level " +
       "companion to list_extrinsics and get_chain_activity (the pallet.method " +
-      "distribution). Pass network to read testnet's decoded history instead of " +
-      "mainnet's. Mirrors GET /api/v1/chain-events.",
+      "distribution). " +
+      EVENT_HISTORY_NETWORK_NOTE +
+      "Mirrors GET /api/v1/chain-events.",
     inputSchema: inputJsonSchema(ListChainEventsInputSchema),
     async handler(
       args: z.infer<typeof ListChainEventsInputSchema>,

@@ -6,12 +6,12 @@ import { apiFetch, ApiError, buildUrl } from "./client";
 import { getNetwork, getNetworkPrefix } from "./config";
 
 /** The router's own parameter shapes (workers/config.ts): a block ref is a
- * number or a 0x block hash, an extrinsic a 0x hash. Narrower than "any
+ * number or a 0x block hash, an extrinsic a 0x hash or block-index pair. Narrower than "any
  * segment" on purpose: `/api/v1/blocks/summary` is a projection route that is
  * served off mainnet. */
 const PARAMETER: Record<string, string> = {
   "{ref}": "(?:\\d+|0x[0-9a-fA-F]{64})",
-  "{hash}": "0x[0-9a-fA-F]{64}",
+  "{hash}": "(?:0x[0-9a-fA-F]{64}|\\d+-\\d+)",
 };
 
 /**

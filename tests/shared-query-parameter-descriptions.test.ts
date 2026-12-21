@@ -150,6 +150,29 @@ describe("shared query parameters are described in the published spec (#9131)", 
     }
   });
 
+  test("event filters distinguish exact blocks from exclusive paging boundaries", () => {
+    const descriptions = new Map(
+      PARAMETERS.filter(({ path }) => path === "/api/v1/chain-events").map(
+        ({ parameter }) => [parameter.name, parameter.description],
+      ),
+    );
+    assert.match(descriptions.get("method") ?? "", /event name/);
+    assert.match(descriptions.get("block") ?? "", /exact block/);
+    assert.match(descriptions.get("extrinsic") ?? "", /Requires `block`/);
+    assert.match(descriptions.get("before") ?? "", /strictly before/);
+    assert.match(descriptions.get("limit") ?? "", /next_cursor.*next_before/);
+    const bulk = new Map(
+      PARAMETERS.filter(
+        ({ path }) => path === "/api/v1/export/chain-events",
+      ).map(({ parameter }) => [parameter.name, parameter.description]),
+    );
+    assert.match(bulk.get("before") ?? "", /strictly before.*next_cursor/);
+    assert.match(
+      bulk.get("limit") ?? "",
+      /next_cursor.*next_before.*\/api\/v1\/chain-events/,
+    );
+  });
+
   test("a per-route value is read from the schema, not restated", () => {
     // `limit`'s ceiling and `window`'s allowed values differ per route, so the
     // shared text interpolates them. If it stated one number instead, every
