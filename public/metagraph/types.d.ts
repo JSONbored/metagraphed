@@ -1152,7 +1152,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch conviction locks, Lending collateral and open positions for one account
+         * Fetch account locks, Lending collateral and positions
          * @description One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.
          */
         get: operations["accountLocks"];

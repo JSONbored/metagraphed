@@ -88943,7 +88943,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch conviction locks, Lending collateral and open positions for one account",
+        "summary": "Fetch account locks, Lending collateral and positions",
         "tags": [
           "accounts"
         ],

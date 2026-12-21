@@ -7561,7 +7561,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-balance-history": "Fetch one account's balance by day",
   "account-locks":
-    "Fetch conviction locks, Lending collateral and open positions for one account",
+    "Fetch account locks, Lending collateral and positions",
   "account-autostake": "Fetch one account's autostake destinations and payouts",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",
