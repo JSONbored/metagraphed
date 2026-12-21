@@ -51,7 +51,7 @@ import {
 } from "../schemas-src/route-queries.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 import { SUBNET_DEREGISTRATIONS_DESCRIPTION } from "../schemas-src/routes/subnet-activity.ts";
-import { MAX_LIMIT } from "../workers/request-params.ts";
+import { DEFAULT_LIMIT, MAX_LIMIT } from "../workers/request-params.ts";
 
 /** Appended to every route that serves a per-UID emission series. */
 export const MECHANISM_EMISSION_STEP =
@@ -288,6 +288,15 @@ const searchTextSchema = parameterSchema(querySchema());
 // emission-pipeline, and `?fields=uid,%20hotkey` is a 200 on the metagraph
 // read, which is exactly what this pattern says.
 const fieldListSchema = parameterSchema(fieldsSchema());
+
+// Scope the default to global JSON catalogs. Subnet and provider views share
+// their collection schemas but can still return their entire scoped result.
+export const CATALOG_JSON_LIMITS: ReadonlyMap<string, number> = new Map([
+  ["/api/v1/candidates", DEFAULT_LIMIT],
+  ["/api/v1/endpoints", DEFAULT_LIMIT],
+  ["/api/v1/evidence", DEFAULT_LIMIT],
+  ["/api/v1/surfaces", DEFAULT_LIMIT],
+]);
 
 /**
  * Query parameters a LIST route adds on top of its collection's own (#6571).
@@ -8932,6 +8941,13 @@ function queryParametersFromSchema(
   const describedBy = new Map(
     declared.map((parameter) => [parameter.name, parameter.description]),
   );
+  const catalogLimit = CATALOG_JSON_LIMITS.get(pathValue);
+  if (catalogLimit !== undefined && querySpec.csvResponse) {
+    describedBy.set(
+      "limit",
+      `Maximum rows per page (1-${MAX_LIMIT}). JSON defaults to ${catalogLimit}. Follow meta.pagination.next_cursor for more rows. CSV returns every matching row unless limit, cursor or page_snapshot is supplied.`,
+    );
+  }
   const emitted = z.toJSONSchema(schema, {
     target: "draft-2020-12",
     io: "input",
@@ -9121,6 +9137,7 @@ export function listQuerySchema(
   {
     exclude = [],
     csvResponse = false,
+    defaultLimit,
     extend = {},
   }: ListQuerySchemaOptions = {},
 ): z.ZodObject {
@@ -9149,7 +9166,7 @@ export function listQuerySchema(
     shape[`max_${field}`] = z.number().optional();
   }
   shape.fields = fieldsSchema().optional();
-  shape.limit = limitSchema(MAX_LIMIT).optional();
+  shape.limit = limitSchema(MAX_LIMIT, defaultLimit).optional();
   shape.cursor = numericCursorSchema().optional();
   shape.page_snapshot = collectionSnapshotParamSchema().optional();
   // A collection that declares no sort keys publishes `enum: []`, which
@@ -9236,6 +9253,7 @@ export function querySchemaForRoute(entry: {
     // route entry is what listQuery() actually produced.
     const kept = new Set(entry.query_filter_names ?? []);
     return listQuerySchema(entry.query_collection, {
+      defaultLimit: CATALOG_JSON_LIMITS.get(entry.path),
       exclude: Object.keys(config.filter_schemas as Row).filter(
         (name) => !kept.has(name),
       ),
@@ -9732,6 +9750,7 @@ function wireField(field: z.ZodType): z.ZodType {
 interface ListQuerySchemaOptions {
   exclude?: string[];
   csvResponse?: boolean;
+  defaultLimit?: number;
   /** Route-level parameters on top of the collection's, from LIST_QUERY_ROUTE_EXTRAS. */
   extend?: Record<string, z.ZodType>;
 }

@@ -93083,11 +93083,12 @@
             }
           },
           {
-            "description": "Maximum number of rows to return in one page (at most 1000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, every matching row is returned.",
+            "description": "Maximum rows per page (1-1000). JSON defaults to 100. Follow meta.pagination.next_cursor for more rows. CSV returns every matching row unless limit, cursor or page_snapshot is supplied.",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
+              "default": 100,
               "maximum": 1000,
               "minimum": 1,
               "type": "integer",
@@ -101089,11 +101090,12 @@
             }
           },
           {
-            "description": "Maximum number of rows to return in one page (at most 1000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, every matching row is returned.",
+            "description": "Maximum rows per page (1-1000). JSON defaults to 100. Follow meta.pagination.next_cursor for more rows. CSV returns every matching row unless limit, cursor or page_snapshot is supplied.",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
+              "default": 100,
               "maximum": 1000,
               "minimum": 1,
               "type": "integer",
@@ -101276,11 +101278,12 @@
             }
           },
           {
-            "description": "Maximum number of rows to return in one page (at most 1000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, every matching row is returned.",
+            "description": "Maximum number of rows to return in one page (at most 1000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 100.",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
+              "default": 100,
               "maximum": 1000,
               "minimum": 1,
               "type": "integer",
@@ -123962,11 +123965,12 @@
             }
           },
           {
-            "description": "Maximum number of rows to return in one page (at most 1000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, every matching row is returned.",
+            "description": "Maximum rows per page (1-1000). JSON defaults to 100. Follow meta.pagination.next_cursor for more rows. CSV returns every matching row unless limit, cursor or page_snapshot is supplied.",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
+              "default": 100,
               "maximum": 1000,
               "minimum": 1,
               "type": "integer",

@@ -2,12 +2,8 @@
 //
 // ## Why this module exists rather than an option at 32 call sites
 //
-// `paginateRows` in workers/list-query.ts pages only when the caller passed
-// `limit` or `cursor`. With neither, it returns EVERY row -- and `DEFAULT_LIMIT`
-// is unreachable, because it applies only once the caller has already opted in.
-//
-// That is right for REST, where a browser can stream the whole collection, and
-// wrong for MCP, where the context window is the hard constraint. Measured
+// Without a default, an unpaged request returns every matching row. For
+// MCP the context window is the hard constraint. Measured
 // against production on 2026-08-07, calling each zero-required-argument tool
 // with `{}`:
 //
@@ -31,9 +27,8 @@
 //
 // ## What it does NOT change
 //
-// Nothing about REST. `applyQueryFilters` keeps its existing behaviour for
-// every caller that does not pass `defaultLimit`, and the two `workers/` call
-// sites do not. `total` and `next_cursor` still ride in the envelope, so the
+// REST selects its own defaults by route and representation.
+// `total` and `next_cursor` still ride in the envelope, so the
 // full collection stays reachable by paging -- it stops being reachable by
 // accident.
 import { applyQueryFilters, type Row } from "../workers/list-query.ts";

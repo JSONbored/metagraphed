@@ -21,6 +21,7 @@ import { z } from "zod";
 import {
   API_QUERY_COLLECTIONS,
   API_ROUTES,
+  CATALOG_JSON_LIMITS,
   LIST_QUERY_ROUTE_EXTRAS,
   listQuerySchema,
 } from "../src/contracts.ts";
@@ -102,6 +103,7 @@ describe("listQuerySchema mirrors the parameters listQuery publishes (#10080)", 
             // A route may add parameters on top of its collection's (#6571);
             // both producers read them from the same object.
             extend: LIST_QUERY_ROUTE_EXTRAS[route.path] ?? {},
+            defaultLimit: CATALOG_JSON_LIMITS.get(route.path),
             csvResponse: published.has("format"),
             exclude: [...published.keys()].length
               ? Object.keys(

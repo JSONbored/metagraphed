@@ -1,6 +1,101 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { reconcileRollups } from "../scripts/smoke-live-api.ts";
+import {
+  readEndpointCatalog,
+  reconcileRollups,
+} from "../scripts/smoke-live-api.ts";
+import { MAX_LIMIT } from "../workers/request-params.ts";
+import { CATALOG_MATCHED_ROWS_MAX } from "../src/route-limits.ts";
+
+describe("endpoint rollup smoke reads one complete catalog snapshot", () => {
+  const snapshot = `v1.${"a".repeat(64)}`;
+  const total = MAX_LIMIT + 1;
+  const rows = Array.from({ length: total }, (_, i) => ({
+    status: i < MAX_LIMIT ? "ok" : "failed",
+    kind: "docs",
+    provider: "example",
+  }));
+  const summary = {
+    endpoint_count: total,
+    by_kind: { docs: total },
+    by_status: { ok: MAX_LIMIT, failed: 1 },
+    by_provider: { example: total },
+  };
+  const base = "https://api.metagraph.sh";
+  function page(url: string) {
+    const params = new URL(url).searchParams;
+    const cursor = Number(params.get("cursor"));
+    const endpoints = rows.slice(cursor, cursor + MAX_LIMIT);
+    return {
+      status: 200,
+      body: {
+        data: { endpoints, summary },
+        meta: {
+          pagination: {
+            cursor,
+            total,
+            returned: endpoints.length,
+            snapshot,
+            next_cursor: cursor === 0 ? MAX_LIMIT : null,
+          },
+        },
+      },
+    };
+  }
+
+  test("includes the final partial page and sends the receipt back", async () => {
+    const requests: string[] = [];
+    const result = await readEndpointCatalog(base, async (url) => {
+      const { searchParams } = new URL(url);
+      assert.equal(searchParams.get("limit"), String(MAX_LIMIT));
+      assert.equal(searchParams.get("fields"), "status,kind,provider");
+      assert.equal(
+        searchParams.get("page_snapshot"),
+        requests.length ? snapshot : "start",
+      );
+      requests.push(searchParams.get("cursor")!);
+      return page(url);
+    });
+    assert.deepEqual(requests, ["0", String(MAX_LIMIT)]);
+    assert.deepEqual(result, { summary, endpoints: rows });
+  });
+
+  test("rejects incomplete, stalled, mixed or oversized walks", async () => {
+    for (const invalid of [
+      { next_cursor: null },
+      { next_cursor: 0 },
+      { cursor: 9 },
+      { returned: 1 },
+      { total: CATALOG_MATCHED_ROWS_MAX + 1 },
+      { snapshot: null },
+    ]) {
+      await assert.rejects(
+        readEndpointCatalog(base, async (url) => {
+          const result = page(url);
+          Object.assign(result.body.meta.pagination, invalid);
+          return result;
+        }),
+        { name: "AssertionError" },
+      );
+    }
+    await assert.rejects(
+      readEndpointCatalog(base, async (url) => {
+        const result = page(url);
+        const p = result.body.meta.pagination;
+        if (p.cursor) p.snapshot = `v1.${"b".repeat(64)}`;
+        return result;
+      }),
+      /snapshot changed/,
+    );
+    await assert.rejects(
+      readEndpointCatalog(base, async () => ({
+        status: 400,
+        body: {},
+      })),
+      /expected HTTP 200/,
+    );
+  });
+});
 
 // Offline unit coverage for the rollup/detail self-consistency check added for
 // #4503 -- a real, once-live bug had summary.by_status silently drift from the

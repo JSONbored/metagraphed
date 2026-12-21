@@ -3,6 +3,8 @@ import { Buffer } from "node:buffer";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { API_ROUTES } from "../src/contracts.ts";
+import { CATALOG_MATCHED_ROWS_MAX } from "../src/route-limits.ts";
+import { MAX_LIMIT } from "../workers/request-params.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { HISTORY_READ_TIMEOUT_MS } from "../src/history-readers.ts";
 import { X402_VERSION, x402RequiresPayment } from "../src/x402.ts";
@@ -511,34 +513,18 @@ async function runLiveSmoke(): Promise<void> {
   // endpoints[] rows in the SAME response -- schema-valid on both sides, the
   // values just didn't reconcile with each other, which no shape validator
   // catches. Recompute each rollup independently from the response's own
-  // detail array and assert they still agree. Checked unpaginated (no
-  // `?limit`) -- a rollup describing a total across pages while the detail
-  // array is one page is normal pagination, not drift, so this must never
-  // run against a limited request.
-  const endpointsGlobal = await fetchJson(`${baseUrl}/api/v1/endpoints`);
-  assert.equal(
-    endpointsGlobal.status,
-    200,
-    "/api/v1/endpoints: expected HTTP 200",
-  );
-  const globalEndpoints = endpointsGlobal.body?.data?.endpoints;
-  assert.ok(
-    Array.isArray(globalEndpoints),
-    "/api/v1/endpoints: expected data.endpoints array",
-  );
-  assertRollupsReconcile(
-    "/api/v1/endpoints",
-    endpointsGlobal.body?.data?.summary,
-    globalEndpoints,
-    { by_status: "status", by_kind: "kind", by_provider: "provider" },
-  );
+  // detail array. The summary describes all matching rows across pages.
+  const { summary, endpoints } = await readEndpointCatalog(baseUrl);
+  assertRollupsReconcile("/api/v1/endpoints", summary, endpoints, {
+    by_status: "status",
+    by_kind: "kind",
+    by_provider: "provider",
+  });
 
   // Second, distinct artifact with the same rollup+detail shape (not just a
   // second field on the same response) -- generalizes the check rather than
   // hardcoding one endpoint.
-  const sampleProvider = Object.keys(
-    endpointsGlobal.body?.data?.summary?.by_provider ?? {},
-  )[0];
+  const sampleProvider = Object.keys(summary.by_provider)[0];
   if (sampleProvider) {
     const providerEndpoints = await fetchJson(
       `${baseUrl}/api/v1/providers/${sampleProvider}/endpoints`,
@@ -579,6 +565,53 @@ async function runLiveSmoke(): Promise<void> {
       2,
     ),
   );
+}
+
+// A snapshot covers all ordered rows before projection. Only transfer the
+// three columns used below and refuse to reconcile a partial or mixed walk.
+export async function readEndpointCatalog(
+  base: string,
+  read: (url: string) => Promise<{ status: number; body: Row }> = fetchJson,
+): Promise<{ summary: Row; endpoints: Row[] }> {
+  const url = new URL(`${base}/api/v1/endpoints`);
+  url.searchParams.set("limit", String(MAX_LIMIT));
+  url.searchParams.set("fields", "status,kind,provider");
+  const endpoints: Row[] = [];
+  let snapshot = "start";
+  let summary: Row | undefined;
+  for (
+    let page = 0;
+    page < Math.ceil(CATALOG_MATCHED_ROWS_MAX / MAX_LIMIT);
+    page++
+  ) {
+    url.searchParams.set("cursor", String(endpoints.length));
+    url.searchParams.set("page_snapshot", snapshot);
+    const { status, body } = await read(url.href);
+    assert.equal(status, 200, "/api/v1/endpoints: expected HTTP 200");
+    const rows = body.data?.endpoints;
+    const p = body.meta?.pagination;
+    assert.ok(Array.isArray(rows), "Expected data.endpoints");
+    assert.ok(p && Number.isSafeInteger(p.total), "Missing catalog total");
+    assert.ok(p.total >= 0 && p.total <= CATALOG_MATCHED_ROWS_MAX);
+    assert.equal(p.cursor, endpoints.length);
+    assert.equal(p.returned, rows.length);
+    assert.equal(rows.length, Math.min(MAX_LIMIT, p.total - endpoints.length));
+    assert.match(p.snapshot, /^v1\.[0-9a-f]{64}$/);
+    if (snapshot === "start") {
+      snapshot = p.snapshot;
+      summary = body.data.summary;
+      assert.ok(summary?.by_status && summary.by_kind && summary.by_provider);
+    }
+    assert.equal(p.snapshot, snapshot, "Endpoint catalog snapshot changed");
+    assert.ok(summary);
+    assert.equal(p.total, summary.endpoint_count);
+    assert.deepEqual(body.data.summary, summary);
+    endpoints.push(...rows);
+    const done = endpoints.length === p.total;
+    assert.equal(p.next_cursor, done ? null : endpoints.length);
+    if (done) return { summary, endpoints };
+  }
+  throw new Error("Endpoint catalog exceeded its page budget");
 }
 
 // Recomputes each named rollup from `detail` (tallying `detail[row][field]`)

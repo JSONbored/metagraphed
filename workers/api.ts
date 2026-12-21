@@ -52,6 +52,7 @@ import { selectedChainConcentrationStore } from "../src/chain-concentration-stor
 import { storeBoolean, type ProducerStore } from "../src/producer-store.ts";
 import {
   API_ROUTES,
+  CATALOG_JSON_LIMITS,
   PUBLIC_ARTIFACTS,
   artifactPathFromTemplate,
   compileRoutePattern,
@@ -1517,6 +1518,7 @@ const ROUTES = API_ROUTES.map((entry) => ({
   artifact_path: entry.artifact_path,
   cache: entry.cache,
   query_collection: entry.query_collection,
+  catalogLimit: CATALOG_JSON_LIMITS.get(entry.path),
   query_filter_names: entry.query_filter_names,
   csv_response: entry.csv_response,
   pattern: compileRoutePattern(entry.path),
@@ -11181,6 +11183,7 @@ async function handleApiRequest(
     matched.queryFilterNames,
     {
       csvResponse: matched.csvResponse === true,
+      defaultLimit: wantsCsv ? undefined : matched.catalogLimit,
       snapshotUrl: networkPublicUrl(url, network),
     },
   );
@@ -11459,6 +11462,7 @@ function matchRoute(pathname: string) {
       cache: candidate.cache,
       params,
       queryCollection: candidate.query_collection,
+      catalogLimit: candidate.catalogLimit,
       queryFilterNames: candidate.query_filter_names,
       csvResponse: candidate.csv_response === true,
     };
