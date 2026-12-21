@@ -16,6 +16,7 @@ import {
 } from "./validator-operators";
 import { isPoolCapital, poolValue } from "./validator-principal";
 import { QUERY_ENUM_VALIDATORS__SORT } from "@jsonbored/metagraphed";
+import { MAX_CHAIN_EVENT_GROUPS } from "./types";
 import type {
   CapitalProvenance,
   AgentResource,
@@ -378,8 +379,6 @@ const MAX_CHAIN_ACTIVITY_DAYS = 31;
 const MAX_ECONOMICS_TRENDS_DAYS = 31;
 const MAX_CHAIN_CALLS = 12;
 const MAX_STAKE_FLOW_SUBNETS = 24;
-// The endpoint returns the top 100 pallet.method groups, busiest first.
-const MAX_CHAIN_EVENT_GROUPS = 100;
 const DEFAULT_CHAIN_EVENT_BLOCKS = 1000;
 const MAX_CHAIN_SIGNERS = 20;
 const MAX_CHAIN_WEIGHT_SETTERS = 20;
@@ -3803,10 +3802,15 @@ export const chainIdentityHistoryQuery = (limit = 10) =>
     staleTime: STALE_MED,
   });
 
+function eventCount(value: unknown): number | undefined {
+  const count = coerceFiniteNumber(value);
+  return count != null && Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+}
+
 function normalizeChainEventsStatsEntry(raw: unknown): ChainEventsStatsEntry | null {
   if (!isRecord(raw)) return null;
   const pallet = firstString(raw.pallet);
-  const count = coerceFiniteNumber(raw.count);
+  const count = eventCount(raw.count);
   if (!pallet || count == null) return null;
   return {
     pallet,
@@ -3818,8 +3822,7 @@ function normalizeChainEventsStatsEntry(raw: unknown): ChainEventsStatsEntry | n
 // #3489: raw all-events tier pallet.method distribution from
 // /api/v1/chain-events/stats — the raw-tier sibling of chainCallsQuery's store
 // /chain/calls aggregate. Takes a block window (default 1000, capped 5000
-// server-side); returns the distinct group count and the busiest-first rows.
-// A cold store (before the all-events backfill) yields groups: 0, activity: [].
+// server-side). The totals cover the window even when activity is capped.
 export const chainEventsStatsQuery = (blocks: number = DEFAULT_CHAIN_EVENT_BLOCKS) =>
   queryOptions({
     queryKey: k("chain-events-stats", blocks),
@@ -3829,16 +3832,19 @@ export const chainEventsStatsQuery = (blocks: number = DEFAULT_CHAIN_EVENT_BLOCK
         signal,
       });
       const d = isRecord(res.data) ? res.data : {};
+      const activity = normalizeChainRows(
+        d.activity,
+        MAX_CHAIN_EVENT_GROUPS,
+        normalizeChainEventsStatsEntry,
+      );
       return {
         data: {
           window_blocks: firstFiniteNumber(d.window_blocks) ?? blocks,
-          groups: firstFiniteNumber(d.groups) ?? 0,
-          activity: normalizeChainRows(
-            d.activity,
-            MAX_CHAIN_EVENT_GROUPS,
-            normalizeChainEventsStatsEntry,
-          ),
-        } as ChainEventsStats,
+          groups: eventCount(d.groups) ?? activity.length,
+          total_events: eventCount(d.total_events),
+          total_groups: eventCount(d.total_groups),
+          activity,
+        } satisfies ChainEventsStats,
         meta: res.meta,
         url: res.url,
       } as ApiResult<ChainEventsStats>;

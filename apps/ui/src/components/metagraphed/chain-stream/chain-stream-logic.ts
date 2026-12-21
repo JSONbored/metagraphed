@@ -1,5 +1,10 @@
 import { isNoiseEvent } from "@/lib/metagraphed/chain-event-summary";
-import type { Block, ChainEvent, Extrinsic } from "@/lib/metagraphed/types";
+import {
+  MAX_CHAIN_EVENT_GROUPS,
+  type Block,
+  type ChainEvent,
+  type Extrinsic,
+} from "@/lib/metagraphed/types";
 import { formatPct } from "@/lib/metagraphed/format";
 
 /**
@@ -262,6 +267,8 @@ export function eventsFacts(
     | {
         window_blocks?: number | null;
         groups?: number | null;
+        total_events?: number | null;
+        total_groups?: number | null;
         activity?: readonly {
           pallet?: string | null;
           method?: string | null;
@@ -281,20 +288,31 @@ export function eventsFacts(
     ];
   }
   const activity = stats?.activity ?? [];
-  if (activity.length === 0) return [];
-  const total = activity.reduce((sum, row) => sum + (row.count ?? 0), 0);
+  if (activity.length === 0 && stats?.total_events == null) return [];
+  const total = stats?.total_events ?? activity.reduce((sum, row) => sum + (row.count ?? 0), 0);
+  const groups = stats?.total_groups ?? stats?.groups;
+  // A legacy response at the row cap cannot tell us whether any kinds
+  // were omitted. Avoid presenting a lower bound as an exact count.
+  const capped =
+    stats?.total_groups == null &&
+    Math.max(activity.length, stats?.groups ?? 0) >= MAX_CHAIN_EVENT_GROUPS;
+  const partial = stats?.total_events == null && (capped || (groups ?? 0) > activity.length);
   const blocks = stats?.window_blocks ?? null;
   const facts: Fact[] = [
     {
       key: "events",
       label: blocks ? `Events in ${fmt.count(blocks)} blocks` : "Events",
-      value: fmt.count(total),
+      value: partial ? `≥ ${fmt.count(total)}` : fmt.count(total),
     },
   ];
   const top = [...activity].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0];
   const label = top ? callLabel(top.pallet, top.method) : null;
-  if (stats?.groups != null) {
-    facts.push({ key: "kinds", label: "Distinct kinds", value: fmt.count(stats.groups) });
+  if (groups != null) {
+    facts.push({
+      key: "kinds",
+      label: "Distinct kinds",
+      value: capped ? `≥ ${fmt.count(groups)}` : fmt.count(groups),
+    });
   }
   if (label) facts.push({ key: "top", label: "Most frequent", value: label, kind: "text" });
   return facts;

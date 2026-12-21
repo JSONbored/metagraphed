@@ -180,6 +180,41 @@ describe("apiFetch", () => {
     } satisfies Partial<ApiError>);
   });
 
+  it.each([
+    ["/api/v1/chain-events", { count: 0, events: [] }],
+    ["/api/v1/export/chain-events", { count: 0, events: [] }],
+    ["/api/v1/chain-events/stats", { groups: 0, activity: [] }],
+  ] as const)("rejects an unavailable %s even without the header", async (path, empty) => {
+    const data = { ...empty, degraded: { reason: "tier_unavailable" } };
+    for (const payload of [data, { ok: true, data }]) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)));
+      await expect(apiFetch(path, { params: { cursor: "123" } })).rejects.toMatchObject({
+        name: "ApiError",
+        code: "data_tier_unavailable",
+        status: 200,
+        url: `https://api.metagraph.sh${path}`,
+      });
+    }
+  });
+
+  it("recognizes an in-band rate limit and keeps a measured quiet page usable", async () => {
+    const data = { count: 0, events: [], next_before: 123 };
+    const path = "/api/v1/chain-events";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ...data, degraded: { reason: "data_rate_limited" } })),
+    );
+    await expect(apiFetch(path)).rejects.toMatchObject({ status: 429, code: "data_rate_limited" });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data })));
+    await expect(apiFetch(path)).resolves.toMatchObject({ data });
+  });
+
+  it("leaves other resources' in-band degradation to their normalizers", async () => {
+    const data = { degraded: { reason: "tier_unavailable" } };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, data })));
+    await expect(apiFetch("/api/v1/chain/activity")).resolves.toMatchObject({ data });
+  });
+
   it("keeps an explicit error envelope more specific than the degraded header", async () => {
     vi.stubGlobal(
       "fetch",

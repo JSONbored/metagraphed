@@ -268,7 +268,7 @@ describe("extrinsicsFacts", () => {
 describe("eventsFacts", () => {
   const stats = {
     window_blocks: 1000,
-    groups: 54,
+    groups: 2,
     activity: [
       { pallet: "Balances", method: "Deposit", count: 114_553 },
       { pallet: "System", method: "ExtrinsicSuccess", count: 17_003 },
@@ -286,7 +286,30 @@ describe("eventsFacts", () => {
   it("names the most frequent kind and how many kinds there are", () => {
     const facts = eventsFacts(stats, fmt);
     expect(facts.find((f) => f.key === "top")?.value).toBe("Balances.Deposit");
-    expect(facts.find((f) => f.key === "kinds")?.value).toBe("54");
+    expect(facts.find((f) => f.key === "kinds")?.value).toBe("2");
+  });
+
+  it("uses the full window totals, including exactly 100 groups", () => {
+    const activity = Array.from({ length: 100 }, () => ({ count: 2 }));
+    for (const total_groups of [100, 130]) {
+      const total_events = total_groups * 2;
+      const facts = eventsFacts({ groups: 100, activity, total_events, total_groups }, fmt);
+      expect(facts[0]?.value).toBe(String(total_events));
+      expect(facts[1]?.value).toBe(String(total_groups));
+    }
+  });
+
+  it("labels an older capped response as a lower bound", () => {
+    const activity = Array.from({ length: 100 }, () => ({ count: 2 }));
+    const facts = eventsFacts({ groups: 100, activity }, fmt);
+    expect(facts[0]?.value).toBe("≥ 200");
+    expect(facts[1]?.value).toBe("≥ 100");
+    expect(eventsFacts({ ...stats, groups: 3 }, fmt)[0]?.value).toBe("≥ 131556");
+  });
+
+  it("shows a verified quiet window without inventing a most frequent kind", () => {
+    const facts = eventsFacts({ groups: 0, activity: [], total_events: 0, total_groups: 0 }, fmt);
+    expect(facts.map((fact) => fact.value)).toEqual(["0", "0"]);
   });
 
   it("is empty when the stats endpoint has nothing", () => {
