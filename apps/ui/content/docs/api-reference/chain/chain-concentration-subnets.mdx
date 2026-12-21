@@ -15,13 +15,13 @@ _openapi:
           concentration lens (emission, stake, entity_emission, entity_stake,
           validator_stake). The default lens is emission. Choose emission
           (default) or stake for per-UID distributions, entity_emission or
-          entity_stake to group by coldkey, or validator_stake for permitted
-          UIDs. Emission rankings exclude identified burn UIDs. Stake measures
-          metagraph voting weight. Outside Root it combines subnet alpha with
-          weighted Root stake. The same Root stake can contribute on several
-          subnets. For alpha ownership outside Root, use the subnet holders
-          endpoint. Emission measures one tempo in TAO on Root and in the
-          subnet's own alpha elsewhere. Sort by nakamoto_coefficient, gini,
+          entity_stake to group by controlling account, or validator_stake for
+          permitted UIDs. Emission rankings exclude identified burn UIDs. Stake
+          measures metagraph voting weight. Outside Root it combines subnet
+          alpha with weighted Root stake. The same Root stake can contribute on
+          several subnets. For alpha ownership outside Root, use the subnet
+          holders endpoint. Emission measures one tempo in TAO on Root and in
+          the subnet's own alpha elsewhere. Sort by nakamoto_coefficient, gini,
           holders, top_1pct_share, total, netuid (default nakamoto_coefficient).
           The default direction depends on the sort key. Use order to override
           it. Unmeasured distributions sort last in either direction. The limit
