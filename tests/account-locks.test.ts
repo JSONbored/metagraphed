@@ -4,7 +4,11 @@
 // state store behind the seam is proven by tests/state-census-reads.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { buildAccountLocks, loadAccountLocks } from "../src/account-locks.ts";
+import {
+  accountLockCard,
+  buildAccountLocks,
+  loadAccountLocks,
+} from "../src/account-locks.ts";
 import { selectedAccountLocksStore } from "../src/account-locks-store.ts";
 import { handleAccountLocks } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
@@ -250,8 +254,67 @@ describe("handleAccountLocks", () => {
     );
   });
 
+  test("a partial card keeps measured locks and marks the missing lending observation", async () => {
+    const res = await handleAccountLocks(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${COLDKEY}/locks`),
+      {
+        ACCOUNT_LOCKS_STORE: { rows: async () => [lockRow()] },
+      } as unknown as Env,
+      COLDKEY,
+    );
+    assert.equal(res.headers.get("x-metagraph-degraded"), "tier_unavailable");
+    const { data } = (await res.json()) as { data: Row };
+    assert.equal(data.lock_count, 1);
+    assert.equal(data.lending, null);
+  });
+
+  test("each observation can be available independently", async () => {
+    const lending = {
+      block_number: 9_768_079,
+      short_root_collateral: [],
+      root_stake_locked_totals: [],
+      flow_clocks: [],
+    };
+    const onlyLending = await accountLockCard(
+      { ACCOUNT_LENDING_STORE: { read: async () => lending } },
+      COLDKEY,
+    );
+    assert.deepEqual(onlyLending.lending, lending);
+    assert.equal(onlyLending.lock_count, null);
+    const onlyLocks = await accountLockCard(
+      {
+        ACCOUNT_LOCKS_STORE: { rows: async () => [lockRow()] },
+        ACCOUNT_LENDING_STORE: {
+          read: async () => {
+            throw new Error("unavailable");
+          },
+        },
+      },
+      COLDKEY,
+    );
+    assert.equal(onlyLocks.lending, null);
+    assert.equal(onlyLocks.lock_count, 1);
+  });
+
   test("a bound store serves the locks", async () => {
+    const lending = {
+      block_number: 9_768_079,
+      short_root_collateral: [
+        { hotkey: COLDKEY, netuid: 7, locked_rao: "9007199254740993" },
+      ],
+      root_stake_locked_totals: [
+        { hotkey: COLDKEY, locked_rao: "9007199254740993" },
+      ],
+      flow_clocks: [
+        {
+          netuid: 7,
+          short_opened_u64f64_bits: "18446744073709551617",
+          long_opened_u64f64_bits: null,
+        },
+      ],
+    };
     const env = {
+      ACCOUNT_LENDING_STORE: { read: async () => lending },
       ACCOUNT_LOCKS_STORE: {
         rows: async () => [lockRow(), lockRow({ kind: "OwnerLock" })],
       },
@@ -264,6 +327,7 @@ describe("handleAccountLocks", () => {
     assert.equal(res.status, 200);
     const body = (await res.json()) as Row;
     const data = body.data as Row;
+    assert.deepEqual(data.lending, lending);
     assert.equal(data.lock_count, 2);
     assert.equal(data.captured_at, CAPTURED_ISO);
     assert.equal((data.locks as Row[])[1].kind, "OwnerLock");

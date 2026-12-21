@@ -149,10 +149,7 @@ import {
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
 import { buildSubnetWeightMatrix } from "../../src/subnet-weight-matrix.ts";
-import {
-  buildAccountLocks,
-  loadAccountLocks,
-} from "../../src/account-locks.ts";
+import { accountLockCard } from "../../src/account-locks.ts";
 import {
   buildAccountAutostake,
   loadAccountAutostake,
@@ -3370,12 +3367,8 @@ export async function handleSubnetWeightMatrix(
   return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
-// GET /api/v1/accounts/{ss58}/locks (#13163): one account's conviction-lock
-// state, read through the native locks-store seam. Same ss58 validation as
-// the sibling account routes; no store bound -- today's deployed Workers --
-// or a failed read is the same schema-stable decline: an empty `locks` with
-// `lock_count: null`, never a zero count (an empty list is not a measured
-// lock-free account), marked as a tier fallback.
+// Keep each measured observation available even when the other store is
+// missing or still catching up. Never cache a partial card.
 export async function handleAccountLocks(
   request: Request,
   env: Env,
@@ -3388,8 +3381,7 @@ export async function handleAccountLocks(
       400,
     );
   }
-  const rows = await loadAccountLocks(env, ss58);
-  const data = buildAccountLocks(rows, ss58);
+  const data = await accountLockCard(env, ss58);
   const response = await envelopeResponse(
     request,
     {
@@ -3402,7 +3394,9 @@ export async function handleAccountLocks(
     },
     "short",
   );
-  return rows === null ? markDataApiTierFallbackResponse(response) : response;
+  return data.lock_count === null || data.lending === null
+    ? markDataApiTierFallbackResponse(response)
+    : response;
 }
 
 // GET /api/v1/accounts/{ss58}/autostake: one account's autostake

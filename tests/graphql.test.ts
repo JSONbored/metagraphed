@@ -26464,6 +26464,10 @@ describe("graphql — account_locks (#13163)", () => {
   const SELECTION = `{ account_locks(ss58: "${COLDKEY}") {
       schema_version ss58 lock_count captured_at
       locks { hotkey netuid kind amount maturity_block captured_at }
+      lending { block_number short_root_collateral { hotkey netuid locked_rao }
+        root_stake_locked_totals { hotkey locked_rao }
+        flow_clocks { netuid short_opened_u64f64_bits long_opened_u64f64_bits }
+      }
     } }`;
 
   test("no bound store resolves to the schema-stable decline, never null", async () => {
@@ -26478,11 +26482,29 @@ describe("graphql — account_locks (#13163)", () => {
       lock_count: null,
       captured_at: null,
       locks: [],
+      lending: null,
     });
   });
 
   test("a bound store serves the locks", async () => {
+    const lending = {
+      block_number: 9_768_079,
+      short_root_collateral: [
+        { hotkey: COLDKEY, netuid: 7, locked_rao: "9007199254740993" },
+      ],
+      root_stake_locked_totals: [
+        { hotkey: COLDKEY, locked_rao: "9007199254740993" },
+      ],
+      flow_clocks: [
+        {
+          netuid: 7,
+          short_opened_u64f64_bits: "18446744073709551617",
+          long_opened_u64f64_bits: null,
+        },
+      ],
+    };
     const env = {
+      ACCOUNT_LENDING_STORE: { read: async () => lending },
       ACCOUNT_LOCKS_STORE: {
         rows: async () => [
           {
@@ -26499,6 +26521,7 @@ describe("graphql — account_locks (#13163)", () => {
     const { status, body } = await gql(SELECTION, env);
     assert.equal(status, 200);
     assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.account_locks.lending, lending);
     assert.equal(body.data.account_locks.lock_count, 1);
     assert.deepEqual(body.data.account_locks.locks, [
       {

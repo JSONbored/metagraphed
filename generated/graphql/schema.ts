@@ -13627,11 +13627,16 @@ type RootClaimBasketClaims {
 }
 
 """
-One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.
+One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.
 """
 type AccountLocks {
   schema_version: Int!
   ss58: String!
+
+  """
+  Null until a complete matching observation is available. Independent of the lock census.
+  """
+  lending: AccountLending
 
   """
   How many locks this account holds -- \`locks.length\`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement.
@@ -13641,6 +13646,51 @@ type AccountLocks {
 
   """The account's locks, ordered by (netuid, hotkey, kind)."""
   locks: [StakeLock!]!
+}
+
+type AccountLending {
+  """Finalized block shared by all four Lending storage maps."""
+  block_number: Int!
+  short_root_collateral: [ShortRootCollateral!]!
+
+  """
+  The same collateral summed across subnets for each hotkey. Count it only once.
+  """
+  root_stake_locked_totals: [RootStakeLockedTotal!]!
+  flow_clocks: [LendingFlowClock!]!
+}
+
+type ShortRootCollateral {
+  netuid: Int!
+  hotkey: String!
+
+  """
+  Root stake locked as short collateral, in rao. This stake remains part of the account's root stake.
+  """
+  locked_rao: String!
+}
+
+type RootStakeLockedTotal {
+  hotkey: String!
+
+  """
+  Root stake locked as short collateral, in rao. This stake remains part of the account's root stake.
+  """
+  locked_rao: String!
+}
+
+type LendingFlowClock {
+  netuid: Int!
+
+  """
+  Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position.
+  """
+  short_opened_u64f64_bits: String
+
+  """
+  Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position.
+  """
+  long_opened_u64f64_bits: String
 }
 
 """

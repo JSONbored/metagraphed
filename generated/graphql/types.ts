@@ -652,6 +652,16 @@ export type AccountLabel = {
   url?: Maybe<Scalars['String']['output']>;
 };
 
+export type AccountLending = {
+  __typename?: 'AccountLending';
+  /** Finalized block shared by all four Lending storage maps. */
+  block_number: Scalars['Int']['output'];
+  flow_clocks: Array<LendingFlowClock>;
+  /** The same collateral summed across subnets for each hotkey. Count it only once. */
+  root_stake_locked_totals: Array<RootStakeLockedTotal>;
+  short_root_collateral: Array<ShortRootCollateral>;
+};
+
 export type AccountList = {
   __typename?: 'AccountList';
   block_number?: Maybe<Scalars['Int']['output']>;
@@ -670,10 +680,12 @@ export type AccountList = {
   total: Scalars['Int']['output'];
 };
 
-/** One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks. */
+/** One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
 export type AccountLocks = {
   __typename?: 'AccountLocks';
   captured_at?: Maybe<Scalars['String']['output']>;
+  /** Null until a complete matching observation is available. Independent of the lock census. */
+  lending?: Maybe<AccountLending>;
   /** How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement. */
   lock_count?: Maybe<Scalars['Int']['output']>;
   /** The account's locks, ordered by (netuid, hotkey, kind). */
@@ -4907,6 +4919,15 @@ export type LaneAlarmFeed = {
   generated_at: Scalars['String']['output'];
 };
 
+export type LendingFlowClock = {
+  __typename?: 'LendingFlowClock';
+  /** Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position. */
+  long_opened_u64f64_bits?: Maybe<Scalars['String']['output']>;
+  netuid: Scalars['Int']['output'];
+  /** Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position. */
+  short_opened_u64f64_bits?: Maybe<Scalars['String']['output']>;
+};
+
 export type LiveBasketHolding = {
   __typename?: 'LiveBasketHolding';
   /** Alpha held, in raw units (TAO in rao on netuid 0). */
@@ -8332,6 +8353,13 @@ export type RootClaimType = {
   subnets?: Maybe<Array<Scalars['Int']['output']>>;
 };
 
+export type RootStakeLockedTotal = {
+  __typename?: 'RootStakeLockedTotal';
+  hotkey: Scalars['String']['output'];
+  /** Root stake locked as short collateral, in rao. This stake remains part of the account's root stake. */
+  locked_rao: Scalars['String']['output'];
+};
+
 export type RpcPool = {
   __typename?: 'RpcPool';
   best_endpoint_id?: Maybe<Scalars['String']['output']>;
@@ -8643,6 +8671,14 @@ export type SelfHealthLane = {
   detail?: Maybe<Scalars['String']['output']>;
   lane: Scalars['String']['output'];
   verdict: Scalars['String']['output'];
+};
+
+export type ShortRootCollateral = {
+  __typename?: 'ShortRootCollateral';
+  hotkey: Scalars['String']['output'];
+  /** Root stake locked as short collateral, in rao. This stake remains part of the account's root stake. */
+  locked_rao: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
 };
 
 export type SourceSnapshotList = {
@@ -12240,6 +12276,7 @@ export type ResolversTypes = ResolversObject<{
   AccountIdentityHistoryEntry: ResolverTypeWrapper<AccountIdentityHistoryEntry>;
   AccountKeyLineage: ResolverTypeWrapper<AccountKeyLineage>;
   AccountLabel: ResolverTypeWrapper<AccountLabel>;
+  AccountLending: ResolverTypeWrapper<AccountLending>;
   AccountList: ResolverTypeWrapper<AccountList>;
   AccountLocks: ResolverTypeWrapper<AccountLocks>;
   AccountModuleCall: ResolverTypeWrapper<AccountModuleCall>;
@@ -12539,6 +12576,7 @@ export type ResolversTypes = ResolversObject<{
   LaneAlarmCleared: ResolverTypeWrapper<LaneAlarmCleared>;
   LaneAlarmEntry: ResolverTypeWrapper<LaneAlarmEntry>;
   LaneAlarmFeed: ResolverTypeWrapper<LaneAlarmFeed>;
+  LendingFlowClock: ResolverTypeWrapper<LendingFlowClock>;
   LiveBasketHolding: ResolverTypeWrapper<LiveBasketHolding>;
   LiveBasketSummary: ResolverTypeWrapper<LiveBasketSummary>;
   LiveBetaPricing: ResolverTypeWrapper<LiveBetaPricing>;
@@ -12608,6 +12646,7 @@ export type ResolversTypes = ResolversObject<{
   RootClaimEntry: ResolverTypeWrapper<RootClaimEntry>;
   RootClaimHotkey: ResolverTypeWrapper<RootClaimHotkey>;
   RootClaimType: ResolverTypeWrapper<RootClaimType>;
+  RootStakeLockedTotal: ResolverTypeWrapper<RootStakeLockedTotal>;
   RpcPool: ResolverTypeWrapper<RpcPool>;
   RpcPoolEndpoints: ResolverTypeWrapper<RpcPoolEndpoints>;
   RpcUsage: ResolverTypeWrapper<RpcUsage>;
@@ -12631,6 +12670,7 @@ export type ResolversTypes = ResolversObject<{
   SelfHealthComponentView: ResolverTypeWrapper<SelfHealthComponentView>;
   SelfHealthDay: ResolverTypeWrapper<SelfHealthDay>;
   SelfHealthLane: ResolverTypeWrapper<SelfHealthLane>;
+  ShortRootCollateral: ResolverTypeWrapper<ShortRootCollateral>;
   SourceSnapshotList: ResolverTypeWrapper<SourceSnapshotList>;
   SourceSnapshotsArtifactSources: ResolverTypeWrapper<SourceSnapshotsArtifactSources>;
   SourceSnapshotsArtifactSummary: ResolverTypeWrapper<SourceSnapshotsArtifactSummary>;
@@ -12896,6 +12936,7 @@ export type ResolversParentTypes = ResolversObject<{
   AccountIdentityHistoryEntry: AccountIdentityHistoryEntry;
   AccountKeyLineage: AccountKeyLineage;
   AccountLabel: AccountLabel;
+  AccountLending: AccountLending;
   AccountList: AccountList;
   AccountLocks: AccountLocks;
   AccountModuleCall: AccountModuleCall;
@@ -13194,6 +13235,7 @@ export type ResolversParentTypes = ResolversObject<{
   LaneAlarmCleared: LaneAlarmCleared;
   LaneAlarmEntry: LaneAlarmEntry;
   LaneAlarmFeed: LaneAlarmFeed;
+  LendingFlowClock: LendingFlowClock;
   LiveBasketHolding: LiveBasketHolding;
   LiveBasketSummary: LiveBasketSummary;
   LiveBetaPricing: LiveBetaPricing;
@@ -13262,6 +13304,7 @@ export type ResolversParentTypes = ResolversObject<{
   RootClaimEntry: RootClaimEntry;
   RootClaimHotkey: RootClaimHotkey;
   RootClaimType: RootClaimType;
+  RootStakeLockedTotal: RootStakeLockedTotal;
   RpcPool: RpcPool;
   RpcPoolEndpoints: RpcPoolEndpoints;
   RpcUsage: RpcUsage;
@@ -13285,6 +13328,7 @@ export type ResolversParentTypes = ResolversObject<{
   SelfHealthComponentView: SelfHealthComponentView;
   SelfHealthDay: SelfHealthDay;
   SelfHealthLane: SelfHealthLane;
+  ShortRootCollateral: ShortRootCollateral;
   SourceSnapshotList: SourceSnapshotList;
   SourceSnapshotsArtifactSources: SourceSnapshotsArtifactSources;
   SourceSnapshotsArtifactSummary: SourceSnapshotsArtifactSummary;
@@ -13964,6 +14008,13 @@ export type AccountLabelResolvers<ContextType = GqlContext, ParentType extends R
   url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
+export type AccountLendingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountLending'] = ResolversParentTypes['AccountLending']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  flow_clocks?: Resolver<Array<ResolversTypes['LendingFlowClock']>, ParentType, ContextType>;
+  root_stake_locked_totals?: Resolver<Array<ResolversTypes['RootStakeLockedTotal']>, ParentType, ContextType>;
+  short_root_collateral?: Resolver<Array<ResolversTypes['ShortRootCollateral']>, ParentType, ContextType>;
+}>;
+
 export type AccountListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountList'] = ResolversParentTypes['AccountList']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -13978,6 +14029,7 @@ export type AccountListResolvers<ContextType = GqlContext, ParentType extends Re
 
 export type AccountLocksResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountLocks'] = ResolversParentTypes['AccountLocks']> = ResolversObject<{
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  lending?: Resolver<Maybe<ResolversTypes['AccountLending']>, ParentType, ContextType>;
   lock_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   locks?: Resolver<Array<ResolversTypes['StakeLock']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17062,6 +17114,12 @@ export type LaneAlarmFeedResolvers<ContextType = GqlContext, ParentType extends 
   generated_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type LendingFlowClockResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LendingFlowClock'] = ResolversParentTypes['LendingFlowClock']> = ResolversObject<{
+  long_opened_u64f64_bits?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  short_opened_u64f64_bits?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type LiveBasketHoldingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LiveBasketHolding'] = ResolversParentTypes['LiveBasketHolding']> = ResolversObject<{
   alpha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -18184,6 +18242,11 @@ export type RootClaimTypeResolvers<ContextType = GqlContext, ParentType extends 
   subnets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
 
+export type RootStakeLockedTotalResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RootStakeLockedTotal'] = ResolversParentTypes['RootStakeLockedTotal']> = ResolversObject<{
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  locked_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type RpcPoolResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RpcPool'] = ResolversParentTypes['RpcPool']> = ResolversObject<{
   best_endpoint_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   eligible_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -18410,6 +18473,12 @@ export type SelfHealthLaneResolvers<ContextType = GqlContext, ParentType extends
   detail?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   lane?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   verdict?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ShortRootCollateralResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ShortRootCollateral'] = ResolversParentTypes['ShortRootCollateral']> = ResolversObject<{
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  locked_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SourceSnapshotListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SourceSnapshotList'] = ResolversParentTypes['SourceSnapshotList']> = ResolversObject<{
@@ -20921,6 +20990,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountIdentityHistoryEntry?: AccountIdentityHistoryEntryResolvers<ContextType>;
   AccountKeyLineage?: AccountKeyLineageResolvers<ContextType>;
   AccountLabel?: AccountLabelResolvers<ContextType>;
+  AccountLending?: AccountLendingResolvers<ContextType>;
   AccountList?: AccountListResolvers<ContextType>;
   AccountLocks?: AccountLocksResolvers<ContextType>;
   AccountModuleCall?: AccountModuleCallResolvers<ContextType>;
@@ -21216,6 +21286,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   LaneAlarmCleared?: LaneAlarmClearedResolvers<ContextType>;
   LaneAlarmEntry?: LaneAlarmEntryResolvers<ContextType>;
   LaneAlarmFeed?: LaneAlarmFeedResolvers<ContextType>;
+  LendingFlowClock?: LendingFlowClockResolvers<ContextType>;
   LiveBasketHolding?: LiveBasketHoldingResolvers<ContextType>;
   LiveBasketSummary?: LiveBasketSummaryResolvers<ContextType>;
   LiveBetaPricing?: LiveBetaPricingResolvers<ContextType>;
@@ -21284,6 +21355,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   RootClaimEntry?: RootClaimEntryResolvers<ContextType>;
   RootClaimHotkey?: RootClaimHotkeyResolvers<ContextType>;
   RootClaimType?: RootClaimTypeResolvers<ContextType>;
+  RootStakeLockedTotal?: RootStakeLockedTotalResolvers<ContextType>;
   RpcPool?: RpcPoolResolvers<ContextType>;
   RpcPoolEndpoints?: RpcPoolEndpointsResolvers<ContextType>;
   RpcUsage?: RpcUsageResolvers<ContextType>;
@@ -21307,6 +21379,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SelfHealthComponentView?: SelfHealthComponentViewResolvers<ContextType>;
   SelfHealthDay?: SelfHealthDayResolvers<ContextType>;
   SelfHealthLane?: SelfHealthLaneResolvers<ContextType>;
+  ShortRootCollateral?: ShortRootCollateralResolvers<ContextType>;
   SourceSnapshotList?: SourceSnapshotListResolvers<ContextType>;
   SourceSnapshotsArtifactSources?: SourceSnapshotsArtifactSourcesResolvers<ContextType>;
   SourceSnapshotsArtifactSummary?: SourceSnapshotsArtifactSummaryResolvers<ContextType>;

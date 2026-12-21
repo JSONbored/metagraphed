@@ -31,10 +31,69 @@ export const StakeLockSchema = z
     "One conviction lock of an account: the hotkey and subnet it binds, its variant, the locked amount, its maturity and the capture stamp.",
   );
 
+const lockedRao = z
+  .string()
+  .regex(/^(0|[1-9][0-9]{0,19})$/)
+  .describe(
+    "Root stake locked as short collateral, in rao. This stake remains part of the account's root stake.",
+  );
+
+export const ShortRootCollateralSchema = z
+  .object({
+    netuid: z.int().min(0).max(65535),
+    hotkey: z.string(),
+    locked_rao: lockedRao,
+  })
+  .strict();
+
+export const RootStakeLockedTotalSchema = z
+  .object({
+    hotkey: z.string(),
+    locked_rao: lockedRao,
+  })
+  .strict();
+
+const flowClock = z
+  .string()
+  .regex(/^(0|[1-9][0-9]*)$/)
+  .nullable()
+  .describe(
+    "Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position.",
+  );
+
+export const LendingFlowClockSchema = z
+  .object({
+    netuid: z.int().min(0).max(65535),
+    short_opened_u64f64_bits: flowClock,
+    long_opened_u64f64_bits: flowClock,
+  })
+  .strict();
+
+export const AccountLendingSchema = z
+  .object({
+    block_number: z
+      .int()
+      .min(0)
+      .describe("Finalized block shared by all four Lending storage maps."),
+    short_root_collateral: z.array(ShortRootCollateralSchema),
+    root_stake_locked_totals: z
+      .array(RootStakeLockedTotalSchema)
+      .describe(
+        "The same collateral summed across subnets for each hotkey. Count it only once.",
+      ),
+    flow_clocks: z.array(LendingFlowClockSchema),
+  })
+  .strict();
+
 export const AccountLocksArtifactSchema = z
   .object({
     schema_version: z.int(),
     ss58: z.string(),
+    lending: AccountLendingSchema.nullable()
+      .optional()
+      .describe(
+        "Null until a complete matching observation is available. Independent of the lock census.",
+      ),
     /**
      * NULL IS THE DECLINE: an unbound store, or a census that has not run.
      * 0 is published only with the census read that measured it (its stamp
@@ -54,5 +113,5 @@ export const AccountLocksArtifactSchema = z
   })
   .strict()
   .describe(
-    "One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.",
+    "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
   );

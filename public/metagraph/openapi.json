@@ -1186,6 +1186,29 @@
         "value": {
           "data": {
             "captured_at": "2026-06-01T00:00:00.000Z",
+            "lending": {
+              "block_number": 5000000,
+              "flow_clocks": [
+                {
+                  "long_opened_u64f64_bits": "1250000000000",
+                  "netuid": 7,
+                  "short_opened_u64f64_bits": "1250000000000"
+                }
+              ],
+              "root_stake_locked_totals": [
+                {
+                  "hotkey": "example",
+                  "locked_rao": "1844674407370955161"
+                }
+              ],
+              "short_root_collateral": [
+                {
+                  "hotkey": "example",
+                  "locked_rao": "1844674407370955161",
+                  "netuid": 7
+                }
+              ]
+            },
             "lock_count": 1,
             "locks": [
               {
@@ -22658,15 +22681,55 @@
         ],
         "type": "object"
       },
+      "AccountLending": {
+        "additionalProperties": false,
+        "properties": {
+          "block_number": {
+            "description": "Finalized block shared by all four Lending storage maps.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "flow_clocks": {
+            "items": { "$ref": "#/components/schemas/LendingFlowClock" },
+            "type": "array"
+          },
+          "root_stake_locked_totals": {
+            "description": "The same collateral summed across subnets for each hotkey. Count it only once.",
+            "items": { "$ref": "#/components/schemas/RootStakeLockedTotal" },
+            "type": "array"
+          },
+          "short_root_collateral": {
+            "items": { "$ref": "#/components/schemas/ShortRootCollateral" },
+            "type": "array"
+          }
+        },
+        "required": [
+          "block_number",
+          "short_root_collateral",
+          "root_stake_locked_totals",
+          "flow_clocks"
+        ],
+        "type": "object"
+      },
       "AccountLocksArtifact": {
         "additionalProperties": false,
-        "description": "One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.",
+        "description": "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
         "properties": {
           "captured_at": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "lending": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountLending" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until a complete matching observation is available. Independent of the lock census."
           },
           "lock_count": {
             "anyOf": [
@@ -50362,6 +50425,46 @@
         ],
         "type": "object"
       },
+      "LendingFlowClock": {
+        "additionalProperties": false,
+        "properties": {
+          "long_opened_u64f64_bits": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position."
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "short_opened_u64f64_bits": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position."
+          }
+        },
+        "required": [
+          "netuid",
+          "short_opened_u64f64_bits",
+          "long_opened_u64f64_bits"
+        ],
+        "type": "object"
+      },
       "LineageArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -56267,6 +56370,24 @@
         ],
         "type": "object"
       },
+      "RootStakeLockedTotal": {
+        "additionalProperties": false,
+        "properties": {
+          "hotkey": {
+            "type": "string"
+          },
+          "locked_rao": {
+            "description": "Root stake locked as short collateral, in rao. This stake remains part of the account's root stake.",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hotkey",
+          "locked_rao"
+        ],
+        "type": "object"
+      },
       "RpcEndpointsArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -58685,6 +58806,30 @@
           "count",
           "results",
           "model"
+        ],
+        "type": "object"
+      },
+      "ShortRootCollateral": {
+        "additionalProperties": false,
+        "properties": {
+          "hotkey": {
+            "type": "string"
+          },
+          "locked_rao": {
+            "description": "Root stake locked as short collateral, in rao. This stake remains part of the account's root stake.",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "hotkey",
+          "locked_rao"
         ],
         "type": "object"
       },
@@ -88524,7 +88669,7 @@
     },
     "/api/v1/accounts/{ss58}/locks": {
       "get": {
-        "description": "Fetch one account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (SubtensorModule.Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants, spelled as the chain spells them), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Served live from the locks store; until the engine's lock capture lands the state holds no rows and the response is the schema-stable decline — an empty locks array with lock_count null, never 0, because an empty list is not a measured lock-free account. Returns 400 on invalid ss58.",
+        "description": "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
         "operationId": "accountLocks",
         "parameters": [
           {
@@ -88601,7 +88746,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch one account's conviction-lock state",
+        "summary": "Fetch conviction locks and Lending collateral for one account",
         "tags": [
           "accounts"
         ],

@@ -1738,7 +1738,7 @@ import {
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
 import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
-import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
+import { accountLockCard } from "./account-locks.ts";
 import {
   buildAccountAutostake,
   loadAccountAutostake,
@@ -10092,18 +10092,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_account_locks",
-    title: "Get an account's conviction-lock state",
+    title: "Get account locks and Lending collateral",
     description:
-      "Fetch one account's conviction-lock state (#13163): each lock's " +
-      "hotkey, subnet, variant (SubtensorModule.Lock / HotkeyLock / " +
-      "DecayingLock / OwnerLock and their decaying variants, spelled as the " +
-      "chain spells them), locked amount (u64 atomic units as a decimal " +
-      "string) and maturity block with its capture stamp, ordered by " +
-      "(netuid, hotkey, kind). Until the engine's lock capture lands, the " +
-      "state holds no rows and the response is the schema-stable decline: " +
-      "an empty locks array with lock_count NULL -- never 0, because an " +
-      "empty list is not a measured lock-free account. Mirrors GET " +
-      "/api/v1/accounts/{ss58}/locks.",
+      "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. Mirrors GET /api/v1/accounts/{ss58}/locks.",
     inputSchema: inputJsonSchema(GetAccountLocksInputSchema),
     async handler(
       args: z.infer<typeof GetAccountLocksInputSchema>,
@@ -10114,7 +10105,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const ss58 = requireSs58(args);
       // Same loadAccountLocks -> buildAccountLocks decline contract the REST
       // handler and the GraphQL resolver share.
-      return buildAccountLocks(await loadAccountLocks(ctx.env, ss58), ss58);
+      return accountLockCard(ctx.env, ss58);
     },
   },
   {
