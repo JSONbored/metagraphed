@@ -7234,7 +7234,7 @@ type EmissionPipelineChainState {
   tao_removal: ChainStateTaoRemoval
 
   """
-  SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+): the annual tax, in basis points, taken each block from every non-root subnet's TAO and alpha reserves at a matched fraction, so the pool price does not move. 0 is off. Null when the stored value is unreadable; absent on older captures.
+  SubtensorModule.PoolLiquidityTaxBps at this block (runtime 508+), expressed as an annual rate in basis points. The chain takes the same prorated fraction of TAO and alpha reserves each block from eligible non-root pools. Zero means off. An unreadable or out-of-range value is null. Older captures omit the field.
   """
   pool_liquidity_tax_bps: Int
 
@@ -10844,7 +10844,7 @@ type SubnetEmissionDecomposition {
   ineligible_reason: String
 
   """
-  SubtensorModule.SubnetMovingPrice in TAO -- the EMA of the subnet's alpha price and stage 1's raw input. Published unnormalized because it is the quantity the runtime compares when deciding which subnet to deregister; emission_share divides it by the sum across subnets, so a caller cannot recover it from anything else here. Null for a subnet with no positive moving price (root, and the never-emitted set).
+  SubtensorModule.SubnetMovingPrice at chain_state.block, the moving average price in TAO per alpha used for deregistration. Null when no positive moving price was recorded. Runtime 600 and later use the maturity-adjusted effective price to reconstruct emission_share when available. This field retains the raw moving price.
   """
   moving_price: Float
 
