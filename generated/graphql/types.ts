@@ -2433,7 +2433,7 @@ export type ChainSample = {
   /** BlockEmission, in rao. */
   block_emission?: Maybe<Scalars['String']['output']>;
   block_number: Scalars['Int']['output'];
-  /** EmissionBarRank: the flow rank a subnet must reach to receive emission. */
+  /** EmissionBarRank selects the share used to set the price gate bar. A positive value chooses the Nth largest positive share. Zero selects cumulative mass. Null means no reading. */
   emission_bar_rank?: Maybe<Scalars['String']['output']>;
   /** FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64). */
   flow_ema_smoothing_factor?: Maybe<Scalars['String']['output']>;
@@ -2454,6 +2454,7 @@ export type ChainSample = {
   observed_at: Scalars['String']['output'];
   /** The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao. */
   root_basket_nav?: Maybe<Scalars['String']['output']>;
+  /** Runtime version in the block's post-state. Null when the version was not captured. */
   spec_version?: Maybe<Scalars['Int']['output']>;
   /** The beta index's stake level (get_beta_index), exact. */
   stake_index?: Maybe<Scalars['String']['output']>;

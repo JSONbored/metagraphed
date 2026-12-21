@@ -10133,7 +10133,7 @@ export interface components {
             /** @description BlockEmission, in rao. */
             block_emission: string | null;
             block_number: number;
-            /** @description EmissionBarRank: the flow rank a subnet must reach to receive emission. */
+            /** @description EmissionBarRank selects the share used to set the price gate bar. A positive value chooses the Nth largest positive share. Zero selects cumulative mass. Null means no reading. */
             emission_bar_rank: string | null;
             /** @description FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64). */
             flow_ema_smoothing_factor: string | null;
@@ -10154,6 +10154,7 @@ export interface components {
             observed_at: string;
             /** @description The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao. */
             root_basket_nav: string | null;
+            /** @description Runtime version in the block's post-state. Null when the version was not captured. */
             spec_version: number | null;
             /** @description The beta index's stake level (get_beta_index), exact. */
             stake_index: string | null;
