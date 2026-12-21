@@ -2173,7 +2173,7 @@ export interface paths {
         };
         /**
          * Fetch the emission pipeline decomposed per subnet
-         * @description Fetch the Finney emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the gate input (equal to the price share since Finney 506), the post-Hill-gate share, SubnetEmissionEnabled, the reconstructed final share of block emission, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the gate input, and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. From runtime 509, `emission_gate` carries the pinned runtime inspection when captured, with exact prices, maturity inputs in rao, both multipliers, flow rank and final weight. The runtime's `final_weight` is distinct from the reconstructed `final_share`. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item or runtime method behind it; every value is pinned to `chain_state.block`; and the aggregate and individual share checks are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.
+         * @description Fetch the Finney emission pipeline decomposed per subnet (#8744): stage 1's price share, MinerBurned, the gate input (equal to the price share since Finney 506), the post-Hill-gate share, SubnetEmissionEnabled, the reconstructed final share of block emission, the gate's give-or-take (`gate_delta`), `distance_to_bar` measured against the gate input, and the TAO split -- `tao_in_emission` (pool liquidity injection) vs `excess_tao` (chain buys), their `tao_total`, and `liquidity_fraction`. Plus the network aggregate and the issuance-derived block emission. From runtime 509, `credited_flow` reports exact net, unmatured and credited rao with flow rank. `chain_state.flow_params` reports the effective flow settings when available. `emission_gate` carries the pinned runtime inspection when captured, with exact prices, maturity inputs in rao, both multipliers, flow rank and final weight. The runtime's `final_weight` is distinct from the reconstructed `final_share`. `field_sources` gives each field its kind (measured|reconstructed) and, for measurements, the storage item or runtime method behind it; every value is pinned to `chain_state.block`; and the aggregate and individual share checks are evaluated on the rows being served, so `verification.verified: false` means the response is not defensible and must not be used. `emission_enabled` is published rather than inferred because a deeply gated ENABLED subnet and a disabled one both read `final_share: 0`. The two TAO channels are point samples at that block -- measured across 14 consecutive blocks they move a few rao and `liquidity_fraction` varies by ~1e-5, so no rollup exists or is needed. ?netuid filters the subnet list and deliberately leaves the aggregate network-wide. Served live (no static file); 503 when the capture carries no pinned block, because an unverifiable decomposition is worse than none.
          */
         get: operations["emissionPipeline"];
         put?: never;
@@ -3033,7 +3033,7 @@ export interface paths {
         };
         /**
          * List per-subnet validator and economic metrics
-         * @description List per-subnet validator and economic metrics (counts, stake, registration cost, alpha price, alpha market-cap proxy, alpha FDV proxy, emission share, and registration block height). Default order is the legacy price share descending. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. Filter by netuid/registration_allowed, search by name/slug, and sort with `sort=<field>&order=asc|desc` — the two are separate parameters (e.g. `?sort=alpha_market_cap_tao&order=desc` or `?sort=block&order=asc`), NOT a combined `field:desc` token. Per-subnet recipient-class economics (who the emission actually goes to -- validators, miners, the burn sink, in alpha and derived USD per day) are NOT here: /subnets/{netuid}/emission-split/history measures that split per day; never reconstruct it from an assumed constant. Registry screening signals (repo health via github_commits_weekly/github_last_push_at, testnet lineage via also_on, the declared miner hardware floor via gpu_required/min_vram_gb) are also NOT here: /api/v1/subnets serves them in bulk behind its fields= projection, e.g. ?fields=netuid,github_commits_weekly,also_on,gpu_required.
+         * @description List per-subnet validator and economic metrics (counts, stake, registration cost, alpha price, alpha market-cap proxy, alpha FDV proxy, emission share, and registration block height). Default order is the legacy price share descending. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. From runtime 509, `credited_flow` gives exact net, unmatured and credited rao per active non-root subnet. `chain_state.flow_params` gives the effective runtime settings when captured. Filter by netuid/registration_allowed, search by name/slug, and sort with `sort=<field>&order=asc|desc` — the two are separate parameters (e.g. `?sort=alpha_market_cap_tao&order=desc` or `?sort=block&order=asc`), NOT a combined `field:desc` token. Per-subnet recipient-class economics (who the emission actually goes to -- validators, miners, the burn sink, in alpha and derived USD per day) are NOT here: /subnets/{netuid}/emission-split/history measures that split per day; never reconstruct it from an assumed constant. Registry screening signals (repo health via github_commits_weekly/github_last_push_at, testnet lineage via also_on, the declared miner hardware floor via gpu_required/min_vram_gb) are also NOT here: /api/v1/subnets serves them in bulk behind its fields= projection, e.g. ?fields=netuid,github_commits_weekly,also_on,gpu_required.
          */
         get: operations["economics"];
         put?: never;
@@ -10323,6 +10323,31 @@ export interface components {
             emission_price_gate_enabled?: boolean | null;
             /** @description SubtensorModule.FlowPriceMaturityLambda at this block (runtime 509+, U64F64). Null when unset. The runtime default is 0. */
             emission_price_maturity_lambda?: number | null;
+            /** @description Effective parameters from SubnetInfoRuntimeApi.get_flow_params at chain_state.block from runtime 509. Fixed-point values and u64 integers are exact decimal strings. Omitted when unavailable. */
+            flow_params?: {
+                bar_quantile: string;
+                bar_rank: number;
+                burn_bonus_bps: string;
+                cover_cap_bps: string;
+                /** @description Credited flow decay period in blocks. */
+                decay_rate: string;
+                flow_gate_enabled: boolean;
+                flow_lock_bonus_bps: string;
+                /** @description Effective price gate exponent including the runtime default. */
+                gate_exponent: string;
+                /** @description Purchase maturity period in blocks. */
+                maturity_rate: string;
+                pending_cover_bps: string;
+                price_gate_enabled: boolean;
+                /** @description Strength of the moving price maturity discount. */
+                price_maturity_lambda: string;
+                /** @description Minimum interest duration in blocks on voluntary short close. */
+                short_min_hold: string;
+                /** @description First block of forward-only flow accounting, null when unset. */
+                start_block: string | null;
+                /** @description Flow gate temperature in ranks. */
+                temperature: string;
+            };
             /** @description Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
             lending?: {
                 buy_longing_enabled: boolean;
@@ -11649,6 +11674,16 @@ export interface components {
             subnets: {
                 alpha_in_emission: number | null;
                 alpha_out_emission: number | null;
+                credited_flow?: {
+                    /** @description R, signed credited flow in rao from the runtime's saturating N minus U calculation (I96F32), before any ranking normalization. */
+                    credited_rao: string;
+                    /** @description One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking. */
+                    flow_rank: number;
+                    /** @description N, signed decaying net traded rao as an exact integer. */
+                    net_rao: string;
+                    /** @description U, unmatured flow including pending covers in rao (unsigned Q64.64). */
+                    unmatured_rao: string;
+                } | null;
                 /** @description weighted_share / theta. Null when the bar is unset. */
                 distance_to_bar: number | null;
                 /** @description PUBLISHED, NOT INFERRED. A subnet far enough below the bar has its gated share underflow to exactly 0, so an enabled-but-deeply-gated subnet and a disabled one both read final_share: 0 -- this flag is the only thing that separates them. */
@@ -15823,6 +15858,17 @@ export interface components {
             /** @description Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate. */
             basket_sell_rate_u64f64?: string;
             block?: number | null;
+            /** @description SubnetInfoRuntimeApi.get_all_credited_flow at chain_state.block from runtime 509. Covers active non-root subnets even with the flow gate disabled. A missing inspection is unknown. */
+            credited_flow?: {
+                /** @description R, signed credited flow in rao from the runtime's saturating N minus U calculation (I96F32), before any ranking normalization. */
+                credited_rao: string;
+                /** @description One-based rank among emission-enabled subnets with positive post-price-gate weight, even with the flow gate off. Zero means unranked. Runtime 509 ranks signed credited flow directly. Runtime 600 divides it by the square root of the pool TAO reserve before ranking. */
+                flow_rank: number;
+                /** @description N, signed decaying net traded rao as an exact integer. */
+                net_rao: string;
+                /** @description U, unmatured flow including pending covers in rao (unsigned Q64.64). */
+                unmatured_rao: string;
+            };
             /** @description Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
             cumulative_tao_emission_rao?: string;
             /** @description From runtime 509, SubnetInfoRuntimeApi.get_all_emission_gate_info reports the stage-1 price after the credited-flow maturity discount at chain_state.block. When captured, this effective price determines emission_share in the decomposition. */
@@ -23582,6 +23628,23 @@ export interface operations {
                      *           "emission_gate_exponent": 1,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
+                     *           "flow_params": {
+                     *             "bar_quantile": "example",
+                     *             "bar_rank": 1,
+                     *             "burn_bonus_bps": "1844674407370955161",
+                     *             "cover_cap_bps": "1844674407370955161",
+                     *             "decay_rate": "1844674407370955161",
+                     *             "flow_gate_enabled": false,
+                     *             "flow_lock_bonus_bps": "1844674407370955161",
+                     *             "gate_exponent": "example",
+                     *             "maturity_rate": "1844674407370955161",
+                     *             "pending_cover_bps": "1844674407370955161",
+                     *             "price_gate_enabled": false,
+                     *             "price_maturity_lambda": "example",
+                     *             "short_min_hold": "1844674407370955161",
+                     *             "start_block": "1844674407370955161",
+                     *             "temperature": "example"
+                     *           },
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -24656,6 +24719,12 @@ export interface operations {
                      *           "basket_live_alpha_rao": "1250000000000",
                      *           "basket_sell_rate_u64f64": "1250000000000",
                      *           "block": 5000000,
+                     *           "credited_flow": {
+                     *             "credited_rao": "example",
+                     *             "flow_rank": 1,
+                     *             "net_rao": "example",
+                     *             "unmatured_rao": "example"
+                     *           },
                      *           "cumulative_tao_emission_rao": "1250000000000",
                      *           "emission_effective_price": 0.5,
                      *           "emission_enabled": false,
@@ -35602,6 +35671,23 @@ export interface operations {
                      *           "emission_gate_exponent": 1,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
+                     *           "flow_params": {
+                     *             "bar_quantile": "example",
+                     *             "bar_rank": 1,
+                     *             "burn_bonus_bps": "1844674407370955161",
+                     *             "cover_cap_bps": "1844674407370955161",
+                     *             "decay_rate": "1844674407370955161",
+                     *             "flow_gate_enabled": false,
+                     *             "flow_lock_bonus_bps": "1844674407370955161",
+                     *             "gate_exponent": "example",
+                     *             "maturity_rate": "1844674407370955161",
+                     *             "pending_cover_bps": "1844674407370955161",
+                     *             "price_gate_enabled": false,
+                     *             "price_maturity_lambda": "example",
+                     *             "short_min_hold": "1844674407370955161",
+                     *             "start_block": "1844674407370955161",
+                     *             "temperature": "example"
+                     *           },
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -36129,6 +36215,23 @@ export interface operations {
                      *           "emission_gate_exponent": 1,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
+                     *           "flow_params": {
+                     *             "bar_quantile": "example",
+                     *             "bar_rank": 1,
+                     *             "burn_bonus_bps": "1844674407370955161",
+                     *             "cover_cap_bps": "1844674407370955161",
+                     *             "decay_rate": "1844674407370955161",
+                     *             "flow_gate_enabled": false,
+                     *             "flow_lock_bonus_bps": "1844674407370955161",
+                     *             "gate_exponent": "example",
+                     *             "maturity_rate": "1844674407370955161",
+                     *             "pending_cover_bps": "1844674407370955161",
+                     *             "price_gate_enabled": false,
+                     *             "price_maturity_lambda": "example",
+                     *             "short_min_hold": "1844674407370955161",
+                     *             "start_block": "1844674407370955161",
+                     *             "temperature": "example"
+                     *           },
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -42221,6 +42324,23 @@ export interface operations {
                      *           "emission_gate_exponent": 1,
                      *           "emission_price_gate_enabled": false,
                      *           "emission_price_maturity_lambda": 0.5,
+                     *           "flow_params": {
+                     *             "bar_quantile": "example",
+                     *             "bar_rank": 1,
+                     *             "burn_bonus_bps": "1844674407370955161",
+                     *             "cover_cap_bps": "1844674407370955161",
+                     *             "decay_rate": "1844674407370955161",
+                     *             "flow_gate_enabled": false,
+                     *             "flow_lock_bonus_bps": "1844674407370955161",
+                     *             "gate_exponent": "example",
+                     *             "maturity_rate": "1844674407370955161",
+                     *             "pending_cover_bps": "1844674407370955161",
+                     *             "price_gate_enabled": false,
+                     *             "price_maturity_lambda": "example",
+                     *             "short_min_hold": "1844674407370955161",
+                     *             "start_block": "1844674407370955161",
+                     *             "temperature": "example"
+                     *           },
                      *           "lending": {
                      *             "buy_longing_enabled": false,
                      *             "long_yield_multiplier": 1,
@@ -52488,6 +52608,12 @@ export interface operations {
                      *           "basket_live_alpha_rao": "1250000000000",
                      *           "basket_sell_rate_u64f64": "1250000000000",
                      *           "block": 5000000,
+                     *           "credited_flow": {
+                     *             "credited_rao": "example",
+                     *             "flow_rank": 1,
+                     *             "net_rao": "example",
+                     *             "unmatured_rao": "example"
+                     *           },
                      *           "cumulative_tao_emission_rao": "1250000000000",
                      *           "emission_effective_price": 0.5,
                      *           "emission_enabled": false,

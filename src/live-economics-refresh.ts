@@ -748,9 +748,7 @@ export async function refreshLiveEconomics(
           await storage.callRuntime(EMISSION_GATE_RUNTIME_API, "0x", blockHash),
         )
       : null;
-    const flow = hasGateApi
-      ? await readCreditedFlow(storage, blockHash)
-      : null;
+    const flow = hasGateApi ? await readCreditedFlow(storage, blockHash) : null;
     const runtimeGateByNetuid = runtimeGateInfo
       ? new Map(runtimeGateInfo.map((info) => [info.netuid, info]))
       : null;

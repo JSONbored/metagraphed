@@ -4,10 +4,7 @@ import {
   decodeCreditedFlow,
   decodeFlowParams,
 } from "../src/credited-flow-runtime-api.ts";
-import {
-  CreditedFlowSchema,
-  FlowParamsSchema,
-} from "../schemas-src/shared.ts";
+import { CreditedFlowSchema, FlowParamsSchema } from "../schemas-src/shared.ts";
 
 function le(value: bigint, width: number) {
   return Array.from({ length: width }, (_, index) =>
