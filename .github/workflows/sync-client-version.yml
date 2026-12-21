@@ -39,6 +39,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    outputs:
+      pr-number: ${{ steps.pr.outputs.pull-request-number }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -150,23 +152,13 @@ jobs:
             After this merges, dispatch [`publish-client.yml`](../../actions/workflows/publish-client.yml) to publish the updated SDK to npm.
           labels: |
             automation
-      # #233 interim: merge the bot PR itself once its own checks are green,
-      # replacing the daily manual merge. Deliberately the RELEASE_PLEASE_TOKEN
-      # (a real PAT) rather than GITHUB_TOKEN: a GITHUB_TOKEN merge would not
-      # trigger push-to-main workflows (the merge-triggered fast registry sync,
-      # the version-bump lanes), silently detaching everything that reacts to
-      # these merges. A failed or missing check leaves the PR open for a human
-      # and turns this run red, which is the alert.
-      - name: Auto-merge when checks are green
-        if: steps.pr.outputs.pull-request-number
-        timeout-minutes: 30
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          pr="${{ steps.pr.outputs.pull-request-number }}"
-          # Checks register within moments of the branch push; give them a
-          # beat so --watch sees the run instead of "no checks reported".
-          sleep 60
-          gh pr checks "$pr" --watch --fail-fast
-          gh pr merge "$pr" --squash
+
+  merge:
+    name: Merge client version bump PR
+    needs: bump
+    if: needs.bump.outputs.pr-number != ''
+    uses: ./.github/workflows/merge-sync-pr.yml
+    with:
+      pr-number: ${{ needs.bump.outputs.pr-number }}
+    secrets:
+      RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}

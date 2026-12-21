@@ -1,0 +1,52 @@
+name: Merge sync pull request
+
+on:
+  workflow_call:
+    inputs:
+      pr-number:
+        description: Automation pull request to reopen, verify and squash-merge
+        required: true
+        type: string
+    secrets:
+      RELEASE_PLEASE_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-sync-pr-${{ inputs.pr-number }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Require repository checks and merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # A GITHUB_TOKEN-created PR may not start repository workflows. Closing
+      # and reopening it with the release PAT emits the reopened event instead.
+      # No checkout or repository code runs in this credential-bearing job.
+      - name: Reopen to start repository checks
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr-number }}
+        run: |
+          gh pr close "$PR_NUMBER"
+          gh pr reopen "$PR_NUMBER"
+
+      - name: Merge after required checks pass
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr-number }}
+        run: |
+          # Give the reopened event's checks time to register. If none are
+          # visible, gh exits nonzero and the PR stays unmerged.
+          sleep 60
+          gh pr checks "$PR_NUMBER" --watch --fail-fast
+          gh pr merge "$PR_NUMBER" --squash
