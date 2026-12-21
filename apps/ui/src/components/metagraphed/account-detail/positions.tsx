@@ -19,6 +19,7 @@ import type {
 } from "@/lib/metagraphed/types";
 import { useRelativeTime } from "@/hooks/use-time-format";
 import { positionsBySubnet, type PositionRow } from "./account-detail-logic";
+import { AccountLocks } from "./locks";
 
 /**
  * The portfolio provides pool-backed stake quantities. The independent
@@ -209,6 +210,7 @@ export function PositionsSection({
           ) : stakePending === false ? (
             <p className="mg-section-note">Pool-backed stake breakdown unavailable.</p>
           ) : null}
+          <AccountLocks ss58={ss58} />
           {unavailable ? (
             <ErrorState
               error={query.error}

@@ -63,6 +63,7 @@ const apiPaths = (ss58: string) => [
   `/api/v1/accounts/${ss58}`,
   `/api/v1/accounts/${ss58}/balance`,
   `/api/v1/accounts/${ss58}/positions`,
+  `/api/v1/accounts/${ss58}/locks`,
   `/api/v1/accounts/${ss58}/portfolio`,
   `/api/v1/accounts/${ss58}/stake-flow`,
   `/api/v1/accounts/${ss58}/balance/history`,
