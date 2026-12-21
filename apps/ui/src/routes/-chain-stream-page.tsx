@@ -148,7 +148,8 @@ export function BlocksPage() {
   // Only the first page polls: paging back through older blocks must not be
   // yanked out from under the reader by a refresh that reflows the page.
   const refetchInterval = useRefetchInterval(15_000, search.offset === 0);
-  const feed = useSuspenseQuery({ ...blocksQuery(params), refetchInterval }).data;
+  const blocks = useSuspenseQuery({ ...blocksQuery(params), refetchInterval });
+  const feed = blocks.data;
   const summary = useQuery({ ...blocksSummaryQuery(), retry: 0 });
   const rows = useMemo(() => blockRows((feed.data ?? []) as Block[]), [feed.data]);
 
@@ -166,8 +167,11 @@ export function BlocksPage() {
       lede="Inspect decoded economic activity, subnet involvement, authorship, timing, extrinsics, and events for every indexed block—newest first. Trace where value moved, then open any height for its complete record."
       facts={facts}
       updatedAt={rows[0]?.observed_at ?? null}
-      refreshing={summary.isFetching}
-      onRefresh={() => void summary.refetch()}
+      refreshing={blocks.isFetching || summary.isFetching}
+      onRefresh={() => {
+        void blocks.refetch();
+        void summary.refetch();
+      }}
       apiPaths={BLOCK_PATHS}
       artifacts={["/metagraph/blocks.json"]}
     >
@@ -230,7 +234,8 @@ export function ExtrinsicsPage() {
   if (search.success) params.success = search.success;
 
   const refetchInterval = useRefetchInterval(15_000, search.offset === 0);
-  const feed = useSuspenseQuery({ ...extrinsicsQuery(params), refetchInterval }).data;
+  const extrinsics = useSuspenseQuery({ ...extrinsicsQuery(params), refetchInterval });
+  const feed = extrinsics.data;
   const rows = useMemo(() => (feed.data ?? []) as Extrinsic[], [feed.data]);
 
   const facts = extrinsicsFacts(rows, fmt);
@@ -243,8 +248,8 @@ export function ExtrinsicsPage() {
       lede="Every call submitted to the chain, newest first."
       facts={facts}
       updatedAt={rows[0]?.observed_at ?? null}
-      refreshing={false}
-      onRefresh={() => setSearch({ offset: 0 })}
+      refreshing={extrinsics.isFetching}
+      onRefresh={() => void extrinsics.refetch()}
       apiPaths={EXTRINSIC_PATHS}
       artifacts={["/metagraph/extrinsics.json"]}
     >
@@ -360,7 +365,7 @@ export function EventsPage() {
     () => withoutNoise(fetched, search.noise || Boolean(search.method)),
     [fetched, search.noise, search.method],
   );
-  const facts = eventsFacts(stats.data?.data, fmt, stats.isPending);
+  const facts = eventsFacts(stats.isError ? undefined : stats.data?.data, fmt, stats.isPending);
 
   // The pallet and event lists come from the STATS endpoint, which counts a
   // real block window, rather than from the rows on screen: the feed is
@@ -388,15 +393,25 @@ export function EventsPage() {
           : "Runtime events including block initialization and finalization, newest first."
       }
       facts={facts}
-      updatedAt={rows[0]?.observed_at ?? null}
-      refreshing={feed.isFetching && !feed.isFetchingNextPage}
-      onRefresh={() => void feed.refetch()}
+      updatedAt={fetched[0]?.observed_at ?? null}
+      refreshing={feed.isFetching || stats.isFetching}
+      onRefresh={() => {
+        void feed.refetch();
+        void stats.refetch();
+      }}
       apiPaths={
         subnet
           ? [`/api/v1/chain-events?pool_tax_netuid=${subnet}`, "/api/v1/chain-events/stats"]
           : EVENT_PATHS
       }
     >
+      {stats.isError && !feed.isError ? (
+        <ErrorState
+          error={stats.error}
+          context="event statistics"
+          onRetry={() => void stats.refetch()}
+        />
+      ) : null}
       <DataTable
         id="events"
         className="mg-event-feed"
