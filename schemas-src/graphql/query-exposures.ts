@@ -21,6 +21,14 @@
 // conflating the two is what #10772 spent an issue undoing.
 
 import {
+  NETWORK_CONCENTRATION_DESCRIPTION,
+  NETWORK_CONCENTRATION_HISTORY_DESCRIPTION,
+  NETWORK_IDLE_STAKE_DESCRIPTION,
+  SUBNET_CONCENTRATION_DESCRIPTION,
+  SUBNET_CONCENTRATION_HISTORY_DESCRIPTION,
+  SUBNET_IDLE_STAKE_DESCRIPTION,
+} from "../concentration-descriptions.ts";
+import {
   LEGACY_EMISSION_SHARE_DESCRIPTION,
   MEAN_LEGACY_EMISSION_SHARE_DESCRIPTION,
   TOTAL_LEGACY_EMISSION_SHARE_DESCRIPTION,
@@ -629,8 +637,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "subnet_idle_stake",
     operation: "subnet-idle-stake",
     returns: "SubnetIdleStake!",
-    description:
-      "Per-subnet idle-stake scorecard from the current neurons snapshot: stake delegated to a hotkey earning zero dividends right now (no validator permit, or a permitted hotkey whose weight-setting output is zero), plus the neuron and idle-neuron counts; a subnet with no neurons resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
+    description: SUBNET_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/idle-stake.",
   },
   {
     field: "subnet_stake_flow",
@@ -733,8 +740,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "subnet_concentration",
     operation: "subnet-concentration",
     returns: "SubnetConcentration!",
-    description:
-      "Per-subnet stake and emission concentration over the current neurons snapshot: raw-UID and per-entity Gini/HHI/Nakamoto/top-K share for stake and emission, validator-only stake concentration, and a uids-per-entity Sybil signal; a subnet with no neurons resolves to a schema-stable zeroed card (metric blocks null), never null. Mirrors GET /api/v1/subnets/{netuid}/concentration.",
+    description: SUBNET_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration.",
   },
   {
     field: "subnet_holders",
@@ -754,8 +760,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "chain_concentration_history",
     operation: "chain-concentration-history",
     returns: "ChainConcentrationHistory!",
-    description:
-      "Whether the NETWORK is getting more concentrated: the network-wide concentration card as a per-day series, each point carrying the same five lenses the live card does (stake, emission, entity_stake, entity_emission, validator_stake) plus uids_per_entity and the shape of the day it was computed over. subnet_concentration_history answers one subnet at a time; this answers the whole network. READ builder_versions BEFORE DRAWING A TREND -- each point is a STORED computation, so if the builder changed, points before and after disagree BY CONSTRUCTION rather than because the network moved, and more than one version means the series changes DEFINITION partway along. The depth is the rollup's: neuron_daily is ~27 days deep and the rollup cannot predate it, so a 90d window returns what EXISTS, and a day the capture did not run is ABSENT rather than a zero-concentration point. A NULL scorecard means no measurable distribution, not a missing one. window is 7d, 30d (default) or 90d. An empty window is a measurement. Mainnet only. Mirrors GET /api/v1/chain/concentration/history.",
+    description: NETWORK_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration/history.",
   },
   {
     field: "subnet_price_share_composition",
@@ -812,8 +817,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "subnet_concentration_history",
     operation: "subnet-concentration-history",
     returns: "SubnetConcentrationHistory!",
-    description:
-      "Per-subnet per-day stake and emission concentration trend from the neuron_daily rollup over a 7d/30d/90d window (default 30d): each day's stake/emission Gini, Nakamoto coefficient, and top-10% share, newest first; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
+    description: SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
   },
   {
     field: "neuron",
@@ -1606,8 +1610,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "chain_concentration",
     operation: "chain-concentration",
     returns: "ChainConcentration!",
-    description:
-      "Network-wide stake & emission decentralization across every subnet's neurons at once: the raw stake/emission distribution, the same two lenses collapsed per controlling entity (an operator running hotkeys in ten subnets counts once, not ten times), and the permitted-validator stake distribution -- each as gini/HHI/Nakamoto/top-share/entropy. uids_per_entity is the network consolidation signal (1.0 = every UID a distinct owner). Current snapshot only (no window/params). Every metric block is null (never a GraphQL error) on a cold store. The network analog of subnet concentration. Mirrors GET /api/v1/chain/concentration.",
+    description: NETWORK_CONCENTRATION_DESCRIPTION + " Mirrors GET /api/v1/chain/concentration.",
   },
   {
     field: "chain_alpha_volume",
@@ -1620,8 +1623,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     field: "chain_idle_stake",
     operation: "chain-idle-stake",
     returns: "ChainIdleStake!",
-    description:
-      "Network-wide idle-stake rollup: every subnet's stake delegated to a currently-zero-dividends hotkey, ranked by idle_stake_alpha, plus the network total. Current snapshot only (no window/params). A cold store yields a schema-stable empty ranking, never a GraphQL error. Mirrors GET /api/v1/chain/idle-stake.",
+    description: NETWORK_IDLE_STAKE_DESCRIPTION + " Mirrors GET /api/v1/chain/idle-stake.",
   },
   {
     field: "chain_stake_flow",

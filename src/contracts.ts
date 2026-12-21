@@ -1,3 +1,13 @@
+import {
+  CONCENTRATION_LENS_DESCRIPTION,
+  CONCENTRATION_WINDOW_DESCRIPTION,
+  NETWORK_CONCENTRATION_DESCRIPTION,
+  NETWORK_CONCENTRATION_HISTORY_DESCRIPTION,
+  NETWORK_IDLE_STAKE_DESCRIPTION,
+  SUBNET_CONCENTRATION_DESCRIPTION,
+  SUBNET_CONCENTRATION_HISTORY_DESCRIPTION,
+  SUBNET_IDLE_STAKE_DESCRIPTION,
+} from "../schemas-src/concentration-descriptions.ts";
 import { LEGACY_EMISSION_SHARE_DESCRIPTION } from "../schemas-src/legacy-emission-share.ts";
 import { buildEconomicsTrends } from "./neuron-history.ts";
 import { buildSubnetPriceShareComposition } from "./subnet-price-share-composition.ts";
@@ -95,6 +105,7 @@ import {
   SURFACE_HISTORY_LIMIT_MAX,
   EMISSION_CHANGES_LIMIT_DEFAULT,
   EMISSION_CHANGES_LIMIT_MAX,
+  CHAIN_CONCENTRATION_HISTORY_WINDOWS,
   CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT,
   CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX,
   EMISSION_PIPELINE_LIMIT_MAX,
@@ -114,10 +125,10 @@ import {
 // Shared by the artifact entry and the route entry so the two cannot drift --
 // the same single-source pattern the sibling chain-holders description uses.
 const CHAIN_CONCENTRATION_SUBNETS_DESCRIPTION =
-  `Every subnet ranked by how widely one lens of its distribution is SPREAD (#9717) — the screening question a prospective miner actually asks, and the one that used to cost 129 requests. Per subnet: holders, the measured total, gini, hhi, hhi_normalized, nakamoto_coefficient, top1/top5/top10/top20 shares, entropy, plus neuron_count/entity_count/uids_per_entity. THE SAME COMPUTATION /subnets/{netuid}/concentration SERVES: this groups the neurons read by netuid and runs buildConcentration on each group, so a subnet's row here and its own detail route agree BY CONSTRUCTION rather than by two implementations staying in step — a SQL reimplementation of gini/nakamoto would agree until it quietly did not. DISTINCT FROM /chain/concentration, which performs this same read and then collapses every subnet into ONE network aggregate, discarding the per-subnet structure. DISTINCT FROM /chain/holders, which ranks alpha OWNERSHIP off the position ledger: who owns the token is a different question from who receives the emissions, and for "should I work here" it is the wrong one. ?lens= is ` +
-  `${CONCENTRATION_LENSES.join(", ")} (default ${DEFAULT_CONCENTRATION_LENS}, the reward question) — ONE lens per response, because five scorecards across ~129 subnets is a payload nobody asked for and a flat row is what a sort can act on. ?sort= is ` +
-  `${CONCENTRATION_RANKING_SORTS.join(", ")} (default ${DEFAULT_CONCENTRATION_RANKING_SORT}). EACH SORT KEY HAS ITS OWN "WIDEST FIRST" DIRECTION and that is the default, because getting it wrong inverts the answer: a HIGH nakamoto coefficient means widely shared while a HIGH gini means the opposite. ?order= overrides. A subnet whose lens has no positive distribution sorts LAST in EITHER direction and is flagged unmeasured — riding its nulls up an ascending gini ranking would read as the most perfectly equal subnet on the network when in fact nothing was measured. limit caps the returned subnets (default ` +
-  `${CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT}, max ${CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX}) and the max sits above the subnet count on purpose, so ranking the whole network is one request. The network rollup carries dimension-free facts only — MEDIAN gini/nakamoto/top-1 share and how many subnets have a single holder taking the lens — because each subnet's alpha is a different token and a cross-subnet sum of it means nothing. Mainnet-only: the neurons tier carries no network dimension.`;
+  `Rank subnets by one concentration lens (${CONCENTRATION_LENSES.join(", ")}). The default lens is ${DEFAULT_CONCENTRATION_LENS}. ` +
+  CONCENTRATION_LENS_DESCRIPTION +
+  ` Sort by ${CONCENTRATION_RANKING_SORTS.join(", ")} (default ${DEFAULT_CONCENTRATION_RANKING_SORT}). The default direction depends on the sort key. Use order to override it. Unmeasured distributions sort last in either direction. ` +
+  `The limit defaults to ${CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT} and cannot exceed ${CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX}. Compare ratios across subnets. Totals use subnet-specific units. Mainnet only.`;
 
 import type { Schema } from "./openapi-sample.ts";
 
@@ -1319,7 +1330,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-concentration",
     "/metagraph/subnets/{netuid}/concentration.json",
-    "Stake & emission concentration metrics (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) for one subnet across three lenses — per-UID, per-entity (coldkeys collapsed to the true control distribution), and validator-only consensus power — served live from the neurons store at /api/v1/subnets/{netuid}/concentration (no static file).",
+    SUBNET_CONCENTRATION_DESCRIPTION,
     "SubnetConcentrationArtifact",
     COMPUTED_LIVE,
   ),
@@ -1333,7 +1344,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-idle-stake",
     "/metagraph/subnets/{netuid}/idle-stake.json",
-    "Stake delegated to a hotkey currently earning zero dividends for one subnet — dividends are the only stream delegated stake ever receives in dTAO, so a hotkey with no validator permit or a permit whose weight-setting output is currently zero pays every delegator nothing right now — served live from the neurons store at /api/v1/subnets/{netuid}/idle-stake (no static file).",
+    SUBNET_IDLE_STAKE_DESCRIPTION,
     "SubnetIdleStakeArtifact",
     COMPUTED_LIVE,
   ),
@@ -1347,7 +1358,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-concentration-history",
     "/metagraph/subnets/{netuid}/concentration/history.json",
-    "Per-day stake & emission concentration trend (Gini, Nakamoto coefficient, top-10% share) over a 7d/30d/90d window for one subnet, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/concentration/history; pass ?format=csv to download the per-day series as CSV (no static file).",
+    SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Pass ?format=csv to download the per-day series as CSV.",
     "SubnetConcentrationHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -2348,7 +2359,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "chain-concentration-history",
     "/metagraph/chain/concentration/history.json",
-    "Is the NETWORK getting more concentrated (#9628) -- the network-wide concentration card as a per-day series. /subnets/{netuid}/concentration/history has answered that one subnet at a time since it shipped; /chain/concentration had no series at all, so 'is subnet 74 concentrating?' was one request and 'is Bittensor concentrating?' was unanswerable. Each point carries the same five lenses the live card does -- stake, emission, entity_stake, entity_emission, validator_stake, each with holders/total/gini/hhi/hhi_normalized/nakamoto_coefficient/top-K shares/entropy -- plus uids_per_entity and the shape of the day it was computed over (neuron_count, subnet_count, entity_count). THIS READS A ROLLUP, AND THE ROLLUP RAN THE SERVING BUILDER. The per-subnet route computes Gini/HHI/Nakamoto in JS from raw per-UID rows, which works because a netuid slice is about 256 of them; network-wide it is not a slice -- neuron_daily holds 816,803 rows across 27 days, ~30,100 a day (measured 2026-08-06), so a 30-day series computed that way would pull ~900,000 rows into one request. An hourly cron instead computes each COMPLETE day once with buildChainConcentration, the same function /chain/concentration serves, so a historical point and the live card are the same computation by construction rather than a SQL reimplementation that agrees until it quietly does not. The rollup BACKFILLS ITSELF, bounded to a few days a tick, so the history that already exists fills in without a separate recovery path. A STORED COMPUTATION FREEZES THE CODE THAT PRODUCED IT, and that is published rather than hidden: if the builder changes, points computed before and after disagree BY CONSTRUCTION, not because the network moved. Every point carries the builder_version it was computed under and the series reports builder_versions -- more than one means the series changes DEFINITION partway along, and a trend drawn across that boundary is not a trend. THE DEPTH IS THE ROLLUP'S, NOT THE WINDOW'S. neuron_daily is itself only ~27 days deep and the rollup cannot predate it, so a 90d window returns what EXISTS; oldest_day/newest_day and point_count come from the rows, and a day the capture did not run is ABSENT rather than a zero-concentration point, which would read as a perfectly distributed network on a day nothing was measured. Today is never rolled up: neuron_daily gains rows as the capture proceeds, so a mid-day card would be computed over a partial network and then never revisited. A NULL scorecard means no measurable distribution, not a missing one -- computeConcentration returns null when a distribution has no positive values, and substituting zeros would invent a perfectly equal one. ?window= is 7d, 30d (default) or 90d. An EMPTY window is a measurement, not an error. Mainnet-only: neuron_daily carries no network dimension.",
+    NETWORK_CONCENTRATION_HISTORY_DESCRIPTION,
     "ChainConcentrationHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -2658,7 +2669,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "chain-concentration",
     "/metagraph/chain/concentration.json",
-    "Network-wide stake and emission concentration metrics (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) aggregated across all subnets' neurons over three lenses (per-UID, per-entity with coldkeys collapsed across subnets into the network control distribution, and validator-only consensus power), computed live from the neurons store at /api/v1/chain/concentration (no static file).",
+    NETWORK_CONCENTRATION_DESCRIPTION,
     "ChainConcentrationArtifact",
     COMPUTED_LIVE,
   ),
@@ -2679,7 +2690,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "chain-idle-stake",
     "/metagraph/chain/idle-stake.json",
-    "Network-wide idle-stake rollup: every subnet's own idle-stake scorecard (stake delegated to a currently-zero-dividends hotkey) ranked by idle_stake_alpha descending, plus the network total — the idle-delegation companion to chain-performance, computed live from the neurons store at /api/v1/chain/idle-stake (no static file).",
+    NETWORK_IDLE_STAKE_DESCRIPTION,
     "ChainIdleStakeArtifact",
     COMPUTED_LIVE,
   ),
@@ -3511,7 +3522,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/concentration",
     "/metagraph/subnets/{netuid}/concentration.json",
-    "Fetch stake & emission concentration metrics (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) for one subnet across per-UID, per-entity (coldkeys collapsed), and validator-only consensus-power lenses (computed live from the neurons store).",
+    SUBNET_CONCENTRATION_DESCRIPTION,
     "short",
     ["subnets", "analytics"],
     [],
@@ -3533,7 +3544,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/idle-stake",
     "/metagraph/subnets/{netuid}/idle-stake.json",
-    "Fetch stake delegated to a hotkey currently earning zero dividends for one subnet — dividends are the only stream delegated stake ever receives in dTAO, so this covers both no-permit and zero-weight-output hotkeys alike (computed live from the neurons store).",
+    SUBNET_IDLE_STAKE_DESCRIPTION,
     "short",
     ["subnets", "analytics"],
     [],
@@ -3555,10 +3566,16 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/concentration/history",
     "/metagraph/subnets/{netuid}/concentration/history.json",
-    "Fetch the per-day stake & emission concentration trend (Gini, Nakamoto coefficient, top-10% share) for one subnet over a 7d/30d/90d window (computed live from the neuron_daily rollup). Pass ?format=csv to download the per-day series as CSV.",
+    SUBNET_CONCENTRATION_HISTORY_DESCRIPTION + " Pass ?format=csv to download the per-day series as CSV.",
     "short",
     ["subnets", "analytics"],
-    csvRouteQuery([]),
+    csvRouteQuery([
+      {
+        name: "window",
+        description: CONCENTRATION_WINDOW_DESCRIPTION,
+        schema: { type: "string", enum: CHAIN_CONCENTRATION_HISTORY_WINDOWS },
+      },
+    ]),
     [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
   ),
   route(
@@ -5215,10 +5232,16 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/chain/concentration/history",
     "/metagraph/chain/concentration/history.json",
-    "Fetch the network-wide concentration series. Is the NETWORK getting more concentrated (#9628) -- the network-wide concentration card as a per-day series. /subnets/{netuid}/concentration/history has answered that one subnet at a time since it shipped; /chain/concentration had no series at all, so 'is subnet 74 concentrating?' was one request and 'is Bittensor concentrating?' was unanswerable. Each point carries the same five lenses the live card does -- stake, emission, entity_stake, entity_emission, validator_stake, each with holders/total/gini/hhi/hhi_normalized/nakamoto_coefficient/top-K shares/entropy -- plus uids_per_entity and the shape of the day it was computed over (neuron_count, subnet_count, entity_count). THIS READS A ROLLUP, AND THE ROLLUP RAN THE SERVING BUILDER. The per-subnet route computes Gini/HHI/Nakamoto in JS from raw per-UID rows, which works because a netuid slice is about 256 of them; network-wide it is not a slice -- neuron_daily holds 816,803 rows across 27 days, ~30,100 a day (measured 2026-08-06), so a 30-day series computed that way would pull ~900,000 rows into one request. An hourly cron instead computes each COMPLETE day once with buildChainConcentration, the same function /chain/concentration serves, so a historical point and the live card are the same computation by construction rather than a SQL reimplementation that agrees until it quietly does not. The rollup BACKFILLS ITSELF, bounded to a few days a tick, so the history that already exists fills in without a separate recovery path. A STORED COMPUTATION FREEZES THE CODE THAT PRODUCED IT, and that is published rather than hidden: if the builder changes, points computed before and after disagree BY CONSTRUCTION, not because the network moved. Every point carries the builder_version it was computed under and the series reports builder_versions -- more than one means the series changes DEFINITION partway along, and a trend drawn across that boundary is not a trend. THE DEPTH IS THE ROLLUP'S, NOT THE WINDOW'S. neuron_daily is itself only ~27 days deep and the rollup cannot predate it, so a 90d window returns what EXISTS; oldest_day/newest_day and point_count come from the rows, and a day the capture did not run is ABSENT rather than a zero-concentration point, which would read as a perfectly distributed network on a day nothing was measured. Today is never rolled up: neuron_daily gains rows as the capture proceeds, so a mid-day card would be computed over a partial network and then never revisited. A NULL scorecard means no measurable distribution, not a missing one -- computeConcentration returns null when a distribution has no positive values, and substituting zeros would invent a perfectly equal one. ?window= is 7d, 30d (default) or 90d. An EMPTY window is a measurement, not an error. Mainnet-only: neuron_daily carries no network dimension.",
+    NETWORK_CONCENTRATION_HISTORY_DESCRIPTION,
     "short",
     ["chain"],
-    [],
+    [
+      {
+        name: "window",
+        description: CONCENTRATION_WINDOW_DESCRIPTION,
+        schema: { type: "string", enum: CHAIN_CONCENTRATION_HISTORY_WINDOWS },
+      },
+    ],
     [],
   ),
   route(
@@ -5845,7 +5868,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/chain/concentration",
     "/metagraph/chain/concentration.json",
-    "Fetch network-wide stake and emission concentration metrics (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) aggregated across all subnets' neurons over three lenses (per-UID, per-entity with coldkeys collapsed across subnets into the network control distribution, and validator-only consensus power), computed live from the neurons store; schema-stable nulls when cold.",
+    NETWORK_CONCENTRATION_DESCRIPTION,
     "short",
     ["chain", "analytics"],
     [],
@@ -5878,7 +5901,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/chain/idle-stake",
     "/metagraph/chain/idle-stake.json",
-    "Fetch the network-wide idle-stake rollup: every subnet's own idle-stake scorecard (stake delegated to a currently-zero-dividends hotkey) ranked by idle_stake_alpha descending, plus the network total, computed live from the neurons store; schema-stable empty ranking when cold.",
+    NETWORK_IDLE_STAKE_DESCRIPTION,
     "short",
     ["chain", "analytics"],
     [],
@@ -7642,10 +7665,10 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
     "Fetch one subnet's uptime SLA and downtime incidents",
   "subnet-trajectory":
     "Fetch one subnet's week-over-week structural trajectory",
-  "subnet-concentration": "Fetch one subnet's stake and emission concentration",
+  "subnet-concentration": "Fetch one subnet's voting weight and emission concentration",
   "subnet-performance":
     "Fetch one subnet's reward distribution and score spread",
-  "subnet-idle-stake": "Fetch one subnet's stake earning no dividends",
+  "subnet-idle-stake": "Fetch subnet voting weight at zero dividends",
   "subnet-performance-history":
     "Fetch one subnet's daily reward-flow and trust trend",
   "subnet-concentration-history":
@@ -7797,11 +7820,11 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "chain-stake-transfers": "Fetch network-wide stake-transfer activity",
   "chain-stake-moves": "Fetch network-wide stake-movement activity",
   "chain-fees": "Fetch fee and tip market analytics",
-  "chain-concentration": "Fetch network-wide stake and emission concentration",
+  "chain-concentration": "Fetch network-wide voting weight and emission concentration",
   "chain-concentration-subnets": "List subnets ranked by distribution spread",
   "chain-performance":
     "Fetch network-wide reward distribution and score spread",
-  "chain-idle-stake": "Fetch every subnet's idle-stake scorecard",
+  "chain-idle-stake": "Fetch network voting weight at zero dividends",
   "chain-identity-history": "List recent subnet identity changes, newest first",
   "self-health": "Fetch metagraphed's own uptime verdict",
   "chain-yield": "Fetch network-wide emission yield",

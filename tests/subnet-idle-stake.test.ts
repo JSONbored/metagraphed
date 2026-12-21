@@ -22,7 +22,7 @@ describe("buildSubnetIdleStake", () => {
     assert.equal(out.idle_stake_alpha, 125);
   });
 
-  test("a neuron with no validator_permit and no weight-setting output are both just dividends == 0", () => {
+  test("a zero dividends score counts with or without a validator permit", () => {
     const out = buildSubnetIdleStake(
       [
         { stake_tao: 10, dividends: 0, validator_permit: 0 },
@@ -159,7 +159,7 @@ describe("buildChainIdleStake", () => {
     assert.equal(out.captured_at, new Date(1750000060000).toISOString());
   });
 
-  test("groups by netuid and ranks subnets by idle_stake_tao descending", () => {
+  test("groups by netuid and ranks subnets by idle_stake_alpha descending", () => {
     const out = buildChainIdleStake([
       { netuid: 1, stake_tao: 10, dividends: 0 },
       { netuid: 2, stake_tao: 50, dividends: 0 },
@@ -178,7 +178,7 @@ describe("buildChainIdleStake", () => {
     assert.equal(out.total_idle_stake_alpha, 65);
   });
 
-  test("a tie in idle_stake_tao breaks by netuid ascending (stable, deterministic order)", () => {
+  test("a tie in idle_stake_alpha breaks by netuid ascending (stable, deterministic order)", () => {
     const out = buildChainIdleStake([
       { netuid: 2, stake_tao: 10, dividends: 0 },
       { netuid: 1, stake_tao: 10, dividends: 0 },
