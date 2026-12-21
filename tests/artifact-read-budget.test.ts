@@ -196,8 +196,14 @@ describe("native archive's budget-aware read port", () => {
       cancel,
     });
     const fixture = legacyFixture(new Response(source));
+    // The stream and test runner may schedule unrelated work during the
+    // async turn. Track the exact timeout owned by this read.
+    const schedule = vi.spyOn(globalThis, "setTimeout");
+    const clear = vi.spyOn(globalThis, "clearTimeout");
     const deadline = budget();
-    expect(vi.getTimerCount()).toBe(1);
+    expect(schedule).toHaveBeenCalledWith(expect.any(Function), 20);
+    const handle = schedule.mock.results[0]!.value;
+    expect(clear).not.toHaveBeenCalledWith(handle);
     const value = await fixture.store.getWithBudget(KEY, deadline);
     await vi.advanceTimersByTimeAsync(0);
     expect(source.locked).toBe(true);
@@ -212,6 +218,6 @@ describe("native archive's budget-aware read port", () => {
     expect(fixture.get).toHaveBeenCalledOnce();
     expect(fixture.all).toHaveBeenCalledOnce();
     await value!.body.cancel();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(clear).toHaveBeenCalledWith(handle);
   });
 });
