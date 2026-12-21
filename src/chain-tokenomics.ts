@@ -163,7 +163,10 @@ function removal(value: unknown): ChainTokenomicsArtifact["tao_removal"] {
     "issuance_accounting_gap_rao",
   ] as const) {
     if (Object.hasOwn(row, name)) {
-      readings[name] = exactRao(row[name], name === "issuance_accounting_gap_rao");
+      readings[name] = exactRao(
+        row[name],
+        name === "issuance_accounting_gap_rao",
+      );
     }
   }
   return readings;

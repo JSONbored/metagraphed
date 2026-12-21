@@ -783,7 +783,9 @@ export async function refreshLiveEconomics(
     const hasRemovalAccounting =
       runtimeSpec !== null && runtimeSpec >= TAO_REMOVAL_FROM_SPEC;
     const values = await storage.readValues(
-      hasRemovalAccounting ? ECONOMICS_STORAGE_VALUES : BASE_ECONOMICS_STORAGE_VALUES,
+      hasRemovalAccounting
+        ? ECONOMICS_STORAGE_VALUES
+        : BASE_ECONOMICS_STORAGE_VALUES,
       blockHash,
     );
     const prices = decodeSubnetPrices(

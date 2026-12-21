@@ -2653,7 +2653,7 @@ export interface paths {
         };
         /**
          * Fetch TAO supply, emission and halving schedule
-         * @description Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled TAO leaves the issuance, so the halving comes no earlier and usually later. tao_removal reports the current mode and cumulative amounts burned and recycled since runtime 508. Earlier burns stay counted in issuance after a switch to recycle mode. holdings reports subnet and root reserves and the remaining issuance. outside_reserves_tao includes counted burns and any opening ledger gap, so it cannot establish account balances. holdings is null when the reserve split is unavailable. Returns 503 when the capture carries no block or total issuance.
+         * @description Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled TAO leaves the issuance, so the halving comes no earlier and usually later. tao_removal reports the current mode and cumulative amounts burned and recycled since runtime 508. It also reports exact previous-block burn and recycling amounts and the signed issuance difference frozen at migration, in rao. Earlier burns stay counted in issuance after a switch to recycle mode. holdings reports subnet and root reserves and the remaining issuance. outside_reserves_tao includes counted burns and any opening ledger gap, so it cannot establish account balances. holdings is null when the reserve split is unavailable. Returns 503 when the capture carries no block or total issuance.
          */
         get: operations["chainTokenomics"];
         put?: never;
@@ -10397,16 +10397,26 @@ export interface components {
             queued_registrations?: number;
             /** @description Runtime spec version in this block's post-state, used for the pinned runtime API reads. */
             spec_version?: components["schemas"]["ChainU32"];
+            /** @description Effective SubtensorModule.StakerYieldHalfLifeBlocks as an exact decimal block count. The runtime 508+ default is 50400. Null when unreadable. */
+            staker_yield_half_life_blocks?: string | null;
+            /** @description True when StakerYieldHalfLifeBlocks is unset and the runtime supplies 50400. False for an explicit storage value, including 50400. Null when unreadable. */
+            staker_yield_half_life_defaulted?: boolean | null;
             /** @description Stored SubnetLimit for non-root registrations. Null when unset. */
             subnet_limit?: number | null;
             /** @description Dissolved registrations whose slots remain occupied during cleanup. */
             subnets_in_cleanup?: number;
             /** @description How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures. */
             tao_removal?: {
+                /** @description SubtensorModule.TaoBurnedLastBlock. Exact TAO burned in block N-1, in rao, read at block N. Null when no stored reading is available. */
+                burned_last_block_rao?: string | null;
                 /** @description SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
                 burned_tao: number | null;
+                /** @description SubtensorModule.IssuanceAccountingGap. Signed difference in rao between Subtensor and Balances issuance frozen at the runtime 508 migration. Negative when Balances was higher. Null when no stored reading is available. */
+                issuance_accounting_gap_rao?: string | null;
                 /** @description SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
                 mode: ("burn" | "recycle") | null;
+                /** @description SubtensorModule.TaoRecycledLastBlock. Exact TAO recycled in block N-1, in rao, read at block N. Null when no stored reading is available. */
+                recycled_last_block_rao?: string | null;
                 /** @description SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
                 recycled_tao: number | null;
             };
@@ -10525,12 +10535,18 @@ export interface components {
             schedule: components["schemas"]["ChainTokenomicsHalving"][];
             /** @description The artifact's schema version. */
             schema_version: number;
-            /** @description The current removal mode and cumulative amounts burned and recycled since runtime 508. Mode changes leave both counters intact. Null when the capture lacks removal accounting. */
+            /** @description The current removal mode and cumulative amounts burned and recycled since runtime 508. The last-block counters refer to the block before this capture. The signed accounting gap was frozen at migration. Mode changes leave the cumulative counters intact. Null when the capture lacks removal accounting. */
             tao_removal: {
+                /** @description SubtensorModule.TaoBurnedLastBlock. Exact TAO burned in block N-1, in rao, read at block N. Null when no stored reading is available. */
+                burned_last_block_rao?: string | null;
                 /** @description SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
                 burned_tao: number | null;
+                /** @description SubtensorModule.IssuanceAccountingGap. Signed difference in rao between Subtensor and Balances issuance frozen at the runtime 508 migration. Negative when Balances was higher. Null when no stored reading is available. */
+                issuance_accounting_gap_rao?: string | null;
                 /** @description SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
                 mode: ("burn" | "recycle") | null;
+                /** @description SubtensorModule.TaoRecycledLastBlock. Exact TAO recycled in block N-1, in rao, read at block N. Null when no stored reading is available. */
+                recycled_last_block_rao?: string | null;
                 /** @description SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
                 recycled_tao: number | null;
             } | null;
@@ -15964,7 +15980,7 @@ export interface components {
             slug?: string;
             /** @description The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark. */
             spot_price_tao?: number | null;
-            /** @description SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
+            /** @description SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (see chain_state.staker_yield_half_life_blocks, 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
             staker_yield_bps?: number | null;
             /** @description SubtensorModule.SubnetMechanism -- 0 is Stable, 1 is Dynamic. Not cosmetic: get_moving_alpha_price substitutes a flat 1.0 for a Stable subnet instead of reading its moving price, moving it from the top of a pruning-price order to the bottom. */
             subnet_mechanism?: number | null;
@@ -23686,6 +23702,8 @@ export interface operations {
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "spec_version": 1,
+                     *           "staker_yield_half_life_blocks": "50400",
+                     *           "staker_yield_half_life_defaulted": false,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
                      *           "tao_removal": {
@@ -35745,6 +35763,8 @@ export interface operations {
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "spec_version": 1,
+                     *           "staker_yield_half_life_blocks": "50400",
+                     *           "staker_yield_half_life_defaulted": false,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
                      *           "tao_removal": {
@@ -36290,6 +36310,8 @@ export interface operations {
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "spec_version": 1,
+                     *           "staker_yield_half_life_blocks": "50400",
+                     *           "staker_yield_half_life_defaulted": false,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
                      *           "tao_removal": {
@@ -39598,8 +39620,11 @@ export interface operations {
                      *         ],
                      *         "schema_version": 1,
                      *         "tao_removal": {
+                     *           "burned_last_block_rao": "1844674407370955161",
                      *           "burned_tao": 0.5,
+                     *           "issuance_accounting_gap_rao": "-1000",
                      *           "mode": "burn",
+                     *           "recycled_last_block_rao": "1844674407370955161",
                      *           "recycled_tao": 0.5
                      *         },
                      *         "total_issuance_tao": 0.5,
@@ -42400,6 +42425,8 @@ export interface operations {
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
                      *           "spec_version": 1,
+                     *           "staker_yield_half_life_blocks": "50400",
+                     *           "staker_yield_half_life_defaulted": false,
                      *           "subnet_limit": 1,
                      *           "subnets_in_cleanup": 1,
                      *           "tao_removal": {

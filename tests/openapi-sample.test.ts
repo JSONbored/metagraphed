@@ -185,6 +185,7 @@ describe("sampleFromSchema", () => {
 
   test("supplies valid decimal samples for gate and credited flow measurements", () => {
     for (const pattern of [
+      "^[1-9][0-9]{0,19}$",
       "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,64})?$",
       "^-?(0|[1-9][0-9]{0,28})(\\.[0-9]{1,32})?$",
       "^(0|-?[1-9][0-9]{0,38})$",

@@ -1026,7 +1026,7 @@ type Query {
   subnet_deregistration_ranking_history(netuid: Int!, before: String, window: String): DeregistrationRankingHistory!
 
   """
-  TAO issuance, reserves, emission and halving thresholds at one block. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics.
+  TAO issuance, reserves, emission and halving thresholds at one block. tao_removal includes previous-block burn and recycling in rao and the signed issuance difference frozen at migration. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics.
   """
   chain_tokenomics: ChainTokenomics!
 
@@ -1514,7 +1514,7 @@ type SubnetEconomics {
   pending_pool_tax: SubnetEconomicsPendingPoolTax
 
   """
-  SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
+  SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (see chain_state.staker_yield_half_life_blocks, 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
   """
   staker_yield_bps: Float
   registration_allowed_pinned: Boolean
@@ -7332,6 +7332,16 @@ type EmissionPipelineChainState {
   emission_price_maturity_lambda: Float
 
   """
+  Effective SubtensorModule.StakerYieldHalfLifeBlocks as an exact decimal block count. The runtime 508+ default is 50400. Null when unreadable.
+  """
+  staker_yield_half_life_blocks: String
+
+  """
+  True when StakerYieldHalfLifeBlocks is unset and the runtime supplies 50400. False for an explicit storage value, including 50400. Null when unreadable.
+  """
+  staker_yield_half_life_defaulted: Boolean
+
+  """
   How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures.
   """
   tao_removal: ChainStateTaoRemoval
@@ -7426,6 +7436,21 @@ type ChainStateTaoRemoval {
   SubtensorModule.RemovalMode. \`burn\`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. \`recycle\`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know.
   """
   mode: String
+
+  """
+  SubtensorModule.TaoBurnedLastBlock. Exact TAO burned in block N-1, in rao, read at block N. Null when no stored reading is available.
+  """
+  burned_last_block_rao: String
+
+  """
+  SubtensorModule.TaoRecycledLastBlock. Exact TAO recycled in block N-1, in rao, read at block N. Null when no stored reading is available.
+  """
+  recycled_last_block_rao: String
+
+  """
+  SubtensorModule.IssuanceAccountingGap. Signed difference in rao between Subtensor and Balances issuance frozen at the runtime 508 migration. Negative when Balances was higher. Null when no stored reading is available.
+  """
+  issuance_accounting_gap_rao: String
 
   """
   SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance.
@@ -8846,7 +8871,7 @@ type OpportunityEntry {
   pending_pool_tax: SubnetEconomicsPendingPoolTax
 
   """
-  SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
+  SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (see chain_state.staker_yield_half_life_blocks, 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes.
   """
   staker_yield_bps: Float
   total_stake_alpha: Float
@@ -11733,7 +11758,7 @@ type ChainTokenomics {
   total_issuance_tao: Float!
 
   """
-  The current removal mode and cumulative amounts burned and recycled since runtime 508. Mode changes leave both counters intact. Null when the capture lacks removal accounting.
+  The current removal mode and cumulative amounts burned and recycled since runtime 508. The last-block counters refer to the block before this capture. The signed accounting gap was frozen at migration. Mode changes leave the cumulative counters intact. Null when the capture lacks removal accounting.
   """
   tao_removal: ChainTokenomicsArtifactTaoRemoval
 
@@ -11786,6 +11811,21 @@ type ChainTokenomicsArtifactTaoRemoval {
   SubtensorModule.RemovalMode. \`burn\`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. \`recycle\`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know.
   """
   mode: String
+
+  """
+  SubtensorModule.TaoBurnedLastBlock. Exact TAO burned in block N-1, in rao, read at block N. Null when no stored reading is available.
+  """
+  burned_last_block_rao: String
+
+  """
+  SubtensorModule.TaoRecycledLastBlock. Exact TAO recycled in block N-1, in rao, read at block N. Null when no stored reading is available.
+  """
+  recycled_last_block_rao: String
+
+  """
+  SubtensorModule.IssuanceAccountingGap. Signed difference in rao between Subtensor and Balances issuance frozen at the runtime 508 migration. Negative when Balances was higher. Null when no stored reading is available.
+  """
+  issuance_accounting_gap_rao: String
 
   """
   SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance.

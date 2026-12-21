@@ -1656,7 +1656,10 @@ describe("runtime 509+ maturity and gate switches", () => {
       });
       assert.equal(result.ok, true);
       const keys = calls
-        .filter((c) => c.method === "state_queryStorageAt" && c.params[1] === BLOCK_HASH)
+        .filter(
+          (c) =>
+            c.method === "state_queryStorageAt" && c.params[1] === BLOCK_HASH,
+        )
         .flatMap((c) => c.params[0] as string[]);
       for (const digest of [
         "2691b8e1bf51be46f2d523e670d5ec1c",

@@ -23,9 +23,11 @@ _openapi:
           earliest_at, the date if every 12-second block issued the current
           emission: recycled TAO leaves the issuance, so the halving comes no
           earlier and usually later. tao_removal reports the current mode and
-          cumulative amounts burned and recycled since runtime 508. Earlier
-          burns stay counted in issuance after a switch to recycle mode.
-          holdings reports subnet and root reserves and the remaining issuance.
+          cumulative amounts burned and recycled since runtime 508. It also
+          reports exact previous-block burn and recycling amounts and the signed
+          issuance difference frozen at migration, in rao. Earlier burns stay
+          counted in issuance after a switch to recycle mode. holdings reports
+          subnet and root reserves and the remaining issuance.
           outside_reserves_tao includes counted burns and any opening ledger
           gap, so it cannot establish account balances. holdings is null when
           the reserve split is unavailable. Returns 503 when the capture carries
