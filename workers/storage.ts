@@ -13,6 +13,7 @@ import {
   artifactStorageTierForPath,
   ARTIFACT_STORAGE_TIERS,
   isR2PreferredDualArtifactPath,
+  schemaDetailArtifactRelativePath,
 } from "../src/artifact-storage.ts";
 import { METAGRAPH_LATEST_KEY } from "./config.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
@@ -217,21 +218,21 @@ export async function readArtifact(
   const storageTier = artifactStorageTierForPath(artifactPath);
 
   if (storageTier === ARTIFACT_STORAGE_TIERS.r2) {
-    const r2 = await readR2(env, artifactPath, storageTier, options);
-    if (r2.ok || env.METAGRAPH_ALLOW_R2_STATIC_FALLBACK !== "true") {
-      return r2;
+    let result = await readR2(env, artifactPath, storageTier, options);
+    if (!result.ok && env.METAGRAPH_ALLOW_R2_STATIC_FALLBACK === "true") {
+      logEvent(env, "warn", "r2_static_fallback", {
+        artifact_path: artifactPath,
+        r2_code: result.code,
+      });
+      result = await readAsset(env, artifactPath, storageTier);
     }
-    logEvent(env, "warn", "r2_static_fallback", {
-      artifact_path: artifactPath,
-      r2_code: r2.code,
-    });
-    return readAsset(env, artifactPath, storageTier);
+    if (!result.ok) return result;
+    const schema = schemaDetailArtifactRelativePath(artifactPath);
+    return schema ? checkSchemaCapture(env, schema, result) : result;
   }
 
-  // R2-preferred dual artifacts (coverage/subnets): serve the fresh published R2
-  // copy so per-publish fields (native_snapshot_captured_at, coverage counts)
-  // are current, falling back to the committed baseline when R2 is cold. They
-  // stay dual so the changelog/ci-verify still read the committed copy.
+  // Prefer the published registry for live indexes. Keep the committed
+  // baseline available for a cold start.
   if (isR2PreferredDualArtifactPath(artifactPath)) {
     const r2Preferred = await readR2(env, artifactPath, storageTier, options);
     if (r2Preferred.ok) {
@@ -255,6 +256,46 @@ export async function readArtifact(
   }
 
   return asset.status !== 404 ? asset : r2;
+}
+
+// A publication may retain an older document after a capture fails, and
+// individual objects can fall back independently while publishing. Never
+// advertise that older document as the capture in the current index.
+async function checkSchemaCapture(
+  env: ArtifactEnv,
+  relativePath: string,
+  detail: StorageReadOk,
+): Promise<StorageReadResult> {
+  const index = await readArtifact(env, "/metagraph/schemas/index.json", {
+    shared: true,
+  });
+  if (!index.ok) return index;
+  const rows = asJsonObject(index.data)?.schemas;
+  const snapshot = asJsonObject(detail.data);
+  if (
+    snapshot &&
+    typeof snapshot.hash === "string" &&
+    snapshot.hash.length > 0 &&
+    typeof snapshot.surface_id === "string" &&
+    relativePath === `schemas/${snapshot.surface_id}.json` &&
+    Array.isArray(rows) &&
+    rows.some(
+      (row) =>
+        row?.status === "captured" &&
+        row.path === `/metagraph/${relativePath}` &&
+        row.surface_id === snapshot.surface_id &&
+        row.hash === snapshot.hash,
+    )
+  ) {
+    return detail;
+  }
+  return {
+    ok: false,
+    status: 503,
+    code: "schema_capture_unavailable",
+    message:
+      "The published schema capture cannot be verified against its index.",
+  };
 }
 
 export async function readAsset(

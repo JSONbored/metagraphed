@@ -756,6 +756,9 @@ export const DUAL_PATTERNS: RegExp[] = [
 // subnets/coverage were the original members and moved to plain R2-only (#1003),
 // leaving this empty as an extension point. #8658 is the case it was kept for.
 const R2_PREFERRED_DUAL_PATTERNS: RegExp[] = [
+  // The committed index is a build seed. Read the published index alongside
+  // the schema documents captured in the same run (#14196).
+  /^schemas\/index\.json$/,
   // #8658: the prober's input list and `call_subnet_surface`'s resolution
   // catalog. ASSETS-first made these two artifacts disagree about what is
   // probe-enabled and callable:

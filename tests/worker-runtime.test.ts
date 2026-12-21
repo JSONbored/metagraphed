@@ -1817,6 +1817,22 @@ describe("Worker runtime", () => {
         METAGRAPH_ARCHIVE: {
           async get(key: string) {
             r2KeysRequested.push(key);
+            if (key === "latest/schemas/index.json") {
+              return {
+                async json() {
+                  return {
+                    schemas: [
+                      {
+                        status: "captured",
+                        path: "/metagraph/schemas/example-openapi.json",
+                        surface_id: schemaSnapshot.surface_id,
+                        hash: schemaSnapshot.hash,
+                      },
+                    ],
+                  };
+                },
+              };
+            }
             assert.equal(key, "latest/schemas/example-openapi.json");
             return {
               async json() {
@@ -1832,7 +1848,10 @@ describe("Worker runtime", () => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("x-metagraph-artifact-source"), "r2");
     assert.equal(response.headers.get("x-metagraph-storage-tier"), "r2");
-    assert.deepEqual(r2KeysRequested, ["latest/schemas/example-openapi.json"]);
+    assert.deepEqual(r2KeysRequested, [
+      "latest/schemas/example-openapi.json",
+      "latest/schemas/index.json",
+    ]);
     const responseBody = await parseJsonBody(
       response,
       profiles.SchemaSnapshotSchema,
