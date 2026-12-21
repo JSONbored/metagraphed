@@ -126,6 +126,9 @@ FLOW_STORAGE_ITEMS = {
     "flow_price_maturity_lambda": "9b24bb18707a6bd091cf9df29f2361f2",
 }
 GATE_RUNTIME_CALL = "SubnetInfoRuntimeApi_get_all_emission_gate_info"
+CREDITED_FLOW_RUNTIME_CALL = "SubnetInfoRuntimeApi_get_all_credited_flow"
+FLOW_PARAMS_RUNTIME_CALL = "SubnetInfoRuntimeApi_get_flow_params"
+PENDING_POOL_TAX_KEY = "0600f524fd5f543c88470e23c93948a9"
 
 # twox128("TotalIssuance"). The ONLY correct source for block emission -- the
 # BlockEmission storage item reads a stale 1.0 TAO and must never be used.
@@ -163,7 +166,7 @@ U64F64_SCALE = 2**64
 ALPHA_PRICE_RUNTIME_CALL = "SwapRuntimeApi_current_alpha_price_all"
 
 
-def _subnet_records(raw, width, max_count):
+def _subnet_records(raw, width, max_count, *, canonical=False):
     """SCALE Vec with fixed-width rows beginning with a little-endian NetUid."""
     if not isinstance(raw, str) or len(raw) > 10 + 2 * width * max_count:
         return None
@@ -186,6 +189,8 @@ def _subnet_records(raw, width, max_count):
         return None
     if count > max_count or len(data) != offset + count * width:
         return None
+    if canonical and offset != (1 if count < 64 else 2 if count < 16384 else 4):
+        return None
     records = {}
     for at in range(offset, len(data), width):
         netuid = int.from_bytes(data[at : at + 2], "little")
@@ -203,23 +208,134 @@ def decode_subnet_prices(raw):
     return {uid: int.from_bytes(value, "little") for uid, value in records.items()}
 
 
+def _fixed_text(word, *, signed=False, fraction=64):
+    """Exact decimal text for SCALE fixed-point words, matching fixedPointText."""
+    bits = int.from_bytes(word, "little", signed=signed)
+    whole, part = divmod(abs(bits), 1 << fraction)
+    digits = str(part * 5**fraction).zfill(fraction).rstrip("0")
+    sign = "-" if bits < 0 else ""
+    return f"{sign}{whole}" + (f".{digits}" if digits else "")
+
+
 def decode_emission_gates(raw, flow_enabled):
     """Subtensor v509/v600 rpc_info/flow_info.rs: Vec<EmissionGateInfo>.
 
     After NetUid the runtime returns five U64F64 values, a u16 rank and
-    two more U64F64 values. Read the effective price and, only while enabled,
-    the measured flow multiplier. The runtime owns the changing rank formula.
+    two more U64F64 values. Keep the whole inspection alongside the numeric
+    inputs used in the replay. The runtime owns the changing rank formula.
     """
     records = _subnet_records(raw, 2 + 5 * 16 + 2 + 2 * 16, 4096)
     if records is None:
         raise ValueError("Invalid emission gate inspection")
     result = {}
     for uid, row in records.items():
-        fields = {"emission_effective_price": int.from_bytes(row[48:64], "little") / U64F64_SCALE}
+        fields = {
+            "emission_gate": {
+                "raw_price_tao": _fixed_text(row[:16]),
+                "unmatured_rao": _fixed_text(row[16:32]),
+                "initial_funding_rao": _fixed_text(row[32:48]),
+                "effective_price_tao": _fixed_text(row[48:64]),
+                "price_gate_multiplier": _fixed_text(row[64:80]),
+                "flow_rank": int.from_bytes(row[80:82], "little"),
+                "flow_gate_multiplier": _fixed_text(row[82:98]),
+                "final_weight": _fixed_text(row[98:114]),
+            },
+            "emission_effective_price": int.from_bytes(row[48:64], "little") / U64F64_SCALE,
+        }
         if flow_enabled:
             fields["emission_flow_gate_multiplier"] = int.from_bytes(row[82:98], "little") / U64F64_SCALE
         result[uid] = fields
     return result
+
+
+def decode_credited_flow(raw):
+    """v509/v600 ranked and unranked non-root rows, keyed by subnet."""
+    records = _subnet_records(raw, 2 + 3 * 16 + 2, 4095, canonical=True)
+    if records is None or any(not 1 <= uid <= 4095 for uid in records):
+        raise ValueError("Invalid credited flow inspection")
+    return {
+        uid: {
+            "net_rao": str(int.from_bytes(row[:16], "little", signed=True)),
+            "unmatured_rao": _fixed_text(row[16:32]),
+            "credited_rao": _fixed_text(row[32:48], signed=True, fraction=32),
+            "flow_rank": int.from_bytes(row[48:50], "little"),
+        }
+        for uid, row in records.items()
+    }
+
+
+def decode_flow_params(raw):
+    """FlowParams starts with Option<u64>, followed by 124 fixed bytes."""
+    if not isinstance(raw, str) or not raw.startswith("0x") or len(raw) not in (252, 268):
+        raise ValueError("Invalid flow parameters length")
+    data = bytes.fromhex(raw[2:])
+    if len(data) * 2 + 2 != len(raw) or (data[0], len(data)) not in ((0, 125), (1, 133)):
+        raise ValueError("Invalid flow start block")
+    body = data[-124:]
+    if body[0] > 1 or body[1] > 1:
+        raise ValueError("Invalid flow gate controls")
+    return {
+        "start_block": str(int.from_bytes(data[1:9], "little")) if data[0] else None,
+        "price_gate_enabled": bool(body[0]),
+        "flow_gate_enabled": bool(body[1]),
+        "price_maturity_lambda": _fixed_text(body[2:18]),
+        "decay_rate": str(int.from_bytes(body[18:26], "little")),
+        "maturity_rate": str(int.from_bytes(body[26:34], "little")),
+        "bar_rank": int.from_bytes(body[34:36], "little"),
+        "bar_quantile": _fixed_text(body[36:52]),
+        "gate_exponent": _fixed_text(body[52:68]),
+        "temperature": _fixed_text(body[68:84]),
+        "burn_bonus_bps": str(int.from_bytes(body[84:92], "little")),
+        "flow_lock_bonus_bps": str(int.from_bytes(body[92:100], "little")),
+        "short_min_hold": str(int.from_bytes(body[100:108], "little")),
+        "cover_cap_bps": str(int.from_bytes(body[108:116], "little")),
+        "pending_cover_bps": str(int.from_bytes(body[116:124], "little")),
+    }
+
+
+def _optional_inspection(substrate, block_hash, method, decode):
+    # A missing inspection costs that view alone. The emission reconstruction
+    # depends on the gate inspection, which is read separately.
+    try:
+        response = substrate.rpc_request("state_call", [method, "0x", block_hash])
+        return decode(response["result"])
+    except Exception:
+        return None
+
+
+def _pending_pool_tax(raw, block):
+    """PendingPoolLiquidityTax is (start, TAO removed, alpha recycled)."""
+    word = decode_le_uint(raw, 24)
+    if word is None:
+        return None
+    mask = (1 << 64) - 1
+    start = word & mask
+    if not 0 < start <= block:
+        return None
+    return {
+        "start_block": str(start),
+        "tao_removed_rao": str((word >> 64) & mask),
+        "alpha_recycled_rao": str(word >> 128),
+    }
+
+
+def _read_pending_pool_tax(substrate, block_hash, block, netuids):
+    keys = {_pipeline_storage_key(PENDING_POOL_TAX_KEY, uid): uid for uid in netuids if uid}
+    if not keys:
+        return {}
+    try:
+        response = substrate.rpc_request("state_queryStorageAt", [list(keys), block_hash])
+        batch, = response["result"]
+        if batch.get("block", block_hash) != block_hash:
+            return {}
+        pending = {}
+        for key, raw in batch["changes"]:
+            uid = keys.pop(key)
+            pending[uid] = _pending_pool_tax(raw, block)
+        # An omitted key isn't proof that its accumulator was cleared.
+        return {} if keys else pending
+    except Exception:
+        return {}
 
 
 def _pipeline_storage_key(item_hash, netuid):
@@ -395,6 +511,19 @@ def fetch_pipeline_state(substrate, netuids):
         # plausible but wrong. Keep the independent per-subnet measurements.
         issuance, settings = None, None
 
+    credited_flow = {}
+    pending_pool_tax = {}
+    if spec >= 509 and settings is not None:
+        credited_flow = _optional_inspection(
+            substrate, block_hash, CREDITED_FLOW_RUNTIME_CALL, decode_credited_flow
+        ) or {}
+        params = _optional_inspection(
+            substrate, block_hash, FLOW_PARAMS_RUNTIME_CALL, decode_flow_params
+        )
+        if params is not None:
+            settings["flow_params"] = params
+        pending_pool_tax = _read_pending_pool_tax(substrate, block_hash, block_number, netuids)
+
     # The alpha price, from the runtime at the SAME block. A node that cannot
     # answer it costs alpha_price_tao alone, like any one failed item read.
     try:
@@ -412,6 +541,8 @@ def fetch_pipeline_state(substrate, netuids):
         "total_issuance_rao": issuance,
         "gate_params": settings,
         "runtime_gates": runtime_gates,
+        "credited_flow": credited_flow,
+        "pending_pool_tax": pending_pool_tax,
         "by_item": by_item,
         "alpha_prices": alpha_prices,
     }
@@ -440,8 +571,12 @@ def normalize_pipeline(state, netuid):
     moving_price_bits = decode_le_uint(item("moving_price").get(netuid), 16)
     prices = state.get("alpha_prices") or {}
     staker_yield = decode_le_uint(item("staker_yield_ema").get(netuid), 8)
+    credited = state.get("credited_flow", {}).get(netuid)
+    pending = state.get("pending_pool_tax", {})
     return {
         **state.get("runtime_gates", {}).get(netuid, {}),
+        **({"credited_flow": credited} if credited is not None else {}),
+        **({"pending_pool_tax": pending[netuid]} if netuid in pending else {}),
         **({"staker_yield_bps": staker_yield / 1_000_000_000} if staker_yield is not None else {}),
         # The runtime's alpha price at the pinned block; None when the runtime
         # reported none for this subnet or the read failed, never a stand-in.
