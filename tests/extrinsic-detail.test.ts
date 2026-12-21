@@ -464,6 +464,22 @@ describe("data-api-mcp", () => {
     assert.equal(out.events[0].method, "WeightsSet");
   });
 
+  test("loadChainEventsFeed rejects an extrinsic without its block before reading", async () => {
+    const { ctx, calls } = lakehouseCtx([]);
+    await assert.rejects(
+      () => loadChainEventsFeed(ctx, { extrinsic: 0 }),
+      (err: Row) =>
+        err.code === "invalid_params" && /extrinsic/.test(err.message),
+    );
+    assert.equal(calls.length, 0);
+  });
+
+  test("loadChainEventsFeed keeps the block boundary when a cursor cannot be decoded", async () => {
+    const { ctx, calls } = lakehouseCtx([]);
+    await loadChainEventsFeed(ctx, { cursor: "1.2", before: 50 });
+    assert.match(calls[0]!, /block_number <= 49\b/);
+  });
+
   test("loadChainEventsFeed honours the legacy before when no cursor supersedes it", async () => {
     const { ctx, calls } = lakehouseCtx([]);
     const out = (await loadChainEventsFeed(ctx, { before: 50 })) as Row;

@@ -402,6 +402,17 @@ describe("free-text q on the hand-filtered tools (#10793)", () => {
 });
 
 describe("get_extrinsic_chain_events filters within one extrinsic (#10793)", () => {
+  test("both event tools show an emitted event and a usable cursor example", () => {
+    for (const name of ["list_chain_events", "get_extrinsic_chain_events"]) {
+      const tool = MCP_TOOLS.find((entry) => entry.name === name);
+      assert.ok(tool);
+      const fields = (tool.inputSchema as Row).properties;
+      assert.match(fields.method.description, /event name/);
+      assert.deepEqual(fields.method.examples, ["WeightsSet"]);
+      assert.match(fields.cursor.examples[0], /^\d+\.\d+\.\d+$/);
+    }
+  });
+
   test("pallet and method are published, block/extrinsic/before are NOT", async () => {
     // The declared half of this change, asserted rather than left to prose:
     // `block`/`extrinsic` are already inside `ref`, and `before` is a
@@ -423,7 +434,7 @@ describe("get_extrinsic_chain_events filters within one extrinsic (#10793)", () 
       block_number: 8_759_000,
       event_index: 5,
       pallet: "SubtensorModule",
-      method: "set_weights",
+      method: "WeightsSet",
       extrinsic_index: 3,
       args: "{}",
       phase: "ApplyExtrinsic",
@@ -456,7 +467,7 @@ describe("get_extrinsic_chain_events filters within one extrinsic (#10793)", () 
               arguments: {
                 ref: "8759000-3",
                 pallet: "SubtensorModule",
-                method: "set_weights",
+                method: "WeightsSet",
               },
             },
           }),

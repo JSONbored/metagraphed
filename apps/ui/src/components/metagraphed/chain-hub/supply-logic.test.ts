@@ -3,6 +3,7 @@ import type { ChainTokenomics } from "@/lib/metagraphed/types";
 import {
   blockEmissionOf,
   halvingRows,
+  removalNote,
   supplyFacts,
   supplyNote,
   supplySegments,
@@ -154,5 +155,26 @@ describe("supply", () => {
     expect(zero).toContain("issuance includes 0.0000τ burned");
     expect(zero).not.toContain("recycled");
     expect(note({ mode: null, burned_tao: -1, recycled_tao: -1 })).toEqual(note(null));
+  });
+
+  it("dates removals one block before the mode and preserves the frozen signed gap", () => {
+    const tao_removal = {
+      mode: "recycle" as const,
+      burned_tao: null,
+      recycled_tao: 0,
+      burned_last_block_rao: "0",
+      recycled_last_block_rao: "9007199254740993",
+      issuance_accounting_gap_rao: "-42",
+    };
+    const sample = tokenomics({ tao_removal });
+    const note = removalNote(sample);
+    expect(note).toContain("Mode at block 9,669,827 · recycle");
+    expect(note).toContain("Block 9,669,826 · burned 0 rao · recycled 9007199254740993 rao");
+    expect(note).toContain("frozen at runtime 508 (Subtensor minus Balances) · -42 rao");
+    expect(removalNote({ ...sample, block: 0 })).toBeNull();
+    expect(removalNote(tokenomics())).toBeNull();
+    expect(
+      removalNote(tokenomics({ tao_removal: { ...tao_removal, burned_last_block_rao: null } })),
+    ).toContain("burned unavailable");
   });
 });

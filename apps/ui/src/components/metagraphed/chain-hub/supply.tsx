@@ -15,6 +15,7 @@ import { formatAmount } from "@/lib/metagraphed/format";
 import { chainTokenomicsQuery } from "@/lib/metagraphed/queries";
 import {
   halvingRows,
+  removalNote,
   supplyFacts,
   supplyNote,
   supplySegments,
@@ -71,6 +72,7 @@ export function ChainSupplyEvidence() {
   const facts = supplyFacts(tokenomics);
   const segments = supplySegments(tokenomics);
   const rows = halvingRows(tokenomics);
+  const removal = tokenomics && removalNote(tokenomics);
 
   return (
     <section
@@ -95,6 +97,11 @@ export function ChainSupplyEvidence() {
               <FactStrip cells={cells} />
             </div>
           ))}
+          {removal && (
+            <p className="mg-section-note wrap-anywhere">
+              <strong>TAO removal</strong> · {removal}
+            </p>
+          )}
           {segments.length > 0 ? (
             <div className="mg-section-visual">
               <CompositionBreakdown

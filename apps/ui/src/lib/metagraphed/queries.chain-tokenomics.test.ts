@@ -52,6 +52,27 @@ const BODY = {
 };
 
 describe("normalizeChainTokenomics", () => {
+  it("preserves exact removal readings and rejects lossy or invalid values", () => {
+    const removal = (burned: unknown, gap: unknown) =>
+      normalizeChainTokenomics({
+        ...BODY,
+        tao_removal: {
+          mode: "burn",
+          burned_last_block_rao: burned,
+          recycled_last_block_rao: "0",
+          issuance_accounting_gap_rao: gap,
+        },
+      })?.tao_removal;
+    expect(removal("9007199254740993", "-9")).toMatchObject({
+      burned_last_block_rao: "9007199254740993",
+      recycled_last_block_rao: "0",
+      issuance_accounting_gap_rao: "-9",
+    });
+    expect(removal("-1", 42)).toMatchObject({
+      burned_last_block_rao: null,
+      issuance_accounting_gap_rao: null,
+    });
+  });
   it("keeps a well-formed body and drops schedule rows it cannot read", () => {
     const t = normalizeChainTokenomics(BODY);
     expect(t?.block).toBe(9_669_827);
@@ -121,12 +142,19 @@ describe("normalizeChainTokenomics removal accounting", () => {
   it("keeps the mode and totals, and nulls what it cannot read", () => {
     const read = (tao_removal: unknown) =>
       normalizeChainTokenomics({ ...BODY, tao_removal })?.tao_removal;
+    const missingReadings = {
+      burned_last_block_rao: null,
+      recycled_last_block_rao: null,
+      issuance_accounting_gap_rao: null,
+    };
     expect(read({ mode: "burn", burned_tao: 3_677, recycled_tao: "1.5" })).toEqual({
+      ...missingReadings,
       mode: "burn",
       burned_tao: 3_677,
       recycled_tao: 1.5,
     });
     expect(read({ mode: "recycle" })).toEqual({
+      ...missingReadings,
       mode: "recycle",
       burned_tao: null,
       recycled_tao: null,

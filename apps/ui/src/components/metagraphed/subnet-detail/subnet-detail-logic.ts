@@ -694,7 +694,7 @@ function wholeUnits(text: string | null | undefined): number | null {
 }
 
 /** A signed integer or exact decimal in rao, as signed TAO. */
-function signedTao(text: string | null | undefined): string {
+export function signedTao(text: string | null | undefined): string {
   if (text == null || !/^-?[0-9]+(\.[0-9]+)?$/.test(text)) return "—";
   return formatSignedAmount(Number(text) / 1e9, "τ");
 }

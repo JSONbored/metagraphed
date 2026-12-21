@@ -2273,6 +2273,43 @@ export const networkParametersQuery = () =>
     staleTime: STALE_LONG,
   });
 
+// Runtime inspections use exact fixed-point strings, including sub-rao fractions.
+const gateDecimal = (v: unknown): v is string =>
+  typeof v === "string" && /^(0|[1-9][0-9]{0,19})(\.[0-9]{1,64})?$/.test(v);
+const signedWord = (v: unknown): v is string =>
+  typeof v === "string" && /^(0|-?[1-9][0-9]{0,38})$/.test(v);
+
+function isGateInspection(
+  raw: unknown,
+): raw is NonNullable<EmissionPipelineSubnet["emission_gate"]> {
+  return (
+    isRecord(raw) &&
+    runtimeWord(raw.flow_rank) &&
+    raw.flow_rank <= 65535 &&
+    [
+      raw.raw_price_tao,
+      raw.unmatured_rao,
+      raw.initial_funding_rao,
+      raw.effective_price_tao,
+      raw.price_gate_multiplier,
+      raw.flow_gate_multiplier,
+      raw.final_weight,
+    ].every(gateDecimal)
+  );
+}
+
+function isCreditedFlow(raw: unknown): raw is NonNullable<EmissionPipelineSubnet["credited_flow"]> {
+  return (
+    isRecord(raw) &&
+    runtimeWord(raw.flow_rank) &&
+    raw.flow_rank <= 65535 &&
+    signedWord(raw.net_rao) &&
+    gateDecimal(raw.unmatured_rao) &&
+    typeof raw.credited_rao === "string" &&
+    /^-?(0|[1-9][0-9]{0,28})(\.[0-9]{1,32})?$/.test(raw.credited_rao)
+  );
+}
+
 // #8745 / #8744: the v440 emission pipeline. Every numeric field defaults to
 // null rather than 0 -- a subnet outside the pipeline (root, never-emitted)
 // genuinely has NO final share, and rendering that as 0 would make it
@@ -2290,6 +2327,12 @@ function normalizeEmissionPipelineSubnet(raw: unknown): EmissionPipelineSubnet |
   const alpha = unsignedText(tax?.alpha_recycled_rao);
   return {
     netuid,
+    ...(netuid > 0 && isGateInspection(raw.emission_gate)
+      ? { emission_gate: raw.emission_gate }
+      : {}),
+    ...(netuid > 0 && isCreditedFlow(raw.credited_flow)
+      ? { credited_flow: raw.credited_flow }
+      : {}),
     ...(netuid > 0 && start !== null && tao !== null && alpha !== null
       ? {
           pending_pool_tax: {
@@ -2398,6 +2441,7 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
   const priceGate = chainState.emission_price_gate_enabled;
   const flowGate = chainState.emission_flow_gate_enabled;
   const maturity = chainState.emission_price_maturity_lambda;
+  const halfLife = unsignedText(chainState.staker_yield_half_life_blocks);
   const aggregate = isRecord(d.aggregate) ? d.aggregate : {};
   const verification = isRecord(d.verification) ? d.verification : {};
   return {
@@ -2418,6 +2462,11 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
           ? maturity
           : null,
       lending: normalizeChainLending(chainState.lending),
+      staker_yield_half_life_blocks: halfLife && /^[1-9]/.test(halfLife) ? halfLife : null,
+      staker_yield_half_life_defaulted:
+        typeof chainState.staker_yield_half_life_defaulted === "boolean"
+          ? chainState.staker_yield_half_life_defaulted
+          : null,
       pool_liquidity_tax_bps:
         typeof bps === "number" && Number.isInteger(bps) && bps >= 0 && bps <= 5000 ? bps : null,
       emission_gate_bar: firstFiniteNumber(chainState.emission_gate_bar) ?? null,
@@ -8952,6 +9001,11 @@ export function normalizeChainTokenomics(raw: unknown): ChainTokenomics | null {
     tao_removal: isRecord(removal)
       ? {
           mode: removal.mode === "burn" || removal.mode === "recycle" ? removal.mode : null,
+          burned_last_block_rao: unsignedText(removal.burned_last_block_rao),
+          recycled_last_block_rao: unsignedText(removal.recycled_last_block_rao),
+          issuance_accounting_gap_rao: signedWord(removal.issuance_accounting_gap_rao)
+            ? removal.issuance_accounting_gap_rao
+            : null,
           burned_tao: num(removal.burned_tao),
           recycled_tao: num(removal.recycled_tao),
         }

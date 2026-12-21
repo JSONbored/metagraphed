@@ -155,6 +155,9 @@ export function chainEventsQueryError(query: ChainEventsQuery): string | null {
   ] as [unknown, string][]) {
     if (value != null && safeBlockNumber(value) === null) return name;
   }
+  // An extrinsic index is local to one block. The head feed has no such
+  // filter, so accepting an index alone would silently return unrelated rows.
+  if (query.extrinsic != null && query.block == null) return "extrinsic";
   if (query.pool_tax_netuid != null) {
     const id = safeBlockNumber(query.pool_tax_netuid);
     if (

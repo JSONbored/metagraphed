@@ -13,7 +13,6 @@
 // now publishes.
 import { z } from "zod";
 import { ROUTE_QUERY_SCHEMAS } from "../route-queries.ts";
-import { keysetCursorSchema } from "./shared.ts";
 import { McpNetworkSchema } from "../shared.ts";
 import { ChainActivityArtifactSchema } from "../routes/chain-analytics.ts";
 import {
@@ -58,46 +57,14 @@ export const ListChainEventsInputSchema = z
         "Restrict to events emitted by this pallet, by runtime name (`SubtensorModule`). Case-sensitive.",
       )
       .meta({ examples: ["SubtensorModule"] }),
-    // NOT an HTTP method. This said "HTTP method to use for the call" beside
-    // an example of `set_weights` -- the prose contradicted its own example,
-    // on a parameter whose whole job is naming a runtime call (#10131).
-    method: RouteQuery_chain_events.shape.method
-      .describe(
-        "Restrict to events emitted by this runtime call, by name (`set_weights`). Case-sensitive.",
-      )
-      .meta({ examples: ["set_weights"] }),
+    method: RouteQuery_chain_events.shape.method,
     pool_tax_netuid: RouteQuery_chain_events.shape.pool_tax_netuid.meta({
       examples: [18],
     }),
-    block: z
-      .int()
-      .min(0)
-      .optional()
-      .describe("Restrict to this exact block height.")
-      .meta({ examples: [8783000] }),
-    extrinsic: z
-      .int()
-      .min(0)
-      .optional()
-      .describe(
-        "Restrict to one extrinsic's events by its index within the block. Requires `block`.",
-      )
-      .meta({ examples: [14] }),
-    // `block_number.event_index`, not an opaque token -- the route publishes
-    // and enforces that shape, so a bare string advertised a value it rejects
-    // (#10118). keysetCursorSchema() stays for the genuinely opaque base64
-    // cursors, which have nothing to bound.
-    // Opaque, matching the route it mirrors. It published a two-part
-    // `block.index` shape for a feed whose cursor has three parts (#10316).
-    cursor: keysetCursorSchema().optional(),
-    before: z
-      .int()
-      .min(0)
-      .optional()
-      .describe(
-        "Legacy cursor: return rows strictly BEFORE this block height. Prefer `cursor` where a tool offers one.",
-      )
-      .meta({ examples: [8783000] }),
+    block: RouteQuery_chain_events.shape.block,
+    extrinsic: RouteQuery_chain_events.shape.extrinsic,
+    cursor: RouteQuery_chain_events.shape.cursor,
+    before: RouteQuery_chain_events.shape.before,
     limit: RouteQuery_chain_events.shape.limit,
     network: McpNetworkSchema.optional(),
   })
