@@ -566,6 +566,29 @@ function summarizeChainEvent(args) {
 function formatTao(v2) {
   return formatBalance(v2, "\u03C4");
 }
+function unsigned(raw, bits = 64) {
+  const value = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw;
+  if (typeof value !== "string" && !(typeof value === "number" && Number.isSafeInteger(value)))
+    return null;
+  const digits = String(value);
+  if (!/^(0|[1-9][0-9]{0,38})$/.test(digits)) return null;
+  const n = BigInt(digits);
+  const limit = 1n << BigInt(bits);
+  return n < limit ? n : null;
+}
+function decimal(value, places) {
+  const padded = value.toString().padStart(places + 1, "0");
+  const fraction = padded.slice(-places).replace(/0+$/, "");
+  return padded.slice(0, -places) + (fraction ? "." + fraction : "");
+}
+function exactBalance(raw) {
+  const amount = unsigned(raw);
+  return amount === null ? null : decimal(amount, 9);
+}
+function fixed64(value) {
+  const bits = unsigned(value?.bits, 128);
+  return bits === null ? null : decimal(bits * 5n ** 64n, 64);
+}
 function formatBalance(v2, unit) {
   if (v2 == null || !Number.isFinite(v2)) return "\u2014";
   const magnitude = Math.abs(v2);
@@ -581,6 +604,88 @@ function shortHash(value, keep = 6) {
   if (!v2) return void 0;
   if (v2.length <= keep * 2 + 1) return v2;
   return `${v2.slice(0, keep)}\u2026${v2.slice(-keep)}`;
+}
+
+// src/runtime-settings.ts
+function blocks(field, allowZero = false) {
+  return (args) => {
+    const n = unsigned(callArgValue(args, field));
+    if (n === null || !allowZero && n === 0n) return null;
+    return `${n.toLocaleString("en-US")} ${n === 1n ? "block" : "blocks"}`;
+  };
+}
+function basisPoints(args) {
+  const n = unsigned(callArgValue(args, "value"));
+  return n === null ? null : `${n} bps`;
+}
+function temperature(args) {
+  const n = fixed64(callArgValue(args, "value"));
+  if (n === null || n === "0") return null;
+  return `${n} ${n === "1" ? "rank" : "ranks"}`;
+}
+function priceGate(args) {
+  const enabled = callArgValue(args, "enabled");
+  return typeof enabled === "boolean" ? enabled ? "enabled" : "disabled" : null;
+}
+function removalMode(args) {
+  const mode = callArgValue(args, "mode");
+  return mode === "Burn" || mode === "Recycle" ? mode : null;
+}
+var settings = [
+  [
+    "staker_yield_half_life_blocks",
+    "SubtensorModule.StakerYieldHalfLifeBlocksSet",
+    "staker yield EMA half-life",
+    blocks("blocks")
+  ],
+  ["tao_removal_mode", "SubtensorModule.TaoRemovalModeSet", "TAO removal mode", removalMode],
+  ["flow_decay_rate", "AdminUtils.FlowDecayRateSet", "flow decay time", blocks("blocks")],
+  [
+    "flow_maturity_rate",
+    "AdminUtils.FlowMaturityRateSet",
+    "liquid purchase maturity",
+    blocks("value")
+  ],
+  ["flow_cover_cap_bps", "AdminUtils.FlowCoverCapBpsSet", "flow cover cap", basisPoints],
+  [
+    "flow_short_min_hold",
+    "AdminUtils.FlowShortMinHoldSet",
+    "minimum short interest period",
+    blocks("value", true)
+  ],
+  [
+    "flow_pending_cover_bps",
+    "AdminUtils.FlowPendingCoverBpsSet",
+    "pending short cover weight",
+    basisPoints
+  ],
+  ["flow_burn_bonus_bps", "AdminUtils.FlowBurnBonusBpsSet", "flow burn bonus", basisPoints],
+  [
+    "flow_gate_temperature",
+    "AdminUtils.FlowGateTemperatureSet",
+    "flow gate temperature",
+    temperature
+  ],
+  [
+    "flow_price_maturity_lambda",
+    "AdminUtils.FlowPriceMaturityLambdaSet",
+    "price maturity discount strength",
+    (args) => fixed64(callArgValue(args, "value"))
+  ],
+  ["price_gate_enabled", "AdminUtils.PriceGateEnabledSet", "price gate", priceGate],
+  ["flow_lock_bonus_bps", "AdminUtils.FlowLockBonusBpsSet", "flow lock bonus", basisPoints]
+];
+var settingCalls = {};
+var settingEvents = {};
+for (const [call, event, label, render] of settings) {
+  settingCalls[`AdminUtils.sudo_set_${call}`] = (args) => {
+    const value = render(args);
+    return value === null ? null : `Requested to set ${label} to ${value}.`;
+  };
+  settingEvents[event] = (args) => {
+    const value = render(args);
+    return value === null ? null : `${label[0].toUpperCase()}${label.slice(1)} set to ${value}.`;
+  };
 }
 
 // src/chain-summaries.ts
@@ -717,6 +822,8 @@ function poolTaxRate(args) {
   return bps === 0 ? "off" : `${bps / 100}% (${bps} bps)`;
 }
 var CALL_TEMPLATES = {
+  ...settingCalls,
+  "AdminUtils.sudo_enable_flow_gate": (args) => args && typeof args === "object" && Object.keys(args).length === 0 ? "Requested activation of the credited flow gate." : null,
   "AdminUtils.sudo_set_pool_liquidity_tax_bps": (args) => {
     const rate = poolTaxRate(args);
     return rate ? `Requested annual pool liquidity tax setting of ${rate}.` : null;
@@ -728,6 +835,16 @@ var CALL_TEMPLATES = {
     return count === 0 ? `Requested a childkey clear on ${subnet}.` : `Requested a childkey update on ${subnet}.`;
   },
   "Lending.open_short": lendingRequest("open a short"),
+  "Lending.open_short_with_root_stake": (args, ctx) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const quantity = exactBalance(callArgValue(args, "q"));
+    const collateral = exactBalance(callArgValue(args, "collateral"));
+    const minimum = exactBalance(callArgValue(args, "min_tao_out"));
+    const hotkey = callArgValue(args, "hotkey");
+    if (!subnet || !quantity || !collateral || !minimum || typeof hotkey !== "string" || !hotkey)
+      return null;
+    return `${addressLabel(ctx.signer)} requested a ${quantity} \u03B1 short on ${subnet} with ${collateral} \u03C4 of root stake on ${addressLabel(hotkey)} as collateral and minimum proceeds of ${minimum} \u03C4.`;
+  },
   "Lending.close_short": lendingRequest("close a short"),
   "Lending.open_long": lendingRequest("open a long"),
   "Lending.close_long": lendingRequest("close a long"),
@@ -782,6 +899,22 @@ var CALL_TEMPLATES = {
   "MevShield.announce_next_key": (_args, ctx) => `${addressLabel(ctx.signer)} announced the next MEV-shield key.`,
   "Timestamp.set": () => "Set the chain timestamp.",
   "SubtensorModule.add_stake": stakeMoveTemplate("staked", "to", "amount_staked"),
+  "SubtensorModule.add_stake_and_lock": (args, ctx) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const amount = exactBalance(callArgValue(args, "amount_staked"));
+    const hotkey = callArgValue(args, "hotkey");
+    const partial = callArgValue(args, "allow_partial");
+    if (!subnet || !amount || typeof hotkey !== "string" || !hotkey || typeof partial !== "boolean")
+      return null;
+    const limit = callArgValue(args, "limit_price");
+    let terms = "";
+    if (limit !== null) {
+      const price = exactBalance(limit);
+      if (!price) return null;
+      terms = ` (limit ${price} \u03C4/\u03B1, ${partial ? "partial fill allowed" : "full fill required"})`;
+    }
+    return `${addressLabel(ctx.signer)} requested to stake ${amount} \u03C4 on ${addressLabel(hotkey)} in ${subnet} and lock all purchased \u03B1${terms}.`;
+  },
   "SubtensorModule.add_stake_limit": stakeMoveTemplate("staked", "to", "amount_staked"),
   "SubtensorModule.remove_stake": stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
   "SubtensorModule.remove_stake_limit": stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
@@ -890,25 +1023,33 @@ function lendingSwitch(mode) {
     return `${mode} ${value ? "enabled" : "disabled"}.`;
   };
 }
-function taxAmount(raw) {
-  const value = unwrapScalar(raw);
-  if (typeof value !== "string" && !(typeof value === "number" && Number.isSafeInteger(value)))
-    return null;
-  const digits = String(value);
-  if (!/^(0|[1-9][0-9]{0,19})$/.test(digits) || BigInt(digits) > 18446744073709551615n) return null;
-  const padded = digits.padStart(10, "0");
-  const fraction = padded.slice(-9).replace(/0+$/, "");
-  return padded.slice(0, -9) + (fraction ? "." + fraction : "");
+function rootCollateral(action) {
+  return (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const amount = exactBalance(callArgValue(args, action));
+    if (!subnet || !amount) return null;
+    return `${subnet} short collateral ${action} (${amount} \u03C4 of root stake).`;
+  };
 }
 var EVENT_TEMPLATES = {
+  ...settingEvents,
+  "SubtensorModule.StakerYieldSample": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const paid = exactBalance(callArgValue(args, "paid"));
+    const stake = exactBalance(callArgValue(args, "stake"));
+    const instant = unsigned(callArgValue(args, "instant_bps"), 32);
+    const ema = unsigned(callArgValue(args, "ema_bps"), 32);
+    if (!subnet || !paid || !stake || instant === null || ema === null) return null;
+    return `${subnet} annualized staker yield ${Number(instant) / 100}% this epoch, ${Number(ema) / 100}% EMA (${paid} \u03B1 paid on ${stake} \u03B1 peak stake).`;
+  },
   "SubtensorModule.PoolLiquidityTaxBpsSet": (args) => {
     const rate = poolTaxRate(args);
     return rate ? `Annual pool liquidity tax set to ${rate}.` : null;
   },
   "SubtensorModule.PoolLiquidityTaxed": (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
-    const tao = taxAmount(callArgValue(args, "tao_burned"));
-    const alpha = taxAmount(callArgValue(args, "alpha_burned"));
+    const tao = exactBalance(callArgValue(args, "tao_burned"));
+    const alpha = exactBalance(callArgValue(args, "alpha_burned"));
     if (!subnet || tao === null || alpha === null) return null;
     const start = unwrapScalar(callArgValue(args, "start_block"));
     const end = unwrapScalar(callArgValue(args, "end_block"));
@@ -952,10 +1093,22 @@ var EVENT_TEMPLATES = {
   "Lending.PositionOpened": lendingEvent("Short opened"),
   "Lending.PositionClosed": lendingEvent("Short closed"),
   "Lending.InterestCharged": lendingEvent("Short interest charged"),
-  "Lending.ShortDefaulted": lendingEvent("Short defaulted"),
-  "Lending.ShortRootCollateralLocked": lendingEvent("Root collateral locked for a short"),
-  "Lending.ShortRootCollateralDrawn": lendingEvent("Root collateral drawn for a short"),
-  "Lending.ShortRootCollateralReleased": lendingEvent("Root collateral released from a short"),
+  "Lending.ShortDefaulted": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const bought = exactBalance(callArgValue(args, "alpha_bought"));
+    const spent = exactBalance(callArgValue(args, "tao_spent"));
+    const pool = exactBalance(callArgValue(args, "tao_to_pool"));
+    const residual = exactBalance(callArgValue(args, "residual_alpha"));
+    if (!subnet || !bought || !spent || !pool || !residual) return null;
+    const raw = callArgValue(args, "residual_burned");
+    const burned = exactBalance(raw);
+    if (raw !== void 0 && burned === null) return null;
+    const burn = burned === null ? "" : `, ${burned} \u03B1 burned from reserves`;
+    return `Short defaulted on ${subnet}. Bought back ${bought} \u03B1 for ${spent} \u03C4, ${pool} \u03C4 to the pool${burn}, ${residual} \u03B1 residual.`;
+  },
+  "Lending.ShortRootCollateralLocked": rootCollateral("locked"),
+  "Lending.ShortRootCollateralDrawn": rootCollateral("drawn"),
+  "Lending.ShortRootCollateralReleased": rootCollateral("released"),
   "Lending.ShortExpired": lendingEvent("Short expired"),
   "Lending.ShortOverdue": lendingEvent("Short overdue"),
   "Lending.ShortSettledOnDissolution": lendingEvent("Short settled at dissolution"),
