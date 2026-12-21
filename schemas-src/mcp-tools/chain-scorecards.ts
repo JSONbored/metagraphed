@@ -35,14 +35,9 @@ const RouteQuery_chain_concentration_subnets =
 
 export const GetChainConcentrationSubnetsInputSchema = z
   .object({
-    lens: RouteQuery_chain_concentration_subnets.shape.lens
-      .describe(
-        "Which distribution to rank subnets by. `emission` (the default) is " +
-          "the reward question — who actually receives emissions. `stake` is " +
-          "who holds the alpha. The `entity_` variants collapse an operator's " +
-          "hotkeys into one holder, so a Sybil running twenty UIDs counts once.",
-      )
-      .meta({ examples: ["emission"] }),
+    lens: RouteQuery_chain_concentration_subnets.shape.lens.meta({
+      examples: ["emission"],
+    }),
     sort: RouteQuery_chain_concentration_subnets.shape.sort,
     order: RouteQuery_chain_concentration_subnets.shape.order,
     limit: limitSchema(

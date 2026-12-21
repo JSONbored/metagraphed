@@ -3,6 +3,14 @@
 // buildChainConcentrationHistory().
 import { z } from "zod";
 import {
+  ENTITY_COUNT_DESCRIPTION,
+  NETWORK_CONCENTRATION_BUILDERS,
+  NETWORK_CONCENTRATION_HISTORY_DESCRIPTION,
+  NETWORK_EMISSION_DESCRIPTION,
+  UIDS_PER_ENTITY_DESCRIPTION,
+  VOTING_WEIGHT_DESCRIPTION,
+} from "../concentration-descriptions.ts";
+import {
   ConcentrationMetricsSchema,
   ObservedHistoryWindowFields,
 } from "../shared.ts";
@@ -55,7 +63,7 @@ export const ChainConcentrationHistoryPointSchema = z
         "The shape of the day the card was computed over -- a point across half the network is not comparable to one across all of it.",
       ),
     subnet_count: z.int().min(0).nullable(),
-    entity_count: z.int().min(0).nullable(),
+    entity_count: z.int().min(0).nullable().describe(ENTITY_COUNT_DESCRIPTION),
     /** WHEN the network looked like this, as distinct from when it was
      * computed. */
     source_captured_at: z.iso
@@ -69,17 +77,28 @@ export const ChainConcentrationHistoryPointSchema = z
     builder_version: z
       .int()
       .nullable()
-      .describe("Which definition of the metrics produced this point."),
-    uids_per_entity: z.number().nullable(),
+      .describe(NETWORK_CONCENTRATION_BUILDERS),
+    uids_per_entity: z
+      .number()
+      .nullable()
+      .describe(UIDS_PER_ENTITY_DESCRIPTION),
     /** NULL means no measurable distribution, NOT missing -- substituting zeros
      * would invent a perfectly equal one. */
     stake: ChainConcentrationScorecardSchema.nullable().describe(
-      "NULL means no measurable distribution, NOT missing.",
+      "Per UID. " + VOTING_WEIGHT_DESCRIPTION,
     ),
-    emission: ChainConcentrationScorecardSchema.nullable(),
-    entity_stake: ChainConcentrationScorecardSchema.nullable(),
-    entity_emission: ChainConcentrationScorecardSchema.nullable(),
-    validator_stake: ChainConcentrationScorecardSchema.nullable(),
+    emission: ChainConcentrationScorecardSchema.nullable().describe(
+      "Per UID. " + NETWORK_EMISSION_DESCRIPTION,
+    ),
+    entity_stake: ChainConcentrationScorecardSchema.nullable().describe(
+      "Summed by coldkey. " + VOTING_WEIGHT_DESCRIPTION,
+    ),
+    entity_emission: ChainConcentrationScorecardSchema.nullable().describe(
+      "Summed by coldkey. " + NETWORK_EMISSION_DESCRIPTION,
+    ),
+    validator_stake: ChainConcentrationScorecardSchema.nullable().describe(
+      "Per UID with a validator permit. " + VOTING_WEIGHT_DESCRIPTION,
+    ),
   })
   .strict();
 
@@ -112,7 +131,8 @@ export const ChainConcentrationHistoryArtifactSchema = z
       "Present ONLY on a decline. An empty window is a measurement.",
     ),
   })
-  .strict();
+  .strict()
+  .describe(NETWORK_CONCENTRATION_HISTORY_DESCRIPTION);
 export type ChainConcentrationHistoryArtifact = z.infer<
   typeof ChainConcentrationHistoryArtifactSchema
 >;

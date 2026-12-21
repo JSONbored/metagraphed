@@ -22,6 +22,7 @@
 // via repo-wide $ref grep), and all three are converted together in this same
 // batch, so the hand-edited Neuron component key becomes fully orphaned.
 import { z } from "zod";
+import { EMISSION_UNIT_DESCRIPTION } from "../concentration-descriptions.ts";
 import { ObservedHistoryWindowFields } from "../shared.ts";
 
 // Exported so the surfaces that serve these rows can derive `fields=`'s
@@ -95,7 +96,8 @@ export const NeuronSchema = z
       .nullable()
       .optional()
       .describe(
-        "This row's emission in the subnet named by the sibling `netuid`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure.",
+        EMISSION_UNIT_DESCRIPTION +
+          " Use the subnet's tempo and observed block cadence when deriving daily rates.",
       ),
     stake_tao: z
       .number()

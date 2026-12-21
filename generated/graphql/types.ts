@@ -1950,30 +1950,31 @@ export type ChainCalls = {
   window: Scalars['String']['output'];
 };
 
-/** Network-wide stake & emission decentralization card (#5872). Metric blocks are null on a cold/empty store. Mirrors GET /api/v1/chain/concentration. */
+/** Network-wide concentration by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. */
 export type ChainConcentration = {
   __typename?: 'ChainConcentration';
   captured_at?: Maybe<Scalars['String']['output']>;
-  /** Raw emission concentration across every neuron network-wide; null on a cold or all-zero store. */
+  /** Per UID. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. */
   emission?: Maybe<ConcentrationMetrics>;
-  /** Distinct controlling entities (coldkeys) network-wide, collapsed across subnets. */
+  /** Distinct reported coldkeys plus one group per UID with no reported coldkey. A person can control several coldkeys. */
   entity_count: Scalars['Int']['output'];
-  /** Emission concentration per controlling entity -- hotkeys collapsed across subnets. */
+  /** Summed by coldkey. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. */
   entity_emission?: Maybe<ConcentrationMetrics>;
-  /** Stake concentration per controlling entity -- hotkeys collapsed across subnets, so one operator counts once. */
+  /** Summed by coldkey. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   entity_stake?: Maybe<ConcentrationMetrics>;
   neuron_count: Scalars['Int']['output'];
   schema_version: Scalars['Int']['output'];
-  /** Raw stake concentration across every neuron network-wide; null on a cold or all-zero store. */
+  /** Per UID. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   stake?: Maybe<ConcentrationMetrics>;
   /** Distinct subnets the snapshot spans. */
   subnet_count: Scalars['Int']['output'];
-  /** UIDs per controlling entity network-wide -- a consolidation signal (1.0 = every UID a distinct owner; higher = fewer operators each running many). Null when no entities. */
+  /** UID count divided by the number of coldkey groups. Null when there are no groups. */
   uids_per_entity?: Maybe<Scalars['Float']['output']>;
-  /** Stake concentration across permitted validators network-wide only; null when no permitted validator carries stake. */
+  /** Per UID with a validator permit. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   validator_stake?: Maybe<ConcentrationMetrics>;
 };
 
+/** Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. */
 export type ChainConcentrationHistory = {
   __typename?: 'ChainConcentrationHistory';
   /** Every distinct builder version in the series. More than one means it changes DEFINITION partway along. */
@@ -1995,33 +1996,44 @@ export type ChainConcentrationHistory = {
 
 export type ChainConcentrationHistoryPoint = {
   __typename?: 'ChainConcentrationHistoryPoint';
-  /** Which definition of the metrics produced this point. */
+  /** Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. */
   builder_version?: Maybe<Scalars['Int']['output']>;
   day: Scalars['String']['output'];
+  /** Per UID. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. */
   emission?: Maybe<ChainConcentrationScorecard>;
+  /** Distinct reported coldkeys plus one group per UID with no reported coldkey. A person can control several coldkeys. */
   entity_count?: Maybe<Scalars['Int']['output']>;
+  /** Summed by coldkey. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. */
   entity_emission?: Maybe<ChainConcentrationScorecard>;
+  /** Summed by coldkey. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   entity_stake?: Maybe<ChainConcentrationScorecard>;
   /** The shape of the day the card was computed over -- a point across half the network is not comparable to one across all of it. */
   neuron_count?: Maybe<Scalars['Int']['output']>;
   /** WHEN the network looked like this, as distinct from when it was computed. */
   source_captured_at?: Maybe<Scalars['String']['output']>;
-  /** NULL means no measurable distribution, NOT missing. */
+  /** Per UID. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   stake?: Maybe<ChainConcentrationScorecard>;
   subnet_count?: Maybe<Scalars['Int']['output']>;
+  /** UID count divided by the number of coldkey groups. Null when there are no groups. */
   uids_per_entity?: Maybe<Scalars['Float']['output']>;
+  /** Per UID with a validator permit. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   validator_stake?: Maybe<ChainConcentrationScorecard>;
 };
 
 /** One distribution's concentration scorecard, passed through from the stored card -- identical by construction to the live /chain/concentration card, because it is the same card. */
 export type ChainConcentrationScorecard = {
   __typename?: 'ChainConcentrationScorecard';
+  /** Shannon entropy of the shares in bits. */
   entropy?: Maybe<Scalars['Float']['output']>;
+  /** Shannon entropy divided by log2(holders), a unitless fraction. Zero for a single entry. */
   entropy_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Inequality among positive entries. Zero for equal entries, including a single entry. */
   gini?: Maybe<Scalars['Float']['output']>;
   hhi?: Maybe<Scalars['Float']['output']>;
   hhi_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Number of positive entries in this distribution. The lens determines what each entry represents. */
   holders: Scalars['Int']['output'];
+  /** Minimum number of entries whose combined share strictly exceeds 50%. */
   nakamoto_coefficient: Scalars['Int']['output'];
   top_1pct_share?: Maybe<Scalars['Float']['output']>;
   top_5pct_share?: Maybe<Scalars['Float']['output']>;
@@ -2331,20 +2343,23 @@ export type ChainIdentityHistoryEntry = {
   symbol?: Maybe<Scalars['String']['output']>;
 };
 
-/** Network-wide idle-stake rollup: every subnet's stake on currently-zero-dividends hotkeys, ranked by idle_stake_alpha. Mirrors GET /api/v1/chain/idle-stake's data envelope. */
+/** Rank subnets by idle_stake_alpha descending. The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. The legacy total_idle_stake_alpha field sums those voting weights across subnet memberships. The same Root stake can contribute on several subnets, so the sum cannot measure unique capital. An unavailable snapshot can return an empty ranking. */
 export type ChainIdleStake = {
   __typename?: 'ChainIdleStake';
   captured_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   subnet_count: Scalars['Int']['output'];
   subnets: Array<ChainIdleStakeSubnet>;
+  /** The legacy total_idle_stake_alpha field sums those voting weights across subnet memberships. The same Root stake can contribute on several subnets, so the sum cannot measure unique capital. */
   total_idle_stake_alpha: Scalars['Float']['output'];
 };
 
-/** One subnet's idle-stake scorecard in the network ranking. */
+/** Voting weight on one subnet for UIDs with a zero dividends score. */
 export type ChainIdleStakeSubnet = {
   __typename?: 'ChainIdleStakeSubnet';
+  /** Count of registered UIDs with a zero dividends score in the current snapshot. Missing scores are excluded. */
   idle_neuron_count: Scalars['Int']['output'];
+  /** The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. */
   idle_stake_alpha: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
   neuron_count: Scalars['Int']['output'];
@@ -3445,12 +3460,17 @@ export type ComparedValidator = {
 /** Concentration metrics over a value distribution -- Gini, HHI (raw + holder-count-normalized), Nakamoto coefficient, top-percentile shares, and Shannon entropy. */
 export type ConcentrationMetrics = {
   __typename?: 'ConcentrationMetrics';
+  /** Shannon entropy of the shares in bits. */
   entropy?: Maybe<Scalars['Float']['output']>;
+  /** Shannon entropy divided by log2(holders), a unitless fraction. Zero for a single entry. */
   entropy_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Inequality among positive entries. Zero for equal entries, including a single entry. */
   gini?: Maybe<Scalars['Float']['output']>;
   hhi?: Maybe<Scalars['Float']['output']>;
   hhi_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Number of positive entries in this distribution. The lens determines what each entry represents. */
   holders: Scalars['Int']['output'];
+  /** Minimum number of entries whose combined share strictly exceeds 50%. */
   nakamoto_coefficient: Scalars['Int']['output'];
   top_1pct_share?: Maybe<Scalars['Float']['output']>;
   top_5pct_share?: Maybe<Scalars['Float']['output']>;
@@ -5116,7 +5136,7 @@ export type NeuronHistoryPoint = {
   coldkey?: Maybe<Scalars['String']['output']>;
   consensus?: Maybe<Scalars['Float']['output']>;
   dividends?: Maybe<Scalars['Float']['output']>;
-  /** This row's emission in the subnet named by the sibling `netuid`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. */
+  /** Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Use the subnet's tempo and observed block cadence when deriving daily rates. */
   emission_tao?: Maybe<Scalars['Float']['output']>;
   featured?: Maybe<Scalars['Boolean']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
@@ -5163,7 +5183,7 @@ export type NeuronState = {
   coldkey?: Maybe<Scalars['String']['output']>;
   consensus?: Maybe<Scalars['Float']['output']>;
   dividends?: Maybe<Scalars['Float']['output']>;
-  /** This row's emission in the subnet named by the sibling `netuid`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. */
+  /** Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Use the subnet's tempo and observed block cadence when deriving daily rates. */
   emission_tao?: Maybe<Scalars['Float']['output']>;
   featured?: Maybe<Scalars['Boolean']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
@@ -5823,9 +5843,9 @@ export type Query = {
   chain_burn?: Maybe<ChainBurn>;
   /** Extrinsic call-mix breakdown over a 7d/30d window (default 7d): the extrinsic count and share per call_module, or per call_module+call_function when group_by is module_function (default module), optionally scoped to a single call_module, ranked by count (limit default 50, max 100). Computed live from the extrinsics tier; a cold store yields a schema-stable empty breakdown, never a GraphQL error. Mirrors GET /api/v1/chain/calls. */
   chain_calls: ChainCalls;
-  /** Network-wide stake & emission decentralization across every subnet's neurons at once: the raw stake/emission distribution, the same two lenses collapsed per controlling entity (an operator running hotkeys in ten subnets counts once, not ten times), and the permitted-validator stake distribution -- each as gini/HHI/Nakamoto/top-share/entropy. uids_per_entity is the network consolidation signal (1.0 = every UID a distinct owner). Current snapshot only (no window/params). Every metric block is null (never a GraphQL error) on a cold store. The network analog of subnet concentration. Mirrors GET /api/v1/chain/concentration. */
+  /** Network-wide concentration by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. Mirrors GET /api/v1/chain/concentration. */
   chain_concentration: ChainConcentration;
-  /** Whether the NETWORK is getting more concentrated: the network-wide concentration card as a per-day series, each point carrying the same five lenses the live card does (stake, emission, entity_stake, entity_emission, validator_stake) plus uids_per_entity and the shape of the day it was computed over. subnet_concentration_history answers one subnet at a time; this answers the whole network. READ builder_versions BEFORE DRAWING A TREND -- each point is a STORED computation, so if the builder changed, points before and after disagree BY CONSTRUCTION rather than because the network moved, and more than one version means the series changes DEFINITION partway along. The depth is the rollup's: neuron_daily is ~27 days deep and the rollup cannot predate it, so a 90d window returns what EXISTS, and a day the capture did not run is ABSENT rather than a zero-concentration point. A NULL scorecard means no measurable distribution, not a missing one. window is 7d, 30d (default) or 90d. An empty window is a measurement. Mainnet only. Mirrors GET /api/v1/chain/concentration/history. */
+  /** Daily network Gini, HHI, Nakamoto coefficient, entropy and top shares for stake, emission, entity_stake, entity_emission and validator_stake. Mainnet only. The last 7d, 30d (default) or 90d of completed UTC days appear oldest first. Missing days are absent. Check returned dates, subnet counts and builder_versions for coverage and comparability. Check builder_version before comparing days. Version 1 used floating-point accumulation for the Nakamoto threshold. Version 2 compares integer units, which prevents exact ties from rounding above half. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. The network distribution pools these raw numbers across assets and tempos without conversion. Its total has no common currency. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Mirrors GET /api/v1/chain/concentration/history. */
   chain_concentration_history: ChainConcentrationHistory;
   /** Network-wide neuron-deregistration leaderboard over a 7d/30d window (default 7d): subnets ranked by deregistration events with each's distinct-hotkey count and deregistrations-per-hotkey churn intensity, plus a network rollup and the per-subnet intensity spread, DERIVED from UID reuse in the NeuronRegistered stream by a scheduled projection -- NeuronDeregistered has never been emitted by the runtime (#9307). The network-wide, exit-side counterpart of subnet_deregistrations -- where neurons are being pushed out. limit caps the leaderboard (default 20, max 100). A window nothing derived carries a degraded block rather than a confident zero. Mirrors GET /api/v1/chain/deregistrations. */
   chain_deregistrations: ChainDeregistrations;
@@ -5843,7 +5863,7 @@ export type Query = {
   chain_holders: ChainHolders;
   /** Network-wide identity-change feed: the most-recent SubnetIdentitiesV3 changes across every subnet (each entry carries its netuid), newest first, capped by limit; a cold/absent store resolves to a schema-stable empty feed (count 0), never null. Mirrors GET /api/v1/chain/identity-history. */
   chain_identity_history: ChainIdentityHistory;
-  /** Network-wide idle-stake rollup: every subnet's stake delegated to a currently-zero-dividends hotkey, ranked by idle_stake_alpha, plus the network total. Current snapshot only (no window/params). A cold store yields a schema-stable empty ranking, never a GraphQL error. Mirrors GET /api/v1/chain/idle-stake. */
+  /** Rank subnets by idle_stake_alpha descending. The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. The legacy total_idle_stake_alpha field sums those voting weights across subnet memberships. The same Root stake can contribute on several subnets, so the sum cannot measure unique capital. An unavailable snapshot can return an empty ranking. Mirrors GET /api/v1/chain/idle-stake. */
   chain_idle_stake: ChainIdleStake;
   /** Network-wide reward-distribution & score-spread card across every subnet's neurons: incentive/dividends concentration (who actually captures rewards network-wide) plus the trust/consensus/validator_trust score spread. Current snapshot only (no window/params). Every metric block is null (never a GraphQL error) on a cold store. The network analog of subnet_performance. Mirrors GET /api/v1/chain/performance. */
   chain_performance: ChainPerformance;
@@ -6041,9 +6061,9 @@ export type Query = {
   subnet_candidates?: Maybe<Scalars['JSON']['output']>;
   /** A subnet's current on-chain commitments (MET-7365, runtime spec 497): each hotkey's deposit and Data fields from Commitments.set_commitment, with their bytes and printable text, and the timelock payloads the chain has revealed, most recently committed first and paged. With no capture observed, observed_block and total are null and there are no rows. Mirrors GET /api/v1/subnets/{netuid}/commitments. */
   subnet_commitments: SubnetCommitments;
-  /** Per-subnet stake and emission concentration over the current neurons snapshot: raw-UID and per-entity Gini/HHI/Nakamoto/top-K share for stake and emission, validator-only stake concentration, and a uids-per-entity Sybil signal; a subnet with no neurons resolves to a schema-stable zeroed card (metric blocks null), never null. Mirrors GET /api/v1/subnets/{netuid}/concentration. */
+  /** Concentration within one subnet by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. Mirrors GET /api/v1/subnets/{netuid}/concentration. */
   subnet_concentration: SubnetConcentration;
-  /** Per-subnet per-day stake and emission concentration trend from the neuron_daily rollup over a 7d/30d/90d window (default 30d): each day's stake/emission Gini, Nakamoto coefficient, and top-10% share, newest first; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
+  /** Daily per-UID Gini, Nakamoto coefficient and top 10% share for one subnet over 7d, 30d (default) or 90d, newest first. Each day samples the distribution at its observation. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
   subnet_concentration_history: SubnetConcentrationHistory;
   /** Finalized conviction leaderboard, controlling wallets and eligibility for a change of subnet owner. A leading hotkey alone does not confirm a transfer. Mirrors GET /api/v1/subnets/{netuid}/conviction. */
   subnet_conviction: SubnetConviction;
@@ -6091,7 +6111,7 @@ export type Query = {
   subnet_hyperparameters_history: SubnetHyperparamsHistory;
   /** Append-only on-chain SubnetIdentitiesV3 change timeline for one subnet (name, symbol, description, repo, website, discord, logo), newest first; page with limit/offset or follow next_cursor. A subnet with no matching events resolves to a schema-stable empty timeline (entry_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/identity-history. */
   subnet_identity_history: SubnetIdentityHistory;
-  /** Per-subnet idle-stake scorecard from the current neurons snapshot: stake delegated to a hotkey earning zero dividends right now (no validator permit, or a permitted hotkey whose weight-setting output is zero), plus the neuron and idle-neuron counts; a subnet with no neurons resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/subnets/{netuid}/idle-stake. */
+  /** The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. Check neuron_count and captured_at before interpreting zeros. An unavailable snapshot can return a zeroed card. Mirrors GET /api/v1/subnets/{netuid}/idle-stake. */
   subnet_idle_stake: SubnetIdleStake;
   /** Live subnet-lease state (#6719, part of the subnet-leasing/crowdloan-tracking epic #6717) -- whether a subnet is currently under a lease (a crowdfunded, time-boxed primary market for new subnets) and, if so, its terms and accumulated-but-undistributed alpha dividends, read directly from chain via RPC (not the Postgres tier). leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false); schema-stable, never a GraphQL error except for an out-of-range netuid. Mirrors GET /api/v1/subnets/{netuid}/lease. */
   subnet_lease?: Maybe<SubnetLease>;
@@ -9062,30 +9082,30 @@ export type SubnetComputeDeclarationEvidence = {
   spec_version?: Maybe<Scalars['String']['output']>;
 };
 
-/** Per-subnet stake & emission concentration card (#5901) over the current neurons snapshot. Metric blocks are null on a cold/empty subnet. Mirrors GET /api/v1/subnets/{netuid}/concentration. */
+/** Concentration within one subnet by UID, coldkey and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity lenses sum UIDs by coldkey and keep each missing coldkey separate. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. */
 export type SubnetConcentration = {
   __typename?: 'SubnetConcentration';
   captured_at?: Maybe<Scalars['String']['output']>;
-  /** Emission concentration across all UIDs. */
+  /** Per UID. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. */
   emission?: Maybe<ConcentrationMetrics>;
-  /** Distinct controlling entities (coldkeys) behind the subnet's UIDs. */
+  /** Distinct reported coldkeys plus one group per UID with no reported coldkey. A person can control several coldkeys. */
   entity_count: Scalars['Int']['output'];
-  /** Emission concentration collapsed to one holder per controlling entity. */
+  /** Summed by coldkey. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. */
   entity_emission?: Maybe<ConcentrationMetrics>;
-  /** Stake concentration collapsed to one holder per controlling entity. */
+  /** Summed by coldkey. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   entity_stake?: Maybe<ConcentrationMetrics>;
   netuid: Scalars['Int']['output'];
   neuron_count: Scalars['Int']['output'];
   schema_version: Scalars['Int']['output'];
-  /** Stake concentration across all UIDs. */
+  /** Per UID. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   stake?: Maybe<ConcentrationMetrics>;
-  /** UIDs per controlling entity -- a Sybil/consolidation signal (1.0 = every UID a distinct owner; higher = fewer operators each running many hotkeys). Null on an empty subnet. */
+  /** UID count divided by the number of coldkey groups. Null when there are no groups. */
   uids_per_entity?: Maybe<Scalars['Float']['output']>;
-  /** Stake concentration across permitted validators only. */
+  /** Per UID with a validator permit. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. */
   validator_stake?: Maybe<ConcentrationMetrics>;
 };
 
-/** Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
+/** Daily per-UID Gini, Nakamoto coefficient and top 10% share for one subnet over 7d, 30d (default) or 90d, newest first. Each day samples the distribution at its observation. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. */
 export type SubnetConcentrationHistory = {
   __typename?: 'SubnetConcentrationHistory';
   /** Earliest UTC day represented by the returned observations. */
@@ -9859,11 +9879,13 @@ export type SubnetIdentityHistoryEntry = {
   symbol?: Maybe<Scalars['String']['output']>;
 };
 
-/** Per-subnet idle-stake scorecard (#7172). Zeroed card on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/idle-stake. */
+/** The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. Check neuron_count and captured_at before interpreting zeros. An unavailable snapshot can return a zeroed card. */
 export type SubnetIdleStake = {
   __typename?: 'SubnetIdleStake';
   captured_at?: Maybe<Scalars['String']['output']>;
+  /** Count of registered UIDs with a zero dividends score in the current snapshot. Missing scores are excluded. */
   idle_neuron_count: Scalars['Int']['output'];
+  /** The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. */
   idle_stake_alpha: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
   neuron_count: Scalars['Int']['output'];
@@ -10095,12 +10117,17 @@ export type SubnetMinerFairnessLive = {
 
 export type SubnetMinerFairnessLiveEntity = {
   __typename?: 'SubnetMinerFairnessLiveEntity';
+  /** Shannon entropy of the shares in bits. */
   entropy?: Maybe<Scalars['Float']['output']>;
+  /** Shannon entropy divided by log2(holders), a unitless fraction. Zero for a single entry. */
   entropy_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Inequality among positive entries. Zero for equal entries, including a single entry. */
   gini?: Maybe<Scalars['Float']['output']>;
   hhi?: Maybe<Scalars['Float']['output']>;
   hhi_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Number of positive entries in this distribution. The lens determines what each entry represents. */
   holders: Scalars['Int']['output'];
+  /** Minimum number of entries whose combined share strictly exceeds 50%. */
   nakamoto_coefficient: Scalars['Int']['output'];
   top_1pct_share?: Maybe<Scalars['Float']['output']>;
   top_5pct_share?: Maybe<Scalars['Float']['output']>;
@@ -10112,12 +10139,17 @@ export type SubnetMinerFairnessLiveEntity = {
 
 export type SubnetMinerFairnessLiveUid = {
   __typename?: 'SubnetMinerFairnessLiveUid';
+  /** Shannon entropy of the shares in bits. */
   entropy?: Maybe<Scalars['Float']['output']>;
+  /** Shannon entropy divided by log2(holders), a unitless fraction. Zero for a single entry. */
   entropy_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Inequality among positive entries. Zero for equal entries, including a single entry. */
   gini?: Maybe<Scalars['Float']['output']>;
   hhi?: Maybe<Scalars['Float']['output']>;
   hhi_normalized?: Maybe<Scalars['Float']['output']>;
+  /** Number of positive entries in this distribution. The lens determines what each entry represents. */
   holders: Scalars['Int']['output'];
+  /** Minimum number of entries whose combined share strictly exceeds 50%. */
   nakamoto_coefficient: Scalars['Int']['output'];
   top_1pct_share?: Maybe<Scalars['Float']['output']>;
   top_5pct_share?: Maybe<Scalars['Float']['output']>;
