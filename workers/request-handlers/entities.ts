@@ -407,6 +407,7 @@ import {
 
 import {
   buildEmissionChanges,
+  emissionFilter,
   loadEmissionChanges,
   EMISSION_CHANGE_KINDS,
 } from "../../src/emission-gate-changes.ts";
@@ -7845,18 +7846,17 @@ export async function handleEmissionChanges(
     });
   }
   const limit = pageLimit(url);
-
+  const filter = emissionFilter(kindParam, routeText(url, "param"));
+  if (filter.error)
+    return analyticsQueryError({ parameter: "param", message: filter.error });
   const rows = await loadEmissionChanges(
     readStore(env, EMISSION_CHANGES_TABLES),
-    { limit: limit, kind: kindParam ?? undefined },
+    { limit, ...filter },
     env,
   );
   // These tables gain a row only when a value MOVED, so an empty feed is the
   // steady state -- never a 404.
-  const data = buildEmissionChanges(rows, {
-    limit: limit,
-    kind: kindParam ?? undefined,
-  });
+  const data = buildEmissionChanges(rows, { limit, ...filter });
   return envelopeResponse(
     request,
     { data, meta: { contract_version: contractVersion(env) } },

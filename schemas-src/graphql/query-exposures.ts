@@ -20,6 +20,7 @@
 // describe this field's return type" -- is `reshapes`, separate, because
 // conflating the two is what #10772 spent an issue undoing.
 
+import { EMISSION_CHANGES_DESCRIPTION } from "../routes/emission-gate-changes.ts";
 import {
   NETWORK_CONCENTRATION_DESCRIPTION,
   NETWORK_CONCENTRATION_HISTORY_DESCRIPTION,
@@ -789,7 +790,8 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "emission-gate-changes",
     returns: "EmissionGateChanges!",
     description:
-      "Every recorded change to the emission gate -- its governance parameters, the per-subnet emission switches, and the dormant TAO-flow path, in one chronological feed. network_parameters serves these as CURRENT state; this says when they became that and what they were before. CRITICAL FOR COUNTING: predates_capture means the entry is the FIRST OBSERVATION of a value, not a change to it, so subtract predates_capture_count before reporting how often something changed. Each entry carries only the fields its kind has. kind filters to param, subnet or flow; newest first across all three tables. An empty feed is the steady state, not an error. Mainnet only. Mirrors GET /api/v1/chain/governance/emission-changes.",
+      EMISSION_CHANGES_DESCRIPTION +
+      " Mirrors GET /api/v1/chain/governance/emission-changes.",
   },
   {
     field: "failure_reasons",

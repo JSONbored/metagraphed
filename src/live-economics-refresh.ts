@@ -68,6 +68,9 @@ import {
 import { CONTRACT_VERSION } from "./contracts.ts";
 import {
   EMISSION_BAR_RANK_KEY,
+  PRICE_GATE_ENABLED_KEY,
+  FLOW_GATE_ENABLED_KEY,
+  FLOW_PRICE_MATURITY_LAMBDA_KEY,
   emissionBarRank,
   FINNEY_PRICE_ONLY_FROM,
 } from "./emission-pipeline.ts";
@@ -196,11 +199,11 @@ export const STAKER_YIELD_EMA_SCALE = 1_000_000_000;
 const BASE_ECONOMICS_STORAGE_VALUES = {
   emission_bar_rank: EMISSION_BAR_RANK_KEY,
   /** SubtensorModule.PriceGateEnabled -- bool, absent means TRUE. */
-  price_gate_enabled: "b4353bd5456314c5ed1d7748b084f53b",
+  price_gate_enabled: PRICE_GATE_ENABLED_KEY,
   /** SubtensorModule.FlowGateEnabled -- bool, absent means FALSE. */
-  flow_gate_enabled: "149f01a569cc4873a0761e0c879a6681",
+  flow_gate_enabled: FLOW_GATE_ENABLED_KEY,
   /** SubtensorModule.FlowPriceMaturityLambda -- U64F64, absent means 0. */
-  flow_price_maturity_lambda: "9b24bb18707a6bd091cf9df29f2361f2",
+  flow_price_maturity_lambda: FLOW_PRICE_MATURITY_LAMBDA_KEY,
   /** SubtensorModule.TotalIssuance -- u64 rao. */
   total_issuance: "57c875e4cff74148e4628f264b974c80",
   /** SubtensorModule.EmissionGateBar -- U64F64 (theta). */

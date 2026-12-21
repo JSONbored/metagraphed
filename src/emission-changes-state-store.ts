@@ -10,6 +10,7 @@ export interface EmissionChangesStateStore {
   rows(
     limit: number,
     kind: string | undefined,
+    param?: string,
   ): Promise<Record<string, unknown>[] | null>;
 }
 

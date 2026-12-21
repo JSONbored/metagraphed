@@ -22,6 +22,7 @@ import {
   EMISSION_GATE_BAR_STORAGE_KEY,
   EMISSION_GATE_EXPONENT_STORAGE_KEY,
   TOTAL_ISSUANCE_STORAGE_KEY,
+  decodeLeU16,
   decodeLeU128,
   decodeLeU64,
   u64f64U128ToFloat,
@@ -32,6 +33,12 @@ import {
   type FlowParamItem,
   type FlowParamObservation,
 } from "./emission-flow-monitor.ts";
+import {
+  EMISSION_BAR_RANK_KEY,
+  PRICE_GATE_ENABLED_KEY,
+  FLOW_GATE_ENABLED_KEY,
+  FLOW_PRICE_MATURITY_LAMBDA_KEY,
+} from "./emission-pipeline.ts";
 import type { GateParamReading } from "./emission-gate-history.ts";
 import { blockEmissionForIssuance } from "./block-emission.ts";
 import { chainRpc } from "./chain-rpc.ts";
@@ -41,6 +48,21 @@ import {
   chainStorageChanges,
   chainStorageKeys,
 } from "./chain-rpc-read.ts";
+
+const MODULE_PREFIX = "0x658faa385070e074c85bf6b568cf0555";
+const RANK = MODULE_PREFIX + EMISSION_BAR_RANK_KEY;
+const PRICE_GATE = MODULE_PREFIX + PRICE_GATE_ENABLED_KEY;
+const FLOW_GATE = MODULE_PREFIX + FLOW_GATE_ENABLED_KEY;
+const MATURITY = MODULE_PREFIX + FLOW_PRICE_MATURITY_LAMBDA_KEY;
+
+// The log records storage overrides. A missing word is distinct from an
+// explicit false or zero. A malformed word must never look like a reset.
+function storedFlag(raw: string | null): number | null {
+  if (raw === null) return null;
+  if (raw === "0x00") return 0;
+  if (raw === "0x01") return 1;
+  throw new Error("Invalid emission gate flag");
+}
 
 export const SUBNET_EMISSION_ENABLED_PREFIX =
   "0x658faa385070e074c85bf6b568cf0555c97bb5c5631e5f593b5bd2da84a5fa16";
@@ -241,6 +263,10 @@ export async function sampleEmissionGate(
       EMISSION_GATE_BAR_STORAGE_KEY,
       EMISSION_BAR_QUANTILE_STORAGE_KEY,
       EMISSION_GATE_EXPONENT_STORAGE_KEY,
+      RANK,
+      PRICE_GATE,
+      FLOW_GATE,
+      MATURITY,
       TOTAL_ISSUANCE_STORAGE_KEY,
     ],
     at,
@@ -256,7 +282,19 @@ export async function sampleEmissionGate(
   const issuanceBits = decodeLeU64(totalIssuanceRaw);
   const halvings = blockEmissionForIssuance(issuanceBits)?.halvings ?? null;
 
+  const rankRaw = paramValues.get(RANK)!;
+  const rank = decodeLeU16(rankRaw);
+  if (rankRaw !== null && rank === null)
+    throw new Error("Invalid EmissionBarRank");
+  const maturity = u64f64At(paramValues, MATURITY);
+  if (paramValues.get(MATURITY) !== null && maturity === null) {
+    throw new Error("Invalid FlowPriceMaturityLambda");
+  }
   const current: GateParamReading = {
+    emission_bar_rank: rank,
+    price_gate_enabled: storedFlag(paramValues.get(PRICE_GATE)!),
+    flow_gate_enabled: storedFlag(paramValues.get(FLOW_GATE)!),
+    flow_price_maturity_lambda: maturity,
     emission_gate_bar: bar,
     emission_bar_quantile: quantile,
     // Raw, NOT the effective value: `h` unset means the runtime default 3,

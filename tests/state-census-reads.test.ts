@@ -452,27 +452,45 @@ describe("emission changes from the state schema", () => {
     await write(params(200, String(1n << 64n)));
     await values(200, 190, true);
     await values(300, 290, false);
-    assert.deepEqual(await store.rows(10, undefined), [
-      {
-        kind: "param",
-        block_number: "200",
-        key: "emission_gate_bar",
-        value: 1,
-        previous_value: 0.5,
-        observed_at: "1796000000000",
-        predates_capture: false,
-        source: "runtime_recomputed",
-      },
-      {
-        kind: "subnet",
-        block_number: "300",
-        netuid: 7,
-        observed_at: String(recent + 300 * 12_000),
-        enabled: false,
-        previous_enabled: true,
-        predates_capture: false,
-      },
-    ]);
+    const captured = await store.rows(10, undefined);
+    const baselines = captured?.filter((row) => row.predates_capture);
+    assert.deepEqual(
+      baselines?.map((row) => [
+        row.key,
+        row.value,
+        row.previous_value,
+        row.block_number,
+      ]),
+      [
+        ["block_emission_halvings", 1, null, "100"],
+        ["emission_gate_bar", 0.5, null, "100"],
+        ["emission_gate_exponent", 3, null, "100"],
+      ],
+    );
+    assert.deepEqual(
+      captured?.filter((row) => !row.predates_capture),
+      [
+        {
+          kind: "param",
+          block_number: "200",
+          key: "emission_gate_bar",
+          value: 1,
+          previous_value: 0.5,
+          observed_at: "1796000000000",
+          predates_capture: false,
+          source: "runtime_recomputed",
+        },
+        {
+          kind: "subnet",
+          block_number: "300",
+          netuid: 7,
+          observed_at: String(recent + 300 * 12_000),
+          enabled: false,
+          previous_enabled: true,
+          predates_capture: false,
+        },
+      ],
+    );
     assert.deepEqual(await store.rows(10, "flow"), []);
     const timeless = createStateEmissionChangesStore(
       { query: run(db) },
@@ -537,6 +555,59 @@ describe("emission changes from the state schema", () => {
     assert.equal(restored?.[1]?.key, "emission_gate_exponent");
     assert.equal(restored?.[1]?.value, 3);
     assert.equal(restored?.[1]?.previous_value, null);
+    const settings = (
+      block: number,
+      rank: string,
+      price: string,
+      flow: string,
+      maturity: bigint,
+    ) => {
+      const reading = params(block, String(1n << 64n));
+      return write({
+        ...reading,
+        rows: [
+          ...reading.rows,
+          { name: "emission_bar_rank", kind: "u16", value: rank },
+          { name: "price_gate_enabled", kind: "bool", value: price },
+          { name: "flow_gate_enabled", kind: "bool", value: flow },
+          {
+            name: "flow_price_maturity_lambda",
+            kind: "u64f64",
+            value: String(maturity),
+          },
+        ],
+      });
+    };
+    await settings(600, "32", "1", "0", 1n << 62n);
+    await settings(700, "0", "0", "1", 1n << 63n);
+    assert.deepEqual(
+      (await store.rows(4, "param"))?.map((row) => [
+        row.key,
+        row.value,
+        row.previous_value,
+        row.predates_capture,
+      ]),
+      [
+        ["emission_bar_rank", 0, 32, false],
+        ["flow_gate_enabled", 1, 0, false],
+        ["flow_price_maturity_lambda", 0.5, 0.25, false],
+        ["price_gate_enabled", 0, 1, false],
+      ],
+    );
+    await write(params(800, String(1n << 64n)));
+    assert.deepEqual(
+      (await store.rows(3, "param", "price_gate_enabled"))?.map((row) => [
+        row.block_number,
+        row.value,
+        row.previous_value,
+        row.predates_capture,
+      ]),
+      [
+        ["800", null, 0, false],
+        ["700", 0, 1, false],
+        ["600", 1, null, false],
+      ],
+    );
   });
 
   test("the loader asks the state first, keeps the flow leg, and falls back", async () => {
