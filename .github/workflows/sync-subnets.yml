@@ -180,6 +180,9 @@ jobs:
     name: Merge subnet registry sync PR
     needs: pull-request
     if: needs.pull-request.outputs.pr-number != ''
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/merge-sync-pr.yml
     with:
       pr-number: ${{ needs.pull-request.outputs.pr-number }}

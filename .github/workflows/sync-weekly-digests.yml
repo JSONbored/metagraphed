@@ -125,6 +125,9 @@ jobs:
     name: Merge weekly digest PR
     needs: sync
     if: needs.sync.outputs.pr-number != ''
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/merge-sync-pr.yml
     with:
       pr-number: ${{ needs.sync.outputs.pr-number }}

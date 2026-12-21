@@ -188,6 +188,9 @@ jobs:
     name: Merge MCP version bump PR
     needs: bump
     if: needs.bump.outputs.pr-number != ''
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/merge-sync-pr.yml
     with:
       pr-number: ${{ needs.bump.outputs.pr-number }}
