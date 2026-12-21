@@ -405,7 +405,7 @@ describe("emission changes from the state schema", () => {
       ...read(block),
       rows: [
         { name: "emission_gate_bar", kind: "u64f64", value: bar },
-        { name: "block_emission_halvings", kind: "u16", value: "1" },
+        { name: "emission_bar_rank", kind: "u16", value: "1" },
         {
           name: "emission_gate_exponent",
           kind: "u64f64",
@@ -453,6 +453,11 @@ describe("emission changes from the state schema", () => {
     await values(200, 190, true);
     await values(300, 290, false);
     const captured = await store.rows(10, undefined);
+    const latest = await store.rows(1, "param");
+    assert.deepEqual(
+      latest?.map((row) => row.key),
+      ["emission_gate_bar", "emission_bar_rank", "emission_gate_exponent"],
+    );
     const baselines = captured?.filter((row) => row.predates_capture);
     assert.deepEqual(
       baselines?.map((row) => [
@@ -462,7 +467,7 @@ describe("emission changes from the state schema", () => {
         row.block_number,
       ]),
       [
-        ["block_emission_halvings", 1, null, "100"],
+        ["emission_bar_rank", 1, null, "100"],
         ["emission_gate_bar", 0.5, null, "100"],
         ["emission_gate_exponent", 3, null, "100"],
       ],
@@ -510,7 +515,7 @@ describe("emission changes from the state schema", () => {
           kind: "u64f64",
           value: String(1n << 64n),
         },
-        { name: "block_emission_halvings", kind: "u16", value: "2" },
+        { name: "emission_bar_rank", kind: "u16", value: "2" },
       ],
     };
     const flag = {
@@ -537,14 +542,11 @@ describe("emission changes from the state schema", () => {
     });
 
     assert.deepEqual(
-      (await store.rows(2, "param"))?.map((row) => [
-        row.key,
-        row.value,
-        row.previous_value,
-        row.source,
-      ]),
+      (await store.rows(2, "param"))
+        ?.slice(0, 2)
+        .map((row) => [row.key, row.value, row.previous_value, row.source]),
       [
-        ["block_emission_halvings", 2, 1, "runtime_recomputed"],
+        ["emission_bar_rank", 2, 1, "governance"],
         ["emission_gate_exponent", null, 3, "governance"],
       ],
     );
@@ -566,7 +568,7 @@ describe("emission changes from the state schema", () => {
       return write({
         ...reading,
         rows: [
-          ...reading.rows,
+          ...reading.rows.filter((row) => row.name !== "emission_bar_rank"),
           { name: "emission_bar_rank", kind: "u16", value: rank },
           { name: "price_gate_enabled", kind: "bool", value: price },
           { name: "flow_gate_enabled", kind: "bool", value: flow },
@@ -581,12 +583,14 @@ describe("emission changes from the state schema", () => {
     await settings(600, "32", "1", "0", 1n << 62n);
     await settings(700, "0", "0", "1", 1n << 63n);
     assert.deepEqual(
-      (await store.rows(4, "param"))?.map((row) => [
-        row.key,
-        row.value,
-        row.previous_value,
-        row.predates_capture,
-      ]),
+      (await store.rows(4, "param"))
+        ?.slice(0, 4)
+        .map((row) => [
+          row.key,
+          row.value,
+          row.previous_value,
+          row.predates_capture,
+        ]),
       [
         ["emission_bar_rank", 0, 32, false],
         ["flow_gate_enabled", 1, 0, false],
@@ -612,7 +616,10 @@ describe("emission changes from the state schema", () => {
 
   test("the loader asks the state first, keeps the flow leg, and falls back", async () => {
     const flow = { kind: "flow", observed_at: 5, key: "net_tao_flow_enabled" };
-    const db = { query: async <T>() => [flow] as T[] };
+    const db = {
+      query: async <T>(text: string) =>
+        (text.includes("emission_flow_watch") ? [flow] : []) as T[],
+    };
     const state = (rows: Record<string, unknown>[] | null) => ({
       EMISSION_CHANGES_STATE_STORE: { rows: async () => rows },
     });
@@ -677,7 +684,9 @@ describe("the emission-changes loader asks the state seam first", () => {
       seen,
       query: async <T>(text: string) => {
         seen.push(text);
-        return rows as T[];
+        return rows.filter(
+          (row) => row.kind !== "flow" || text.includes("emission_flow_watch"),
+        ) as T[];
       },
     };
   };
@@ -713,8 +722,8 @@ describe("the emission-changes loader asks the state seam first", () => {
       rows?.map((row) => row.observed_at),
       [30, 20],
     );
-    assert.equal(flow.seen.length, 1);
-    assert.match(flow.seen[0], /emission_flow_watch/);
+    assert.equal(flow.seen.length, 2);
+    assert.match(flow.seen[1], /emission_flow_watch/);
     // A kind other than flow never reads the flow table.
     const none = db([]);
     assert.deepEqual(
@@ -725,7 +734,8 @@ describe("the emission-changes loader asks the state seam first", () => {
       ),
       [{ kind: "param", observed_at: 1 }],
     );
-    assert.equal(none.seen.length, 0);
+    assert.equal(none.seen.length, 1);
+    assert.doesNotMatch(none.seen[0], /emission_flow_watch/);
     // No table store: the state rows alone, and a missing time sorts last.
     assert.deepEqual(
       await loadEmissionChanges(

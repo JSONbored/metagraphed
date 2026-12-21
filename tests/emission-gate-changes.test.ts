@@ -48,7 +48,7 @@ async function param(
   at: number,
   {
     name = "emission_gate_exponent",
-    value = 3,
+    value = 3 as number | null,
     prev = 2 as number | null,
     source = "governance",
     predates = false,
@@ -165,6 +165,57 @@ describe("one feed, three shapes", () => {
     assert.equal(byKind.flow.netuid, 12);
     assert.equal(byKind.flow.is_set, true);
     assert.equal("value" in byKind.flow, false);
+  });
+
+  test("state history and sampler-only settings share one newest-first limit", async () => {
+    await param(T, {
+      name: "block_emission_halvings",
+      source: "runtime_recomputed",
+      value: 2,
+      prev: 1,
+    });
+    await param(T + 1, {
+      name: "flow_gate_enabled",
+      value: null,
+      prev: null,
+      predates: true,
+    });
+    await param(T + 2, { name: "emission_bar_rank", value: 16 });
+    const state = {
+      EMISSION_CHANGES_STATE_STORE: {
+        rows: async (_limit: number, _kind: string, param?: string) =>
+          param && param !== "emission_bar_rank"
+            ? []
+            : [
+                {
+                  kind: "param",
+                  key: "emission_bar_rank",
+                  value: 32,
+                  observed_at: T - 1,
+                },
+              ],
+      },
+    };
+    const read = async (param?: string, limit = 5) =>
+      buildEmissionChanges(
+        await loadEmissionChanges(
+          storeHandle(),
+          { kind: "param", param, limit },
+          state,
+        ),
+      ).changes as Row[];
+    assert.deepEqual(
+      (await read()).map((row) => [row.param, row.value, row.predates_capture]),
+      [
+        ["flow_gate_enabled", null, true],
+        ["block_emission_halvings", 2, false],
+        ["emission_bar_rank", 32, false],
+      ],
+    );
+    assert.equal((await read(undefined, 1))[0].param, "flow_gate_enabled");
+    assert.equal((await read("block_emission_halvings"))[0].previous_value, 1);
+    assert.equal((await read("flow_gate_enabled"))[0].value, null);
+    assert.equal((await read("emission_bar_rank"))[0].value, 32);
   });
 
   test("an unrecognised source is nulled rather than published", () => {

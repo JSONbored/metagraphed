@@ -87,7 +87,7 @@ export const EMISSION_PARAM_SOURCES = [
 export function emissionChangesSql(
   limit: number,
   kind?: string,
-  filterParam = false,
+  paramCount = 0,
 ): string {
   const legs: string[] = [];
   if (!kind || kind === "param") {
@@ -96,7 +96,9 @@ export function emissionChangesSql(
         " param AS key, NULL AS netuid, value, previous_value," +
         " NULL AS enabled, NULL AS previous_enabled, source" +
         " FROM emission_gate_param_history" +
-        (filterParam ? " WHERE param = ?" : ""),
+        (paramCount
+          ? " WHERE param IN (" + Array(paramCount).fill("?").join(", ") + ")"
+          : ""),
     );
   }
   if (!kind || kind === "subnet") {
@@ -131,24 +133,40 @@ export async function loadEmissionChanges(
   }: { limit?: number; kind?: string; param?: string } = {},
   env?: unknown,
 ): Promise<Row[] | null> {
-  // The parameter and subnet legs come from the state schema once its
-  // producer observed them (ADR 0029 phase 2); the flow leg is the flow
-  // watch's own table.
+  // State owns observed storage ranges and subnet switches. The sampler
+  // also records derived halvings and null baselines for never-set keys.
+  // Read those keys only when the census has no ranges for them.
   const state = selectedEmissionChangesStateStore(env);
   try {
     const held = state ? await state.rows(limit, kind, param) : null;
     if (held === null)
       return db?.query
         ? await db.query<Row>(
-            emissionChangesSql(limit, kind, param !== undefined),
+            emissionChangesSql(limit, kind, param === undefined ? 0 : 1),
             param === undefined ? [] : [param],
           )
         : null;
-    const flow =
-      (kind === undefined || kind === "flow") && db?.query
-        ? await db.query<Row>(emissionChangesSql(limit, "flow"))
-        : [];
-    return [...held, ...flow]
+    const observed = new Set(held.map((row) => row.key));
+    const missing = (param === undefined ? GATE_PARAMS : [param]).filter(
+      (key) => !observed.has(key),
+    );
+    const supplemental: Row[] = [];
+    if (db?.query) {
+      if ((kind === undefined || kind === "param") && missing.length) {
+        supplemental.push(
+          ...(await db.query<Row>(
+            emissionChangesSql(limit, "param", missing.length),
+            missing,
+          )),
+        );
+      }
+      if (kind === undefined || kind === "flow") {
+        supplemental.push(
+          ...(await db.query<Row>(emissionChangesSql(limit, "flow"))),
+        );
+      }
+    }
+    return [...held, ...supplemental]
       .sort((a, b) => observedAt(b) - observedAt(a))
       .slice(0, limit);
   } catch {

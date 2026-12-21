@@ -5,7 +5,9 @@
 
 /** The emission-changes rows the state schema holds, in the shape
  * loadEmissionChanges reads (src/emission-gate-changes.ts), or null before
- * the producer observed both families. */
+ * the producer observed both families. Include each parameter's latest
+ * observation even outside the page, so the loader can select one source
+ * per key before applying the final limit. */
 export interface EmissionChangesStateStore {
   rows(
     limit: number,

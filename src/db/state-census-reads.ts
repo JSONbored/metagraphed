@@ -244,6 +244,9 @@ export function createStateEmissionChangesStore(
       // Only U64F64 items need scaling. Rank, switches and halvings are
       // already stored as integers. A range present at the first census
       // provides a baseline. Its eventual close is a separate observation.
+      // Keep the latest row of every observed key alongside the global
+      // page (at most one extra per key). Otherwise a page full of bar
+      // recomputations makes an older setting look absent to the loader.
       const params =
         kind === undefined || kind === "param"
           ? await state.query<ParamChangeRow>(
@@ -251,14 +254,17 @@ export function createStateEmissionChangesStore(
                 "(CASE WHEN h.kind = 'u64f64' THEN p.value / 18446744073709551616 " +
                 "ELSE p.value END)::float8 AS value " +
                 "FROM chain_params p JOIN hyperparams h ON h.id = p.param " +
-                "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])) " +
-                "SELECT 'param' AS kind, d.block::text AS block_number, r.name AS key, " +
+                "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])), ranked AS (" +
+                "SELECT d.block, r.name AS key, row_number() OVER (ORDER BY d.block DESC, r.name) AS position, " +
+                "row_number() OVER (PARTITION BY r.name ORDER BY d.block DESC) AS per_key, " +
                 "bool_or(r.changed_after IS NULL AND d.current_value IS NOT NULL) AS predates_capture, " +
                 "max(d.current_value) AS value, max(d.previous_value) AS previous_value " +
                 "FROM readings r CROSS JOIN LATERAL (VALUES (r.valid_from, r.value, NULL::float8), " +
                 "(r.valid_to, NULL::float8, r.value)) d(block, current_value, previous_value) " +
                 "WHERE d.block <= ? " +
-                "GROUP BY d.block, r.name ORDER BY d.block DESC, r.name LIMIT ?",
+                "GROUP BY d.block, r.name) " +
+                "SELECT 'param' AS kind, block::text AS block_number, key, value, previous_value, predates_capture " +
+                "FROM ranked WHERE position <= ? OR per_key = 1 ORDER BY position",
               [
                 param === undefined ? GATE_PARAMS : [param],
                 observed.get("chain_params"),
