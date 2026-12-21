@@ -2726,10 +2726,16 @@ export type ChainStateLendingTerms = {
 /** How the chain destroys TAO at this block and the running totals (runtime 508+). Absent on older captures. */
 export type ChainStateTaoRemoval = {
   __typename?: 'ChainStateTaoRemoval';
+  /** SubtensorModule.TaoBurnedLastBlock. Exact TAO burned in block N-1, in rao, read at block N. Null when no stored reading is available. */
+  burned_last_block_rao?: Maybe<Scalars['String']['output']>;
   /** SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
   burned_tao?: Maybe<Scalars['Float']['output']>;
+  /** SubtensorModule.IssuanceAccountingGap. Signed difference in rao between Subtensor and Balances issuance frozen at the runtime 508 migration. Negative when Balances was higher. Null when no stored reading is available. */
+  issuance_accounting_gap_rao?: Maybe<Scalars['String']['output']>;
   /** SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
   mode?: Maybe<Scalars['String']['output']>;
+  /** SubtensorModule.TaoRecycledLastBlock. Exact TAO recycled in block N-1, in rao, read at block N. Null when no stored reading is available. */
+  recycled_last_block_rao?: Maybe<Scalars['String']['output']>;
   /** SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
   recycled_tao?: Maybe<Scalars['Float']['output']>;
 };
@@ -2825,7 +2831,7 @@ export type ChainTokenomics = {
   schedule: Array<ChainTokenomicsHalving>;
   /** The artifact's schema version. */
   schema_version: Scalars['Int']['output'];
-  /** The current removal mode and cumulative amounts burned and recycled since runtime 508. Mode changes leave both counters intact. Null when the capture lacks removal accounting. */
+  /** The current removal mode and cumulative amounts burned and recycled since runtime 508. The last-block counters refer to the block before this capture. The signed accounting gap was frozen at migration. Mode changes leave the cumulative counters intact. Null when the capture lacks removal accounting. */
   tao_removal?: Maybe<ChainTokenomicsArtifactTaoRemoval>;
   /** SubtensorModule.TotalIssuance at `block` determines the halving schedule. Since runtime 508, TAO destroyed under burn mode stays counted here even after a switch to recycle mode. Recycling reduces issuance. */
   total_issuance_tao: Scalars['Float']['output'];
@@ -2837,10 +2843,16 @@ export type ChainTokenomics = {
 
 export type ChainTokenomicsArtifactTaoRemoval = {
   __typename?: 'ChainTokenomicsArtifactTaoRemoval';
+  /** SubtensorModule.TaoBurnedLastBlock. Exact TAO burned in block N-1, in rao, read at block N. Null when no stored reading is available. */
+  burned_last_block_rao?: Maybe<Scalars['String']['output']>;
   /** SubtensorModule.TotalTaoBurned: TAO destroyed under burn mode since runtime 508 began counting, with no backfill of earlier burns. Still included in total issuance. */
   burned_tao?: Maybe<Scalars['Float']['output']>;
+  /** SubtensorModule.IssuanceAccountingGap. Signed difference in rao between Subtensor and Balances issuance frozen at the runtime 508 migration. Negative when Balances was higher. Null when no stored reading is available. */
+  issuance_accounting_gap_rao?: Maybe<Scalars['String']['output']>;
   /** SubtensorModule.RemovalMode. `burn`: removed TAO leaves the Balances ledger but SubtensorModule.TotalIssuance keeps counting it, so it is never issued again. `recycle`: it also leaves TotalIssuance and can be issued again. Null for a mode this reader does not know. */
   mode?: Maybe<Scalars['String']['output']>;
+  /** SubtensorModule.TaoRecycledLastBlock. Exact TAO recycled in block N-1, in rao, read at block N. Null when no stored reading is available. */
+  recycled_last_block_rao?: Maybe<Scalars['String']['output']>;
   /** SubtensorModule.TotalTaoRecycled: TAO recycled under recycle mode since runtime 508 began counting. Already excluded from total issuance. */
   recycled_tao?: Maybe<Scalars['Float']['output']>;
 };
@@ -3960,6 +3972,10 @@ export type EmissionPipelineChainState = {
   queued_registrations?: Maybe<Scalars['Int']['output']>;
   /** Runtime spec version in this block's post-state, used for the pinned runtime API reads. */
   spec_version?: Maybe<Scalars['Float']['output']>;
+  /** Effective SubtensorModule.StakerYieldHalfLifeBlocks as an exact decimal block count. The runtime 508+ default is 50400. Null when unreadable. */
+  staker_yield_half_life_blocks?: Maybe<Scalars['String']['output']>;
+  /** True when StakerYieldHalfLifeBlocks is unset and the runtime supplies 50400. False for an explicit storage value, including 50400. Null when unreadable. */
+  staker_yield_half_life_defaulted?: Maybe<Scalars['Boolean']['output']>;
   /** Stored SubnetLimit for non-root registrations. Null when unset. */
   subnet_limit?: Maybe<Scalars['Int']['output']>;
   /** Dissolved registrations whose slots remain occupied during cleanup. */
@@ -5249,7 +5265,7 @@ export type OpportunityEntry = {
   /** Proceeds held by open shorts, in TAO rao. */
   short_proceeds_rao?: Maybe<Scalars['String']['output']>;
   slug?: Maybe<Scalars['String']['output']>;
-  /** SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
+  /** SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (see chain_state.staker_yield_half_life_blocks, 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
   staker_yield_bps?: Maybe<Scalars['Float']['output']>;
   total_stake_alpha?: Maybe<Scalars['Float']['output']>;
   validator_count?: Maybe<Scalars['Int']['output']>;
@@ -5786,7 +5802,7 @@ export type Query = {
   chain_subnet_changes: ChainSubnetChanges;
   /** Every subnet's registrations and deregistrations across the network, newest first. window is 7d|30d|90d|1y|all and defaults to all, because a subnet changes state a handful of times in its lifetime. Mirrors GET /api/v1/chain/subnet-lifecycle. */
   chain_subnet_lifecycle: ChainSubnetLifecycle;
-  /** TAO issuance, reserves, emission and halving thresholds at one block. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics. */
+  /** TAO issuance, reserves, emission and halving thresholds at one block. tao_removal includes previous-block burn and recycling in rao and the signed issuance difference frozen at migration. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics. */
   chain_tokenomics: ChainTokenomics;
   /** Network-wide directed native-TAO transfer-corridor leaderboard over a 7d/30d window (default 7d): top sender->receiver pairs ranked by volume (default) or transfer count, each with volume, count, and last block/time, plus a network rollup (total volume, transfer count, unique corridors, top-corridor share). Self-transfers and malformed rows are excluded. limit caps the corridors (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfer-pairs. */
   chain_transfer_pairs: ChainTransferPairs;
@@ -9261,7 +9277,7 @@ export type SubnetEconomics = {
   slug?: Maybe<Scalars['String']['output']>;
   /** The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark. */
   spot_price_tao?: Maybe<Scalars['Float']['output']>;
-  /** SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (half-life 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
+  /** SubtensorModule.SubnetStakerYieldEma at chain_state.block, in basis points a year (runtime 508+): the chain's own measurement of what alpha stakers earn. Each epoch it annualises nominator dividends after validator take over the tempo's peak alpha stake, then blends the sample into this exponential average (see chain_state.staker_yield_half_life_blocks, 7 days by default). It is a trailing measurement, not a forecast, and excludes miner incentive, the owner cut and root's share. Absent before a subnet's first sample and on captures of earlier runtimes. */
   staker_yield_bps?: Maybe<Scalars['Float']['output']>;
   /** SubtensorModule.SubnetMechanism -- 0 is Stable, 1 is Dynamic. Not cosmetic: get_moving_alpha_price substitutes a flat 1.0 for a Stable subnet instead of reading its moving price, moving it from the top of a pruning-price order to the bottom. */
   subnet_mechanism?: Maybe<Scalars['Int']['output']>;
@@ -15451,8 +15467,11 @@ export type ChainStateLendingTermsResolvers<ContextType = GqlContext, ParentType
 }>;
 
 export type ChainStateTaoRemovalResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainStateTaoRemoval'] = ResolversParentTypes['ChainStateTaoRemoval']> = ResolversObject<{
+  burned_last_block_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   burned_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  issuance_accounting_gap_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  recycled_last_block_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   recycled_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
@@ -15520,8 +15539,11 @@ export type ChainTokenomicsResolvers<ContextType = GqlContext, ParentType extend
 }>;
 
 export type ChainTokenomicsArtifactTaoRemovalResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTokenomicsArtifactTaoRemoval'] = ResolversParentTypes['ChainTokenomicsArtifactTaoRemoval']> = ResolversObject<{
+  burned_last_block_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   burned_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  issuance_accounting_gap_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  recycled_last_block_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   recycled_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
@@ -16344,6 +16366,8 @@ export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, Parent
   pruning_required?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   queued_registrations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   spec_version?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  staker_yield_half_life_blocks?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  staker_yield_half_life_defaulted?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   subnet_limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   subnets_in_cleanup?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_removal?: Resolver<Maybe<ResolversTypes['ChainStateTaoRemoval']>, ParentType, ContextType>;

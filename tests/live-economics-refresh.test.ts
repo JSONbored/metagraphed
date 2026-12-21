@@ -1606,11 +1606,16 @@ describe("runtime 509+ maturity and gate switches", () => {
     assert.equal(blob.chain_state.emission_price_gate_enabled, true);
     assert.equal(blob.chain_state.emission_flow_gate_enabled, false);
     assert.equal(blob.chain_state.emission_price_maturity_lambda, null);
-    // Unset removal accounting is the runtime's own defaults, not unknown.
+    // ValueQuery defaults do not prove a measurement of the previous block.
+    assert.equal(blob.chain_state.staker_yield_half_life_blocks, "50400");
+    assert.equal(blob.chain_state.staker_yield_half_life_defaulted, true);
     assert.deepEqual(blob.chain_state.tao_removal, {
       mode: "burn",
       burned_tao: 0,
       recycled_tao: 0,
+      burned_last_block_rao: null,
+      recycled_last_block_rao: null,
+      issuance_accounting_gap_rao: null,
     });
     assert.equal(blob.chain_state.pool_liquidity_tax_bps, 0);
   });
@@ -1643,13 +1648,27 @@ describe("runtime 509+ maturity and gate switches", () => {
       chain.gateInfo = gateInfos([{ netuid: 64, effectivePrice: 0.5 }]);
       Object.assign(chain.values, values);
       const { env, readArtifact, puts } = harness();
-      const { impl } = chainFetch(chain);
+      const { impl, calls } = chainFetch(chain);
       const result = await refreshLiveEconomics(env, {
         readArtifact,
         fetchImpl: impl,
         now: NOW,
       });
       assert.equal(result.ok, true);
+      const keys = calls
+        .filter(
+          (c) =>
+            c.method === "state_queryStorageAt" && c.params[1] === BLOCK_HASH,
+        )
+        .flatMap((c) => c.params[0] as string[]);
+      for (const digest of [
+        "2691b8e1bf51be46f2d523e670d5ec1c",
+        "e150f83c641b0a98017a2dd1122d5ab9",
+        "c4e932510daf776c59b31dac102cd9b7",
+        "89db9ac8a3964344aae4ef9860d9772e",
+      ]) {
+        assert.equal(keys.includes("0x" + PREFIX + digest), spec >= 508);
+      }
       const state = JSON.parse(puts[0]!.value).chain_state;
       assert.equal(ChainStateSchema.safeParse(state).success, true);
       return state;
@@ -1659,13 +1678,46 @@ describe("runtime 509+ maturity and gate switches", () => {
       total_tao_burned: u64(3_677_000_000_000n),
       total_tao_recycled: u64(1_500_000_000n),
       pool_liquidity_tax_bps: "0x0807",
+      // Finney 9,768,079, previous-block counters and migration gap.
+      tao_burned_last_block: "0xe69c4f0800000000",
+      tao_recycled_last_block: "0x0000000000000000",
+      issuance_accounting_gap: "0x00000000000000000000000000000000",
+      staker_yield_half_life_blocks: null,
     });
     assert.deepEqual(live.tao_removal, {
       mode: "burn",
       burned_tao: 3_677,
       recycled_tao: 1.5,
+      burned_last_block_rao: "139435238",
+      recycled_last_block_rao: "0",
+      issuance_accounting_gap_rao: "0",
     });
+    assert.equal(live.staker_yield_half_life_blocks, "50400");
+    assert.equal(live.staker_yield_half_life_defaulted, true);
     assert.equal(live.pool_liquidity_tax_bps, 1_800);
+    const explicit = await read(
+      {
+        tao_burned_last_block: u64(0n),
+        tao_recycled_last_block: u64((1n << 64n) - 1n),
+        issuance_accounting_gap: u128((1n << 128n) - 9007199254740993n),
+        staker_yield_half_life_blocks: u64(50_400n),
+      },
+      508,
+    );
+    assert.equal(explicit.tao_removal.burned_last_block_rao, "0");
+    assert.equal(
+      explicit.tao_removal.recycled_last_block_rao,
+      "18446744073709551615",
+    );
+    assert.equal(
+      explicit.tao_removal.issuance_accounting_gap_rao,
+      "-9007199254740993",
+    );
+    assert.equal(explicit.staker_yield_half_life_blocks, "50400");
+    assert.equal(explicit.staker_yield_half_life_defaulted, false);
+    const zero = await read({ staker_yield_half_life_blocks: u64(0n) }, 509);
+    assert.equal(zero.staker_yield_half_life_blocks, null);
+    assert.equal(zero.staker_yield_half_life_defaulted, null);
     assert.equal(
       (await read({ tao_removal_mode: "0x01" })).tao_removal.mode,
       "recycle",
@@ -1676,16 +1728,27 @@ describe("runtime 509+ maturity and gate switches", () => {
       total_tao_burned: "0x01",
       total_tao_recycled: "0x",
       pool_liquidity_tax_bps: "0x08",
+      tao_burned_last_block: "0x01",
+      tao_recycled_last_block: "0x",
+      issuance_accounting_gap: u64(0n),
+      staker_yield_half_life_blocks: "0x01",
     });
     assert.deepEqual(odd.tao_removal, {
       mode: null,
       burned_tao: null,
       recycled_tao: null,
+      burned_last_block_rao: null,
+      recycled_last_block_rao: null,
+      issuance_accounting_gap_rao: null,
     });
+    assert.equal(odd.staker_yield_half_life_blocks, null);
+    assert.equal(odd.staker_yield_half_life_defaulted, null);
     assert.equal(odd.pool_liquidity_tax_bps, null);
     // Runtime 507 had neither item, so the capture claims nothing.
     const before = await read({ total_tao_burned: u64(1n) }, 507);
     assert.equal("tao_removal" in before, false);
+    assert.equal("staker_yield_half_life_blocks" in before, false);
+    assert.equal("staker_yield_half_life_defaulted" in before, false);
     assert.equal("pool_liquidity_tax_bps" in before, false);
   });
 

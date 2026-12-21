@@ -1523,7 +1523,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "chain-tokenomics",
     returns: "ChainTokenomics!",
     description:
-      "TAO issuance, reserves, emission and halving thresholds at one block. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics.",
+      "TAO issuance, reserves, emission and halving thresholds at one block. tao_removal includes previous-block burn and recycling in rao and the signed issuance difference frozen at migration. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics.",
   },
   {
     field: "chain_deregistrations",

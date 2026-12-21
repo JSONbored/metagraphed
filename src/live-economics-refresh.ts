@@ -193,7 +193,7 @@ export const ECONOMICS_STORAGE_MAPS = {
 export const STAKER_YIELD_EMA_SCALE = 1_000_000_000;
 
 /** Network-level (non-map) items, read once at the same pinned block. */
-export const ECONOMICS_STORAGE_VALUES = {
+const BASE_ECONOMICS_STORAGE_VALUES = {
   emission_bar_rank: EMISSION_BAR_RANK_KEY,
   /** SubtensorModule.PriceGateEnabled -- bool, absent means TRUE. */
   price_gate_enabled: "b4353bd5456314c5ed1d7748b084f53b",
@@ -203,14 +203,6 @@ export const ECONOMICS_STORAGE_VALUES = {
   flow_price_maturity_lambda: "9b24bb18707a6bd091cf9df29f2361f2",
   /** SubtensorModule.TotalIssuance -- u64 rao. */
   total_issuance: "57c875e4cff74148e4628f264b974c80",
-  /** SubtensorModule.RemovalMode -- enum, 0 Burn / 1 Recycle; absent means Burn. */
-  tao_removal_mode: "c85fdcb5bca625dcbfbc4618b50fd8cd",
-  /** SubtensorModule.TotalTaoBurned -- u64 rao, absent means 0. */
-  total_tao_burned: "4c64018ba8475248d0e12a4c69d89bac",
-  /** SubtensorModule.TotalTaoRecycled -- u64 rao, absent means 0. */
-  total_tao_recycled: "5ebed771c1b5aa7118785d812b018b98",
-  /** SubtensorModule.PoolLiquidityTaxBps -- u16, absent means 0 (off). */
-  pool_liquidity_tax_bps: "4df25233a2007b4979f87ea9f5743bd7",
   /** SubtensorModule.EmissionGateBar -- U64F64 (theta). */
   emission_gate_bar: "7c9b0d2964cc73e7519676c3cc4d5df9",
   /** SubtensorModule.EmissionBarQuantile -- U64F64. */
@@ -229,6 +221,24 @@ export const ECONOMICS_STORAGE_VALUES = {
   subnet_limit: "a336e39c4086c4d5f43b7e6dff8a04f6",
   cleanup_queue: "1b3f4fb9309f90f6e26d5767a2118eca",
   registration_queue: "7317bfa2e1d07976bf90ee457ab92d9c",
+} as const;
+
+export const ECONOMICS_STORAGE_VALUES = {
+  ...BASE_ECONOMICS_STORAGE_VALUES,
+  /** SubtensorModule.RemovalMode -- enum, 0 Burn / 1 Recycle; absent means Burn. */
+  tao_removal_mode: "c85fdcb5bca625dcbfbc4618b50fd8cd",
+  /** SubtensorModule.TotalTaoBurned -- u64 rao, absent means 0. */
+  total_tao_burned: "4c64018ba8475248d0e12a4c69d89bac",
+  /** SubtensorModule.TotalTaoRecycled -- u64 rao, absent means 0. */
+  total_tao_recycled: "5ebed771c1b5aa7118785d812b018b98",
+  /** SubtensorModule.PoolLiquidityTaxBps -- u16, absent means 0 (off). */
+  pool_liquidity_tax_bps: "4df25233a2007b4979f87ea9f5743bd7",
+  // The runtime rolls both counters at on_initialize. These refer to
+  // block N-1 even if the removal mode has since changed in block N.
+  tao_burned_last_block: "2691b8e1bf51be46f2d523e670d5ec1c",
+  tao_recycled_last_block: "e150f83c641b0a98017a2dd1122d5ab9",
+  issuance_accounting_gap: "c4e932510daf776c59b31dac102cd9b7",
+  staker_yield_half_life_blocks: "89db9ac8a3964344aae4ef9860d9772e",
 } as const;
 
 type MapName = keyof typeof ECONOMICS_STORAGE_MAPS;
@@ -318,6 +328,31 @@ export function decodeTaoRemovalMode(
 ): "burn" | "recycle" | null {
   if (raw === undefined || raw === null || raw === "0x00") return "burn";
   return raw === "0x01" ? "recycle" : null;
+}
+
+// v508+ writes the previous-block counters even at zero and stores the
+// opening difference once at migration. Never invent a measurement when
+// the key is missing, including on an upgrade boundary before migration.
+function removalReadings(values: Record<string, string | null>) {
+  const gap = decodeLeU128(values.issuance_accounting_gap);
+  return {
+    burned_last_block_rao:
+      decodeLeU64(values.tao_burned_last_block)?.toString() ?? null,
+    recycled_last_block_rao:
+      decodeLeU64(values.tao_recycled_last_block)?.toString() ?? null,
+    issuance_accounting_gap_rao:
+      gap === null ? null : BigInt.asIntN(128, gap).toString(),
+  };
+}
+
+// StakerYieldHalfLifeBlocks is a u64 ValueQuery whose setter rejects zero.
+// Preserve the distinction between an explicit 50,400 and the default.
+function yieldHalfLife(raw: string | null | undefined) {
+  const blocks = raw === null ? 50_400n : decodeLeU64(raw);
+  return {
+    staker_yield_half_life_blocks: blocks ? blocks.toString() : null,
+    staker_yield_half_life_defaulted: blocks ? raw === null : null,
+  };
 }
 
 /** A ValueQuery u64 rao total as TAO: absent is the chain's own zero, and a
@@ -741,8 +776,16 @@ export async function refreshLiveEconomics(
         netuids,
       );
     }
+    const runtimeSpec =
+      blockNumber >= FINNEY_PRICE_ONLY_FROM
+        ? await storage.runtimeSpec(blockHash)
+        : null;
+    const hasRemovalAccounting =
+      runtimeSpec !== null && runtimeSpec >= TAO_REMOVAL_FROM_SPEC;
     const values = await storage.readValues(
-      ECONOMICS_STORAGE_VALUES,
+      hasRemovalAccounting
+        ? ECONOMICS_STORAGE_VALUES
+        : BASE_ECONOMICS_STORAGE_VALUES,
       blockHash,
     );
     const prices = decodeSubnetPrices(
@@ -762,10 +805,6 @@ export async function refreshLiveEconomics(
       await db.query(ALPHA_PRICE_HOUR_SQL, []),
     );
 
-    const runtimeSpec =
-      blockNumber >= FINNEY_PRICE_ONLY_FROM
-        ? await storage.runtimeSpec(blockHash)
-        : null;
     const hasGateApi =
       runtimeSpec !== null && runtimeSpec >= EMISSION_GATE_FROM_SPEC;
     const runtimeGateInfo = hasGateApi
@@ -899,9 +938,11 @@ export async function refreshLiveEconomics(
               // Since runtime 508 a removal either burns (TotalIssuance keeps
               // counting the TAO) or recycles (it leaves). Without the mode
               // and the totals, total_issuance_tao cannot be read as supply.
-              ...(runtimeSpec !== null && runtimeSpec >= TAO_REMOVAL_FROM_SPEC
+              ...(hasRemovalAccounting
                 ? {
+                    ...yieldHalfLife(values.staker_yield_half_life_blocks),
                     tao_removal: {
+                      ...removalReadings(values),
                       mode: decodeTaoRemovalMode(values.tao_removal_mode),
                       burned_tao: decodeRaoTotal(values.total_tao_burned),
                       recycled_tao: decodeRaoTotal(values.total_tao_recycled),

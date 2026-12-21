@@ -58,6 +58,8 @@ function valueForPattern(pattern: string, name = ""): string {
       return "-0.25";
     case "^(0|-?[1-9][0-9]{0,38})$":
       return "-1000";
+    case "^[1-9][0-9]{0,19}$":
+      return "50400";
     case "^(0|[1-9][0-9]{0,19})$":
       // u64 parts of u64::MAX in canonical decimal (an emission split's slots
       // and gamma shares, MET-7365): 10%, SN3's real share to SN51's gamma.

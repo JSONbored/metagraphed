@@ -57,7 +57,7 @@ export const ChainTokenomicsArtifactSchema = z
         "SubtensorModule.TotalIssuance at `block` determines the halving schedule. Since runtime 508, TAO destroyed under burn mode stays counted here even after a switch to recycle mode. Recycling reduces issuance.",
       ),
     tao_removal: TaoRemovalSchema.nullable().describe(
-      "The current removal mode and cumulative amounts burned and recycled since runtime 508. Mode changes leave both counters intact. Null when the capture lacks removal accounting.",
+      "The current removal mode and cumulative amounts burned and recycled since runtime 508. The last-block counters refer to the block before this capture. The signed accounting gap was frozen at migration. Mode changes leave the cumulative counters intact. Null when the capture lacks removal accounting.",
     ),
     unissued_tao: z
       .number()
