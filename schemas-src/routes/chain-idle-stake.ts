@@ -15,17 +15,25 @@ export const ChainIdleStakeArtifactSchema = z
     schema_version: z.int(),
     captured_at: z.string().nullable().optional(),
     subnet_count: z.int().min(0),
-    total_idle_stake_alpha: z.number().min(0).describe(NETWORK_IDLE_WEIGHT_DESCRIPTION),
+    total_idle_stake_alpha: z
+      .number()
+      .min(0)
+      .describe(NETWORK_IDLE_WEIGHT_DESCRIPTION),
     subnets: z.array(
       z
         .object({
           netuid: z.int().min(0),
           neuron_count: z.int().min(0),
-          idle_neuron_count: z.int().min(0).describe(IDLE_NEURON_COUNT_DESCRIPTION),
+          idle_neuron_count: z
+            .int()
+            .min(0)
+            .describe(IDLE_NEURON_COUNT_DESCRIPTION),
           idle_stake_alpha: z.number().min(0).describe(IDLE_WEIGHT_DESCRIPTION),
         })
         .strict()
-        .describe("Voting weight on one subnet for UIDs with a zero dividends score."),
+        .describe(
+          "Voting weight on one subnet for UIDs with a zero dividends score.",
+        ),
     ),
   })
   .strict()

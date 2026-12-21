@@ -22,10 +22,7 @@ export const ChainConcentrationArtifactSchema = z
       .min(0)
       .describe("Distinct subnets the snapshot spans."),
     neuron_count: z.int().min(0),
-    entity_count: z
-      .int()
-      .min(0)
-      .describe(ENTITY_COUNT_DESCRIPTION),
+    entity_count: z.int().min(0).describe(ENTITY_COUNT_DESCRIPTION),
     uids_per_entity: z
       .number()
       .nullable()
