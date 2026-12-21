@@ -1005,6 +1005,79 @@ test("checked MCP errors distinguish missing catalogs, exceeded budgets and inva
   assert.deepEqual(catalogPageReceipt({ snapshot: 3 }), {});
 });
 
+test("global JSON catalogs page by default and retain the full filtered total", async () => {
+  const blob = {
+    ...artifact(),
+    candidates: rows,
+    claims: rows,
+    surfaces: rows,
+  };
+  for (const [path, key] of [
+    ["/api/v1/candidates", "candidates"],
+    ["/api/v1/endpoints", "endpoints"],
+    ["/api/v1/evidence", "claims"],
+    ["/api/v1/surfaces", "surfaces"],
+  ] as const) {
+    const env = envFor(blob);
+    const first = await rest({}, path, env);
+    assert.equal(first.response.status, 200, path);
+    assert.equal(first.body.data[key].length, 100, path);
+    assert.equal(first.body.meta.pagination.limit, 100, path);
+    assert.equal(first.body.meta.pagination.total, rows.length, path);
+    assert.equal(first.body.meta.pagination.next_cursor, 100, path);
+    const next = first.response.headers
+      .get("link")
+      ?.match(/<([^>]+)>; rel="next"/);
+    assert.ok(next, path);
+    const response = await handleRequest(new Request(next[1]), env, {});
+    assert.equal(response.status, 200, path);
+    const body = (await response.json()) as Row;
+    assert.equal(body.data[key][0].id, rows[100].id, path);
+    assert.equal(body.meta.pagination.next_cursor, 200, path);
+
+    const expanded = await rest({ limit: "300" }, path, env);
+    assert.equal(expanded.body.data[key].length, 300, path);
+    const tail = await rest({ cursor: "300" }, path, env);
+    assert.equal(tail.body.data[key].length, 50, path);
+    assert.equal(tail.body.meta.pagination.next_cursor, null, path);
+    const scoped = await rest({}, path.replace("/v1/", "/v1/subnets/0/"), env);
+    assert.equal(scoped.body.data[key].length, rows.length, path);
+    assert.equal(scoped.body.meta.pagination.next_cursor, null, path);
+  }
+});
+
+test("catalog default leaves CSV downloads and raw artifacts whole", async () => {
+  const env = envFor();
+  for (const [query, expected] of [
+    ["", rows.length],
+    ["&format=csv", rows.length],
+    ["&format=csv&limit=2", 2],
+    ["&format=csv&cursor=300", 50],
+    ["&format=csv&page_snapshot=start", 100],
+  ] as const) {
+    const response = await handleRequest(
+      new Request(`https://metagraph.sh/api/v1/endpoints?fields=id${query}`, {
+        headers: { accept: "text/csv" },
+      }),
+      env,
+      {},
+    );
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") ?? "", /^text\/csv/);
+    assert.equal(
+      (await response.text()).trim().split(/\r?\n/).length,
+      expected + 1,
+    );
+  }
+  const raw = await handleRequest(
+    new Request("https://metagraph.sh/metagraph/endpoints.json"),
+    env,
+    {},
+  );
+  assert.equal(raw.status, 200);
+  assert.equal(((await raw.json()) as Row).endpoints.length, rows.length);
+});
+
 test("all six REST catalog routes preserve checked links, projections, published formats and no-store", async () => {
   const values: Row[] = rows.slice(0, 3);
   const blob = { ...artifact(values), surfaces: values };

@@ -736,11 +736,8 @@ interface PaginatedRows {
 function paginateRows(
   rows: Row[],
   params: URLSearchParams,
-  // #9730. Without this, omitting BOTH `limit` and `cursor` returns every row,
-  // and DEFAULT_LIMIT below is unreachable because it only applies once the
-  // caller has already opted into paging. That is correct for REST -- a browser
-  // can stream 9 MB -- and catastrophic for MCP, where the same seam served
-  // list_endpoints as 9,059,868 bytes to a tool call that took no arguments.
+  // MCP and the large global JSON catalogs supply a default. Other callers
+  // keep the entire result unless the request opts into pagination.
   //
   // Passed explicitly by the caller rather than inferred (from the mcp.internal
   // hostname, say), because which surface is asking is the caller's fact to

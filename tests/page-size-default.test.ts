@@ -52,11 +52,8 @@ const SPEC = JSON.parse(
  * shrink: an entry whose route starts publishing a default fails below, so
  * this cannot quietly become the place a missing default hides.
  *
- * 36 of the 38 are the collection routes, where `paginateRows` pages only once
- * the caller has opted in (#9730) -- correct for REST, which is why the MCP
- * side carries `MCP_LIST_LIMIT_DEFAULT` instead. Verified against production
- * 2026-08-09: all 38 returned the full set, `next_cursor: null`, `rows ===
- * total`.
+ * Scoped catalog routes still opt in to pagination. The four global JSON
+ * catalogs have a published page size even without any query parameters.
  */
 const FULL_COLLECTION = new Set([
   "/api/v1/{network}/economics",
@@ -71,7 +68,6 @@ const FULL_COLLECTION = new Set([
   "/api/v1/contracts",
   "/api/v1/fixtures",
   "/api/v1/subnets/{netuid}/trajectory",
-  "/api/v1/candidates",
   // Not a collection route: a CEILING with no default by an explicit decision
   // (see EMISSION_PIPELINE_LIMIT_MAX) -- one row per subnet, and the REST route
   // has always served all of them.
@@ -81,8 +77,6 @@ const FULL_COLLECTION = new Set([
   "/api/v1/economics",
   "/api/v1/endpoint-incidents",
   "/api/v1/endpoint-pools",
-  "/api/v1/endpoints",
-  "/api/v1/evidence",
   "/api/v1/gaps",
   "/api/v1/health",
   "/api/v1/health/history/{date}",
@@ -112,7 +106,6 @@ const FULL_COLLECTION = new Set([
   "/api/v1/subnets/{netuid}/gaps",
   "/api/v1/subnets/{netuid}/health",
   "/api/v1/subnets/{netuid}/surfaces",
-  "/api/v1/surfaces",
 ]);
 
 /** Enough of a path to make a URL the schema resolver can classify. */

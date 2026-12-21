@@ -3872,8 +3872,10 @@
           }
         },
         {
+          "description": "Maximum rows per page (1-1000). JSON defaults to 100. Follow meta.pagination.next_cursor for more rows. CSV returns every matching row unless limit, cursor or page_snapshot is supplied.",
           "name": "limit",
           "schema": {
+            "default": 100,
             "maximum": 1000,
             "minimum": 1,
             "type": "integer",
@@ -4256,8 +4258,10 @@
           }
         },
         {
+          "description": "Maximum rows per page (1-1000). JSON defaults to 100. Follow meta.pagination.next_cursor for more rows. CSV returns every matching row unless limit, cursor or page_snapshot is supplied.",
           "name": "limit",
           "schema": {
+            "default": 100,
             "maximum": 1000,
             "minimum": 1,
             "type": "integer",
@@ -4644,8 +4648,10 @@
           }
         },
         {
+          "description": "Maximum rows per page (1-1000). JSON defaults to 100. Follow meta.pagination.next_cursor for more rows. CSV returns every matching row unless limit, cursor or page_snapshot is supplied.",
           "name": "limit",
           "schema": {
+            "default": 100,
             "maximum": 1000,
             "minimum": 1,
             "type": "integer",
@@ -15237,6 +15243,7 @@
         {
           "name": "limit",
           "schema": {
+            "default": 100,
             "maximum": 1000,
             "minimum": 1,
             "type": "integer",
