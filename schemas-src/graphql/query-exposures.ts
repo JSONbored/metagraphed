@@ -1761,7 +1761,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "account-locks",
     returns: "AccountLocks!",
     description:
-      "One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). An account the lock census read and found no locks for resolves to an empty locks array with lock_count 0, dated by that read; lock_count is NULL only when no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.",
+      "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. Mirrors GET /api/v1/accounts/{ss58}/locks.",
   },
   {
     field: "account_autostake",

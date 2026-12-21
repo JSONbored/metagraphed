@@ -1152,8 +1152,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch conviction locks and Lending collateral for one account
-         * @description One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.
+         * Fetch account locks, Lending collateral and positions
+         * @description One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.
          */
         get: operations["accountLocks"];
         put?: never;
@@ -7589,11 +7589,22 @@ export interface components {
             root_stake_locked_totals: components["schemas"]["RootStakeLockedTotal"][];
             short_root_collateral: components["schemas"]["ShortRootCollateral"][];
         };
-        /** @description One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
+        AccountLendingPositions: {
+            /** @description Finalized block of the position observation. */
+            block_number: number;
+            /** @description The lifted TAO buys alpha that is locked with the holder's collateral. */
+            buy_longs: components["schemas"]["LendingLongPosition"][];
+            /** @description The holder receives the lifted TAO. */
+            longs: components["schemas"]["LendingLongPosition"][];
+            shorts: components["schemas"]["LendingShortPosition"][];
+        };
+        /** @description One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. */
         AccountLocksArtifact: {
             captured_at: string | null;
             /** @description Null until a complete matching observation is available. Independent of the lock census. */
             lending?: components["schemas"]["AccountLending"] | null;
+            /** @description Open positions reconciled against the holder index at one completed observation. Null if unavailable. All amounts are decimal strings in atomic units of the named asset. */
+            lending_positions?: components["schemas"]["AccountLendingPositions"] | null;
             /** @description How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement. */
             lock_count: number | null;
             /** @description The account's locks, ordered by (netuid, hotkey, kind). */
@@ -13173,6 +13184,36 @@ export interface components {
             netuid: number;
             /** @description Unsigned U64F64 decay clock bits as decimal text. Divide by 2^64 to recover the clock. A missing clock alone says nothing about an open position. */
             short_opened_u64f64_bits: string | null;
+        };
+        LendingLongPosition: {
+            /** @description Last block of the next interest charge window, not the scheduled charge block. */
+            charge_by_block: number;
+            collateral_alpha_rao: string;
+            /** @description Hotkey where the collateral was staked. */
+            hotkey: string;
+            lifted_alpha_rao: string;
+            lifted_tao_rao: string;
+            netuid: number;
+            opened_at_block: number;
+        };
+        LendingShortPosition: {
+            /** @description Last block of the next interest charge window, not the scheduled charge block. */
+            charge_by_block: number;
+            /** @description Includes root stake securing this short. Do not add the same amount again from short_root_collateral. */
+            collateral_tao_rao: string;
+            /**
+             * @description Funding method at open.
+             * @enum {string}
+             */
+            funding: "lift" | "mint";
+            /** @description Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null. */
+            interest_base_tao_rao: string | null;
+            /** @description TAO reserved for return to the pool. Zero for minted shorts. */
+            lifted_tao_rao: string;
+            netuid: number;
+            opened_at_block: number;
+            owed_alpha_rao: string;
+            proceeds_tao_rao: string;
         };
         LineageArtifact: {
             broken_link_count?: number;
@@ -28524,6 +28565,44 @@ export interface operations {
                      *               "hotkey": "example",
                      *               "locked_rao": "1844674407370955161",
                      *               "netuid": 7
+                     *             }
+                     *           ]
+                     *         },
+                     *         "lending_positions": {
+                     *           "block_number": 5000000,
+                     *           "buy_longs": [
+                     *             {
+                     *               "charge_by_block": 5000000,
+                     *               "collateral_alpha_rao": "1844674407370955161",
+                     *               "hotkey": "example",
+                     *               "lifted_alpha_rao": "1844674407370955161",
+                     *               "lifted_tao_rao": "1844674407370955161",
+                     *               "netuid": 7,
+                     *               "opened_at_block": 5000000
+                     *             }
+                     *           ],
+                     *           "longs": [
+                     *             {
+                     *               "charge_by_block": 5000000,
+                     *               "collateral_alpha_rao": "1844674407370955161",
+                     *               "hotkey": "example",
+                     *               "lifted_alpha_rao": "1844674407370955161",
+                     *               "lifted_tao_rao": "1844674407370955161",
+                     *               "netuid": 7,
+                     *               "opened_at_block": 5000000
+                     *             }
+                     *           ],
+                     *           "shorts": [
+                     *             {
+                     *               "charge_by_block": 5000000,
+                     *               "collateral_tao_rao": "1844674407370955161",
+                     *               "funding": "lift",
+                     *               "interest_base_tao_rao": "1844674407370955161",
+                     *               "lifted_tao_rao": "1844674407370955161",
+                     *               "netuid": 7,
+                     *               "opened_at_block": 5000000,
+                     *               "owed_alpha_rao": "1844674407370955161",
+                     *               "proceeds_tao_rao": "1844674407370955161"
                      *             }
                      *           ]
                      *         },

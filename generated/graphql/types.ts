@@ -662,6 +662,17 @@ export type AccountLending = {
   short_root_collateral: Array<ShortRootCollateral>;
 };
 
+export type AccountLendingPositions = {
+  __typename?: 'AccountLendingPositions';
+  /** Finalized block of the position observation. */
+  block_number: Scalars['Int']['output'];
+  /** The lifted TAO buys alpha that is locked with the holder's collateral. */
+  buy_longs: Array<LendingLongPosition>;
+  /** The holder receives the lifted TAO. */
+  longs: Array<LendingLongPosition>;
+  shorts: Array<LendingShortPosition>;
+};
+
 export type AccountList = {
   __typename?: 'AccountList';
   block_number?: Maybe<Scalars['Int']['output']>;
@@ -680,12 +691,14 @@ export type AccountList = {
   total: Scalars['Int']['output'];
 };
 
-/** One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times. */
+/** One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. */
 export type AccountLocks = {
   __typename?: 'AccountLocks';
   captured_at?: Maybe<Scalars['String']['output']>;
   /** Null until a complete matching observation is available. Independent of the lock census. */
   lending?: Maybe<AccountLending>;
+  /** Open positions reconciled against the holder index at one completed observation. Null if unavailable. All amounts are decimal strings in atomic units of the named asset. */
+  lending_positions?: Maybe<AccountLendingPositions>;
   /** How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement. */
   lock_count?: Maybe<Scalars['Int']['output']>;
   /** The account's locks, ordered by (netuid, hotkey, kind). */
@@ -4928,6 +4941,37 @@ export type LendingFlowClock = {
   short_opened_u64f64_bits?: Maybe<Scalars['String']['output']>;
 };
 
+export type LendingLongPosition = {
+  __typename?: 'LendingLongPosition';
+  /** Last block of the next interest charge window, not the scheduled charge block. */
+  charge_by_block: Scalars['Int']['output'];
+  collateral_alpha_rao: Scalars['String']['output'];
+  /** Hotkey where the collateral was staked. */
+  hotkey: Scalars['String']['output'];
+  lifted_alpha_rao: Scalars['String']['output'];
+  lifted_tao_rao: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  opened_at_block: Scalars['Int']['output'];
+};
+
+export type LendingShortPosition = {
+  __typename?: 'LendingShortPosition';
+  /** Last block of the next interest charge window, not the scheduled charge block. */
+  charge_by_block: Scalars['Int']['output'];
+  /** Includes root stake securing this short. Do not add the same amount again from short_root_collateral. */
+  collateral_tao_rao: Scalars['String']['output'];
+  /** Funding method at open. */
+  funding: Scalars['String']['output'];
+  /** Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null. */
+  interest_base_tao_rao?: Maybe<Scalars['String']['output']>;
+  /** TAO reserved for return to the pool. Zero for minted shorts. */
+  lifted_tao_rao: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  opened_at_block: Scalars['Int']['output'];
+  owed_alpha_rao: Scalars['String']['output'];
+  proceeds_tao_rao: Scalars['String']['output'];
+};
+
 export type LiveBasketHolding = {
   __typename?: 'LiveBasketHolding';
   /** Alpha held, in raw units (TAO in rao on netuid 0). */
@@ -5705,7 +5749,7 @@ export type Query = {
   account_identity: AccountIdentity;
   /** One account's on-chain identity change history, newest first -- an append-only diff-tracking timeline (name/url/github/image/discord/description/additional plus a stable hash per entry). Page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). An address with no identity-history rows resolves to a schema-stable empty timeline, never null. Mirrors GET /api/v1/accounts/{ss58}/identity-history. */
   account_identity_history: AccountIdentityHistory;
-  /** One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). An account the lock census read and found no locks for resolves to an empty locks array with lock_count 0, dated by that read; lock_count is NULL only when no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks. */
+  /** One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. Mirrors GET /api/v1/accounts/{ss58}/locks. */
   account_locks: AccountLocks;
   /** Every multisig an account belongs to (#13166) -- as the multisig account itself or as a signatory -- each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped. Until the engine's Multisig call/event capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty multisigs array with multisig_count NULL, never 0, because an empty list is not a measured multisig-free account. Mirrors GET /api/v1/accounts/{ss58}/multisigs. */
   account_multisigs: AccountMultisigs;
@@ -12277,6 +12321,7 @@ export type ResolversTypes = ResolversObject<{
   AccountKeyLineage: ResolverTypeWrapper<AccountKeyLineage>;
   AccountLabel: ResolverTypeWrapper<AccountLabel>;
   AccountLending: ResolverTypeWrapper<AccountLending>;
+  AccountLendingPositions: ResolverTypeWrapper<AccountLendingPositions>;
   AccountList: ResolverTypeWrapper<AccountList>;
   AccountLocks: ResolverTypeWrapper<AccountLocks>;
   AccountModuleCall: ResolverTypeWrapper<AccountModuleCall>;
@@ -12577,6 +12622,8 @@ export type ResolversTypes = ResolversObject<{
   LaneAlarmEntry: ResolverTypeWrapper<LaneAlarmEntry>;
   LaneAlarmFeed: ResolverTypeWrapper<LaneAlarmFeed>;
   LendingFlowClock: ResolverTypeWrapper<LendingFlowClock>;
+  LendingLongPosition: ResolverTypeWrapper<LendingLongPosition>;
+  LendingShortPosition: ResolverTypeWrapper<LendingShortPosition>;
   LiveBasketHolding: ResolverTypeWrapper<LiveBasketHolding>;
   LiveBasketSummary: ResolverTypeWrapper<LiveBasketSummary>;
   LiveBetaPricing: ResolverTypeWrapper<LiveBetaPricing>;
@@ -12937,6 +12984,7 @@ export type ResolversParentTypes = ResolversObject<{
   AccountKeyLineage: AccountKeyLineage;
   AccountLabel: AccountLabel;
   AccountLending: AccountLending;
+  AccountLendingPositions: AccountLendingPositions;
   AccountList: AccountList;
   AccountLocks: AccountLocks;
   AccountModuleCall: AccountModuleCall;
@@ -13236,6 +13284,8 @@ export type ResolversParentTypes = ResolversObject<{
   LaneAlarmEntry: LaneAlarmEntry;
   LaneAlarmFeed: LaneAlarmFeed;
   LendingFlowClock: LendingFlowClock;
+  LendingLongPosition: LendingLongPosition;
+  LendingShortPosition: LendingShortPosition;
   LiveBasketHolding: LiveBasketHolding;
   LiveBasketSummary: LiveBasketSummary;
   LiveBetaPricing: LiveBetaPricing;
@@ -14015,6 +14065,13 @@ export type AccountLendingResolvers<ContextType = GqlContext, ParentType extends
   short_root_collateral?: Resolver<Array<ResolversTypes['ShortRootCollateral']>, ParentType, ContextType>;
 }>;
 
+export type AccountLendingPositionsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountLendingPositions'] = ResolversParentTypes['AccountLendingPositions']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  buy_longs?: Resolver<Array<ResolversTypes['LendingLongPosition']>, ParentType, ContextType>;
+  longs?: Resolver<Array<ResolversTypes['LendingLongPosition']>, ParentType, ContextType>;
+  shorts?: Resolver<Array<ResolversTypes['LendingShortPosition']>, ParentType, ContextType>;
+}>;
+
 export type AccountListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountList'] = ResolversParentTypes['AccountList']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -14030,6 +14087,7 @@ export type AccountListResolvers<ContextType = GqlContext, ParentType extends Re
 export type AccountLocksResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountLocks'] = ResolversParentTypes['AccountLocks']> = ResolversObject<{
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   lending?: Resolver<Maybe<ResolversTypes['AccountLending']>, ParentType, ContextType>;
+  lending_positions?: Resolver<Maybe<ResolversTypes['AccountLendingPositions']>, ParentType, ContextType>;
   lock_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   locks?: Resolver<Array<ResolversTypes['StakeLock']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17118,6 +17176,28 @@ export type LendingFlowClockResolvers<ContextType = GqlContext, ParentType exten
   long_opened_u64f64_bits?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   short_opened_u64f64_bits?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type LendingLongPositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LendingLongPosition'] = ResolversParentTypes['LendingLongPosition']> = ResolversObject<{
+  charge_by_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  collateral_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lifted_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lifted_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  opened_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type LendingShortPositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LendingShortPosition'] = ResolversParentTypes['LendingShortPosition']> = ResolversObject<{
+  charge_by_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  collateral_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  funding?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  interest_base_tao_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  lifted_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  opened_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  owed_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  proceeds_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type LiveBasketHoldingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LiveBasketHolding'] = ResolversParentTypes['LiveBasketHolding']> = ResolversObject<{
@@ -20991,6 +21071,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountKeyLineage?: AccountKeyLineageResolvers<ContextType>;
   AccountLabel?: AccountLabelResolvers<ContextType>;
   AccountLending?: AccountLendingResolvers<ContextType>;
+  AccountLendingPositions?: AccountLendingPositionsResolvers<ContextType>;
   AccountList?: AccountListResolvers<ContextType>;
   AccountLocks?: AccountLocksResolvers<ContextType>;
   AccountModuleCall?: AccountModuleCallResolvers<ContextType>;
@@ -21287,6 +21368,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   LaneAlarmEntry?: LaneAlarmEntryResolvers<ContextType>;
   LaneAlarmFeed?: LaneAlarmFeedResolvers<ContextType>;
   LendingFlowClock?: LendingFlowClockResolvers<ContextType>;
+  LendingLongPosition?: LendingLongPositionResolvers<ContextType>;
+  LendingShortPosition?: LendingShortPositionResolvers<ContextType>;
   LiveBasketHolding?: LiveBasketHoldingResolvers<ContextType>;
   LiveBasketSummary?: LiveBasketSummaryResolvers<ContextType>;
   LiveBetaPricing?: LiveBetaPricingResolvers<ContextType>;

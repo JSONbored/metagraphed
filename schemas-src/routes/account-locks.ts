@@ -85,10 +85,75 @@ export const AccountLendingSchema = z
   })
   .strict();
 
+const positionRao = z.string().regex(/^(0|[1-9][0-9]{0,19})$/);
+const positionFields = {
+  netuid: z.int().min(1).max(65535),
+  opened_at_block: z.int().min(0),
+  charge_by_block: z
+    .int()
+    .min(0)
+    .describe(
+      "Last block of the next interest charge window, not the scheduled charge block.",
+    ),
+};
+
+export const LendingShortPositionSchema = z
+  .object({
+    ...positionFields,
+    funding: z.enum(["lift", "mint"]).describe("Funding method at open."),
+    owed_alpha_rao: positionRao,
+    proceeds_tao_rao: positionRao,
+    collateral_tao_rao: positionRao.describe(
+      "Includes root stake securing this short. Do not add the same amount again from short_root_collateral.",
+    ),
+    lifted_tao_rao: positionRao.describe(
+      "TAO reserved for return to the pool. Zero for minted shorts.",
+    ),
+    interest_base_tao_rao: positionRao
+      .nullable()
+      .describe(
+        "Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null.",
+      ),
+  })
+  .strict();
+
+export const LendingLongPositionSchema = z
+  .object({
+    ...positionFields,
+    hotkey: z.string().describe("Hotkey where the collateral was staked."),
+    collateral_alpha_rao: positionRao,
+    lifted_tao_rao: positionRao,
+    lifted_alpha_rao: positionRao,
+  })
+  .strict();
+
+export const AccountLendingPositionsSchema = z
+  .object({
+    block_number: z
+      .int()
+      .min(0)
+      .describe("Finalized block of the position observation."),
+    shorts: z.array(LendingShortPositionSchema),
+    longs: z
+      .array(LendingLongPositionSchema)
+      .describe("The holder receives the lifted TAO."),
+    buy_longs: z
+      .array(LendingLongPositionSchema)
+      .describe(
+        "The lifted TAO buys alpha that is locked with the holder's collateral.",
+      ),
+  })
+  .strict();
+
 export const AccountLocksArtifactSchema = z
   .object({
     schema_version: z.int(),
     ss58: z.string(),
+    lending_positions: AccountLendingPositionsSchema.nullable()
+      .optional()
+      .describe(
+        "Open positions reconciled against the holder index at one completed observation. Null if unavailable. All amounts are decimal strings in atomic units of the named asset.",
+      ),
     lending: AccountLendingSchema.nullable()
       .optional()
       .describe(
@@ -113,5 +178,5 @@ export const AccountLocksArtifactSchema = z
   })
   .strict()
   .describe(
-    "One stake owner's conviction locks and separately observed Lending collateral. lock_count covers conviction locks only, with zero for a measured empty census and null when unavailable. lending reports root TAO that remains staked as short collateral, grouped by subnet and totaled by hotkey, plus optional flow clocks from one completed storage observation. The two views can have different capture times.",
+    "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
   );

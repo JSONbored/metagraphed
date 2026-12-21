@@ -269,6 +269,7 @@ describe("bounded tool discovery", () => {
     ["indexed data coverage", "get_coverage"],
     ["pool liquidity tax events", "list_chain_events"],
     ["pool liquidity tax rate", "get_economics"],
+    ["wallet buy long positions", "get_account_locks"],
     ["short lending rates", "get_economics"],
     ["measured staker yield", "get_subnet_economics"],
     ["TAO removal mode", "get_chain_tokenomics"],

@@ -280,6 +280,7 @@ describe("handleAccountLocks", () => {
       COLDKEY,
     );
     assert.deepEqual(onlyLending.lending, lending);
+    assert.equal(onlyLending.lending_positions, null);
     assert.equal(onlyLending.lock_count, null);
     const onlyLocks = await accountLockCard(
       {
@@ -294,6 +295,33 @@ describe("handleAccountLocks", () => {
     );
     assert.equal(onlyLocks.lending, null);
     assert.equal(onlyLocks.lock_count, 1);
+  });
+
+  test("a measured empty position set is independent of collateral and conviction locks", async () => {
+    const lending_positions = {
+      block_number: 9768000,
+      shorts: [],
+      longs: [],
+      buy_longs: [],
+    };
+    const response = await handleAccountLocks(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${COLDKEY}/locks`),
+      {
+        ACCOUNT_LENDING_STORE: {
+          read: async () => null,
+          readCard: async () => ({ lending: null, lending_positions }),
+        },
+      } as unknown as Env,
+      COLDKEY,
+    );
+    assert.equal(
+      response.headers.get("x-metagraph-degraded"),
+      "tier_unavailable",
+    );
+    const { data } = (await response.json()) as { data: Row };
+    assert.deepEqual(data.lending_positions, lending_positions);
+    assert.equal(data.lending, null);
+    assert.equal(data.lock_count, null);
   });
 
   test("a bound store serves the locks", async () => {
@@ -313,8 +341,39 @@ describe("handleAccountLocks", () => {
         },
       ],
     };
+    const lending_positions = {
+      block_number: 9_768_079,
+      shorts: [
+        {
+          netuid: 7,
+          opened_at_block: 9_767_990,
+          charge_by_block: 9_768_990,
+          funding: "lift",
+          owed_alpha_rao: "1000",
+          proceeds_tao_rao: "300",
+          collateral_tao_rao: "9007199254740993",
+          lifted_tao_rao: "301",
+          interest_base_tao_rao: null,
+        },
+      ],
+      longs: [],
+      buy_longs: [
+        {
+          netuid: 21,
+          hotkey: COLDKEY,
+          lifted_tao_rao: "700",
+          lifted_alpha_rao: "401",
+          collateral_alpha_rao: "800",
+          opened_at_block: 9_767_990,
+          charge_by_block: 9_768_990,
+        },
+      ],
+    };
     const env = {
-      ACCOUNT_LENDING_STORE: { read: async () => lending },
+      ACCOUNT_LENDING_STORE: {
+        read: async () => lending,
+        readCard: async () => ({ lending, lending_positions }),
+      },
       ACCOUNT_LOCKS_STORE: {
         rows: async () => [lockRow(), lockRow({ kind: "OwnerLock" })],
       },
@@ -324,9 +383,11 @@ describe("handleAccountLocks", () => {
       env as unknown as Env,
       COLDKEY,
     );
+    assert.equal(res.headers.has("x-metagraph-degraded"), false);
     assert.equal(res.status, 200);
     const body = (await res.json()) as Row;
     const data = body.data as Row;
+    assert.deepEqual(data.lending_positions, lending_positions);
     assert.deepEqual(data.lending, lending);
     assert.equal(data.lock_count, 2);
     assert.equal(data.captured_at, CAPTURED_ISO);

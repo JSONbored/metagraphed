@@ -582,6 +582,7 @@ describe("get_account_locks (#13163)", () => {
       lock_count: null,
       captured_at: null,
       locks: [],
+      lending_positions: null,
       lending: null,
     });
   });
@@ -603,8 +604,39 @@ describe("get_account_locks (#13163)", () => {
         },
       ],
     };
+    const lending_positions = {
+      block_number: 9_768_079,
+      shorts: [
+        {
+          netuid: 7,
+          opened_at_block: 9_767_990,
+          charge_by_block: 9_768_990,
+          funding: "lift",
+          owed_alpha_rao: "1000",
+          proceeds_tao_rao: "300",
+          collateral_tao_rao: "9007199254740993",
+          lifted_tao_rao: "301",
+          interest_base_tao_rao: null,
+        },
+      ],
+      longs: [],
+      buy_longs: [
+        {
+          netuid: 21,
+          hotkey: COLDKEY,
+          lifted_tao_rao: "700",
+          lifted_alpha_rao: "401",
+          collateral_alpha_rao: "800",
+          opened_at_block: 9_767_990,
+          charge_by_block: 9_768_990,
+        },
+      ],
+    };
     const env = {
-      ACCOUNT_LENDING_STORE: { read: async () => lending },
+      ACCOUNT_LENDING_STORE: {
+        read: async () => lending,
+        readCard: async () => ({ lending, lending_positions }),
+      },
       ...createLocalArtifactEnv(),
       ACCOUNT_LOCKS_STORE: {
         rows: async () => [
@@ -626,6 +658,7 @@ describe("get_account_locks (#13163)", () => {
         env as unknown as ReturnType<typeof neuronsTierEnv>,
       ),
     );
+    assert.deepEqual(data.lending_positions, lending_positions);
     assert.deepEqual(data.lending, lending);
     assert.equal(data.lock_count, 1);
     assert.equal((data.locks as Row[])[0].kind, "Lock");
