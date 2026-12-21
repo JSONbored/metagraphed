@@ -3703,10 +3703,24 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
       assert.equal(result.ok, true, JSON.stringify(result));
       const body = result.body as Row;
       assert.equal(body.block_number, 0x85a1c8);
-      // First observation writes one history row PER gate parameter (bar,
-      // quantile, exponent, halvings) -- proof the differs ran against the
-      // real store, not merely that the handler returned 200.
-      assert.equal((await countHistory())?.n, 4);
+      // An all-unset first sample still establishes one baseline per
+      // parameter. Neither gate has an explicit on/off override here.
+      const history = await fixture.binding.store.query(
+        "SELECT param, value, predates_capture FROM emission_gate_param_history ORDER BY param",
+      );
+      assert.deepEqual(
+        history,
+        [
+          "block_emission_halvings",
+          "emission_bar_quantile",
+          "emission_bar_rank",
+          "emission_gate_bar",
+          "emission_gate_exponent",
+          "flow_gate_enabled",
+          "flow_price_maturity_lambda",
+          "price_gate_enabled",
+        ].map((param) => ({ param, value: null, predates_capture: true })),
+      );
     } finally {
       globalThis.fetch = realFetch;
       await fixture.close();
