@@ -381,7 +381,8 @@ export async function collectRegistryKv(
     // the delete; fail closed after the same bounded grace period.
     for (let attempt = 0; ; attempt++) {
       const values = await store.readText(keys);
-      if (!keys.some((key) => values[key] !== null)) break;
+      // Plain-text bulk reads omit absent keys instead of returning null.
+      if (!keys.some((key) => values[key] != null)) break;
       if (attempt === 4 || !store.waitForPropagation)
         throw new Error("Registry collection absence verification failed");
       await store.waitForPropagation();

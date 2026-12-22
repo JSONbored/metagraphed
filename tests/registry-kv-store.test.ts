@@ -379,6 +379,21 @@ test("collection retains selected/previous generations and young or unrelated ke
   assert.equal(values.has("registry:v1:unrecognized"), true);
 });
 
+test("collection accepts omitted keys as absent in plain-text bulk readbacks", async () => {
+  const { store, put, values } = fixture();
+  await publishRegistryKv(store, input());
+  const obsolete = registryObjectKey("3".repeat(64));
+  put(obsolete, bytes({ obsolete: true }));
+  const original = store.readText;
+  store.readText = vi.fn(async (keys: string[]) =>
+    Object.fromEntries(
+      Object.entries(await original(keys)).filter(([, value]) => value !== null),
+    ),
+  );
+  assert.equal(await collectRegistryKv(store, NOW), 1);
+  assert.equal(values.has(obsolete), false);
+});
+
 test("collection waits out a delete that still reads its cached value, and fails closed past the grace", async () => {
   // KV is eventually consistent for deletes as it is for writes: a removed key
   // can read its previous value for a while. The collection once checked
