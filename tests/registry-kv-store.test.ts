@@ -387,7 +387,9 @@ test("collection accepts omitted keys as absent in plain-text bulk readbacks", a
   const original = store.readText;
   store.readText = vi.fn(async (keys: string[]) =>
     Object.fromEntries(
-      Object.entries(await original(keys)).filter(([, value]) => value !== null),
+      Object.entries(await original(keys)).filter(
+        ([, value]) => value !== null,
+      ),
     ),
   );
   assert.equal(await collectRegistryKv(store, NOW), 1);
