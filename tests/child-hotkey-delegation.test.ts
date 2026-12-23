@@ -361,7 +361,7 @@ describe("loadAccountChildren", () => {
   });
 
   test("an empty pending key is different from no pending key", async () => {
-    for (const spec of [506, 507, 508, 509, 600, 601]) {
+    for (const spec of [506, 507, 508, 509, 600, 601, 602, 603]) {
       const rpc = delegationRpc(
         [0, 3, 7],
         (key) => {
@@ -377,7 +377,7 @@ describe("loadAccountChildren", () => {
         assert.deepEqual(data.subnets, []);
         assert.deepEqual(
           data.pending_updates,
-          spec === 601
+          spec === 603
             ? null
             : [{ netuid: 7, kind: "clear", cool_down_block: 0, entries: [] }],
         );
