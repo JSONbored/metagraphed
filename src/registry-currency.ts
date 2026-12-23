@@ -25,6 +25,7 @@ import {
   type SubnetRegistryRead,
   type SubnetStateStore,
 } from "./subnet-state-store.ts";
+import type { StorageReadOk, StorageReadResult } from "../workers/storage.ts";
 
 type Row = Record<string, unknown>;
 
@@ -38,11 +39,6 @@ export const REGISTRY_STATUSES = [
 ] as const;
 
 export type RegistryStatus = (typeof REGISTRY_STATUSES)[number];
-
-/** One artifact read, as the storage tier answers it. */
-type ArtifactRead =
-  | { ok: true; data: unknown; source: string; storage_tier: string }
-  | { ok: false; code: string };
 
 const LIST_PATH = "/metagraph/subnets.json";
 const ONE_PATH = /^\/metagraph\/(subnets|overview)\/(\d+)\.json$/;
@@ -283,12 +279,12 @@ function chainDocument(kind: string, chain: Chain, netuid: number): Row {
  * registration is not served as the new one's. Every other path, and every
  * read where no store answers for the chain side, comes back as it was.
  */
-export async function withRegistryState<T extends ArtifactRead>(
+export async function withRegistryState(
   env: unknown,
   path: string,
-  result: T,
-  readList: () => Promise<ArtifactRead>,
-): Promise<T> {
+  result: StorageReadResult,
+  readList: () => Promise<StorageReadResult>,
+): Promise<StorageReadResult> {
   const one = ONE_PATH.exec(path);
   const bound = BOUND_PATH.exec(path);
   if (path !== LIST_PATH && !one && !bound) return result;
@@ -297,6 +293,7 @@ export async function withRegistryState<T extends ArtifactRead>(
     return result;
   const chain = await chainState(env);
   if (chain === undefined) return result;
+  const stored = result.ok ? (result.data as Row) : null;
 
   /** The subnet's row in the built list, which names the block and the
    * registration the per-subnet documents do not. */
@@ -313,37 +310,38 @@ export async function withRegistryState<T extends ArtifactRead>(
     const netuid = Number(bound[1]);
     const now = standing(chain, netuid, await builtRow(netuid))!;
     return now.status === "replaced"
-      ? ({
+      ? {
           ok: false,
           status: 404,
           code: "artifact_not_found",
           message: `Subnet ${netuid} was registered again at block ${now.registered_at_block}. The registry holds no record of this registration yet.`,
-        } as unknown as T)
+        }
       : result;
   }
-  if (!one)
-    return {
-      ...result,
-      data: overlayList((result as { data: Row }).data, chain),
-    };
+  const read: StorageReadOk = result.ok
+    ? result
+    : {
+        ok: true,
+        data: null,
+        source: "chain-state",
+        storage_tier: "chain-state",
+      };
+  if (!one) return { ...read, data: overlayList(stored!, chain) };
 
   const kind = one[1]!;
   const netuid = Number(one[2]);
-  const data = result.ok ? (result.data as Row) : null;
-  const built = !data
+  const built = !stored
     ? null
     : kind === "overview"
       ? await builtRow(netuid)
-      : builtOf((data.subnet as Row | undefined) ?? {});
+      : builtOf((stored.subnet as Row | undefined) ?? {});
   const now = standing(chain, netuid, built);
   if (!now) return result;
   const chainOnly = now.status === "pending" || now.status === "replaced";
   return {
-    ...(result.ok
-      ? result
-      : { ok: true, source: "chain-state", storage_tier: "chain-state" }),
+    ...read,
     data: {
-      ...(chainOnly ? chainDocument(kind, chain!, netuid) : data),
+      ...(chainOnly ? chainDocument(kind, chain!, netuid) : stored),
       registry_state: {
         ...now,
         built_at_block: built?.block ?? null,
@@ -351,5 +349,5 @@ export async function withRegistryState<T extends ArtifactRead>(
         checked_at: chain ? iso(chain.ms) : null,
       },
     },
-  } as unknown as T;
+  };
 }

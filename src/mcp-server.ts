@@ -3405,7 +3405,8 @@ export function networkArtifactPath(
 }
 
 async function loadArtifactData(ctx: McpCtx, artifactPath: string) {
-  const result = await withRegistryState(
+  // The injected reader is untyped, and so is what its callers read.
+  const result: ReturnType<AnyFn> = await withRegistryState(
     ctx.env,
     artifactPath,
     await ctx.readArtifact!(ctx.env, artifactPath),

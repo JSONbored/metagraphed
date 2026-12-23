@@ -72,7 +72,7 @@ const envOf = (registry?: () => Promise<SubnetRegistryRead | null>) => ({
 const ok = (data: unknown) => ({
   ok: true as const,
   data,
-  source: "r2",
+  source: "r2" as const,
   storage_tier: "r2",
 });
 const missing = {
@@ -88,9 +88,9 @@ async function serve(
   env: unknown = envOf(async () => chainRead()),
   list: ReturnType<typeof ok> | typeof missing = ok(LISTED),
 ) {
-  const answer = await withRegistryState<
-    ReturnType<typeof ok> | typeof missing
-  >(env, path, result, async () => list);
+  const answer: Row = {
+    ...(await withRegistryState(env, path, result, async () => list)),
+  };
   return answer as { ok: boolean; data: Row } & Row;
 }
 
