@@ -11939,6 +11939,120 @@
           "schema_version": 1
         }
       },
+      "RuntimeVersionArtifactResponse": {
+        "value": {
+          "data": {
+            "schema_version": 1,
+            "spec_version": 1,
+            "version": {
+              "active_blocks": 5000000,
+              "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "block_number": 5000000,
+              "commit": {
+                "committed_at": "2026-06-01T00:00:00.000Z",
+                "on_main": false,
+                "sha": "example",
+                "title": "Example Subnet",
+                "url": "https://api.metagraph.sh/example"
+              },
+              "comparison": {
+                "changes": [
+                  {
+                    "after": "example",
+                    "before": "example",
+                    "change": "added",
+                    "kind": "pallet",
+                    "name": "Example Subnet",
+                    "pallet": "example"
+                  }
+                ],
+                "compared_with": 1,
+                "counts": {
+                  "added": 1,
+                  "changed": 1,
+                  "removed": 1
+                },
+                "pallets": [
+                  "example"
+                ],
+                "status": "first"
+              },
+              "ended_at": "2026-06-01T00:00:00.000Z",
+              "ended_block": 5000000,
+              "is_current": false,
+              "metadata": {
+                "bytes": 1,
+                "sha256": "example"
+              },
+              "next_spec_version": 1,
+              "notes": [
+                {
+                  "audiences": [
+                    "users"
+                  ],
+                  "text": "example"
+                }
+              ],
+              "notes_status": "reviewed",
+              "observed_at": "2026-06-01T00:00:00.000Z",
+              "previous_spec_version": 1,
+              "references": [
+                {
+                  "title": "Example Subnet",
+                  "url": "https://api.metagraph.sh/example"
+                }
+              ],
+              "releases": [
+                {
+                  "name": "Example Subnet",
+                  "prerelease": false,
+                  "published_at": "2026-06-01T00:00:00.000Z",
+                  "tag": "example",
+                  "url": "https://api.metagraph.sh/example"
+                }
+              ],
+              "skipped_versions": [
+                {
+                  "spec_version": 1,
+                  "tag": "example",
+                  "url": "https://api.metagraph.sh/example"
+                }
+              ],
+              "spec_version": 1
+            }
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "RuntimeVersionsArtifactResponse": {
         "value": {
           "data": {
@@ -11982,7 +12096,21 @@
             "transitions": [
               {
                 "block_number": 5000000,
+                "change_counts": {
+                  "added": 1,
+                  "changed": 1,
+                  "removed": 1
+                },
+                "changed_pallets": [
+                  "example"
+                ],
+                "comparison_status": "first",
+                "ended_at": "2026-06-01T00:00:00.000Z",
+                "ended_block": 5000000,
+                "headline": "example",
+                "notes_status": "reviewed",
                 "observed_at": "2026-06-01T00:00:00.000Z",
+                "release_tag": "example",
                 "spec_version": 1
               }
             ]
@@ -61222,6 +61350,476 @@
         ],
         "type": "object"
       },
+      "RuntimeChange": {
+        "additionalProperties": false,
+        "description": "One declaration that differs from the previous runtime. `before` and `after` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not.",
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pallet",
+              "call",
+              "event",
+              "error",
+              "storage",
+              "constant"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pallet": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "change",
+          "pallet",
+          "name",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "RuntimeChangeCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "changed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "RuntimeCommit": {
+        "additionalProperties": false,
+        "properties": {
+          "committed_at": {
+            "type": "string"
+          },
+          "on_main": {
+            "description": "False when only a development branch ever declared this spec version, which does not prove that this commit is what ran.",
+            "type": "boolean"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "title",
+          "url",
+          "committed_at",
+          "on_main"
+        ],
+        "type": "object"
+      },
+      "RuntimeComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/RuntimeChange" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compared_with": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The spec version that ran immediately before this one."
+          },
+          "counts": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeChangeCounts" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pallets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "description": "`compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it.",
+            "enum": [
+              "first",
+              "compared",
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "compared_with",
+          "counts",
+          "pallets",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "RuntimeNote": {
+        "additionalProperties": false,
+        "properties": {
+          "audiences": {
+            "items": {
+              "enum": [
+                "users",
+                "miners",
+                "validators",
+                "subnet_owners",
+                "integrators"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "audiences",
+          "text"
+        ],
+        "type": "object"
+      },
+      "RuntimeReference": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "type": "object"
+      },
+      "RuntimeSkippedVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "spec_version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spec_version",
+          "tag",
+          "url"
+        ],
+        "type": "object"
+      },
+      "RuntimeStoredMetadata": {
+        "additionalProperties": false,
+        "description": "The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash.",
+        "properties": {
+          "bytes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "RuntimeVersionArtifact": {
+        "additionalProperties": false,
+        "description": "One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}.",
+        "properties": {
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "spec_version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeVersionDetail" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when this spec version never ran on Finney, or the timeline could not be read."
+          }
+        },
+        "required": [
+          "schema_version",
+          "spec_version",
+          "version"
+        ],
+        "type": "object"
+      },
+      "RuntimeVersionDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "active_blocks": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blocks this version ran for; null while it still runs."
+          },
+          "block_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "commit": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeCommit" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparison": { "$ref": "#/components/schemas/RuntimeComparison" },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_current": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeStoredMetadata" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_spec_version": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "items": { "$ref": "#/components/schemas/RuntimeNote" },
+            "type": "array"
+          },
+          "notes_status": {
+            "description": "`reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet.",
+            "enum": [
+              "reviewed",
+              "not_described",
+              "not_found",
+              "pending"
+            ],
+            "type": "string"
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous_spec_version": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "references": {
+            "items": { "$ref": "#/components/schemas/RuntimeReference" },
+            "type": "array"
+          },
+          "releases": {
+            "description": "Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "prerelease": {
+                  "type": "boolean"
+                },
+                "published_at": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tag",
+                "name",
+                "published_at",
+                "url",
+                "prerelease"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "skipped_versions": {
+            "items": { "$ref": "#/components/schemas/RuntimeSkippedVersion" },
+            "type": "array"
+          },
+          "spec_version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spec_version",
+          "block_number",
+          "block_hash",
+          "observed_at",
+          "ended_block",
+          "ended_at",
+          "active_blocks",
+          "is_current",
+          "previous_spec_version",
+          "next_spec_version",
+          "notes_status",
+          "notes",
+          "releases",
+          "commit",
+          "skipped_versions",
+          "references",
+          "comparison",
+          "metadata"
+        ],
+        "type": "object"
+      },
       "RuntimeVersionsArtifact": {
         "additionalProperties": false,
         "description": "Site-wide runtime spec-version transition timeline. Mirrors GET /api/v1/runtime.",
@@ -61475,7 +62073,82 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "change_counts": {
+                  "anyOf": [
+                    { "$ref": "#/components/schemas/RuntimeChangeCounts" },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many declarations differ from the previous version. Null until the comparison exists, never 0."
+                },
+                "changed_pallets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Every pallet with a difference, by name. Null as above."
+                },
+                "comparison_status": {
+                  "description": "`compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it.",
+                  "enum": [
+                    "first",
+                    "compared",
+                    "pending"
+                  ],
+                  "type": "string"
+                },
+                "ended_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ended_block": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The block the next version went live at; null for the version running now."
+                },
+                "headline": {
+                  "description": "The first reviewed note, or null when there is none.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notes_status": {
+                  "description": "`reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet.",
+                  "enum": [
+                    "reviewed",
+                    "not_described",
+                    "not_found",
+                    "pending"
+                  ],
+                  "type": "string"
+                },
                 "observed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "release_tag": {
+                  "description": "The newest upstream release of this spec version, or null.",
                   "type": [
                     "string",
                     "null"
@@ -61490,7 +62163,15 @@
               "required": [
                 "spec_version",
                 "block_number",
-                "observed_at"
+                "observed_at",
+                "ended_block",
+                "ended_at",
+                "headline",
+                "release_tag",
+                "notes_status",
+                "comparison_status",
+                "change_counts",
+                "changed_pallets"
               ],
               "type": "object"
             },
@@ -117668,7 +118349,7 @@
     },
     "/api/v1/runtime": {
       "get": {
-        "description": "Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields \"unknown\". Pass ?format=csv for the transition rows.",
+        "description": "Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields \"unknown\". Each transition also carries the block it ended at, a one-line headline from the reviewed notes, its upstream release tag, and how many declarations changed in which pallets; the full notes and difference are at /api/v1/runtime/{spec_version}. Pass ?format=csv for the transition rows.",
         "operationId": "runtimeVersions",
         "parameters": [
           {
@@ -117758,6 +118439,98 @@
           }
         },
         "summary": "Fetch the runtime spec-version timeline",
+        "tags": [
+          "blocks",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/runtime/{spec_version}": {
+      "get": {
+        "description": "Fetch one runtime spec version: the block and time it went live, how long it ran, reviewed notes on what changed and for whom, the upstream release or commit whose own source declares that spec version, and every pallet, call, event, error, storage item and constant that differs from the version that ran immediately before it. comparison.status is `pending`, with null counts, until both versions' metadata are stored. 200 with version:null for a spec version that never ran on Finney.",
+        "operationId": "runtimeVersion",
+        "parameters": [
+          {
+            "description": "A runtime spec version that ran on Finney.",
+            "example": 602,
+            "in": "path",
+            "name": "spec_version",
+            "required": true,
+            "schema": {
+              "maximum": 999999999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RuntimeVersionArtifactResponse": { "$ref": "#/components/examples/RuntimeVersionArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/RuntimeVersionArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one runtime version's notes and changes",
         "tags": [
           "blocks",
           "analytics"

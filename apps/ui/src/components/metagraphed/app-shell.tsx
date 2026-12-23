@@ -77,8 +77,15 @@ export function AppShell({
   children,
   fullBleedMain = false,
   chromeOnly = false,
+  contentKey,
 }: {
   children: ReactNode;
+  /**
+   * What the content is keyed by, in place of the path. A page whose parts stay
+   * in place while its URL changes names one key for all of them; keyed by the
+   * path, it would remount and drop the reader's focus and search.
+   */
+  contentKey?: string;
   // Fumadocs' DocsLayout manages its own full-height sidebar/content grid
   // and expects to control its own padding -- the standard max-w-shell-max
   // + px/py wrapper below would squeeze its sidebar into the content column.
@@ -332,7 +339,7 @@ export function AppShell({
               // made the control decorative. -1 keeps it out of the tab order
               // while letting the hash jump land focus here.
               tabIndex={-1}
-              key={pathname}
+              key={contentKey ?? pathname}
               className={classNames(
                 "flex-1 w-full",
                 fullBleedMain
@@ -407,9 +414,9 @@ function SiteFooter({ chromeOnly }: { chromeOnly: boolean }) {
           <FooterLink to="/health">Health</FooterLink>
           <FooterLink to="/contribute">Contribute</FooterLink>
         </FooterCol>
-        {/* Governance and Runtime were links here until #11619 retired those
-            routes into sections of /chain. The five that remain are the three
-            record lists, the economics page and the page that holds the rest — a footer link
+        {/* Governance was a link here until #11619 retired that route into a
+            section of /chain. The six here are the three record lists, the economics
+            page, the runtime timeline and the page that holds the rest — a footer link
             to a 301 would have sent the reader (and a crawler) through a hop to
             reach a heading on a page this column already links. */}
         <FooterCol title="Chain">
@@ -418,6 +425,7 @@ function SiteFooter({ chromeOnly }: { chromeOnly: boolean }) {
           <FooterLink to="/chain/blocks">Blocks</FooterLink>
           <FooterLink to="/chain/extrinsics">Extrinsics</FooterLink>
           <FooterLink to="/chain/events">Events</FooterLink>
+          <FooterLink to="/chain/runtime">Runtime</FooterLink>
         </FooterCol>
         <FooterCol title="APIs">
           <FooterLink to="/apis">Catalog</FooterLink>

@@ -75,6 +75,8 @@ export const SUBJECTS: Readonly<
   slug: "opentensor",
   date: "2026-08-01",
   crowdloan_id: 0,
+  // A version that ran on Finney is served forever.
+  spec_version: 602,
   query: "inference",
   q: "inference",
   // A decoded extrinsic (block 8,832,459). Decode history is complete and

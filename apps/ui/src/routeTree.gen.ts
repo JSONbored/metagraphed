@@ -72,6 +72,8 @@ import { Route as ToolsIndexRouteImport } from './routes/tools.index'
 import { Route as ToolsSs58RouteImport } from './routes/tools.ss58'
 import { Route as ValidatorsIndexRouteImport } from './routes/validators.index'
 import { Route as ValidatorsHotkeyRouteImport } from './routes/validators.$hotkey'
+import { Route as ChainRuntimeIndexRouteImport } from './routes/chain.runtime.index'
+import { Route as ChainRuntimeSpecRouteImport } from './routes/chain.runtime.$spec'
 import { Route as DocsRawSplatRouteImport } from './routes/docs.raw.$'
 import { Route as EventsBlockIndexRouteImport } from './routes/events.$block.$index'
 import { Route as NewsRawSplatRouteImport } from './routes/news.raw.$'
@@ -400,6 +402,16 @@ const ValidatorsHotkeyRoute = ValidatorsHotkeyRouteImport.update({
   path: '/validators/$hotkey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ChainRuntimeIndexRoute = ChainRuntimeIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ChainRuntimeRoute,
+} as any)
+const ChainRuntimeSpecRoute = ChainRuntimeSpecRouteImport.update({
+  id: '/$spec',
+  path: '/$spec',
+  getParentRoute: () => ChainRuntimeRoute,
+} as any)
 const DocsRawSplatRoute = DocsRawSplatRouteImport.update({
   id: '/docs/raw/$',
   path: '/docs/raw/$',
@@ -499,7 +511,7 @@ export interface FileRoutesByFullPath {
   '/chain/events': typeof ChainEventsRoute
   '/chain/extrinsics': typeof ChainExtrinsicsRoute
   '/chain/governance': typeof ChainGovernanceRoute
-  '/chain/runtime': typeof ChainRuntimeRoute
+  '/chain/runtime': typeof ChainRuntimeRouteWithChildren
   '/design/primitives': typeof DesignPrimitivesRoute
   '/docs/$': typeof DocsSplatRoute
   '/docs/llms.txt': typeof DocsLlmsDottxtRoute
@@ -528,6 +540,7 @@ export interface FileRoutesByFullPath {
   '/sudo/': typeof SudoIndexRoute
   '/tools/': typeof ToolsIndexRoute
   '/validators/': typeof ValidatorsIndexRoute
+  '/chain/runtime/$spec': typeof ChainRuntimeSpecRoute
   '/docs/raw/$': typeof DocsRawSplatRoute
   '/events/$block/$index': typeof EventsBlockIndexRoute
   '/news/raw/$': typeof NewsRawSplatRoute
@@ -539,6 +552,7 @@ export interface FileRoutesByFullPath {
   '/subnets/$netuid/distribution': typeof SubnetsNetuidDistributionRoute
   '/subnets/$netuid/statistics': typeof SubnetsNetuidStatisticsRoute
   '/subnets/$netuid/chart': typeof SubnetsNetuidChartRoute
+  '/chain/runtime/': typeof ChainRuntimeIndexRoute
   '/subnets/category/': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRoutesByTo {
@@ -574,7 +588,6 @@ export interface FileRoutesByTo {
   '/chain/events': typeof ChainEventsRoute
   '/chain/extrinsics': typeof ChainExtrinsicsRoute
   '/chain/governance': typeof ChainGovernanceRoute
-  '/chain/runtime': typeof ChainRuntimeRoute
   '/design/primitives': typeof DesignPrimitivesRoute
   '/docs/$': typeof DocsSplatRoute
   '/docs/llms.txt': typeof DocsLlmsDottxtRoute
@@ -603,6 +616,7 @@ export interface FileRoutesByTo {
   '/sudo': typeof SudoIndexRoute
   '/tools': typeof ToolsIndexRoute
   '/validators': typeof ValidatorsIndexRoute
+  '/chain/runtime/$spec': typeof ChainRuntimeSpecRoute
   '/docs/raw/$': typeof DocsRawSplatRoute
   '/events/$block/$index': typeof EventsBlockIndexRoute
   '/news/raw/$': typeof NewsRawSplatRoute
@@ -614,6 +628,7 @@ export interface FileRoutesByTo {
   '/subnets/$netuid/distribution': typeof SubnetsNetuidDistributionRoute
   '/subnets/$netuid/statistics': typeof SubnetsNetuidStatisticsRoute
   '/subnets/$netuid/chart': typeof SubnetsNetuidChartRoute
+  '/chain/runtime': typeof ChainRuntimeIndexRoute
   '/subnets/category': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRoutesById {
@@ -652,7 +667,7 @@ export interface FileRoutesById {
   '/chain/events': typeof ChainEventsRoute
   '/chain/extrinsics': typeof ChainExtrinsicsRoute
   '/chain/governance': typeof ChainGovernanceRoute
-  '/chain/runtime': typeof ChainRuntimeRoute
+  '/chain/runtime': typeof ChainRuntimeRouteWithChildren
   '/design/primitives': typeof DesignPrimitivesRoute
   '/docs/$': typeof DocsSplatRoute
   '/docs/llms.txt': typeof DocsLlmsDottxtRoute
@@ -681,6 +696,7 @@ export interface FileRoutesById {
   '/sudo/': typeof SudoIndexRoute
   '/tools/': typeof ToolsIndexRoute
   '/validators/': typeof ValidatorsIndexRoute
+  '/chain/runtime/$spec': typeof ChainRuntimeSpecRoute
   '/docs/raw/$': typeof DocsRawSplatRoute
   '/events/$block/$index': typeof EventsBlockIndexRoute
   '/news/raw/$': typeof NewsRawSplatRoute
@@ -692,6 +708,7 @@ export interface FileRoutesById {
   '/subnets/$netuid_/distribution': typeof SubnetsNetuidDistributionRoute
   '/subnets/$netuid_/statistics': typeof SubnetsNetuidStatisticsRoute
   '/subnets/$netuid_/chart': typeof SubnetsNetuidChartRoute
+  '/chain/runtime/': typeof ChainRuntimeIndexRoute
   '/subnets/category/': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRouteTypes {
@@ -760,6 +777,7 @@ export interface FileRouteTypes {
     | '/sudo/'
     | '/tools/'
     | '/validators/'
+    | '/chain/runtime/$spec'
     | '/docs/raw/$'
     | '/events/$block/$index'
     | '/news/raw/$'
@@ -771,6 +789,7 @@ export interface FileRouteTypes {
     | '/subnets/$netuid/distribution'
     | '/subnets/$netuid/statistics'
     | '/subnets/$netuid/chart'
+    | '/chain/runtime/'
     | '/subnets/category/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -806,7 +825,6 @@ export interface FileRouteTypes {
     | '/chain/events'
     | '/chain/extrinsics'
     | '/chain/governance'
-    | '/chain/runtime'
     | '/design/primitives'
     | '/docs/$'
     | '/docs/llms.txt'
@@ -835,6 +853,7 @@ export interface FileRouteTypes {
     | '/sudo'
     | '/tools'
     | '/validators'
+    | '/chain/runtime/$spec'
     | '/docs/raw/$'
     | '/events/$block/$index'
     | '/news/raw/$'
@@ -846,6 +865,7 @@ export interface FileRouteTypes {
     | '/subnets/$netuid/distribution'
     | '/subnets/$netuid/statistics'
     | '/subnets/$netuid/chart'
+    | '/chain/runtime'
     | '/subnets/category'
   id:
     | '__root__'
@@ -912,6 +932,7 @@ export interface FileRouteTypes {
     | '/sudo/'
     | '/tools/'
     | '/validators/'
+    | '/chain/runtime/$spec'
     | '/docs/raw/$'
     | '/events/$block/$index'
     | '/news/raw/$'
@@ -923,6 +944,7 @@ export interface FileRouteTypes {
     | '/subnets/$netuid_/distribution'
     | '/subnets/$netuid_/statistics'
     | '/subnets/$netuid_/chart'
+    | '/chain/runtime/'
     | '/subnets/category/'
   fileRoutesById: FileRoutesById
 }
@@ -1434,6 +1456,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ValidatorsHotkeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/chain/runtime/': {
+      id: '/chain/runtime/'
+      path: '/'
+      fullPath: '/chain/runtime/'
+      preLoaderRoute: typeof ChainRuntimeIndexRouteImport
+      parentRoute: typeof ChainRuntimeRoute
+    }
+    '/chain/runtime/$spec': {
+      id: '/chain/runtime/$spec'
+      path: '/$spec'
+      fullPath: '/chain/runtime/$spec'
+      preLoaderRoute: typeof ChainRuntimeSpecRouteImport
+      parentRoute: typeof ChainRuntimeRoute
+    }
     '/docs/raw/$': {
       id: '/docs/raw/$'
       path: '/docs/raw/$'
@@ -1537,6 +1573,20 @@ const ApisRouteChildren: ApisRouteChildren = {
 
 const ApisRouteWithChildren = ApisRoute._addFileChildren(ApisRouteChildren)
 
+interface ChainRuntimeRouteChildren {
+  ChainRuntimeSpecRoute: typeof ChainRuntimeSpecRoute
+  ChainRuntimeIndexRoute: typeof ChainRuntimeIndexRoute
+}
+
+const ChainRuntimeRouteChildren: ChainRuntimeRouteChildren = {
+  ChainRuntimeSpecRoute: ChainRuntimeSpecRoute,
+  ChainRuntimeIndexRoute: ChainRuntimeIndexRoute,
+}
+
+const ChainRuntimeRouteWithChildren = ChainRuntimeRoute._addFileChildren(
+  ChainRuntimeRouteChildren,
+)
+
 interface ChainRouteChildren {
   ChainAnalyticsRoute: typeof ChainAnalyticsRoute
   ChainBlocksRoute: typeof ChainBlocksRoute
@@ -1545,7 +1595,7 @@ interface ChainRouteChildren {
   ChainEventsRoute: typeof ChainEventsRoute
   ChainExtrinsicsRoute: typeof ChainExtrinsicsRoute
   ChainGovernanceRoute: typeof ChainGovernanceRoute
-  ChainRuntimeRoute: typeof ChainRuntimeRoute
+  ChainRuntimeRoute: typeof ChainRuntimeRouteWithChildren
   ChainIndexRoute: typeof ChainIndexRoute
 }
 
@@ -1557,7 +1607,7 @@ const ChainRouteChildren: ChainRouteChildren = {
   ChainEventsRoute: ChainEventsRoute,
   ChainExtrinsicsRoute: ChainExtrinsicsRoute,
   ChainGovernanceRoute: ChainGovernanceRoute,
-  ChainRuntimeRoute: ChainRuntimeRoute,
+  ChainRuntimeRoute: ChainRuntimeRouteWithChildren,
   ChainIndexRoute: ChainIndexRoute,
 }
 

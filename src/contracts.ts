@@ -2600,6 +2600,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "runtime-version",
+    "/metagraph/runtime/{spec_version}.json",
+    "One runtime spec version: the blocks it ran for, reviewed notes with their upstream sources, and its difference from the version before it, compared from each version's stored metadata. Computed live from the first-party chain store at /api/v1/runtime/{spec_version} (no static file).",
+    "RuntimeVersionArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-activity",
     "/metagraph/chain/activity.json",
     "Daily network-activity aggregates (extrinsic/event/block counts, success rate, unique signers) over a 7d or 30d window for the block explorer (#1987), computed live from the first-party chain tiers at /api/v1/chain/activity (no static file).",
@@ -5704,7 +5711,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/runtime",
     "/metagraph/runtime.json",
-    'Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields "unknown". Pass ?format=csv for the transition rows.',
+    'Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields "unknown". Each transition also carries the block it ended at, a one-line headline from the reviewed notes, its upstream release tag, and how many declarations changed in which pallets; the full notes and difference are at /api/v1/runtime/{spec_version}. Pass ?format=csv for the transition rows.',
     "short",
     ["blocks", "analytics"],
     {
@@ -5719,6 +5726,22 @@ export const API_ROUTES = [
       ],
     },
     [],
+  ),
+  route(
+    "runtime-version",
+    "GET",
+    "/api/v1/runtime/{spec_version}",
+    "/metagraph/runtime/{spec_version}.json",
+    "Fetch one runtime spec version: the block and time it went live, how long it ran, reviewed notes on what changed and for whom, the upstream release or commit whose own source declares that spec version, and every pallet, call, event, error, storage item and constant that differs from the version that ran immediately before it. comparison.status is `pending`, with null counts, until both versions' metadata are stored. 200 with version:null for a spec version that never ran on Finney.",
+    "short",
+    ["blocks", "analytics"],
+    [],
+    [
+      {
+        name: "spec_version",
+        schema: { type: "integer", minimum: 0, maximum: 999999999 },
+      },
+    ],
   ),
   route(
     "chain-activity",
@@ -6884,6 +6907,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/sudo",
   "/api/v1/governance/config-changes",
   "/api/v1/runtime",
+  "/api/v1/runtime/{spec_version}",
   "/api/v1/chain/axon-removals",
   "/api/v1/chain/concentration",
   "/api/v1/chain/performance",
@@ -7383,6 +7407,7 @@ export const SHARED_PATH_PARAMETER_DESCRIPTIONS: Record<string, string> = {
   h160: "A 0x-prefixed, 20-byte EVM (H160) address.",
   crowdloan_id:
     "A crowdloan's numeric id in the Crowdloan pallet's storage map.",
+  spec_version: "A runtime spec version that ran on Finney.",
   surface_id: "The id of a captured request/response fixture.",
   id: "The alert trigger's id, as returned when it was created.",
   slug: "A provider's URL-safe slug, as published in the provider list.",
@@ -7411,6 +7436,7 @@ export const SHARED_PATH_PARAMETER_EXAMPLES: Record<string, string | number> = {
   ss58: "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
   hotkey: "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
   uid: 0,
+  spec_version: 602,
 };
 
 /**
@@ -7957,6 +7983,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "governance-config-changes": "List root-origin network-config changes",
   "network-capabilities": "List every addressable network and what it serves",
   "runtime-versions": "Fetch the runtime spec-version timeline",
+  "runtime-version": "Fetch one runtime version's notes and changes",
   "chain-activity": "Fetch daily network-activity aggregates",
   "chain-calls": "Fetch the extrinsic call mix",
   "chain-signers": "List the most active signing accounts",
@@ -8806,6 +8833,7 @@ export function compileRoutePattern(pathTemplate: string) {
     // Crowdloan {crowdloan_id} (#8696): a u32 id, same numeric shape as
     // {uid}, kept as its own token since it indexes an unrelated collection.
     .replace(/\{crowdloan_id\}/g, "__METAGRAPH_CROWDLOAN_ID__")
+    .replace(/\{spec_version\}/g, "__METAGRAPH_SPEC_VERSION__")
     .replace(/\{ss58\}/g, "__METAGRAPH_SS58__")
     // {hotkey} (#4334/7.1) is structurally the same SS58 shape as {ss58} —
     // just a more self-documenting path-parameter name for a route that only
@@ -8839,6 +8867,7 @@ export function compileRoutePattern(pathTemplate: string) {
     .replace(/__METAGRAPH_NETUID__/g, "(?<netuid>\\d+)")
     .replace(/__METAGRAPH_UID__/g, "(?<uid>\\d+)")
     .replace(/__METAGRAPH_CROWDLOAN_ID__/g, "(?<crowdloan_id>\\d+)")
+    .replace(/__METAGRAPH_SPEC_VERSION__/g, "(?<spec_version>\\d+)")
     .replace(/__METAGRAPH_SS58__/g, "(?<ss58>[1-9A-HJ-NP-Za-km-z]{47,48})")
     .replace(/__METAGRAPH_SLUG__/g, "(?<slug>[a-z0-9-]+)")
     .replace(/__METAGRAPH_DATE__/g, "(?<date>\\d{4}-\\d{2}-\\d{2})")

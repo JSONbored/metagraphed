@@ -576,6 +576,10 @@ import { runTableFreshnessWatchdog } from "../src/table-freshness-watchdog.ts";
 import { runTaoUsdIndexWatchdog } from "../src/tao-usd-index-watchdog.ts";
 import { selectedMarketStore } from "../src/market-store.ts";
 import { handleMarketSync, marketSyncFamily } from "../src/market-sync.ts";
+import {
+  receiveRuntimeMetadata,
+  RUNTIME_METADATA_SYNC_PATH,
+} from "../src/runtime-metadata-receiver.ts";
 
 import {
   CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
@@ -8501,6 +8505,12 @@ async function dispatchDataApiRequest(
     if (marketFamily !== null) {
       return handleMarketSync(request, env, marketFamily, {
         onError: (error) => captureDataApiError(error, "market-sync", env),
+      });
+    }
+    if (url.pathname === RUNTIME_METADATA_SYNC_PATH) {
+      return receiveRuntimeMetadata(request, env, {
+        onError: (error) =>
+          captureDataApiError(error, "runtime-metadata-sync", env),
       });
     }
     const stateSyncPath =

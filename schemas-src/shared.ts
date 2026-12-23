@@ -1181,6 +1181,7 @@ export const GithubReleaseSchema = z
     prerelease: z.boolean(),
   })
   .strict();
+export type GithubRelease = z.infer<typeof GithubReleaseSchema>;
 
 /**
  * A count and the spread of a measure -- ONE declaration, four domains (#10790).

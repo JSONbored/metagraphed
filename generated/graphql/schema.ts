@@ -836,6 +836,11 @@ type Query {
   runtime: RuntimeVersionHistory!
 
   """
+  One runtime spec version on Finney: when it ran and for how long, the reviewed notes with their upstream sources, and every call, event, error, storage item, constant and pallet that differs from the version before it. \`version\` is null for a spec version that never ran on Finney. Mirrors GET /api/v1/runtime/{spec_version}.
+  """
+  runtime_version(spec_version: Int!): RuntimeVersion!
+
+  """
   Network-wide validator/operator leaderboard, grouped by hotkey across every subnet it operates in. Paginate with limit/cursor like providers. Mirrors GET /api/v1/validators.
   """
   validators(sort: String, limit: Int, cursor: String): ValidatorList!
@@ -10672,6 +10677,42 @@ type RuntimeTransition {
   spec_version: Int!
   block_number: Int!
   observed_at: String
+
+  """
+  The block the next version went live at; null for the version running now.
+  """
+  ended_block: Int
+  ended_at: String
+
+  """The first reviewed note, or null when there is none."""
+  headline: String
+
+  """The newest upstream release of this spec version, or null."""
+  release_tag: String
+
+  """
+  \`reviewed\`: the notes were written from the named upstream source. \`not_described\`: an upstream source names this spec version but does not say what changed. \`not_found\`: no public release notes were found. \`pending\`: nobody has reviewed this version yet.
+  """
+  notes_status: String!
+
+  """
+  \`compared\`: this runtime's stored metadata was compared with the version that ran immediately before it. \`pending\`: one of the two has not been stored yet, so nothing is known about the difference. \`first\`: no version ran before it.
+  """
+  comparison_status: String!
+
+  """
+  How many declarations differ from the previous version. Null until the comparison exists, never 0.
+  """
+  change_counts: RuntimeChangeCounts
+
+  """Every pallet with a difference, by name. Null as above."""
+  changed_pallets: [String!]
+}
+
+type RuntimeChangeCounts {
+  added: Int!
+  removed: Int!
+  changed: Int!
 }
 
 type RuntimeCoverageGap {
@@ -10717,6 +10758,119 @@ type SubtensorRelease {
   url: String
   prerelease: Boolean!
   spec_version: Int!
+}
+
+"""
+One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}.
+"""
+type RuntimeVersion {
+  schema_version: Int!
+  spec_version: Int!
+
+  """
+  Null when this spec version never ran on Finney, or the timeline could not be read.
+  """
+  version: RuntimeVersionDetail
+}
+
+type RuntimeVersionDetail {
+  spec_version: Int!
+  block_number: Int!
+  block_hash: String
+  observed_at: String
+  ended_block: Int
+  ended_at: String
+
+  """Blocks this version ran for; null while it still runs."""
+  active_blocks: Int
+  is_current: Boolean!
+  previous_spec_version: Int
+  next_spec_version: Int
+
+  """
+  \`reviewed\`: the notes were written from the named upstream source. \`not_described\`: an upstream source names this spec version but does not say what changed. \`not_found\`: no public release notes were found. \`pending\`: nobody has reviewed this version yet.
+  """
+  notes_status: String!
+  notes: [RuntimeNote!]!
+
+  """
+  Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here.
+  """
+  releases: [RuntimeRelease!]!
+  commit: RuntimeCommit
+  skipped_versions: [RuntimeSkippedVersion!]!
+  references: [RuntimeReference!]!
+  comparison: RuntimeComparison!
+  metadata: RuntimeStoredMetadata
+}
+
+type RuntimeNote {
+  audiences: [String!]!
+  text: String!
+}
+
+type RuntimeRelease {
+  tag: String!
+  name: String
+  published_at: String!
+  url: String!
+  prerelease: Boolean!
+}
+
+type RuntimeCommit {
+  sha: String!
+  title: String!
+  url: String!
+  committed_at: String!
+
+  """
+  False when only a development branch ever declared this spec version, which does not prove that this commit is what ran.
+  """
+  on_main: Boolean!
+}
+
+type RuntimeSkippedVersion {
+  spec_version: Int!
+  tag: String!
+  url: String!
+}
+
+type RuntimeReference {
+  title: String!
+  url: String!
+}
+
+type RuntimeComparison {
+  """
+  \`compared\`: this runtime's stored metadata was compared with the version that ran immediately before it. \`pending\`: one of the two has not been stored yet, so nothing is known about the difference. \`first\`: no version ran before it.
+  """
+  status: String!
+
+  """The spec version that ran immediately before this one."""
+  compared_with: Int
+  counts: RuntimeChangeCounts
+  pallets: [String!]
+  changes: [RuntimeChange!]
+}
+
+"""
+One declaration that differs from the previous runtime. \`before\` and \`after\` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not.
+"""
+type RuntimeChange {
+  kind: String!
+  change: String!
+  pallet: String!
+  name: String!
+  before: String
+  after: String
+}
+
+"""
+The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash.
+"""
+type RuntimeStoredMetadata {
+  sha256: String!
+  bytes: Int!
 }
 
 type ValidatorList {

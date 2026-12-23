@@ -305,6 +305,8 @@ describe("governanceRows", () => {
   it("names the change rather than repeating its kind", () => {
     const rows = governanceRows(runtime, sudo, config);
     expect(rows.find((r) => r.block === 900)?.summary).toBe("spec 448");
+    expect(rows.find((r) => r.block === 900)?.href).toBe("/chain/runtime/448");
+    expect(rows.find((r) => r.block === 800)?.href).toBeUndefined();
     expect(rows.find((r) => r.block === 800)?.summary).toBe(
       "AdminUtils.sudo_set_weights_set_rate_limit",
     );

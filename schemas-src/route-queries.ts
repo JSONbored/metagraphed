@@ -569,6 +569,8 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   "/api/v1/blocks/summary",
   "/api/v1/blocks/{ref}",
   "/api/v1/blocks/{ref}/chain-events",
+  // One runtime version in full: its whole difference is one stored row.
+  "/api/v1/runtime/{spec_version}",
   "/api/v1/extrinsics/{hash}",
   "/api/v1/networks",
   "/api/v1/chain/concentration",

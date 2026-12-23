@@ -86,6 +86,7 @@ const PATH_FIXTURES: Record<string, string> = {
   "{h160}": `0x${"0".repeat(40)}`,
   "{id}": "00000000-0000-0000-0000-000000000000",
   "{crowdloan_id}": "0",
+  "{spec_version}": "602",
 };
 
 /**

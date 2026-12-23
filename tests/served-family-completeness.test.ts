@@ -923,6 +923,19 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-history.ts", symbol: "INSERT INTO block_roots" },
     ],
   },
+  // Each runtime's metadata, posted by the producer, and its comparison with
+  // the version before it, on the upgrade timeline.
+  "0149_chain_runtime_metadata.sql": {
+    tables: ["chain.runtime_metadata", "chain.runtime_releases"],
+    anchors: [
+      { file: "src/runtime-metadata-sync.ts", symbol: "metadata_sha256" },
+      { file: "src/upgrade-radar.ts", symbol: "recordReleases" },
+      {
+        file: "schemas-src/routes/runtime-versions.ts",
+        symbol: "RuntimeVersionArtifactSchema",
+      },
+    ],
+  },
   "0081_market_registration_cost.sql": {
     tables: [],
     anchors: [

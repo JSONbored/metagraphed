@@ -1,0 +1,4859 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/RaoFoundation/subtensor",
+  "versions": [
+    {
+      "spec_version": 101,
+      "releases": [],
+      "commit": {
+        "sha": "1c6e9d05dcd94e254b1b708911c38e157821107a",
+        "title": "Merge pull request #7 from opentensor/fix-custom-rpc",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/1c6e9d05dcd94e254b1b708911c38e157821107a",
+        "committed_at": "2023-03-06T20:36:45Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": [
+            "users",
+            "validators",
+            "miners",
+            "subnet_owners",
+            "integrators"
+          ],
+          "text": "The first runtime of the Finney network, active from block 0."
+        }
+      ]
+    },
+    {
+      "spec_version": 102,
+      "releases": [],
+      "commit": {
+        "sha": "851f4cca832e1d85432778526d93b75dae6bb622",
+        "title": "increased block length",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/851f4cca832e1d85432778526d93b75dae6bb622",
+        "committed_at": "2023-03-08T18:08:22Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "The block length limit was increased."
+        }
+      ]
+    },
+    {
+      "spec_version": 103,
+      "releases": [],
+      "commit": {
+        "sha": "db79e3d2974a9c117451b81901bdfd3730323f11",
+        "title": "[BIT-634] Epoch cleanup: Remove WeightConsensus, WeightCuts (#30)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/db79e3d2974a9c117451b81901bdfd3730323f11",
+        "committed_at": "2023-03-13T15:46:48Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Consensus moved to a stake-weighted median: weights are clipped at the level a majority of stake supports."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The WeightConsensus and WeightCuts epoch values were removed."
+        }
+      ]
+    },
+    {
+      "spec_version": 104,
+      "releases": [],
+      "commit": {
+        "sha": "7c3ace96d52f4f48bc36df84ad4fe54061a769ac",
+        "title": "Merge pull request #35 from opentensor/set_weights",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/7c3ace96d52f4f48bc36df84ad4fe54061a769ac",
+        "committed_at": "2023-03-15T19:00:32Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Custom RPC results are returned as encoded bytes, and the rate-limit check passes when no earlier serving record exists."
+        }
+      ]
+    },
+    {
+      "spec_version": 105,
+      "releases": [],
+      "commit": {
+        "sha": "8f9c7f49d1e22b36551f84dd729e8fb2edfefa07",
+        "title": ".",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/8f9c7f49d1e22b36551f84dd729e8fb2edfefa07",
+        "committed_at": "2023-03-16T20:32:51Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 106,
+      "releases": [],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 107,
+      "releases": [],
+      "commit": {
+        "sha": "3ad985be7112f15394b06bf0ddf63760feae8545",
+        "title": "use compact ints for custom rpc",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/3ad985be7112f15394b06bf0ddf63760feae8545",
+        "committed_at": "2023-03-16T23:24:06Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 108,
+      "releases": [],
+      "commit": {
+        "sha": "e232b20307e19afe0319545bdf33ab2d584487a5",
+        "title": "Merge pull request #70 from opentensor/feature/val-active-stake",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/e232b20307e19afe0319545bdf33ab2d584487a5",
+        "committed_at": "2023-03-22T17:51:22Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "The epoch counts only validator stake as active stake."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Block weight was raised to four seconds of compute."
+        }
+      ]
+    },
+    {
+      "spec_version": 109,
+      "releases": [],
+      "commit": {
+        "sha": "c60b69b464bae39e32414b79caf19e5c07466216",
+        "title": "Merge pull request #42 from opentensor/rpc_scale_codec",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/c60b69b464bae39e32414b79caf19e5c07466216",
+        "committed_at": "2023-03-17T15:20:46Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "The custom RPC responses moved to SCALE encoding."
+        }
+      ]
+    },
+    {
+      "spec_version": 110,
+      "releases": [],
+      "commit": {
+        "sha": "1d8c8e1e7dbd3ea19f277b96bc743a988a600b02",
+        "title": "Add neuron info lite RPCs (#51)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/1d8c8e1e7dbd3ea19f277b96bc743a988a600b02",
+        "committed_at": "2023-03-19T17:46:56Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Lighter neuron info RPCs and an RPC for delegated stake were added."
+        }
+      ]
+    },
+    {
+      "spec_version": 111,
+      "releases": [],
+      "commit": {
+        "sha": "3acf660ae11163a7b6e543cb1b9acb7045f5d6a1",
+        "title": "Merge pull request #75 from opentensor/enable_registration",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/3acf660ae11163a7b6e543cb1b9acb7045f5d6a1",
+        "committed_at": "2023-03-23T20:40:29Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "Registration was enabled, and a registration past the per-interval target now fails with its own error."
+        }
+      ]
+    },
+    {
+      "spec_version": 112,
+      "releases": [],
+      "commit": {
+        "sha": "bfb4378fcee1a7c8c2a07293363f497ae054d36e",
+        "title": "Merge pull request #82 from opentensor/rate-limit/fix-last-tx",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/bfb4378fcee1a7c8c2a07293363f497ae054d36e",
+        "committed_at": "2023-03-28T17:31:57Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The transaction rate limit now records the last block a key transacted in."
+        }
+      ]
+    },
+    {
+      "spec_version": 113,
+      "releases": [],
+      "commit": {
+        "sha": "34bb522b7884f8d18177e30fe2013849b7bf4921",
+        "title": "TX limit check fix for AddStake (#90)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/34bb522b7884f8d18177e30fe2013849b7bf4921",
+        "committed_at": "2023-03-29T19:05:08Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The rate-limit check for adding stake was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 114,
+      "releases": [],
+      "commit": {
+        "sha": "1ec5755e823f266c9c05f988df594ae95317b6e4",
+        "title": "Merge pull request #92 from opentensor/fix_validator_exclude_quantile_check",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/1ec5755e823f266c9c05f988df594ae95317b6e4",
+        "committed_at": "2023-03-29T19:41:02Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "The check on the validator exclude quantile setting was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 115,
+      "releases": [],
+      "commit": {
+        "sha": "429d5aea50e3870f68861526c6fb54d190c398dc",
+        "title": "Merge pull request #98 from opentensor/remove_unnecessary_functions",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/429d5aea50e3870f68861526c6fb54d190c398dc",
+        "committed_at": "2023-04-04T17:57:59Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Test-only functions were removed from the critical path of the runtime."
+        }
+      ]
+    },
+    {
+      "spec_version": 116,
+      "releases": [],
+      "commit": {
+        "sha": "8a729345497e0c4520c5da4dccfcd5a9ecde3ed8",
+        "title": "[BIT-638] Max-upscale pruning_scores (#95)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/8a729345497e0c4520c5da4dccfcd5a9ecde3ed8",
+        "committed_at": "2023-04-05T14:49:06Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Pruning scores are scaled up to the largest value, so small scores keep their precision."
+        }
+      ]
+    },
+    {
+      "spec_version": 117,
+      "releases": [],
+      "commit": {
+        "sha": "3d664cfbab5fba3be184c3091e0ab504736884ec",
+        "title": "Merge pull request #99 from opentensor/feature/BIT-104/max-upscale-weights",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/3d664cfbab5fba3be184c3091e0ab504736884ec",
+        "committed_at": "2023-04-06T23:53:03Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Weights are scaled up to the largest value when they are stored."
+        }
+      ]
+    },
+    {
+      "spec_version": 118,
+      "releases": [],
+      "commit": {
+        "sha": "e62c18551e966c24754fb777dbee940e1fb751c6",
+        "title": "Merge pull request #107 from opentensor/hotkey-specific-work",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/e62c18551e966c24754fb777dbee940e1fb751c6",
+        "committed_at": "2023-04-19T18:35:41Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "Proof-of-work registration is tied to one hotkey, so work cannot be reused for another."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The chain records the total TAO recycled by registrations on each subnet."
+        }
+      ]
+    },
+    {
+      "spec_version": 119,
+      "releases": [],
+      "commit": {
+        "sha": "8381766dde6571a9eeb6b3bf5d6fbda638e8c6d6",
+        "title": "Merge pull request #118 from opentensor/weight_priority_adjustment",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/8381766dde6571a9eeb6b3bf5d6fbda638e8c6d6",
+        "committed_at": "2023-04-27T17:57:24Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Calls to set_weights get a higher transaction priority."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Stake on a hotkey is returned when the hotkey is deregistered."
+        }
+      ]
+    },
+    {
+      "spec_version": 120,
+      "releases": [],
+      "commit": {
+        "sha": "9c7d6a31add6f3124279989f4a90491f9caf9740",
+        "title": "Merge pull request #125 from cuteolaf/cuteolaf/enable-batch-transaction",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/9c7d6a31add6f3124279989f4a90491f9caf9740",
+        "committed_at": "2023-05-03T14:43:42Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The utility pallet was added, so several calls can be sent in one batch."
+        }
+      ]
+    },
+    {
+      "spec_version": 121,
+      "releases": [],
+      "commit": {
+        "sha": "7cd068fb580d9e77047c879eaa09f5e3634c5f3b",
+        "title": "Delegates keep server emissions (#116)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/7cd068fb580d9e77047c879eaa09f5e3634c5f3b",
+        "committed_at": "2023-05-29T16:57:45Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Delegates keep the server emission."
+        }
+      ]
+    },
+    {
+      "spec_version": 122,
+      "releases": [],
+      "commit": {
+        "sha": "54f3350ee95b8795c14467c9a764b4728cec76bd",
+        "title": "add collective pallet. (#105)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/54f3350ee95b8795c14467c9a764b4728cec76bd",
+        "committed_at": "2023-06-28T17:46:46Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "The collective pallets were added for on-chain governance by council and senate members."
+        }
+      ]
+    },
+    {
+      "spec_version": 123,
+      "releases": [],
+      "commit": {
+        "sha": "182c08dff588870039686be7052db04f6b5780ab",
+        "title": "Up spec version 122 -> 123",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/182c08dff588870039686be7052db04f6b5780ab",
+        "committed_at": "2023-06-28T18:17:04Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 124,
+      "releases": [],
+      "commit": {
+        "sha": "7fe2238fbfca412aa8dabd3ef9513b61b4451d3d",
+        "title": "Up spec_version -> 124",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/7fe2238fbfca412aa8dabd3ef9513b61b4451d3d",
+        "committed_at": "2023-06-28T20:15:10Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "The senate has 12 seats, and the stake a member needs can be changed by a call, with 1% as the new requirement."
+        }
+      ]
+    },
+    {
+      "spec_version": 125,
+      "releases": [],
+      "commit": {
+        "sha": "ac34bd7063520ea4e16524f8a2fc27321b7e8722",
+        "title": "Up spec_version -> 125",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/ac34bd7063520ea4e16524f8a2fc27321b7e8722",
+        "committed_at": "2023-06-29T18:33:08Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "A senate member's votes are removed when the member is replaced."
+        }
+      ]
+    },
+    {
+      "spec_version": 126,
+      "releases": [],
+      "commit": {
+        "sha": "ae01a71f275eb97a4fb0b10bfa3a0e903d3bb099",
+        "title": "Adjusts POW and BURN based on a moving average (clean) (#158)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/ae01a71f275eb97a4fb0b10bfa3a0e903d3bb099",
+        "committed_at": "2023-07-10T16:54:02Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "Registration difficulty and burn cost adjust on a moving average of recent registrations."
+        }
+      ]
+    },
+    {
+      "spec_version": 127,
+      "releases": [],
+      "commit": {
+        "sha": "6f705c0d29db399bbeefbbac99c604d4f89e4bbb",
+        "title": "Merge pull request #161 from opentensor/governance/configurable-proposal-time",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/6f705c0d29db399bbeefbbac99c604d4f89e4bbb",
+        "committed_at": "2023-07-10T20:42:41Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Each governance proposal can set its own voting duration."
+        }
+      ]
+    },
+    {
+      "spec_version": 133,
+      "releases": [],
+      "commit": {
+        "sha": "d8cff5a6530bb58be6a6c2146eb055ea75e2064d",
+        "title": "Merge pull request #187 from opentensor/subnets/user-creation",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/d8cff5a6530bb58be6a6c2146eb055ea75e2064d",
+        "committed_at": "2023-10-05T21:51:11Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Anyone can create a subnet."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "A runtime API returns stake information."
+        }
+      ]
+    },
+    {
+      "spec_version": 134,
+      "releases": [],
+      "commit": {
+        "sha": "dcff392ce23fda3a4e4b8d5894a0fecc1c1c0c97",
+        "title": "Add sudo calls for NetworkLockReductionInterval and SubnetLimit + up spec version",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/dcff392ce23fda3a4e4b8d5894a0fecc1c1c0c97",
+        "committed_at": "2023-10-09T19:38:42Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Root can change the lock reduction interval and the limit on the number of subnets."
+        }
+      ]
+    },
+    {
+      "spec_version": 135,
+      "releases": [],
+      "commit": {
+        "sha": "7c3577fde528b2b482da74f7e3547b88c9752eb7",
+        "title": "Fix Min/Max difficulty and up spec version to 135",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/7c3577fde528b2b482da74f7e3547b88c9752eb7",
+        "committed_at": "2023-10-11T17:39:29Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Proof-of-work registration is off by default on user-created subnets, and the minimum and maximum difficulty settings were corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 136,
+      "releases": [],
+      "commit": {
+        "sha": "4252105198765e56219dbef32eb9d9c147ff0cd2",
+        "title": "Up spec version",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/4252105198765e56219dbef32eb9d9c147ff0cd2",
+        "committed_at": "2023-11-06T22:33:12Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The deposits needed for multisig accounts were corrected."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet owners can no longer set the maximum number of allowed validators."
+        }
+      ]
+    },
+    {
+      "spec_version": 137,
+      "releases": [],
+      "commit": {
+        "sha": "e928712c2ff2788e695d6028571ba6bde3a05d2f",
+        "title": "remove triumvirate & senate",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/e928712c2ff2788e695d6028571ba6bde3a05d2f",
+        "committed_at": "2023-11-27T23:39:07Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 138,
+      "releases": [],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 139,
+      "releases": [],
+      "commit": {
+        "sha": "2765fa98bffa20da70fd8236cf285b8919fa6b0a",
+        "title": "Merge pull request #209 from opentensor/utils/admin-pallet",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/2765fa98bffa20da70fd8236cf285b8919fa6b0a",
+        "committed_at": "2023-12-12T19:47:50Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Hotkey swaps were enabled."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet and network settings moved to a separate admin pallet, and access to some subnet settings was limited."
+        }
+      ]
+    },
+    {
+      "spec_version": 140,
+      "releases": [],
+      "commit": {
+        "sha": "b98b884235c8c54ef7e0ea3070d072e26b8f804d",
+        "title": "Up spec version to 140 for chain upgrade",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/b98b884235c8c54ef7e0ea3070d072e26b8f804d",
+        "committed_at": "2023-12-14T19:17:14Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A commitments pallet lets a hotkey publish metadata for a subnet on chain."
+        }
+      ]
+    },
+    {
+      "spec_version": 141,
+      "releases": [],
+      "commit": {
+        "sha": "ed39ff34e29bf00f6db30e21cf0ea7542fdfd3ef",
+        "title": "Up spec version to 141 for chain upgrade",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/ed39ff34e29bf00f6db30e21cf0ea7542fdfd3ef",
+        "committed_at": "2023-12-20T17:54:49Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Publishing a commitment no longer costs a transaction fee."
+        }
+      ]
+    },
+    {
+      "spec_version": 142,
+      "releases": [],
+      "commit": {
+        "sha": "42d020c4e0a44aed619489f1d039b5759f635362",
+        "title": "Merge pull request #240 from opentensor/subnet_dereg_automatic_weighing",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/42d020c4e0a44aed619489f1d039b5759f635362",
+        "committed_at": "2024-03-11T15:31:44Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Weights set on a deregistered subnet are set to 0 automatically."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "A minimum stake can be required to set weights."
+        }
+      ]
+    },
+    {
+      "spec_version": 143,
+      "releases": [],
+      "commit": {
+        "sha": "deaa72d16fc42d37c662c78e31f72222bec2e6c0",
+        "title": "Merge pull request #251 from opentensor/subnet_hyperparameters_fix",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/deaa72d16fc42d37c662c78e31f72222bec2e6c0",
+        "committed_at": "2024-03-15T22:10:31Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet owners can change more of their subnet's hyperparameters."
+        }
+      ]
+    },
+    {
+      "spec_version": 144,
+      "releases": [],
+      "commit": {
+        "sha": "3f44be0b8a8abc6b9e232cc346382c9940a750a2",
+        "title": "Merge pull request #259 from opentensor/fix_weights",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/3f44be0b8a8abc6b9e232cc346382c9940a750a2",
+        "committed_at": "2024-03-17T23:51:59Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "A fault in setting weights was fixed."
+        }
+      ]
+    },
+    {
+      "spec_version": 145,
+      "releases": [],
+      "commit": {
+        "sha": "e61f70b8d75a90dc37ebb5df8af10abf82aafb72",
+        "title": "Merge pull request #357 from opentensor/transaction_fee_increase",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/e61f70b8d75a90dc37ebb5df8af10abf82aafb72",
+        "committed_at": "2024-04-23T15:37:52Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The base transaction fee rose to 0.00012 TAO."
+        }
+      ]
+    },
+    {
+      "spec_version": 146,
+      "releases": [],
+      "commit": {
+        "sha": "7f8437bd599193336aaa18b7706b82c5fd84082f",
+        "title": "Merge pull request #368 from opentensor/chore/merge-sam-devnet-tmp",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/7f8437bd599193336aaa18b7706b82c5fd84082f",
+        "committed_at": "2024-04-28T06:04:31Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #368",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/368"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Limits on how often stake can be added and removed were reworked."
+        }
+      ]
+    },
+    {
+      "spec_version": 147,
+      "releases": [],
+      "commit": {
+        "sha": "a164a805e3203d69f73c1b855998acbd02a78202",
+        "title": "Merge pull request #377 from camfairchild/fix/fix-reg-rejection-limit",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/a164a805e3203d69f73c1b855998acbd02a78202",
+        "committed_at": "2024-04-29T21:46:12Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "Registrations are rejected only after three times the per-interval target."
+        }
+      ]
+    },
+    {
+      "spec_version": 148,
+      "releases": [],
+      "commit": {
+        "sha": "9b1c533156bed0b5e21ddc70a33303679cec39d0",
+        "title": "Merge pull request #382 from opentensor/hotfix/unstake-entire-balance",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/9b1c533156bed0b5e21ddc70a33303679cec39d0",
+        "committed_at": "2024-04-30T14:24:09Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "An entire stake can be withdrawn even when it is below the nominator minimum."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "The registration limit of spec 147 was reverted."
+        }
+      ]
+    },
+    {
+      "spec_version": 149,
+      "releases": [
+        {
+          "tag": "v1.0.0",
+          "name": "v1.0.0",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.0.0",
+          "published_at": "2024-05-22T17:05:15Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Delegates can set their own take between 9% and 18%, and raise it once every 30 days."
+        },
+        {
+          "audiences": ["users"],
+          "text": "The proxy pallet lets one account act for another with limited permissions."
+        }
+      ]
+    },
+    {
+      "spec_version": 150,
+      "releases": [
+        {
+          "tag": "v1.0.1",
+          "name": "v1.0.1",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.0.1",
+          "published_at": "2024-05-23T16:56:28Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A fault that stopped users from withdrawing their whole balance was fixed."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "The maximum number of registrations per period was raised."
+        }
+      ]
+    },
+    {
+      "spec_version": 151,
+      "releases": [
+        {
+          "tag": "v1.1.1",
+          "name": "v1.1.1",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.1",
+          "published_at": "2024-06-11T16:48:07Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Commit-reveal lets validators hide their weights and reveal them later, which makes copying weights harder."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A subnet earns emission only while its registration is open."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The chain moved from polkadot-sdk 1.0 to 1.10."
+        }
+      ]
+    },
+    {
+      "spec_version": 152,
+      "releases": [
+        {
+          "tag": "v1.1.2",
+          "name": "v1.1.2",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.2",
+          "published_at": "2024-06-14T20:09:31Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Setting root weights checks the stake of the hotkey instead of the account that owns it."
+        }
+      ]
+    },
+    {
+      "spec_version": 153,
+      "releases": [
+        {
+          "tag": "v1.1.3",
+          "name": "v1.1.3",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.3",
+          "published_at": "2024-07-01T19:34:38Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The epoch still runs on a subnet with registration closed, with its emission set to 0."
+        }
+      ]
+    },
+    {
+      "spec_version": 154,
+      "releases": [],
+      "commit": {
+        "sha": "8cb6cb1c6c8e0ad66376a93dcc8b4d2dc7e81cc2",
+        "title": "Merge pull request #552 from opentensor/feat/liquid_alpha_2",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/8cb6cb1c6c8e0ad66376a93dcc8b4d2dc7e81cc2",
+        "committed_at": "2024-07-02T19:09:26Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Liquid alpha was added, so a subnet can adjust how fast validator bonds follow consensus."
+        }
+      ]
+    },
+    {
+      "spec_version": 155,
+      "releases": [],
+      "commit": {
+        "sha": "d81e523c564dbda135226129203a77856c48543d",
+        "title": "Merge pull request #612 from opentensor/emergency",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/d81e523c564dbda135226129203a77856c48543d",
+        "committed_at": "2024-07-04T18:14:39Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A safe mode pallet was added, which can pause calls in an emergency."
+        }
+      ]
+    },
+    {
+      "spec_version": 156,
+      "releases": [],
+      "commit": {
+        "sha": "a3ef6e04883b1ed07d7aa57acc482331b3b102ee",
+        "title": "Merge pull request #611 from opentensor/feat/cold_key_swap",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/a3ef6e04883b1ed07d7aa57acc482331b3b102ee",
+        "committed_at": "2024-07-04T23:44:54Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Coldkey swaps were added."
+        }
+      ]
+    },
+    {
+      "spec_version": 157,
+      "releases": [],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 158,
+      "releases": [],
+      "commit": {
+        "sha": "a62975c8d97c9e46d894cc2a720ad618e5b09a97",
+        "title": "Merge pull request #614 from opentensor/feat/cold_key_swap",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/a62975c8d97c9e46d894cc2a720ad618e5b09a97",
+        "committed_at": "2024-07-05T00:30:47Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 159,
+      "releases": [],
+      "commit": {
+        "sha": "5b5ac3a787558ea30928d0f1d9f7f75403567532",
+        "title": "Merge pull request #615 from opentensor/feat/cold-hot-staking-map",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/5b5ac3a787558ea30928d0f1d9f7f75403567532",
+        "committed_at": "2024-07-05T18:04:50Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A migration filled the list of hotkeys each account stakes to."
+        }
+      ]
+    },
+    {
+      "spec_version": 160,
+      "releases": [],
+      "commit": {
+        "sha": "7d589c4c20e5a4841bebb68db5a4b810a710f350",
+        "title": "Merge pull request #619 from opentensor/feat/extend_safe_mode",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/7d589c4c20e5a4841bebb68db5a4b810a710f350",
+        "committed_at": "2024-07-07T22:18:04Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #619",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/619"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Safe mode can be extended by 12 hours at a time."
+        }
+      ]
+    },
+    {
+      "spec_version": 161,
+      "releases": [],
+      "commit": {
+        "sha": "be043acc273ada5192d055a585ca8e54c720050d",
+        "title": "update runtime version",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/be043acc273ada5192d055a585ca8e54c720050d",
+        "committed_at": "2024-07-08T03:30:08Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 162,
+      "releases": [],
+      "commit": {
+        "sha": "884a1792238a254d01b0a72fd8899a344caa01e9",
+        "title": "Merge pull request #631 from opentensor/feat/remove_schedule_coldkey_swap",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/884a1792238a254d01b0a72fd8899a344caa01e9",
+        "committed_at": "2024-07-12T20:09:08Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #631",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/631"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The network resumed. Hotkey and coldkey swaps have a cost."
+        },
+        {
+          "audiences": ["users"],
+          "text": "The call that schedules a coldkey swap was removed."
+        }
+      ]
+    },
+    {
+      "spec_version": 163,
+      "releases": [],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 164,
+      "releases": [],
+      "commit": {
+        "sha": "5b30256fae2fe3a80146a76c80af839d092fb554",
+        "title": "hotkey staking maps fix",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/5b30256fae2fe3a80146a76c80af839d092fb554",
+        "committed_at": "2024-07-13T07:04:04Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 165,
+      "releases": [],
+      "commit": {
+        "sha": "0c2ad411d4bf2d61adc75cdb57ef4c63615b2f94",
+        "title": "Merge pull request #636 from opentensor/total_coldkey_migration",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/0c2ad411d4bf2d61adc75cdb57ef4c63615b2f94",
+        "committed_at": "2024-07-15T16:33:05Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A migration recalculated the total stake of each account."
+        }
+      ]
+    },
+    {
+      "spec_version": 195,
+      "releases": [
+        {
+          "tag": "v1.1.4",
+          "name": "v1.1.4",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.4",
+          "published_at": "2024-09-09T19:43:21Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 185,
+          "tag": "v1.1.0-pre-release",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v1.1.0-pre-release"
+        },
+        {
+          "spec_version": 186,
+          "tag": "v1.1.1-pre-release",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v1.1.1-pre-release"
+        }
+      ],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Validators can delegate to child hotkeys and set a take for them."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet owners can publish an identity for their subnet and schedule its dissolution."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Coldkey swaps are scheduled ahead of time, and new proxy types were added."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "When a slot is needed, the registration date of a UID is considered."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Each pallet has a fixed index, and rejected transactions return specific error codes."
+        }
+      ]
+    },
+    {
+      "spec_version": 197,
+      "releases": [],
+      "commit": {
+        "sha": "767ed555cbd27904e5229d036c6f959ef5742a96",
+        "title": "Bump runtime version to 197",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/767ed555cbd27904e5229d036c6f959ef5742a96",
+        "committed_at": "2024-09-06T00:31:14Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 198,
+      "releases": [],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 199,
+      "releases": [],
+      "commit": {
+        "sha": "fb02f4a7d16a2c73535c76bb0018ab8df2b168f9",
+        "title": "bump spec ver",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/fb02f4a7d16a2c73535c76bb0018ab8df2b168f9",
+        "committed_at": "2024-09-11T01:11:27Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 200,
+      "releases": [],
+      "commit": {
+        "sha": "8895379da60c60054d4b2997e65befdf1ecf07c7",
+        "title": "bump spec",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/8895379da60c60054d4b2997e65befdf1ecf07c7",
+        "committed_at": "2024-09-11T17:09:48Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 201,
+      "releases": [],
+      "commit": {
+        "sha": "abd87c667239bd0da88a26c12bdd4603830cca21",
+        "title": "Merge pull request #808 from opentensor/hotfix/fix-emission-calc",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/abd87c667239bd0da88a26c12bdd4603830cca21",
+        "committed_at": "2024-09-12T20:44:49Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "The order of a multiplication and a division in the emission calculation was corrected."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Root emission is no longer drained by mistake."
+        }
+      ]
+    },
+    {
+      "spec_version": 202,
+      "releases": [
+        {
+          "tag": "v1.1.5",
+          "name": "v1.1.5",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.5",
+          "published_at": "2024-09-19T14:46:32Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Pending emission was repaired by a migration, and the check for setting weights was corrected."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "The order of a multiplication and a division in the emission calculation was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 205,
+      "releases": [
+        {
+          "tag": "v1.1.7",
+          "name": "v1.1.7",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.7",
+          "published_at": "2024-11-07T15:19:12Z",
+          "prerelease": false
+        },
+        {
+          "tag": "v1.1.8",
+          "name": "v1.1.8 (hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.8",
+          "published_at": "2024-11-13T18:07:01Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 203,
+          "tag": "v1.1.6",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v1.1.6"
+        }
+      ],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Scheduling a coldkey swap costs 0.1 TAO instead of 1 TAO."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Commit-reveal for weights was revised."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The first release built with a reproducible process, so anyone can verify the deployed runtime."
+        }
+      ]
+    },
+    {
+      "spec_version": 206,
+      "releases": [],
+      "commit": {
+        "sha": "f4fbecfe81fecfcf2b94424ae3f59fc55071bf81",
+        "title": "bump spec version to 206",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/f4fbecfe81fecfcf2b94424ae3f59fc55071bf81",
+        "committed_at": "2024-11-01T21:40:35Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 210,
+      "releases": [
+        {
+          "tag": "v1.1.9",
+          "name": "v1.1.9 (EVM)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.9",
+          "published_at": "2024-11-25T21:35:51Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "EVM smart contracts are available. Deploying needs approval, and anyone can call a deployed contract."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Transfers between EVM and native accounts no longer have an 18.4 TAO limit."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Child hotkey emission was corrected: miner emission and the child take no longer go to nominators."
+        }
+      ]
+    },
+    {
+      "spec_version": 211,
+      "releases": [
+        {
+          "tag": "v1.1.10",
+          "name": "v1.1.10 (hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.10",
+          "published_at": "2024-11-27T17:07:25Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission again stops for a subnet whose registration is closed."
+        }
+      ]
+    },
+    {
+      "spec_version": 212,
+      "releases": [
+        {
+          "tag": "v1.1.11",
+          "name": "v1.1.11 (hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.1.11",
+          "published_at": "2024-11-29T19:25:10Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "The rate limit for setting child hotkeys was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 216,
+      "releases": [
+        {
+          "tag": "v1.2.2",
+          "name": "v1.2.2 (CR3)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.2.2",
+          "published_at": "2024-12-16T22:06:43Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Commit-reveal v3 was added. It uses drand randomness to reveal weights on time."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Child hotkeys can be set every 30 minutes, and new ones wait before taking effect."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Weights for several subnets can be set in one call."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Node operators had to upgrade their node software before this runtime."
+        }
+      ]
+    },
+    {
+      "spec_version": 217,
+      "releases": [
+        {
+          "tag": "v1.2.3",
+          "name": "v1.2.3",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.2.3",
+          "published_at": "2024-12-29T22:20:09Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "The approval list for deploying EVM contracts can be turned off."
+        },
+        {
+          "audiences": ["users"],
+          "text": "The staking counter was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 218,
+      "releases": [
+        {
+          "tag": "v1.2.4",
+          "name": "v1.2.4",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.2.4",
+          "published_at": "2025-01-08T15:32:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Weight commits sent exactly at an epoch boundary are handled correctly, and pending child hotkeys were corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 219,
+      "releases": [
+        {
+          "tag": "v1.2.5",
+          "name": "v1.2.5",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v1.2.5",
+          "published_at": "2025-02-07T19:36:13Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Only root can close governance proposals."
+        }
+      ]
+    },
+    {
+      "spec_version": 233,
+      "releases": [
+        {
+          "tag": "v2.0.0",
+          "name": "v2.0.0 DTAO",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.0",
+          "published_at": "2025-02-13T20:59:21Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Dynamic TAO: each subnet has its own alpha token and liquidity pool, and staking to a subnet buys its alpha."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Staking calls can set a price limit, and stake can be moved, swapped between subnets or transferred to another account."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The subnet owner's share is taken from the subnet's own emission first."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Runtime APIs return stake by hotkey, staking account and subnet, and the EVM gained subnet and staking precompiles."
+        }
+      ]
+    },
+    {
+      "spec_version": 234,
+      "releases": [
+        {
+          "tag": "v2.0.1",
+          "name": "v2.0.1 (hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.1",
+          "published_at": "2025-02-13T21:47:48Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "A fault in the update of the moving average was fixed."
+        }
+      ]
+    },
+    {
+      "spec_version": 238,
+      "releases": [
+        {
+          "tag": "v2.0.2",
+          "name": "v2.0.2",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.2",
+          "published_at": "2025-02-16T03:43:42Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The rules that protect a subnet owner's hotkey from being replaced were corrected."
+        },
+        {
+          "audiences": ["users"],
+          "text": "The moving average price is capped at 1.0."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "EVM precompiles can be turned on and off, and serve_axon data is validated."
+        }
+      ]
+    },
+    {
+      "spec_version": 239,
+      "releases": [
+        {
+          "tag": "v2.0.3",
+          "name": "v2.0.3",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.3",
+          "published_at": "2025-02-17T03:08:28Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Staking fails safely when a hotkey's pool loses precision."
+        }
+      ]
+    },
+    {
+      "spec_version": 240,
+      "releases": [],
+      "commit": {
+        "sha": "b24b181b06503a4b208dbeaf95f612157976dbb2",
+        "title": "Update spec version",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/b24b181b06503a4b208dbeaf95f612157976dbb2",
+        "committed_at": "2025-02-17T16:39:00Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 244,
+      "releases": [
+        {
+          "tag": "v2.0.4",
+          "name": "v2.0.4",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.4",
+          "published_at": "2025-02-24T22:40:15Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A new subnet starts with a tempo of 360 blocks, and an owner can set child hotkeys without the minimum stake."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A hotkey can be tied to the account that owns it by a separate call."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Delegate info covers all subnets."
+        }
+      ]
+    },
+    {
+      "spec_version": 245,
+      "releases": [
+        {
+          "tag": "v2.0.5",
+          "name": "v2.0.5 hotfix",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.5",
+          "published_at": "2025-03-05T19:17:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "New child hotkeys wait one day before taking effect."
+        }
+      ]
+    },
+    {
+      "spec_version": 246,
+      "releases": [
+        {
+          "tag": "v2.0.6",
+          "name": "v2.0.6 hotfix",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.6",
+          "published_at": "2025-03-06T21:53:34Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The moving average price of a new subnet rises more slowly at first."
+        }
+      ]
+    },
+    {
+      "spec_version": 247,
+      "releases": [
+        {
+          "tag": "v2.0.7",
+          "name": "v2.0.7 (hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.7",
+          "published_at": "2025-03-12T03:51:26Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet hyperparameters are kept within bounds."
+        }
+      ]
+    },
+    {
+      "spec_version": 252,
+      "releases": [
+        {
+          "tag": "v2.0.8",
+          "name": "v2.0.8",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.8",
+          "published_at": "2025-03-19T16:01:54Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Staking fees are calculated for each operation, and a runtime API returns them."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission to miners registered under the subnet owner's hotkey is burned, and an owner can change that hotkey."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "The child take is not charged between hotkeys of the same owner."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "A second version of the staking precompile was added."
+        }
+      ]
+    },
+    {
+      "spec_version": 257,
+      "releases": [
+        {
+          "tag": "v2.0.9",
+          "name": "v2.0.9",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.9",
+          "published_at": "2025-03-28T15:24:17Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "New subnets start paused, and the owner starts them with start_call."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Alpha can be burned or recycled."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Stake events report the actual fee."
+        }
+      ]
+    },
+    {
+      "spec_version": 258,
+      "releases": [
+        {
+          "tag": "v2.0.10",
+          "name": "v2.0.10 (hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.10",
+          "published_at": "2025-04-04T21:25:05Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The way the moving average price is updated was changed."
+        }
+      ]
+    },
+    {
+      "spec_version": 261,
+      "releases": [
+        {
+          "tag": "v2.0.11",
+          "name": "v2.0.11",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v2.0.11",
+          "published_at": "2025-04-11T15:28:46Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "An EVM address can be associated with a hotkey."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Clients can request selected parts of a metagraph, and commit-reveal emits events."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Precompiles for transferring stake and for staking on a subnet were added."
+        }
+      ]
+    },
+    {
+      "spec_version": 263,
+      "releases": [],
+      "commit": {
+        "sha": "3506ffa6d35d6fb5d91610e23f92ec4a2cc620ac",
+        "title": "Merge pull request #1663 from opentensor/hotfix/add-call-filter-for-nested-batches",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/3506ffa6d35d6fb5d91610e23f92ec4a2cc620ac",
+        "committed_at": "2025-05-21T02:01:31Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Batches nested inside batches are rejected."
+        }
+      ]
+    },
+    {
+      "spec_version": 264,
+      "releases": [],
+      "commit": {
+        "sha": "da2c7324d3ef8826ae83792f9b48b94ff6075dc8",
+        "title": "Merge pull request #1665 from liamaharon/ignore-stale-drand",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/da2c7324d3ef8826ae83792f9b48b94ff6075dc8",
+        "committed_at": "2025-05-21T13:03:08Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Out-of-date drand transactions are rejected."
+        }
+      ]
+    },
+    {
+      "spec_version": 265,
+      "releases": [
+        {
+          "tag": "v3.0.0",
+          "name": "v3.0.0",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.0.0",
+          "published_at": "2025-05-21T23:51:35Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": [
+            "users",
+            "validators",
+            "miners",
+            "subnet_owners",
+            "integrators"
+          ],
+          "text": "The release says only that a critical vulnerability was fixed."
+        }
+      ]
+    },
+    {
+      "spec_version": 273,
+      "releases": [
+        {
+          "tag": "v3.1.0",
+          "name": "v3.1.0",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.1.0",
+          "published_at": "2025-05-28T18:46:52Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Yuma Consensus 3 can be turned on for a subnet. It adjusts each validator bond separately."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Crowdloans let a group fund an account and run one call when the goal is reached."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet owners can set their owner hotkey with a call."
+        }
+      ]
+    },
+    {
+      "spec_version": 274,
+      "releases": [
+        {
+          "tag": "v3.1.2",
+          "name": "v3.1.2",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.1.2",
+          "published_at": "2025-06-10T18:19:56Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #1732",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/1732"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Stake can be removed from a subnet that is not enabled."
+        }
+      ]
+    },
+    {
+      "spec_version": 276,
+      "releases": [
+        {
+          "tag": "v3.1.3",
+          "name": "v3.1.3",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.1.3",
+          "published_at": "2025-06-14T20:54:34Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #1754",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/1754"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A hotkey can be swapped on one subnet instead of on all of them, and a proxy type for hotkey swaps was added."
+        }
+      ]
+    },
+    {
+      "spec_version": 277,
+      "releases": [
+        {
+          "tag": "v3.1.4",
+          "name": "v3.1.4",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.1.4",
+          "published_at": "2025-06-16T21:35:40Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 290,
+      "releases": [
+        {
+          "tag": "v3.2.0",
+          "name": "v3.2.0",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.0",
+          "published_at": "2025-07-07T21:51:40Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 283,
+          "tag": "v3.1.6",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v3.1.6"
+        },
+        {
+          "spec_version": 285,
+          "tag": "v3.1.7",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v3.1.7"
+        }
+      ],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Subnet pools moved to concentrated liquidity, and users can provide liquidity."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A subnet can be leased, and an owner can change the subnet's symbol."
+        },
+        {
+          "audiences": ["users"],
+          "text": "The default minimum stake is 0.02 TAO, and repeated stake operations are limited."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "The default registration cost is 0.1 TAO."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Calls and storage can be reached from the EVM, and alpha price precompiles were added."
+        }
+      ]
+    },
+    {
+      "spec_version": 292,
+      "releases": [
+        {
+          "tag": "v3.2.1",
+          "name": "v3.2.1",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.1",
+          "published_at": "2025-07-10T21:05:11Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Staking below the minimum is refused when a partial fill is allowed."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "An EVM association is kept when a hotkey is swapped and removed when it is deregistered."
+        }
+      ]
+    },
+    {
+      "spec_version": 297,
+      "releases": [
+        {
+          "tag": "v3.2.2",
+          "name": "v3.2.2",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.2",
+          "published_at": "2025-07-24T04:02:59Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Staking fees were reduced."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Commit-reveal weights account for UIDs that were deregistered in between."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "A precompile for crowdloans was added."
+        }
+      ]
+    },
+    {
+      "spec_version": 298,
+      "releases": [
+        {
+          "tag": "v3.2.3",
+          "name": "v3.2.3",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.3",
+          "published_at": "2025-07-29T23:47:00Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Emission was corrected for subnets with a low price, and an error about insufficient liquidity was fixed."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "A precompile for subnet leasing was added."
+        }
+      ]
+    },
+    {
+      "spec_version": 301,
+      "releases": [
+        {
+          "tag": "v3.2.4",
+          "name": "v3.2.4",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.4",
+          "published_at": "2025-08-12T14:55:39Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Transaction fees were reduced."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Commit-reveal v3 was improved."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The chain moved to Polkadot SDK stable2503."
+        }
+      ]
+    },
+    {
+      "spec_version": 302,
+      "releases": [
+        {
+          "tag": "v3.2.5",
+          "name": "v3.2.5",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.5",
+          "published_at": "2025-08-19T18:10:37Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "An RPC simulates a swap before it is sent."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "Registration calls pay a transaction fee."
+        }
+      ]
+    },
+    {
+      "spec_version": 306,
+      "releases": [
+        {
+          "tag": "v3.2.6",
+          "name": "v3.2.6",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.6",
+          "published_at": "2025-08-28T15:46:32Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Commit-reveal is enabled on all subnets."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "All hotkeys of a subnet owner count for burning miner emission, and the change to the network lock fee was reverted."
+        }
+      ]
+    },
+    {
+      "spec_version": 315,
+      "releases": [
+        {
+          "tag": "v3.2.7",
+          "name": "v3.2.7",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.7",
+          "published_at": "2025-09-10T00:13:52Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "Miner incentive can be staked automatically to a chosen hotkey, and events report it."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet owners can set the minimum burn within limits."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Several calls that were free now pay a transaction fee, and a way around fees was closed."
+        }
+      ]
+    },
+    {
+      "spec_version": 320,
+      "releases": [
+        {
+          "tag": "v3.2.8-320",
+          "name": "v3.2.8-320",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.8-320",
+          "published_at": "2025-09-25T18:38:34Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet registration resumes one week after this upgrade with a limit of 128 subnets, and the lowest-scoring subnet is removed to make room."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A subnet can run up to two mechanisms, so its miners can work on separate problems."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Owners can trim a subnet to 64 UIDs, and each hyperparameter can change once every two tempos."
+        }
+      ]
+    },
+    {
+      "spec_version": 323,
+      "releases": [
+        {
+          "tag": "v3.2.9-323",
+          "name": "v3.2.9-323",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.9-323",
+          "published_at": "2025-09-30T22:50:03Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "Trimming a subnet renumbers its UIDs."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Associating an EVM key is rate limited."
+        }
+      ]
+    },
+    {
+      "spec_version": 326,
+      "releases": [
+        {
+          "tag": "v3.2.9-326",
+          "name": "v3.2.9-326",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.9-326",
+          "published_at": "2025-10-07T14:23:15Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The subnet registration cost was reset to 2,500 TAO."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "Automatic staking of incentive can be set for each subnet."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The chain moved to Polkadot SDK stable2506."
+        }
+      ]
+    },
+    {
+      "spec_version": 334,
+      "releases": [
+        {
+          "tag": "v3.2.10-334",
+          "name": "v3.2.10-334",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.10-334",
+          "published_at": "2025-11-04T22:14:00Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Root stakers claim their dividends themselves (root claim)."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission between subnets follows net TAO flow instead of price."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A crowdloan can be finalized or refunded before its end."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Ink smart contracts can call Subtensor functions."
+        }
+      ]
+    },
+    {
+      "spec_version": 338,
+      "releases": [
+        {
+          "tag": "v3.2.11-338",
+          "name": "v3.2.11-338",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.11-338",
+          "published_at": "2025-11-05T04:50:51Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The TAO flow values that decide emission between subnets were cleared and started again."
+        }
+      ]
+    },
+    {
+      "spec_version": 343,
+      "releases": [
+        {
+          "tag": "v3.2.13-343",
+          "name": "v3.2.13-343",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.13-343",
+          "published_at": "2025-11-08T00:18:25Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 342,
+          "tag": "v3.2.12-342",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v3.2.12-342"
+        }
+      ],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Root alpha is recycled when it is not sold for root dividends."
+        }
+      ]
+    },
+    {
+      "spec_version": 345,
+      "releases": [
+        {
+          "tag": "3.2.14-345",
+          "name": "v3.2.14-345",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/3.2.14-345",
+          "published_at": "2025-11-11T02:29:22Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The choice of subnets that receive emission was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 347,
+      "releases": [
+        {
+          "tag": "v3.2.15-347",
+          "name": "v3.2.15-347",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.15-347",
+          "published_at": "2025-11-18T16:53:51Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "TAO flow counts only the protocol's own TAO, and the alpha burned on deregistration was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 348,
+      "releases": [
+        {
+          "tag": "v3.2.15-348",
+          "name": "v3.2.15-348",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.15-348",
+          "published_at": "2025-11-24T16:55:42Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The starting value of the flow moving average was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 349,
+      "releases": [
+        {
+          "tag": "v3.2.16-349",
+          "name": "v3.2.16-349",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.16-349",
+          "published_at": "2025-12-02T00:27:29Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Transaction fees can no longer be paid in alpha."
+        }
+      ]
+    },
+    {
+      "spec_version": 350,
+      "releases": [
+        {
+          "tag": "v3.2.17-350",
+          "name": "v3.2.17-350",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.17-350",
+          "published_at": "2025-12-05T20:38:50Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A call can turn off liquidity provided by users on all subnets."
+        }
+      ]
+    },
+    {
+      "spec_version": 351,
+      "releases": [
+        {
+          "tag": "v3.2.18-351",
+          "name": "v3.2.18-351",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.18-351",
+          "published_at": "2025-12-08T22:14:04Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Closing a liquidity position no longer holds back its TAO fees."
+        }
+      ]
+    },
+    {
+      "spec_version": 352,
+      "releases": [
+        {
+          "tag": "v3.2.19-352",
+          "name": "v3.2.19-352",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.2.19-352",
+          "published_at": "2025-12-09T02:26:30Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The TAO flow calculation went back to its original method."
+        }
+      ]
+    },
+    {
+      "spec_version": 361,
+      "releases": [
+        {
+          "tag": "v3.3.0-361",
+          "name": "v3.3.0-361 (MeV Shield)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.0-361",
+          "published_at": "2025-12-09T21:25:15Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "MEV Shield was added. It is an optional path that hides a transaction from others until it runs."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Root claims were extended, and a staking proxy can set the claim type."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Leasing dividends are paid in alpha instead of TAO."
+        }
+      ]
+    },
+    {
+      "spec_version": 362,
+      "releases": [
+        {
+          "tag": "v3.3.1-362",
+          "name": "v3.3.1-362 (pre-halving hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.1-362",
+          "published_at": "2025-12-12T22:13:39Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The amount of alpha added to subnet pools is capped before the first halving."
+        }
+      ]
+    },
+    {
+      "spec_version": 365,
+      "releases": [
+        {
+          "tag": "v3.3.2-365",
+          "name": "v3.3.2-365",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.2-365",
+          "published_at": "2025-12-19T20:46:49Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "A miner with the lowest emission is replaced first when a slot is needed."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A burn or recycle never takes more than the alpha held."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The EVM is protected from frontrunning, and incorrect sudo calls are filtered."
+        }
+      ]
+    },
+    {
+      "spec_version": 366,
+      "releases": [
+        {
+          "tag": "v3.3.3-366",
+          "name": "v3.3.3-366 (tao flow hotfix)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.3-366",
+          "published_at": "2026-01-06T22:31:25Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The TAO flow calculation was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 367,
+      "releases": [
+        {
+          "tag": "v3.3.4-367",
+          "name": "v3.3.4-367",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.4-367",
+          "published_at": "2026-01-09T22:14:43Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Liquidity from users is no longer turned on when a subnet is registered."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Announcing the next MEV Shield key costs a higher fee."
+        }
+      ]
+    },
+    {
+      "spec_version": 372,
+      "releases": [
+        {
+          "tag": "v3.3.6-372",
+          "name": "v3.3.6-372",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.6-372",
+          "published_at": "2026-01-27T16:00:24Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 371,
+          "tag": "v3.3.5-372",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v3.3.5-372"
+        }
+      ],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Only root can set staking fees, and closing a liquidity position was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 373,
+      "releases": [
+        {
+          "tag": "v3.3.7-373",
+          "name": "v3.3.7-373",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.7-373",
+          "published_at": "2026-01-29T22:57:54Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "The priority of EVM transactions and their priority fee were corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 374,
+      "releases": [
+        {
+          "tag": "v3.3.7-374",
+          "name": "v3.3.7-374",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.7-374",
+          "published_at": "2026-02-02T20:01:13Z",
+          "prerelease": false
+        },
+        {
+          "tag": "v3.3.8-374",
+          "name": "v3.3.8-374",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.8-374",
+          "published_at": "2026-02-06T19:12:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Replacing a pending transaction works again, and proxy and batch calls use the normal class."
+        }
+      ]
+    },
+    {
+      "spec_version": 377,
+      "releases": [
+        {
+          "tag": "v3.3.9-377",
+          "name": "v3.3.9-377",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.9-377",
+          "published_at": "2026-02-12T22:28:28Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Calls no longer use the operational class, and precompiles were corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 385,
+      "releases": [
+        {
+          "tag": "v3.3.11-385",
+          "name": "v3.3.11-385",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.11-385",
+          "published_at": "2026-03-11T23:45:14Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 380,
+          "tag": "v3.3.10-380",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v3.3.10-380"
+        }
+      ],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A pending coldkey swap blocks other calls from that account."
+        },
+        {
+          "audiences": ["users"],
+          "text": "The account behind a proxy can pay the fee for its delegate."
+        }
+      ]
+    },
+    {
+      "spec_version": 391,
+      "releases": [
+        {
+          "tag": "v3.3.12-391",
+          "name": "v3.3.12-391",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.12-391",
+          "published_at": "2026-03-19T23:34:56Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "MEV Shield was reworked, and it is temporarily turned off on mainnet."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A scheduled coldkey swap can be cleared, and a hotkey swap can be reverted."
+        }
+      ]
+    },
+    {
+      "spec_version": 392,
+      "releases": [],
+      "commit": {
+        "sha": "036cfe087be3c50c988185af465a20cea2b132c9",
+        "title": "Merge pull request #2536 from opentensor/disable-hk-swap",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/036cfe087be3c50c988185af465a20cea2b132c9",
+        "committed_at": "2026-03-24T22:13:44Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Hotkey swaps were turned off temporarily."
+        }
+      ]
+    },
+    {
+      "spec_version": 393,
+      "releases": [
+        {
+          "tag": "v3.3.13-393",
+          "name": "v3.3.13-393",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.13-393",
+          "published_at": "2026-03-26T16:22:17Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A migration repaired a hotkey swap that went wrong. Hotkey swaps stay turned off for now."
+        }
+      ]
+    },
+    {
+      "spec_version": 401,
+      "releases": [
+        {
+          "tag": "v3.3.14-401",
+          "name": "v3.3.14-401",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.14-401",
+          "published_at": "2026-04-23T22:03:57Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "An owner's hotkey can always act as a validator, and Yuma3 is on by default."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "Neuron registration was reworked."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Fees can be paid in alpha again."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "New subnets can get an account's root validators as parents automatically, with a flag to turn it off."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Rank, trust and pruning_score were removed from the runtime and chain state."
+        }
+      ]
+    },
+    {
+      "spec_version": 402,
+      "releases": [
+        {
+          "tag": "v3.3.15-402",
+          "name": "v3.3.15-402",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.3.15-402",
+          "published_at": "2026-05-08T16:07:34Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The first alpha given to subnet owners was removed."
+        }
+      ]
+    },
+    {
+      "spec_version": 411,
+      "releases": [
+        {
+          "tag": "v3.4.0-411",
+          "name": "v3.4.0-411",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.0-411",
+          "published_at": "2026-05-28T15:48:30Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Alpha can be locked to build conviction, with a 90-day half-life for unlocking and maturing."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission between subnets uses net TAO flow, and an owner can turn the owner cut on or off."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "An owner can set a minimum child take for the subnet."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Each subnet has its own account that holds its TAO reserve."
+        }
+      ]
+    },
+    {
+      "spec_version": 413,
+      "releases": [
+        {
+          "tag": "v3.4.1-413",
+          "name": "v3.4.1-413",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.1-413",
+          "published_at": "2026-06-01T19:52:28Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A crowdloan can limit how much each contributor gives."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet hyperparameters v3 are available, and the protocol's alpha is accounted for separately."
+        }
+      ]
+    },
+    {
+      "spec_version": 415,
+      "releases": [
+        {
+          "tag": "v3.4.2-415",
+          "name": "v3.4.2-415",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.2-415",
+          "published_at": "2026-06-03T16:53:56Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "A runtime API lists what each proxy type may do."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The accounting of alpha bought by the chain was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 416,
+      "releases": [
+        {
+          "tag": "v3.4.3-416",
+          "name": "v3.4.3-416",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.3-416",
+          "published_at": "2026-06-08T21:19:01Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Conviction locks move correctly with a hotkey swap."
+        }
+      ]
+    },
+    {
+      "spec_version": 417,
+      "releases": [
+        {
+          "tag": "v3.4.4-417",
+          "name": "v3.4.4-417",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.4-417",
+          "published_at": "2026-06-10T21:34:58Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A hotkey swap needs a new hotkey that already exists and belongs to the same owner."
+        }
+      ]
+    },
+    {
+      "spec_version": 419,
+      "releases": [
+        {
+          "tag": "v3.4.5-419",
+          "name": "v3.4.5-419",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.5-419",
+          "published_at": "2026-06-17T14:34:01Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Eight findings from a security audit were fixed. Two were rated high: limited proxies could take over an account or swap a hotkey."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "The rate limit for setting or committing weights is checked before the call runs."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A hotkey swap keeps the child take of each subnet and counts claimed root dividends correctly."
+        }
+      ]
+    },
+    {
+      "spec_version": 421,
+      "releases": [
+        {
+          "tag": "v3.4.6-421",
+          "name": "v3.4.6-421",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.6-421",
+          "published_at": "2026-06-23T00:31:41Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission between subnets follows price, reduced by the share of miner emission a subnet burns."
+        }
+      ]
+    },
+    {
+      "spec_version": 422,
+      "releases": [
+        {
+          "tag": "v3.4.7-422",
+          "name": "v3.4.7-422",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.7-422",
+          "published_at": "2026-06-23T20:46:22Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A newly registered subnet starts with emission turned off."
+        }
+      ]
+    },
+    {
+      "spec_version": 423,
+      "releases": [
+        {
+          "tag": "v3.4.8-423",
+          "name": "v3.4.8-423",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.8-423",
+          "published_at": "2026-06-25T20:37:26Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Limit orders were added, and the limit on staking operations in each block was removed."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "An owner can set the tempo and start an epoch."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Subnet pools use the balancer again."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "A runtime API returns the stake an account can use."
+        }
+      ]
+    },
+    {
+      "spec_version": 424,
+      "releases": [
+        {
+          "tag": "v3.4.9-424",
+          "name": "v3.4.9-424",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v3.4.9-424",
+          "published_at": "2026-06-29T19:35:39Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Locked alpha can move in a coldkey swap."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Transaction checks run only where they are needed."
+        }
+      ]
+    },
+    {
+      "spec_version": 432,
+      "releases": [
+        {
+          "tag": "v432",
+          "name": "Runtime 432",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v432",
+          "published_at": "2026-07-16T18:34:43Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 430,
+          "tag": "v430",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v430"
+        },
+        {
+          "spec_version": 431,
+          "tag": "v431",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v431"
+        }
+      ],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v431-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Subnet ownership can change: on a subnet older than one year, the hotkey with the most conviction takes over once total conviction passes 10% of its alpha."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission between subnets depends only on moving average price and miner burn. The part that favoured newer subnets was removed."
+        }
+      ]
+    },
+    {
+      "spec_version": 437,
+      "releases": [
+        {
+          "tag": "v437",
+          "name": "Runtime 437 (proposed)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v437",
+          "published_at": "2026-07-22T18:09:20Z",
+          "prerelease": true
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v436-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "A subnet can hold part of the registration price as collateral, released as the miner earns."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Stake can go to a new owner and a new hotkey in one call."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Hotkey and coldkey swaps leave a record on chain, so a key can be followed after a swap."
+        }
+      ]
+    },
+    {
+      "spec_version": 438,
+      "releases": [
+        {
+          "tag": "v438",
+          "name": "Runtime 438",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v438",
+          "published_at": "2026-07-23T20:34:20Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v438-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Contracts can read an account's stake on one subnet through the staking precompile."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Limit orders can be signed with Ledger-style signatures."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A custom split between mechanisms needs one entry for every active mechanism."
+        }
+      ]
+    },
+    {
+      "spec_version": 439,
+      "releases": [
+        {
+          "tag": "v439",
+          "name": "Runtime 439 (proposed)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v439",
+          "published_at": "2026-07-24T20:02:07Z",
+          "prerelease": true
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v439-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Contracts can read and use stake locks and miner conviction."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "An owner can control automatic locking of the owner cut."
+        }
+      ]
+    },
+    {
+      "spec_version": 440,
+      "releases": [
+        {
+          "tag": "v440",
+          "name": "Runtime 440 (proposed)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v440",
+          "published_at": "2026-07-27T13:49:31Z",
+          "prerelease": true
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v440-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "An emission gate reduces emission for subnets with a low price. The midpoint is near rank 32."
+        }
+      ]
+    },
+    {
+      "spec_version": 441,
+      "releases": [
+        {
+          "tag": "v441",
+          "name": "Runtime 441",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v441",
+          "published_at": "2026-08-03T18:04:32Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v441-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Root dividends go into baskets that each validator manages, instead of being paid out as they arrive."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Root validators run a basket for their stakers. Older claims were migrated."
+        }
+      ]
+    },
+    {
+      "spec_version": 442,
+      "releases": [
+        {
+          "tag": "v442",
+          "name": "Runtime 442 (proposed)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v442",
+          "published_at": "2026-08-04T11:32:04Z",
+          "prerelease": true
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3035",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3035"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Root stake that is not eligible no longer takes a share of alpha dividends."
+        }
+      ]
+    },
+    {
+      "spec_version": 443,
+      "releases": [
+        {
+          "tag": "v443",
+          "name": "Runtime 443",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v443",
+          "published_at": "2026-08-04T18:35:43Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3042",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3042"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Staking directly into a basket is turned off while its storage growth is reviewed."
+        }
+      ]
+    },
+    {
+      "spec_version": 445,
+      "releases": [
+        {
+          "tag": "v445",
+          "name": "Runtime 445",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v445",
+          "published_at": "2026-08-12T21:03:55Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v445-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Transactions that are certain to fail are rejected before they reach a block."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Transaction fees are recycled."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The typed EVM functions were completed, and empty storage entries were removed."
+        }
+      ]
+    },
+    {
+      "spec_version": 446,
+      "releases": [
+        {
+          "tag": "v446",
+          "name": "Runtime 446",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v446",
+          "published_at": "2026-08-14T12:08:05Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v446-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Alpha accounting was repaired, and the conviction gate for ownership counts only eligible alpha."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Subnets can choose a consensus mode for Liquid Alpha."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "A timelocked commit is kept when its reveal fails."
+        }
+      ]
+    },
+    {
+      "spec_version": 447,
+      "releases": [
+        {
+          "tag": "v447",
+          "name": "Runtime 447",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v447",
+          "published_at": "2026-08-14T19:39:55Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/conviction-normalization"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "To take over a subnet, one hotkey alone needs 18% conviction."
+        }
+      ]
+    },
+    {
+      "spec_version": 448,
+      "releases": [
+        {
+          "tag": "v448",
+          "name": "Runtime 448",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v448",
+          "published_at": "2026-08-21T17:18:41Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v448-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Moving stake between subnets can set a price limit."
+        },
+        {
+          "audiences": ["users"],
+          "text": "All hotkeys of an account can be unstaked in one workflow, and linked limit orders were added."
+        },
+        {
+          "audiences": ["users"],
+          "text": "The fee quote for claiming root dividends was lowered."
+        }
+      ]
+    },
+    {
+      "spec_version": 450,
+      "releases": [
+        {
+          "tag": "v450",
+          "name": "Runtime 450",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v450",
+          "published_at": "2026-08-27T19:01:44Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v450-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Root validators can choose their basket's weights, with at most 1/16 in one subnet."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The chain calculates the basket index, display prices and staker yield itself."
+        }
+      ]
+    },
+    {
+      "spec_version": 452,
+      "releases": [
+        {
+          "tag": "v452",
+          "name": "Runtime 452",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v452",
+          "published_at": "2026-08-29T13:50:07Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Basket claims were hardened, and owner rewards were checked."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Precompiles run in the current call frame."
+        }
+      ]
+    },
+    {
+      "spec_version": 453,
+      "releases": [
+        {
+          "tag": "v453",
+          "name": "Runtime 453",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v453",
+          "published_at": "2026-09-03T16:12:43Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3138",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3138"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "A drand pulse is accepted only when its randomness matches its signature."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A nested proxy call cannot do what the outer proxy is not allowed to do."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A queued subnet registration reserves its hotkey and counts toward the price at once."
+        }
+      ]
+    },
+    {
+      "spec_version": 454,
+      "releases": [
+        {
+          "tag": "v454",
+          "name": "Runtime 454",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v454",
+          "published_at": "2026-09-04T21:01:07Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Claims for a whole account were corrected, and old staking relationships were cleaned up."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Contracts can transfer stake through a proxy again."
+        }
+      ]
+    },
+    {
+      "spec_version": 455,
+      "releases": [],
+      "commit": {
+        "sha": "67dcf7f791dc495064c293f080a0702cb433e51e",
+        "title": "Merge pull request #3146 from RaoFoundation/release-455",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/67dcf7f791dc495064c293f080a0702cb433e51e",
+        "committed_at": "2026-09-07T22:00:16Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Proxies that may not transfer funds can no longer move value indirectly."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Crowdloan contributions were turned on again."
+        }
+      ]
+    },
+    {
+      "spec_version": 456,
+      "releases": [],
+      "commit": {
+        "sha": "c6ab4733762201e04bee0ba8c8f27a3d09f75fb2",
+        "title": "Apply runtime 456 security and accounting fixes (#3158)",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/c6ab4733762201e04bee0ba8c8f27a3d09f75fb2",
+        "committed_at": "2026-09-14T14:49:22Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3158",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3158"
+        }
+      ],
+      "points": [
+        {
+          "audiences": [
+            "users",
+            "validators",
+            "miners",
+            "subnet_owners",
+            "integrators"
+          ],
+          "text": "The commit says that it applies security and accounting fixes, without details."
+        }
+      ]
+    },
+    {
+      "spec_version": 457,
+      "releases": [],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 458,
+      "releases": [],
+      "commit": {
+        "sha": "a7ae07e5dd37b552f27aa8e4d7716c522eef9aa7",
+        "title": "Merge pull request #3160 from RaoFoundation/release-v457",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/a7ae07e5dd37b552f27aa8e4d7716c522eef9aa7",
+        "committed_at": "2026-09-14T15:42:18Z",
+        "on_main": true
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 459,
+      "releases": [
+        {
+          "tag": "v459",
+          "name": "Runtime 459",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v459",
+          "published_at": "2026-09-15T21:10:06Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The share total of a stake pool always equals the shares it holds, and the root pot was reconciled."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "The stake a parent needs is enforced while a child hotkey is active."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Limited proxies can no longer reach sudo calls or calls that move value."
+        }
+      ]
+    },
+    {
+      "spec_version": 464,
+      "releases": [
+        {
+          "tag": "v464",
+          "name": "Runtime 464",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v464",
+          "published_at": "2026-09-17T12:58:31Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v461-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Root validators can trade one basket holding for another with swap_basket. The feature starts turned off."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Transactions from weak Ed25519 keys and from EVM address 0 are rejected."
+        }
+      ]
+    },
+    {
+      "spec_version": 466,
+      "releases": [
+        {
+          "tag": "v466",
+          "name": "Runtime 466",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v466",
+          "published_at": "2026-09-18T01:00:55Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "The fee for scanning an account's stake is capped at four hotkeys."
+        }
+      ]
+    },
+    {
+      "spec_version": 467,
+      "releases": [
+        {
+          "tag": "v467",
+          "name": "Runtime 467",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v467",
+          "published_at": "2026-09-18T16:33:31Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Native and EVM transaction fees were halved."
+        }
+      ]
+    },
+    {
+      "spec_version": 468,
+      "releases": [
+        {
+          "tag": "v468",
+          "name": "Runtime 468",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v468",
+          "published_at": "2026-09-21T18:18:55Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Basket trading was turned on."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Root claims skip rows too small to matter, and only the stake actually taken is restored when a subnet is dissolved."
+        }
+      ]
+    },
+    {
+      "spec_version": 469,
+      "releases": [
+        {
+          "tag": "v469",
+          "name": "Runtime 469",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v469",
+          "published_at": "2026-09-22T09:35:55Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Part of the fee is refunded when a call fails, and faults from spec 468 were fixed."
+        }
+      ]
+    },
+    {
+      "spec_version": 470,
+      "releases": [
+        {
+          "tag": "v470",
+          "name": "Runtime 470 (proposed)",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v470",
+          "published_at": "2026-09-24T08:18:54Z",
+          "prerelease": true
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "One call can make several basket trades."
+        }
+      ]
+    },
+    {
+      "spec_version": 472,
+      "releases": [],
+      "commit": {
+        "sha": "e7d89a8b3af4a548d5b5a3396adcde403f75a758",
+        "title": "spec bump",
+        "url": "https://github.com/RaoFoundation/subtensor/commit/e7d89a8b3af4a548d5b5a3396adcde403f75a758",
+        "committed_at": "2026-09-29T19:09:36Z",
+        "on_main": false
+      },
+      "skipped": [],
+      "references": [],
+      "points": []
+    },
+    {
+      "spec_version": 473,
+      "releases": [
+        {
+          "tag": "v473",
+          "name": "Runtime 473",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v473",
+          "published_at": "2026-10-05T13:52:31Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "The final BLS12-381 precompiles (EIP-2537) are available."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Moves of delegated alpha between hotkeys are rate limited."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The first stage of removing the older alpha storage began."
+        }
+      ]
+    },
+    {
+      "spec_version": 475,
+      "releases": [
+        {
+          "tag": "v475",
+          "name": "Runtime 475",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v475",
+          "published_at": "2026-10-07T20:40:07Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/null-consensus"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A subnet can use Null consensus, an opt-in epoch with exact integer payouts."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "Proof-of-work registration was added again."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Root can change the smallest basket trade."
+        }
+      ]
+    },
+    {
+      "spec_version": 477,
+      "releases": [
+        {
+          "tag": "v477",
+          "name": "Runtime 477",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v477",
+          "published_at": "2026-10-08T21:55:19Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 476,
+          "tag": "v476",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v476"
+        }
+      ],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "A root claim on testnet no longer reserves too much weight, and logs were corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 478,
+      "releases": [
+        {
+          "tag": "v478",
+          "name": "Runtime 478",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v478",
+          "published_at": "2026-10-13T20:05:31Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Missing links between coldkeys and the hotkeys they stake to were restored."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Unstaking everything through the EVM or a contract is charged for the caller's own list."
+        }
+      ]
+    },
+    {
+      "spec_version": 479,
+      "releases": [
+        {
+          "tag": "v479",
+          "name": "Runtime 479",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v479",
+          "published_at": "2026-10-26T15:58:10Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3256",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3256"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "EVM account handling and staking operations were updated. Upstream gives no more detail."
+        }
+      ]
+    },
+    {
+      "spec_version": 481,
+      "releases": [
+        {
+          "tag": "v481",
+          "name": "Runtime 481",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v481",
+          "published_at": "2026-10-19T17:09:53Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/etao"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Each subnet can set how its emission is split: up to 33% to the owner, up to 50% to validators and at least 33% to miners. It can change once a week."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Root stakers keep their baseline share, whatever split a subnet chooses."
+        }
+      ]
+    },
+    {
+      "spec_version": 482,
+      "releases": [
+        {
+          "tag": "v482",
+          "name": "Runtime 482",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v482",
+          "published_at": "2026-10-21T19:59:33Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3271",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3271"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "New proxy types for validating and for setting weights were added."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A coldkey swap can go to a destination that is already in use."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Fees can be paid through three levels of proxies."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission is turned on by default."
+        }
+      ]
+    },
+    {
+      "spec_version": 483,
+      "releases": [
+        {
+          "tag": "v483",
+          "name": "Runtime 483",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v483",
+          "published_at": "2026-10-26T15:42:47Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3280",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3280"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Input handling in EVM precompiles and the checks on proxy and utility calls were updated."
+        }
+      ]
+    },
+    {
+      "spec_version": 484,
+      "releases": [
+        {
+          "tag": "v484",
+          "name": "Runtime 484",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v484",
+          "published_at": "2026-10-23T19:35:19Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Root claims work for baskets that hold all 128 subnets and TAO."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Stake is reported throughout the removal of a subnet, and precompiles control the Liquid Alpha consensus mode."
+        }
+      ]
+    },
+    {
+      "spec_version": 486,
+      "releases": [
+        {
+          "tag": "v486",
+          "name": "Runtime 486",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v486",
+          "published_at": "2026-10-26T18:46:26Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3289",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3289"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "The cost of one contract query was corrected."
+        }
+      ]
+    },
+    {
+      "spec_version": 488,
+      "releases": [
+        {
+          "tag": "v488",
+          "name": "Runtime 488",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v488",
+          "published_at": "2026-11-05T21:07:55Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream release page",
+          "url": "https://www.bittensor.com/releases/v487-upgrade"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Wallets can use quantum-resistant keys (ML-DSA and Falcon), and a key can be rotated."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Gamma: burning a subnet's alpha gives dollar-valued credit for that subnet's services."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "An emission split can include slots that burn or recycle."
+        }
+      ]
+    },
+    {
+      "spec_version": 490,
+      "releases": [
+        {
+          "tag": "v490",
+          "name": "Runtime 490",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v490",
+          "published_at": "2026-11-10T20:14:21Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 489,
+          "tag": "v489",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v489"
+        }
+      ],
+      "references": [
+        {
+          "title": "Upstream pull request #3325",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3325"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "The same runtime as spec 489, which was never signed. Only the version number changed."
+        }
+      ]
+    },
+    {
+      "spec_version": 491,
+      "releases": [
+        {
+          "tag": "v491",
+          "name": "Runtime 491",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v491",
+          "published_at": "2026-11-16T17:16:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3327",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3327"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A fault that counted lock conviction twice, and could trigger a wrong change of subnet owner, was fixed."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A subnet can send part of its emission to gamma, and root manages the list of allowed targets."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A proxy announcement can be removed while a coldkey swap is pending."
+        }
+      ]
+    },
+    {
+      "spec_version": 492,
+      "releases": [
+        {
+          "tag": "v492",
+          "name": "Runtime 492",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v492",
+          "published_at": "2026-11-19T17:20:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream pull request #3333",
+          "url": "https://github.com/RaoFoundation/subtensor/pull/3333"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "A coldkey swap keeps the settings and history of a destination that is already in use."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A full hotkey swap no longer registers the new hotkey on subnets where it was not registered."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Only calls signed by the sudo key get operational priority."
+        }
+      ]
+    },
+    {
+      "spec_version": 493,
+      "releases": [
+        {
+          "tag": "v493",
+          "name": "Runtime 493",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v493",
+          "published_at": "2026-11-20T17:13:41Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 493",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/493.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Gamma is spent by the deposit's own hotkey, without a fee, at services listed on the subnet."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Gamma integrations must update: the mint, spend and set_service calls changed, and the separate spender was removed."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Root can set how many timelocked weight commits a hotkey may have in each epoch."
+        }
+      ]
+    },
+    {
+      "spec_version": 494,
+      "releases": [
+        {
+          "tag": "v494",
+          "name": "Runtime 494",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v494",
+          "published_at": "2026-11-23T14:59:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 494",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/494.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["miners"],
+          "text": "An account can, with its coldkey, publish commitments for each mechanism and channel, with an optional burn."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "A validator can let one delegate send its weights for one mechanism."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Emission splits can change every 360 blocks instead of every 50,400."
+        }
+      ]
+    },
+    {
+      "spec_version": 495,
+      "releases": [
+        {
+          "tag": "v495",
+          "name": "Runtime 495",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v495",
+          "published_at": "2026-11-24T18:08:18Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 495",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/495.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "A Null consensus subnet can run up to 16 mechanisms and 2,500 UIDs. The global limit stays at two until root raises it."
+        },
+        {
+          "audiences": ["users"],
+          "text": "A single-validator root claim works for a basket with rows on 256 subnets."
+        },
+        {
+          "audiences": ["subnet_owners"],
+          "text": "Gamma that emission creates for a subnet owner has no daily spending cap."
+        }
+      ]
+    },
+    {
+      "spec_version": 497,
+      "releases": [
+        {
+          "tag": "v497",
+          "name": "Runtime 497",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v497",
+          "published_at": "2026-11-25T22:58:21Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 496,
+          "tag": "v496",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v496"
+        }
+      ],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 497",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/497.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["integrators"],
+          "text": "Clients must refresh runtime metadata. Compared with spec 496, no calls, migrations or settings changed."
+        }
+      ]
+    },
+    {
+      "spec_version": 498,
+      "releases": [
+        {
+          "tag": "v498",
+          "name": "Runtime 498",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v498",
+          "published_at": "2026-12-02T19:44:07Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 498",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/498.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Gamma can be held outside a deposit and sent to another account."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The gamma precompile is at 0x0814, and a second version of the emission weights API was added."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "A hotkey swap discards pending weight commits that could no longer be revealed."
+        }
+      ]
+    },
+    {
+      "spec_version": 499,
+      "releases": [
+        {
+          "tag": "v499",
+          "name": "Runtime 499",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v499",
+          "published_at": "2026-12-05T01:36:31Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 499",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/499.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "An account can release an unused hotkey with disassociate_hotkey."
+        },
+        {
+          "audiences": ["miners"],
+          "text": "Stored emission on subnets with several mechanisms is the sum of each mechanism's emission. Payouts did not change."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Limit orders can no longer close the maker's account."
+        }
+      ]
+    },
+    {
+      "spec_version": 501,
+      "releases": [
+        {
+          "tag": "v501",
+          "name": "Runtime 501",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v501",
+          "published_at": "2026-12-10T19:20:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 500,
+          "tag": "v500",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v500"
+        }
+      ],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 500",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/500.json"
+        },
+        {
+          "title": "Upstream runtime notes for spec 501",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/501.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Existing keys can move to post-quantum keys in place, and coldkey swaps take effect at once."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "Transactions signed for the previous runtime must be built again."
+        }
+      ]
+    },
+    {
+      "spec_version": 502,
+      "releases": [
+        {
+          "tag": "v502",
+          "name": "Runtime 502",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v502",
+          "published_at": "2026-12-15T00:11:52Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 502",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/502.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": [
+            "users",
+            "validators",
+            "miners",
+            "subnet_owners",
+            "integrators"
+          ],
+          "text": "Checks were hardened for transactions, staking, swaps, crowdloans, commitments and EVM metering."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "No storage migrations. Clients must refresh runtime metadata."
+        }
+      ]
+    },
+    {
+      "spec_version": 506,
+      "releases": [
+        {
+          "tag": "v506",
+          "name": "Runtime 506",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v506",
+          "published_at": "2026-12-15T16:20:44Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [
+        {
+          "spec_version": 505,
+          "tag": "v505",
+          "url": "https://github.com/RaoFoundation/subtensor/tree/v505"
+        }
+      ],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 503",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/503.json"
+        },
+        {
+          "title": "Upstream runtime notes for spec 505",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/505.json"
+        },
+        {
+          "title": "Upstream runtime notes for spec 506",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/506.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Lending on subnet alpha was added: shorts, longs and buying longs. It was turned off at launch."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "The account behind a proxy can pay its fees, and MEV Shield works through a proxy."
+        }
+      ]
+    },
+    {
+      "spec_version": 507,
+      "releases": [
+        {
+          "tag": "v507",
+          "name": "Runtime 507",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v507",
+          "published_at": "2026-12-15T23:34:53Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 507",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/507.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["validators"],
+          "text": "Clearing child hotkeys below the stake threshold needs an active or pending child relation."
+        }
+      ]
+    },
+    {
+      "spec_version": 508,
+      "releases": [
+        {
+          "tag": "v508",
+          "name": "Runtime 508",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v508",
+          "published_at": "2026-12-16T20:37:08Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 508",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/508.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Short positions that cannot fully close at their end are settled in that block."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Root stake can be used as collateral for a short."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Interest on shorts follows the measured staker yield, up to a cap."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "A Lending proxy type was added, and alpha accounting is exact to the smallest unit."
+        }
+      ]
+    },
+    {
+      "spec_version": 509,
+      "releases": [
+        {
+          "tag": "v509",
+          "name": "Runtime 509",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v509",
+          "published_at": "2026-12-18T15:51:56Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 509",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/509.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The chain starts to measure credited TAO flow for each subnet. The flow gate stays off until root turns it on."
+        }
+      ]
+    },
+    {
+      "spec_version": 600,
+      "releases": [
+        {
+          "tag": "v600",
+          "name": "Runtime 600",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v600",
+          "published_at": "2026-12-18T19:41:09Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 600",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/600.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["subnet_owners"],
+          "text": "The flow gate ranks subnets by credited TAO divided by the square root of the pool's TAO."
+        }
+      ]
+    },
+    {
+      "spec_version": 601,
+      "releases": [
+        {
+          "tag": "v601",
+          "name": "Runtime 601",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v601",
+          "published_at": "2026-12-21T21:58:07Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 601",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/601.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Locked alpha can be collateral for buy-long positions, and a wallet can hold at most 256 positions."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Transaction fees go to the block author, and native fees fall in quiet blocks."
+        },
+        {
+          "audiences": ["validators"],
+          "text": "Root can change native fees, swap fees and key swap costs."
+        }
+      ]
+    },
+    {
+      "spec_version": 602,
+      "releases": [
+        {
+          "tag": "v602",
+          "name": "Runtime 602",
+          "url": "https://github.com/RaoFoundation/subtensor/releases/tag/v602",
+          "published_at": "2026-12-22T21:37:57Z",
+          "prerelease": false
+        }
+      ],
+      "commit": null,
+      "skipped": [],
+      "references": [
+        {
+          "title": "Upstream runtime notes for spec 602",
+          "url": "https://github.com/RaoFoundation/subtensor/blob/v602/.github/release-notes/runtime/602.json"
+        }
+      ],
+      "points": [
+        {
+          "audiences": ["users"],
+          "text": "Beta can be redeemed from a validator's basket into TAO with redeem_basket, without touching root stake."
+        },
+        {
+          "audiences": ["users"],
+          "text": "Closing a gamma deposit is free when it succeeds."
+        },
+        {
+          "audiences": ["integrators"],
+          "text": "MEV Shield handles skipped slots correctly, and basket read functions were corrected."
+        }
+      ]
+    }
+  ]
+}

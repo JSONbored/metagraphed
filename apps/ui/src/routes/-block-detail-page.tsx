@@ -249,7 +249,9 @@ export function BlockDetailPage() {
   const segments = useMemo(() => eventsByPallet(eventRows), [eventRows]);
   const points = useMemo(() => cadencePoints((window.data?.data ?? []) as Block[]), [window.data]);
   const heroFacts = blockFacts(block, { count: formatNumber });
-  const heroCells = blockFactCells(block, { count: formatNumber });
+  const heroCells = blockFactCells(block, { count: formatNumber }, (value) => (
+    <RouterLink href={`/chain/runtime/${block?.spec_version}`}>{value}</RouterLink>
+  ));
   const eventCount = block?.event_count;
   const extrinsicsCatchingUp =
     extrinsics.isFetching && isBlockDetailUnavailable(extrinsics.failureReason);

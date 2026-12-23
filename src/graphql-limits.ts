@@ -278,6 +278,8 @@ export const FIELD_COMPLEXITY = {
   global_incidents: RELATIONSHIP_FIELD_COMPLEXITY,
   blocks_summary: RELATIONSHIP_FIELD_COMPLEXITY,
   runtime: RELATIONSHIP_FIELD_COMPLEXITY,
+  // Reads the same whole timeline `runtime` does, then one version's rows.
+  runtime_version: RELATIONSHIP_FIELD_COMPLEXITY,
   block: RELATIONSHIP_FIELD_COMPLEXITY,
   economics_trends: RELATIONSHIP_FIELD_COMPLEXITY,
   emission_pipeline: RELATIONSHIP_FIELD_COMPLEXITY,

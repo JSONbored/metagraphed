@@ -573,6 +573,7 @@ import {
   handleRandomnessStatus,
   handleGovernanceConfigChanges,
   handleRuntime,
+  handleRuntimeVersion,
 } from "./request-handlers/entities.ts";
 import {
   canonicalCompareCachePath,
@@ -895,6 +896,7 @@ import {
   RETIRED_CURRENT_HEALTH_ARTIFACT_PATTERN,
   resolveClientIp,
   RUNTIME_VERSIONS_PATH_PATTERN,
+  RUNTIME_VERSION_PATH_PATTERN,
   SUBNET_BURN_HISTORY_PATH_PATTERN,
   SUBNET_HOLDERS_PATH_PATTERN,
   SUBNET_SURFACE_HISTORY_PATH_PATTERN,
@@ -1020,6 +1022,7 @@ import {
   WEBHOOK_TTL_SECONDS,
 } from "./config.ts";
 import { evaluateUpgradeRadarScan } from "../src/upgrade-radar.ts";
+import { RUNTIME_METADATA_SYNC_PATH } from "../src/runtime-metadata-receiver.ts";
 import { evaluateFreshness, shouldReport } from "../src/freshness-watchdog.ts";
 import { answerNetworks, NETWORKS } from "../src/networks-answer.ts";
 import { sharedFeedLoad } from "../src/feed-source-memo.ts";
@@ -6440,6 +6443,17 @@ async function dispatchRequest(
       method: request.method === "GET" ? "GET" : "POST",
     });
   }
+  // Each runtime's metadata, from the same producer: a GET for the versions
+  // still missing, a POST for one (src/runtime-metadata-sync.ts).
+  if (url.pathname === RUNTIME_METADATA_SYNC_PATH) {
+    return proxyToDataApi(request, env, {
+      code: "runtime_metadata_sync_unavailable",
+      notBoundMessage: "The runtime metadata writer is not bound.",
+      unreadableMessage:
+        "The runtime metadata writer returned an unreadable response.",
+      method: request.method === "GET" ? "GET" : "POST",
+    });
+  }
   // State passes share the snapshot route's token. Every request spends one
   // per-client total here, before its body is read or forwarded; the data
   // role then takes the live or the history bucket after the token, because
@@ -8805,6 +8819,30 @@ async function dispatchRequest(
           })
         : response;
     }
+    const runtimeVersionMatch = RUNTIME_VERSION_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (runtimeVersionMatch) {
+      // Each answer reads the whole timeline, and the caller picks the number:
+      // the cache alone would let a walk of unused numbers read it every time.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "runtime-version",
+      );
+      if (limited) return limited;
+      const specVersion = Number(runtimeVersionMatch[1]);
+      return withEdgeCache(
+        request,
+        ctx,
+        env,
+        "runtime-version",
+        (cacheRequest) => handleRuntimeVersion(cacheRequest, env, specVersion),
+        // One entry for a version however it was zero-padded.
+        `/api/v1/runtime/${specVersion}`,
+      );
+    }
     if (resolved.url.pathname === "/api/v1/incidents") {
       return withEdgeCache(request, ctx, env, "global-incidents", () =>
         handleGlobalIncidents(request, env, resolved.url),
@@ -9380,7 +9418,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ACCOUNT_AXON_REMOVALS_PATH_PATTERN.test(pathname) ||
     SUDO_CALLS_PATH_PATTERN.test(pathname) ||
     GOVERNANCE_CONFIG_CHANGES_PATH_PATTERN.test(pathname) ||
-    RUNTIME_VERSIONS_PATH_PATTERN.test(pathname)
+    RUNTIME_VERSIONS_PATH_PATTERN.test(pathname) ||
+    RUNTIME_VERSION_PATH_PATTERN.test(pathname)
   );
 }
 

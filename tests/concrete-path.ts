@@ -37,6 +37,7 @@ export function concretePath(template: string): string {
       .replace(/\{uid\}/g, "0")
       // A crowdloan id is a u32 (#8696) — numeric, same reason as {uid}.
       .replace("{crowdloan_id}", "0")
+      .replace("{spec_version}", "602")
       .replace("{date}", "2026-08-01")
       .replace(/\{[^}]+\}/g, "x")
   );

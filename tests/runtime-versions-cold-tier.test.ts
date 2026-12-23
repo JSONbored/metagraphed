@@ -44,11 +44,11 @@ describe("all three runtime surfaces go through the one reader", () => {
     GraphQL: "src/graphql.ts",
   } as const;
 
-  test("every surface calls loadRuntimeVersionHistoryColdTier", () => {
+  test("every surface calls loadRuntimeTimeline, which reads it", () => {
     for (const [surface, path] of Object.entries(sources)) {
       assert.match(
         readFileSync(path, "utf8"),
-        /loadRuntimeVersionHistoryColdTier\(/,
+        /loadRuntimeTimeline\(/,
         `${surface} (${path}) would answer an empty timeline while its ` +
           "siblings answer the real one",
       );

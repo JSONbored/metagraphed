@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { WebSocket } from "ws";
@@ -26,6 +27,7 @@ import { createPgOAuthProvider } from "../src/pg-oauth-provider.ts";
 import { listenNativeApi } from "../src/native-http-server.ts";
 import { createNativeChainWebSocketTransport } from "../src/native-chain-websocket.ts";
 import { nativeEnvironmentFixture } from "./helpers/native-environment-fixture.ts";
+import { encodeRuntime } from "./helpers/runtime-metadata-fixture.ts";
 import {
   nativeOAuthFixture,
   oauthOptions,
@@ -422,6 +424,117 @@ describe(
         ).rows[0].owner_token,
         null,
       );
+    });
+
+    it("stores and compares a runtime's metadata posted to the public route", async () => {
+      const hash = (block: number) => block.toString(16).padStart(64, "0");
+      await control.query(`
+        INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+          produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+        SELECT 'finney', g, decode(lpad(to_hex(g), 64, '0'), 'hex'),
+          CASE WHEN g < 20 THEN 101 ELSE 102 END,
+          to_timestamp(1679270400 + g * 12), 1, 0, 0, 0, now() FROM generate_series(0, 29) g;
+        INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+        VALUES ('finney', 'blocks', 0, 29)`);
+      const requested = options();
+      const settings = requested.settings as { data: Record<string, string> };
+      requested.settings = {
+        ...settings,
+        data: {
+          ...settings.data,
+          STATE_SNAPSHOT_SYNC_SECRET: "fixture-secret",
+        },
+      };
+      const application = await createNativeEnvironment(requested, poolFactory);
+      applications.push(application);
+      // Nothing is bound here by hand: the process's own bindings answer, the
+      // way the producer reaches them.
+      const ask = async (body?: unknown) => {
+        const response = await application.fetch(
+          new Request(
+            "https://fixture.example/api/v1/internal/runtime-metadata-sync",
+            {
+              method: body ? "POST" : "GET",
+              headers: {
+                "content-type": "application/json",
+                "x-state-snapshot-sync-token": "fixture-secret",
+              },
+              ...(body ? { body: JSON.stringify(body) } : {}),
+            },
+          ),
+        );
+        return { status: response.status, body: await response.json() };
+      };
+      const posted = (spec: number, block: number, calls: string[]) => {
+        const raw = encodeRuntime({
+          spec,
+          types: [
+            { def: { primitive: 4 } },
+            {
+              path: ["pallet_subtensor", "pallet", "Call"],
+              def: {
+                variant: calls.map((name, i) => [name, i, [["netuid", 0]]]),
+              },
+            },
+          ],
+          pallets: [{ name: "SubtensorModule", index: 7, calls: 1 }],
+        });
+        return {
+          spec_version: spec,
+          block_number: block,
+          block_hash: `0x${hash(block)}`,
+          metadata_sha256: createHash("sha256").update(raw).digest("hex"),
+          metadata_gzip: gzipSync(raw).toString("base64"),
+        };
+      };
+      try {
+        const missing = (spec: number, block: number) => ({
+          spec_version: spec,
+          block_number: block,
+          block_hash: `0x${hash(block)}`,
+        });
+        assert.deepEqual(await ask(), {
+          status: 200,
+          body: {
+            ok: true,
+            total: 2,
+            stored: 0,
+            missing: [missing(101, 0), missing(102, 20)],
+          },
+        });
+        for (const body of [
+          posted(101, 0, ["add_stake"]),
+          posted(102, 20, ["add_stake", "remove_stake"]),
+        ])
+          assert.deepEqual(await ask(body), {
+            status: 200,
+            body: { ok: true, written: 1 },
+          });
+        assert.deepEqual(await ask(), {
+          status: 200,
+          body: { ok: true, total: 2, stored: 2, missing: [] },
+        });
+        assert.deepEqual(
+          (
+            await control.query(
+              "SELECT compared_block::int, summary FROM chain.runtime_metadata WHERE spec_version = 102",
+            )
+          ).rows,
+          [
+            {
+              compared_block: 0,
+              summary: {
+                counts: { added: 1, removed: 0, changed: 0 },
+                pallets: ["SubtensorModule"],
+              },
+            },
+          ],
+        );
+      } finally {
+        await control.query(
+          "DELETE FROM chain.runtime_metadata; DELETE FROM chain.coverage WHERE family = 'blocks'; DELETE FROM chain.blocks",
+        );
+      }
     });
 
     it("preserves a retryable cleanup owner and pool after partial startup failure", async () => {

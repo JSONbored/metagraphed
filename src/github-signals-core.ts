@@ -16,6 +16,8 @@
 // `unreachable: true`; otherwise the repo is dropped from the artifact
 // entirely (never published as `unreachable` forever with no data behind it).
 
+import type { GithubRelease } from "../schemas-src/shared.ts";
+
 type Row = Record<string, unknown>;
 
 export interface GithubRepoRef {
@@ -70,13 +72,7 @@ export interface CommitWeek {
  * from the queried repo name would 404. Same redirect hazard the upgrade radar
  * hit with opentensor/subtensor -> RaoFoundation.
  */
-export interface RepoRelease {
-  tag: string;
-  name: string | null;
-  published_at: string;
-  url: string;
-  prerelease: boolean;
-}
+export type RepoRelease = GithubRelease;
 
 export interface RepoSignal {
   owner: string;

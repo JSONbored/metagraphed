@@ -1267,6 +1267,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Site-wide runtime spec-version transition timeline: the earliest known block at each distinct spec_version observed (ascending), the current spec_version, and where coverage starts. The empty shape (transition_count 0, current_spec_version null) is schema-stable, never a GraphQL error, when the store has no reading yet. Mirrors GET /api/v1/runtime.",
   },
   {
+    field: "runtime_version",
+    operation: "runtime-version",
+    returns: "RuntimeVersion!",
+    description:
+      "One runtime spec version on Finney: when it ran and for how long, the reviewed notes with their upstream sources, and every call, event, error, storage item, constant and pallet that differs from the version before it. `version` is null for a spec version that never ran on Finney. Mirrors GET /api/v1/runtime/{spec_version}.",
+  },
+  {
     field: "validators",
     operation: "global-validators",
     returns: "ValidatorList!",
