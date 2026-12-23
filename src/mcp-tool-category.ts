@@ -243,6 +243,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["get_validator_detail", "validators"],
   ["get_validator_history", "validators"],
   ["get_validator_nominators", "validators"],
+  ["get_watchlist_changes", "subnets"],
   ["get_webhook_subscription", "health"],
   ["how_do_i_call", "registry"],
   ["invoke_read_tool", "discovery"],

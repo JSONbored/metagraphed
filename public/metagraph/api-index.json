@@ -1283,6 +1283,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "watchlist-changes",
+      "path": "/metagraph/chain/watchlist-changes.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/WatchlistChangesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-subnet-lifecycle",
       "path": "/metagraph/chain/subnet-lifecycle.json",
       "retirement": null,
@@ -3137,7 +3146,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 243,
+    "mainnet_only_route_count": 244,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -10568,6 +10577,102 @@
               "90d"
             ],
             "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/chain/watchlist-changes.json",
+      "cache": "short",
+      "description": "What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, removals, owners, names, repositories, validator take, large stake movements, net stake flow, liquidity and emission. Set the thresholds that make a change worth listing. Each entry gives its block, time, before and after values, subnet registration and whether the block is exact, first observed or measured between two readings. sources says how far each source was read, so an empty list is only no change where every source is measured. Stake moved between keys inside one subnet is not a flow.",
+      "id": "watchlist-changes",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/watchlist-changes",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "description": "Comma-separated subnet ids to watch, 1 to 64 of them, each 0-65535.",
+          "name": "netuids",
+          "schema": {
+            "maxLength": 383,
+            "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Comma-separated change kinds. Every kind when omitted: registered, reregistered, deregistered, owner_changed, rebranded, repository_changed, identity_changed, take_changed, holder_moved, net_flow, liquidity_changed, emission_changed.",
+          "name": "kinds",
+          "schema": {
+            "maxLength": 400,
+            "pattern": "^[a-z_]+(,[a-z_]+)*$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Earliest instant, including the offset. Defaults to 24 hours before until, and spans 7 days at most. Must not be later than the range's upper bound.",
+          "name": "since",
+          "schema": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Latest instant, including the offset. Defaults to now. Must not be earlier than the range's lower bound.",
+          "name": "until",
+          "schema": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Smallest net stake flow to list, in TAO either way. Defaults to 100.",
+          "name": "min_flow_tao",
+          "schema": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        {
+          "description": "Smallest single stake movement to list, in TAO, 10 at least. Defaults to 100.",
+          "name": "min_move_tao",
+          "schema": {
+            "minimum": 10,
+            "type": "number"
+          }
+        },
+        {
+          "description": "Smallest liquidity or emission change to list, in percent either way. Defaults to 10.",
+          "name": "min_change_pct",
+          "schema": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        {
+          "description": "Pass next_cursor verbatim, with the same filters and the until the first page returned.",
+          "name": "cursor",
+          "schema": {
+            "maxLength": 39,
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
           }
         }
       ]

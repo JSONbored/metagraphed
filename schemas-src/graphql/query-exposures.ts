@@ -193,6 +193,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns.",
   },
   {
+    field: "watchlist_changes",
+    operation: "watchlist-changes",
+    returns: "WatchlistChanges!",
+    description:
+      "What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, owners, names, repositories, validator take, large stake movements, net flow, liquidity and emission. sources says how far each was read. Mirrors GET /api/v1/chain/watchlist-changes.",
+  },
+  {
     field: "chain_subnet_lifecycle",
     operation: "chain-subnet-lifecycle",
     returns: "ChainSubnetLifecycle!",

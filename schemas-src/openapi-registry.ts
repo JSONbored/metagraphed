@@ -324,6 +324,13 @@ import {
   SubnetDelegationReturnSchema,
 } from "./routes/delegation-returns.ts";
 import {
+  WatchChangeFieldSchema,
+  WatchChangeSchema,
+  WatchKindCountSchema,
+  WatchlistChangesArtifactSchema,
+  WatchSourceSchema,
+} from "./routes/watchlist-changes.ts";
+import {
   ChainSubnetLifecycleArtifactSchema,
   SubnetLifecycleArtifactSchema,
 } from "./routes/subnet-lifecycle.ts";
@@ -1161,6 +1168,11 @@ register(SubnetDelegationReturnSchema, "SubnetDelegationReturn");
 register(DelegationSubnetSchema, "DelegationSubnet");
 register(DelegationReturnSchema, "DelegationReturn");
 register(DelegationReturnsArtifactSchema, "DelegationReturnsArtifact");
+register(WatchChangeFieldSchema, "WatchChangeField");
+register(WatchChangeSchema, "WatchChange");
+register(WatchSourceSchema, "WatchSource");
+register(WatchKindCountSchema, "WatchKindCount");
+register(WatchlistChangesArtifactSchema, "WatchlistChangesArtifact");
 register(ChainSubnetLifecycleArtifactSchema, "ChainSubnetLifecycleArtifact");
 register(SubnetPerformanceArtifactSchema, "SubnetPerformanceArtifact");
 register(

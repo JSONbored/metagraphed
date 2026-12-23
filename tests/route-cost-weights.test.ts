@@ -28,6 +28,7 @@ describe("route cost families (#8608)", () => {
       ["/api/v1/subnets/18/ownership-history", "deep-history", 5],
       // Stake flow aggregates its window from the account index per call.
       ["/api/v1/chain/stake-flow", "deep-history", 5],
+      ["/api/v1/chain/watchlist-changes", "deep-history", 5],
       ["/api/v1/subnets/18/stake-flow", "deep-history", 5],
       ["/api/v1/extrinsics", "deep-history", 5],
       ["/api/v1/blocks", "deep-history", 5],

@@ -91,6 +91,11 @@ type Query {
   delegation_returns(netuid: Int, hotkey: String, window: String): DelegationReturns!
 
   """
+  What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, owners, names, repositories, validator take, large stake movements, net flow, liquidity and emission. sources says how far each was read. Mirrors GET /api/v1/chain/watchlist-changes.
+  """
+  watchlist_changes(netuids: String!, kinds: String, since: String, until: String, min_flow_tao: Float, min_move_tao: Float, min_change_pct: Float, cursor: String, limit: Int): WatchlistChanges!
+
+  """
   Every subnet's registrations and deregistrations across the network, newest first. window is 7d|30d|90d|1y|all and defaults to all, because a subnet changes state a handful of times in its lifetime. Mirrors GET /api/v1/chain/subnet-lifecycle.
   """
   chain_subnet_lifecycle(window: String, limit: Int): ChainSubnetLifecycle!
@@ -2316,6 +2321,114 @@ type PoolDailyRisk {
   max_drawdown: Float!
   volatility: Float!
   downside_deviation: Float!
+}
+
+"""
+What changed on a set of subnets, newest first: registrations, owners, names, repositories, validator take, large stake movements, net flow, liquidity and emission.
+"""
+type WatchlistChanges {
+  schema_version: Int!
+  netuids: [Int!]!
+  since: String!
+
+  """
+  The resolved end. Repeat it with next_cursor so every page reads one range.
+  """
+  until: String!
+  thresholds: WatchThresholds!
+  sources: [WatchSource!]!
+
+  """
+  Matches in the sources that were read, before pagination. Null when none was.
+  """
+  total: Int
+  by_kind: [WatchKindCount!]!
+  entries: [WatchChange!]!
+  limit: Int!
+  next_cursor: String
+}
+
+type WatchThresholds {
+  min_flow_tao: Float!
+  min_move_tao: Float!
+  min_change_pct: Float!
+}
+
+type WatchSource {
+  source: String!
+
+  """
+  partial: read, but not for every subnet or the whole range. unavailable: not read, so its changes are unknown.
+  """
+  status: String!
+
+  """The newest instant the source covers; null when unavailable."""
+  through: String
+
+  """What a partial read leaves out."""
+  note: String
+}
+
+type WatchKindCount {
+  kind: String!
+  count: Int!
+}
+
+"""One change on one watched subnet."""
+type WatchChange {
+  """
+  Stable for the same change across reads and deliveries. Use it to ignore a repeat.
+  """
+  id: String!
+  netuid: Int!
+
+  """
+  The subnet registration the change belongs to. A reused netuid has another.
+  """
+  registered_at_block: Int
+  kind: String!
+
+  """Where it happened, or the end of a measured period."""
+  block: Int!
+  at: String
+
+  """
+  exact: this block. first_observed: seen changed by this block. measured: the difference between two readings.
+  """
+  evidence: String!
+  first_observed_block: Int
+
+  """The earlier reading of a measured change."""
+  from_block: Int
+  from_at: String
+
+  """The account that moved stake, or the validator's hotkey."""
+  account: String
+
+  """The account that received transferred stake."""
+  counterparty: String
+
+  """Signed: positive into the subnet's stake."""
+  amount_tao: Float
+
+  """Percent change of a measured value; null from 0."""
+  change_pct: Float
+  changes: [WatchChangeField!]!
+
+  """The explorer page of the evidence."""
+  source_url: String!
+}
+
+"""One value before and after. Numbers are decimal text."""
+type WatchChangeField {
+  """What changed, such as owner_coldkey, take or liquidity_tao."""
+  field: String!
+
+  """Null when unset, or not known, before the change."""
+  before: String
+
+  """Null when removed."""
+  after: String
 }
 
 type ChainSubnetLifecycle {

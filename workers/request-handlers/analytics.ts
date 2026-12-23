@@ -116,6 +116,7 @@ import { buildChainRegistrations } from "../../src/chain-registrations.ts";
 import { buildChainDeregistrations } from "../../src/chain-deregistrations.ts";
 import { delegationReturns } from "../../src/delegation-returns.ts";
 import { subnetChanges } from "../../src/subnet-changes.ts";
+import { watchlistChanges } from "../../src/watch-changes.ts";
 import {
   buildChainSubnetLifecycle,
   DEFAULT_SUBNET_LIFECYCLE_WINDOW,
@@ -2152,6 +2153,45 @@ export async function handleDelegationReturns(
       return result.available
         ? response
         : markDataApiTierFallbackResponse(response);
+    },
+  );
+}
+
+// GET /api/v1/chain/watchlist-changes: what changed on a set of subnets over a
+// range. The bounds between parameters are the shared reader's to check.
+export async function handleWatchlistChanges(
+  request: Request,
+  env: Env,
+  url: URL,
+  ctx: EdgeCacheCtx = {},
+): Promise<Response> {
+  const cacheRequest =
+    request.method === "HEAD"
+      ? new Request(request, { method: "GET" })
+      : request;
+  return withEdgeCache(
+    cacheRequest,
+    ctx,
+    env,
+    edgeCacheScope("watchlist-changes", DEFAULT_CHAIN_NETWORK),
+    async () => {
+      const result = await watchlistChanges(env, {
+        ...routeQuery(url),
+        netuids: routeValue<string>(url, "netuids"),
+      });
+      if (result.error) return analyticsQueryError(result.error);
+      return envelopeResponse(
+        cacheRequest,
+        {
+          data: result.data,
+          meta: await analyticsMeta(
+            env,
+            "/metagraph/chain/watchlist-changes.json",
+            result.data.until,
+          ),
+        },
+        "short",
+      );
     },
   );
 }

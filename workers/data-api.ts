@@ -29,7 +29,8 @@ import { sha256Hex } from "../src/sha256-hex.ts";
 // account/API-key state and the TAO/USD index.
 import { DEFAULT_ACCOUNT_KIND, asAccountKind } from "../src/account-kind.ts";
 import { selectedDailyQuotaStore } from "../src/daily-quota-store.ts";
-import { appKv } from "../src/app-kv.ts";
+import { appKv, type AppKv } from "../src/app-kv.ts";
+import { dueSubnetChanges, settleSubnetChanges } from "../src/alert-changes.ts";
 import {
   selectedAccountStateStore,
   type AccountStateStore,
@@ -3224,6 +3225,59 @@ async function handleAlertTriggersMatchedWriteback(
   return withAlertTriggersSql(env, ctx, async (sql) =>
     writeJson({
       updated: await recordAlertTriggerMatches(sql, ids, Date.now()),
+    }),
+  );
+}
+
+// Internal-only: the subnet-change watch (src/alert-changes.ts). GET answers
+// what each `subnet_change` trigger is owed; POST records one delivery's
+// outcome, which moves that trigger on or leaves it owed. The same capability,
+// and the same secret, as the active list and the write-backs beside it.
+async function handleAlertTriggerChanges(
+  request: Request,
+  env: DataApiEnv,
+  ctx: AppExecutionContext,
+) {
+  const configured = env.ALERT_TRIGGERS_INTERNAL_TOKEN;
+  const kv = appKv(env);
+  if (!configured || !kv?.get || !kv.put) {
+    return writeJson(
+      { error: "the subnet-change watch is not provisioned here" },
+      503,
+    );
+  }
+  const provided =
+    request.headers.get(ALERT_TRIGGERS_INTERNAL_TOKEN_HEADER) || "";
+  if (!provided || !timingSafeEqual(provided, configured)) {
+    return writeJson(
+      {
+        error: `provide a valid ${ALERT_TRIGGERS_INTERNAL_TOKEN_HEADER} header`,
+      },
+      401,
+    );
+  }
+  const store = kv as AppKv;
+  if (request.method === "POST") {
+    const { body, error } = await readAlertTriggerBody(request);
+    if (error) return error;
+    if (!isValidAlertTriggerId(body?.trigger_id)) {
+      return writeJson({ error: "trigger_id must be a trigger id" }, 400);
+    }
+    await settleSubnetChanges(
+      store,
+      String(body.trigger_id),
+      body.delivered === true,
+    );
+    return writeJson({ recorded: true });
+  }
+  return withAlertTriggersSql(env, ctx, async (sql) =>
+    writeJson({
+      due: await dueSubnetChanges(
+        env,
+        store,
+        await activeAlertTriggers(sql),
+        Date.now(),
+      ),
     }),
   );
 }
@@ -8630,6 +8684,12 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/alert-triggers/matched"
     ) {
       return handleAlertTriggersMatchedWriteback(request, env, ctx);
+    }
+    if (
+      (request.method === "GET" || request.method === "POST") &&
+      url.pathname === "/api/v1/internal/alert-triggers/changes"
+    ) {
+      return handleAlertTriggerChanges(request, env, ctx);
     }
     // #8375: the evaluator's own delivery-history write-back -- see
     // handleAlertTriggersDeliveryLogWrite's own header comment.

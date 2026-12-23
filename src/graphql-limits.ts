@@ -39,6 +39,9 @@ const LIVE_RPC_FIELD_COMPLEXITY = 10;
 // An account valued at up to 32 marks: with even one field selected under it,
 // a document holds two of these and never a third, however they are aliased.
 const VALUATION_FIELD_COMPLEXITY = 17;
+// Up to 64 subnets over a week from five sources: a document holds two of
+// these and never a third, however they are aliased.
+const WATCHLIST_FIELD_COMPLEXITY = 17;
 export const FIELD_COMPLEXITY = {
   subnets: RELATIONSHIP_FIELD_COMPLEXITY,
   subnet: RELATIONSHIP_FIELD_COMPLEXITY,
@@ -200,6 +203,7 @@ export const FIELD_COMPLEXITY = {
   account_balance_history: RELATIONSHIP_FIELD_COMPLEXITY,
   account_funding: RELATIONSHIP_FIELD_COMPLEXITY,
   account_performance: VALUATION_FIELD_COMPLEXITY,
+  watchlist_changes: WATCHLIST_FIELD_COMPLEXITY,
   // One bounded read each of state.hotkey_alpha_epochs and state.stake_shares
   // (store-capped).
   subnet_alpha_pools: RELATIONSHIP_FIELD_COMPLEXITY,

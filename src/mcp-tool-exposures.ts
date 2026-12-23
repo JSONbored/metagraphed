@@ -223,6 +223,7 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_lifecycle: { operation: "subnet-lifecycle" },
   get_delegation_returns: { operation: "chain-delegation-returns" },
   get_chain_subnet_changes: { operation: "chain-subnet-changes" },
+  get_watchlist_changes: { operation: "watchlist-changes" },
   get_chain_subnet_lifecycle: { operation: "chain-subnet-lifecycle" },
   get_subnet_volume: { operation: "subnet-alpha-volume" },
   get_subnet_ohlc: { operation: "subnet-ohlc" },

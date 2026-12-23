@@ -75,6 +75,7 @@
     "gamma-deposits",
     "gamma-spends",
     "indexer-lag",
-    "subnet-price-share-composition"
+    "subnet-price-share-composition",
+    "watchlist-changes"
   ]
 }

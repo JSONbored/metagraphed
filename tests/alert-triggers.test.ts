@@ -292,6 +292,77 @@ test("validateAlertTriggerInput: rejects a non-finite condition.threshold", () =
   }
 });
 
+test("validateAlertTriggerInput: a subnet_change condition names its own subnets, kinds and thresholds", () => {
+  const input = (condition: Row, rest: Row = {}) =>
+    validateAlertTriggerInput({
+      channel: "webhook",
+      destination: "https://example.com/hook",
+      condition: { metric: "subnet_change", ...condition },
+      ...rest,
+    });
+  const accepted = input({
+    netuids: [7, 7, 0],
+    kinds: ["rebranded", "rebranded"],
+    min_flow_tao: 0,
+    min_move_tao: 10,
+    min_change_pct: 5,
+  });
+  assert.equal(accepted.ok, true);
+  assert.deepEqual(accepted.value.condition, {
+    metric: "subnet_change",
+    netuids: [7, 0],
+    kinds: ["rebranded"],
+    min_flow_tao: 0,
+    min_move_tao: 10,
+    min_change_pct: 5,
+  });
+  const bare = input({ netuids: [7] });
+  assert.equal(bare.ok, true);
+  assert.deepEqual(bare.value.condition, {
+    metric: "subnet_change",
+    netuids: [7],
+  });
+  for (const [condition, message] of [
+    [{}, /netuids/],
+    [{ netuids: [] }, /netuids/],
+    [{ netuids: Array.from({ length: 65 }, (_, i) => i) }, /netuids/],
+    [{ netuids: [1.5] }, /netuids/],
+    [{ netuids: [-1] }, /netuids/],
+    [{ netuids: [65536] }, /netuids/],
+    [{ netuids: [7], kinds: "rebranded" }, /kinds/],
+    [{ netuids: [7], kinds: [] }, /kinds/],
+    [{ netuids: [7], kinds: ["bogus"] }, /kinds/],
+    [{ netuids: [7], min_move_tao: 9 }, /min_move_tao/],
+    [{ netuids: [7], min_flow_tao: "5" }, /min_flow_tao/],
+    [{ netuids: [7], min_change_pct: Infinity }, /min_change_pct/],
+  ] as [Row, RegExp][]) {
+    const refused = input(condition);
+    assert.equal(refused.ok, false, JSON.stringify(condition));
+    assert.match(refused.error, message);
+  }
+  for (const rest of [
+    { netuid: 7 },
+    { event_kind: "Transfer" },
+    { account: "5F..." },
+    { min_amount_tao: 1 },
+    { table_filter: ["blocks"] },
+  ]) {
+    const refused = input({ netuids: [7] }, rest);
+    assert.equal(refused.ok, false, JSON.stringify(rest));
+    assert.match(refused.error, /names its own subnets/);
+  }
+});
+
+test("triggerMatchesEvent: a subnet_change trigger never matches a chain event", () => {
+  const trigger = baseTrigger({
+    condition: { metric: "subnet_change", netuids: [7] },
+  });
+  assert.equal(
+    triggerMatchesEvent(trigger, { table: "account_events", netuid: 7 }),
+    false,
+  );
+});
+
 test("ALERT_CONDITION_METRICS/ALERT_CONDITION_OPERATORS are the documented enums", () => {
   assert.deepEqual(
     [...ALERT_CONDITION_METRICS].sort(),

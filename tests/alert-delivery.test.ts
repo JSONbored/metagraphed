@@ -93,6 +93,14 @@ test("formatAlertMessage: netuid 0 and amount_tao 0 are included, not treated as
   assert.match(message, /amount=0 TAO/);
 });
 
+test("formatAlertMessage: a subnet-change payload adds one line per change", () => {
+  const message = formatAlertMessage(trigger(), {
+    netuid: 7,
+    lines: ["SN7 rebranded", "SN7 owner changed"],
+  });
+  assert.match(message, /netuid=7\nSN7 rebranded\nSN7 owner changed$/);
+});
+
 test("formatAlertMessage: tolerates a null/undefined payload", () => {
   assert.doesNotThrow(() => formatAlertMessage(trigger(), null));
   assert.doesNotThrow(() => formatAlertMessage(trigger(), undefined));
@@ -153,6 +161,19 @@ test("buildDiscordDeliveryRequest: truncates content to Discord's 2000-char cap"
   )!;
   const body = JSON.parse(request.init.body);
   assert.ok(body.content.length <= 2000);
+});
+
+test("buildDiscordDeliveryRequest: pings nobody and never cuts a change's line", () => {
+  const line = `SN7 rebranded · \`@everyone\` ${"x".repeat(300)} end`;
+  const request = buildDiscordDeliveryRequest(
+    trigger({ destination: "https://discord.com/api/webhooks/1/token" }),
+    { lines: Array.from({ length: 10 }, () => line) },
+  )!;
+  const body = JSON.parse(request.init.body);
+  assert.deepEqual(body.allowed_mentions, { parse: [] });
+  assert.ok(body.content.length <= 2000);
+  assert.ok(body.content.endsWith(" end"));
+  assert.equal(body.content.split("\n").length, 6);
 });
 
 test("buildDiscordDeliveryRequest: returns null (refuses to send) when the destination fails delivery-time re-validation", () => {

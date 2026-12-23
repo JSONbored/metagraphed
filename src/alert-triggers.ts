@@ -21,11 +21,22 @@ import {
   timingSafeEqual,
 } from "./webhooks.ts";
 import { sha256Hex } from "./sha256-hex.ts";
+import {
+  WATCH_CHANGE_KINDS,
+  type WatchChangeSchema,
+} from "../schemas-src/routes/watchlist-changes.ts";
+import {
+  MIN_MOVE_TAO_FLOOR,
+  WATCH_NETUIDS_MAX,
+} from "./watch-change-limits.ts";
+import type { z } from "zod";
 // FROM THE LEAF (#10238). Importing this from workers/chain-firehose-hub.ts
 // pulled that Durable Object -- and the GraphQL schema and MCP server it
 // imports -- into every bundle reaching alert-triggers, which is what put
 // metagraphed-data-api over the Worker startup CPU limit.
 import { CHAIN_FIREHOSE_TABLES } from "./chain-firehose-topics.ts";
+
+type WatchKind = z.infer<typeof WatchChangeSchema>["kind"];
 
 // Anti-abuse gate on trigger CREATION (public but shared-secret-gated,
 // mirroring METAGRAPH_WEBHOOK_SUBSCRIPTION_TOKEN's exact role) -- every
@@ -97,6 +108,31 @@ export const ALERT_CONDITION_METRICS = new Set([
   "neuron_immunity_countdown_blocks",
 ]);
 
+/** The condition that watches a set of subnets for changes
+ * (src/watch-changes.ts) instead of narrowing a chain event. It is evaluated
+ * by src/alert-changes.ts, never against the firehose. */
+export const SUBNET_CHANGE_METRIC = "subnet_change";
+
+export interface SubnetChangeCondition {
+  metric: typeof SUBNET_CHANGE_METRIC;
+  netuids: number[];
+  /** Null or absent for every kind. */
+  kinds?: WatchKind[] | null;
+  min_flow_tao?: number;
+  min_move_tao?: number;
+  min_change_pct?: number;
+}
+
+export function isSubnetChangeCondition(
+  condition: unknown,
+): condition is SubnetChangeCondition {
+  return (
+    typeof condition === "object" &&
+    condition !== null &&
+    (condition as { metric?: unknown }).metric === SUBNET_CHANGE_METRIC
+  );
+}
+
 export const ALERT_CONDITION_OPERATORS = new Set([
   "lt",
   "lte",
@@ -128,11 +164,13 @@ function compareAlertCondition(
   }
 }
 
-export interface AlertConditionInput {
+export interface AlertThresholdCondition {
   metric: string;
   operator: string;
   threshold: number;
 }
+export type AlertConditionInput =
+  AlertThresholdCondition | SubnetChangeCondition;
 
 interface ValidationOk<T> {
   ok: true;
@@ -143,6 +181,53 @@ interface ValidationError {
   error: string;
 }
 type ValidationResult<T> = ValidationOk<T> | ValidationError;
+
+/** The thresholds a subnet_change condition may carry, each with its range. */
+const SUBNET_CHANGE_THRESHOLDS = [
+  ["min_flow_tao", 0, MIN_AMOUNT_TAO_CEILING],
+  ["min_move_tao", MIN_MOVE_TAO_FLOOR, MIN_AMOUNT_TAO_CEILING],
+  ["min_change_pct", 0, 1_000_000],
+] as const;
+
+function validateSubnetChangeCondition(
+  input: Record<string, unknown>,
+): ValidationResult<SubnetChangeCondition> {
+  const refuse = (error: string) => ({ ok: false as const, error });
+  const { netuids, kinds } = input;
+  if (
+    !Array.isArray(netuids) ||
+    netuids.length < 1 ||
+    netuids.length > WATCH_NETUIDS_MAX ||
+    !netuids.every((id) => Number.isInteger(id) && id >= 0 && id <= 65535)
+  )
+    return refuse(
+      `\`condition.netuids\` must list 1 to ${WATCH_NETUIDS_MAX} subnet ids.`,
+    );
+  if (
+    kinds != null &&
+    (!Array.isArray(kinds) ||
+      kinds.length < 1 ||
+      !kinds.every((kind) => WATCH_CHANGE_KINDS.includes(kind)))
+  )
+    return refuse(
+      `\`condition.kinds\`, when provided, must be drawn from: ${WATCH_CHANGE_KINDS.join(", ")}.`,
+    );
+  const condition: SubnetChangeCondition = {
+    metric: SUBNET_CHANGE_METRIC,
+    netuids: [...new Set(netuids as number[])],
+    ...(kinds == null ? {} : { kinds: [...new Set(kinds as WatchKind[])] }),
+  };
+  for (const [name, min, max] of SUBNET_CHANGE_THRESHOLDS) {
+    const value = input[name];
+    if (value === undefined) continue;
+    if (typeof value !== "number" || !(value >= min && value <= max))
+      return refuse(
+        `\`condition.${name}\` must be a number from ${min} to ${max}.`,
+      );
+    condition[name] = value;
+  }
+  return { ok: true, value: condition };
+}
 
 // Validates the optional `condition` sub-object of a create/update body.
 // `undefined` (the field wasn't provided) is valid and yields `null` --
@@ -158,10 +243,11 @@ function validateAlertCondition(
     };
   }
   const obj = input as Record<string, unknown>;
+  if (isSubnetChangeCondition(obj)) return validateSubnetChangeCondition(obj);
   if (!ALERT_CONDITION_METRICS.has(obj.metric as string)) {
     return {
       ok: false,
-      error: `\`condition.metric\` must be one of: ${[...ALERT_CONDITION_METRICS].join(", ")}.`,
+      error: `\`condition.metric\` must be one of: ${[...ALERT_CONDITION_METRICS, SUBNET_CHANGE_METRIC].join(", ")}.`,
     };
   }
   if (!ALERT_CONDITION_OPERATORS.has(obj.operator as string)) {
@@ -390,6 +476,20 @@ export function validateAlertTriggerInput(
   const conditionResult = validateAlertCondition(body.condition);
   if (!conditionResult.ok) return conditionResult;
   const condition = conditionResult.value;
+  if (
+    isSubnetChangeCondition(condition) &&
+    (netuid !== null ||
+      eventKind ||
+      account ||
+      minAmountTao !== null ||
+      tableFilter)
+  ) {
+    return {
+      ok: false,
+      error:
+        "A subnet_change condition names its own subnets and thresholds; leave table_filter, netuid, event_kind, account and min_amount_tao out.",
+    };
+  }
 
   // #8375: pause/resume. Defaults to true (matching
   // alert_triggers.active's own NOT NULL DEFAULT true) so CREATE
@@ -471,6 +571,7 @@ export function triggerMatchesEvent(
   metricSnapshot: AlertMetricSnapshot | null = null,
 ): boolean {
   if (!payload || typeof payload !== "object") return false;
+  if (isSubnetChangeCondition(trigger.condition)) return false;
   if (
     trigger.tableFilter &&
     !trigger.tableFilter.includes(payload.table as string)

@@ -340,6 +340,7 @@ import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
 import { delegationReturns } from "./delegation-returns.ts";
 import { subnetChanges } from "./subnet-changes.ts";
+import { watchlistChanges } from "./watch-changes.ts";
 import {
   buildChainSubnetLifecycle,
   buildSubnetLifecycle,
@@ -1064,6 +1065,7 @@ import type {
   QueryAlpha_Pool_HistoryArgs,
   QueryChain_Subnet_ChangesArgs,
   QueryDelegation_ReturnsArgs,
+  QueryWatchlist_ChangesArgs,
   QueryChain_Subnet_LifecycleArgs,
   QuerySubnet_LifecycleArgs,
   QuerySubnet_Hyperparameters_HistoryArgs,
@@ -2660,6 +2662,15 @@ const rootValue = {
     // Dispatch checks individual bounds. The shared reader also checks
     // relationships between bounds and continuation keys.
     const result = await subnetChanges(context.env, args);
+    if (result.error) throw routeInputError(result.error.message);
+    return result.data;
+  },
+
+  async watchlist_changes(
+    args: QueryWatchlist_ChangesArgs,
+    context: GqlContext,
+  ) {
+    const result = await watchlistChanges(context.env, args);
     if (result.error) throw routeInputError(result.error.message);
     return result.data;
   },

@@ -748,6 +748,22 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/chain/watchlist-changes?netuids=1,7&limit=5",
+    (body) => {
+      assert.deepEqual(body.data.netuids, [1, 7]);
+      assert.equal(body.data.limit, 5);
+      assert.equal(body.data.sources.length, 5);
+      assert.equal(body.data.entries.length <= 5, true);
+      // Nothing read is never "nothing changed".
+      if (
+        body.data.sources.every(
+          (source: Row) => source.status === "unavailable",
+        )
+      )
+        assert.equal(body.data.total, null);
+    },
+  ],
+  [
     "/api/v1/chain/subnet-lifecycle?limit=5",
     (body) => {
       assert.equal(Array.isArray(body.data.entries), true);

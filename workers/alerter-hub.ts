@@ -22,9 +22,11 @@
 // now (burst rate-limiting), never how each channel's request is shaped.
 import {
   ALERT_DELIVERY_RESPONSE_SNIPPET_MAX_BYTES,
+  isSubnetChangeCondition,
   triggerMatchesEvent,
   type AlertConditionInput,
 } from "../src/alert-triggers.ts";
+import { subnetChangePayload } from "../src/alert-change-payload.ts";
 import {
   recordExceptionEvent,
   recordUsageEvent,
@@ -42,6 +44,7 @@ import {
   type PushSubscriptionKeys,
 } from "../src/web-push.ts";
 import { buildPushNotificationPayload } from "../src/web-push-payload.ts";
+import { AlertChangesDueResponseSchema } from "../schemas-src/alert-change-wire.ts";
 import {
   AlertTriggerRowSchema,
   AlertTriggersActiveResponseSchema,
@@ -147,6 +150,14 @@ const ALERT_DELIVERY_TIMEOUT_MS = 8000;
 // fan-out (see evaluate() below) rather than adding to its latency, so a
 // generous bound here would only cost something on the failure path.
 export const ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS = 3000;
+
+// The subnet-change watch: how often the evaluator asks what each
+// `subnet_change` trigger is owed, and how long that read may take. The read
+// and the deliveries ride on different block pings, because one ping is
+// abandoned after 15 s (ALERTER_HUB_EVALUATE_TIMEOUT_MS) and an outcome that
+// is never recorded would be sent twice.
+export const SUBNET_CHANGE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+export const SUBNET_CHANGE_READ_TIMEOUT_MS = 12_000;
 
 // The I/O shell around src/alert-delivery.ts's pure request builders --
 // constructor-injectable (see AlerterHub below) rather than a hardcoded
@@ -483,6 +494,8 @@ export class AlerterHub implements DurableObject {
   metricSnapshot: MetricSnapshot;
   loadingPromise: Promise<void> | null;
   lastDeliveredAt: Map<string, number>;
+  changesReadAt: number;
+  owedChanges: { trigger: Trigger; payload: Record<string, unknown> }[];
 
   constructor(
     state: AlerterHubState,
@@ -515,6 +528,8 @@ export class AlerterHub implements DurableObject {
     // reconstruction is never wrongly rate-limited; the opposite failure
     // (permanently under-limiting) would be the unsafe direction here.
     this.lastDeliveredAt = new Map();
+    this.changesReadAt = 0;
+    this.owedChanges = [];
   }
 
   isTriggerCacheStale(): boolean {
@@ -623,7 +638,12 @@ export class AlerterHub implements DurableObject {
     // existing/fixed-field-only deployment's refresh cycle exactly as cheap
     // as it already was: one Postgres round trip, not two, unless a
     // predicate trigger genuinely exists to justify the second one.
-    if (this.triggers.some((trigger) => trigger.condition)) {
+    if (
+      this.triggers.some(
+        (trigger) =>
+          trigger.condition && !isSubnetChangeCondition(trigger.condition),
+      )
+    ) {
       await this.refreshMetricSnapshot();
     }
   }
@@ -977,6 +997,121 @@ export class AlerterHub implements DurableObject {
     };
   }
 
+  // One step of the subnet-change watch, driven by the block pings: read what
+  // is owed, then on the next ping send it. What was sent is remembered by the
+  // data tier (src/alert-changes.ts), never here, so a restart between the two
+  // steps only reads again.
+  async sweepSubnetChanges(payload: unknown): Promise<void> {
+    const table = (payload as { table?: unknown } | null)?.table;
+    if (
+      table !== "blocks" ||
+      !this.env.DATA_API ||
+      !this.env.ALERT_TRIGGERS_INTERNAL_TOKEN
+    )
+      return;
+    if (this.owedChanges.length > 0) {
+      const owed = this.owedChanges;
+      this.owedChanges = [];
+      await this.deliverSubnetChanges(owed);
+      return;
+    }
+    if (
+      Date.now() - this.changesReadAt < SUBNET_CHANGE_SWEEP_INTERVAL_MS ||
+      !this.triggers.some((trigger) =>
+        isSubnetChangeCondition(trigger.condition),
+      )
+    )
+      return;
+    this.changesReadAt = Date.now();
+    try {
+      const response = await this.env.DATA_API.fetch(
+        "https://data-api.internal/api/v1/internal/alert-triggers/changes",
+        {
+          headers: {
+            "x-alert-triggers-internal-token":
+              this.env.ALERT_TRIGGERS_INTERNAL_TOKEN,
+          },
+          signal: AbortSignal.timeout(SUBNET_CHANGE_READ_TIMEOUT_MS),
+        },
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { due } = AlertChangesDueResponseSchema.parse(
+        await response.json(),
+      );
+      // A trigger paused since the list was cached is not in it.
+      this.owedChanges = due.flatMap((row) => {
+        const trigger = this.triggers.find((one) => one.id === row.trigger_id);
+        return trigger ? [{ trigger, payload: subnetChangePayload(row) }] : [];
+      });
+    } catch (error) {
+      console.error("subnet-change watch read failed:", error);
+      this.emitTelemetry({
+        route: "alerter-hub:subnet-changes",
+        ok: false,
+        durationMs: Date.now() - this.changesReadAt,
+      });
+    }
+  }
+
+  private async deliverSubnetChanges(
+    owed: AlerterHub["owedChanges"],
+  ): Promise<void> {
+    const deliveredAt = Date.now();
+    const records = await mapBounded(
+      owed,
+      ALERT_DELIVERY_CONCURRENCY,
+      async ({ trigger, payload }) => {
+        let outcome: AlertDeliveryOutcome = {
+          success: false,
+          statusCode: null,
+          responseSnippet: null,
+        };
+        try {
+          await this.deliver(trigger, payload, this.env, undefined, {
+            onOutcome: (result) => {
+              outcome = result;
+            },
+          });
+        } catch {
+          // No response arrived: the outcome above, and another attempt later.
+        }
+        await this.settleSubnetChange(trigger.id, outcome.success);
+        return { triggerId: trigger.id, deliveredAt, ...outcome };
+      },
+    );
+    await Promise.all([
+      this.writeBackDeliveryLog(records),
+      this.writeBackMatchCounts(
+        records.filter((row) => row.success).map((row) => row.triggerId),
+      ),
+    ]);
+  }
+
+  /** Tell the data tier what became of one delivery. Unrecorded, it is owed
+   * again: a repeat with the same change ids, never a lost one. */
+  private async settleSubnetChange(
+    triggerId: string,
+    delivered: boolean,
+  ): Promise<void> {
+    try {
+      await this.env.DATA_API!.fetch(
+        "https://data-api.internal/api/v1/internal/alert-triggers/changes",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-alert-triggers-internal-token": this.env
+              .ALERT_TRIGGERS_INTERNAL_TOKEN as string,
+          },
+          body: JSON.stringify({ trigger_id: triggerId, delivered }),
+          signal: AbortSignal.timeout(ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS),
+        },
+      );
+    } catch (error) {
+      console.error("subnet-change outcome not recorded:", error);
+    }
+  }
+
   /**
    * Fire-and-forget telemetry. A Durable Object has no ExecutionContext, so
    * this uses DurableObjectState.waitUntil where the runtime provides it and
@@ -1021,6 +1156,7 @@ export class AlerterHub implements DurableObject {
       // what the firehose does about it, which must not change.
       try {
         const result = await this.evaluate(payload);
+        await this.sweepSubnetChanges(payload);
         return new Response(JSON.stringify(result), {
           status: 200,
           headers: { "content-type": "application/json" },

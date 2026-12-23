@@ -3106,17 +3106,32 @@
             "account": "example",
             "active": false,
             "channel": "example",
-            "created_at": "2026-06-01T00:00:00.000Z",
+            "condition": {
+              "kinds": [
+                "registered"
+              ],
+              "metric": "subnet_change",
+              "min_change_pct": 0.5,
+              "min_flow_tao": 0.5,
+              "min_move_tao": 0.5,
+              "netuids": [
+                7
+              ]
+            },
+            "created_at": 1,
             "destination": "example",
             "event_kind": "example",
             "id": "example",
-            "last_matched_at": "2026-06-01T00:00:00.000Z",
+            "last_matched_at": 1,
             "match_count": 1,
             "min_amount_tao": 0.5,
             "name": "Example Subnet",
             "netuid": 7,
-            "table_filter": "example",
-            "updated_at": "2026-06-01T00:00:00.000Z"
+            "owner_ss58": "example",
+            "table_filter": [
+              "example"
+            ],
+            "updated_at": 1
           },
           "meta": {
             "artifact_path": "example",
@@ -20279,6 +20294,96 @@
           "schema_version": 1
         }
       },
+      "WatchlistChangesArtifactResponse": {
+        "value": {
+          "data": {
+            "by_kind": [
+              {
+                "count": 1,
+                "kind": "registered"
+              }
+            ],
+            "entries": [
+              {
+                "account": "example",
+                "amount_tao": 0.5,
+                "at": "2026-06-01T00:00:00.000Z",
+                "block": 5000000,
+                "change_pct": 0.5,
+                "changes": [
+                  {
+                    "after": "example",
+                    "before": "example",
+                    "field": "example"
+                  }
+                ],
+                "counterparty": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy",
+                "evidence": "exact",
+                "first_observed_block": 5000000,
+                "from_at": "2026-06-01T00:00:00.000Z",
+                "from_block": 5000000,
+                "id": "example",
+                "kind": "registered",
+                "netuid": 7,
+                "registered_at_block": 5000000,
+                "source_url": "https://api.metagraph.sh/example"
+              }
+            ],
+            "limit": 1,
+            "netuids": [
+              7
+            ],
+            "next_cursor": "example",
+            "schema_version": 1,
+            "since": "2026-06-01T00:00:00.000Z",
+            "sources": [
+              {
+                "note": "example",
+                "source": "registry",
+                "status": "measured",
+                "through": "2026-06-01T00:00:00.000Z"
+              }
+            ],
+            "thresholds": {
+              "min_change_pct": 0.5,
+              "min_flow_tao": 0.5,
+              "min_move_tao": 0.5
+            },
+            "total": 1,
+            "until": "2026-06-01T00:00:00.000Z"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "WebhookSubscriptionArtifactResponse": {
         "value": {
           "data": {
@@ -29117,10 +29222,107 @@
           "channel": {
             "type": "string"
           },
+          "condition": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kinds": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "enum": [
+                                "registered",
+                                "reregistered",
+                                "deregistered",
+                                "owner_changed",
+                                "rebranded",
+                                "repository_changed",
+                                "identity_changed",
+                                "take_changed",
+                                "holder_moved",
+                                "net_flow",
+                                "liquidity_changed",
+                                "emission_changed"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "metric": {
+                        "const": "subnet_change",
+                        "type": "string"
+                      },
+                      "min_change_pct": {
+                        "type": "number"
+                      },
+                      "min_flow_tao": {
+                        "type": "number"
+                      },
+                      "min_move_tao": {
+                        "type": "number"
+                      },
+                      "netuids": {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "metric",
+                      "netuids"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "metric": {
+                        "type": "string"
+                      },
+                      "operator": {
+                        "type": "string"
+                      },
+                      "threshold": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "metric",
+                      "operator",
+                      "threshold"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "description": "Epoch milliseconds.",
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "destination": {
@@ -29136,9 +29338,16 @@
             "type": "string"
           },
           "last_matched_at": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "description": "Epoch milliseconds.",
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "match_count": {
@@ -29170,16 +29379,37 @@
               }
             ]
           },
-          "table_filter": {
+          "owner_ss58": {
+            "description": "The wallet address that created it, if one did.",
             "type": [
               "string",
               "null"
             ]
           },
+          "table_filter": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "updated_at": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "description": "Epoch milliseconds.",
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -83872,6 +84102,383 @@
         ],
         "type": "object"
       },
+      "WatchChange": {
+        "additionalProperties": false,
+        "description": "One change on one watched subnet.",
+        "properties": {
+          "account": {
+            "description": "The account that moved stake, or the validator's hotkey.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount_tao": {
+            "description": "Signed: positive into the subnet's stake.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "block": {
+            "description": "Where it happened, or the end of a measured period.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "change_pct": {
+            "description": "Percent change of a measured value; null from 0.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "changes": {
+            "items": { "$ref": "#/components/schemas/WatchChangeField" },
+            "type": "array"
+          },
+          "counterparty": {
+            "description": "The account that received transferred stake.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "description": "exact: this block. first_observed: seen changed by this block. measured: the difference between two readings.",
+            "enum": [
+              "exact",
+              "first_observed",
+              "measured"
+            ],
+            "type": "string"
+          },
+          "first_observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earlier reading of a measured change."
+          },
+          "id": {
+            "description": "Stable for the same change across reads and deliveries. Use it to ignore a repeat.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "registered",
+              "reregistered",
+              "deregistered",
+              "owner_changed",
+              "rebranded",
+              "repository_changed",
+              "identity_changed",
+              "take_changed",
+              "holder_moved",
+              "net_flow",
+              "liquidity_changed",
+              "emission_changed"
+            ],
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnet registration the change belongs to. A reused netuid has another."
+          },
+          "source_url": {
+            "description": "The explorer page of the evidence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "netuid",
+          "registered_at_block",
+          "kind",
+          "block",
+          "at",
+          "evidence",
+          "first_observed_block",
+          "from_block",
+          "from_at",
+          "account",
+          "counterparty",
+          "amount_tao",
+          "change_pct",
+          "changes",
+          "source_url"
+        ],
+        "type": "object"
+      },
+      "WatchChangeField": {
+        "additionalProperties": false,
+        "description": "One value before and after. Numbers are decimal text.",
+        "properties": {
+          "after": {
+            "description": "Null when removed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "description": "Null when unset, or not known, before the change.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field": {
+            "description": "What changed, such as owner_coldkey, take or liquidity_tao.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "WatchKindCount": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "registered",
+              "reregistered",
+              "deregistered",
+              "owner_changed",
+              "rebranded",
+              "repository_changed",
+              "identity_changed",
+              "take_changed",
+              "holder_moved",
+              "net_flow",
+              "liquidity_changed",
+              "emission_changed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count"
+        ],
+        "type": "object"
+      },
+      "WatchlistChangesArtifact": {
+        "additionalProperties": false,
+        "description": "What changed on a set of subnets, newest first: registrations, owners, names, repositories, validator take, large stake movements, net flow, liquidity and emission.",
+        "properties": {
+          "by_kind": {
+            "items": { "$ref": "#/components/schemas/WatchKindCount" },
+            "type": "array"
+          },
+          "entries": {
+            "items": { "$ref": "#/components/schemas/WatchChange" },
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "netuids": {
+            "items": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "sources": {
+            "items": { "$ref": "#/components/schemas/WatchSource" },
+            "type": "array"
+          },
+          "thresholds": {
+            "additionalProperties": false,
+            "properties": {
+              "min_change_pct": {
+                "type": "number"
+              },
+              "min_flow_tao": {
+                "type": "number"
+              },
+              "min_move_tao": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "min_flow_tao",
+              "min_move_tao",
+              "min_change_pct"
+            ],
+            "type": "object"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Matches in the sources that were read, before pagination. Null when none was."
+          },
+          "until": {
+            "description": "The resolved end. Repeat it with next_cursor so every page reads one range.",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuids",
+          "since",
+          "until",
+          "thresholds",
+          "sources",
+          "total",
+          "by_kind",
+          "entries",
+          "limit",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "WatchSource": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "What a partial read leaves out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "enum": [
+              "registry",
+              "stake_events",
+              "validator_takes",
+              "stake_flows",
+              "daily_pools"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "partial: read, but not for every subnet or the whole range. unavailable: not read, so its changes are unknown.",
+            "enum": [
+              "measured",
+              "partial",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "through": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest instant the source covers; null when unavailable."
+          }
+        },
+        "required": [
+          "source",
+          "status",
+          "through",
+          "note"
+        ],
+        "type": "object"
+      },
       "WebhookSubscriptionArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -101958,6 +102565,236 @@
           }
         },
         "summary": "Fetch network-wide validator-set turnover",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/chain/watchlist-changes": {
+      "get": {
+        "description": "What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, removals, owners, names, repositories, validator take, large stake movements, net stake flow, liquidity and emission. Set the thresholds that make a change worth listing. Each entry gives its block, time, before and after values, subnet registration and whether the block is exact, first observed or measured between two readings. sources says how far each source was read, so an empty list is only no change where every source is measured. Stake moved between keys inside one subnet is not a flow.",
+        "operationId": "watchlistChanges",
+        "parameters": [
+          {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated subnet ids to watch, 1 to 64 of them, each 0-65535.",
+            "in": "query",
+            "name": "netuids",
+            "required": true,
+            "schema": {
+              "maxLength": 383,
+              "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated change kinds. Every kind when omitted: registered, reregistered, deregistered, owner_changed, rebranded, repository_changed, identity_changed, take_changed, holder_moved, net_flow, liquidity_changed, emission_changed.",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "maxLength": 400,
+              "pattern": "^[a-z_]+(,[a-z_]+)*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Earliest instant, including the offset. Defaults to 24 hours before until, and spans 7 days at most. Must not be later than the range's upper bound.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Latest instant, including the offset. Defaults to now. Must not be earlier than the range's lower bound.",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Smallest net stake flow to list, in TAO either way. Defaults to 100.",
+            "in": "query",
+            "name": "min_flow_tao",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Smallest single stake movement to list, in TAO, 10 at least. Defaults to 100.",
+            "in": "query",
+            "name": "min_move_tao",
+            "required": false,
+            "schema": {
+              "minimum": 10,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Smallest liquidity or emission change to list, in percent either way. Defaults to 10.",
+            "in": "query",
+            "name": "min_change_pct",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Pass next_cursor verbatim, with the same filters and the until the first page returned.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 39,
+              "pattern": "^\\d+\\.\\d+\\.\\d+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "WatchlistChangesArtifactResponse": { "$ref": "#/components/examples/WatchlistChangesArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/WatchlistChangesArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "payment-response": { "$ref": "#/components/headers/X402PaymentResponse" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/X402PaymentRequired" }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": { "$ref": "#/components/headers/X402PaymentRequired" }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": { "$ref": "#/components/headers/X402RetryAfter" }
+            }
+          }
+        },
+        "summary": "List what changed across a watchlist",
         "tags": [
           "chain",
           "analytics"

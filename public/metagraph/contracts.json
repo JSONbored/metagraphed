@@ -1566,6 +1566,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, removals, owners, names, repositories, validator take, large stake movements, net stake flow, liquidity and emission. Set the thresholds that make a change worth listing. Each entry gives its block, time, before and after values, subnet registration and whether the block is exact, first observed or measured between two readings. sources says how far each source was read, so an empty list is only no change where every source is measured. Stake moved between keys inside one subnet is not a flow.",
+      "id": "watchlist-changes",
+      "path": "/metagraph/chain/watchlist-changes.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/WatchlistChangesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Network-wide registration/deregistration feed across every subnet (#10263), newest first, served live from the subnet_lifecycle Neon table at /api/v1/chain/subnet-lifecycle; pass ?format=csv to download the page as CSV (no static file).",
       "id": "chain-subnet-lifecycle",
       "path": "/metagraph/chain/subnet-lifecycle.json",
@@ -3728,7 +3739,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 243,
+    "mainnet_only_route_count": 244,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

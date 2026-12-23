@@ -68,6 +68,17 @@ import {
   RETURN_WINDOWS,
 } from "../src/delegation-returns.ts";
 import { CHANGE_LIMIT, CHANGE_MAX } from "../src/subnet-changes.ts";
+import {
+  DEFAULT_MIN_CHANGE_PCT,
+  DEFAULT_MIN_FLOW_TAO,
+  DEFAULT_MIN_MOVE_TAO,
+  MIN_MOVE_TAO_FLOOR,
+  WATCH_CHANGE_LIMIT,
+  WATCH_CHANGE_MAX,
+  WATCH_NETUIDS_MAX,
+} from "../src/watch-change-limits.ts";
+import { NETUID_LIST_PATTERN } from "../src/route-limits.ts";
+import { WATCH_CHANGE_KINDS } from "./routes/watchlist-changes.ts";
 import { TIMELINE_KINDS } from "../src/subnet-timeline.ts";
 import { z } from "zod";
 
@@ -2137,6 +2148,76 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         .meta({ examples: ["9722595.92.0"] })
         .optional(),
       limit: limitSchema(CHANGE_MAX, CHANGE_LIMIT).optional(),
+    }),
+  "/api/v1/chain/watchlist-changes": () =>
+    z.object({
+      netuids: z
+        .string()
+        .max(WATCH_NETUIDS_MAX * 6 - 1)
+        .regex(NETUID_LIST_PATTERN)
+        .describe(
+          `Comma-separated subnet ids to watch, 1 to ${WATCH_NETUIDS_MAX} of them, each 0-65535.`,
+        )
+        .meta({ examples: ["1,7,64"] }),
+      kinds: z
+        .string()
+        .max(400)
+        .regex(/^[a-z_]+(,[a-z_]+)*$/)
+        .describe(
+          `Comma-separated change kinds. Every kind when omitted: ${WATCH_CHANGE_KINDS.join(", ")}.`,
+        )
+        .meta({ examples: ["deregistered,owner_changed,net_flow"] })
+        .optional(),
+      since: z.iso
+        .datetime({ offset: true })
+        .describe(
+          "Earliest instant, including the offset. Defaults to 24 hours before until, and spans 7 days at most." +
+            orderingNote("first"),
+        )
+        .meta({ examples: ["2026-12-21T00:00:00Z"] })
+        .optional(),
+      until: z.iso
+        .datetime({ offset: true })
+        .describe(
+          "Latest instant, including the offset. Defaults to now." +
+            orderingNote("last"),
+        )
+        .meta({ examples: ["2026-12-22T00:00:00Z"] })
+        .optional(),
+      min_flow_tao: z
+        .number()
+        .min(0)
+        .describe(
+          `Smallest net stake flow to list, in TAO either way. Defaults to ${DEFAULT_MIN_FLOW_TAO}.`,
+        )
+        .meta({ examples: [DEFAULT_MIN_FLOW_TAO] })
+        .optional(),
+      min_move_tao: z
+        .number()
+        .min(MIN_MOVE_TAO_FLOOR)
+        .describe(
+          `Smallest single stake movement to list, in TAO, ${MIN_MOVE_TAO_FLOOR} at least. Defaults to ${DEFAULT_MIN_MOVE_TAO}.`,
+        )
+        .meta({ examples: [DEFAULT_MIN_MOVE_TAO] })
+        .optional(),
+      min_change_pct: z
+        .number()
+        .min(0)
+        .describe(
+          `Smallest liquidity or emission change to list, in percent either way. Defaults to ${DEFAULT_MIN_CHANGE_PCT}.`,
+        )
+        .meta({ examples: [DEFAULT_MIN_CHANGE_PCT] })
+        .optional(),
+      cursor: z
+        .string()
+        .max(39)
+        .regex(/^\d+\.\d+\.\d+$/)
+        .describe(
+          "Pass next_cursor verbatim, with the same filters and the until the first page returned.",
+        )
+        .meta({ examples: ["9722595.92.0"] })
+        .optional(),
+      limit: limitSchema(WATCH_CHANGE_MAX, WATCH_CHANGE_LIMIT).optional(),
     }),
   // The five-value window, not the 7d/30d the per-UID feed above takes: a
   // SUBNET registers or deregisters a handful of times in its life, so a 7d

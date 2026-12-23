@@ -282,6 +282,7 @@ describe("bounded tool discovery", () => {
     ["subnet emission split history", "get_subnet_emission_split_history"],
     ["who funded my wallet?", "get_account_funding"],
     ["explain my portfolio performance", "get_account_performance"],
+    ["what changed across my watchlist?", "get_watchlist_changes"],
     ["runtime version", "get_runtime"],
     ["transaction receipt", "get_extrinsic"],
     ["wallet balance changes", "get_account_balance_history"],

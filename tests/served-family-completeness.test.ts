@@ -624,6 +624,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/db/state-account-performance.ts",
         symbol: "createStateAccountPerformance",
       },
+      // /chain/watchlist-changes reads state.delegate_takes with the
+      // permits of state.neuron_registrations.
+      {
+        file: "src/db/state-watch-changes.ts",
+        symbol: "createStateWatchChanges",
+      },
       // /accounts/{ss58}/balance reads state.balances.
       {
         file: "src/db/state-balance-days.ts",

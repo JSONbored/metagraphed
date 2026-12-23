@@ -41,6 +41,7 @@ export function isDeliveryRateLimited(
 }
 
 const DISCORD_CONTENT_MAX_LENGTH = 2000; // Discord's own message-content cap
+const TELEGRAM_TEXT_MAX_LENGTH = 4096; // and Telegram's
 
 export interface AlertTrigger {
   id: unknown;
@@ -65,6 +66,7 @@ export interface AlertDeliveryRequest {
 export function formatAlertMessage(
   trigger: AlertTrigger | null | undefined,
   payload: Record<string, unknown> | null | undefined,
+  maxLength = Infinity,
 ): string {
   const parts = [
     trigger?.name
@@ -82,7 +84,14 @@ export function formatAlertMessage(
   if (payload?.block_number !== undefined && payload?.block_number !== null) {
     parts.push(`block=${payload.block_number}`);
   }
-  return parts.join(" ");
+  // A subnet-change delivery names its changes, one a line: whole lines only,
+  // so a channel's limit never cuts the quotes off a chain value.
+  let message = parts.join(" ");
+  for (const line of Array.isArray(payload?.lines) ? payload.lines : []) {
+    if (message.length + line.length >= maxLength) break;
+    message += `\n${line}`;
+  }
+  return message.slice(0, maxLength);
 }
 
 // `trigger.destination` is already validated as a public https:// URL at
@@ -132,10 +141,13 @@ export function buildDiscordDeliveryRequest(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        content: formatAlertMessage(trigger, payload).slice(
-          0,
+        content: formatAlertMessage(
+          trigger,
+          payload,
           DISCORD_CONTENT_MAX_LENGTH,
         ),
+        // A name set on chain must not ping the channel.
+        allowed_mentions: { parse: [] },
       }),
     },
   };
@@ -153,7 +165,7 @@ export function buildTelegramDeliveryRequest(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         chat_id: trigger.destination,
-        text: formatAlertMessage(trigger, payload),
+        text: formatAlertMessage(trigger, payload, TELEGRAM_TEXT_MAX_LENGTH),
       }),
     },
   };
