@@ -62,6 +62,9 @@ interface EvaluationContext {
   addresses: Map<string, Promise<ResolvedAddress[]>>;
 }
 
+/** The longest wait between two tries when the fault is not a held lease. */
+const FAULT_RETRY_MAX_MILLIS = 30_000;
+
 const unavailable = () =>
   new Response(JSON.stringify({ error: "alerter unavailable" }), {
     status: 503,
@@ -74,6 +77,7 @@ const unavailable = () =>
 export async function createNativeAlerter(
   runtime: Pick<PgStoreRuntime, "transaction">,
   requested: NativeAlerterOptions,
+  onRetired: () => void = () => {},
 ) {
   const options = {
     ...requested,
@@ -161,12 +165,15 @@ export async function createNativeAlerter(
       /* Reporting never owns delivery. */
     }
   };
-  const retire = (reason: unknown) => {
+  // A close, or a claim that never served, is quiet. Any other retirement is
+  // handed to the process owner to replace.
+  const retire = (reason: unknown, quiet = false) => {
     if (state !== "ready") return;
     state = "closing";
     clearTimeout(expiry);
     clearTimeout(renewal);
     ownerAbort.abort(reason);
+    if (!quiet) onRetired();
   };
   const assertOwner = () => {
     if (state !== "ready" || performance.now() >= deadline) {
@@ -367,7 +374,7 @@ export async function createNativeAlerter(
     arm(started, acquired, lease);
     scheduleRenew();
   } catch (error) {
-    retire(error);
+    retire(error, true);
     await store.release(lease);
     throw error;
   }
@@ -425,7 +432,7 @@ export async function createNativeAlerter(
     },
     close(): Promise<void> {
       closing ??= (async () => {
-        retire(new Error("Native alerter is closing"));
+        retire(new Error("Native alerter is closing"), true);
         await work.close();
         await leaseTail;
         await Promise.allSettled([...background]);
@@ -460,19 +467,32 @@ export async function createNativeAlerterOwner(
   let stopped = false,
     timer: ReturnType<typeof setTimeout> | undefined,
     wake: (() => void) | undefined;
-  const takeOver = async () => {
-    for (;;) {
+  const start = () =>
+    createNativeAlerter(runtime, options, () => {
+      console.log(JSON.stringify({ event: "native-alerter-retired" }));
+      taking = takeOver("native-alerter-replaced");
+    });
+  const takeOver = async (event: string) => {
+    for (let wait = retryMillis; ;) {
       await new Promise<void>((resolve) => {
         wake = resolve;
-        timer = setTimeout(resolve, retryMillis);
+        timer = setTimeout(resolve, wait);
       });
       if (stopped) return;
       try {
-        current = await createNativeAlerter(runtime, options);
-        console.log(JSON.stringify({ event: "native-alerter-taken-over" }));
+        // A retired evaluator drains and gives its lease back before the next
+        // claim. If its release fails, each try asks again, and the lease it
+        // could not give back lapses on its own.
+        await current?.close();
+        current = await start();
+        console.log(JSON.stringify({ event }));
         return;
       } catch (error) {
-        if (error instanceof NativeLeaseHeldError) continue;
+        if (error instanceof NativeLeaseHeldError) {
+          wait = retryMillis;
+          continue;
+        }
+        wait = Math.min(wait * 2, FAULT_RETRY_MAX_MILLIS);
         try {
           options.onBackgroundError(error);
         } catch {
@@ -482,15 +502,18 @@ export async function createNativeAlerterOwner(
     }
   };
   try {
-    current = await createNativeAlerter(runtime, options);
+    current = await start();
   } catch (error) {
     if (!(error instanceof NativeLeaseHeldError)) throw error;
     console.log(JSON.stringify({ event: "native-alerter-standby" }));
-    taking = takeOver();
+    taking = takeOver("native-alerter-taken-over");
   }
   return {
     get state(): NativeAlerter["state"] {
-      return current?.state ?? (stopped ? "closed" : "closing");
+      // A retired evaluator is being replaced: this owner is not closed.
+      if (current && (stopped || current.state === "ready"))
+        return current.state;
+      return stopped ? "closed" : "closing";
     },
     fetch: async (request: Request): Promise<Response> =>
       current ? current.fetch(request) : unavailable(),

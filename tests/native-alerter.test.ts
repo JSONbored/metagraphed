@@ -941,3 +941,78 @@ test("closing a standing-by alerter leaves the holder its lease, and other first
   await alone.close();
   assert.equal(alone.state, "closed");
 });
+
+test("an alerter that loses its lease is replaced once the lease is free", async () => {
+  const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+  const f = fixture({ renewIntervalMillis: 5 });
+  const service = await createNativeAlerterOwner({ transaction }, f.options, 5);
+  assert.equal(service.state, "ready");
+  await db.exec(
+    "UPDATE realtime.alerter_owner SET owner_token=gen_random_uuid()," +
+      "lease_until_ms=floor(extract(epoch FROM clock_timestamp())*1000)::bigint+60000",
+  );
+  const other = await owner();
+  await vi.waitFor(() => assert.equal(service.state, "closing"));
+  assert.equal((await service.fetch(request())).status, 503);
+  // The retired evaluator's release never clears another holder's lease.
+  assert.equal(await owner(), other);
+  await db.exec(
+    "UPDATE realtime.alerter_owner SET owner_token=NULL,lease_until_ms=0",
+  );
+  await vi.waitFor(() => assert.equal(service.state, "ready"));
+  assert.equal((await service.fetch(request())).status, 200);
+  assert.notEqual(await owner(), other);
+  await service.close();
+  assert.equal(service.state, "closed");
+  assert.equal(await owner(), null);
+  assert.deepEqual(
+    logged.mock.calls.map(([line]) => JSON.parse(line as string).event),
+    ["native-alerter-retired", "native-alerter-replaced"],
+  );
+});
+
+test("an alerter retired by a storage fault gives its lease back and claims it again", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  let failing = false;
+  const f = fixture({ renewIntervalMillis: 5 });
+  const service = await createNativeAlerterOwner(
+    {
+      transaction: (callback, options) =>
+        failing
+          ? Promise.reject(new Error("storage unavailable"))
+          : transaction(callback, options),
+    },
+    f.options,
+    5,
+  );
+  const held = await owner();
+  failing = true;
+  // The renewal fails and retires it, then its release fails too.
+  await vi.waitFor(() => assert.ok(f.errors.length >= 2));
+  assert.equal(service.state, "closing");
+  assert.equal(await owner(), held);
+  failing = false;
+  // Its lease had a minute left, so only a second release lets it back in.
+  await vi.waitFor(() => assert.equal(service.state, "ready"));
+  assert.notEqual(await owner(), held);
+  assert.equal((await service.fetch(request())).status, 200);
+  await service.close();
+  assert.equal(await owner(), null);
+});
+
+test("closing an alerter whose lost lease is not back yet stops the claims", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const service = await createNativeAlerterOwner(
+    { transaction },
+    fixture({ renewIntervalMillis: 5 }).options,
+    60000,
+  );
+  await db.exec(
+    "UPDATE realtime.alerter_owner SET owner_token=gen_random_uuid()",
+  );
+  const other = await owner();
+  await vi.waitFor(() => assert.equal(service.state, "closing"));
+  await service.close();
+  assert.equal(service.state, "closed");
+  assert.equal(await owner(), other);
+});
