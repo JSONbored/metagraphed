@@ -128,7 +128,7 @@ export function createNativeAlertOutbound(
         );
         // Answered in full: whatever ends from here, the receiver has it, and
         // calling it a failure would send it again.
-        await connection.close();
+        await connection.close().catch(() => destroy());
         finished = true;
         return result;
       } finally {

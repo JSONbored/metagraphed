@@ -978,7 +978,7 @@ test("an abandoned block costs no attempt to what it did not send", async () => 
   gate.resolve();
   await abandoned;
   assert.deepEqual(sent, ids.slice(0, 2));
-  assert.deepEqual(recorded, []);
+  assert.equal(recorded.length, 0);
   await service.fetch(block());
   assert.deepEqual(sent, ids);
   // The two that were answered are delivered, and the three that never left
@@ -1083,7 +1083,7 @@ test("an alert sent as the lease is lost is recorded by the evaluator that follo
   await service.fetch(block());
   await service.fetch(block());
   assert.deepEqual(sent, ["1"]);
-  assert.deepEqual(recorded, []);
+  assert.equal(recorded.length, 0);
   await vi.waitFor(() => assert.equal(service.state, "ready"));
   await vi.waitFor(async () => {
     await service.fetch(block());
