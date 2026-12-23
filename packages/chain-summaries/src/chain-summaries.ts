@@ -72,6 +72,7 @@ function fmtNumber(value: unknown): string | null {
 type CallTemplate = (args: unknown, ctx: SummaryContext) => string | null;
 
 /** `{signer} <verb> {amount} <prep> {hotkey} on SN{netuid}` -- shared by every stake add/remove call, which all carry the same (hotkey, netuid, amount) core regardless of their `_limit`/`_full_limit` suffix. */
+/* @__NO_SIDE_EFFECTS__ */
 function stakeMoveTemplate(verb: string, prep: string, amountKey: string): CallTemplate {
   return (callArgs, ctx) => {
     const netuid = subnetLabel(callArgValue(callArgs, "netuid"));
@@ -88,6 +89,7 @@ function stakeMoveTemplate(verb: string, prep: string, amountKey: string): CallT
   };
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 function transferTemplate(verb: string): CallTemplate {
   return (callArgs, ctx) => {
     const amount = amountLabel(callArgValue(callArgs, "value"));
@@ -97,6 +99,7 @@ function transferTemplate(verb: string): CallTemplate {
   };
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 function timelockedWeightsTemplate(): CallTemplate {
   return (callArgs, ctx) => {
     const netuid = subnetLabel(callArgValue(callArgs, "netuid"));
@@ -203,6 +206,7 @@ function describeInner(call: DecodedCall | null, ctx: SummaryContext): string {
 }
 
 // Describe the request separately from its outcome. A signed call may fail.
+/* @__NO_SIDE_EFFECTS__ */
 function lendingRequest(action: string): CallTemplate {
   return (args, ctx) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
@@ -240,6 +244,9 @@ function positionLimit(args: unknown): string | null {
   return `${limit} open Lending ${limit === 1n ? "position" : "positions"} per account`;
 }
 
+// The two tables below call these factories while the module loads. Each factory
+// is marked free of side effects, so a bundler can drop both tables from a page
+// that imports only another helper of this package.
 const CALL_TEMPLATES: Record<string, CallTemplate> = {
   "AdminUtils.sudo_enable_flow_gate": (args) =>
     args && typeof args === "object" && Object.keys(args).length === 0
@@ -505,6 +512,7 @@ function positionalNetuid(value: unknown): string | null {
 }
 
 /** `{who} <verb> {amount}` for the many single-account balance-delta events. */
+/* @__NO_SIDE_EFFECTS__ */
 function amountOnlyEvent(verb: string): EventTemplate {
   return (args) => {
     const s = summarizeChainEvent(args);
@@ -517,6 +525,7 @@ function amountOnlyEvent(verb: string): EventTemplate {
 }
 
 /** A plain "<something happened> for SN{netuid}" event with no amount. */
+/* @__NO_SIDE_EFFECTS__ */
 function netuidOnlyEvent(sentence: string): EventTemplate {
   return (args) => {
     const s = summarizeChainEvent(args);
@@ -529,6 +538,7 @@ function netuidOnlyEvent(sentence: string): EventTemplate {
  * positional shape shared by StakeAdded/StakeRemoved (confirmed live), read
  * by index since neither has field names on the wire.
  */
+/* @__NO_SIDE_EFFECTS__ */
 function positionalStakeEvent(verb: string): EventTemplate {
   return (args) => {
     const a = asPositionalArgs(args);
@@ -543,6 +553,7 @@ function positionalStakeEvent(verb: string): EventTemplate {
 
 // No single transfer amount represents a loan. The raw payload retains
 // principal, collateral, refund, interest and their respective units.
+/* @__NO_SIDE_EFFECTS__ */
 function lendingEvent(action: string): EventTemplate {
   return (args) => {
     const subnet = nonRootSubnet((args as { netuid?: unknown } | null)?.netuid);
@@ -550,6 +561,7 @@ function lendingEvent(action: string): EventTemplate {
   };
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 function lendingSwitch(mode: string): EventTemplate {
   return (args) => {
     const value = (args as { enabled?: unknown } | null)?.enabled;
@@ -558,6 +570,7 @@ function lendingSwitch(mode: string): EventTemplate {
   };
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 function rootCollateral(action: "locked" | "drawn" | "released"): EventTemplate {
   return (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));

@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Github, Menu, Rss, Search } from "lucide-react";
+import { Menu, Rss, Search } from "lucide-react";
 import {
   API_BASE,
   DEFAULT_DISCORD_URL,
@@ -24,6 +24,7 @@ import {
 import { SettingsPopover, SettingsPanel } from "./settings-popover";
 import { classNames } from "@/lib/metagraphed/format";
 import { CommandPalette, preloadCommandPalette } from "./command-palette";
+import { GithubIcon } from "./github-icon";
 import { NavOmnibox } from "./nav-omnibox";
 import { ApiSourceProvider, useApiSourceCtx } from "@/lib/metagraphed/api-source-context";
 import { DEFINITIONS } from "@/lib/metagraphed/definitions";
@@ -385,7 +386,7 @@ function SiteFooter({ chromeOnly }: { chromeOnly: boolean }) {
               title="Open source on GitHub"
               className="inline-flex items-center justify-center rounded size-8 hover:text-ink-strong hover:bg-layer transition-colors"
             >
-              <Github className="size-4" aria-hidden="true" />
+              <GithubIcon className="size-4" />
             </ExternalLink>
             <ExternalLink
               bare
