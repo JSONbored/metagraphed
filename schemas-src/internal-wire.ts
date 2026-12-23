@@ -34,7 +34,6 @@
 // the one that drifts is always the validator.
 import { z } from "zod";
 import { netuidSchema } from "./query-params.ts";
-import { WatchChangeSchema } from "./routes/watchlist-changes.ts";
 
 /** A session id as the hubs accept it: present and non-empty. */
 const SessionIdSchema = z.string().min(1);
@@ -321,40 +320,6 @@ export const AlertTriggerRowSchema = z
     destination: z.unknown().optional(),
   })
   .catchall(z.unknown());
-
-/** Where one `subnet_change` trigger's deliveries have reached: the instant
- * its event sources were read to, the last whole UTC day judged (epoch ms),
- * and the ids already sent. */
-export const AlertChangeCursorSchema = z.object({
-  since: z.number(),
-  day: z.number(),
-  seen: z.array(z.string()),
-});
-export type AlertChangeCursor = z.infer<typeof AlertChangeCursorSchema>;
-
-/** That cursor in the control store, with the one a delivery in progress will
- * move it to, and how often that delivery has failed. */
-export const AlertChangeRecordSchema = z.object({
-  cursor: AlertChangeCursorSchema,
-  pending: AlertChangeCursorSchema.nullable(),
-  attempts: z.number(),
-});
-export type AlertChangeRecord = z.infer<typeof AlertChangeRecordSchema>;
-
-/** `GET /api/v1/internal/alert-triggers/changes`: what each trigger is owed. */
-const DueSubnetChangesSchema = z.object({
-  trigger_id: z.string(),
-  since: z.string(),
-  until: z.string(),
-  change_count: z.number(),
-  changes: z.array(WatchChangeSchema),
-  // Time no longer readable when the evaluator came back.
-  missed: z.object({ from: z.string(), to: z.string() }).nullable(),
-});
-export type DueSubnetChanges = z.infer<typeof DueSubnetChangesSchema>;
-export const AlertChangesDueResponseSchema = z.object({
-  due: z.array(DueSubnetChangesSchema),
-});
 
 /**
  * `GET /api/v1/internal/alert-triggers-active`.

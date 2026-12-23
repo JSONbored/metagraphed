@@ -1,7 +1,7 @@
 // What a subnet-change alert says. One payload for every channel: a webhook
 // receives the changes whole, a chat or an email one line each, a push the
 // sentence.
-import type { DueSubnetChanges } from "../schemas-src/internal-wire.ts";
+import type { DueSubnetChanges } from "../schemas-src/alert-change-wire.ts";
 import type { WatchChange } from "./watch-changes.ts";
 
 /** The most lines a chat message lists. */

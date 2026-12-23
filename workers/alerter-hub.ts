@@ -44,8 +44,8 @@ import {
   type PushSubscriptionKeys,
 } from "../src/web-push.ts";
 import { buildPushNotificationPayload } from "../src/web-push-payload.ts";
+import { AlertChangesDueResponseSchema } from "../schemas-src/alert-change-wire.ts";
 import {
-  AlertChangesDueResponseSchema,
   AlertTriggerRowSchema,
   AlertTriggersActiveResponseSchema,
   AlerterDeregRiskSnapshotResponseSchema,

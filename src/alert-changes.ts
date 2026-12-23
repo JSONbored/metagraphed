@@ -24,7 +24,7 @@ import {
   type AlertChangeCursor,
   type AlertChangeRecord,
   type DueSubnetChanges,
-} from "../schemas-src/internal-wire.ts";
+} from "../schemas-src/alert-change-wire.ts";
 import type { AlertTriggerRow } from "./alert-state-pg.ts";
 import {
   isSubnetChangeCondition,
