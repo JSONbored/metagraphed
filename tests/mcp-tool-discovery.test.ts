@@ -219,13 +219,32 @@ describe("ranked tool discovery", () => {
   });
 
   test("a question no tool fully matches returns the closest tools", () => {
-    // Nothing mentions "show", so no tool has every term. A tool needs at
-    // least half of them in its name or title; ties keep the catalog's order.
+    // No tool has every term. A tool needs at least half of them in its name
+    // or title; ties keep the catalog's order.
     assert.deepEqual(names("show wallet balance"), ["get_account_balance"]);
     assert.deepEqual(all("show account history balance"), [
       "get_account_balance",
       "get_account_history",
     ]);
+  });
+
+  test("numbers and addresses name the subject, not a capability", () => {
+    assert.deepEqual(searchQueryTerms("subnet 64's yield"), [
+      "subnet",
+      "yield",
+    ]);
+    assert.deepEqual(
+      searchQueryTerms(
+        "balance of 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3".toLowerCase(),
+      ),
+      ["balance"],
+    );
+    assert.deepEqual(searchQueryTerms("64"), ["64"]);
+  });
+
+  test("a full match made of mentions does not hide a tool named for the question", () => {
+    // get_gamma mentions both words in passing; get_subnet is named for one.
+    assert.equal(names("subnet passing")[0], "get_subnet");
   });
 
   test("a description mention cannot stand in for a missing term", () => {
@@ -275,6 +294,19 @@ describe("bounded tool discovery", () => {
     ["TAO removal mode", "get_chain_tokenomics"],
     ["flow gate maturity lambda", "get_emission_pipeline"],
     ["credited flow rank and decay", "get_emission_pipeline"],
+    ["how much TAO does this wallet hold?", "get_account_balance"],
+    ["what is the current TAO price", "get_tao_usd"],
+    ["what is the price of alpha on subnet 64", "get_subnet_economics"],
+    ["is this subnet's API working right now?", "get_subnet_health"],
+    ["how much does it cost to register", "get_subnet_cost_to_participate"],
+    ["show me recent transfers for an address", "get_account_transfers"],
+    ["who are the biggest holders", "get_top_holders"],
+    ["show the latest blocks", "list_blocks"],
+    ["what runtime version is the chain on", "get_runtime"],
+    ["did my transaction succeed", "get_extrinsic"],
+    ["how risky is this subnet's owner", "get_subnet_insider_score"],
+    ["which subnets have an openapi spec", "list_schemas"],
+    ["find an inference API I can call", "find_subnet_for_task"],
   ])("first result for %s", async (query, expected) => {
     const { body, events } = await call("search_tools", {
       query,

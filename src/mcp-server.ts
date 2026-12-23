@@ -15924,8 +15924,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_subnet_surfaces",
-    title: "Get one subnet's curated surfaces",
+    title: "Get one subnet's surfaces document",
     description:
+      "Prefer list_subnet_surfaces: the same rows, with a total and paging. " +
+      "Kept for existing callers. " +
       "Fetch the curated public surfaces for one subnet by netuid: each " +
       "promoted surface with its kind, provider, title, url, and review state. " +
       "The per-subnet view of list_surfaces (the network-wide catalog); pair " +

@@ -13,6 +13,7 @@
 // this same batch (verified via repo-wide $ref grep), so the hand-edited
 // component key becomes fully orphaned.
 import { z } from "zod";
+import { votingWeightSchema } from "../voting-weight.ts";
 import {
   STAKE_CAPITAL_PROVENANCE_OPTIONAL,
   VALIDATOR_ALPHA_STAKE_DESCRIPTION,
@@ -50,6 +51,7 @@ export const ValidatorDetailSubnetSchema = z
       .describe(
         "Legacy field name for observed subnet voting weight from metagraph stake_tao: alpha + tao_weight * root for non-root memberships. Root influence can repeat across subnets. This is not independent alpha principal, cannot be valued as holdings, and must not be summed across subnets.",
       ),
+    voting_weight: votingWeightSchema(),
     registered_at_block: z.int().min(0).nullable(),
     is_immunity_period: z.boolean(),
     axon: z.string().nullable(),

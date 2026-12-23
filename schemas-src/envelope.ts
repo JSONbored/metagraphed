@@ -160,6 +160,12 @@ export const ResponseMetaSchema = z
     // so a caller can tell "watched, nothing there" from "not watched since".
     // Null, or absent, when the horizon cannot be established -- a guessed
     // horizon would be worse than none, because a consumer would trust it.
+    found: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the block, extrinsic or transaction this path names was found. Present on the lookups that answer 200 with a null record for one that was not; other lookups answer 404. A read that failed also carries the x-metagraph-degraded header.",
+      ),
     observed_through: z
       .string()
       .meta({ format: "date-time" })

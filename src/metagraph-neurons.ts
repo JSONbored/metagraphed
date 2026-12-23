@@ -490,6 +490,8 @@ export function formatNeuron(
     emission_tao:
       row.emission_tao == null ? null : round9NonNegative(row.emission_tao),
     stake_tao: row.stake_tao == null ? null : round9NonNegative(row.stake_tao),
+    voting_weight:
+      row.stake_tao == null ? null : round9NonNegative(row.stake_tao),
     registered_at_block:
       row.registered_at_block == null
         ? null
@@ -1035,6 +1037,7 @@ export function buildGlobalValidators(
       // Legacy field name: this is the observed subnet voting weight, not
       // independent native-alpha principal and never an investment denominator.
       stake_alpha: round9OrNull(stake),
+      voting_weight: round9OrNull(stake),
       emission_alpha: round9NonNegative(emission),
       validator_trust: round(trust),
     });

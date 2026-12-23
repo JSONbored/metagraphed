@@ -3,6 +3,7 @@
 // src/validator-history.ts's buildValidatorHistory(), cross-checked against
 // the hand-edited ValidatorHistoryArtifact component it replaces.
 import { z } from "zod";
+import { votingWeightSchema } from "../voting-weight.ts";
 import { DailyHistoryWindowFields } from "../shared.ts";
 
 const ValidatorHistoryPointSchema = z
@@ -43,6 +44,7 @@ const ValidatorHistoryPointSchema = z
       .describe(
         "Legacy field name for observed subnet voting weight from metagraph stake_tao: alpha + tao_weight * root for non-root memberships. Root influence can repeat across subnets. This is not independent alpha principal, cannot be valued as holdings, and must not be summed across subnets.",
       ),
+    voting_weight: votingWeightSchema(),
     emission_alpha: z.number().nullable().optional(),
     validator_trust: z
       .number()

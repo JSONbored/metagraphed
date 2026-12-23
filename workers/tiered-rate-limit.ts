@@ -378,6 +378,7 @@ export async function applyTieredRateLimit(
     costUnits,
     deferQuota,
     minuteCostUnits,
+    anonymousMinuteCostUnits = minuteCostUnits,
     oauthIdentity,
     clientIdentity,
     paidIdentity,
@@ -386,6 +387,8 @@ export async function applyTieredRateLimit(
     costUnits?: number;
     /** A weighted minute debit, also used for the daily quota by default. */
     minuteCostUnits?: number;
+    /** The same debit for a caller with no identity, where it differs. */
+    anonymousMinuteCostUnits?: number;
     /**
      * An ALREADY-VERIFIED OAuth caller and the tier resolved for them
      * (#11562). Supplied by the surface that holds the OAuth context; this
@@ -628,7 +631,9 @@ export async function applyTieredRateLimit(
   if (!limiter?.limit) return { allowed: true, ...anonymous };
   const { success } = await limiter.limit({
     key: `${config.keyPrefix}:${resolveClientIp(request)}`,
-    ...minuteDebit,
+    ...(anonymousMinuteCostUnits === undefined
+      ? {}
+      : { cost: anonymousMinuteCostUnits }),
   });
   return { allowed: success, ...anonymous };
 }

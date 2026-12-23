@@ -692,14 +692,16 @@ describe(
       const admitted = outcomes.find((res) => res.ok)!;
       assert.equal(admitted.headers.get("x-ratelimit-policy"), "60;w=60");
       assert.equal(admitted.headers.has("retry-after"), false);
-      assert.equal((await read("/api/v1/chain-events")).status, 429);
+      // The export leaves room for ordinary reads, but not for a second one.
+      assert.equal((await read("/api/v1/chain-events")).status, 200);
+      assert.equal((await read(exportPath)).status, 429);
       assert.equal(
         (
           await control.query(
             "SELECT sum(requests)::int AS units FROM auth.rate_limit_buckets WHERE binding='DATA_RATE_LIMITER'",
           )
         ).rows[0].units,
-        60,
+        41,
       );
       assert.deepEqual(errors, []);
     });

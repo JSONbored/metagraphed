@@ -40,7 +40,12 @@ import {
   x402RequiresPayment,
 } from "../src/x402.ts";
 import { resolveX402SupportedConfig } from "../src/x402-supported.ts";
-import { routeCost } from "../src/route-cost-weights.ts";
+import {
+  ANONYMOUS_EXPORT_MINUTE_COST,
+  routeCost,
+} from "../src/route-cost-weights.ts";
+import { malformedPathParameter } from "../src/path-parameter-hint.ts";
+import { unknownBlockMessage } from "../src/chain-core-detail.ts";
 import {
   selectedX402AttemptStore,
   x402AttemptStoreReady,
@@ -4252,7 +4257,10 @@ export async function handleChainEventsFamily(
     env,
     DATA_TIERED_RATE_LIMIT,
     url.pathname === "/api/v1/export/chain-events"
-      ? { minuteCostUnits: routeCost(url.pathname).weight }
+      ? {
+          minuteCostUnits: routeCost(url.pathname).weight,
+          anonymousMinuteCostUnits: ANONYMOUS_EXPORT_MINUTE_COST,
+        }
       : undefined,
   );
   recordRestPolicy(request, env, rateLimit);
@@ -4339,6 +4347,14 @@ export async function handleChainEventsFamily(
     // cached.
     const hot = await hotTierBlockChainEvents(env, url, chain);
     if (hot?.kind === "gap") return chainDetailGapResponse(hot);
+    if (hot?.kind === "unknown") {
+      return errorResponse(
+        "block_not_found",
+        unknownBlockMessage(hot.block, hot.head),
+        404,
+        { block_number: hot.block, newest_block: hot.head },
+      );
+    }
     answer =
       hot?.kind === "answer"
         ? // The chain core holds finalized blocks only, so one block's
@@ -10850,7 +10866,17 @@ async function handleApiRequest(
 ) {
   const matched = matchRoute(url.pathname);
   if (!matched) {
-    return errorResponse("not_found", "No API route matched this path.", 404);
+    const malformed = malformedPathParameter(url.pathname);
+    if (!malformed) {
+      return errorResponse("not_found", "No API route matched this path.", 404);
+    }
+    const { route, parameter, expected } = malformed;
+    return errorResponse(
+      "not_found",
+      `The ${parameter} in this path is malformed: ${route} takes ${expected}.`,
+      404,
+      { route, parameter },
+    );
   }
   const artifactPath = artifactPathForNetwork(matched.artifactPath, network);
   const wantsCsv = matched.csvResponse === true && csvRequested(url, request);
@@ -10918,12 +10944,12 @@ async function handleApiRequest(
       const overlayHit = await cacheRead(overlayCacheable);
       if (overlayHit) {
         if (ifNoneMatchSatisfied(request, overlayHit.headers.get("etag"))) {
-          return new Response(null, {
-            status: 304,
-            headers: overlayHit.headers,
-          });
+          return withCacheStatus(
+            new Response(null, { status: 304, headers: overlayHit.headers }),
+            "hit",
+          );
         }
-        return overlayHit;
+        return withCacheStatus(overlayHit, "hit");
       }
     }
   }
@@ -10933,9 +10959,12 @@ async function handleApiRequest(
       // Honour conditional requests against the cached body's weak ETag so
       // polling agents still get a 304 on a warm cache (mirrors envelopeResponse).
       if (ifNoneMatchSatisfied(request, hit.headers.get("etag"))) {
-        return new Response(null, { status: 304, headers: hit.headers });
+        return withCacheStatus(
+          new Response(null, { status: 304, headers: hit.headers }),
+          "hit",
+        );
       }
-      return hit;
+      return withCacheStatus(hit, "hit");
     }
   }
   // Mainnet (default) reads the unprefixed artifact (no-op); non-default networks
@@ -11426,7 +11455,10 @@ async function handleApiRequest(
       overlayCacheable.store.put(overlayCacheable.key, response.clone()),
     );
   }
-  return response;
+  // Labelled after both writes, so a stored copy never says how it was served.
+  return edgeCacheable || overlayCacheable
+    ? withCacheStatus(response, "miss")
+    : response;
 }
 
 /** The matched artifact entry, so a caller can consult its contract (is it

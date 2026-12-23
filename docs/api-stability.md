@@ -109,6 +109,17 @@ Omitting all paging params returns the full collection (back-compatible).
 (`rpc_proxy_disabled` 501, `rpc_method_blocked` 403, `rpc_endpoint_unavailable`
 503, etc.). Errors always carry `error.code` and a human `error.message`.
 
+How a lookup says "not found":
+
+- Block, extrinsic and transaction lookups answer 200 with a null record, and
+  `meta.found` is `false`.
+- Every other lookup answers 404 with a machine-readable `error.code`.
+- A path whose parameter is malformed also answers 404 `not_found`; its message
+  and `meta.parameter` name the parameter.
+- `/blocks/{ref}/chain-events` answers 404 `block_not_found` for a height above
+  the newest indexed block, and 503 `block_detail_unavailable` for a block whose
+  events are not covered.
+
 ## Versioning & Stability Guarantees
 
 - **Path version.** `/api/v1` is stable. Breaking changes ship under a new path

@@ -540,6 +540,7 @@ export interface AccountRegistrationEntry {
   netuid: number | null;
   uid: number | null;
   stake_tao: number | null;
+  voting_weight: number | null;
   validator_permit: boolean;
   active: boolean;
 }
@@ -554,6 +555,7 @@ export function formatRegistration(
     netuid: toBlockNumber(row.netuid),
     uid: toBlockNumber(row.uid),
     stake_tao: taoCellOrNull(row.stake_tao),
+    voting_weight: taoCellOrNull(row.stake_tao),
     validator_permit: toBooleanFlag(row.validator_permit),
     active: toBooleanFlag(row.active),
   };

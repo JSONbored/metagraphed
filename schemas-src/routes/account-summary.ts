@@ -38,6 +38,7 @@
 // entities.json artifact), which the hand-edited component's optional
 // `labels` array already models.
 import { z } from "zod";
+import { votingWeightSchema } from "../voting-weight.ts";
 import { EntityLabelSchema } from "./account-entities.ts";
 import { AccountEventSchema } from "./subnet-events.ts";
 
@@ -51,6 +52,7 @@ const AccountRegistrationSchema = z
       .describe(
         "Legacy name for this registration's metagraph voting weight. It cannot establish an independent TAO holding.",
       ),
+    voting_weight: votingWeightSchema(),
     validator_permit: z.boolean(),
     active: z.boolean(),
   })

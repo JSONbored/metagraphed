@@ -8515,12 +8515,15 @@ export async function handleBlock(
     request,
     {
       data,
-      meta: await accountMeta(
-        env,
-        `/metagraph/blocks/${ref}.json`,
-        data.block?.observed_at ?? null,
-        network,
-      ),
+      meta: {
+        ...(await accountMeta(
+          env,
+          `/metagraph/blocks/${ref}.json`,
+          data.block?.observed_at ?? null,
+          network,
+        )),
+        found: data.block !== null,
+      },
     },
     cacheProfile,
   );
@@ -8630,11 +8633,14 @@ export async function handleBlockExtrinsics(
     request,
     {
       data,
-      meta: await accountMeta(
-        env,
-        `/metagraph/blocks/${ref}/extrinsics.json`,
-        recordsOrEmpty(data.extrinsics)[0]?.observed_at ?? null,
-      ),
+      meta: {
+        ...(await accountMeta(
+          env,
+          `/metagraph/blocks/${ref}/extrinsics.json`,
+          recordsOrEmpty(data.extrinsics)[0]?.observed_at ?? null,
+        )),
+        found: data.block_number !== null,
+      },
     },
     cacheProfile,
   );
@@ -8701,11 +8707,14 @@ export async function handleBlockEvents(
     request,
     {
       data,
-      meta: await accountMeta(
-        env,
-        `/metagraph/blocks/${ref}/events.json`,
-        recordsOrEmpty(data.events)[0]?.observed_at ?? null,
-      ),
+      meta: {
+        ...(await accountMeta(
+          env,
+          `/metagraph/blocks/${ref}/events.json`,
+          recordsOrEmpty(data.events)[0]?.observed_at ?? null,
+        )),
+        found: data.block_number !== null,
+      },
     },
     cacheProfile,
   );
@@ -9292,11 +9301,14 @@ export async function handleExtrinsic(
     request,
     {
       data,
-      meta: await accountMeta(
-        env,
-        `/metagraph/extrinsics/${ref}.json`,
-        data.extrinsic?.observed_at ?? null,
-      ),
+      meta: {
+        ...(await accountMeta(
+          env,
+          `/metagraph/extrinsics/${ref}.json`,
+          data.extrinsic?.observed_at ?? null,
+        )),
+        found: data.extrinsic !== null,
+      },
     },
     cacheProfile,
   );

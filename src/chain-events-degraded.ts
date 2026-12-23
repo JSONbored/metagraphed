@@ -39,6 +39,7 @@ import {
   chainBlockHeightByHash,
   chainEventsCoverage,
   loadBlockChainEventsHotTier,
+  newestIndexedHeader,
   type ChainDetailAnswer,
   type ChainEventApi,
 } from "./chain-core-detail.ts";
@@ -476,7 +477,8 @@ export interface BlockChainEventsPayload {
  * of history. Inside the events family's coverage the block is read whole, so
  * an empty block is a measurement. Outside it the read DECLINES as a `gap`
  * (the caller's typed 503) rather than an `events: []` no caller can tell from
- * a quiet block -- which was the whole of #9260. A hash the core does not hold,
+ * a quiet block -- which was the whole of #9260. A height above every indexed
+ * header is `unknown`: there is no block to read. A hash the core does not hold,
  * an unreadable coverage or a failed read is a `miss`.
  *
  * The `tier` on the answer is what callers name as the source, so it is the
@@ -487,7 +489,11 @@ export async function hotTierBlockChainEvents(
   url: URL,
   /** Which chain to read (#8700). */
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
-): Promise<ChainDetailAnswer<BlockChainEventsPayload> | null> {
+): Promise<
+  | ChainDetailAnswer<BlockChainEventsPayload>
+  | { kind: "unknown"; block: number; head: number }
+  | null
+> {
   const block = BLOCK_CHAIN_EVENTS_REF.exec(url.pathname);
   if (!block) return null;
   const ref = block[1]!;
@@ -497,6 +503,13 @@ export async function hotTierBlockChainEvents(
   const coverage = await chainEventsCoverage(env, network);
   if (!coverage) return { kind: "miss" };
   if (height < coverage.floor || height > coverage.head) {
+    // Events can trail the headers, so only a height above every indexed
+    // header names no block. Anything else is history not covered here.
+    if (height > coverage.head && network === DEFAULT_CHAIN_NETWORK) {
+      const head = await newestIndexedHeader(env);
+      if (head !== null && height > head)
+        return { kind: "unknown", block: height, head };
+    }
     return {
       kind: "gap",
       block: height,

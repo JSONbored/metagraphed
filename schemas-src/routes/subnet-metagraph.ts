@@ -22,6 +22,7 @@
 // via repo-wide $ref grep), and all three are converted together in this same
 // batch, so the hand-edited Neuron component key becomes fully orphaned.
 import { z } from "zod";
+import { votingWeightSchema } from "../voting-weight.ts";
 import { EMISSION_UNIT_DESCRIPTION } from "../concentration-descriptions.ts";
 import { ObservedHistoryWindowFields } from "../shared.ts";
 
@@ -106,6 +107,7 @@ export const NeuronSchema = z
       .describe(
         "Observed metagraph voting weight for this membership, retained under the legacy stake_tao name. It combines alpha with a weighted root contribution (alpha + tao_weight * root); the root component can appear in several subnet memberships. This is not independently measured principal, a pure alpha holding, or a TAO valuation. Do not price it as alpha, sum it across subnets, or use it as an investment-yield denominator.",
       ),
+    voting_weight: votingWeightSchema(),
     registered_at_block: z.int().nullable().optional(),
     is_immunity_period: z.boolean().optional(),
     // registered_at_block+immunity_period; present only while is_immunity_period

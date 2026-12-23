@@ -12,6 +12,7 @@
 // GlobalValidatorEntry is its only referrer -- so that hand-edited key also
 // becomes fully orphaned.
 import { z } from "zod";
+import { votingWeightSchema } from "../voting-weight.ts";
 import {
   STAKE_CAPITAL_PROVENANCE_OPTIONAL,
   VALIDATOR_ALPHA_STAKE_DESCRIPTION,
@@ -54,6 +55,7 @@ const GlobalValidatorSubnetSchema = z
       .describe(
         "Legacy field name for observed subnet voting weight from metagraph stake_tao: alpha + tao_weight * root for non-root memberships. Root influence can repeat across subnets. This is not independent alpha principal, cannot be valued as holdings, and must not be summed across subnets.",
       ),
+    voting_weight: votingWeightSchema(),
     emission_alpha: z
       .number()
       .min(0)
