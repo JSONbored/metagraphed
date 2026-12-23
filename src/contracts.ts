@@ -1879,7 +1879,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "chain-delegation-returns",
     "/metagraph/chain/delegation-returns.json",
-    "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
+    "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
     "DelegationReturnsArtifact",
     COMPUTED_LIVE,
   ),
@@ -4405,7 +4405,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/chain/delegation-returns",
     "/metagraph/chain/delegation-returns.json",
-    "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
+    "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
     "short",
     ["chain", "analytics"],
     [],

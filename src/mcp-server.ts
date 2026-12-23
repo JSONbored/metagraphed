@@ -724,7 +724,11 @@ import {
   GetDelegationReturnsInputSchema,
   GetDelegationReturnsOutputSchema,
 } from "../schemas-src/mcp-tools/get-delegation-returns.ts";
-import { delegationReturns } from "./delegation-returns.ts";
+import {
+  DEFAULT_RETURN_WINDOW,
+  delegationReturns,
+  RETURN_WINDOW_DAYS,
+} from "./delegation-returns.ts";
 import {
   GetChainSubnetLifecycleInputSchema,
   GetChainSubnetLifecycleOutputSchema,
@@ -3283,9 +3287,13 @@ function toolError(code: string, message: string) {
 }
 
 /** A tool's arguments through its own published schema, or a tool error naming
- * the first one refused. */
-function parseToolInput<T extends z.ZodType>(schema: T, args: unknown) {
-  const parsed = schema.safeParse(args);
+ * the first one refused. An explicit null is an argument left out. */
+function parseToolInput<T extends z.ZodType>(schema: T, args: Row) {
+  const parsed = schema.safeParse(
+    Object.fromEntries(
+      Object.entries(args).filter(([, value]) => value !== null),
+    ),
+  );
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0]!;
   throw toolError(
@@ -12002,7 +12010,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_delegation_returns",
     title: "Compare delegation returns by validator or subnet",
     description:
-      "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. For one pool's daily observations use get_alpha_pool_history with include_performance. For a current exit estimate use get_swap_quote. Mirrors GET /api/v1/chain/delegation-returns.",
+      "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. For one pool's daily observations use get_alpha_pool_history with include_performance. For a current exit estimate use get_swap_quote. Mirrors GET /api/v1/chain/delegation-returns.",
     inputSchema: inputJsonSchema(GetDelegationReturnsInputSchema),
     async handler(
       args: z.infer<typeof GetDelegationReturnsInputSchema>,
@@ -12010,7 +12018,14 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     ) {
       const result = await delegationReturns(
         ctx.env,
-        parseToolInput(GetDelegationReturnsInputSchema, args),
+        parseToolInput(GetDelegationReturnsInputSchema, {
+          ...args,
+          window: requireWindowArgument(
+            args,
+            RETURN_WINDOW_DAYS,
+            DEFAULT_RETURN_WINDOW,
+          ),
+        }),
       );
       if (result.error) throw toolError("invalid_params", result.error.message);
       return result.data;

@@ -131,17 +131,19 @@ export const DelegationReturnsArtifactSchema = z
     sampling: z
       .enum(["daily", "window_ends"])
       .describe(
-        "daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for one hotkey across subnets.",
+        "daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for a read across subnets.",
       ),
     count: z
       .int()
       .min(0)
       .nullable()
-      .describe("Returns in this response. Null when the read is unavailable."),
+      .describe(
+        "Returns in this response. Zero without netuid and hotkey, when subnets carries the comparison. Null when the read is unavailable.",
+      ),
     subnets: z.array(DelegationSubnetSchema),
     returns: z.array(DelegationReturnSchema),
   })
   .strict()
   .describe(
-    "Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool.",
+    "Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. With neither, no returns and every subnet's aggregate.",
   );

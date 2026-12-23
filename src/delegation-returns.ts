@@ -242,14 +242,12 @@ export async function delegationReturns(env: unknown, input: Input) {
     data: undefined,
     available: false,
   });
-  if (netuid === null && hotkey === null)
-    return refuse("netuid", "Pass netuid, hotkey or both.");
   if (netuid === 0)
     return refuse("netuid", "Root has no alpha pool. Pass a subnet above 0.");
   if (hotkey !== null && !isFinneySs58Address(hotkey))
     return refuse("hotkey", "hotkey must be a valid Finney SS58 address.");
-  // Daily marks for one subnet. A hotkey across every subnet reads only each
-  // window's two ends, which keeps the request bounded; its rows say so.
+  // Daily marks for one subnet. A read across subnets takes only the window's
+  // two ends of each, which keeps the request bounded; its rows say so.
   const daily = netuid !== null;
   const store = selectedAlphaPoolsStore(env);
   const read =
@@ -266,7 +264,11 @@ export async function delegationReturns(env: unknown, input: Input) {
   const measured = bySubnet(read?.epochs ?? []).map((epochs) =>
     subnetReturns(epochs, days, read!.hotkey, daily),
   );
-  const returns = measured.flatMap(({ rows }) => rows).sort(byReturn);
+  // With no subject the subnets' aggregates are the comparison.
+  const returns =
+    netuid === null && hotkey === null
+      ? []
+      : measured.flatMap(({ rows }) => rows).sort(byReturn);
   const newest = measured
     .map(({ subnet }) => subnet.end)
     .reduce<(typeof measured)[number]["subnet"]["end"] | null>(

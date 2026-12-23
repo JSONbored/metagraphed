@@ -240,9 +240,20 @@ describe("one hotkey across subnets", () => {
   });
 });
 
+test("with no subject every subnet's aggregate is the comparison", async () => {
+  const queries: DelegationQuery[] = [];
+  const result = await delegationReturns(
+    env([WEEK[0]!, WEEK[7]!], queries),
+    {},
+  );
+  assert.deepEqual(queries, [{ netuid: null, hotkey: null, days: [0, 7] }]);
+  assert.equal(result.data!.count, 0);
+  assert.deepEqual(result.data!.returns, []);
+  close(result.data!.subnets[0]!.validators!.alpha_return, 0.025);
+});
+
 test("bad input is refused, and an unavailable read is a null count", async () => {
   for (const [input, parameter] of [
-    [{}, "netuid"],
     [{ netuid: 0 }, "netuid"],
     [{ hotkey: `${ss58(1).slice(0, -1)}1` }, "hotkey"],
   ] as const)
@@ -279,7 +290,7 @@ test("REST, GraphQL and MCP answer the same comparison and refuse the same input
   const data = ((await served.json()) as Row).data as Row;
   assert.equal(data.count, 3);
   assert.equal((await rest("?netuid=7", bound, "HEAD")).status, 200);
-  assert.equal((await rest("")).status, 400);
+  assert.equal((await rest("?netuid=0")).status, 400);
   assert.equal((await rest("?netuid=7&window=2d")).status, 400);
   const declined = await rest("?netuid=7", createLocalArtifactEnv());
   assert.equal(((await declined.json()) as Row).data.count, null);
@@ -305,7 +316,10 @@ test("REST, GraphQL and MCP answer the same comparison and refuse the same input
     count: 3,
     returns: picked,
   });
-  assert.equal((await graphql("")).errors[0].extensions.code, "BAD_USER_INPUT");
+  assert.equal(
+    (await graphql("(netuid: 0)")).errors[0].extensions.code,
+    "BAD_USER_INPUT",
+  );
 
   const mcp = async (args: Row) => {
     const res = await handleMcpRequest(
@@ -325,7 +339,11 @@ test("REST, GraphQL and MCP answer the same comparison and refuse the same input
     return ((await res.json()) as Row).result as Row;
   };
   assert.deepEqual((await mcp({ netuid: 7 })).structuredContent, data);
-  assert.equal((await mcp({})).isError, true);
+  const nulled = { netuid: 7, hotkey: null, window: null };
+  assert.equal((await mcp(nulled)).structuredContent.count, 3);
+  assert.equal((await mcp({ netuid: 0 })).isError, true);
+  const malformed = await mcp({ hotkey: "nope" });
+  assert.match(malformed.content[0].text, /hotkey/);
   const refused = await mcp({ netuid: 7, window: "2d" });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /window/);
