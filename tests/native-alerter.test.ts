@@ -1007,7 +1007,9 @@ test("closing an alerter whose lost lease is not back yet stops the claims", asy
     fixture({ renewIntervalMillis: 5 }).options,
     60000,
   );
-  await db.exec("UPDATE realtime.alerter_owner SET owner_token=gen_random_uuid()");
+  await db.exec(
+    "UPDATE realtime.alerter_owner SET owner_token=gen_random_uuid()",
+  );
   const other = await owner();
   await vi.waitFor(() => assert.equal(service.state, "closing"));
   await service.close();

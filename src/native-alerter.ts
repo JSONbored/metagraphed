@@ -473,7 +473,7 @@ export async function createNativeAlerterOwner(
       taking = takeOver("native-alerter-replaced");
     });
   const takeOver = async (event: string) => {
-    for (let wait = retryMillis; ; ) {
+    for (let wait = retryMillis; ;) {
       await new Promise<void>((resolve) => {
         wake = resolve;
         timer = setTimeout(resolve, wait);
