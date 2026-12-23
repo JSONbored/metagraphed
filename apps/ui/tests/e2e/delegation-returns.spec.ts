@@ -90,7 +90,7 @@ test.describe("delegation returns", () => {
         }
         return route.fulfill({ json: { ok: true, data } });
       });
-      await gotoThroughRestart(page, "/subnets/19#alpha-pools");
+      await gotoThroughRestart(page, "/subnets/19/holders#alpha-pools");
       await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
       const section = page.locator("#alpha-pools");
       await section.scrollIntoViewIfNeeded();
