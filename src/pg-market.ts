@@ -311,12 +311,12 @@ async function buildHours(
       `max(e.block_number), (array_agg(${price} ORDER BY e.block_number, e.event_index))[1], ` +
       `max(${price}), min(${price}), ` +
       `(array_agg(${price} ORDER BY e.block_number DESC, e.event_index DESC))[1], ` +
-      `coalesce(sum(e.amount_rao) FILTER (WHERE e.added), 0), ` +
-      `coalesce(sum(e.alpha_rao) FILTER (WHERE e.added), 0), ` +
-      `coalesce(sum(e.amount_rao) FILTER (WHERE NOT e.added), 0), ` +
-      `coalesce(sum(e.alpha_rao) FILTER (WHERE NOT e.added), 0), ` +
-      `count(*) FILTER (WHERE e.added), count(*) FILTER (WHERE NOT e.added) ` +
-      `FROM ${trades} e GROUP BY 1, 2 RETURNING 1) SELECT count(*)::integer AS n FROM built",
+      "coalesce(sum(e.amount_rao) FILTER (WHERE e.added), 0), " +
+      "coalesce(sum(e.alpha_rao) FILTER (WHERE e.added), 0), " +
+      "coalesce(sum(e.amount_rao) FILTER (WHERE NOT e.added), 0), " +
+      "coalesce(sum(e.alpha_rao) FILTER (WHERE NOT e.added), 0), " +
+      "count(*) FILTER (WHERE e.added), count(*) FILTER (WHERE NOT e.added) " +
+      `FROM ${trades} e GROUP BY 1, 2 RETURNING 1) SELECT count(*)::integer AS n FROM built`,
     [NETWORK, span.first, span.last, fromMs, untilMs],
   );
   return { rows: inserted[0].n, first: span.first, last: span.last };
