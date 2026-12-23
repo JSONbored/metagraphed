@@ -200,6 +200,14 @@ test.describe("Subnet detail secondary query states", () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );
+        // A label over a bar is whole or is not there.
+        const cut = await section.locator("span.truncate").evaluateAll((labels) =>
+          labels
+            .filter((label) => label.scrollWidth > label.clientWidth + 1)
+            .map((label) => label.textContent)
+            .filter((text) => /\d%$/.test(text ?? "")),
+        );
+        expect(cut).toEqual([]);
         // The table is the legend: every row shows its mark, its whole name and
         // its share before anything is scrolled.
         const rows = await table.locator("tbody tr.mg-dt-row").evaluateAll((elements) =>
