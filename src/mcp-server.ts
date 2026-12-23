@@ -11246,10 +11246,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "incentive share (D4), the incentive of UIDs paid on arrival (D5) and " +
       "the share of one funded group that registered after entry was eased " +
       "(D6); the set's net alpha out (E1), lock events " +
-      "(E2), TAO sent out (E3) and admin calls near its unstakes (E4); its " +
-      "entry changes after own registrations (G1), its share of the " +
-      "emission split (G2), dividends kept by burn UIDs (G3) and ownership " +
-      "events (O1). E3 and E4 are shown, never scored. Each signal states its basis, window and " +
+      "(E2), TAO sent out (E3) and the owner's admin calls near its unstakes " +
+      "(E5); its share of the emission split (G2), dividends kept by burn " +
+      "UIDs (G3), the owner's entry changes after own registrations (G4) and " +
+      "ownership events (O1). E5 and G4 count the owner's calls made " +
+      "directly or through a proxy or multisig. D5, E3 and E5 are shown, " +
+      "never scored. Each signal states its basis, window and " +
       "evidence; a null signal states why. An account outside the set is " +
       "unresolved, so every share is a floor. Until the producer has " +
       "observed the families the reads rest on signal_count is NULL, never " +
