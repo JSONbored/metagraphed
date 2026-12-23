@@ -2112,7 +2112,6 @@ import {
   DEFAULT_PIPELINE_HISTORY_WINDOW,
 } from "./route-limits.ts";
 import {
-  ATTRIBUTION_WINDOW_DAYS,
   DEFAULT_SUBNET_REVENUE_WINDOW,
   SUBNET_REVENUE_WINDOWS,
 } from "./route-limits.ts";
@@ -2195,10 +2194,6 @@ import {
   revenueWindowDays,
   surfacesByNetuidMemoized,
 } from "./revenue-load.ts";
-import {
-  subnetWalletRows,
-  SUBNET_WALLETS_FIELD_SOURCES,
-} from "./wallets-load.ts";
 import { answerSubnetOwnerCut } from "./subnet-owner-cut-answer.ts";
 import {
   GetSubnetOwnerCutInputSchema,
@@ -2242,22 +2237,15 @@ import {
   readCachedNetworkParametersSnapshot,
 } from "./network-parameters.ts";
 import { loadOwnerShare, loadOwnerShares } from "./owner-share.ts";
-import { loadSweepRecord, type SweepStoreDb } from "./attribution-sweep.ts";
+import { answerSubnetWallets } from "./subnet-wallets-answer.ts";
 import { loadUpgradeRadar } from "./upgrade-radar.ts";
-import { buildNetworksPayload } from "./network-capabilities.ts";
-import { NETWORK_PUBLISHED_ARTIFACT_PATHS } from "./network-artifacts.ts";
-import { LIVE_CHAIN_ROUTE_PATHS } from "./live-chain-routes.ts";
-import { CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS } from "./chain-history-routes.ts";
+import { answerNetworks } from "./networks-answer.ts";
+import { feedSources } from "../workers/api.ts";
 import {
   CHAIN_NAME_BY_NETWORK,
   chainNetworkFromChainName,
   INGESTED_CHAIN_NETWORKS,
 } from "./chain-network.ts";
-// #8699: the router's own network map and mainnet-only predicate. Imported
-// rather than restated so the MCP tool and the REST route cannot disagree
-// about what testnet serves -- a wrong capability matrix is worse than none.
-import { isMainnetOnlyApiPath, MCP_NETWORKS } from "../workers/api.ts";
-import { API_ROUTES as MCP_API_ROUTES } from "./contracts.ts";
 import { loadRandomnessStatus } from "./randomness.ts";
 import {
   ENTITY_LABELS_ARTIFACT,
@@ -12421,39 +12409,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           "Argument `netuid` must be an integer in the u16 range 0..65535.",
         );
       }
-      const economics = await mcpEconomicsRow(ctx, netuid);
-      const artifact = (await ctx.readArtifact!(
+      return answerSubnetWallets(
         ctx.env,
-        ENTITY_LABELS_ARTIFACT,
-      )) as { ok?: boolean; data?: Record<string, unknown> } | null;
-      const entities = artifact?.ok
-        ? (artifact.data?.entities as
-            Array<Record<string, unknown>> | undefined)
-        : undefined;
-      const wallets = subnetWalletRows(
         netuid,
-        economics,
-        entities ?? null,
-        null,
+        mcpEconomicsRow(ctx, netuid),
+        ctx.readArtifact!,
       );
-      return {
-        schema_version: 1,
-        generated_at: new Date().toISOString(),
-        netuid,
-        window_days: ATTRIBUTION_WINDOW_DAYS,
-        wallet_count: wallets.length,
-        wallets,
-        // #10489-#10509: whether anyone has looked, and when. An empty wallet
-        // list on its own is equally consistent with nobody having searched,
-        // and an agent reporting "this subnet has no treasury" off the back of
-        // one would be stating a finding nobody made.
-        attribution_search: await loadSweepRecord(
-          readStore(ctx.env, ATTRIBUTION_SWEEP_TABLES) as
-            SweepStoreDb | undefined,
-          netuid,
-        ),
-        field_sources: SUBNET_WALLETS_FIELD_SOURCES,
-      };
     },
   },
   {
@@ -15050,16 +15011,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     async handler() {
       // Pure derivation over the route table — no artifact read, no upstream,
       // so this tool cannot fail or return stale data.
-      return buildNetworksPayload({
-        routes: MCP_API_ROUTES,
-        networks: MCP_NETWORKS,
-        isMainnetOnly: isMainnetOnlyApiPath,
-        publishedArtifacts: NETWORK_PUBLISHED_ARTIFACT_PATHS,
-        nonArtifactRoutes: [
-          ...LIVE_CHAIN_ROUTE_PATHS,
-          ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
-        ],
-      });
+      return answerNetworks();
     },
   },
   {
@@ -16384,6 +16336,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
             db: readStore(ctx.env, HEALTH_CHECK_TABLES),
           });
         },
+        ...feedSources(ctx.executionCtx),
       });
     },
   },
@@ -16750,7 +16703,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // discovery and tools do not need it; load it only after this query
       // passes the rate limiter, matching the REST route's deferred import.
       const { handleGraphQLRequest } = await import("./graphql.ts");
-      const response = await handleGraphQLRequest(gqlRequest, ctx.env);
+      const response = await handleGraphQLRequest(
+        gqlRequest,
+        ctx.env,
+        undefined,
+        feedSources(ctx.executionCtx),
+      );
       // The POST path of handleGraphQLRequest always returns a JSON body -- the
       // execution result on success, or an errors[] envelope on a parse /
       // validation / depth-complexity failure -- so no non-JSON guard is needed.

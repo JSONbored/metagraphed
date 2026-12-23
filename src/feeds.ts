@@ -825,10 +825,8 @@ async function readData(
   }
 }
 
-interface FeedRequestDeps {
-  readArtifact?: (env: Env, path: string) => Promise<StorageReadResult>;
-  errorResponse?: (code: string, message: string, status: number) => Response;
-  loadLiveIncidents?: (env: Env) => Promise<unknown>;
+/** The items a feed folds in from stores this module knows nothing about. */
+export interface FeedSources {
   /**
    * #8704: per-subnet chain news (hyperparameter, ownership and lease changes).
    * Injected like loadLiveIncidents rather than read here, because the sources
@@ -844,6 +842,12 @@ interface FeedRequestDeps {
   loadRevenueFeed?: (env: Env) => Promise<FeedItem[]>;
   /** #10512: wallet movement. Injected for the same reason as the others. */
   loadWalletFeed?: (env: Env) => Promise<FeedItem[]>;
+}
+
+interface FeedRequestDeps extends FeedSources {
+  readArtifact?: (env: Env, path: string) => Promise<StorageReadResult>;
+  errorResponse?: (code: string, message: string, status: number) => Response;
+  loadLiveIncidents?: (env: Env) => Promise<unknown>;
 }
 
 /** A store that cannot answer costs the feed those items, nothing more. It must
@@ -862,7 +866,7 @@ async function injectedItems(
 }
 
 async function loadSubnetNewsData(
-  deps: FeedRequestDeps,
+  deps: FeedSources,
   env: Env,
   netuid: number,
 ): Promise<NewsItem[]> {
@@ -874,6 +878,52 @@ async function loadSubnetNewsData(
     // A tier that cannot answer costs this feed its chain items, nothing more.
     return [];
   }
+}
+
+/**
+ * The registry feed's items, before any filter. REST, GraphQL and MCP all
+ * compose it here: the MCP tool once served the changelog alone, so an agent
+ * polling it never learned of a runtime upgrade (#14194).
+ */
+export async function registryFeedItems(
+  env: Env,
+  changelog: unknown,
+  sources: FeedSources,
+): Promise<FeedItem[]> {
+  // #8702 folds the upgrade items into the site-wide "what changed" feed as
+  // well as serving them standalone, so a subscriber who already follows this
+  // feed learns about a runtime upgrade without adding a second URL -- and so
+  // `?tag=upgrade` narrows this feed to exactly them.
+  return [
+    ...registryItems(changelog),
+    ...(await loadUpgradeFeedItems(env, { siteUrl: SITE_URL })),
+    // #10480 folds the revenue items in on the same terms as the upgrade
+    // items above: a subscriber already on this feed learns that a revenue
+    // surface went dark without adding a second URL, and `?tag=revenue`
+    // narrows this feed to exactly them.
+    ...(await injectedItems(sources.loadRevenueFeed, env)),
+    // #10512 joins on the same terms -- including the burn-claim item, which
+    // a subscriber to the site-wide feed must not have to opt into.
+    ...(await injectedItems(sources.loadWalletFeed, env)),
+  ];
+}
+
+/** One subnet's feed items, before any filter, composed once like the above. */
+export async function subnetFeedItems(
+  env: Env,
+  netuid: number,
+  changelog: unknown,
+  incidents: unknown,
+  sources: FeedSources,
+): Promise<FeedItem[]> {
+  return [
+    ...registryItems(changelog, netuid),
+    ...incidentItems(incidents, netuid),
+    // #8704: chain news joins registry changes and incidents here. Failure is
+    // non-fatal and yields no items -- a Postgres blip must degrade the feed,
+    // never 500 it, exactly as the incident source already does.
+    ...(await loadSubnetNewsData(sources, env, netuid)),
+  ];
 }
 
 async function loadIncidentsData(
@@ -1002,22 +1052,7 @@ export async function handleFeedRequest(
       env,
       "/metagraph/changelog.json",
     );
-    // #8702 folds the upgrade items into the site-wide "what changed" feed as
-    // well as serving them standalone, so a subscriber who already follows this
-    // feed learns about a runtime upgrade without adding a second URL -- and so
-    // `?tag=upgrade` narrows this feed to exactly them.
-    items = [
-      ...registryItems(changelog),
-      ...(await loadUpgradeFeedItems(env, { siteUrl: SITE_URL })),
-      // #10480 folds the revenue items in on the same terms as the upgrade
-      // items above: a subscriber already on this feed learns that a revenue
-      // surface went dark without adding a second URL, and `?tag=revenue`
-      // narrows this feed to exactly them.
-      ...(await injectedItems(deps.loadRevenueFeed, env)),
-      // #10512 joins on the same terms -- including the burn-claim item, which
-      // a subscriber to the site-wide feed must not have to opt into.
-      ...(await injectedItems(deps.loadWalletFeed, env)),
-    ];
+    items = await registryFeedItems(env, changelog, deps);
     title = "metagraphed — registry changes";
     description =
       "New and updated Bittensor subnets, surfaces, and coverage from the metagraphed registry, plus Bittensor runtime upgrade activity, revenue-surface movement, and declared-wallet movement.";
@@ -1090,15 +1125,13 @@ export async function handleFeedRequest(
       readData(readArtifact, env, "/metagraph/changelog.json"),
       loadIncidentsData(deps, env),
     ]);
-    // #8704: chain news joins registry changes and incidents here. Failure is
-    // non-fatal and yields no items -- a Postgres blip must degrade the feed,
-    // never 500 it, exactly as the incident source already does.
-    const news = await loadSubnetNewsData(deps, env, target.netuid);
-    items = [
-      ...registryItems(changelog, target.netuid),
-      ...incidentItems(incidents, target.netuid),
-      ...news,
-    ];
+    items = await subnetFeedItems(
+      env,
+      target.netuid,
+      changelog,
+      incidents,
+      deps,
+    );
     title = `metagraphed — subnet ${target.netuid} feed`;
     description = `Registry changes, incidents, and chain governance activity for Bittensor subnet ${target.netuid}.`;
     homeUrl = `${SITE_URL}/subnets/${target.netuid}`;

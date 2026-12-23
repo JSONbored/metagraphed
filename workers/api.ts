@@ -724,6 +724,7 @@ import {
   handleFeedRequest,
   resolveFeedFormat,
   type FeedItem,
+  type FeedSources,
 } from "../src/feeds.ts";
 import { handleBadgeRequest } from "../src/badge.ts";
 import { handleOgImage } from "../src/og-image.ts";
@@ -1014,18 +1015,10 @@ import {
 } from "./config.ts";
 import { evaluateUpgradeRadarScan } from "../src/upgrade-radar.ts";
 import { evaluateFreshness, shouldReport } from "../src/freshness-watchdog.ts";
-import { buildNetworksPayload } from "../src/network-capabilities.ts";
-import { NETWORK_PUBLISHED_ARTIFACT_PATHS } from "../src/network-artifacts.ts";
+import { answerNetworks, NETWORKS } from "../src/networks-answer.ts";
+import { sharedFeedLoad } from "../src/feed-source-memo.ts";
 import { type ChainNetworkId, chainNetworkId } from "../src/chain-network.ts";
-import { LIVE_CHAIN_ROUTE_PATHS } from "../src/live-chain-routes.ts";
-import {
-  CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
-  CHAIN_HISTORY_SERVED_OFF_MAINNET,
-} from "../src/chain-history-routes.ts";
-import {
-  CHAIN_CORE_TABLE_ROUTE_PATHS,
-  PROJECTION_ROUTE_PATHS,
-} from "../src/projection-routes.ts";
+import { CHAIN_HISTORY_SERVED_OFF_MAINNET } from "../src/chain-history-routes.ts";
 import {
   subnetNewsItems,
   type ChainEventRow,
@@ -2727,6 +2720,25 @@ export async function resolveWalletFeedItems(env: Env): Promise<FeedItem[]> {
       usd_per_tao: typeof usdPerTao === "number" ? usdPerTao : null,
     },
   });
+}
+
+/**
+ * What the change feeds fold in, for the REST routes, GraphQL and MCP. Each
+ * source is composed once a minute, however many readers ask for it.
+ */
+export function feedSources(ctx?: {
+  waitUntil?: (promise: Promise<unknown>) => void;
+}): FeedSources {
+  return {
+    loadSubnetNews: (env, netuid) =>
+      sharedFeedLoad(env, `news:${netuid}`, () =>
+        resolveSubnetNewsForFeed(env, netuid),
+      ),
+    loadRevenueFeed: (env) =>
+      sharedFeedLoad(env, "revenue", () => resolveRevenueFeedItems(env, ctx)),
+    loadWalletFeed: (env) =>
+      sharedFeedLoad(env, "wallets", () => resolveWalletFeedItems(env)),
+  };
 }
 
 /** The registry records the sweep reads, from the served artifact this Worker
@@ -6141,18 +6153,7 @@ async function dispatchRequest(
     return envelopeResponse(
       request,
       {
-        data: buildNetworksPayload({
-          routes: API_ROUTES,
-          networks: NETWORKS,
-          isMainnetOnly: isMainnetOnlyApiPath,
-          publishedArtifacts: NETWORK_PUBLISHED_ARTIFACT_PATHS,
-          nonArtifactRoutes: [
-            ...LIVE_CHAIN_ROUTE_PATHS,
-            ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
-            ...PROJECTION_ROUTE_PATHS,
-            ...CHAIN_CORE_TABLE_ROUTE_PATHS,
-          ],
-        }),
+        data: answerNetworks(),
         meta: { contract_version: contractVersion(env) },
       },
       "short",
@@ -6522,7 +6523,7 @@ async function dispatchRequest(
     // throttled request should not pay to parse a schema it is not going to
     // execute against.
     const { handleGraphQLRequest } = await import("../src/graphql.ts");
-    return handleGraphQLRequest(request, env, ctx);
+    return handleGraphQLRequest(request, env, ctx, feedSources(ctx));
   }
 
   // A2A endpoint (#11175): a POST surface, so it must dispatch before the
@@ -6618,9 +6619,7 @@ async function dispatchRequest(
           // silently degraded to the empty stub the same way #8242's bug
           // did). See that function's own doc comment for the full mechanism.
           loadLiveIncidents: resolveGlobalIncidentsForFeed,
-          loadSubnetNews: resolveSubnetNewsForFeed,
-          loadRevenueFeed: (feedEnv) => resolveRevenueFeedItems(feedEnv, ctx),
-          loadWalletFeed: resolveWalletFeedItems,
+          ...feedSources(ctx),
         }),
       feedCachePath,
     );
@@ -10508,29 +10507,7 @@ async function handleRawArtifactRequest(
   });
 }
 
-// Multi-network addressing (cosmos.directory-style). The friendly URL/UI segment
-// (mainnet/testnet/local) maps to the chain-accurate value the data carries
-// (finney/test/local) and to the R2 key prefix for non-default networks. Mainnet
-// is the default: bare /api/v1/... and /metagraph/... resolve to it unprefixed,
-// so every pre-network URL keeps working byte-for-byte. The chain names finney/
-// test are accepted as aliases.
-const NETWORKS = {
-  mainnet: { id: "mainnet", chain: "finney", prefix: "", isDefault: true },
-  finney: { id: "mainnet", chain: "finney", prefix: "", isDefault: true },
-  testnet: {
-    id: "testnet",
-    chain: "test",
-    prefix: "testnet",
-    isDefault: false,
-  },
-  test: { id: "testnet", chain: "test", prefix: "testnet", isDefault: false },
-  local: { id: "local", chain: "local", prefix: "local", isDefault: false },
-};
 const DEFAULT_NETWORK = NETWORKS.mainnet;
-
-// #8699: exported for the get_networks MCP tool, so the agent-facing matrix is
-// built from the same map the router dispatches on.
-export const MCP_NETWORKS = NETWORKS;
 
 // `local` is a per-developer subtensor metagraphed cannot enumerate or host, so
 // instead of registry data /api/v1/local returns the setup pointer: point your

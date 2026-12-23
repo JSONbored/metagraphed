@@ -8,8 +8,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
+import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
 import {
   compareTopLevel,
+  DELIBERATELY_UNPAIRED,
   feedQuery,
   formatReport,
   matchesSubject,
@@ -90,13 +92,44 @@ describe("production comparison subjects", () => {
       compared: 0,
       declined: [],
       unpaired,
+      exceptions: ["ask (/api/v1/ask) -- inference"],
       divergences: [],
       stale: [],
     });
     assert.deepEqual(
       report.split("\n").filter((line) => line.startsWith("  - ")),
-      unpaired.map((line) => `  - ${line}`),
+      [...unpaired, "ask (/api/v1/ask) -- inference"].map(
+        (line) => `  - ${line}`,
+      ),
     );
+  });
+
+  // The sweep needs production, so it cannot say this on a pull request. A
+  // read added without a mirror would otherwise wait for the next manual run.
+  test("every routed read has a GraphQL mirror or a stated reason", () => {
+    const mirrored = new Set(
+      Object.values(queryFields).map((field) =>
+        mirroredRoute(field.description),
+      ),
+    );
+    const unpaired = Object.entries(MCP_TOOL_ROUTES)
+      .filter(([, { route }]) => route !== null && !mirrored.has(route))
+      .map(([tool]) => tool);
+    assert.deepEqual(
+      unpaired.sort(),
+      Object.keys(DELIBERATELY_UNPAIRED).sort(),
+    );
+  });
+
+  test("the registry feed is asked for as JSON and compared by its items", () => {
+    const route = "/api/v1/feeds/registry";
+    assert.equal(concreteRoute(route), `${route}.json`);
+    assert.equal(toolArguments(route).kind, "registry");
+    const feed = { items: [{ id: "a" }, { id: "b" }] };
+    const other = { items: [{ id: "b" }, { id: "a" }] };
+    assert.ok(matchesSubject("get_feed", {}, [feed, feed, feed]));
+    assert.ok(!matchesSubject("get_feed", {}, [feed, other, feed]));
+    assert.ok(!matchesSubject("get_feed", {}, [{}, {}, {}]));
   });
 });
 

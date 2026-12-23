@@ -414,7 +414,7 @@ describe("scalar identity", () => {
 // or more pagination fields the component lacks means this is a view" -- true
 // of the paging and false of the 158 fields behind it.
 describe("paginated views", () => {
-  test("all 27 are declared, and their drops are the whole set", () => {
+  test("all 28 are declared, and their drops are the whole set", () => {
     const report = checkComponentParity(sdl, openapi);
     assert.deepEqual(report.violations, []);
     // 27, up from 25: `SubnetList <- SubnetsArtifact` and
@@ -422,7 +422,8 @@ describe("paginated views", () => {
     // time (#10772). Their Query fields carried `route: null`, and the walk
     // reaches a type only through a `Mirrors GET` annotation -- so the two
     // busiest list views in the schema were the ones no gate could see.
-    assert.equal(report.projections.length, 27);
+    // 28 (#14194): SubnetSurfaceList pages one subnet's surfaces.
+    assert.equal(report.projections.length, 28);
     // Every projection's drops, not just the paginated ones -- `dropped` is
     // the whole set on all 38, which is what makes an undeclared drop a
     // failure rather than a silence.
@@ -452,7 +453,9 @@ describe("paginated views", () => {
     // overlay's age of a refused reading, dropped for the same reason.
     // 196 -> 195 (#14087): Subnet now exposes registered_at_block.
     // 195 -> 194 (#14116): EconomicsList exposes the same chain_state as REST.
-    assert.equal(report.droppedFields, 194);
+    // 194 -> 199 (#14194): SubnetSurfaceList drops the document's envelope and
+    // the subnet's name and slug, as SurfaceList does for the whole registry.
+    assert.equal(report.droppedFields, 199);
     assert.ok(!PROJECTED_TYPES.EconomicsList.dropped?.includes("chain_state"));
   });
 

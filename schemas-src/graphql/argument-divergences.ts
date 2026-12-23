@@ -532,6 +532,22 @@ export const ARGUMENT_CODECS: Readonly<Record<string, ArgumentCodec>> = {
     addedByGraphql: true,
   },
 
+  // ── one field, five feeds ─────────────────────────────────────────────────
+  "feed.kind": {
+    graphql: "String",
+    reason:
+      "registry (the default), incidents, gaps, upgrades or subnet. REST " +
+      "names the feed in its path; the get_feed MCP tool takes it here too.",
+    addedByGraphql: true,
+  },
+  "feed.netuid": {
+    graphql: "Int",
+    reason:
+      "a path parameter of /api/v1/feeds/subnets/{netuid}, which this field " +
+      "answers for kind subnet.",
+    addedByGraphql: true,
+  },
+
   // ── the four true/false arguments that are gone from here (#10787) ────────
   //
   // `subnet_endpoints.pool_eligible` and the three review filters published

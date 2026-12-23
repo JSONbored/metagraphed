@@ -54,7 +54,11 @@ import {
   planAll,
   type FieldPlan,
 } from "./check-graphql-conformance.ts";
-import { concreteRoute, toolArguments } from "./conformance-subjects.ts";
+import {
+  concreteRoute,
+  REGISTRY_FEED,
+  toolArguments,
+} from "./conformance-subjects.ts";
 
 type Row = Record<string, unknown>;
 
@@ -92,6 +96,15 @@ const SUBJECT_CHECKS: Record<string, SubjectCheck> = {
   get_evm_address_mapping: ({ h160 }, rows) =>
     rows.every((row) => row.h160 === h160),
   get_adapter: ({ slug }, rows) => rows.every((row) => row.slug === slug),
+  get_crowdloan: ({ crowdloan_id }, rows) =>
+    rows.every((row) => row.crowdloan_id === crowdloan_id),
+  // The feed carries no scalar of its own, so its order is the comparison.
+  get_feed: (_args, rows) => {
+    const [ids, ...others] = rows.map(({ items }) =>
+      Array.isArray(items) ? items.map((item: Row) => item.id) : null,
+    );
+    return Boolean(ids) && others.every((o) => isDeepStrictEqual(o, ids));
+  },
   get_provider_detail: ({ slug }, [rest, mcp, graphql]) =>
     at(rest, "provider", "id") === slug &&
     at(mcp, "provider", "id") === slug &&
@@ -107,6 +120,22 @@ const SUBJECT_CHECKS: Record<string, SubjectCheck> = {
 export function matchesSubject(tool: string, args: Row, rows: Subjects) {
   return SUBJECT_CHECKS[tool]?.(args, rows) ?? true;
 }
+
+/**
+ * Reads with no GraphQL mirror on purpose, each with the reason (#14194).
+ *
+ * An entry that gains a mirror fails this script, and so does any other read
+ * without one: the first is a stale exemption, the second a reader gap.
+ */
+export const DELIBERATELY_UNPAIRED: Readonly<Record<string, string>> = {
+  ask: "a POST that runs inference; no two answers are the same text",
+  get_webhook_subscription:
+    "private: only the subscription's owner may read it",
+  get_alert_trigger: "private: only the trigger's owner may read it",
+  list_review_attribution_candidates:
+    "maintainer review state, not a published fact",
+  verify_integration: "a live probe of a third-party surface, not a read",
+};
 
 const TURNOVER = new Set(["get_chain_turnover", "get_subnet_turnover"]);
 const SUBNET_READS = new Set([
@@ -338,6 +367,8 @@ export interface CrossSurfaceReport {
   declined: string[];
   /** A triple we could not assemble: no MCP tool, or no fixtured query. */
   unpaired: string[];
+  /** Reads declared in DELIBERATELY_UNPAIRED, each with its reason. */
+  exceptions: string[];
   divergences: Divergence[];
   stale: string[];
 }
@@ -387,6 +418,8 @@ async function restBody(path: string): Promise<Row | null> {
       return { degraded: degradedHeader(res), body: (await res.json()) as Row };
     });
     if (answer.degraded) return null;
+    // A JSON Feed is its own document, outside the API envelope.
+    if (path === REGISTRY_FEED.json) return answer.body;
     const data = at(answer.body, "data");
     return at(answer.body, "ok") === true && data && typeof data === "object"
       ? (data as Row)
@@ -627,6 +660,7 @@ export async function run(
     compared: 0,
     declined: [],
     unpaired: [],
+    exceptions: [],
     divergences: [],
     stale: [],
   };
@@ -648,6 +682,14 @@ export async function run(
     let path = isExtrinsicEventFeed
       ? `${template}?block=${EXTRINSIC_EVENT_BLOCK}&extrinsic=${EXTRINSIC_EVENT_INDEX}`
       : concreteRoute(template);
+    const exception = DELIBERATELY_UNPAIRED[tool];
+    if (exception && !plan) {
+      report.exceptions.push(`${tool} (${template}) -- ${exception}`);
+      continue;
+    }
+    if (exception) {
+      report.stale.push(`${tool} has a GraphQL mirror now`);
+    }
     if (!plan || !path) {
       report.unpaired.push(
         `${tool} (${template}) -- ${!plan ? "no GraphQL field mirrors it" : "a path parameter has no fixture"}`,
@@ -1037,7 +1079,9 @@ export async function run(
     }
   }
 
-  report.stale = Object.keys(DECLARED).filter((key) => !matched.has(key));
+  report.stale.push(
+    ...Object.keys(DECLARED).filter((key) => !matched.has(key)),
+  );
   return report;
 }
 
@@ -1045,7 +1089,8 @@ export function formatReport(report: CrossSurfaceReport): string {
   const lines = [
     `cross-surface values: ${report.triples} triple(s), ${report.compared} compared, ` +
       `${report.divergences.length} divergence(s), ${report.declined.length} incomplete, ` +
-      `${report.unpaired.length} unpaired.`,
+      `${report.unpaired.length} unpaired, ` +
+      `${report.exceptions.length} deliberate exception(s).`,
   ];
   for (const divergence of report.divergences) {
     lines.push(
@@ -1061,6 +1106,10 @@ export function formatReport(report: CrossSurfaceReport): string {
   if (report.unpaired.length > 0) {
     lines.push(`\nUnpaired (${report.unpaired.length}):`);
     for (const line of report.unpaired) lines.push(`  - ${line}`);
+  }
+  if (report.exceptions.length > 0) {
+    lines.push(`\nDeliberately unpaired (${report.exceptions.length}):`);
+    for (const line of report.exceptions) lines.push(`  - ${line}`);
   }
   return lines.join("\n");
 }
@@ -1226,6 +1275,7 @@ async function main() {
       report.compared !== SUBNET_READS.size + TURNOVER.size) ||
     report.divergences.length > 0 ||
     report.stale.length > 0 ||
+    report.unpaired.length > 0 ||
     REQUIRED_COMPARISONS.some(
       (tool) =>
         report.declined.some((line) => line.startsWith(`${tool}:`)) ||

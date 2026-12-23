@@ -21,9 +21,11 @@ import {
   gapsItems,
   incidentItems,
   parseSinceParam,
-  registryItems,
+  registryFeedItems,
   SITE_URL,
   sortAndCap,
+  subnetFeedItems,
+  type FeedSources,
 } from "./feeds.ts";
 import { loadUpgradeFeedItems } from "./upgrade-radar.ts";
 import { loadChangelog } from "./changelog-mcp.ts";
@@ -157,7 +159,7 @@ interface FeedMcpCtx {
   readArtifact: (env: Env, path: string) => Promise<StorageReadResult>;
 }
 
-interface FeedMcpDeps {
+interface FeedMcpDeps extends FeedSources {
   loadIncidents?: (ctx: FeedMcpCtx) => Promise<unknown>;
   readArtifact?: (env: Env, path: string) => Promise<StorageReadResult>;
 }
@@ -214,7 +216,11 @@ export async function loadFeedItems(
 
   let items: FeedItem[];
   if (kind === "registry") {
-    items = registryItems(await loadChangelogForFeed(ctx));
+    items = await registryFeedItems(
+      ctx.env,
+      await loadChangelogForFeed(ctx),
+      deps,
+    );
   } else if (kind === "incidents") {
     items = incidentItems(await deps.loadIncidents?.(ctx));
   } else if (kind === "gaps") {
@@ -226,10 +232,8 @@ export async function loadFeedItems(
       loadChangelogForFeed(ctx),
       deps.loadIncidents?.(ctx),
     ]);
-    items = [
-      ...registryItems(changelog, netuid),
-      ...incidentItems(incidents, netuid),
-    ];
+    // requireKind leaves only "subnet", whose netuid resolveNetuid required.
+    items = await subnetFeedItems(ctx.env, netuid!, changelog, incidents, deps);
   }
 
   items = filterByTag(items, tag);
@@ -266,6 +270,8 @@ export const GET_FEED_MCP_TOOL = {
     "(subnets/artifacts/coverage added, removed, renamed, or updated), " +
     "operational incidents (surface downtime), coverage gaps (ranked " +
     "enrichment targets), or one subnet's combined registry+incidents feed. " +
+    "As on REST, the registry feed also carries runtime upgrades, revenue and " +
+    "declared-wallet movement, and a subnet's feed its chain news. " +
     "Each item has an id, url, title, summary, timestamp, and tags. Filter by " +
     "tag, and narrow the window with since/until (ISO-8601); page with limit " +
     '(1-50). Use this for incremental "what\'s new since I last checked" ' +

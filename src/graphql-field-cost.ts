@@ -42,6 +42,8 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   chain_stake_flow: "/api/v1/chain/stake-flow",
   extrinsic: "/api/v1/extrinsics",
   extrinsics: "/api/v1/extrinsics",
+  // ai (25): one embedding call.
+  semantic_search: "/api/v1/search/semantic",
   subnet_conviction: "/api/v1/subnets/1/conviction",
   subnet_lease: "/api/v1/subnets/1/lease",
   // The uncached owner projection reads the registration's stake flow.
@@ -51,10 +53,29 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   watchlist_changes: "/api/v1/chain/watchlist-changes",
 };
 
+/**
+ * Default-priced fields whose REST route still spends the caller's data
+ * budget, because every request reads PostgreSQL. A document selecting one is
+ * charged as that route is, one unit a selection.
+ */
+export const GRAPHQL_METERED_FIELDS: ReadonlySet<string> = new Set([
+  "basket_coverage",
+  "basket_returns",
+  "chain_concentration_subnets",
+  "chain_insider_scores",
+  "feed",
+  "subnet_baskets",
+  "subnet_insider_score",
+  "subnet_insider_score_history",
+  "subnet_insider_signals",
+  "validator_basket_history",
+]);
+
 /** What one selection of this field spends. Unknown -> nothing extra. */
 export function graphqlFieldCostUnits(name: string): number {
   const path = GRAPHQL_FIELD_COST_PATHS[name];
-  return path ? routeCost(path).weight : 0;
+  if (path) return routeCost(path).weight;
+  return GRAPHQL_METERED_FIELDS.has(name) ? DEFAULT_ROUTE_COST_WEIGHT : 0;
 }
 
 /** The most selections one document's pricing visits, each fragment once.
@@ -67,7 +88,7 @@ export const GRAPHQL_COST_VISIT_BUDGET = 1024;
 /**
  * What one document spends in total: each priced root field's weight for every
  * time an operation selects it, so aliasing one costly field ten times costs
- * ten times, or the default when it selects none. Only root fields are
+ * ten times, or 0 when it selects none. Only root fields are
  * priced, since a nested field of the same name is not the same read; a root
  * selection inside a fragment, spread or inline, is still a root selection.
  *
@@ -120,5 +141,5 @@ export function graphqlCostUnits(document: DocumentNode): number | null {
       if (units === null) return null;
       priced += units;
     }
-  return priced > 0 ? priced : DEFAULT_ROUTE_COST_WEIGHT;
+  return priced;
 }
