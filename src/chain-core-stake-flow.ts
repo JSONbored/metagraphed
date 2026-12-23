@@ -36,6 +36,7 @@
 // memory, so REST, GraphQL and MCP share one aggregate per window per minute
 // whatever subnet they ask for, and a caller rotating netuids starts none.
 // Concurrent reads share one flight.
+import { withoutWithinSubnetMoves } from "./within-subnet-move.ts";
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
@@ -137,17 +138,23 @@ const KINDS_SQL = "SELECT kind FROM chain.event_kinds WHERE name IN (?, ?)";
  * window from the account index, with one timestamp probe per group. Pin the
  * upper bound because a writer can add rows after the coverage read. The
  * checked kind ids are inline constants for the columnstore's bloom filter.
- * An event with no subnet keeps its null netuid group. */
+ * An event with no subnet keeps its null netuid group, and stake that only
+ * changed hands within one subnet is no flow of it. */
 const stakeFlowSql = (kinds: readonly number[]) =>
   "SELECT g.netuid, g.event_kind, COALESCE(g.rao::float8 / 1e9, 0) AS total_tao, " +
   "g.n AS event_count, (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +
   "FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = g.last_block) AS last_observed " +
-  "FROM (SELECT e.netuid, k.name AS event_kind, count(*) AS n, sum(e.amount_rao) AS rao, " +
-  "max(e.block_number) AS last_block FROM chain.account_events e " +
-  "JOIN chain.event_kinds k ON k.kind = e.kind " +
-  "WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? " +
-  `AND e.kind IN (${kinds.join(", ")}) ` +
-  "GROUP BY e.netuid, k.name) g";
+  `FROM (SELECT e.netuid, CASE WHEN e.added THEN '${STAKE_ADDED_KIND}' ` +
+  `ELSE '${STAKE_REMOVED_KIND}' END AS event_kind, count(*) AS n, sum(e.amount_rao) AS rao, ` +
+  "max(e.block_number) AS last_block FROM " +
+  withoutWithinSubnetMoves(
+    "SELECT s.block_number, s.event_index, s.extrinsic_index, s.netuid, s.alpha_rao, " +
+      `s.amount_rao, k.name = '${STAKE_ADDED_KIND}' AS added FROM chain.account_events s ` +
+      "JOIN chain.event_kinds k ON k.kind = s.kind " +
+      "WHERE s.network_id = ? AND s.block_number BETWEEN ? AND ? " +
+      `AND s.kind IN (${kinds.join(", ")})`,
+  ) +
+  " e GROUP BY 1, 2) g";
 
 /** One stake-flow window's (netuid, event_kind) rows, every subnet's, or
  * null where the chain core cannot answer it whole. */

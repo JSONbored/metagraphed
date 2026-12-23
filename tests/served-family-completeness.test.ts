@@ -864,6 +864,16 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "schemas-src/market-sync.ts", symbol: "total_networks" },
     ],
   },
+  // Where the candles begin to leave out stake moved within one subnet: a
+  // column of market.coverage the build reads and moves back as it builds the
+  // older bins again.
+  "0144_market_candle_rule.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: "rule_from" },
+      { file: "src/pg-market.ts", symbol: "withoutWithinSubnetMoves" },
+    ],
+  },
   "0081_market_registration_cost.sql": {
     tables: [],
     anchors: [

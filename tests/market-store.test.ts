@@ -191,6 +191,7 @@ beforeEach(async () => {
     "0103_basket_holdings_subnet_index.sql",
     "0104_basket_capture_receipts.sql",
     "0125_market_candles_5m.sql",
+    "0144_market_candle_rule.sql",
   ])
     await db.exec(migration(file));
 });
@@ -330,6 +331,101 @@ describe("market.candles, built from the chain core's trades", () => {
       shifted.map((c) => [c.bucket_start, c.event_count]),
       [[T0 + HOUR, 5]],
     );
+  });
+
+  test("stake that moved within one subnet is no trade, and candles from before that rule are built again", async () => {
+    const shared = db;
+    db = new PGlite();
+    try {
+      await appSnapshots(db);
+      for (const file of [
+        "0060_subnet_emission_state.sql",
+        "0061_subnet_commitments.sql",
+        "0074_market.sql",
+        "0125_market_candles_5m.sql",
+        "0144_market_candle_rule.sql",
+      ])
+        await db.exec(migration(file));
+      await chainCore(1650);
+      await coverChain("blocks", FIRST, FIRST + 1649);
+      await coverChain("account_events", FIRST + 150, FIRST + 1349);
+      // 01:00 on subnet 7: a move between two keys, which is no trade.
+      await trade(FIRST + 310, 1, "StakeRemoved", 7, 40e9, 80e9);
+      await trade(FIRST + 310, 2, "StakeAdded", 7, 40e9, 80e9);
+      // A buy; a move from subnet 7 to 8, a sale there and a buy here; and a
+      // sale and a buy of one size that are not neighbours.
+      await trade(FIRST + 400, 3, "StakeAdded", 7, 50e9, 100e9);
+      await trade(FIRST + 410, 1, "StakeRemoved", 7, 10e9, 20e9);
+      await trade(FIRST + 410, 2, "StakeAdded", 8, 10e9, 20e9);
+      await trade(FIRST + 420, 1, "StakeRemoved", 7, 5e9, 10e9);
+      await trade(FIRST + 420, 3, "StakeAdded", 7, 5e9, 10e9);
+      // 03:00: one buy.
+      await trade(FIRST + 1000, 0, "StakeAdded", 7, 8e9, 10e9);
+
+      const market = createPgMarketStore(source(db, "market"));
+      const read = async () =>
+        (
+          await db.query<Record<string, unknown>>(
+            "SELECT netuid, buys, sells, buy_tao::text AS bought, sell_tao::text AS sold " +
+              "FROM market.candles ORDER BY bucket, netuid",
+          )
+        ).rows;
+      const ruled = async () =>
+        (
+          await db.query<{ at: string | null }>(
+            "SELECT (extract(epoch FROM rule_from) * 1000)::bigint::text AS at " +
+              "FROM market.coverage WHERE family = 'candles'",
+          )
+        ).rows[0]!.at;
+      const right = [
+        {
+          netuid: 7,
+          buys: 2,
+          sells: 2,
+          bought: "55000000000",
+          sold: "15000000000",
+        },
+        { netuid: 8, buys: 1, sells: 0, bought: "10000000000", sold: "0" },
+        { netuid: 7, buys: 1, sells: 0, bought: "8000000000", sold: "0" },
+      ];
+      await market.buildCandles({ sliceHours: 2 });
+      assert.deepEqual(await read(), right);
+      assert.equal(Number(await ruled()), T0 + HOUR);
+      assert.equal((await market.buildCandles()).built, 0);
+
+      // As the table was before the rule: other numbers, and no rule_from.
+      const before =
+        "UPDATE market.candles SET buys = 99; UPDATE market.coverage SET rule_from = NULL;";
+      await db.exec(before);
+      const coverage = await market.coverage("candles");
+      const one = await market.buildCandles({ sliceHours: 1, budgetMs: 0 });
+      assert.equal(one.built, 1);
+      assert.equal(Number(await ruled()), T0 + 3 * HOUR);
+      assert.deepEqual(
+        (await read()).map((row) => row.buys),
+        [99, 99, 1],
+      );
+      // What the table covers does not change while it is built again.
+      assert.deepEqual(await market.coverage("candles"), coverage);
+      await market.buildCandles();
+      assert.deepEqual(await read(), right);
+      assert.equal(Number(await ruled()), T0 + HOUR);
+      assert.equal((await market.buildCandles()).built, 0);
+
+      // An hour the chain core no longer holds is left as it is, never lost.
+      await db.exec(before);
+      await coverChain("account_events", FIRST + 650, FIRST + 1349);
+      await market.buildCandles();
+      assert.deepEqual(
+        (await read()).map((row) => row.buys),
+        [99, 99, 1],
+      );
+      assert.equal(Number(await ruled()), T0 + 3 * HOUR);
+      assert.equal((await market.buildCandles()).built, 0);
+    } finally {
+      await db.close();
+      db = shared;
+    }
   });
 
   test("no chain coverage is a reason, never a guess", async () => {
