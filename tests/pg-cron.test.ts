@@ -165,9 +165,11 @@ test("registration retires a schedule its inventory no longer names, with its hi
 
 test("coalesces missed slots with exact skipped ranges and lifetime counts, without replaying probes", async () => {
   // Two plans of one minute: a turn between them would make a slot due.
-  pinMinute(1_000);
+  const slot = pinMinute(1_000);
   const planned = await ready();
+  assert.equal(planned.throughMs, pinned);
   const expected = parseNativeCron("* * * * *").window(-1, planned.throughMs);
+  assert.equal(expected.last, slot);
   assert.deepEqual(planned.planned, [
     {
       owner: "api",
@@ -220,8 +222,15 @@ test("supersedes only the pending slot and bounds retained receipts while keepin
 });
 
 test("advances empty windows without manufacturing a due occurrence", async () => {
-  f = await cronFixture(db, [{ owner: "api", cron: "1 0 * * *" }]);
-  const now = Date.now();
+  f = await cronFixture(
+    db,
+    [{ owner: "api", cron: "1 0 * * *" }],
+    cronLimits,
+    clock,
+  );
+  // The day's one slot could fall between a running clock's registration and
+  // its plan.
+  const now = pinMinute(1_000) + 1_000;
   await f.scheduler.register(now);
   assert.deepEqual((await f.scheduler.plan()).planned, []);
   assert.ok(Number((await all("cron_schedules"))[0]!.cursor_ms) >= now);
