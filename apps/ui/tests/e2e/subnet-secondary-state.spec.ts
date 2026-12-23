@@ -213,11 +213,19 @@ test.describe("Subnet detail secondary query states", () => {
                 name.scrollHeight > name.clientHeight + 1,
               mark: row.querySelector(".mg-swatch")?.getBoundingClientRect().width ?? 0,
               shareEnds: row.children[1]!.getBoundingClientRect().right,
+              figureCut: [...row.children]
+                .slice(1)
+                .some((cell) => cell.scrollWidth > cell.clientWidth + 1),
+              height: row.getBoundingClientRect().height,
             };
           }),
         );
         expect(rows).toHaveLength(14);
-        expect(rows.filter((row) => row.cut || row.mark < 6 || row.shareEnds > width)).toEqual([]);
+        expect(
+          rows.filter((row) => row.cut || row.figureCut || row.mark < 6 || row.shareEnds > width),
+        ).toEqual([]);
+        const heights = rows.map((row) => row.height);
+        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(4);
         // Kept with the run, to look at what the assertions cannot judge.
         await section.screenshot({
           path: testInfo.outputPath(`emission-${colorScheme}-${width}.png`),

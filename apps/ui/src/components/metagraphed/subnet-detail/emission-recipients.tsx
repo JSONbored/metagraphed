@@ -91,7 +91,7 @@ function Labels({ rows }: { rows: RecipientRow[] }) {
         .map((row) => (
           <span
             key={row.key}
-            className="min-w-0 flex-[var(--weight)_1_0%] truncate"
+            className="min-w-0 flex-[var(--weight)_1_0%] truncate pr-1"
             style={{ "--weight": String(row.share / whole) } as CSSProperties}
           >
             {row.share / whole >= LABELLED
@@ -404,13 +404,14 @@ function Evidence({ row, data }: { row: RecipientRow; data: EmissionRecipients }
 }
 
 /** Each column has a width, or the table gives a name no more room than a number.
- * The name and the share fit a phone together, and the rest scrolls in. */
+ * A name keeps to two lines and fits a phone beside its share. The rest scrolls
+ * in, and no figure is cut. */
 const COLUMNS: DataTableColumn<RecipientRow>[] = [
   {
     key: "recipient",
     label: "Recipient",
     lead: true,
-    width: 230,
+    width: 248,
     value: (row) => (row.account ? row.account.coldkey : row.label),
     render: (row) => (
       <span
@@ -430,7 +431,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "share",
     label: "Share",
     kind: "number",
-    width: 72,
+    width: 84,
     value: (row) => row.share,
     format: (_, row) => formatPct(row.share),
   },
@@ -438,7 +439,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "alpha",
     label: "Alpha a day",
     kind: "number",
-    width: 92,
+    width: 112,
     value: (row) => row.alphaDay,
     format: (_, row) => (row.alphaDay === null ? "—" : formatCompact(row.alphaDay)),
   },
@@ -446,7 +447,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "tao",
     label: "TAO a day",
     kind: "number",
-    width: 84,
+    width: 100,
     value: (row) => row.taoDay,
     format: (_, row) => formatTao(row.taoDay),
   },
@@ -454,7 +455,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "usd",
     label: "USD a day",
     kind: "number",
-    width: 84,
+    width: 112,
     value: (row) => row.usdDay,
     format: (_, row) => formatUsd(row.usdDay),
   },
@@ -462,7 +463,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "change",
     label: "Change",
     kind: "number",
-    width: 84,
+    width: 100,
     value: (row) => row.change,
     format: (_, row) => formatSignedPct(row.change).replace("%", " pts"),
   },
