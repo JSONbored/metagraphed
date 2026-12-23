@@ -9582,6 +9582,7 @@ export interface components {
                 native_transfer_tao: number | null;
                 observed_at: string | null;
                 parent_hash: string | null;
+                /** @description The version that executed this block. A block that upgrades the runtime still belongs to the old version; asked for its state at that block, a node already answers with the new one. */
                 spec_version: number | null;
                 stake_flow_tao: number | null;
                 subnet_ids: number[];
@@ -9656,6 +9657,7 @@ export interface components {
                 native_transfer_tao: number | null;
                 observed_at: string | null;
                 parent_hash: string | null;
+                /** @description The version that executed this block. A block that upgrades the runtime still belongs to the old version; asked for its state at that block, a node already answers with the new one. */
                 spec_version: number | null;
                 stake_flow_tao: number | null;
                 subnet_ids: number[];
@@ -15625,6 +15627,7 @@ export interface components {
             schema_version: number;
             transition_count: number;
             transitions: {
+                /** @description The first block this version executed: the one after the block that applied the upgrade, or 0 for the genesis version. */
                 block_number: number;
                 /** @description How many declarations differ from the previous version. Null until the comparison exists, never 0. */
                 change_counts: components["schemas"]["RuntimeChangeCounts"] | null;
@@ -17409,7 +17412,7 @@ export interface components {
         SubnetGammaDepositHistory: {
             /** @description The seed's day, then each day a deposit moved, oldest first; a day absent held the previous day's values. */
             days: components["schemas"]["SubnetGammaDepositDay"][];
-            /** @description The block GammaDeposits was read at to start the series: spec 498's first block, 9,638,795. */
+            /** @description The block GammaDeposits was read at to start the series: the block that applied the upgrade to spec 498, 9,638,795. */
             seed_block: number;
             /** @description The block the chain's events are derived whole through: the series holds every movement up to it. */
             through_block: number;
