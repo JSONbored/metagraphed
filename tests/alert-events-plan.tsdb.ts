@@ -27,7 +27,9 @@ const BLOCKS = CHUNK * 4;
 const HEAD = BASE + BLOCKS - 1;
 const T0 = 1_795_000_000;
 const ACCOUNTS = 500;
-const ss58 = (id: number) => `5${String(id).padStart(47, "A")}`;
+/** Shaped as an address: base58 has no 0. */
+const ss58 = (id: number) =>
+  `5${String(id).replaceAll("0", "Z").padStart(47, "A")}`;
 
 const filter = (changes: Partial<AlertEventFilter>): AlertEventFilter => ({
   kind: null,
@@ -85,7 +87,7 @@ describe("the alerts' read of new account events", () => {
       );
     await client.query(`
       INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
-      SELECT decode(lpad(to_hex(g), 64, '0'), 'hex'), '5' || lpad(g::text, 47, 'A'), 'finney', ${BASE}
+      SELECT decode(lpad(to_hex(g), 64, '0'), 'hex'), '5' || lpad(translate(g::text, '0', 'Z'), 47, 'A'), 'finney', ${BASE}
       FROM generate_series(1, ${ACCOUNTS}) g;
       INSERT INTO chain.event_kinds (kind, pallet, name) OVERRIDING SYSTEM VALUE VALUES
         (1, 'SubtensorModule', 'StakeAdded'), (2, 'Balances', 'Transfer');

@@ -1438,7 +1438,8 @@ test("account events: off until the daily limit is set, then claimed with the in
       },
     ],
   };
-  const off = dataApiEnv({ ...env, METAGRAPH_CONTROL, ALERT_EVENT_STORE });
+  const bindings = { ...env, METAGRAPH_CONTROL, ALERT_EVENT_STORE };
+  const off = dataApiEnv(bindings);
   const on = dataApiEnv({ ...off, ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: "50" });
   const post = (bound: DataApiWorkerEnv, given = headers) =>
     fetch(req(path, { method: "POST", headers: given }), bound);

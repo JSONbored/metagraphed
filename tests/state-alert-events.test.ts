@@ -184,6 +184,18 @@ test("condition: alerts on one kind and subnet share a term as wide as the wides
     of(on({ minAmountTao: 2 }), on({})),
     "(kind IN (1) AND netuid = 7)",
   );
+  // With no kind or subnet to bound them, each way of bounding is a term.
+  assert.equal(
+    of(
+      filter({ account: "COLD" }),
+      filter({ minAmountTao: 2 }),
+      filter({ account: "HOT" }),
+      filter({ minAmountTao: 1 }),
+      filter({ account: "HOT", minAmountTao: 3 }),
+    ),
+    "((hotkey IN (1, 2) OR coldkey IN (1, 2))) OR (amount_rao >= 1000000000) OR " +
+      "((hotkey IN (2) OR coldkey IN (2)) AND amount_rao >= 3000000000)",
+  );
   assert.equal(
     of(filter({ minAmountTao: 1e300 })),
     "(amount_rao >= 9000000000000000000)",

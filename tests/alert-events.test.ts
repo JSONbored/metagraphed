@@ -273,7 +273,12 @@ describe("a block that is missing or partly written", () => {
       // Five blocks a minute; one claim.
       if (block % 5 !== 0) continue;
       index.now = at(block);
-      owed.push(...blocksOf(await index.claim()));
+      // A message lists its first events only; its range is every block's.
+      for (const one of await index.claim()) {
+        assert.equal(one.event_count, one.to_block - one.from_block + 1);
+        for (let at = one.from_block; at <= one.to_block; at += 1)
+          owed.push(at);
+      }
     }
     const sent = owed.at(-1)!;
     assert.ok(sent > 1_000, `alerts stopped at ${sent}`);

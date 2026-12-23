@@ -44,7 +44,11 @@ const integer = (value: unknown): string => {
 /** The filters as one condition: alerts on the same kind and subnet share a
  * term, so it grows with what is watched and not with how many watch it. A
  * term may let through more than its alerts ask for; the caller matches each
- * row against each alert. Null where nothing on chain can match. */
+ * row against each alert. Null where nothing on chain can match.
+ *
+ * Alerts on neither a kind nor a subnet share one only with those bounded the
+ * same way: a term as wide as an alert on an account and one on an amount
+ * would have no bound left. */
 export function alertEventCondition(
   filters: readonly AlertEventFilter[],
   kinds: ReadonlyMap<string, readonly string[]>,
@@ -68,7 +72,8 @@ export function alertEventCondition(
       filter.minAmountTao === null
         ? null
         : Math.min(RAO_MAX, Math.floor(filter.minAmountTao * RAO));
-    const key = base.join();
+    const key =
+      base.join() || `account ${account !== null} amount ${min !== null}`;
     const term = terms.get(key);
     if (!term) {
       terms.set(key, {
