@@ -846,6 +846,91 @@ type Query {
   validator_history(hotkey: String!, window: String, netuid: Int): ValidatorHistory!
 
   """
+  A subnet's owner keys and the wallets it has declared, each with its sources. attribution_search says whether anyone has looked; without it an empty list is not a finding. Mirrors GET /api/v1/subnets/{netuid}/wallets.
+  """
+  subnet_wallets(netuid: Int!): SubnetWallets!
+
+  """
+  Basket funds holding or targeting one subnet at a finalized block. Amounts are exact rao and atomic strings. Counts are null when no complete capture can be read. Mirrors GET /api/v1/subnets/{netuid}/baskets.
+  """
+  subnet_baskets(netuid: Int!): SubnetBaskets!
+
+  """
+  Every basket fund's return over one shared period: a fixed window, or a custom block_start with an optional block_end. A fund without both ends is unranked. Mirrors GET /api/v1/chain/baskets/returns.
+  """
+  basket_returns(window: String, block_start: Int, block_end: Int, rank_by: String): BasketReturns!
+
+  """
+  How far the basket samples reach, their gaps and each current fund's first sample. Mirrors GET /api/v1/chain/baskets/coverage.
+  """
+  basket_coverage: BasketCoverage!
+
+  """
+  One validator's basket samples and period returns, with the coverage and gaps behind them. block_start, with an optional block_end, adds a custom period. Mirrors GET /api/v1/validators/{hotkey}/basket/history.
+  """
+  validator_basket_history(hotkey: String!, block_start: Int, block_end: Int): ValidatorBasketHistory!
+
+  """
+  A subnet's insider score with each factor's value, anchors and points. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score.
+  """
+  subnet_insider_score(netuid: Int!): SubnetInsiderScore!
+
+  """
+  One subnet's insider score by UTC day, oldest first. captured_from and window_truncated state how much of the window was recorded. Mirrors GET /api/v1/subnets/{netuid}/insider-score/history.
+  """
+  subnet_insider_score_history(netuid: Int!, window: String): SubnetInsiderScoreHistory!
+
+  """
+  Every subnet's insider score on the newest recorded day. Subnets with a withheld score are listed unranked. Mirrors GET /api/v1/chain/insider-scores.
+  """
+  chain_insider_scores: ChainInsiderScores!
+
+  """
+  The measured signals behind a subnet's insider score, with evidence, basis and coverage. missing says why a value is null. Mirrors GET /api/v1/subnets/{netuid}/insider-signals.
+  """
+  subnet_insider_signals(netuid: Int!): SubnetInsiderSignals!
+
+  """
+  Subnets ranked by how widely emission or voting weight is spread. Without order each sort key runs widest first. A limit above the maximum is clamped. Mirrors GET /api/v1/chain/concentration/subnets.
+  """
+  chain_concentration_subnets(lens: String, sort: String, order: String, limit: Int): ChainConcentrationSubnets!
+
+  """
+  Every live crowdloan and its terms, read from chain storage at request time. crowdloan_count is null when the chain could not be read. Mirrors GET /api/v1/crowdloans.
+  """
+  crowdloans(network: Network): Crowdloans!
+
+  """
+  One crowdloan's live state. exists is false for a confirmed absent id and null when the chain could not be read. Mirrors GET /api/v1/crowdloans/{crowdloan_id}.
+  """
+  crowdloan(crowdloan_id: Int!, network: Network): CrowdloanDetail!
+
+  """
+  The addressable networks and the route families each one serves, partly serves or does not serve. Mirrors GET /api/v1/networks.
+  """
+  networks(network: Network): NetworkCapabilities!
+
+  """
+  One subnet's curated surfaces with the REST route's filters, sorting and paging. total counts the matches and next_cursor is null on the last page. Mirrors GET /api/v1/subnets/{netuid}/surfaces.
+  """
+  subnet_surfaces(netuid: Int!, kind: String, provider: String, id: String, auth_required: Boolean, public_safe: Boolean, rate_limited: Boolean, limit: Int, cursor: Int, sort: String, order: String): SubnetSurfaceList!
+
+  """
+  One subnet's callable services with authentication, schema, fixture, example calls and live health. Null when the subnet has no catalog. Mirrors GET /api/v1/agent-catalog/{netuid}.
+  """
+  subnet_agent_catalog(netuid: Int!): AgentCatalogSubnet
+
+  """
+  What changed, newest first: { kind, netuid, filters, returned, items }, each item with id, url, title, summary, timestamp and tags. kind selects registry (the default), incidents, gaps, upgrades, or subnet with a netuid. Mirrors GET /api/v1/feeds/registry.
+  """
+  feed(tag: String, since: String, until: String, limit: Int, kind: String, netuid: Int): JSON!
+
+  """
+  Rank subnets, surfaces and providers by meaning. Spends the same allowance as the REST route, and is a GraphQL error where the AI layer is off. Mirrors GET /api/v1/search/semantic.
+  """
+  semantic_search(q: String!, limit: Int, type: String): SemanticSearch!
+
+  """
   Every validator's Root basket fund at the newest completed capture (#13163): shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings, largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp. Until the capture lane has completed a capture -- or where no capture store is bound -- this resolves to the schema-stable decline: capture NULL with fund_count NULL and an empty baskets array; with a capture present, fund_count 0 would be a real measurement, because a completed capture is a verified complete enumeration of every fund. Mirrors GET /api/v1/chain/baskets.
   """
   validator_baskets: ValidatorBaskets!
@@ -10426,19 +10511,151 @@ type ValidatorHistoryPoint {
 }
 
 """
-Every validator's Root basket fund at the newest completed capture (#13163). Empty with a null capture until the capture lane has completed one. Mirrors GET /api/v1/chain/baskets.
+One subnet's declared wallets with their roles, evidence and per-window activity. \`owner\` is chain-derived from SubnetOwner and flagged as such; every other role is a human attribution and carries the source_urls that prove it, in the response rather than only in the registry. An empty list means nothing has been attributed for this subnet — not that nothing exists. Mirrors GET /api/v1/subnets/{netuid}/wallets.
 """
-type ValidatorBaskets {
+type SubnetWallets {
+  contract_version: String
+  generated_at: String!
+
+  """
+  Public-safe notes; may be a string or a string list depending on the adapter.
+  """
+  notes: JSON
   schema_version: Int!
+  netuid: Int!
+  window_days: Int!
+  wallet_count: Int!
+  wallets: [SubnetWallet!]!
+
+  """
+  Whether anyone has looked, and when (#10489-#10509). An empty wallet list beside a null search means nobody has searched; beside a \`none-published\` verdict it means somebody did, on the stated date, and the subnet publishes nothing. Those are different facts and an undated silence is not evidence.
+  """
+  attribution_search: SubnetWalletsAttributionSearch
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+type SubnetWallet {
+  ss58: String!
+  role: String!
+
+  """
+  TRUE for \`owner\`, which is read from SubtensorModule.SubnetOwner and can never be hand-declared. FALSE for every other role, which is a human attribution backed by source_urls. A consumer must be able to tell these apart without knowing our schema.
+  """
+  chain_derived: Boolean!
+  name: String
+
+  """
+  The evidence that this address belongs to this entity. EMPTY for a chain-derived owner, which needs none. Never empty for a declared role -- the registry refuses an entry without it.
+  """
+  source_urls: [String!]!
+
+  """
+  For \`burn\` only: how unspendability was established. A burn is a CLAIM until proven, and an address with no observed outbound is not a basis.
+  """
+  unspendable_proof_basis: String
+  activity: WalletActivity!
+}
+
+type WalletActivity {
+  """
+  One leg per (denomination, netuid). Deliberately NOT summed into a single value: TAO and alpha are different tokens, and a combined figure would be a unit error dressed as a total.
+  """
+  legs: [WalletActivityLeg!]!
+  event_count: Int!
+  first_observed_at: String
+  last_observed_at: String
+
+  """
+  Rows that could not be placed on a leg, with the reason. Published rather than dropped: a quietly discarded movement makes a net figure look complete when it is not.
+  """
+  skipped: [WalletActivitySkipped!]!
+}
+
+type WalletActivityLeg {
+  denomination: String!
+
+  """
+  Null for TAO. Alpha legs always carry one, because alpha is a different token per subnet and two alpha figures only combine when they share a netuid.
+  """
+  netuid: Int
+  in: Float!
+  out: Float!
+
+  """
+  in - out. Negative is a real answer about a treasury: more left than arrived.
+  """
+  net: Float!
+  events: Int!
+}
+
+type WalletActivitySkipped {
+  reason: String!
+  count: Int!
+}
+
+type SubnetWalletsAttributionSearch {
+  """
+  When this subnet's published surfaces were last searched for an address. NULL means never, or that the sweep store could not be read — either way nobody has looked, which is a different fact from having looked and found nothing.
+  """
+  swept_at: String
+  sources_checked: Int!
+
+  """
+  How many of the checked sources actually answered. The gap between this and sources_checked is reach we did not have, published rather than folded into the verdict.
+  """
+  sources_read: Int!
+
+  """
+  Checksum-valid addresses found in the fetched bytes. A CANDIDATE, never an attribution: an address appearing on a team's page is not thereby theirs — a \`validator_hotkey\` field inside their own API response is the common false positive — and clearing the evidence bar is a human judgement.
+  """
+  candidates: Int!
+
+  """
+  \`none-published\` is the expected majority answer and IS a finding: we read at least one source and found no address. \`listings-only\` is also a finding, and a different one: every source that answered was a metagraph or holder dump whose addresses belong to other people, so there is nothing here to attribute. \`unreachable\` and \`no-sources\` are statements about US — we could not look, or there was nothing to look at — and must never be read as a finding about the subnet.
+  """
+  verdict: String
+}
+
+"""
+The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021). Mirrors GET /api/v1/subnets/{netuid}/baskets.
+"""
+type SubnetBaskets {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  The newest basket capture. NULL is the decline: no market store bound, or no capture yet.
+  """
   capture: BasketCapture
 
   """
-  How many funds the served capture holds -- \`baskets.length\`. NULL when no completed capture is available to serve (store unbound, or none accepted yet); 0 only as a real measurement from a completed capture.
+  The block of the newest holdings capture every held row comes from (u64 decimal string). Null while no holdings capture is held, with held_count null.
   """
-  fund_count: Int
+  holdings_block: String
 
-  """The capture's funds, largest spot NAV first."""
-  baskets: [ValidatorBasket!]!
+  """
+  held.length. NULL with no capture or no holdings capture; 0 is a measurement that no fund holds the subnet.
+  """
+  held_count: Int
+
+  """
+  The funds holding the subnet, largest spot value first, then by account id; at most 2,048.
+  """
+  held: [SubnetHeldBasket!]!
+
+  """
+  targeted.length. NULL with no capture. v497's funds hold no target weights, so 0 is the measurement today.
+  """
+  target_count: Int
+
+  """
+  The funds whose target allocation names the subnet. Never inferred from holdings.
+  """
+  targeted: [SubnetTargetingBasket!]!
 }
 
 """
@@ -10508,6 +10725,1150 @@ type BasketCaptureReceipt {
   True when every listed fund and holding was written: received equals expected for both.
   """
   complete: Boolean!
+}
+
+"""One fund holding the subnet at the newest holdings capture."""
+type SubnetHeldBasket {
+  """
+  The hotkey this fund belongs to, as a finney SS58 address. Null only when the stored account id could not be re-encoded.
+  """
+  hotkey: String
+
+  """The hotkey as raw 0x account-id hex."""
+  account_id: String!
+
+  """The quantity held, as a u64 decimal string in quantity_unit."""
+  quantity_atomic: String
+
+  """rao on netuid 0 (the TAO slot); alpha_atomic on every subnet."""
+  quantity_unit: String
+
+  """The holding's value at spot, in rao."""
+  spot_value_rao: String
+
+  """What selling the holding would realize, in rao."""
+  realizable_value_rao: String
+
+  """
+  The whole fund's spot NAV at the basket capture's block, in rao; null when the capture holds no sample of the fund.
+  """
+  fund_spot_nav_rao: String
+}
+
+"""One fund whose target allocation names the subnet."""
+type SubnetTargetingBasket {
+  hotkey: String
+  account_id: String!
+
+  """The fund's target weight for the subnet, out of 65,535."""
+  weight: Int!
+}
+
+"""
+Every Root basket fund's staker and display-price return over one shared period (#12020): identical start and end sample blocks for all, so funds compare. Mirrors GET /api/v1/chain/baskets/returns.
+"""
+type BasketReturns {
+  schema_version: Int!
+
+  """The newest basket capture. NULL is the decline."""
+  capture: BasketCapture
+  methodology: BasketReturnMethodology!
+
+  """
+  The return series the funds rank on; root_staker_return unless the request names another.
+  """
+  rank_by: String!
+
+  """The shared period. Null with a null capture."""
+  benchmark: BasketBenchmark
+
+  """
+  funds.length: every fund sampled at either shared block. Null when no period is served.
+  """
+  fund_count: Int
+  ranked_count: Int
+
+  """Ranked funds first, by rank; then the rest, by status and account id."""
+  funds: [BasketBenchmarkFund!]!
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+"""The rule every return in this answer was computed under."""
+type BasketReturnMethodology {
+  """
+  The return arithmetic's version, bumped whenever a formula, the baseline rule or the rounding changes.
+  """
+  version: Int!
+
+  """
+  How many blocks before the fund's newest sample the points reach: the longest window plus the baseline tolerance.
+  """
+  span_blocks: Int!
+
+  """
+  How far before a window's target block its baseline sample may lie (two hourly sample spacings).
+  """
+  baseline_tolerance_blocks: Int!
+
+  """A return's decimal places, rounded half away from zero."""
+  return_decimals: Int!
+}
+
+"""The one period every fund's return in this answer covers."""
+type BasketBenchmark {
+  """The requested window, or custom for block_start."""
+  window: String!
+  window_blocks: Int!
+  target_start_block: String
+
+  """block_end, or the newest capture's block when none is named."""
+  target_end_block: String
+
+  """
+  The shared start: the newest sample block at or before target_start_block, within the tolerance. Every fund's return starts here.
+  """
+  start_block: String
+  start_observed_at: String
+
+  """
+  The shared end: the newest sample block at or before target_end_block. Every fund's return ends here.
+  """
+  end_block: String
+  end_observed_at: String
+
+  """
+  served: both shared blocks exist within the tolerance. no_samples: the store holds no sample. insufficient_history: no sample block lies within the tolerance of a target, or the start is not before the end.
+  """
+  status: String!
+}
+
+"""One fund's return over the shared period."""
+type BasketBenchmarkFund {
+  """
+  1 is the best return on the rank_by series. Served returns on stamped, non-provisional ends rank first, provisional ones after them; a fund with no return never ranks.
+  """
+  rank: Int
+  hotkey: String
+  account_id: String!
+
+  """
+  served: one stamped fund life holds both shared blocks. not_sampled_at_start: the fund has no sample at the shared start (younger, or a hole), so it is never given a shorter period. not_sampled_at_end: no sample at the shared end (retired). unstamped_fund_life and fund_life_changed: as on the history route.
+  """
+  status: String!
+  fund_first_block: String
+  provisional: Boolean
+  staker_twr_start_q64_bits: String
+  staker_twr_end_q64_bits: String
+  display_price_start_q64_bits: String
+  display_price_end_q64_bits: String
+  pending_entitlement_start_q64_bits: String
+  pending_entitlement_end_q64_bits: String
+
+  """
+  staker_twr_end / staker_twr_start - 1 over the shared period; flat for a fund paid through deferred conversions.
+  """
+  staker_return: String
+
+  """display_price_end / display_price_start - 1 over the shared period."""
+  display_price_return: String
+
+  """
+  The basket shares one staked TAO earned over the shared period, valued at the end's realizable NAV per share.
+  """
+  root_staker_return: String
+
+  """
+  root_staker_return compounded to a 365-day year over the period's seconds.
+  """
+  root_staker_apy: String
+}
+
+"""
+The Root basket history's backfill report (#12020): how far the store's samples reach, its holes, and each current fund's oldest sample. Mirrors GET /api/v1/chain/baskets/coverage.
+"""
+type BasketCoverage {
+  schema_version: Int!
+
+  """The newest basket capture. NULL is the decline."""
+  capture: BasketCapture
+
+  """
+  Consecutive sampled blocks further apart than this are a hole: the return baseline tolerance.
+  """
+  gap_threshold_blocks: Int!
+
+  """Null with a null capture."""
+  store: BasketStoreCoverage
+  fund_count: Int
+
+  """Oldest history first, then by account id."""
+  funds: [BasketCoverageFund!]!
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+"""
+The basket store's sampled blocks: its reach, and over the history span its count and holes.
+"""
+type BasketStoreCoverage {
+  """The oldest block the store sampled any fund at."""
+  first_sample_block: String!
+  first_sample_observed_at: String
+
+  """
+  The first block the count and holes below look at: the history span (the longest window plus the baseline tolerance) before the newest capture.
+  """
+  span_from_block: String
+  newest_sample_block: String
+
+  """
+  How many blocks the store sampled from span_from_block (one per capture).
+  """
+  sample_block_count: Int
+  gap_count: Int
+  largest_gap_blocks: String
+
+  """
+  Holes between consecutive sampled blocks from span_from_block, newest first, at most 64; gap_count is whole.
+  """
+  gaps: [BasketGap!]!
+}
+
+"""A hole in a basket history: two consecutive samples too far apart."""
+type BasketGap {
+  """The last sample before the hole (u64 decimal string)."""
+  after_block: String!
+
+  """The first sample after the hole (u64 decimal string)."""
+  before_block: String!
+
+  """
+  before_block minus after_block: more than gap_threshold_blocks, so a window whose target falls inside cannot be served.
+  """
+  gap_blocks: String!
+}
+
+"""One fund at the newest capture, with its history's reach."""
+type BasketCoverageFund {
+  hotkey: String
+  account_id: String!
+
+  """How far back this fund's history reaches: its oldest sample."""
+  first_sample_block: String!
+  first_sample_observed_at: String
+
+  """
+  The fund's current life at the newest capture (null while provisional). Its own lives and holes are on /validators/{hotkey}/basket/history.
+  """
+  fund_first_block: String
+}
+
+"""
+One validator's Root basket history and comparable returns (#12020): hourly samples, the 1d/7d/30d staker TWR and display-price returns and an optional custom window, each served only where two samples of one fund life bracket it, and the fund's whole-history coverage. Mirrors GET /api/v1/validators/{hotkey}/basket/history.
+"""
+type ValidatorBasketHistory {
+  schema_version: Int!
+
+  """The requested hotkey (SS58)."""
+  hotkey: String!
+
+  """
+  The newest basket capture: the as-of snapshot. NULL is the decline (no market store bound, or no capture yet).
+  """
+  capture: BasketCapture
+  methodology: BasketReturnMethodology!
+
+  """
+  points.length. NULL with a null capture (the decline); 0 with a capture is a measurement: the store holds no sample of this hotkey.
+  """
+  point_count: Int
+
+  """
+  The fund's samples over methodology.span_blocks ending at its newest, oldest first, at most 1,500.
+  """
+  points: [BasketHistoryPoint!]!
+
+  """
+  The 1d, 7d and 30d windows, in that order, all ending at the fund's newest sample, then the custom window when block_start was given. Empty with a null capture.
+  """
+  returns: [BasketReturnWindow!]!
+
+  """
+  The fund's whole stored history: its reach, lives and holes. Null with a null capture.
+  """
+  coverage: BasketFundCoverage
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+"""One hourly sample of a validator's basket fund."""
+type BasketHistoryPoint {
+  """The capture block of this sample, as a u64 decimal string."""
+  block_number: String!
+
+  """When the capture observed the block (ISO 8601)."""
+  observed_at: String
+  shares_atomic: String
+
+  """Spot net asset value in rao, as a u64 decimal string."""
+  spot_nav_rao: String
+  realizable_nav_rao: String
+
+  """
+  Lifetime TAO deposited into the fund in rao: an external flow, kept apart from the price marks.
+  """
+  deposited_rao: String
+
+  """
+  Lifetime TAO redeemed from the fund in rao: an external flow, kept apart from the price marks.
+  """
+  redeemed_rao: String
+
+  """
+  Display share price as raw Q64.64 bits (u128 decimal string); divide by 2^64 for the price.
+  """
+  display_price_q64_bits: String
+  stake_price_q64_bits: String
+
+  """
+  The runtime's staker TWR index as raw Q64.64 bits. Only an inline dividend mint compounds it, so a fund paid through deferred conversions shows it flat while its stakers earn; root_staker_return reads BasketRate instead.
+  """
+  staker_twr_q64_bits: String
+
+  """
+  The raw spot share price (spot NAV / shares) as Q64.64 bits, the price the pending-entitlement mark is valued at.
+  """
+  spot_price_q64_bits: String
+
+  """
+  The pending-entitlement mark (BetaPricing.staker_yield = (BasketRate - rate0) * spot_price) as Q64.64 bits. Divided by spot_price_q64_bits it is BasketRate less the fund life's fixed rate0.
+  """
+  pending_entitlement_q64_bits: String
+
+  """
+  The fund life's first block (u64 decimal string), which identifies the life; null while the baseline is provisional.
+  """
+  first_block: String
+  provisional: Boolean
+
+  """Whether BasketTradingFrozen held the fund at this block."""
+  trading_frozen: Boolean
+  holdings_count: Int
+}
+
+"""One comparable return window over a validator's basket samples."""
+type BasketReturnWindow {
+  """
+  1d, 7d and 30d end at the fund's newest sample; custom is the caller's block_start/block_end, under the same rules.
+  """
+  window: String!
+
+  """
+  The window's length in blocks (7,200 a day): target_end_block minus target_start_block. 0 only for a custom window whose start is not before its end.
+  """
+  window_blocks: Int!
+
+  """
+  The block the baseline answers for: the end minus window_blocks, or a custom window's block_start. start_block is the newest sample at or before it, within the tolerance.
+  """
+  target_start_block: String
+
+  """
+  The block the end answers for: the fund's newest sample for 1d/7d/30d, or a custom window's block_end (its newest sample when none is named).
+  """
+  target_end_block: String
+
+  """
+  served: both returns are computed (each still null where its start mark is unread or zero). no_samples: the store holds no sample of this fund. insufficient_history: no sample lies within the baseline tolerance at or before a target (the start's, or a custom end's), or the start is not before the end. unstamped_fund_life: an end has no stamped first_block, so no life can be matched. fund_life_changed: the ends belong to different fund lives, which are never stitched.
+  """
+  status: String!
+
+  """
+  The baseline sample's block: the newest at or before end_block minus window_blocks. Null when none lies within the tolerance.
+  """
+  start_block: String
+  start_observed_at: String
+
+  """
+  The end sample's block: the fund's newest for 1d/7d/30d, or a custom window's newest sample at or before target_end_block.
+  """
+  end_block: String
+  end_observed_at: String
+
+  """The end sample's fund life (its first_block)."""
+  fund_first_block: String
+  staker_twr_start_q64_bits: String
+  staker_twr_end_q64_bits: String
+  display_price_start_q64_bits: String
+  display_price_end_q64_bits: String
+  pending_entitlement_start_q64_bits: String
+  pending_entitlement_end_q64_bits: String
+
+  """
+  staker_twr_end / staker_twr_start - 1, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and both marks are read and the start is non-zero. Understates a fund paid through deferred conversions, which never compound the TWR; root_staker_return is the staker's return.
+  """
+  staker_return: String
+
+  """
+  The root staker's interval return: the basket shares one staked TAO earned between the samples (BasketRate_end - BasketRate_start, read as pending_entitlement / spot_price at each end) times the end's realizable NAV per share, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and every mark is read.
+  """
+  root_staker_return: String
+
+  """
+  root_staker_return compounded to a 365-day year over the seconds between the samples, (1 + r)^(year / seconds) - 1, a float as a decimal string of 12 places. Null with root_staker_return or without both sample times.
+  """
+  root_staker_apy: String
+
+  """
+  The basket holder's return on the display share price: display_price_end / display_price_start - 1, same precision and nulls as staker_return. Not position P&L: deposits and redemptions move NAV, not this price.
+  """
+  display_price_return: String
+
+  """
+  True when either end's pricing baseline is provisional; null when neither end says.
+  """
+  provisional: Boolean
+}
+
+"""
+This fund's coverage (#12020's backfill report, per fund): its oldest sample ever, and over the points' span its lives and holes. Bounded by the span, so a request costs the same for a fund of any age.
+"""
+type BasketFundCoverage {
+  """
+  Consecutive samples further apart than this are a hole: the return baseline tolerance.
+  """
+  gap_threshold_blocks: Int!
+
+  """
+  The first block the counts, lives and holes below look at: the points' span (the longest window plus the baseline tolerance) before this fund's newest sample. Null when the store holds none.
+  """
+  span_from_block: String
+
+  """This fund's samples from span_from_block, all lives."""
+  sample_count: Int!
+
+  """
+  How far back this fund's history reaches: its oldest sample ever, which may precede span_from_block. Null when the store holds none.
+  """
+  first_sample_block: String
+  first_sample_observed_at: String
+  newest_sample_block: String
+  life_count: Int!
+
+  """
+  The lives sampled from span_from_block, oldest first, at most 64; life_count is whole.
+  """
+  lives: [BasketFundLife!]!
+  gap_count: Int!
+  largest_gap_blocks: String
+
+  """
+  Holes between this fund's samples from span_from_block, newest first, at most 64; gap_count is whole.
+  """
+  gaps: [BasketGap!]!
+}
+
+"""
+One fund life as the store holds it. A revived fund starts a new life at par; returns never span two.
+"""
+type BasketFundLife {
+  """
+  The life's stamped first block, which names it; null groups the samples taken while the baseline was provisional.
+  """
+  fund_first_block: String
+  first_sample_block: String!
+  last_sample_block: String!
+  sample_count: Int!
+}
+
+"""
+A subnet's insider score under method insider-v2, with every factor behind it.
+"""
+type SubnetInsiderScore {
+  schema_version: Int!
+  netuid: Int!
+  method: String!
+  observed_block: Int
+  captured_at: String
+  subnet_age_days: Int
+
+  """True under 60 days, when the control factors weigh half."""
+  young: Boolean
+
+  """
+  The weight-averaged points of the measured factors times 100; null when withheld.
+  """
+  score: Float
+
+  """Under 25, 25 to 50, 50 to 75, 75 and over."""
+  band: String
+
+  """The share of the method's weight that is measured."""
+  coverage: Float
+  withheld_reason: String
+
+  """
+  Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.
+  """
+  notices: [String!]!
+  factors: [InsiderScoreFactor!]!
+  cannot_see: [String!]!
+}
+
+"""One scored signal of the method."""
+type InsiderScoreFactor {
+  id: String!
+  group: String
+  label: String!
+
+  """The signal's value; null when unmeasured, which scores nothing."""
+  value: Float
+
+  """
+  The factor's weight out of 100; control factors weigh half on a young subnet.
+  """
+  weight: Float!
+
+  """The anchor at or below which the factor scores 0."""
+  low: Float!
+
+  """The anchor at or above which the factor scores 1."""
+  high: Float!
+
+  """The value interpolated between the anchors; null when unmeasured."""
+  points: Float
+
+  """
+  The measured facts behind the value in one sentence, where the signal states them; else null.
+  """
+  detail: String
+}
+
+"""
+A subnet's insider score by day, replayed from each day's measured signals under the current method.
+"""
+type SubnetInsiderScoreHistory {
+  schema_version: Int!
+  netuid: Int!
+  method: String!
+  window: String
+
+  """Days returned, one per UTC day the lane wrote."""
+  point_count: Int
+
+  """
+  Distinct observed blocks among the points: the denominator for any claim that the score moved.
+  """
+  distinct_observations: Int
+  oldest_day: String
+  newest_day: String
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
+  points: [InsiderScoreHistoryPoint!]!
+  degraded: UnavailableDegraded
+}
+
+type InsiderScoreHistoryPoint {
+  day: String!
+
+  """The newest epoch the day's signals were read at."""
+  observed_block: Int!
+
+  """
+  True when the day carries the previous day's block: not an independent reading, so an unchanged score may simply not have been re-measured.
+  """
+  repeats_previous_observation: Boolean!
+  captured_at: String
+  subnet_age_days: Int
+
+  """True under 60 days, when the control factors weigh half."""
+  young: Boolean!
+
+  """
+  The day's signals scored under the current method; null when under 70% of its weight was measured.
+  """
+  score: Float
+
+  """Under 25, 25 to 50, 50 to 75, 75 and over."""
+  band: String
+
+  """The share of the method's weight measured that day."""
+  coverage: Float!
+
+  """
+  Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.
+  """
+  notices: [String!]!
+
+  """Each signal's measured value that day by id, null when unmeasured."""
+  values: JSON!
+}
+
+"""
+Every subnet's insider score on the newest day written, replayed under the current method.
+"""
+type ChainInsiderScores {
+  schema_version: Int!
+  method: String!
+
+  """The newest UTC day written; null before the first."""
+  day: String
+  captured_at: String
+
+  """Subnets written that day; null on a decline."""
+  subnet_count: Int
+
+  """Subnets whose score is not withheld; null on a decline."""
+  scored_count: Int
+  subnets: [ChainInsiderScoreEntry!]!
+  degraded: UnavailableDegraded
+}
+
+type ChainInsiderScoreEntry {
+  """
+  Position among the scored subnets, 1 the highest; null when the score is withheld.
+  """
+  rank: Int
+  netuid: Int!
+  observed_block: Int!
+  subnet_age_days: Int
+  young: Boolean!
+  score: Float
+
+  """Under 25, 25 to 50, 50 to 75, 75 and over."""
+  band: String
+
+  """The share of the method's weight measured."""
+  coverage: Float!
+
+  """
+  Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.
+  """
+  notices: [String!]!
+}
+
+"""
+Measured shares of a subnet's validation, pay and registrations held by its owner-linked set.
+"""
+type SubnetInsiderSignals {
+  schema_version: Int!
+  netuid: Int!
+
+  """The newest epoch read."""
+  observed_block: Int
+  captured_at: String
+  owner_coldkey: String
+
+  """
+  The owner account and every account the owner-links read lists; null on the decline.
+  """
+  linked_coldkey_count: Int
+
+  """Whole days since the subnet's current registration."""
+  subnet_age_days: Int
+
+  """
+  How many signals are listed. Null until the producer has observed the families the reads rest on.
+  """
+  signal_count: Int
+  signals: [InsiderSignal!]!
+  coverage: InsiderSignalsCoverage
+
+  """What the reads behind this route do not reach."""
+  cannot_see: [String!]!
+}
+
+"""One measured insider signal."""
+type InsiderSignal {
+  """The signal's id in the published method: C1, D2, ..."""
+  id: String!
+  group: String!
+  label: String!
+
+  """
+  A share in [0, 1], a capped ratio for a \`lift\`, a count of events, or TAO; null when the input is missing.
+  """
+  value: Float
+  unit: String!
+
+  """True for a signal the method shows but never scores."""
+  display_only: Boolean!
+
+  """The newest epoch's figure when the value is a window's; else null."""
+  current: Float
+
+  """The days the value is read over; null for a current reading."""
+  window_days: Int
+
+  """What the value divides by what."""
+  basis: String!
+
+  """Why the value is null; null when it is measured."""
+  missing: String
+
+  """
+  The accounts behind the value at the newest epoch, the largest part first; at most 20. Owner-linked, except for D4, D5 and D6, whose accounts need no link to the owner.
+  """
+  evidence: [InsiderSignalEvidence!]!
+
+  """Supporting measurements, each with its unit."""
+  figures: [InsiderSignalFigure!]!
+
+  """
+  The measured facts behind the value in one sentence, where the signal states them; else null.
+  """
+  detail: String
+}
+
+"""One account behind a signal's value."""
+type InsiderSignalEvidence {
+  coldkey: String!
+  hotkey: String
+  uid: Int
+
+  """The account's part of the signal, a share of the whole."""
+  share: Float!
+}
+
+"""One supporting measurement beside a signal's value."""
+type InsiderSignalFigure {
+  key: String!
+
+  """Signed where it is a net figure; null when unmeasured."""
+  value: Float
+  unit: String!
+}
+
+"""What the signal reads covered."""
+type InsiderSignalsCoverage {
+  """How many days' last epochs were read."""
+  days: Int!
+  first_day: String
+  last_day: String
+  weights_observed: Boolean!
+
+  """True when the registrant read reached its cap of 5,000."""
+  registrants_capped: Boolean!
+
+  """
+  The lowest block the first-funder read is complete from; null when the chain core's account events are not covered.
+  """
+  funders_from: Int
+
+  """
+  The first UTC day the account rollups hold whole; null while they cannot answer.
+  """
+  stake_days_from: String
+
+  """True when the outflow read listed its cap of 200 recipients."""
+  outflows_capped: Boolean!
+}
+
+type ChainConcentrationSubnets {
+  schema_version: Int!
+
+  """
+  Choose emission (default) or stake for per-UID distributions, entity_emission or entity_stake to group by controlling account, or validator_stake for permitted UIDs. Emission rankings exclude identified burn UIDs. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere.
+  """
+  lens: String!
+  sort: String!
+  order: String!
+  subnet_count: Int!
+  measured_subnet_count: Int!
+  returned: Int!
+  limit: Int!
+  neuron_count: Int!
+  captured_at: String
+  network: ChainConcentrationSubnetsNetwork!
+  subnets: [SubnetConcentrationRank!]!
+}
+
+type ChainConcentrationSubnetsNetwork {
+  median_gini: Float
+  median_nakamoto_coefficient: Float
+  median_top_1pct_share: Float
+  single_holder_subnet_count: Int!
+}
+
+type SubnetConcentrationRank {
+  netuid: Int!
+  neuron_count: Int!
+
+  """
+  Distinct reported coldkeys plus one group per UID with no reported coldkey (controlling account). A person can control several coldkeys.
+  """
+  entity_count: Int!
+
+  """
+  UID count divided by the number of controlling account groups. Null when there are no groups.
+  """
+  uids_per_entity: Float
+
+  """
+  Miner UIDs on this subnet's current metagraph: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive (#11094/#11098). Close to the number every leaderboard calls 'miners'.
+  """
+  miner_uid_count: Int
+
+  """
+  How many of them are paid miner incentive right now; 0 where the subnet's split gives miners nothing. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in \`miner_earnings.earning_miner_count\` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now.
+  """
+  earning_miner_count: Int
+
+  """
+  Number of positive entries in this distribution. The lens determines what each entry represents.
+  """
+  holders: Int
+
+  """
+  Sum for the selected lens in voting weight units or one tempo of emission (TAO on Root, each subnet's own alpha elsewhere). Compare shares across subnets instead of summing these totals.
+  """
+  total: Float
+
+  """
+  Inequality among positive entries. Zero for equal entries, including a single entry.
+  """
+  gini: Float
+  hhi: Float
+  hhi_normalized: Float
+
+  """Minimum number of entries whose combined share strictly exceeds 50%."""
+  nakamoto_coefficient: Int
+  top_1pct_share: Float
+  top_5pct_share: Float
+  top_10pct_share: Float
+  top_20pct_share: Float
+
+  """Shannon entropy of the shares in bits."""
+  entropy: Float
+
+  """
+  Shannon entropy divided by log2(holders), a unitless fraction. Zero for a single entry.
+  """
+  entropy_normalized: Float
+  unmeasured: Boolean!
+}
+
+type Crowdloans {
+  schema_version: Int!
+  crowdloan_count: Int
+  next_crowdloan_id: Int
+  crowdloans: [Crowdloan!]!
+  queried_at: String
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+  degraded: DegradedInfo
+}
+
+type Crowdloan {
+  crowdloan_id: Int!
+  creator: String!
+  deposit_tao: Float!
+  min_contribution_tao: Float!
+  end: Int!
+  cap_tao: Float!
+  funds_account: String!
+  raised_tao: Float!
+  target_address: String
+  has_dispatch_call: Boolean!
+  finalized: Boolean!
+  contributors_count: Int!
+  percent_raised: Float
+}
+
+type CrowdloanDetail {
+  schema_version: Int!
+  crowdloan_id: Int!
+  exists: Boolean
+  crowdloan: Crowdloan
+  queried_at: String
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+type NetworkCapabilities {
+  schema_version: Int!
+  default_network: String!
+  path_form: String!
+  network_count: Int!
+  networks: [NetworkCapability!]!
+}
+
+type NetworkCapability {
+  id: String!
+  chain: String!
+  aliases: [String!]!
+  is_default: Boolean!
+  serves_data: Boolean!
+  served_families: [NetworkRouteFamily!]!
+  unserved_families: [NetworkRouteFamily!]!
+  partial_families: [NetworkRouteFamily!]!
+  note: String
+}
+
+type NetworkRouteFamily {
+  family: String!
+  route_count: Int!
+  example: String!
+}
+
+type SubnetSurfaceList {
+  generated_at: String!
+  netuid: Int!
+  surfaces: [Surface!]!
+  total: Int!
+  returned: Int!
+  limit: Int!
+  cursor: Int!
+  next_cursor: Int
+  sort: String
+  order: String
+}
+
+type AgentCatalogSubnet {
+  contract_version: String
+  generated_at: String!
+
+  """
+  Public-safe notes; may be a string or a string list depending on the adapter.
+  """
+  notes: JSON
+  schema_version: Int!
+
+  """
+  When the live health snapshot behind this response was taken. Null when the snapshot carries no run stamp.
+  """
+  operational_observed_at: String
+
+  """
+  Which live tier answered for health on this response. Open-ended: the value comes from the health snapshot's own producer.
+  """
+  health_source: String
+  netuid: Int!
+  slug: String
+  name: String
+  previously_known_as: [String!]
+  categories: [String!]
+  subnet_type: String
+  completeness_score: Float
+  integration_readiness: Int
+  readiness: IntegrationReadiness
+  agent_readiness: AgentReadinessStatus
+  service_count: Int!
+  services: [AgentCatalogService!]!
+  example_count: Int
+  examples: [AgentCatalogExample!]
+}
+
+"""Agent-facing readiness status and blocker taxonomy for one subnet."""
+type AgentReadinessStatus {
+  status: String!
+  blocker_level: String!
+  blockers: [AgentReadinessBlocker!]!
+  missing_fields: [String!]!
+  readiness_verified: Boolean
+}
+
+type AgentReadinessBlocker {
+  code: String!
+  severity: String!
+  message: String!
+  field: String!
+  next_action: String!
+}
+
+type AgentCatalogService {
+  surface_id: String!
+  kind: String!
+  capability: String
+  description: String
+
+  """
+  HTTP method this service is invoked with; absent means GET. A non-GET service is a declared mutation (#11146): it carries no GET snippets -- call it through call_subnet_surface with the captured schema.
+  """
+  method: String
+  base_url: String!
+  provider: String
+  authority: String
+  auth_required: Boolean
+  auth_schemes: [String!]
+  auth: AgentCatalogServiceAuth
+  snippets: AgentCatalogServiceSnippets
+  schema_url: String
+  schema_status: String
+  schema_artifact: String
+  schema_source: AgentCatalogServiceSchemaSource
+  health: AgentCatalogServiceHealth
+  eligibility: AgentCatalogServiceEligibility
+  fixture: AgentCatalogServiceFixture
+  fixture_status: AgentCatalogServiceFixtureStatus
+}
+
+type AgentCatalogServiceAuth {
+  """
+  For scheme:signature with location:body -- which key of the outgoing JSON body carries the credential, and which carries the payload it signs.
+  """
+  body_envelope: AgentCatalogServiceAuthBodyEnvelope
+
+  """
+  Where the credential is sent. \`body\` only applies to scheme:signature, whose values are merged into the outgoing JSON request body.
+  """
+  location: String
+
+  """The single header the credential goes in."""
+  name: String
+
+  """
+  The header SET, for schemes that need more than one (signature schemes send hotkey + nonce + signature together). Present instead of \`name\`, not alongside it.
+  """
+  names: [String!]
+
+  """
+  \`signature\` means the request is signed per-call (a hotkey/nonce/signature header set, see \`names\`), not a static token.
+  """
+  scheme: String!
+
+  """
+  How the requirement was established -- often a live-checked 401, because a subnet's own OpenAPI frequently declares no securitySchemes at all.
+  """
+  scopes_note: String
+  token_url: String
+  value_format: String
+}
+
+"""
+For scheme:signature with location:body -- which key of the outgoing JSON body carries the credential, and which carries the payload it signs.
+"""
+type AgentCatalogServiceAuthBodyEnvelope {
+  credential_key: String!
+  payload_key: String!
+}
+
+type AgentCatalogServiceSnippets {
+  curl: String
+  python: String
+  typescript: String
+}
+
+type AgentCatalogServiceSchemaSource {
+  surface_id: String!
+
+  """
+  How the schema was attributed to this surface: \`surface-id\` is a direct hit, \`schema-url\` is the surface's own declared schema, \`same-origin-openapi\` is a same-netuid same-origin OpenAPI projection.
+  """
+  match: String!
+  url: String
+
+  """Artifact path of the captured schema, under /metagraph/."""
+  artifact: String
+  status: String
+  observed_at: String
+  hash: String
+}
+
+type AgentCatalogServiceHealth {
+  status: String
+  classification: String
+  latency_ms: Int
+  last_ok: String
+  last_checked: String
+  stale: Boolean
+  observed_by: String
+  monitoring_status: String
+}
+
+type AgentCatalogServiceEligibility {
+  callable: Boolean
+  reasons: [String!]
+  live_status: String
+}
+
+type AgentCatalogServiceFixture {
+  captured_at: String
+  request: AgentCatalogServiceFixtureRequest!
+  response: AgentCatalogServiceFixtureResponse!
+  artifact_path: String!
+}
+
+type AgentCatalogServiceFixtureRequest {
+  method: String!
+  url: String
+}
+
+type AgentCatalogServiceFixtureResponse {
+  status: Int
+  content_type: String
+}
+
+type AgentCatalogServiceFixtureStatus {
+  status: String!
+  reason: String
+  artifact_path: String
+  captured_at: String
+}
+
+type AgentCatalogExample {
+  surface_id: String!
+  name: String
+  url: String!
+  provider: String
+  authority: String
+}
+
+type SemanticSearch {
+  query: String!
+  count: Int!
+  results: [SemanticSearchHit!]!
+  model: String!
+}
+
+type SemanticSearchHit {
+  score: Float!
+  type: String
+  netuid: Int
+  slug: String
+  title: String
+  subtitle: String
+  url: String
+  categories: [String!]!
+  service_kinds: [String!]!
+}
+
+"""
+Every validator's Root basket fund at the newest completed capture (#13163). Empty with a null capture until the capture lane has completed one. Mirrors GET /api/v1/chain/baskets.
+"""
+type ValidatorBaskets {
+  schema_version: Int!
+  capture: BasketCapture
+
+  """
+  How many funds the served capture holds -- \`baskets.length\`. NULL when no completed capture is available to serve (store unbound, or none accepted yet); 0 only as a real measurement from a completed capture.
+  """
+  fund_count: Int
+
+  """The capture's funds, largest spot NAV first."""
+  baskets: [ValidatorBasket!]!
 }
 
 """

@@ -6,6 +6,7 @@ import { describe, test } from "vitest";
 import {
   GRAPHQL_COST_VISIT_BUDGET,
   GRAPHQL_FIELD_COST_PATHS,
+  GRAPHQL_METERED_FIELDS,
   graphqlCostUnits,
   graphqlFieldCostUnits,
 } from "../src/graphql-field-cost.ts";
@@ -34,6 +35,21 @@ describe("the priced fields", () => {
       );
   });
 
+  test("a metered field is a root field that costs one unit a selection", () => {
+    const fields = schema.getQueryType()!.getFields();
+    for (const name of GRAPHQL_METERED_FIELDS) {
+      assert.ok(Object.hasOwn(fields, name), `Query.${name} is not a field`);
+      assert.equal(graphqlFieldCostUnits(name), DEFAULT_ROUTE_COST_WEIGHT);
+      assert.ok(!Object.hasOwn(GRAPHQL_FIELD_COST_PATHS, name), name);
+    }
+    assert.equal(
+      cost(
+        "{ a: basket_coverage { fund_count } b: basket_coverage { fund_count } }",
+      ),
+      2,
+    );
+  });
+
   test("stake flow is priced as the REST route reading the same window", () => {
     assert.equal(
       graphqlFieldCostUnits("chain_stake_flow"),
@@ -48,13 +64,10 @@ describe("the priced fields", () => {
 });
 
 describe("a document's cost", () => {
-  test("a document with no priced field costs the default", () => {
-    assert.equal(cost("{ __typename }"), DEFAULT_ROUTE_COST_WEIGHT);
+  test("a document with no priced field is not charged", () => {
+    assert.equal(cost("{ __typename }"), 0);
     // A nested field sharing a priced root field's name is not that read.
-    assert.equal(
-      cost("{ subnets { blocks block } }"),
-      DEFAULT_ROUTE_COST_WEIGHT,
-    );
+    assert.equal(cost("{ subnets { blocks block } }"), 0);
   });
 
   test("each selection of a priced root field is charged, aliases included", () => {
@@ -108,10 +121,7 @@ describe("a document's cost", () => {
   test("a doubling fragment chain is priced once per fragment, inside the visit budget", () => {
     // Priced at all (not null) means fewer than GRAPHQL_COST_VISIT_BUDGET
     // selections were visited, where expanding every spread visits 2^30.
-    assert.equal(
-      cost(doubling("__schema { queryType { name } }")),
-      DEFAULT_ROUTE_COST_WEIGHT,
-    );
+    assert.equal(cost(doubling("__schema { queryType { name } }")), 0);
     // Each spread still charges the fragment's whole price.
     assert.equal(cost(doubling("chain_stake_flow { window }")), 2 ** 30 * DEEP);
   });
@@ -173,6 +183,18 @@ describe("the handler", () => {
     assert.equal(body.data, undefined);
     // The client's own data bucket, the one the REST route draws on.
     assert.deepEqual(keys, ["data:203.0.113.9"]);
+  });
+
+  test("a metered field spends the data budget its REST route does", async () => {
+    const query = "{ subnet_baskets(netuid: 7) { netuid } }";
+    const refused = limiterEnv(false);
+    const response = await handleGraphQLRequest(post(query), refused.env);
+    assert.equal(response.status, 429);
+    const admitted = limiterEnv(true);
+    const answered = await handleGraphQLRequest(post(query), admitted.env);
+    assert.equal(answered.status, 200);
+    assert.deepEqual(admitted.keys, ["data:203.0.113.9"]);
+    assert.deepEqual(admitted.debits, [1]);
   });
 
   test("charges each client once per document while pricing every event selection", async () => {

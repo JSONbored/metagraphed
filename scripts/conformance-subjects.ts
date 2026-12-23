@@ -125,6 +125,12 @@ export const READ_QUERIES: Record<string, Record<string, string | number>> = {
     before: "2026-12-19T00:00:00.000Z",
   },
   "/api/v1/subnets/{netuid}/stake-quote": { amount: 1 },
+  // One settled period: every fund's return over it is fixed.
+  "/api/v1/chain/baskets/returns": {
+    block_start: 9_700_000,
+    block_end: 9_740_000,
+  },
+  "/api/v1/search/semantic": { q: "inference", limit: 5 },
   "/api/v1/subnets/{netuid}/swap-quote": {
     direction: "tao_for_alpha",
     amount: "1000000000",
@@ -136,6 +142,12 @@ export const READ_QUERIES: Record<string, Record<string, string | number>> = {
     destination_netuid: 64,
   },
 };
+
+/** The JSON Feed form: the bare path answers RSS. */
+export const REGISTRY_FEED = {
+  route: "/api/v1/feeds/registry",
+  json: "/api/v1/feeds/registry.json",
+} as const;
 
 export const BLOCK_EVENTS_ROUTE = "/api/v1/blocks/{ref}/chain-events";
 export const BLOCK_EVENTS_HEIGHT = 9_695_241;
@@ -177,6 +189,7 @@ export function concreteRoute(template: string): string | null {
     });
     return `${template}?${query}`;
   }
+  if (template === REGISTRY_FEED.route) return REGISTRY_FEED.json;
   let filled = template;
   for (const name of placeholders(template)) {
     const subject = subjectForRoute(template, name);
@@ -207,6 +220,7 @@ export function toolArguments(template: string): Row {
   if (template === "/api/v1/extrinsics/{hash}") {
     return { ...args, ref: SUBJECTS.hash };
   }
+  if (template === REGISTRY_FEED.route) return { ...args, kind: "registry" };
   const comparison = COMPARISON_PARAMETERS.get(template);
   if (comparison) args[comparison] = SUBJECTS[comparison];
   for (const name of placeholders(template)) {

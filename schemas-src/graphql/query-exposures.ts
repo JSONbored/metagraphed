@@ -1281,6 +1281,125 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "One validator's cross-subnet staked-over-time history: one point per day (window: 7d/30d/90d/1y/all, default 30d), summed across every subnet it validates in, plus a rewards-per-1000-TAO rate. A hotkey with no matching neuron_daily rows resolves to a schema-stable empty-points card, never null. Mirrors GET /api/v1/validators/{hotkey}/history.",
   },
   {
+    field: "subnet_wallets",
+    operation: "subnet-wallets",
+    returns: "SubnetWallets!",
+    description:
+      "A subnet's owner keys and the wallets it has declared, each with its sources. attribution_search says whether anyone has looked; without it an empty list is not a finding. Mirrors GET /api/v1/subnets/{netuid}/wallets.",
+  },
+  {
+    field: "subnet_baskets",
+    operation: "subnet-baskets",
+    returns: "SubnetBaskets!",
+    description:
+      "Basket funds holding or targeting one subnet at a finalized block. Amounts are exact rao and atomic strings. Counts are null when no complete capture can be read. Mirrors GET /api/v1/subnets/{netuid}/baskets.",
+  },
+  {
+    field: "basket_returns",
+    operation: "chain-basket-returns",
+    returns: "BasketReturns!",
+    description:
+      "Every basket fund's return over one shared period: a fixed window, or a custom block_start with an optional block_end. A fund without both ends is unranked. Mirrors GET /api/v1/chain/baskets/returns.",
+  },
+  {
+    field: "basket_coverage",
+    operation: "chain-basket-coverage",
+    returns: "BasketCoverage!",
+    description:
+      "How far the basket samples reach, their gaps and each current fund's first sample. Mirrors GET /api/v1/chain/baskets/coverage.",
+  },
+  {
+    field: "validator_basket_history",
+    operation: "validator-basket-history",
+    returns: "ValidatorBasketHistory!",
+    description:
+      "One validator's basket samples and period returns, with the coverage and gaps behind them. block_start, with an optional block_end, adds a custom period. Mirrors GET /api/v1/validators/{hotkey}/basket/history.",
+  },
+  {
+    field: "subnet_insider_score",
+    operation: "subnet-insider-score",
+    returns: "SubnetInsiderScore!",
+    description:
+      "A subnet's insider score with each factor's value, anchors and points. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score.",
+  },
+  {
+    field: "subnet_insider_score_history",
+    operation: "subnet-insider-score-history",
+    returns: "SubnetInsiderScoreHistory!",
+    description:
+      "One subnet's insider score by UTC day, oldest first. captured_from and window_truncated state how much of the window was recorded. Mirrors GET /api/v1/subnets/{netuid}/insider-score/history.",
+  },
+  {
+    field: "chain_insider_scores",
+    operation: "chain-insider-scores",
+    returns: "ChainInsiderScores!",
+    description:
+      "Every subnet's insider score on the newest recorded day. Subnets with a withheld score are listed unranked. Mirrors GET /api/v1/chain/insider-scores.",
+  },
+  {
+    field: "subnet_insider_signals",
+    operation: "subnet-insider-signals",
+    returns: "SubnetInsiderSignals!",
+    description:
+      "The measured signals behind a subnet's insider score, with evidence, basis and coverage. missing says why a value is null. Mirrors GET /api/v1/subnets/{netuid}/insider-signals.",
+  },
+  {
+    field: "chain_concentration_subnets",
+    operation: "chain-concentration-subnets",
+    returns: "ChainConcentrationSubnets!",
+    description:
+      "Subnets ranked by how widely emission or voting weight is spread. Without order each sort key runs widest first. A limit above the maximum is clamped. Mirrors GET /api/v1/chain/concentration/subnets.",
+  },
+  {
+    field: "crowdloans",
+    operation: "crowdloans",
+    returns: "Crowdloans!",
+    description:
+      "Every live crowdloan and its terms, read from chain storage at request time. crowdloan_count is null when the chain could not be read. Mirrors GET /api/v1/crowdloans.",
+  },
+  {
+    field: "crowdloan",
+    operation: "crowdloan-detail",
+    returns: "CrowdloanDetail!",
+    description:
+      "One crowdloan's live state. exists is false for a confirmed absent id and null when the chain could not be read. Mirrors GET /api/v1/crowdloans/{crowdloan_id}.",
+  },
+  {
+    field: "networks",
+    operation: "network-capabilities",
+    returns: "NetworkCapabilities!",
+    description:
+      "The addressable networks and the route families each one serves, partly serves or does not serve. Mirrors GET /api/v1/networks.",
+  },
+  {
+    field: "subnet_surfaces",
+    operation: "subnet-surfaces",
+    returns: "SubnetSurfaceList!",
+    description:
+      "One subnet's curated surfaces with the REST route's filters, sorting and paging. total counts the matches and next_cursor is null on the last page. Mirrors GET /api/v1/subnets/{netuid}/surfaces.",
+  },
+  {
+    field: "subnet_agent_catalog",
+    operation: "agent-catalog-subnet",
+    returns: "AgentCatalogSubnet",
+    description:
+      "One subnet's callable services with authentication, schema, fixture, example calls and live health. Null when the subnet has no catalog. Mirrors GET /api/v1/agent-catalog/{netuid}.",
+  },
+  {
+    field: "feed",
+    operation: "feed-registry",
+    returns: "JSON!",
+    description:
+      "What changed, newest first: { kind, netuid, filters, returned, items }, each item with id, url, title, summary, timestamp and tags. kind selects registry (the default), incidents, gaps, upgrades, or subnet with a netuid. Mirrors GET /api/v1/feeds/registry.",
+  },
+  {
+    field: "semantic_search",
+    operation: "search-semantic",
+    returns: "SemanticSearch!",
+    description:
+      "Rank subnets, surfaces and providers by meaning. Spends the same allowance as the REST route, and is a GraphQL error where the AI layer is off. Mirrors GET /api/v1/search/semantic.",
+  },
+  {
     field: "validator_baskets",
     operation: "chain-baskets",
     returns: "ValidatorBaskets!",

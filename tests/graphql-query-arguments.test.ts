@@ -137,7 +137,8 @@ describe("checkQueryArguments", () => {
     // account_performance takes ss58 and window.
     // subnet_lending and account_lending take their one path argument.
     // watchlist_changes takes its REST route's query.
-    assert.equal(report.exact, 259);
+    // #14194 adds seventeen the same way, two arguments of the feed declared.
+    assert.equal(report.exact, 276);
     assert.equal(report.skipped, 0);
   });
 

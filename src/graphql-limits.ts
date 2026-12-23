@@ -235,6 +235,24 @@ export const FIELD_COMPLEXITY = {
   // #13163: one completed capture's funds, capped by the receiver's own
   // fund ceiling.
   validator_baskets: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One bounded read each, or an artifact and its live overlay (#14194).
+  subnet_wallets: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_baskets: RELATIONSHIP_FIELD_COMPLEXITY,
+  basket_returns: RELATIONSHIP_FIELD_COMPLEXITY,
+  basket_coverage: RELATIONSHIP_FIELD_COMPLEXITY,
+  validator_basket_history: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_insider_score: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_insider_score_history: RELATIONSHIP_FIELD_COMPLEXITY,
+  chain_insider_scores: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_insider_signals: RELATIONSHIP_FIELD_COMPLEXITY,
+  chain_concentration_subnets: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_surfaces: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_agent_catalog: RELATIONSHIP_FIELD_COMPLEXITY,
+  feed: RELATIONSHIP_FIELD_COMPLEXITY,
+  // Live chain storage, and an embedding call.
+  crowdloans: LIVE_RPC_FIELD_COMPLEXITY,
+  crowdloan: LIVE_RPC_FIELD_COMPLEXITY,
+  semantic_search: LIVE_RPC_FIELD_COMPLEXITY,
   subnet_emission_pipeline_history: RELATIONSHIP_FIELD_COMPLEXITY,
   // #9615: one bounded union over three small append-only tables.
   emission_changes: RELATIONSHIP_FIELD_COMPLEXITY,

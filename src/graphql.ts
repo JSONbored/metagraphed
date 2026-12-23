@@ -34,7 +34,6 @@ import {
 } from "../workers/tiered-rate-limit.ts";
 import { DATA_TIERED_RATE_LIMIT } from "./api-tiers.ts";
 import { graphqlCostUnits } from "./graphql-field-cost.ts";
-import { DEFAULT_ROUTE_COST_WEIGHT } from "./route-cost-weights.ts";
 // Extracted to keep the firehose hub off this module at startup (#10900);
 // re-exported so every pre-existing importer keeps working.
 export * from "./graphql-limits.ts";
@@ -151,9 +150,43 @@ import {
 import { loadSubnetLimitOrderBook } from "./subnet-limit-orders.ts";
 import { buildTaoUsdOracle, loadTaoUsdOracle } from "./tao-usd-oracle.ts";
 import {
+  basketAccountHex,
+  basketBenchmarkRequest,
+  basketReturnRange,
+  buildBasketBenchmark,
+  buildBasketCoverage,
+  buildSubnetBaskets,
+  buildValidatorBasketHistory,
   buildValidatorBaskets,
+  loadBasketBenchmark,
+  loadBasketCoverage,
+  loadSubnetBaskets,
+  loadValidatorBasketHistory,
   loadValidatorBaskets,
 } from "./validator-baskets.ts";
+import {
+  buildSubnetInsiderScore,
+  loadSubnetInsiderScore,
+} from "./insider-score.ts";
+import {
+  buildSubnetInsiderSignals,
+  loadSubnetInsiderSignals,
+} from "./insider-signals.ts";
+import {
+  buildChainInsiderScores,
+  buildInsiderScoreHistory,
+  declineInsiderScoreHistory,
+  loadInsiderScoreHistory,
+  loadInsiderScoresLatest,
+} from "./insider-daily.ts";
+import { aiEnabled, semanticSearch, withinRateLimit } from "./ai-search.ts";
+import { isCrowdloanId, loadCrowdloan, loadCrowdloans } from "./crowdloans.ts";
+import { loadFeedItems } from "./feed-mcp.ts";
+import type { FeedSources } from "./feeds.ts";
+import { withBooleanWords } from "./mcp-list-query.ts";
+import { answerNetworks } from "./networks-answer.ts";
+import { loadSubnetSurfacesList } from "./subnet-surfaces-mcp.ts";
+import { answerSubnetWallets } from "./subnet-wallets-answer.ts";
 import { readArtifact, readHealthKv } from "../workers/storage.ts";
 import { withRegistryState } from "./registry-currency.ts";
 import { loadChainStakeMovesFromArtifact } from "./chain-stake-moves-artifact.ts";
@@ -484,7 +517,11 @@ import {
   declineChainConcentrationHistory,
   loadChainConcentrationHistory,
 } from "./chain-concentration-history.ts";
-import { DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW } from "./route-limits.ts";
+import {
+  CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT,
+  CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX,
+  DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW,
+} from "./route-limits.ts";
 import { NETUID_LIST_MAX_IDS } from "./route-limits.ts";
 import {
   buildPipelineHistory,
@@ -591,6 +628,7 @@ import {
 import {
   DEFAULT_CHAIN_NETWORK,
   chainNetworkFromChainName,
+  networkKvKey,
   networkScopedRoute,
   type ChainNetworkId,
 } from "./chain-network.ts";
@@ -835,7 +873,11 @@ import {
   trimChainFeesToWindow,
 } from "./chain-analytics.ts";
 import { buildChainPerformance } from "./chain-performance.ts";
-import { buildChainConcentration } from "./concentration.ts";
+import {
+  buildChainConcentration,
+  buildSubnetConcentrationRanking,
+  parseConcentrationRankingQuery,
+} from "./concentration.ts";
 // #8423: reuse list_subnets' own network-scoping + categorical/range/sort
 // helpers directly rather than reimplementing them here. mcp-server.ts already
 // imports handleGraphQLRequest from this file, so this reverse import closes a
@@ -1122,7 +1164,10 @@ import {
   surfacesByNetuidMemoized,
 } from "./revenue-load.ts";
 import { loadRevenueObservations } from "./revenue-observations.ts";
-import { REVENUE_OBSERVATION_TABLES } from "./read-store-tables.ts";
+import {
+  REVENUE_OBSERVATION_TABLES,
+  SUBNET_INSIDER_DAILY_TABLES,
+} from "./read-store-tables.ts";
 import {
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   EMISSION_CHANGES_TABLES,
@@ -1169,6 +1214,8 @@ export interface GqlContext extends DataApiMcpContext {
   request?: Request;
   /** The request's ExecutionContext, threaded to the resolvers (#10086). */
   ctx?: { waitUntil?: (promise: Promise<unknown>) => void };
+  /** The change feed's stores, supplied by whoever owns their bindings. */
+  feedSources?: FeedSources;
   graphqlWsConnection?: unknown;
   chainFirehose?: unknown;
 }
@@ -1436,6 +1483,52 @@ function assertRouteArgs(routePath: string, args: Record<string, unknown>) {
 
 function routeInputError(message: string) {
   return new GraphQLError(message, { extensions: { code: "BAD_USER_INPUT" } });
+}
+
+/** A shared request check's value, or its refusal as bad input. */
+function checkedInput<T extends object>(
+  checked: T,
+): Exclude<T, { error: unknown }> {
+  if ("error" in checked)
+    throw routeInputError((checked.error as { message: string }).message);
+  return checked as Exclude<T, { error: unknown }>;
+}
+
+/**
+ * Run a loader REST or MCP also uses, keeping its deliberate refusals as
+ * GraphQL errors with their own code. Anything else is a fault and stays one.
+ */
+async function refusable<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load();
+  } catch (error) {
+    const refusal = rowOf(error);
+    const { message } = error as Error;
+    if (refusal?.aiInput || refusal?.code === "invalid_params")
+      throw routeInputError(message);
+    if (!refusal?.toolError) throw error;
+    throw new GraphQLError(message, {
+      extensions: { code: String(refusal.code).toUpperCase() },
+    });
+  }
+}
+
+/** Live crowdloan reads spend the allowance their REST routes do. */
+async function chargeCrowdloanRead(
+  context: GqlContext,
+  scope: string,
+  network: ChainNetworkId,
+) {
+  const limiter = context.env.RPC_RATE_LIMITER;
+  if (!limiter?.limit) return;
+  const { success } = await limiter.limit({
+    key: networkKvKey(`${scope}:${context.clientIp}`, network),
+  });
+  if (!success)
+    throw new GraphQLError(
+      "Too many live crowdloan-state requests from this client; slow down.",
+      { extensions: { code: "CROWDLOAN_RATE_LIMITED" } },
+    );
 }
 
 // The route parser validates the query. The account path also needs its
@@ -2331,6 +2424,15 @@ function documentListQueryUrl(args: Row): URL {
   set("order", args.order);
   set("fields", args.fields);
   return url;
+}
+
+/** The named arguments a caller supplied, as the route's query string. */
+function documentParams(args: Row, names: readonly string[]): URLSearchParams {
+  return new URLSearchParams(
+    names
+      .filter((name) => args[name] != null)
+      .map((name) => [name, String(args[name])]),
+  );
 }
 
 /**
@@ -10364,6 +10466,210 @@ const rootValue = {
     });
   },
 
+  // The reads below share their loader and builder with the REST route and the
+  // MCP tool (#14194), so each declines with the same schema-stable card.
+  async subnet_baskets({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    return buildSubnetBaskets(
+      await loadSubnetBaskets(context.env, netuid),
+      netuid,
+    );
+  },
+
+  async basket_returns(args: Row, context: GqlContext) {
+    // Dispatch fills the route's default window in. Beside a custom start
+    // that default was not the caller's choice, and the route has none there.
+    const window =
+      args.block_start != null && args.window === "30d" ? null : args.window;
+    const { request } = checkedInput(
+      basketBenchmarkRequest({ ...args, window }),
+    );
+    return buildBasketBenchmark(
+      await loadBasketBenchmark(context.env, request),
+      request,
+    );
+  },
+
+  async basket_coverage(_args: unknown, context: GqlContext) {
+    return buildBasketCoverage(await loadBasketCoverage(context.env));
+  },
+
+  async validator_basket_history(
+    { hotkey, ...query }: { hotkey: string } & Row,
+    context: GqlContext,
+  ) {
+    const account = runtimeApiArguments(() =>
+      runtimeApiAccount(hotkey, "hotkey"),
+    );
+    const { range } = checkedInput(basketReturnRange(query));
+    return buildValidatorBasketHistory(
+      await loadValidatorBasketHistory(
+        context.env,
+        basketAccountHex(account)!,
+        range,
+      ),
+      account,
+      range,
+    );
+  },
+
+  async subnet_wallets({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    return answerSubnetWallets(
+      context.env,
+      netuid,
+      loadEconomics(context).then((blob) => subnetEconomicsRow(blob, netuid)),
+      context.readArtifact,
+    );
+  },
+
+  async subnet_insider_score(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    return buildSubnetInsiderScore(
+      await loadSubnetInsiderScore(context.env, netuid),
+      netuid,
+    );
+  },
+
+  async subnet_insider_signals(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    return buildSubnetInsiderSignals(
+      await loadSubnetInsiderSignals(context.env, netuid),
+      netuid,
+    );
+  },
+
+  async subnet_insider_score_history(
+    { netuid, window }: { netuid: number; window: string },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    const page = { window };
+    const rows = await loadInsiderScoreHistory(
+      readStore(context.env, SUBNET_INSIDER_DAILY_TABLES),
+      netuid,
+      page,
+    );
+    return rows === null
+      ? declineInsiderScoreHistory(netuid, page)
+      : buildInsiderScoreHistory(rows, netuid, page);
+  },
+
+  async chain_insider_scores(_args: unknown, context: GqlContext) {
+    return buildChainInsiderScores(
+      await loadInsiderScoresLatest(
+        readStore(context.env, SUBNET_INSIDER_DAILY_TABLES),
+      ),
+    );
+  },
+
+  async chain_concentration_subnets(args: Row, context: GqlContext) {
+    const params = documentParams(args, ["lens", "sort", "order", "limit"]);
+    const query = checkedInput(
+      parseConcentrationRankingQuery(params, {
+        limitDefault: CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT,
+        limitMax: CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX,
+      }),
+    );
+    return (
+      (await tryDataApiTier(
+        context.env,
+        postgresTierRequest(
+          context,
+          "/api/v1/chain/concentration/subnets",
+          params,
+        ),
+        "METAGRAPH_NEURONS_SOURCE",
+      )) ?? buildSubnetConcentrationRanking([], query)
+    );
+  },
+
+  async crowdloans(
+    { network }: { network?: string | null },
+    context: GqlContext,
+  ) {
+    const chain = chainNetworkFromChainName(network);
+    await chargeCrowdloanRead(context, "crowdloans", chain);
+    return loadCrowdloans(context.env, chain);
+  },
+
+  async crowdloan(
+    {
+      crowdloan_id,
+      network,
+    }: { crowdloan_id: number; network?: string | null },
+    context: GqlContext,
+  ) {
+    if (!isCrowdloanId(crowdloan_id))
+      throw routeInputError("crowdloan_id must be a non-negative integer.");
+    const chain = chainNetworkFromChainName(network);
+    await chargeCrowdloanRead(context, "crowdloan", chain);
+    return loadCrowdloan(context.env, crowdloan_id, chain);
+  },
+
+  networks() {
+    return answerNetworks();
+  },
+
+  subnet_surfaces(args: Row, context: GqlContext) {
+    const flags = ["auth_required", "public_safe", "rate_limited"];
+    return refusable(() =>
+      loadSubnetSurfacesList(context, withBooleanWords(args, flags)),
+    );
+  },
+
+  subnet_agent_catalog(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ): Promise<unknown> {
+    assertNetuidArgument(netuid);
+    return rootValue.agent_catalog({ netuid }, context);
+  },
+
+  feed(args: Row, context: GqlContext) {
+    return refusable(() =>
+      loadFeedItems(
+        context,
+        { kind: "registry", ...args },
+        {
+          loadIncidents: async () =>
+            (
+              await loadGlobalIncidentsLedger(context.env, {
+                label: "30d",
+                days: 30,
+              })
+            ).data,
+          ...context.feedSources,
+        },
+      ),
+    );
+  },
+
+  async semantic_search(
+    { q, limit, type }: { q: string; limit?: number; type?: string },
+    context: GqlContext,
+  ) {
+    const { env } = context;
+    if (!aiEnabled(env))
+      throw new GraphQLError("Semantic search is not enabled here.", {
+        extensions: { code: "AI_UNAVAILABLE" },
+      });
+    // The key the MCP tool uses, so the two share one allowance.
+    const key = `semantic:${context.clientIp}`;
+    const deps = { executionCtx: context.ctx };
+    if (!(await withinRateLimit(env, key, "semantic", deps)))
+      throw new GraphQLError("Too many AI requests. Please retry shortly.", {
+        extensions: { code: "RATE_LIMITED" },
+      });
+    return refusable(() => semanticSearch(env, q, { limit, type }, deps));
+  },
+
   async validator_baskets(_args: unknown, context: GqlContext) {
     // #13163: same loadValidatorBaskets -> buildValidatorBaskets decline
     // contract the REST handler and the MCP tool share -- no store, or no
@@ -10688,7 +10994,7 @@ const graphqlHeaders = (extra = {}) => ({
 });
 
 /**
- * A document selecting a costly root field (src/graphql-field-cost.ts) is
+ * A document selecting a priced root field (src/graphql-field-cost.ts) is
  * charged for every selection against the client's minute budget and
  * daily quota, including aliased reads. Any other
  * document is left to the GraphQL request limiter alone. Return the refusal,
@@ -10718,7 +11024,7 @@ async function chargeCostlyDocument(
         }),
       },
     );
-  if (costUnits <= DEFAULT_ROUTE_COST_WEIGHT) return null;
+  if (costUnits === 0) return null;
   const rateLimit = await applyTieredRateLimit(
     request,
     env,
@@ -10862,6 +11168,7 @@ export async function handleGraphQLRequest(
   request: Request,
   env: Env,
   ctx?: { waitUntil?: (promise: Promise<unknown>) => void },
+  feedSources?: FeedSources,
 ) {
   if (request.method === "GET") {
     return sdlResponse();
@@ -10958,6 +11265,7 @@ export async function handleGraphQLRequest(
     request,
     ctx,
     readArtifact,
+    feedSources,
   };
   const result = await execute({
     schema,

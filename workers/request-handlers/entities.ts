@@ -312,6 +312,7 @@ import {
   entryCostFrom,
 } from "../../src/cost-to-participate.ts";
 import { answerSubnetOwnerCut } from "../../src/subnet-owner-cut-answer.ts";
+import { answerSubnetWallets } from "../../src/subnet-wallets-answer.ts";
 import { buildSubnetMinerFairness } from "../../src/miner-fairness.ts";
 import {
   DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
@@ -445,7 +446,6 @@ import {
   type ValidatorEconomicsRow,
   type ValidatorNeuron,
 } from "../../src/validator-economics.ts";
-import { ATTRIBUTION_WINDOW_DAYS } from "../../src/route-limits.ts";
 import { loadSubnetLease } from "../../src/subnet-lease.ts";
 import {
   isCrowdloanId,
@@ -629,19 +629,11 @@ import {
   loadSubnetRevenue,
   surfacesByNetuidMemoized,
 } from "../../src/revenue-load.ts";
-import {
-  loadSweepRecord,
-  type SweepStoreDb,
-} from "../../src/attribution-sweep.ts";
 import { ATTRIBUTION_SWEEP_TABLES } from "../../src/read-store-tables.ts";
 import {
   loadRevenueObservations,
   type RevenueStoreDb,
 } from "../../src/revenue-observations.ts";
-import {
-  subnetWalletRows,
-  SUBNET_WALLETS_FIELD_SOURCES,
-} from "../../src/wallets-load.ts";
 import { withAlphaVolumeUsd } from "../../src/alpha-usd-overlay.ts";
 import { withUsdAtTx } from "../../src/price-at-tx.ts";
 import { readTaoUsdCurrentKv } from "../tao-usd-current.ts";
@@ -9387,34 +9379,16 @@ export async function handleSubnetWallets(
       400,
     );
   }
-  const { row } = await resolveSubnetEconomicsRow(env, netuid);
-  const artifact = await readArtifact(env, ENTITY_LABELS_ARTIFACT);
-  const entities = artifact.ok
-    ? ((artifact.data as Record<string, unknown> | undefined)?.entities as
-        Array<Record<string, unknown>> | undefined)
-    : undefined;
-  const wallets = subnetWalletRows(netuid, row, entities ?? null, null);
-  // #10489-#10509: whether anyone has looked, and when. An empty wallet list on
-  // its own says nothing about whether the subnet publishes an address -- it is
-  // equally consistent with nobody having searched -- and an undated silence is
-  // not evidence.
-  const attributionSearch = await loadSweepRecord(
-    readStore(env, ATTRIBUTION_SWEEP_TABLES) as SweepStoreDb | undefined,
+  const data = await answerSubnetWallets(
+    env,
     netuid,
+    resolveSubnetEconomicsRow(env, netuid).then(({ row }) => row),
+    readArtifact,
   );
   return envelopeResponse(
     request,
     {
-      data: {
-        schema_version: 1,
-        generated_at: new Date().toISOString(),
-        netuid,
-        window_days: ATTRIBUTION_WINDOW_DAYS,
-        wallet_count: wallets.length,
-        wallets,
-        attribution_search: attributionSearch,
-        field_sources: SUBNET_WALLETS_FIELD_SOURCES,
-      },
+      data,
       meta: { contract_version: contractVersion(env) },
     },
     "short",
