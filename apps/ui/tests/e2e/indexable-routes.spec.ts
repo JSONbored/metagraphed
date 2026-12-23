@@ -824,9 +824,14 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     expect(source, "the global entry contains the hub pages' prose").not.toContain(
       "A subnet is a self-contained incentive mechanism",
     );
-    expect(source, "the global entry contains the full query registry").not.toContain(
-      "subnet-overview",
-    );
+    // Query keys, not module names: the entry lists the split modules' files.
+    for (const key of [
+      "subnet-hyperparams-history",
+      "validator-operator-directory",
+      "account-balance-history",
+    ]) {
+      expect(source, `the global entry contains the ${key} query`).not.toContain(key);
+    }
   });
 });
 
