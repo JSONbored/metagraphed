@@ -40,6 +40,7 @@ import {
 } from "./alert-triggers.ts";
 import type { AppKv } from "./app-kv-types.ts";
 import { consumeKvText } from "./app-kv.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 
 export const ALERT_EVENT_MAX_AGE_MS = 10 * 60_000;
 /** How old a block that is not whole may grow before the alerts go on without
@@ -166,6 +167,9 @@ function fitted(due: DueAccountEvents[]): DueAccountEvents[] {
 }
 
 let claiming = false;
+registerModuleStateReset("src/alert-events.ts", () => {
+  claiming = false;
+});
 
 /** Claim what every active alert is owed by the blocks since the last claim.
  * What is returned is never returned again. */
