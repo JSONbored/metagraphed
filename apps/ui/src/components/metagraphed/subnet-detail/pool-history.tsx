@@ -12,6 +12,7 @@ import {
 } from "@/lib/metagraphed/format";
 import { ErrorState } from "@/components/metagraphed/states";
 import { PoolPerformance } from "@/components/metagraphed/pool-performance";
+import { goneNote, historyStart, registrationLabel } from "./subnet-detail-logic";
 
 const button =
   "mg-focus-ring min-h-11 rounded border border-rule-strong px-4 text-13 hover:bg-layer";
@@ -63,8 +64,20 @@ export function PoolLookup({ netuid }: { netuid: number }) {
 
 export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string }) {
   const [pages, setPages] = useState<number[]>([]);
+  // Null is the newest registration, whichever that is when it is read.
+  const [earlier, setEarlier] = useState<number | null>(null);
   const before = pages.at(-1) ?? null;
-  const query = useQuery({ ...alphaPoolHistoryQuery(netuid, hotkey, before), retry: 0 });
+  const query = useQuery({ ...alphaPoolHistoryQuery(netuid, hotkey, before, earlier), retry: 0 });
+  // The first answer lists every registration, and stays while another loads.
+  const latestQuery = useQuery({
+    ...alphaPoolHistoryQuery(netuid, hotkey, null, null),
+    retry: 0,
+  });
+  const registrations = latestQuery.data?.data.registrations ?? [];
+  const newest = registrations[0];
+  const shown =
+    earlier === null ? newest : registrations.find((row) => row.registered_at_block === earlier);
+  const gone = shown && newest ? goneNote(netuid, shown, newest) : null;
   const page = query.data?.data;
   const next = page?.next_before;
   const first = page?.oldest_block;
@@ -105,6 +118,27 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
           ) : null}
         </div>
       </div>
+      {newest && registrations.length > 1 ? (
+        <label className="grid min-w-0 gap-1 text-11 sm:justify-self-start">
+          Subnets that have used netuid {netuid}
+          <select
+            className="mg-focus-ring min-h-11 min-w-0 rounded border border-rule-strong px-2 text-13"
+            value={earlier ?? newest.registered_at_block}
+            onChange={(event) => {
+              const block = Number(event.target.value);
+              setEarlier(block === newest.registered_at_block ? null : block);
+              setPages([]);
+            }}
+          >
+            {registrations.map((row) => (
+              <option key={row.registered_at_block} value={row.registered_at_block}>
+                {registrationLabel(row)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {gone ? <p className="font-medium">{gone}</p> : null}
       {query.isPending ? (
         <p role="status">Loading recorded epochs…</p>
       ) : query.isError ? (
@@ -121,7 +155,11 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
           </button>
         </div>
       ) : page.epoch_count === 0 ? (
-        <p role="status">No recorded epochs in this range.</p>
+        <p role="status">
+          {first == null
+            ? "No epochs are recorded for this registration."
+            : "No recorded epochs in this range."}
+        </p>
       ) : (
         <>
           <p role="status" className="text-11 text-ink-muted">
@@ -136,6 +174,8 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
               netuid={netuid}
               hotkey={hotkey}
               block={page.history[0].block_number}
+              registration={earlier}
+              gone={gone !== null}
             />
           ) : null}
           {historyPoints.length > 1 ? (
@@ -190,8 +230,10 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
               </li>
             ))}
           </ol>
-          {next === null ? (
-            <p className="text-11 text-ink-muted">Start of recorded subnet history</p>
+          {next === null && first != null ? (
+            <p className="text-11 text-ink-muted">
+              {historyStart(page.registered_at_block, first)}
+            </p>
           ) : null}
         </>
       )}
