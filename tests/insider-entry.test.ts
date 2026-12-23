@@ -209,6 +209,29 @@ describe("subnet 114's entry", () => {
     );
   });
 
+  test("each eased change is named in chain order, up to three, and the rest counted", () => {
+    const d6 = signalOf(
+      "D6",
+      SN114,
+      levers([
+        // After the burst began: not part of what the whole of it followed.
+        minBurn(9_728_255, 3, 2),
+        minBurn(9_728_100, 4, 3),
+        { ...minBurn(9_728_000, 6, 5), extrinsic_index: 9 },
+        { ...minBurn(9_728_000, 7, 6), extrinsic_index: 8 },
+        minBurn(9_727_839, 8, 7),
+      ]),
+    );
+    assert.match(
+      d6.detail!,
+      /^The owner's calls at block 9727839 changed min_burn from 8 to 7, at block 9728000 changed min_burn from 7 to 6, at block 9728000 changed min_burn from 6 to 5, and 1 more eased entry too \(raw values\)\./,
+    );
+    assert.equal(
+      d6.figures.find((f) => f.key === "entry_change_block")!.value,
+      9_727_839,
+    );
+  });
+
   test("the answer states the concentration whatever the band, and claims no intent", () => {
     const data = buildSubnetInsiderScore(
       { links, inputs: SN114, levers: SN114_LEVERS },
@@ -224,7 +247,11 @@ describe("subnet 114's entry", () => {
     );
     assert.equal(factors.get("D4")!.points, 1);
     assert.equal(factors.get("D6")!.points, 1);
-    assert.match(String(factors.get("D6")!.detail), /block 9727839/);
+    // Both eased changes the burst followed, in chain order.
+    assert.match(
+      String(factors.get("D6")!.detail),
+      /at block 9727839 changed min_burn from .+, at block 9727954 changed burn_half_life from 360 to 50 \(raw values\)\./,
+    );
     const words = JSON.stringify([notices, data.factors]);
     assert.doesNotMatch(
       words,

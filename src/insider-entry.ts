@@ -35,7 +35,8 @@ export function easesEntry(change: InsiderEntryChange): boolean {
 }
 
 export interface PreparedEntry {
-  change: InsiderEntryChange;
+  /** Every eased change the whole burst followed within a day, oldest first. */
+  changes: InsiderEntryChange[];
   /** The accounts of the group, and the slots they took in the burst. */
   accounts: string[];
   slots: number;
@@ -47,6 +48,8 @@ export interface PreparedEntry {
   /** The group's paid neurons at the newest epoch. */
   neurons: InsiderNeuron[];
 }
+
+type Burst = Omit<PreparedEntry, "neurons" | "changes"> & { group: string };
 
 /**
  * The prepared entry whose group took the largest share of the pay after it,
@@ -95,7 +98,7 @@ export function preparedEntry(
     return { block_number: day.block_number, byGroup, whole };
   });
 
-  let best: (Omit<PreparedEntry, "neurons"> & { group: string }) | null = null;
+  let best: Burst | null = null;
   for (const change of eased)
     for (const [group, all] of groups) {
       const rows = all.filter(
@@ -117,10 +120,15 @@ export function preparedEntry(
       }
       if (!(whole > 0)) continue;
       const share = part / whole;
-      if (best && best.share >= share) continue;
+      // Of one share, the change more of the group's burst followed.
+      if (
+        best &&
+        (best.share > share ||
+          (best.share === share && best.slots >= rows.length))
+      )
+        continue;
       best = {
         group,
-        change,
         accounts,
         slots: rows.length,
         first_block: rows[0]!.block_number,
@@ -132,6 +140,17 @@ export function preparedEntry(
   const { group, ...entry } = best;
   return {
     ...entry,
+    changes: eased
+      .filter(
+        (change) =>
+          change.block_number < entry.first_block &&
+          change.block_number + INSIDER_BLOCKS_PER_DAY >= entry.last_block,
+      )
+      .sort(
+        (a, b) =>
+          a.block_number - b.block_number ||
+          a.extrinsic_index - b.extrinsic_index,
+      ),
     neurons: read.days[0]!.neurons.filter(
       (neuron) => paid(neuron) > 0 && groupOf(neuron.coldkey) === group,
     ),

@@ -83,6 +83,8 @@ export interface InsiderSignal {
 
 /** The most evidence rows one signal lists. */
 const EVIDENCE_CAP = 20;
+/** The eased entry changes D6 writes out; the rest are counted. */
+const EASED_NAMED = 3;
 /** D3's lift when owner-linked validators weight owner-linked UIDs and
  * nobody else does: a finite ceiling, never Infinity in JSON. */
 export const INSIDER_LIFT_CAP = 10;
@@ -670,7 +672,14 @@ function preparedEntrySignal(
     (sum, n) => sum + paid(n),
     0,
   );
-  const { change } = found;
+  const named = found.changes
+    .slice(0, EASED_NAMED)
+    .map(
+      (change) =>
+        `at block ${change.block_number} changed ${change.param} from ${change.before} to ${change.after}`,
+    )
+    .join(", ");
+  const unnamed = found.changes.length - EASED_NAMED;
   return signal({
     ...fields,
     value: found.share,
@@ -689,7 +698,11 @@ function preparedEntrySignal(
       .slice(0, EVIDENCE_CAP),
     figures: [
       eased,
-      { key: "entry_change_block", value: change.block_number, unit: "block" },
+      {
+        key: "entry_change_block",
+        value: found.changes[0]!.block_number,
+        unit: "block",
+      },
       {
         key: "first_registration_block",
         value: found.first_block,
@@ -703,7 +716,7 @@ function preparedEntrySignal(
       { key: "group_accounts", value: found.accounts.length, unit: "count" },
       { key: "group_uids", value: found.slots, unit: "count" },
     ],
-    detail: `At block ${change.block_number} the owner's call changed ${change.param} from ${change.before} to ${change.after} (raw). In blocks ${found.first_block} to ${found.last_block}, ${found.accounts.length} accounts first funded by ${funderOf(found.accounts[0]!)} registered ${found.slots} UIDs. Accounts with that first funder hold ${percent(found.share)} of the miner incentive read since.`,
+    detail: `The owner's calls ${named}${unnamed > 0 ? `, and ${unnamed} more eased entry too` : ""} (raw values). In blocks ${found.first_block} to ${found.last_block}, ${found.accounts.length} accounts first funded by ${funderOf(found.accounts[0]!)} registered ${found.slots} UIDs. Accounts with that first funder hold ${percent(found.share)} of the miner incentive read since.`,
   });
 }
 
