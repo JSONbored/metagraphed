@@ -586,6 +586,10 @@ import {
   receiveRuntimeMetadata,
   RUNTIME_METADATA_SYNC_PATH,
 } from "../src/runtime-metadata-receiver.ts";
+import {
+  CHAIN_BLOBS_SYNC_PATH,
+  receiveChainBlobs,
+} from "../src/chain-blobs-receiver.ts";
 
 import {
   CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
@@ -8623,6 +8627,11 @@ async function dispatchDataApiRequest(
       return receiveRuntimeMetadata(request, env, {
         onError: (error) =>
           captureDataApiError(error, "runtime-metadata-sync", env),
+      });
+    }
+    if (url.pathname === CHAIN_BLOBS_SYNC_PATH) {
+      return receiveChainBlobs(request, env, {
+        onError: (error) => captureDataApiError(error, "chain-blobs-sync", env),
       });
     }
     const stateSyncPath =

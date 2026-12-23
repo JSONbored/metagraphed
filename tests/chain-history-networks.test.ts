@@ -560,6 +560,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // Each runtime's stored metadata over the same schema (migration 0149),
   // filtered by network_id.
   "src/chain-core-runtime-metadata.ts",
+  // Call arguments too long for their row, over the same schema (migration
+  // 0152), filtered by network_id.
+  "src/chain-core-blobs.ts",
   // The weights lanes' WeightsSet spans (migration 0092) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-weight-sets.ts",

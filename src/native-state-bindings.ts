@@ -103,6 +103,8 @@ import { createPgChainCore } from "./chain-core-pg.ts";
 import { createPgRawCapture } from "./pg-raw-capture.ts";
 import { createPgRuntimeMetadataStore } from "./chain-core-runtime-metadata.ts";
 import { runtimeMetadataReceiver } from "./runtime-metadata-sync.ts";
+import { chainBlobReceiver } from "./chain-blobs-sync.ts";
+import { createPgChainBlobStore } from "./chain-core-blobs.ts";
 import { createPgRetentionStore } from "./pg-retention.ts";
 import { createPgArchiveCatalog } from "./archive-catalog-pg.ts";
 import { createPgWebhookStore } from "./webhook-store-pg.ts";
@@ -339,6 +341,10 @@ export function createNativeStateBindings(
     RUNTIME_METADATA_STORE: createPgRuntimeMetadataStore(chain),
     // What decodes and compares a posted runtime, for the data role's route.
     RUNTIME_METADATA_RECEIVER: runtimeMetadataReceiver,
+    // Call arguments too long for their row (migration 0152), and what takes
+    // them in for the data role's route.
+    CHAIN_BLOB_STORE: createPgChainBlobStore(chain),
+    CHAIN_BLOB_RECEIVER: chainBlobReceiver,
     NATIVE_CHAIN_READ_STORE: Object.freeze({
       tables: chainViews.relations,
       store: chainViews.read,
