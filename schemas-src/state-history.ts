@@ -132,7 +132,7 @@ const Chunk = z
   })
   .refine((chunk) => chunk.index < chunk.count, "index is below count");
 /** A storage item, as Pallet.Item. */
-const Scope = z
+export const StateHistoryScope = z
   .string()
   .regex(/^[A-Za-z][A-Za-z0-9]{0,63}\.[A-Za-z][A-Za-z0-9]{0,95}$/);
 
@@ -381,7 +381,7 @@ function schemaOf(
   const declared = {
     ...Head,
     family: z.literal(family),
-    ...(STATE_HISTORY_SCOPED.has(family) ? { scope: Scope } : {}),
+    ...(STATE_HISTORY_SCOPED.has(family) ? { scope: StateHistoryScope } : {}),
   };
   if (body.drop === true)
     return z.strictObject({

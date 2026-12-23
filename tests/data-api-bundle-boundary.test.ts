@@ -604,18 +604,18 @@ describe("data-api's bundle boundary", () => {
     // artifact schemas, and the chain core's totals and tail that only the
     // archive's account reads called: -146,533 source bytes. The ceiling
     // falls by the same 146,533.
-    // The state families gain a walk of older blocks (#14437): +21,934 source
-    // bytes, its wire contract in schemas-src/state-history.ts (+16,781, one
+    // The state families gain a walk of older blocks (#14437): +22,096 source
+    // bytes, its wire contract in schemas-src/state-history.ts (+16,812, one
     // new module, half of it the contract's own description), the route that
-    // parses it in src/state-sync-route.ts (+3,159), the receipts it answers
+    // parses it in src/state-sync-route.ts (+3,290), the receipts it answers
     // in src/state-sync-store.ts (+2,068) and 74 fewer in workers/data-api.ts.
     // The writer (src/db/state-history.ts) stays out, behind the store. The
-    // ceiling rises by the same 21,934.
+    // ceiling rises by the same 22,096.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_292_404,
+      firstParty < 5_292_566,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

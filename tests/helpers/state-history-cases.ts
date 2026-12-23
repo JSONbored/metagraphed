@@ -2118,7 +2118,9 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
         );
         for (const [family, query] of [
           ["storage-values", ""],
+          ["storage-values", `?scope=System.${"A".repeat(200)}`],
           ["stake-shares", "?scope=System.Digest"],
+          ["stake-shares", "?scope=x"],
           ["stake-shares", "?after=x"],
         ])
           assert.equal((await h.read(family, query)).status, 400);

@@ -13,6 +13,7 @@ import {
   isStateHistoryFamily,
   parseStateHistory,
   STATE_HISTORY_SCOPED,
+  StateHistoryScope,
 } from "../schemas-src/state-history.ts";
 import {
   asHistoryWriter,
@@ -281,11 +282,11 @@ async function historyCoverage(
   const query = new URL(request.url).searchParams;
   const after = query.get("after") ?? "-1";
   const scope = query.get("scope") ?? "";
-  if (
-    !/^(-1|[0-9]{1,15})$/.test(after) ||
-    STATE_HISTORY_SCOPED.has(family) !==
-      /^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(scope)
-  )
+  // As a post names it, so a scope no post could carry never reaches the store.
+  const scoped = STATE_HISTORY_SCOPED.has(family)
+    ? StateHistoryScope.safeParse(scope).success
+    : scope === "";
+  if (!/^(-1|[0-9]{1,15})$/.test(after) || !scoped)
     return fail(
       400,
       "expected after=<block>, and scope=<Pallet.Item> for storage",
