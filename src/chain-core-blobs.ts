@@ -66,8 +66,8 @@ export function createPgChainBlobStore(
   database: ChainBlobDatabase,
 ): ChainBlobStore {
   return Object.freeze({
-    /** Read at most `blocks` more blocks for long arguments. Blocks count only
-     * where the core holds every extrinsic from its first block on. */
+    /** Read at most `blocks` more blocks for long arguments, within the one
+     * run of blocks whose extrinsics the core holds without a gap. */
     scan: (blocks: number) =>
       database.transaction(async (tx) => {
         await tx.query("SET LOCAL plan_cache_mode = force_custom_plan");
@@ -77,17 +77,22 @@ export function createPgChainBlobStore(
           [NETWORK],
         );
         if (!held) return { scanned_through: -1, complete_through: -1 };
+        // The run's floor falls when a gap closes or a backfill goes down, and
+        // what lies under it was not read. Read again from there: a use found
+        // twice is one row.
         await tx.query(
-          "INSERT INTO blob_scans (network_id, scanned_through) VALUES (?, ?::bigint) " +
-            "ON CONFLICT (network_id) DO NOTHING",
-          [NETWORK, String(held.low - 1)],
+          "INSERT INTO blob_scans AS s (network_id, scanned_from, scanned_through) " +
+            "VALUES (?, ?::bigint, ?::bigint) ON CONFLICT (network_id) DO UPDATE SET " +
+            "scanned_from = EXCLUDED.scanned_from, scanned_through = EXCLUDED.scanned_through " +
+            "WHERE EXCLUDED.scanned_from < s.scanned_from",
+          [NETWORK, String(held.low), String(held.low - 1)],
         );
         const [{ through }] = await tx.query<{ through: number }>(
           "SELECT scanned_through::integer AS through FROM blob_scans WHERE network_id = ? FOR UPDATE",
           [NETWORK],
         );
-        // A gap above the scan is waited out: past it, a block could be
-        // counted as read before it is held.
+        // While the run begins above the scan, a gap lies between: it is
+        // waited out, or its blocks would count as read.
         const last =
           held.low > through + 1
             ? through

@@ -865,6 +865,7 @@
   {"schema":"chain","table":"accounts","column":"public_key","udt":"bytea","nullable":false},
   {"schema":"chain","table":"accounts","column":"ss58","udt":"text","nullable":false},
   {"schema":"chain","table":"blob_scans","column":"network_id","udt":"text","nullable":false},
+  {"schema":"chain","table":"blob_scans","column":"scanned_from","udt":"int8","nullable":false},
   {"schema":"chain","table":"blob_scans","column":"scanned_through","udt":"int8","nullable":false},
   {"schema":"chain","table":"blob_uses","column":"block_number","udt":"int8","nullable":false},
   {"schema":"chain","table":"blob_uses","column":"byte_length","udt":"int4","nullable":false},

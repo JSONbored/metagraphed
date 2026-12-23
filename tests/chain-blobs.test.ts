@@ -9,9 +9,11 @@ import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { CHAIN_BLOBS_SYNC_PATH } from "../src/chain-blobs-receiver.ts";
 import {
-  CHAIN_BLOB_LIST,
+  CHAIN_BLOB_LIST_MORE,
   CHAIN_BLOB_MAX_BODY_BYTES,
   CHAIN_BLOB_MAX_RAW_BYTES,
+  CHAIN_BLOB_SCAN_BLOCKS,
+  CHAIN_BLOB_SCAN_MS,
   chainBlobReceiver,
   handleChainBlobsSync,
 } from "../src/chain-blobs-sync.ts";
@@ -70,29 +72,27 @@ const env = (extra: Row = {}) =>
     CHAIN_BLOB_RECEIVER: chainBlobReceiver,
     ...extra,
   }) as unknown as Env;
-const request = (method: string, body?: unknown, headers: Row = {}) =>
+const request = (method: string, body?: BodyInit, headers: Row = {}) =>
   new Request(`https://api.metagraph.sh${CHAIN_BLOBS_SYNC_PATH}`, {
     method,
     headers: { "x-state-snapshot-sync-token": SECRET, ...headers } as Record<
       string,
       string
     >,
-    body:
-      body === undefined || typeof body === "string"
-        ? body
-        : JSON.stringify(body),
+    body,
   });
-async function send(req: Request, environment: Env = env()) {
+async function send(
+  req: Request,
+  environment: Env = env(),
+  now?: () => number,
+) {
   const response = await handleChainBlobsSync(req, environment, {
     onError: async (error) => errors.push(error),
+    now,
   });
   return { status: response.status, body: (await response.json()) as Row };
 }
-const payload = (bytes: Uint8Array, change: Row = {}) => ({
-  blake2_256: blobHash(bytes),
-  bytes_gzip: gzipSync(bytes).toString("base64"),
-  ...change,
-});
+const payload = (bytes: Uint8Array) => new Uint8Array(gzipSync(bytes));
 const context = { waitUntil() {}, passThroughOnException() {} } as never;
 
 /** Blocks [from, to], each with the arguments given for it, one a call. */
@@ -118,7 +118,8 @@ async function hold(from: number, to: number, args: Record<number, unknown[]>) {
   await db.query(
     `INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
      VALUES ('finney', 'extrinsics', $1, $2) ON CONFLICT (network_id, family)
-     DO UPDATE SET complete_through = EXCLUDED.complete_through`,
+     DO UPDATE SET complete_from = least(coverage.complete_from, EXCLUDED.complete_from),
+       complete_through = greatest(coverage.complete_through, EXCLUDED.complete_through)`,
     [from, to],
   );
 }
@@ -232,6 +233,19 @@ describe("the scan", () => {
       complete_through: 20,
     });
   });
+
+  test("begins again where the core comes to hold blocks below the first read", async () => {
+    // A hole at the head: the run is its last blocks alone, until it closes.
+    await hold(8, 9, { 9: [arg(cut(OTHER))] });
+    assert.equal((await store.scan(100)).scanned_through, 9);
+    await hold(0, 7, { 3: [arg(cut(CODE))] });
+    assert.equal((await store.scan(5)).scanned_through, 4);
+    assert.equal((await store.scan(100)).scanned_through, 9);
+    assert.deepEqual(
+      (await store.missing(10)).map((row) => row.block_number),
+      [3, 9],
+    );
+  });
 });
 
 describe("the route", () => {
@@ -248,7 +262,6 @@ describe("the route", () => {
       [true, 5, 5],
     );
     assert.equal(listed.body.missing.length, 2);
-    assert.ok(CHAIN_BLOB_LIST >= 2);
     assert.deepEqual((await send(request("POST", payload(CODE)))).body, {
       ok: true,
       written: 1,
@@ -271,34 +284,66 @@ describe("the route", () => {
     );
   });
 
-  test("refuses bytes no call names, that are not theirs, or too many", async () => {
+  test("one request reads slice after slice until its time is up", async () => {
+    const top = CHAIN_BLOB_SCAN_BLOCKS * 3;
+    await hold(0, top, { [top]: [arg(cut(CODE))] });
+    let clock = 0;
+    const through = async () =>
+      (await send(request("GET"), env(), () => (clock += 1_000))).body
+        .scanned_through;
+    // Read at 1, 2, 3 and 4 s: the first slice, and two more before the end.
+    assert.equal(CHAIN_BLOB_SCAN_MS, 3_000);
+    assert.equal(await through(), CHAIN_BLOB_SCAN_BLOCKS * 3 - 1);
+    assert.equal(await through(), top);
+    // One that waits below a gap ends at once.
+    await db.exec(
+      "UPDATE chain.coverage SET complete_from = 9000, complete_through = 9999",
+    );
+    assert.equal(
+      (await send(request("GET"), env(), () => 0)).body.scanned_through,
+      top,
+    );
+  });
+
+  test("lists more where the producer cannot use some", async () => {
+    const asked: number[] = [];
+    const counting = {
+      ...store,
+      missing: async (limit: number) => {
+        asked.push(limit);
+        return [];
+      },
+    };
+    const get = (query: string) =>
+      send(
+        new Request(
+          `https://api.metagraph.sh${CHAIN_BLOBS_SYNC_PATH}${query}`,
+          { headers: { "x-state-snapshot-sync-token": SECRET } },
+        ),
+        env({ CHAIN_BLOB_STORE: counting }),
+      );
+    for (const query of ["", "?more=7", `?more=${CHAIN_BLOB_LIST_MORE}`])
+      assert.equal((await get(query)).status, 200);
+    assert.deepEqual(asked, [50, 57, 1_050]);
+    for (const query of ["?more=-1", "?more=1001", "?more=x"])
+      assert.equal((await get(query)).status, 400);
+  });
+
+  test("refuses bytes no call names, that are not gzip, or too many", async () => {
     await hold(0, 5, { 2: [arg(cut(CODE))] });
     await store.scan(100);
-    const refused = async (body: unknown) => {
-      const { status, body: answer } = await send(request("POST", body));
-      return [status, answer.error];
-    };
-    assert.deepEqual(await refused(payload(OTHER)), [
-      409,
-      "no stored call names those bytes",
-    ]);
-    assert.deepEqual(
-      await refused(payload(CODE, { blake2_256: blobHash(OTHER) })),
-      [400, "blake2_256 does not match the bytes"],
-    );
-    assert.deepEqual(await refused("{"), [400, "body must be JSON"]);
-    assert.deepEqual(await refused({}), [
-      400,
-      "body must be one argument's bytes",
-    ]);
-    assert.deepEqual(await refused(payload(CODE, { bytes_gzip: "AAAA" })), [
-      400,
-      "bytes_gzip must be gzip",
-    ]);
-    assert.deepEqual(
-      await refused(payload(new Uint8Array(CHAIN_BLOB_MAX_RAW_BYTES + 1))),
-      [413, "the bytes exceed the limit"],
-    );
+    for (const [body, status, error] of [
+      [payload(OTHER), 409, "no stored call names those bytes"],
+      ["{}", 400, "body must be one argument's bytes, gzipped"],
+      [
+        payload(new Uint8Array(CHAIN_BLOB_MAX_RAW_BYTES + 1)),
+        413,
+        "the bytes exceed the limit",
+      ],
+    ] as const) {
+      const answer = await send(request("POST", body));
+      assert.deepEqual([answer.status, answer.body.error], [status, error]);
+    }
     assert.equal(
       (await db.query("SELECT 1 FROM chain.blobs")).rows.length,
       0,
@@ -363,7 +408,7 @@ describe("the route", () => {
     const DATA_API = {
       fetch: (req: Request) => dataApi.fetch(req, env() as never, context),
     };
-    const ask = async (method: string, body?: unknown) => {
+    const ask = async (method: string, body?: BodyInit) => {
       const response = await handleRequest(
         request(method, body),
         env({ DATA_API }),

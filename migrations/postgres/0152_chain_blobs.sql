@@ -9,10 +9,10 @@
 --   blobs       the bytes by their BLAKE2b-256, which the application computes
 --               itself before it stores them
 --   blob_uses   each call that carries one: where it is, the hash and the length
---   blob_scans  how far chain.extrinsics was read for them, from the first
---               block the core holds. The scan and the live chain are one
---               walk: it goes on from here as blocks land, so a block is read
---               for them once and no writer has a part in it.
+--   blob_scans  the blocks of chain.extrinsics read for them. The scan and
+--               the live chain are one walk: it goes on as blocks land, so no
+--               writer has a part in it. Where the core comes to hold blocks
+--               below the first one read, it begins again from there.
 --
 -- GET /api/v1/internal/chain-blobs-sync moves the scan on and names what is
 -- missing with the block to read it from; POST stores one (src/chain-blobs-sync.ts).
@@ -36,5 +36,6 @@ CREATE INDEX blob_uses_hash ON chain.blob_uses (hash);
 
 CREATE TABLE chain.blob_scans (
   network_id text PRIMARY KEY REFERENCES chain.networks,
-  scanned_through bigint NOT NULL CHECK (scanned_through >= -1)
+  scanned_from bigint NOT NULL CHECK (scanned_from >= 0),
+  scanned_through bigint NOT NULL CHECK (scanned_through >= scanned_from - 1)
 );

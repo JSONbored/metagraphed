@@ -6468,6 +6468,9 @@ async function dispatchRequest(
       unreadableMessage:
         "The chain blob writer returned an unreadable response.",
       method: request.method === "GET" ? "GET" : "POST",
+      // The walk through all history is thousands of requests, and would spend
+      // the other lanes' shared budget.
+      rateLimitBucket: "chain-blobs",
     });
   }
   // State passes share the snapshot route's token. Every request spends one
