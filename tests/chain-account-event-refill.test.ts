@@ -61,6 +61,8 @@ interface Event {
 }
 interface Block {
   signer?: number;
+  /** The extrinsic's call, SubtensorModule's when it names no pallet. */
+  pallet?: string;
   call?: string;
   callArgs?: unknown;
   success?: boolean;
@@ -141,7 +143,7 @@ function rows(base: number, blocks: Block[], decoder: "older" | "whole") {
         extrinsic_index: 1,
         extrinsic_hash: hash(n * 10 + 1),
         signer: ss58(block.signer ?? 90),
-        call_module: "SubtensorModule",
+        call_module: block.pallet ?? "SubtensorModule",
         call_function: block.call ?? "set_weights",
         success: (block.success ?? true) ? 1 : 0,
         fee_tao: "0",
@@ -269,7 +271,7 @@ describe("the account events an older decoder passed by", () => {
     row: { hotkey: ss58(hotkey), ...row },
     posted: false,
   });
-  const BASE = 4_920_345;
+  const BASE = 4_920_347;
   const stakes: Block[] = [
     // The call's own hotkey: its signer is the coldkey.
     {
@@ -297,12 +299,7 @@ describe("the account events an older decoder passed by", () => {
         }),
       ],
     },
-    // A batch, another hotkey, or a call that failed proves no coldkey.
-    {
-      signer: 1,
-      call: "batch_all",
-      events: [early("StakeAdded", 3, 7, { amount_tao: "0.000000007" })],
-    },
+    // Another hotkey, or a call that failed, proves no coldkey.
     {
       signer: 1,
       call: "add_stake",
@@ -315,23 +312,6 @@ describe("the account events an older decoder passed by", () => {
       callArgs: { hotkey: raw(3) },
       success: false,
       events: [early("StakeAdded", 3, 9, { amount_tao: "0.000000009" })],
-    },
-    // A proxied call: its signer is the delegate, not the staking coldkey.
-    {
-      signer: 6,
-      call: "proxy",
-      callArgs: [
-        { name: "real", type: "AccountId32", value: raw(1) },
-        {
-          name: "call",
-          type: "RuntimeCall",
-          value: {
-            name: "SubtensorModule",
-            values: [{ name: "add_stake", values: { hotkey: raw(3) } }],
-          },
-        },
-      ],
-      events: [early("StakeAdded", 3, 6, { amount_tao: "0.000000006" })],
     },
     // 4,920,351 on: five fields, which every decoder read.
     {
@@ -354,10 +334,140 @@ describe("the account events an older decoder passed by", () => {
   test("early stake events name their hotkey, and a coldkey only where the call proves it", async () => {
     const { db } = await refilled(BASE, stakes, 2);
     assert.deepEqual(await progress(db), {
-      last_block: BASE + 6,
+      last_block: BASE + 4,
       pending_through: BASE - 1,
-      added: 6,
-      no_coldkey: 4,
+      added: 4,
+      no_coldkey: 2,
+      attributed: 0,
+      unread: 0,
+    });
+  });
+
+  test("a wrapped stake is the account's the wrapper dispatched it as", async () => {
+    /** A dispatched call, as the core holds one. */
+    const inner = (pallet: string, name: string, values: unknown) => ({
+      name: pallet,
+      values: [{ name, values }],
+    });
+    const stake = (hotkey: number, name = "add_stake") =>
+      inner("SubtensorModule", name, {
+        hotkey: raw(hotkey),
+        amount_staked: 1,
+      });
+    const id = (account: number) => ({ name: "Id", values: [raw(account)] });
+    const proxied = (real: number, call: unknown) =>
+      inner("Proxy", "proxy", { real: id(real), call });
+    const added = (
+      hotkey: number,
+      coldkey: number | null,
+      method: "StakeAdded" | "StakeRemoved" = "StakeAdded",
+    ) =>
+      early(method, hotkey, 5, {
+        coldkey: coldkey === null ? null : ss58(coldkey),
+        amount_tao: "0.000000005",
+      });
+    const executed = (multisig: number): Event => ({
+      pallet: "Multisig",
+      method: "MultisigExecuted",
+      args: { approving: raw(1), multisig: raw(multisig) },
+    });
+    const wrapped = (
+      pallet: string,
+      call: string,
+      callArgs: unknown,
+      events: Event[],
+    ): Block => ({ signer: 1, pallet, call, callArgs, events });
+    const { db } = await refilled(4_300_000, [
+      // A batch runs as its signer; the other kind of call is not its event's.
+      wrapped(
+        "Utility",
+        "batch",
+        [
+          {
+            name: "calls",
+            type: "Vec<RuntimeCall>",
+            value: [stake(2), stake(3, "remove_stake")],
+          },
+        ],
+        [added(2, 1), added(3, 1, "StakeRemoved")],
+      ),
+      // A proxy runs as `real`, whether an address or, before it was one, an
+      // account.
+      wrapped("Proxy", "proxy", { real: id(5), call: stake(2) }, [added(2, 5)]),
+      wrapped("Proxy", "proxy", { real: raw(5), call: stake(2) }, [
+        added(2, 5),
+      ]),
+      // Two accounts, one hotkey: the events are in the calls' order.
+      wrapped(
+        "Utility",
+        "batch_all",
+        { calls: [proxied(5, stake(2)), proxied(6, stake(2)), stake(2)] },
+        [added(2, 5), added(2, 6), added(2, 1)],
+      ),
+      // One of them failed, so the order proves nothing for the hotkey two
+      // accounts staked, and still does for the one staked by one.
+      wrapped(
+        "Utility",
+        "force_batch",
+        {
+          calls: [
+            proxied(5, stake(2)),
+            proxied(6, stake(2)),
+            proxied(5, stake(3)),
+          ],
+        },
+        [added(2, null), added(3, 5)],
+      ),
+      // A multisig runs as its own account, also around a batch.
+      wrapped(
+        "Multisig",
+        "as_multi",
+        {
+          threshold: 2,
+          call: inner("Utility", "batch", { calls: [stake(2)] }),
+        },
+        [added(2, 7), executed(7)],
+      ),
+      // Two multisigs in one extrinsic: which ran the call is not said.
+      wrapped("Multisig", "as_multi", { call: stake(2) }, [
+        executed(8),
+        added(2, null),
+        executed(7),
+      ]),
+      // A wrapper not read here, alone and beside a call that is.
+      wrapped("Utility", "as_derivative", { index: 0, call: stake(2) }, [
+        added(2, null),
+      ]),
+      wrapped(
+        "Utility",
+        "batch",
+        {
+          calls: [
+            inner("Utility", "as_derivative", { index: 0, call: stake(2) }),
+            stake(2),
+          ],
+        },
+        [added(2, null)],
+      ),
+      // An address of another form, and a batch with no such call.
+      wrapped(
+        "Proxy",
+        "proxy",
+        { real: { name: "Index", values: [[3]] }, call: stake(2) },
+        [added(2, null)],
+      ),
+      wrapped(
+        "Utility",
+        "batch",
+        { calls: [inner("System", "remark", { remark: [[1]] })] },
+        [added(2, null)],
+      ),
+    ]);
+    assert.deepEqual(await progress(db), {
+      last_block: 4_300_010,
+      pending_through: 4_299_999,
+      added: 15,
+      no_coldkey: 6,
       attributed: 0,
       unread: 0,
     });

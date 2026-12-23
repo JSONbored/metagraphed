@@ -15,9 +15,11 @@
 --   Event::StakeRemoved(hotkey, amount) and nothing else (opentensor/
 --   subtensor pallets/subtensor/src/staking.rs at v0.0.1 and v1.0.0,
 --   staking/add_stake.rs and remove_stake.rs at v1.1.11 and v1.2.5). The
---   coldkey is the call's signer where a successful add_stake or
---   remove_stake of that hotkey emitted the event, and NULL otherwise: the
---   event does not name it, and no other call proves it.
+--   coldkey is the origin of the add_stake or remove_stake call that emitted
+--   it, read from the extrinsic: its signer, or through a wrapper the account
+--   the wrapper dispatched as (a proxy's `real`, a multisig's own account
+--   from its MultisigExecuted event). It is NULL where the extrinsic leaves
+--   more than one answer, or dispatched the call in a way this does not read.
 -- - The lock, identity, arbitration and limit-order kinds were decoded from
 --   2026-12-04. The backfill had passed about block 4,840,000 by then, and
 --   the re-posts since covered only blocks 9,427,464 (locks) or 9,484,619
@@ -138,6 +140,106 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE
 SET search_path = pg_catalog
 RETURN CASE WHEN index BETWEEN 0 AND 65535 AND index % 4096 < 1024 THEN (index % 4096)::integer END;
 
+-- The early stake calls named `p_call` that a call dispatches, in the order it
+-- dispatches them: each one's hotkey, and the account it ran as. A dispatched
+-- call is {"name": pallet, "values": [{"name": call, "values": arguments}]}
+-- (0095). A wrapper this does not read that holds such a call gives one row of
+-- NULLs, so nothing in the extrinsic is taken for proof past it.
+CREATE FUNCTION chain.early_stake_calls(p_pallet text, p_name text, p_args jsonb, p_origin bytea,
+  p_multisig bytea, p_call text)
+RETURNS TABLE (hotkey bytea, coldkey bytea)
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog, chain, state
+AS $$
+DECLARE
+  dispatched jsonb;
+  origin bytea := p_origin;
+BEGIN
+  IF p_pallet = 'SubtensorModule' THEN
+    IF p_name = p_call THEN
+      hotkey := state.scale_account(p_args -> 'hotkey');
+      coldkey := p_origin;
+      RETURN NEXT;
+    END IF;
+    RETURN;
+  END IF;
+  IF p_pallet = 'Utility' AND p_name IN ('batch', 'batch_all', 'force_batch')
+    AND jsonb_typeof(p_args -> 'calls') = 'array'
+  THEN
+    dispatched := p_args -> 'calls';
+  ELSIF p_pallet = 'Proxy' AND p_name IN ('proxy', 'proxy_announced') THEN
+    dispatched := jsonb_build_array(p_args -> 'call');
+    -- An AccountId32, or since the runtime took addresses here, its Id.
+    origin := state.scale_account(CASE WHEN jsonb_typeof(p_args -> 'real') = 'object'
+      THEN CASE WHEN p_args -> 'real' ->> 'name' = 'Id' THEN p_args -> 'real' -> 'values' END
+      ELSE p_args -> 'real' END);
+  ELSIF p_pallet = 'Multisig' AND p_name = 'as_multi' THEN
+    dispatched := jsonb_build_array(p_args -> 'call');
+    origin := p_multisig;
+  ELSIF jsonb_path_exists(p_args, 'strict $.** ? (@.name == $call)', jsonb_build_object('call', p_call)) THEN
+    hotkey := NULL;
+    coldkey := NULL;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+  RETURN QUERY
+    SELECT i.hotkey, i.coldkey
+    FROM jsonb_array_elements(dispatched) WITH ORDINALITY AS d(node, o)
+    CROSS JOIN LATERAL chain.early_stake_calls(d.node ->> 'name', d.node -> 'values' -> 0 ->> 'name',
+      d.node -> 'values' -> 0 -> 'values', origin, p_multisig, p_call) WITH ORDINALITY AS i(hotkey, coldkey, n)
+    ORDER BY d.o, i.n;
+END $$;
+
+-- The coldkey of one early stake event whose extrinsic wrapped the call. The
+-- extrinsic's events of the kind are in the order its calls ran, so where they
+-- pair with the calls one for one by hotkey, the event's own call names it.
+-- Where they do not (a call failed inside a batch), every call of the event's
+-- hotkey must have run as the same account.
+CREATE FUNCTION chain.early_stake_coldkey(p_network text, p_block bigint, p_extrinsic integer, p_event integer,
+  p_kind smallint, p_call text)
+RETURNS bytea
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, chain, state
+SET plan_cache_mode = force_custom_plan
+AS $$
+DECLARE
+  top record;
+  keys bytea[];
+  place integer;
+  multisig bytea;
+BEGIN
+  SELECT c.pallet, c.name, state.call_fields(x.args) AS args, a.public_key AS signer INTO top
+  FROM chain.extrinsics x
+  JOIN chain.calls c ON c.call = x.call
+  JOIN chain.accounts a ON a.account = x.signer
+  WHERE x.network_id = p_network AND x.block_number = p_block AND x.extrinsic_index = p_extrinsic AND x.success;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  SELECT array_agg(state.scale_account(e.args -> 0) ORDER BY e.event_index),
+    (count(*) FILTER (WHERE e.event_index <= p_event))::integer
+  INTO keys, place
+  FROM chain.events e
+  WHERE e.network_id = p_network AND e.block_number = p_block AND e.extrinsic_index = p_extrinsic AND e.kind = p_kind;
+  -- The one multisig the extrinsic executed as; none when it was several.
+  SELECT CASE WHEN count(DISTINCT m.key) = 1 THEN (array_agg(m.key))[1] END INTO multisig
+  FROM (SELECT state.scale_account(e.args -> 'multisig') AS key
+    FROM chain.events e
+    WHERE e.network_id = p_network AND e.block_number = p_block AND e.extrinsic_index = p_extrinsic
+      AND e.kind = ANY (ARRAY(SELECT k.kind FROM chain.event_kinds k
+        WHERE k.pallet = 'Multisig' AND k.name = 'MultisigExecuted'))) m;
+  RETURN (
+    SELECT CASE
+      WHEN count(*) = cardinality(keys) AND bool_and(l.hotkey IS NOT DISTINCT FROM keys[l.o::integer])
+        THEN (array_agg(l.coldkey) FILTER (WHERE l.o = place))[1]
+      WHEN bool_and(l.coldkey IS NOT NULL) FILTER (WHERE l.hotkey IS NULL OR l.hotkey = keys[place])
+        AND count(DISTINCT l.coldkey) FILTER (WHERE l.hotkey = keys[place]) = 1
+        THEN (array_agg(l.coldkey) FILTER (WHERE l.hotkey = keys[place]))[1] END
+    FROM chain.early_stake_calls(top.pallet, top.name, top.args, top.signer, multisig, p_call)
+      WITH ORDINALITY AS l(hotkey, coldkey, o));
+END $$;
+REVOKE ALL ON FUNCTION chain.early_stake_coldkey(text, bigint, integer, integer, smallint, text) FROM PUBLIC;
+
 CREATE TABLE chain.account_event_refill_kinds (
   pallet text COLLATE "C" NOT NULL,
   name text COLLATE "C" NOT NULL,
@@ -256,7 +358,10 @@ BEGIN
   -- The events of a refilled kind the index has no row for.
   missed := ARRAY(
     SELECT ROW(e.block_number, e.event_index, e.extrinsic_index, e.kind,
-      COALESCE(state.scale_account(state.scale_arg(e.args, r.coldkey_arg)), signer.public_key),
+      COALESCE(state.scale_account(state.scale_arg(e.args, r.coldkey_arg)), signer.public_key,
+        CASE WHEN e.kind = ANY(stakes) AND e.extrinsic_index IS NOT NULL THEN chain.early_stake_coldkey(
+          e.network_id, e.block_number, e.extrinsic_index, e.event_index, e.kind,
+          CASE k.name WHEN 'StakeAdded' THEN 'add_stake' ELSE 'remove_stake' END) END),
       hot.key, state.scale_netuid(state.scale_arg(e.args, r.netuid_arg)),
       state.scale_int(state.scale_arg(e.args, r.amount_arg)),
       state.scale_int(state.scale_arg(e.args, r.alpha_arg)))::chain.account_event_refill_row
@@ -264,7 +369,8 @@ BEGIN
     JOIN chain.event_kinds k ON k.kind = e.kind
     JOIN chain.account_event_refill_kinds r ON r.pallet = k.pallet AND r.name = k.name
     CROSS JOIN LATERAL (SELECT state.scale_account(state.scale_arg(e.args, r.hotkey_arg)) AS key) hot
-    -- An early stake event's coldkey: the signer of the call that staked it.
+    -- An early stake event's coldkey, for the call nearly all of them come
+    -- from: the signer of an extrinsic that is the stake call itself.
     LEFT JOIN LATERAL (
       SELECT a.public_key
       FROM chain.extrinsics x
