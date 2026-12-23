@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { DataTable, type DataTableColumn } from "@jsonbored/ui-kit";
+import { DataTable, DefinitionsProvider, type DataTableColumn } from "@jsonbored/ui-kit";
 import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { reasons } from "@/components/metagraphed/pool-performance";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
+import { DEFINITIONS } from "@/lib/metagraphed/definitions";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import {
   delegationReturnsQuery,
@@ -25,10 +26,22 @@ const WINDOWS: ReturnWindow[] = ["1d", "7d", "30d", "90d"];
 const control =
   "mg-focus-ring min-h-11 rounded border border-rule-strong px-3 text-13 hover:bg-layer aria-pressed:bg-layer aria-pressed:font-semibold";
 
+const TERMS = {
+  "Return in TAO":
+    "Change in the TAO value of a fixed number of pool shares at spot prices, which is also the performance against holding TAO.",
+  "Return in alpha":
+    "Change in alpha per pool share after validator take, so deposits and withdrawals do not count.",
+  "Return in USD": "The TAO return compounded with the change in USD per TAO.",
+  "TAO drawdown": "The largest fall from a peak in the daily TAO value.",
+  "Daily volatility": "The standard deviation of daily TAO returns, not annualized.",
+  "Daily downside": "The root mean square of the negative daily TAO returns.",
+};
+const DEFINED = { ...DEFINITIONS, ...TERMS };
+
 const change = (
   key: string,
   label: string,
-  definition: string,
+  definition: keyof typeof TERMS,
   value: (row: Return) => number | null,
   demote = false,
 ): DataTableColumn<Return> => ({
@@ -43,42 +56,27 @@ const change = (
 });
 
 const COLUMNS: DataTableColumn<Return>[] = [
-  change(
-    "tao_return",
-    "In TAO",
-    "Change in the TAO value of a fixed number of pool shares at spot prices. This is also the performance against holding TAO.",
-    (row) => row.tao_return,
-  ),
-  change(
-    "alpha_return",
-    "In alpha",
-    "Change in alpha per pool share after validator take. Deposits and withdrawals do not count.",
-    (row) => row.alpha_return,
-  ),
-  change(
-    "usd_return",
-    "In USD",
-    "The TAO return compounded with the change in USD per TAO.",
-    (row) => row.usd_return,
-  ),
+  change("tao_return", "In TAO", "Return in TAO", (row) => row.tao_return),
+  change("alpha_return", "In alpha", "Return in alpha", (row) => row.alpha_return),
+  change("usd_return", "In USD", "Return in USD", (row) => row.usd_return),
   change(
     "drawdown",
     "Drawdown",
-    "Largest fall from a peak in the daily TAO value.",
+    "TAO drawdown",
     (row) => row.daily_tao_risk?.max_drawdown ?? null,
     true,
   ),
   change(
     "volatility",
     "Volatility",
-    "Standard deviation of daily TAO returns, not annualized.",
+    "Daily volatility",
     (row) => row.daily_tao_risk?.volatility ?? null,
     true,
   ),
   change(
     "downside",
     "Downside",
-    "Root mean square of the negative daily TAO returns.",
+    "Daily downside",
     (row) => row.daily_tao_risk?.downside_deviation ?? null,
     true,
   ),
@@ -173,6 +171,7 @@ function Comparison({ subject }: { subject: ReturnsSubject }) {
                 : null}
             </p>
           ) : null}
+          <DefinitionsProvider definitions={DEFINED}>
           <DataTable
             rows={data?.returns ?? []}
             columns={[byValidator ? VALIDATOR : SUBNET, ...COLUMNS]}
@@ -187,6 +186,7 @@ function Comparison({ subject }: { subject: ReturnsSubject }) {
             storageKey="delegation-returns-columns"
             mobile="cards"
           />
+          </DefinitionsProvider>
           <p className="text-11 text-ink-muted">
             A fixed number of pool shares at spot prices, after validator take. Exit fees, slippage
             and realized wallet gains are not included. A dash means the observations do not support
