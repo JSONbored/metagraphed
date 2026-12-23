@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { gotoThroughRestart } from "./server-restart.ts";
 
 // The two temporal charts (#11608) on their /design/primitives specimens:
@@ -123,7 +123,86 @@ test.describe("StackedColumns at 375", () => {
   });
 });
 
+/** How far each column's label stands from the middle of its own bar, in px. */
+const labelOffsets = (chart: Locator) =>
+  chart.evaluate((el) => {
+    const middle = (node: Element) => {
+      const { left, width } = node.getBoundingClientRect();
+      return left + width / 2;
+    };
+    const bars = [...el.querySelectorAll(".mg-stack-col")];
+    const labels = [...el.querySelectorAll(".mg-stack-axis > div")];
+    if (!bars.length || labels.length !== bars.length) throw new Error("labels and bars differ");
+    return bars.map((bar, i) => {
+      const label = labels[i]!;
+      if (label.getAttribute("data-entity") !== bar.getAttribute("data-entity"))
+        throw new Error(`label ${i} names another column`);
+      return Math.abs(
+        middle(label.querySelector(".mg-stack-axis-label")!) -
+          middle(bar.querySelector(".mg-stack-stack")!),
+      );
+    });
+  });
+
 for (const width of [375, 1280]) {
+  test(`every date stands over its own bar at ${width}px`, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 900 });
+    // One registration a day for 90 days: long enough to scroll at any width.
+    await page.route("**/api/v1/chain/subnet-lifecycle*", (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          data: {
+            entry_count: 90,
+            entries: Array.from({ length: 90 }, (_, i) => ({
+              netuid: 1 + i,
+              event: "registered",
+              block_number: 9_785_000 - i * 7_200,
+              observed_at: new Date(Date.UTC(2026, 11, 23, 12) - i * 86_400_000).toISOString(),
+              predates_capture: false,
+            })),
+          },
+        },
+      }),
+    );
+    await gotoThroughRestart(page, "/subnets#churn");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    await page.locator("#churn").scrollIntoViewIfNeeded();
+    const chart = page.locator("#churn [data-mg-stack]");
+    await expect(chart.locator(".mg-stack-col")).toHaveCount(90);
+    await expect(chart).toHaveAttribute("data-overflow", "true");
+    const offsets = await labelOffsets(chart);
+    for (const [name, i] of [
+      ["first", 0],
+      ["middle", 45],
+      ["last", 89],
+    ] as const)
+      expect(offsets[i], `the ${name} column's label`).toBeLessThanOrEqual(1);
+    expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+    // The newest day ends the chart: nothing is scrolled to after it.
+    const after = await chart.locator(".mg-stack-scroll").evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+      const bars = el.querySelectorAll(".mg-stack-stack");
+      return (
+        el.getBoundingClientRect().right - bars[bars.length - 1]!.getBoundingClientRect().right
+      );
+    });
+    expect(after).toBeLessThanOrEqual(12);
+    await chart.screenshot({ path: info.outputPath(`dates-90-${width}.png`) });
+  });
+
+  test(`a short chart's labels stand over their bars at ${width}px`, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 900 });
+    await gotoThroughRestart(page, "/subnets/1/distribution");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    const chart = page.locator("#spread [data-mg-stack]");
+    await expect(chart.locator(".mg-stack-stack").first()).toBeVisible();
+    expect(Math.max(...(await labelOffsets(chart)))).toBeLessThanOrEqual(1);
+    await chart.screenshot({ path: info.outputPath(`labels-short-${width}.png`) });
+  });
+
   test(`a long stacked chart shows its first and last column whole at ${width}px`, async ({
     page,
   }, info) => {
