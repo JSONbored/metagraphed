@@ -1,7 +1,8 @@
 import { DataTable, type DataTableColumn } from "@jsonbored/ui-kit";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { isValidSs58 } from "@/lib/metagraphed/accounts";
-import { formatNumber, joinAmountUnit } from "@/lib/metagraphed/format";
+import { formatNumber, formatPct, joinAmountUnit } from "@/lib/metagraphed/format";
+import type { AccountLendingRates } from "@/lib/metagraphed/lending-queries";
 import type { ApiSchema } from "@/lib/metagraphed/types";
 import {
   asRao,
@@ -77,7 +78,27 @@ function positions(data: Observation): Position[] | null {
   return rows.sort((a, b) => b.opened_at_block - a.opened_at_block || a.netuid - b.netuid);
 }
 
-const columns: DataTableColumn<Position>[] = [
+type LiveShort = NonNullable<AccountLendingRates["shorts"]>[number];
+type LiveLong = NonNullable<AccountLendingRates["longs"]>[number];
+type Live = LiveShort | LiveLong;
+
+/** The runtime's reading of one indexed position. A position closed and opened
+ * again since has another opening block, and is not this one. */
+function liveOf(rates: AccountLendingRates | undefined, row: Position): Live | undefined {
+  const rows: Live[] =
+    (row.side === "Short"
+      ? rates?.shorts
+      : row.side === "Long"
+        ? rates?.longs
+        : rates?.buy_longs) ?? [];
+  return rows.find(
+    (live) => live.netuid === row.netuid && live.opened_at_block === row.opened_at_block,
+  );
+}
+
+const rate = (bps: number | null | undefined) => (bps == null ? "—" : formatPct(bps / 10_000, 2));
+
+const columns = (rates?: AccountLendingRates): DataTableColumn<Position>[] => [
   { key: "side", label: "Position", value: (row) => row.side },
   {
     key: "netuid",
@@ -95,6 +116,13 @@ const columns: DataTableColumn<Position>[] = [
   },
   { key: "lifted", label: "Lifted TAO", value: (row) => tao(row.lifted_tao_rao) },
   {
+    key: "rate",
+    label: "Rate a year",
+    kind: "number",
+    value: (row) => liveOf(rates, row)?.rate_bps ?? null,
+    format: (_, row) => rate(liveOf(rates, row)?.rate_bps),
+  },
+  {
     key: "opened",
     label: "Opened at block",
     kind: "link",
@@ -110,10 +138,33 @@ const columns: DataTableColumn<Position>[] = [
   },
 ];
 
-function Details({ row }: { row: Position }) {
+const liveTao = (raw: string) => (unsigned(raw) ? tao(raw) : "an unknown amount");
+
+function LiveDetails({ live }: { live?: Live }) {
+  if (!live) return <p>Current rate unavailable.</p>;
+  return (
+    <>
+      <p>
+        Rate · {rate(live.rate_bps)} a year, from a subnet rate of {rate(live.subnet_rate_bps)}
+      </p>
+      <p>
+        {"debt_value_tao_rao" in live
+          ? `Owed alpha is worth ${liveTao(live.debt_value_tao_rao)}`
+          : `Collateral would sell for ${liveTao(live.sale_value_tao_rao)}`}
+      </p>
+      <p>
+        The chain ends it between blocks {formatNumber(live.ends_from_block)} and{" "}
+        {formatNumber(live.ends_by_block)}
+      </p>
+    </>
+  );
+}
+
+function Details({ row, live }: { row: Position; live?: Live }) {
   if (row.side === "Short")
     return (
       <div className="space-y-1">
+        <LiveDetails live={live} />
         <p>Funding · {row.funding === "mint" ? "Mint" : "Lift"}</p>
         <p>Alpha owed · {alpha(row.owed_alpha_rao)}</p>
         <p>Proceeds · {tao(row.proceeds_tao_rao)}</p>
@@ -128,6 +179,7 @@ function Details({ row }: { row: Position }) {
     );
   return (
     <div className="space-y-1 break-all">
+      <LiveDetails live={live} />
       <p>
         Collateral hotkey · <RouterLink href={`/accounts/${row.hotkey}`}>{row.hotkey}</RouterLink>
       </p>
@@ -141,7 +193,13 @@ function Details({ row }: { row: Position }) {
   );
 }
 
-export function LendingPositions({ data }: { data?: Observation | null }) {
+export function LendingPositions({
+  data,
+  rates,
+}: {
+  data?: Observation | null;
+  rates?: AccountLendingRates;
+}) {
   const rows = data && positions(data);
   if (!rows || !data) return <p className="mg-section-note">Open Lending positions unavailable.</p>;
   return (
@@ -158,7 +216,7 @@ export function LendingPositions({ data }: { data?: Observation | null }) {
       {rows.length > 0 && (
         <DataTable
           rows={rows}
-          columns={columns}
+          columns={columns(rates)}
           rowKey={(row) => row.side + row.netuid}
           caption="Open Lending positions"
           captionHidden
@@ -167,7 +225,7 @@ export function LendingPositions({ data }: { data?: Observation | null }) {
           mobile="cards"
           pageSize={10}
           dense
-          expand={(row) => <Details row={row} />}
+          expand={(row) => <Details row={row} live={liveOf(rates, row)} />}
         />
       )}
     </>

@@ -351,16 +351,16 @@ describe("candidates", () => {
     );
   });
 
-  test("the committed records hold: the pilot reviewed, every other source waiting or unknown", () => {
+  test("the committed records hold: two reviewed, every other source waiting or unknown", () => {
     assert.deepEqual(
       REVIEWED_TREASURY_SOURCES.map((source) => source.netuid),
-      [66],
+      [66, 25],
     );
     assert.deepEqual(
       TREASURY_CANDIDATES.filter((c) => c.unsupported_reason === null).map(
         (c) => c.netuid,
       ),
-      [25, 54],
+      [54],
     );
     assert.ok(TREASURY_CANDIDATES.length > 2);
   });

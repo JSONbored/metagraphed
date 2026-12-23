@@ -107,6 +107,95 @@ const byPattern: { pattern: RegExp; recorded: Recorded }[] = [];
 // allocation and one missing clock, on the account route in the sweep.
 const locksAccount = "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9";
 const locksHotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+const lendingPositions = {
+  block_number: 9768079,
+  shorts: [
+    {
+      netuid: 7,
+      opened_at_block: 9767541,
+      charge_by_block: 9768300,
+      lifted_tao_rao: "2000000000",
+      collateral_tao_rao: "9007199254740992",
+      proceeds_tao_rao: "850000000",
+      owed_alpha_rao: "1200000001",
+      funding: "lift",
+      interest_base_tao_rao: null,
+    },
+    {
+      netuid: 8,
+      opened_at_block: 9767600,
+      charge_by_block: 9768450,
+      lifted_tao_rao: "0",
+      collateral_tao_rao: "1700000000",
+      proceeds_tao_rao: "320000000",
+      owed_alpha_rao: "700000000",
+      funding: "mint",
+      interest_base_tao_rao: "0",
+    },
+  ],
+  longs: [
+    {
+      netuid: 19,
+      hotkey: locksHotkey,
+      opened_at_block: 9767901,
+      charge_by_block: 9768500,
+      lifted_tao_rao: "8000000000",
+      collateral_alpha_rao: "16100000001",
+      lifted_alpha_rao: "990000000",
+    },
+  ],
+  buy_longs: [
+    {
+      netuid: 21,
+      hotkey: locksHotkey,
+      opened_at_block: 9768030,
+      charge_by_block: 9768650,
+      lifted_tao_rao: "230000000",
+      collateral_alpha_rao: "9007199254740993",
+      lifted_alpha_rao: "1600000000",
+    },
+  ],
+} as const;
+function rated(
+  row: (typeof lendingPositions.longs)[number] | (typeof lendingPositions.buy_longs)[number],
+) {
+  return {
+    ...row,
+    rate_bps: 1800,
+    subnet_rate_bps: null,
+    ends_from_block: 12404911,
+    ends_by_block: 12411599,
+    sale_value_tao_rao: "5913693664",
+  };
+}
+// The same positions with the rates the runtime gives them.
+const accountLendingFixture: Recorded = {
+  status: 200,
+  contentType: "application/json",
+  body: Buffer.from(
+    JSON.stringify({
+      ok: true,
+      data: {
+        schema_version: 1,
+        ss58: locksAccount,
+        block_number: 9768080,
+        block_hash: `0x${"a".repeat(64)}`,
+        queried_at: "2026-08-22T10:00:12.000Z",
+        shorts: lendingPositions.shorts.map((row, index) => ({
+          ...row,
+          rate_bps: 7960 + index * 12040,
+          subnet_rate_bps: 7960,
+          ends_from_block: 12379174,
+          ends_by_block: 12385799,
+          debt_value_tao_rao: "813429193",
+          interest_due_tao_rao: "0",
+        })),
+        longs: lendingPositions.longs.map(rated),
+        buy_longs: lendingPositions.buy_longs.map(rated),
+      },
+    }),
+  ),
+};
 const accountLocksFixture: Recorded = {
   status: 200,
   contentType: "application/json",
@@ -119,55 +208,7 @@ const accountLocksFixture: Recorded = {
         captured_at: "2026-08-22T10:00:00.000Z",
         lock_count: 0,
         locks: [],
-        lending_positions: {
-          block_number: 9768079,
-          shorts: [
-            {
-              netuid: 7,
-              opened_at_block: 9767541,
-              charge_by_block: 9768300,
-              lifted_tao_rao: "2000000000",
-              collateral_tao_rao: "9007199254740992",
-              proceeds_tao_rao: "850000000",
-              owed_alpha_rao: "1200000001",
-              funding: "lift",
-              interest_base_tao_rao: null,
-            },
-            {
-              netuid: 8,
-              opened_at_block: 9767600,
-              charge_by_block: 9768450,
-              lifted_tao_rao: "0",
-              collateral_tao_rao: "1700000000",
-              proceeds_tao_rao: "320000000",
-              owed_alpha_rao: "700000000",
-              funding: "mint",
-              interest_base_tao_rao: "0",
-            },
-          ],
-          longs: [
-            {
-              netuid: 19,
-              hotkey: locksHotkey,
-              opened_at_block: 9767901,
-              charge_by_block: 9768500,
-              lifted_tao_rao: "8000000000",
-              collateral_alpha_rao: "16100000001",
-              lifted_alpha_rao: "990000000",
-            },
-          ],
-          buy_longs: [
-            {
-              netuid: 21,
-              hotkey: locksHotkey,
-              opened_at_block: 9768030,
-              charge_by_block: 9768650,
-              lifted_tao_rao: "230000000",
-              collateral_alpha_rao: "9007199254740993",
-              lifted_alpha_rao: "1600000000",
-            },
-          ],
-        },
+        lending_positions: lendingPositions,
         lending: {
           block_number: 9768079,
           short_root_collateral: [
@@ -651,6 +692,10 @@ const server = createServer((req, res) => {
       contentType: "application/json",
       body: Buffer.from(JSON.stringify({ ok: true, data: measured })),
     });
+    return;
+  }
+  if (!recording && url.pathname === `/api/v1/accounts/${locksAccount}/lending`) {
+    serve(accountLendingFixture);
     return;
   }
 

@@ -31,7 +31,7 @@ export const Route = createFileRoute("/subnets/$netuid_/weights")({
   loader: async ({ context, params, deps }) => {
     if (!import.meta.env.SSR) return;
     const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
-    const { subnetWeightSettersQuery } = await import("@/lib/metagraphed/queries");
+    const { subnetWeightSettersQuery } = await import("@/lib/metagraphed/queries/subnet-weights");
     const options = subnetWeightSettersQuery(params.netuid, deps.window);
     await prefetchOpeningQuery(context.queryClient, options);
   },

@@ -30,6 +30,24 @@ const alphaPerShare = z
     "The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.",
   );
 
+/** Which of a netuid's registrations an answer is about. */
+export const registrationShape = {
+  registered_at_block: z
+    .int()
+    .min(0)
+    .nullable()
+    .describe(
+      "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.",
+    ),
+  registration_ended_at_block: z
+    .int()
+    .min(0)
+    .nullable()
+    .describe(
+      "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.",
+    ),
+};
+
 export const SubnetAlphaPoolSchema = z
   .object({
     hotkey: z.string(),
@@ -73,6 +91,7 @@ export const SubnetAlphaPoolsArtifactSchema = z
       .nullable()
       .describe("The subnet's epoch (LastMechansimStepBlock) at that row."),
     captured_at: z.string().nullable(),
+    ...registrationShape,
     pool_count: z
       .int()
       .min(0)
@@ -129,6 +148,7 @@ export const AlphaPoolHoldersArtifactSchema = z
     hotkey: z.string(),
     observed_block: z.int().min(0).nullable(),
     captured_at: z.string().nullable(),
+    ...registrationShape,
     pool: AlphaPoolSummarySchema.nullable().describe(
       "The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families.",
     ),
@@ -231,12 +251,30 @@ export const PoolPerformanceSchema = z
     "Optional constant-share spot performance through the newest row on this page. Validator take is reflected in the observed share price. Excludes exit fees, slippage and wallet cash flows. These figures cannot establish realized gains.",
   );
 
+export const SubnetRegistrationSchema = z
+  .object({
+    registered_at_block: z.int().min(0),
+    ended_at_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("First block it was seen gone at. Null while it is active."),
+  })
+  .strict()
+  .describe("One registration of a netuid.");
+
 export const AlphaPoolHistoryArtifactSchema = z
   .object({
     schema_version: z.int(),
     netuid: z.int().min(0),
     hotkey: z.string(),
     limit: z.int().positive().nullable(),
+    ...registrationShape,
+    registrations: z
+      .array(SubnetRegistrationSchema)
+      .describe(
+        "Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history.",
+      ),
     observed_block: z
       .int()
       .min(0)
@@ -247,14 +285,14 @@ export const AlphaPoolHistoryArtifactSchema = z
       .min(0)
       .nullable()
       .describe(
-        "Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage.",
+        "Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage.",
       ),
     newest_block: z
       .int()
       .min(0)
       .nullable()
       .describe(
-        "Latest stored observation block for this subnet across all pages.",
+        "Latest stored observation block for this registration across all pages.",
       ),
     next_before: z
       .int()
@@ -278,5 +316,5 @@ export const AlphaPoolHistoryArtifactSchema = z
   })
   .strict()
   .describe(
-    "All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
+    "The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
   );

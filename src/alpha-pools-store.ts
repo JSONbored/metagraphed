@@ -13,6 +13,7 @@
 // is never rounded through a float.
 
 import type { PerformanceRead } from "./alpha-pool-performance.ts";
+import type { Registration } from "./db/registrations.ts";
 import type { DelegationQuery, DelegationRead } from "./delegation-returns.ts";
 
 /** One hotkey's pool on a subnet at the newest epoch row. */
@@ -33,6 +34,8 @@ export interface AlphaPoolsRead {
   epoch_block: number;
   /** The epoch row's block time, epoch ms. */
   captured_ms: number;
+  /** The registration that row belongs to, ended when the subnet is gone. */
+  registration?: Registration | null;
   /** Every pool the epoch row holds, and their alpha summed, u64 text. */
   pool_count: number;
   subnet_alpha: string;
@@ -57,6 +60,8 @@ export interface AlphaPoolHolderRow {
 export interface AlphaPoolHoldersRead {
   block_number: number;
   captured_ms: number;
+  /** The registration that row belongs to, ended when the subnet is gone. */
+  registration?: Registration | null;
   /** The pool at the newest epoch row, or null when that row holds no pool
    * for the hotkey. */
   pool: { alpha: string; shares: string } | null;
@@ -78,6 +83,9 @@ export interface AlphaPoolHistoryPoint {
 
 export interface AlphaPoolHistoryQuery {
   include_performance?: boolean | null;
+  /** The registered_at_block of the registration to read. The newest one
+   * when omitted. */
+  registration?: number | null;
   /** Exclusive observation block, independent of the subnet's epoch clock. */
   before?: number | null;
   limit?: number | null;
@@ -86,8 +94,12 @@ export interface AlphaPoolHistoryQuery {
 export interface AlphaPoolHistoryRead {
   performance?: PerformanceRead | null;
   limit: number;
+  /** The registration the bounds and the points belong to. */
+  registration?: Registration | null;
+  /** Every registration of the netuid, the newest first. */
+  registrations?: Registration[];
   observed_block: number;
-  /** Stored subnet bounds, including epochs at which the pool was absent. */
+  /** The registration's stored bounds, including epochs without the pool. */
   oldest_block: number | null;
   newest_block: number | null;
   points: AlphaPoolHistoryPoint[];

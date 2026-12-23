@@ -91,6 +91,7 @@ import {
 } from "./account-relations.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import { loadAccountLendingRates, loadSubnetLending } from "./lending-rates.ts";
 import {
   loadAccountBaskets,
   loadStakeFee,
@@ -4135,6 +4136,18 @@ const rootValue = {
     );
   },
 
+  async subnet_lending({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    return loadSubnetLending(context.env, netuid);
+  },
+
+  async account_lending({ ss58 }: { ss58: string }, context: GqlContext) {
+    return loadAccountLendingRates(
+      context.env,
+      runtimeApiArguments(() => runtimeApiAccount(ss58, "ss58")),
+    );
+  },
+
   async validator_basket_live(
     { hotkey }: { hotkey: string },
     context: GqlContext,
@@ -4235,6 +4248,7 @@ const rootValue = {
       hotkey,
       before,
       limit,
+      registration,
       include_performance,
     }: QueryAlpha_Pool_HistoryArgs,
     context: GqlContext,
@@ -4248,6 +4262,7 @@ const rootValue = {
     return buildAlphaPoolHistory(
       await loadAlphaPoolHistory(context.env, netuid, hotkey, {
         include_performance,
+        registration,
         before,
         limit,
       }),

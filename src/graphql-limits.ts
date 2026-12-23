@@ -321,6 +321,8 @@ export const FIELD_COMPLEXITY = {
   stake_fee: LIVE_RPC_FIELD_COMPLEXITY,
   account_baskets: LIVE_RPC_FIELD_COMPLEXITY,
   validator_basket_live: LIVE_RPC_FIELD_COMPLEXITY,
+  subnet_lending: LIVE_RPC_FIELD_COMPLEXITY,
+  account_lending: LIVE_RPC_FIELD_COMPLEXITY,
 };
 
 function fieldComplexity(fieldName: string) {

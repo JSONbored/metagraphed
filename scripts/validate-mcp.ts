@@ -1548,6 +1548,16 @@ assert.ok(
   validatorBasketLive.hotkey === SS58 && "trading" in validatorBasketLive,
   "get_validator_basket_live must echo the hotkey and carry trading",
 );
+const subnetLending = await callOk("get_subnet_lending", { netuid: 1 });
+assert.ok(
+  subnetLending.netuid === 1 && "market" in subnetLending,
+  "get_subnet_lending must echo the netuid and carry market",
+);
+const accountLending = await callOk("get_account_lending", { ss58: SS58 });
+assert.ok(
+  accountLending.ss58 === SS58 && "shorts" in accountLending,
+  "get_account_lending must echo the ss58 and carry shorts",
+);
 const validatorBasketHistory = await callOk("get_validator_basket_history", {
   hotkey: SS58,
 });
@@ -2670,6 +2680,7 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // answer with the decline and their collections are null.
   ["get_account_baskets", HARNESS_SERVES_NO_ROWS],
   ["get_validator_basket_live", HARNESS_SERVES_NO_ROWS],
+  ["get_account_lending", HARNESS_SERVES_NO_ROWS],
   // MET-7365: the commitments live in the same unstood state store.
   ["get_subnet_commitments", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_hotkey_commitment", HARNESS_SERVES_NO_ROWS],

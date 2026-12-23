@@ -23,11 +23,18 @@ export type ChainOverviewSearch = SearchOutput<typeof overviewSearchSchema>;
 export const Route = createFileRoute("/chain/")({
   validateSearch: overviewSearchSchema,
   search: { middlewares: [stripDefaultSearchParams(overviewSearchSchema)] },
-  loader: async ({ context }) => {
+  loaderDeps: ({ search }) => ({ window: search.window }),
+  // Every figure in the hero, so the first HTML answers the page's question.
+  loader: async ({ context, deps }) => {
     if (!import.meta.env.SSR) return;
     const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
-    const { blocksQuery } = await import("@/lib/metagraphed/queries");
-    await prefetchOpeningQuery(context.queryClient, blocksQuery({ limit: 1 }));
+    const { blocksQuery, blocksSummaryQuery } = await import("@/lib/metagraphed/queries/blocks");
+    const { chainActivityQuery } = await import("@/lib/metagraphed/queries/chain");
+    await Promise.all([
+      prefetchOpeningQuery(context.queryClient, blocksQuery({ limit: 1 })),
+      prefetchOpeningQuery(context.queryClient, blocksSummaryQuery()),
+      prefetchOpeningQuery(context.queryClient, chainActivityQuery(deps.window)),
+    ]);
   },
   head: () => ({
     meta: hubMeta("/chain"),

@@ -34,7 +34,8 @@ export const Route = createFileRoute("/subnets/$netuid_/registrations")({
   loader: async ({ context, params, deps }) => {
     if (!import.meta.env.SSR) return;
     const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
-    const { subnetRegistrationsQuery } = await import("@/lib/metagraphed/queries");
+    const { subnetRegistrationsQuery } =
+      await import("@/lib/metagraphed/queries/subnet-registrations");
     const options = subnetRegistrationsQuery(params.netuid, deps.window);
     await prefetchOpeningQuery(context.queryClient, options);
   },

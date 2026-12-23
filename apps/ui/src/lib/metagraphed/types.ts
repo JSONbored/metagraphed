@@ -345,33 +345,6 @@ export interface RpcPool {
   [key: string]: unknown;
 }
 
-/** One row from GET /api/v1/rpc/endpoints — the base-layer Subtensor RPC/WSS registry (RpcEndpoint schema). */
-export interface RpcEndpoint {
-  id: string;
-  kind?: string; // subtensor-rpc | subtensor-wss
-  url?: string;
-  provider?: string;
-  netuid?: number;
-  subnet_name?: string;
-  subnet_slug?: string;
-  status?: string; // ok | degraded | failed | unknown
-  classification?: string; // live | redirected | auth-required | dead | unsafe | unsupported | rate-limited
-  network?: string;
-  chain?: string;
-  archive_support?: boolean | null;
-  latency_ms?: number | null;
-  latest_block?: number | null;
-  auth_required?: boolean;
-  authority?: string;
-  health_source?: string;
-  health_stale?: boolean;
-  last_ok?: string | null;
-  last_checked?: string | null;
-  observed_at?: string | null;
-  error?: string | null;
-  [key: string]: unknown;
-}
-
 /** Roll-up counts accompanying GET /api/v1/rpc/endpoints (RpcEndpointsArtifact.summary). */
 export interface RpcEndpointsSummary {
   endpoint_count?: number;
@@ -380,12 +353,6 @@ export interface RpcEndpointsSummary {
   by_provider?: Record<string, number>;
   by_status?: Record<string, number>;
   [key: string]: unknown;
-}
-
-/** The unwrapped GET /api/v1/rpc/endpoints payload — the endpoint list plus its summary rollup. */
-export interface RpcEndpointsData {
-  endpoints: RpcEndpoint[];
-  summary: RpcEndpointsSummary | null;
 }
 
 export interface EndpointIncident {
@@ -712,61 +679,6 @@ export interface Lineage {
 }
 
 /**
- * Registry leaderboards from /api/v1/registry/leaderboards. Six operational
- * boards (`healthiest`, `fastest-rpc`, `most-complete`, `most-enriched`,
- * `fastest-growing`, `most-reliable`) and four economic-opportunity boards
- * (`open-slots`, `cheapest-registration`, `highest-emission`,
- * `validator-headroom`). (The endpoint also returns two `biggest-alpha-gain-*`
- * boards not surfaced here.)
- */
-export type LeaderboardBoardKey =
-  | "healthiest"
-  | "fastest-rpc"
-  | "most-complete"
-  | "most-enriched"
-  | "fastest-growing"
-  | "most-reliable"
-  | "open-slots"
-  | "cheapest-registration"
-  | "highest-emission"
-  | "validator-headroom";
-
-/**
- * One ranked subnet in a leaderboard. Every row carries netuid/slug/name; only
- * the metric fields relevant to its board are populated (e.g. `uptime_ratio` for
- * `healthiest`, `latency_ms` for `fastest-rpc`, `open_slots` for `open-slots`).
- */
-export interface LeaderboardRow {
-  netuid: number;
-  slug?: string;
-  name?: string;
-  uptime_ratio?: number; // healthiest (0–1)
-  surfaces_ok?: number; // healthiest
-  surfaces_total?: number; // healthiest
-  avg_latency_ms?: number; // healthiest / most-reliable
-  latency_ms?: number; // fastest-rpc
-  completeness_score?: number; // most-complete (0–100)
-  surface_count?: number; // most-enriched
-  operational_interface_count?: number; // most-enriched
-  completeness_delta?: number; // fastest-growing (points)
-  score?: number; // most-reliable (0–100)
-  grade?: string; // most-reliable (A–F)
-  sample_count?: number; // most-reliable
-  open_slots?: number; // open-slots / cheapest-registration
-  max_uids?: number; // open-slots
-  registration_cost_tao?: number; // open-slots / cheapest-registration
-  registration_allowed?: boolean; // open-slots / cheapest-registration
-  emission_share?: number; // highest-emission / validator-headroom (0–1)
-  total_stake_alpha?: number; // highest-emission
-  validator_count?: number; // highest-emission / validator-headroom
-  miner_count?: number; // highest-emission
-  validator_headroom?: number; // validator-headroom
-  max_validators?: number; // validator-headroom
-}
-
-export type Leaderboards = Record<LeaderboardBoardKey, LeaderboardRow[]>;
-
-/**
  * Within-domain emission-concentration metrics from /api/v1/domains — how
  * concentrated a domain's emission is across its member subnets.
  */
@@ -822,48 +734,6 @@ export interface SurfaceLatencyPercentiles {
   };
 }
 
-/**
- * One reconstructed downtime window inside a {@link SurfaceSla}. The API emits
- * epoch-ms timestamps and a duration; it does NOT carry an id, severity, or
- * message (these are derived downtime windows, not labeled incidents).
- */
-export interface SurfaceSlaIncident {
-  started_at?: number;
-  ended_at?: number | null;
-  duration_ms?: number;
-  failed_samples?: number;
-  [key: string]: unknown;
-}
-
-/** Per-surface SLA + reconstructed downtime from /subnets/{n}/health/incidents. */
-export interface SurfaceSla {
-  surface_id: string;
-  samples?: number;
-  uptime_ratio?: number;
-  incident_count?: number;
-  downtime_ms?: number;
-  incidents?: SurfaceSlaIncident[];
-}
-
-/**
- * A flattened per-surface downtime window — one {@link SurfaceSlaIncident}
- * lifted out of its {@link SurfaceSla} row, tagged with the owning surface_id
- * and normalized to ISO timestamps for display. Severity is always "down"
- * because the source only reconstructs failure windows (no severity field
- * exists upstream).
- */
-export interface FlatSurfaceIncident {
-  surface_id: string;
-  /** ISO string (converted from epoch-ms) for TimeAgo / date rendering. */
-  started_at?: string;
-  /** ISO string, or null when the incident is still open. */
-  ended_at?: string | null;
-  duration_ms?: number;
-  failed_samples?: number;
-  /** Derived, not from the API: these are reconstructed downtime windows. */
-  severity: "high";
-}
-
 /** One weekly structural snapshot from /subnets/{n}/trajectory. */
 export interface TrajectoryPoint {
   date: string;
@@ -885,21 +755,6 @@ export interface Trajectory {
   point_count?: number;
   points: TrajectoryPoint[];
   deltas?: Record<string, TrajectoryDelta | null>;
-}
-
-/** Composed subnet overview from /api/v1/subnets/{netuid}/overview (#1124 port). */
-export interface SubnetOverview {
-  netuid: number;
-  name?: string;
-  slug?: string;
-  status?: string;
-  profile?: Record<string, unknown>;
-  health?: Record<string, unknown>;
-  curation?: Record<string, unknown>;
-  gaps?: Record<string, unknown>;
-  gap_priorities?: unknown[];
-  counts?: Record<string, number>;
-  [key: string]: unknown;
 }
 
 /**
@@ -1225,56 +1080,6 @@ export interface AccountSubnets {
   [key: string]: unknown;
 }
 
-/** Per-subnet AxonInfoRemoved row in /api/v1/accounts/{ss58}/axon-removals. */
-export interface AccountAxonRemovalsSubnet {
-  netuid: number;
-  removals: number;
-  first_removed_at: string | null;
-  last_removed_at: string | null;
-}
-
-/**
- * One account's axon-removal (teardown) footprint over a 7d/30d/90d window, from
- * /api/v1/accounts/{ss58}/axon-removals — the account-level companion to
- * /api/v1/subnets/{netuid}/axon-removals. Zeroed when the account had no
- * AxonInfoRemoved events in the window.
- */
-export interface AccountAxonRemovals {
-  schema_version: number;
-  address: string;
-  window: string | null;
-  total_removals: number;
-  subnet_count: number;
-  concentration: number | null;
-  dominant_netuid: number | null;
-  subnets: AccountAxonRemovalsSubnet[];
-}
-
-/** Per-subnet NeuronDeregistered row in /api/v1/accounts/{ss58}/deregistrations. */
-export interface AccountDeregistrationsSubnet {
-  netuid: number;
-  deregistrations: number;
-  first_deregistered_at: string | null;
-  last_deregistered_at: string | null;
-}
-
-/**
- * One account's deregistration (eviction) footprint over a 7d/30d/90d window, from
- * /api/v1/accounts/{ss58}/deregistrations — the account-level companion to
- * /api/v1/subnets/{netuid}/deregistrations. Zeroed when the account had no
- * NeuronDeregistered events in the window.
- */
-export interface AccountDeregistrations {
-  schema_version: number;
-  address: string;
-  window: string | null;
-  total_deregistrations: number;
-  subnet_count: number;
-  concentration: number | null;
-  dominant_netuid: number | null;
-  subnets: AccountDeregistrationsSubnet[];
-}
-
 export interface AccountRegistrationsSubnet {
   netuid: number;
   registrations: number;
@@ -1292,80 +1097,6 @@ export interface AccountRegistrations {
   concentration: number | null;
   dominant_netuid: number | null;
   subnets: AccountRegistrationsSubnet[];
-}
-
-/** Per-subnet WeightsSet row in /api/v1/accounts/{ss58}/weight-setters. */
-export interface AccountWeightSettersSubnet {
-  netuid: number;
-  weight_sets: number;
-  first_set_at: string | null;
-  last_set_at: string | null;
-}
-
-/**
- * One account's (validator's) weight-setting footprint over a 7d/30d window, from
- * /api/v1/accounts/{ss58}/weight-setters — the account-level companion to
- * /api/v1/subnets/{netuid}/weights/setters. Zeroed when the account had no
- * WeightsSet events in the window.
- */
-export interface AccountWeightSetters {
-  schema_version: number;
-  address: string;
-  window: string | null;
-  total_weight_sets: number;
-  subnet_count: number;
-  concentration: number | null;
-  dominant_netuid: number | null;
-  subnets: AccountWeightSettersSubnet[];
-}
-
-/** Per-subnet AxonServed row in /api/v1/accounts/{ss58}/serving. */
-export interface AccountServingSubnet {
-  netuid: number;
-  announcements: number;
-  first_served_at: string | null;
-  last_served_at: string | null;
-}
-
-/**
- * One account's axon-serving footprint over a 7d/30d/90d window, from
- * /api/v1/accounts/{ss58}/serving — the account-level companion to
- * /api/v1/subnets/{netuid}/serving. Zeroed when the account had no AxonServed
- * events in the window.
- */
-export interface AccountServing {
-  schema_version: number;
-  address: string;
-  window: string | null;
-  total_announcements: number;
-  subnet_count: number;
-  concentration: number | null;
-  dominant_netuid: number | null;
-  subnets: AccountServingSubnet[];
-}
-
-/** Per-subnet PrometheusServed row in /api/v1/accounts/{ss58}/prometheus. */
-export interface AccountPrometheusSubnet {
-  netuid: number;
-  announcements: number;
-  first_announced_at: string | null;
-  last_announced_at: string | null;
-}
-
-/**
- * One account's Prometheus-endpoint serving footprint over a 7d/30d/90d window,
- * from /api/v1/accounts/{ss58}/prometheus — the account-level companion to
- * /api/v1/subnets/{netuid}/prometheus. Zeroed when cold.
- */
-export interface AccountPrometheus {
-  schema_version: number;
-  address: string;
-  window: string | null;
-  total_announcements: number;
-  subnet_count: number;
-  concentration: number | null;
-  dominant_netuid: number | null;
-  subnets: AccountPrometheusSubnet[];
 }
 
 /**
@@ -1513,28 +1244,6 @@ export interface AccountEntityLabel {
   notes: string | null;
   source_urls: string[];
 }
-/**
- * One subnet-ownership tie in /accounts/{ss58}/entities — a SubnetOwnerChanged
- * transfer this address was on either side of.
- */
-export interface AccountOwnershipTie {
-  netuid: number | null;
-  /** "gained_ownership" when this address became owner, else "lost_ownership". */
-  role: string | null;
-  block_number: number | null;
-  observed_at: string | null;
-}
-/**
- * #6740: /accounts/{ss58}/entities — this address's community labels plus every
- * subnet-ownership tie via the SubnetOwnerChanged chain-events stream.
- */
-export interface AccountEntities {
-  ss58: string;
-  labels: AccountEntityLabel[];
-  ownership_tie_count: number;
-  ownership_ties: AccountOwnershipTie[];
-  [key: string]: unknown;
-}
 
 /** One per-subnet stake/unstake flow row in /accounts/{ss58}/stake-flow. */
 export interface AccountStakeFlowSubnet {
@@ -1680,27 +1389,6 @@ export interface AccountIdentity {
   captured_at: string | null;
 }
 
-/** One hotkey-keyed daily activity row from /api/v1/accounts/{ss58}/history. */
-export interface AccountDay {
-  day: string;
-  netuid: number | null;
-  event_count: number;
-  event_kinds: string[];
-  first_block?: number | null;
-  last_block?: number | null;
-  [key: string]: unknown;
-}
-
-/** Per-day activity history for one account from /api/v1/accounts/{ss58}/history. */
-export interface AccountHistory {
-  ss58: string;
-  day_count: number;
-  limit?: number | null;
-  offset?: number | null;
-  days: AccountDay[];
-  [key: string]: unknown;
-}
-
 /** Live TAO balance for an account from /api/v1/accounts/{ss58}/balance. */
 export interface AccountBalance {
   ss58: string;
@@ -1718,18 +1406,6 @@ export interface AccountBalance {
 export interface SudoKey {
   hotkey: string | null;
   queried_at?: string | null;
-}
-
-/** Current global Subtensor protocol/governance parameters from
- * /api/v1/network/parameters (#6343). Each field is independently null on
- * its own RPC failure -- never coerced to 0/false, so a real zero value
- * (e.g. tao_weight legitimately at 0) stays distinguishable from a failed
- * read (#6997). */
-export interface NetworkParameters {
-  tao_weight: number | null;
-  stake_threshold_tao: number | null;
-  pending_childkey_cooldown_blocks: number | null;
-  queried_at: string | null;
 }
 
 /** One spec-version transition from /api/v1/runtime (#4316/3.1). */
@@ -1862,35 +1538,6 @@ export interface SubnetHistory {
   points: SubnetHistoryPoint[];
 }
 
-/**
- * One observed on-chain SubnetIdentitiesV3 snapshot for a subnet (#1647), from
- * /api/v1/subnets/{netuid}/identity-history. Operator-controlled untrusted data —
- * every field but the stable `identity_hash` may be null.
- */
-export interface SubnetIdentityHistoryEntry {
-  identity_hash: string;
-  block_number: number | null;
-  observed_at: string | null;
-  subnet_name: string | null;
-  symbol: string | null;
-  description: string | null;
-  github_repo: string | null;
-  subnet_url: string | null;
-  logo_url: string | null;
-  discord: string | null;
-}
-
-/** One network-wide subnet-identity change from GET /api/v1/chain/identity-history — a SubnetIdentityHistoryEntry plus its netuid. */
-export interface ChainIdentityChange extends SubnetIdentityHistoryEntry {
-  netuid: number;
-}
-
-/**
- * Network-wide feed of recent subnet-identity changes (#3474) from
- * GET /api/v1/chain/identity-history — the most recent SubnetIdentitiesV3 edits
- * (name / symbol / description / URL / logo) across every subnet, newest first.
- * Zeroed with an empty changes list when none have been observed.
- */
 /** One day of a self-health component's probe history (#8318). */
 export interface SelfHealthDay {
   day: string;
@@ -1929,13 +1576,6 @@ export interface SelfHealth {
   components: SelfHealthComponentView[];
   measured_component_count: number;
   observed_at: string | null;
-}
-
-export interface ChainIdentityHistory {
-  schema_version: number;
-  count: number;
-  subnet_count: number;
-  changes: ChainIdentityChange[];
 }
 
 /** One subnet's consensus, economic, and governance hyperparameters (#4307/1.4).
@@ -2194,33 +1834,6 @@ export interface AccountIdentityHistory {
   next_cursor: string | null;
 }
 
-/** Append-only on-chain identity timeline for one subnet (#1647), newest first. */
-export interface SubnetIdentityHistory {
-  schema_version: number;
-  netuid: number;
-  entry_count: number;
-  entries: SubnetIdentityHistoryEntry[];
-  limit: number | null;
-  offset: number | null;
-  next_cursor: string | null;
-}
-
-/**
- * Per-subnet validator weight-setting activity over a 7d/30d window, from
- * /api/v1/subnets/{netuid}/weights — aggregate WeightsSet counts (distinct
- * setters, total sets, average). Zeroed when the subnet had no WeightsSet
- * events in the window. Setter-level drill-in lives at /weights/setters.
- */
-export interface SubnetWeights {
-  schema_version: number;
-  netuid: number;
-  window: string | null;
-  observed_at: string | null;
-  distinct_setters: number;
-  weight_sets: number;
-  sets_per_setter: number | null;
-}
-
 /** One validator's weight-setting activity for a subnet over the window (#1657). */
 export interface SubnetWeightSetter {
   hotkey: string | null;
@@ -2235,12 +1848,6 @@ export interface SubnetWeightSetter {
   tempos_since_last_set?: number | null;
   /** True once the gap passes the route's overdue multiple of the tempo. */
   overdue?: boolean | null;
-}
-
-/** One validator's network-wide weight-setting activity over the window (#3470). */
-export interface ChainWeightSetter extends SubnetWeightSetter {
-  /** The subnet of the setter's (netuid, uid) pair; null when its sets were on a secondary mechanism. */
-  netuid: number | null;
 }
 
 /**
@@ -2262,100 +1869,6 @@ export interface SubnetWeightSetters {
   overdue_tempo_multiple?: number | null;
   overdue_setter_count?: number | null;
   setters: SubnetWeightSetter[];
-}
-
-/**
- * Network-wide weight-setters leaderboard over a 7d/30d window (#3470), from
- * GET /api/v1/chain/weights/setters — validators ranked by WeightsSet count
- * across every subnet. Zeroed when cold.
- */
-export interface ChainWeightSetters {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  distinct_setters: number;
-  weight_sets: number;
-  setter_count: number;
-  setters: ChainWeightSetter[];
-}
-
-/**
- * Per-subnet axon-removal (teardown) activity over a 7d/30d window (#1657), from
- * /api/v1/subnets/{netuid}/axon-removals — the removal-side complement of the
- * AxonServed announcement activity in /subnets/{netuid}/serving. Zeroed when the
- * subnet had no AxonInfoRemoved events in the window.
- */
-export interface SubnetAxonRemovals {
-  schema_version: number;
-  netuid: number;
-  window: string | null;
-  observed_at: string | null;
-  distinct_removers: number;
-  removals: number;
-  removals_per_remover: number | null;
-}
-
-/**
- * Per-subnet stake-movement (re-delegation) activity over a 7d/30d window, from
- * /api/v1/subnets/{netuid}/stake-moves — the per-subnet drill-in of chain
- * stake-moves. Zeroed when the subnet had no StakeMoved events in the window.
- */
-export interface SubnetStakeMoves {
-  schema_version: number;
-  netuid: number;
-  window: string | null;
-  observed_at: string | null;
-  distinct_movers: number;
-  movements: number;
-  movements_per_mover: number | null;
-}
-
-/**
- * Per-subnet stake-transfer activity over a 7d/30d window (#3484), from
- * /api/v1/subnets/{netuid}/stake-transfers — the per-subnet drill-in of
- * /api/v1/chain/stake-transfers and the between-accounts sibling of
- * /subnets/{netuid}/stake-moves (transfer_stake relocates staked alpha between
- * accounts on the same hotkey; origin leg only). Zeroed when the subnet had no
- * StakeTransferred events in the window.
- */
-export interface SubnetStakeTransfers {
-  schema_version: number;
-  netuid: number;
-  window: string | null;
-  observed_at: string | null;
-  distinct_senders: number;
-  transfers: number;
-  transfers_per_sender: number | null;
-}
-
-/**
- * Per-subnet axon-serving announcement activity over a 7d/30d window, from
- * /api/v1/subnets/{netuid}/serving. Zeroed when the subnet had no AxonServed
- * events in the window.
- */
-export interface SubnetServing {
-  schema_version: number;
-  netuid: number;
-  window: string | null;
-  observed_at: string | null;
-  distinct_servers: number;
-  announcements: number;
-  announcements_per_server: number | null;
-}
-
-/**
- * Per-subnet Prometheus-endpoint serving activity over a 7d/30d window, from
- * /api/v1/subnets/{netuid}/prometheus. Zeroed when the subnet had no
- * PrometheusServed events in the window.
- */
-export interface SubnetPrometheus {
-  schema_version: number;
-  netuid: number;
-  window: string | null;
-  observed_at: string | null;
-  distinct_exporters: number;
-  announcements: number;
-  announcements_per_exporter: number | null;
 }
 
 /**
@@ -2383,72 +1896,6 @@ export interface SubnetStakeFlow {
   net_flow_tao: number;
   stake_events: number;
   unstake_events: number;
-}
-
-/** Rolling 24h buy/sell alpha volume for one subnet, from
- * /api/v1/subnets/{netuid}/volume (#4339/8.1). Unsigned (buy + sell, never
- * netted); fixed 24h window, no ?window= param. */
-export interface SubnetAlphaVolume {
-  schema_version: number;
-  netuid: number;
-  window: string;
-  buy_volume_alpha: number;
-  sell_volume_alpha: number;
-  total_volume_alpha: number;
-  buy_volume_tao: number;
-  sell_volume_tao: number;
-  total_volume_tao: number;
-  buy_count: number;
-  sell_count: number;
-  net_volume_alpha: number;
-  sentiment_ratio: number | null;
-  sentiment: "bullish" | "bearish" | "neutral";
-  vol_mcap_ratio: number | null;
-}
-
-/** Network-wide rollup of every subnet's 24h buy/sell alpha volume, the
- * "network mood" signal (#6642) -- net_volume_alpha / gross, same
- * sentiment_ratio/sentiment math as one subnet's own SubnetAlphaVolume,
- * just summed across the whole network first. */
-export interface ChainAlphaVolumeNetwork {
-  buy_volume_alpha: number;
-  sell_volume_alpha: number;
-  total_volume_alpha: number;
-  buy_volume_tao: number;
-  sell_volume_tao: number;
-  total_volume_tao: number;
-  buy_count: number;
-  sell_count: number;
-  net_volume_alpha: number;
-  sentiment_ratio: number | null;
-  sentiment: "bullish" | "bearish" | "neutral";
-}
-
-/** Spread of per-subnet total_volume_tao across every subnet with volume in
- * the window; null when no subnet had volume. */
-export interface ChainAlphaVolumeDistribution {
-  count: number;
-  mean: number;
-  min: number;
-  p25: number;
-  median: number;
-  p75: number;
-  p90: number;
-  max: number;
-}
-
-/** Network-wide rolling 24h buy/sell alpha-volume leaderboard from
- * /api/v1/chain/alpha-volume -- the network mood gauge (#6642) reads only
- * `network`; `subnets`/`volume_distribution` exist for the (not yet built)
- * full leaderboard view. */
-export interface ChainAlphaVolume {
-  schema_version: number;
-  window: string;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainAlphaVolumeNetwork;
-  volume_distribution: ChainAlphaVolumeDistribution | null;
-  subnets: SubnetAlphaVolume[];
 }
 
 /** One open/high/low/close/volume candle from /api/v1/subnets/{netuid}/ohlc. */
@@ -2606,58 +2053,6 @@ export interface SubnetOwnershipHistory {
   ownership_changes: SubnetOwnershipChange[];
 }
 
-/**
- * Terms of one active subnet lease from GET /api/v1/subnets/{netuid}/lease
- * (#6993 / #6719). beneficiary/coldkey/hotkey are SS58. end_block is null
- * for a perpetual lease. accumulated_dividends_alpha is null only when that
- * sub-read failed independently.
- */
-export interface SubnetLeaseTerms {
-  lease_id: number;
-  beneficiary: string;
-  coldkey: string;
-  hotkey: string;
-  emissions_share_percent: number;
-  end_block: number | null;
-  netuid: number;
-  cost_tao: number;
-  accumulated_dividends_alpha: number | null;
-}
-
-/**
- * Live subnet-lease state (#6993). `leased: null` is RPC failure — distinct
- * from confirmed no-lease (`leased: false`). `lease` may be null while
- * `leased: true` when terms couldn't be decoded this request (retry).
- */
-export interface SubnetLeaseState {
-  schema_version: number;
-  netuid: number;
-  leased: boolean | null;
-  lease: SubnetLeaseTerms | null;
-  queried_at: string | null;
-}
-
-/** One SubnetLeaseCreated/SubnetLeaseTerminated event (#6718). */
-export interface SubnetLeaseEvent {
-  event_kind: string | null;
-  beneficiary: string | null;
-  block_number: number | null;
-  observed_at: string | null;
-}
-
-/**
- * Lease-created/terminated event log from
- * GET /api/v1/subnets/{netuid}/lease/history (#6993). Never-leased → empty list.
- */
-export interface SubnetLeaseHistory {
-  schema_version: number;
-  netuid: number;
-  event_pallet: string;
-  event_kinds: string[];
-  count: number;
-  lease_events: SubnetLeaseEvent[];
-}
-
 /** One subnet's movement over the comparison window on the /subnets/movers board. */
 export interface SubnetMover {
   netuid: number;
@@ -2791,32 +2186,6 @@ export interface SubnetEventSummary {
   limit: number;
   categories: SubnetEventCategorySummary[];
   event_kinds: SubnetEventKindSummary[];
-}
-
-/**
- * Validator-set & registration turnover scorecard for one subnet, from
- * /api/v1/subnets/{netuid}/turnover — diffs the window's start/end
- * `neuron_daily` snapshots. `comparable: false` on a cold store or a
- * single-snapshot window; the ratio/score fields are null in that case, not
- * zeroed (a zero would read as flawless retention).
- */
-export interface SubnetTurnover {
-  schema_version: number;
-  netuid: number;
-  window: string | null;
-  start_date: string | null;
-  end_date: string | null;
-  comparable: boolean;
-  validators_start: number;
-  validators_end: number;
-  validators_entered: number;
-  validators_exited: number;
-  validator_retention: number | null;
-  neurons_start: number;
-  neurons_end: number;
-  uids_deregistered: number;
-  neuron_retention: number | null;
-  stability_score: number | null;
 }
 
 /** One daily per-UID snapshot from /subnets/{n}/neurons/{uid}/history. */
@@ -3339,36 +2708,6 @@ export interface SubnetPerformanceHistory {
   window?: string;
   point_count?: number;
   points: PerformanceHistoryPoint[];
-}
-
-/** One per-UID emission-yield row from /api/v1/subnets/{netuid}/yield. */
-export interface SubnetYieldNeuron {
-  uid: number;
-  hotkey: string | null;
-  role: "validator" | "miner";
-  stake_tao: number;
-  emission_tao: number;
-  yield: number | null;
-  vs_median: "above" | "below" | "at" | null;
-}
-
-/** Per-UID emission-yield snapshot from /api/v1/subnets/{netuid}/yield. */
-export interface SubnetYield {
-  netuid: number;
-  captured_at?: string;
-  block_number?: number;
-  neuron_count?: number;
-  validator_count?: number;
-  miner_count?: number;
-  total_stake_alpha?: number;
-  total_emission_alpha?: number;
-  subnet_yield?: number | null;
-  mean_yield?: number | null;
-  median_yield?: number | null;
-  p25_yield?: number | null;
-  p75_yield?: number | null;
-  p90_yield?: number | null;
-  neurons: SubnetYieldNeuron[];
 }
 
 /** One daily yield-distribution point from /yield/history. */
@@ -4149,24 +3488,7 @@ export interface ChainActivity {
   day_count: number;
   days: ChainActivityDay[];
 }
-// #3365: network-wide economics rollup (subnet_snapshots, not the chain-indexer
-// tables the rest of the explorer page reads from).
-export interface EconomicsTrendsDay {
-  snapshot_date: string;
-  subnet_count: number;
-  total_stake_alpha: number | null;
-  alpha_price_tao_weighted: number | null;
-  alpha_price_tao_median: number | null;
-  validator_count: number | null;
-  miner_count: number | null;
-  mean_emission_share: number | null;
-}
-export interface EconomicsTrends {
-  schema_version: number;
-  window: string | null;
-  day_count: number;
-  days: EconomicsTrendsDay[];
-}
+
 export interface ChainCallEntry {
   call_module: string;
   call_function: string | null;
@@ -4376,269 +3698,6 @@ export interface ChainFees {
   day_count: number;
   daily: ChainFeeDay[];
   top_fee_payers: ChainFeePayer[];
-}
-
-/** One directed sender→receiver pair on the chain transfer-pairs leaderboard (#3476). */
-export interface ChainTransferPair {
-  from: string;
-  to: string;
-  volume_tao: number;
-  transfer_count: number;
-  last_block: number | null;
-  last_observed_at: string | null;
-}
-
-/**
- * Network-wide directed native-TAO transfer-pair analytics over a 7d/30d window
- * (#3476), from GET /api/v1/chain/transfer-pairs — top sender→receiver corridors
- * ranked by volume or count, plus window rollup (unique pairs, top-pair share).
- * Zeroed with an empty pairs list when the store is cold.
- */
-export interface ChainTransferPairs {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  sort: "volume" | "count";
-  total_volume_tao: number;
-  transfer_count: number;
-  unique_pairs: number;
-  pair_count: number;
-  top_pair_share: number | null;
-  pairs: ChainTransferPair[];
-}
-
-/** One subnet's row on the network-wide stake-transfer leaderboard (#3467). */
-export interface ChainStakeTransferSubnet {
-  netuid: number;
-  distinct_senders: number;
-  transfers: number;
-  transfers_per_sender: number | null;
-}
-
-/** Network-wide stake-transfer rollup — true distinct-sender count (not a per-subnet sum) + total transfers. */
-export interface ChainStakeTransferNetwork {
-  distinct_senders: number;
-  transfers: number;
-  transfers_per_sender: number | null;
-}
-
-/** Distribution summary of per-subnet transfer intensity (count, mean, min, p25, median, p75, p90, max). */
-export interface ChainIntensityDistribution {
-  count: number;
-  mean: number;
-  min: number;
-  p25: number;
-  median: number;
-  p75: number;
-  p90: number;
-  max: number;
-}
-
-/**
- * Network-wide stake-transfer leaderboard over a 7d/30d window (#3467), from
- * GET /api/v1/chain/stake-transfers — subnets ranked by StakeTransferred event
- * count, distinct senders, and transfers per sender, plus the true network-wide
- * distinct-sender rollup and a distribution summary of the per-subnet transfer
- * intensity. The between-coldkeys sibling of /api/v1/chain/stake-moves
- * (within-account re-delegation churn). Zeroed with an empty subnets list when
- * the store is cold.
- */
-export interface ChainStakeTransfers {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainStakeTransferNetwork;
-  intensity_distribution: ChainIntensityDistribution | null;
-  subnets: ChainStakeTransferSubnet[];
-}
-
-/** One subnet's row on the network-wide axon-teardown ("churn") leaderboard (#3464). */
-export interface ChainAxonRemovalSubnet {
-  netuid: number;
-  distinct_removers: number;
-  removals: number;
-  removals_per_remover: number | null;
-}
-
-/** Network-wide axon-teardown rollup — true distinct-remover count (not a per-subnet sum) + total removals. */
-export interface ChainAxonRemovalNetwork {
-  distinct_removers: number;
-  removals: number;
-  removals_per_remover: number | null;
-}
-
-/**
- * Network-wide axon-teardown ("churn") leaderboard over a 7d/30d window (#3464),
- * from GET /api/v1/chain/axon-removals — the teardown-side complement of the
- * serving leaderboard: subnets ranked by AxonInfoRemoved event count, plus the
- * true network-wide distinct-remover rollup and a distribution summary of the
- * per-subnet teardown intensity. Zeroed with an empty subnets list when the
- * store is cold.
- */
-export interface ChainAxonRemovals {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainAxonRemovalNetwork;
-  intensity_distribution: ChainIntensityDistribution | null;
-  subnets: ChainAxonRemovalSubnet[];
-}
-
-/** One subnet's row on the network-wide neuron-deregistration leaderboard (#3466). */
-export interface ChainDeregistrationsSubnet {
-  netuid: number;
-  distinct_deregistered_hotkeys: number;
-  deregistrations: number;
-  deregistrations_per_hotkey: number | null;
-}
-
-/** Network-wide deregistration rollup — true distinct-hotkey count (not a per-subnet sum) + total deregistrations. */
-export interface ChainDeregistrationsNetwork {
-  distinct_deregistered_hotkeys: number;
-  deregistrations: number;
-  deregistrations_per_hotkey: number | null;
-}
-
-/**
- * Network-wide neuron-deregistration activity over a 7d/30d window (#3466), from
- * GET /api/v1/chain/deregistrations — subnets ranked by NeuronDeregistered event count,
- * plus the true network-wide distinct-hotkey rollup and a distribution summary of
- * per-subnet re-deregistration intensity. Zeroed with an empty subnets list when cold.
- */
-export interface ChainDeregistrations {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainDeregistrationsNetwork;
-  intensity_distribution: ChainIntensityDistribution | null;
-  subnets: ChainDeregistrationsSubnet[];
-}
-
-/** One subnet's row on the network-wide weight-setting activity leaderboard. */
-export interface ChainWeightsSubnet {
-  netuid: number;
-  distinct_setters: number;
-  weight_sets: number;
-  sets_per_setter: number | null;
-}
-
-/** Network-wide weight-setting rollup — true distinct-setter count (not a per-subnet sum) + total WeightsSet events. */
-export interface ChainWeightsNetwork {
-  distinct_setters: number;
-  weight_sets: number;
-  sets_per_setter: number | null;
-}
-
-/**
- * Network-wide validator weight-setting activity over a 7d/30d window, from
- * GET /api/v1/chain/weights — subnets ranked by WeightsSet event count, plus the true
- * network-wide distinct-setter rollup and a distribution summary of per-subnet update
- * intensity (WeightsSet events per validator). Zeroed with an empty subnets list when cold.
- */
-export interface ChainWeights {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainWeightsNetwork;
-  intensity_distribution: ChainIntensityDistribution | null;
-  subnets: ChainWeightsSubnet[];
-}
-
-/** One subnet's row on the network-wide axon-serving leaderboard (#3463). */
-export interface ChainServingSubnet {
-  netuid: number;
-  distinct_servers: number;
-  announcements: number;
-  announcements_per_server: number | null;
-}
-
-/** Network-wide axon-serving rollup from GET /api/v1/chain/serving. */
-export interface ChainServingNetwork {
-  distinct_servers: number;
-  announcements: number;
-  announcements_per_server: number | null;
-}
-
-/**
- * Network-wide axon-serving activity over a 7d/30d window (#3463), from
- * GET /api/v1/chain/serving — subnets ranked by AxonServed announcement volume,
- * plus the true network-wide distinct-server rollup and intensity distribution.
- * Zeroed when cold.
- */
-export interface ChainServing {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainServingNetwork;
-  intensity_distribution: ChainIntensityDistribution | null;
-  subnets: ChainServingSubnet[];
-}
-
-/** One subnet's row on the network-wide Prometheus-telemetry leaderboard (#3463). */
-export interface ChainPrometheusSubnet {
-  netuid: number;
-  distinct_exporters: number;
-  announcements: number;
-  announcements_per_exporter: number | null;
-}
-
-/** Network-wide Prometheus-telemetry rollup from GET /api/v1/chain/prometheus. */
-export interface ChainPrometheusNetwork {
-  distinct_exporters: number;
-  announcements: number;
-  announcements_per_exporter: number | null;
-}
-
-/**
- * Network-wide Prometheus-endpoint telemetry over a 7d/30d window (#3463), from
- * GET /api/v1/chain/prometheus — subnets ranked by PrometheusServed announcement
- * volume, plus the true network-wide distinct-exporter rollup and intensity
- * distribution. Zeroed when cold.
- */
-export interface ChainPrometheus {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainPrometheusNetwork;
-  intensity_distribution: ChainIntensityDistribution | null;
-  subnets: ChainPrometheusSubnet[];
-}
-
-/** One subnet's row on the network-wide neuron-registration leaderboard (#3465). */
-export interface ChainRegistrationsSubnet {
-  netuid: number;
-  distinct_registrants: number;
-  registrations: number;
-  registrations_per_registrant: number | null;
-}
-
-/** Network-wide registration rollup — true distinct-registrant count (not a per-subnet sum) + total registrations. */
-export interface ChainRegistrationsNetwork {
-  distinct_registrants: number;
-  registrations: number;
-  registrations_per_registrant: number | null;
-}
-
-/**
- * Network-wide neuron-registration activity over a 7d/30d window (#3465), from
- * GET /api/v1/chain/registrations — subnets ranked by NeuronRegistered event count,
- * plus the true network-wide distinct-registrant rollup and a distribution summary of
- * per-subnet re-registration intensity. Zeroed with an empty subnets list when cold.
- */
-export interface ChainRegistrations {
-  schema_version: number;
-  window: string | null;
-  observed_at: string | null;
-  subnet_count: number;
-  network: ChainRegistrationsNetwork;
-  intensity_distribution: ChainIntensityDistribution | null;
-  subnets: ChainRegistrationsSubnet[];
 }
 
 export type ChainLending = NonNullable<ApiSchema<"ChainState">["lending"]>;
@@ -5091,32 +4150,6 @@ export interface AgentReadiness {
   [key: string]: unknown;
 }
 
-export interface AgentCatalogServiceHealth {
-  status?: string;
-  classification?: string;
-  latency_ms?: number;
-  last_ok?: string;
-  last_checked?: string;
-  stale?: boolean;
-  observed_by?: string;
-}
-
-export interface AgentCatalogService {
-  kind?: string; // subnet-api | openapi | sse | data-artifact
-  capability?: string;
-  description?: string | null;
-  base_url?: string;
-  provider?: string;
-  authority?: string;
-  auth_required?: boolean;
-  auth_schemes?: string[];
-  health?: AgentCatalogServiceHealth;
-  eligibility?: { callable?: boolean; live_status?: string; reasons?: string[] };
-  schema_url?: string | null;
-  surface_id?: string;
-  [key: string]: unknown;
-}
-
 export interface AgentCatalogReadiness {
   score?: number;
   readiness_tier?: string;
@@ -5142,16 +4175,6 @@ export interface AgentCatalogSummary {
   health?: string;
   agent_readiness?: AgentReadiness;
   readiness?: AgentCatalogReadiness;
-}
-
-/** /api/v1/agent-catalog/{netuid} detail (services + examples). */
-export interface AgentCatalogDetail extends AgentCatalogSummary {
-  services?: AgentCatalogService[];
-  examples?: unknown[];
-  example_count?: number;
-  generated_at?: string;
-  operational_observed_at?: string;
-  health_source?: string;
 }
 
 /** A single vector-similarity hit from /api/v1/search/semantic. */
@@ -5303,27 +4326,6 @@ export interface SubnetLifecycleEntry {
   block_number: number | null;
   observed_at: string | null;
   predates_capture: boolean;
-}
-
-/**
- * One subnet's standing in the chain's own pruning order (#10285).
- *
- * `rank` is null exactly when `immune` is true -- an immune subnet is not in
- * the ranking at all, it is waiting to join it, which is why the two fields are
- * not redundant. `comparison_price` is what the pallet compares and
- * `moving_price` the raw read; they differ only for a Stable-mechanism subnet,
- * where the pallet substitutes a flat 1.0.
- */
-export interface DeregistrationStanding {
-  netuid: number;
-  rank: number | null;
-  comparison_price: number | null;
-  moving_price: number | null;
-  registered_at_block: number | null;
-  subnet_mechanism: number | null;
-  immune: boolean;
-  immune_until_block: number | null;
-  blocks_until_prunable: number | null;
 }
 
 /** What holding a permit, and earning, cost on one subnet (#10300). */

@@ -19,6 +19,7 @@ import {
   type AlphaPoolsRead,
 } from "./alpha-pools-store.ts";
 
+import type { Registration } from "./db/registrations.ts";
 import { poolPerformance } from "./alpha-pool-performance.ts";
 
 type Row = Record<string, unknown>;
@@ -38,6 +39,15 @@ function ratio(numerator: string | null, denominator: string | null) {
   return top / bottom;
 }
 
+/** Which of a netuid's registrations an answer is about, and whether that
+ * subnet is gone. */
+export const registrationFields = (
+  registration: Registration | null | undefined,
+) => ({
+  registered_at_block: registration?.registered_at_block ?? null,
+  registration_ended_at_block: registration?.ended_at_block ?? null,
+});
+
 export function buildSubnetAlphaPools(
   read: AlphaPoolsRead | null,
   netuid: unknown,
@@ -48,6 +58,7 @@ export function buildSubnetAlphaPools(
     observed_block: read?.block_number ?? null,
     epoch_block: read?.epoch_block ?? null,
     captured_at: read ? toIso(read.captured_ms) : null,
+    ...registrationFields(read?.registration),
     pool_count: read?.pool_count ?? null,
     subnet_alpha: read?.subnet_alpha ?? null,
     pools: (read?.rows ?? []).map((row) => ({
@@ -72,6 +83,7 @@ export function buildAlphaPoolHolders(
     hotkey,
     observed_block: read?.block_number ?? null,
     captured_at: read ? toIso(read.captured_ms) : null,
+    ...registrationFields(read?.registration),
     pool: read?.pool
       ? {
           alpha: read.pool.alpha,
@@ -112,6 +124,8 @@ export function buildAlphaPoolHistory(
     netuid,
     hotkey,
     limit: read?.limit ?? null,
+    ...registrationFields(read?.registration),
+    registrations: read?.registrations ?? [],
     observed_block: read?.observed_block ?? null,
     oldest_block: oldest,
     newest_block: read?.newest_block ?? null,

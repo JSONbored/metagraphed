@@ -336,9 +336,9 @@ type Query {
   alpha_pool_holders(netuid: Int!, hotkey: String!): AlphaPoolHolders!
 
   """
-  All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
+  All recorded epochs of one subnet registration for one hotkey, newest first, the newest registration unless registration names an earlier one from registrations. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
   """
-  alpha_pool_history(netuid: Int!, hotkey: String!, include_performance: Boolean, before: Int, limit: Int): AlphaPoolHistory!
+  alpha_pool_history(netuid: Int!, hotkey: String!, include_performance: Boolean, before: Int, registration: Int, limit: Int): AlphaPoolHistory!
 
   """
   One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
@@ -374,6 +374,16 @@ type Query {
   One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: the fund summary and holdings, its trading status and its beta pricing (null with the block set is the runtime's None). GET /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Mirrors GET /api/v1/validators/{hotkey}/basket/live.
   """
   validator_basket_live(hotkey: String!): ValidatorBasketLive!
+
+  """
+  One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/lending.
+  """
+  subnet_lending(netuid: Int!): SubnetLending!
+
+  """
+  One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Mirrors GET /api/v1/accounts/{ss58}/lending.
+  """
+  account_lending(ss58: String!): AccountLendingRates!
 
   """
   One subnet's on-chain service-URL registry (#13164): each hotkey's published service URL (SubtensorModule.Services; events ServiceSet / ServiceRemoved) with the block it was set at and its capture stamp, ordered by hotkey. A subnet the last whole read found no binding for is a measured service_count 0; with no whole read observed this resolves to the schema-stable decline -- an empty services array with service_count NULL, never 0 from absence. Mirrors GET /api/v1/subnets/{netuid}/services.
@@ -4263,6 +4273,16 @@ type SubnetAlphaPools {
   captured_at: String
 
   """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
+
+  """
   Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families.
   """
   pool_count: Int
@@ -4311,6 +4331,16 @@ type AlphaPoolHolders {
   hotkey: String!
   observed_block: Int
   captured_at: String
+
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
 
   """
   The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families.
@@ -4364,7 +4394,7 @@ type AlphaPoolHolder {
 }
 
 """
-All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.
+The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.
 """
 type AlphaPoolHistory {
   schema_version: Int!
@@ -4372,15 +4402,32 @@ type AlphaPoolHistory {
   hotkey: String!
   limit: Int
 
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
+
+  """
+  Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history.
+  """
+  registrations: [SubnetRegistration!]!
+
   """Last completed finalized hotkey alpha pass."""
   observed_block: Int
 
   """
-  Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage.
+  Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage.
   """
   oldest_block: Int
 
-  """Latest stored observation block for this subnet across all pages."""
+  """
+  Latest stored observation block for this registration across all pages.
+  """
   newest_block: Int
 
   """
@@ -4397,6 +4444,14 @@ type AlphaPoolHistory {
 
   """Null unless requested and available."""
   performance: PoolPerformance
+}
+
+"""One registration of a netuid."""
+type SubnetRegistration {
+  registered_at_block: Int!
+
+  """First block it was seen gone at. Null while it is active."""
+  ended_at_block: Int
 }
 
 """
@@ -5115,6 +5170,209 @@ type LiveBetaPricing {
 
   """U64F64, exact."""
   display_shares: String!
+}
+
+"""
+What borrowing costs on one subnet at the finalized head, from LendingRuntimeApi (runtime 508+). Rates are yearly, in basis points. Mainnet only.
+"""
+type SubnetLending {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+
+  """Null with the block set means the subnet does not exist."""
+  market: SubnetLendingMarket
+}
+
+"""One subnet's Lending market."""
+type SubnetLendingMarket {
+  """Whether the subnet is being dissolved. Its positions settle."""
+  dissolving: Boolean!
+
+  """The pool's TAO, in rao."""
+  pool_tao_rao: String!
+
+  """The pool's alpha, in raw units."""
+  pool_alpha_rao: String!
+  shorts: SubnetShortMarket!
+  longs: SubnetLongMarket!
+}
+
+"""What shorts cost on one subnet."""
+type SubnetShortMarket {
+  """Whether shorts may open on Finney."""
+  enabled: Boolean!
+
+  """
+  The measured yearly staker yield, or the short yield multiplier times the root proportion until a yield is measured.
+  """
+  staker_yield_bps: Int!
+
+  """
+  The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508.
+  """
+  base_rate_bps: Int!
+
+  """
+  The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more.
+  """
+  rate_bps: Int!
+
+  """The most any short pays."""
+  rate_cap_bps: Int!
+  open_interest_rao: String
+  open_interest_limit_rao: String
+
+  """
+  The largest principal in rao one more short can add. It also leaves room for short covers that are still maturing.
+  """
+  room_rao: String!
+}
+
+"""What longs and buy longs cost on one subnet."""
+type SubnetLongMarket {
+  """Whether longs may open on Finney."""
+  enabled: Boolean!
+
+  """Whether buy longs may open on Finney."""
+  buy_longs_enabled: Boolean!
+
+  """The configured APR floor."""
+  apr_floor_bps: Int!
+
+  """The long yield multiplier times the subnet's root proportion."""
+  staker_yield_bps: Int!
+
+  """
+  The subnet rate: the greater of the floor and the staker yield, up to the cap. Utilization does not change it. A position whose collateral would sell for less than its lifted TAO pays more.
+  """
+  rate_bps: Int!
+
+  """The most any long or buy long pays."""
+  rate_cap_bps: Int!
+
+  """TAO lifted by open longs and buy longs, in rao."""
+  lifted_tao_rao: String!
+
+  """The most TAO in rao one more long can lift."""
+  room_rao: String!
+}
+
+"""
+One account's open Lending positions at the finalized head with the yearly rate each accrues at, from LendingRuntimeApi (runtime 508+). Empty lists with the block set mean no open position. Mainnet only.
+"""
+type AccountLendingRates {
+  schema_version: Int!
+
+  """The account asked about."""
+  ss58: String!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+  shorts: [LendingShortRate!]
+
+  """The holder receives the lifted TAO."""
+  longs: [LendingLongRate!]
+
+  """The lifted TAO buys alpha that is locked with the holder's collateral."""
+  buy_longs: [LendingLongRate!]
+}
+
+"""One open short and the rate it accrues at."""
+type LendingShortRate {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Funding method at open."""
+  funding: String!
+  owed_alpha_rao: String!
+  proceeds_tao_rao: String!
+
+  """
+  Includes root stake securing this short. Do not add the same amount again from short_root_collateral.
+  """
+  collateral_tao_rao: String!
+
+  """TAO reserved for return to the pool. Zero for minted shorts."""
+  lifted_tao_rao: String!
+
+  """
+  Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null.
+  """
+  interest_base_tao_rao: String
+
+  """The yearly rate this position accrues at now."""
+  rate_bps: Int!
+  subnet_rate_bps: Int
+
+  """
+  First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.
+  """
+  ends_from_block: Int!
+
+  """Last block of the end window under the duration in force."""
+  ends_by_block: Int!
+
+  """What the owed alpha is worth at spot, in rao."""
+  debt_value_tao_rao: String!
+
+  """Interest charged that the collateral could not pay, in rao."""
+  interest_due_tao_rao: String!
+}
+
+"""One open long or buy long and the rate it accrues at."""
+type LendingLongRate {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Hotkey where the collateral was staked."""
+  hotkey: String!
+  collateral_alpha_rao: String!
+  lifted_tao_rao: String!
+  lifted_alpha_rao: String!
+
+  """The yearly rate this position accrues at now."""
+  rate_bps: Int!
+  subnet_rate_bps: Int
+
+  """
+  First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.
+  """
+  ends_from_block: Int!
+
+  """Last block of the end window under the duration in force."""
+  ends_by_block: Int!
+
+  """What the pool would pay for the collateral now."""
+  sale_value_tao_rao: String!
 }
 
 """
@@ -6658,6 +6916,16 @@ type SubnetHolders {
   The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at.
   """
   observed_block: Int
+
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
 
   """The time of observed_block, which every row was valued at."""
   captured_at: String

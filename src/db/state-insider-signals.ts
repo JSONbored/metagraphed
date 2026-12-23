@@ -58,6 +58,7 @@ import {
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
 import { TOP_HOLDER_FLOW_WINDOW_SQL } from "../chain-core-top-holder-flows.ts";
 import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "../chain-stake-flow.ts";
+import { NEWEST_REGISTRATION } from "./registrations.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -122,11 +123,13 @@ const COVERAGE_SQL =
   "SELECT complete_from::text AS floor, complete_through::text AS head FROM chain.coverage " +
   "WHERE network_id = ? AND family = 'account_events'";
 
-/** (netuid, coldkey hexes as JSON): the coldkeys' alpha on the subnet now,
- * each share position valued at its hotkey's newest pool. */
-const HOLDINGS_SQL =
+/** (netuid, three times, coldkey hexes as JSON): the coldkeys' alpha on the
+ * subnet now, each share position valued at its hotkey's newest pool since the netuid was
+ * last registered. */
+export const HOLDINGS_SQL =
   "WITH e AS (SELECT hotkeys, total_alpha, total_shares FROM hotkey_alpha_epochs " +
-  "WHERE netuid = ? ORDER BY block_number DESC LIMIT 1), " +
+  `WHERE netuid = ? AND block_number >= ${NEWEST_REGISTRATION} ` +
+  "ORDER BY block_number DESC LIMIT 1), " +
   "p AS (SELECT p.hotkey, p.alpha, p.shares FROM e " +
   "CROSS JOIN LATERAL unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares)) " +
   "SELECT COALESCE(sum(floor(s.shares * p.alpha / NULLIF(p.shares, 0))), 0)::text AS alpha " +
@@ -324,7 +327,12 @@ async function readLevers(
     [relations],
   ] = await Promise.all([
     seen.has("stake_shares") && seen.has("hotkey_alpha")
-      ? state.query<{ alpha: string }>(HOLDINGS_SQL, [netuid, netuid, keys])
+      ? state.query<{ alpha: string }>(HOLDINGS_SQL, [
+          netuid,
+          netuid,
+          netuid,
+          keys,
+        ])
       : Promise.resolve(null),
     query.uids.length === 0
       ? Promise.resolve([])

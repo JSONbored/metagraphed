@@ -1144,6 +1144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/lending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one account's Lending positions and rates
+         * @description One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Returns 400 on an invalid ss58.
+         */
+        get: operations["accountLending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/locks": {
         parameters: {
             query?: never;
@@ -4997,7 +5017,7 @@ export interface paths {
         };
         /**
          * Fetch a hotkey's full recorded alpha pool history
-         * @description Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.
+         * @description Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first. A reused netuid answers for its newest registration; registrations lists the earlier ones, and registration=<registered_at_block> reads one. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.
          */
         get: operations["alphaPoolHistory"];
         put?: never;
@@ -5760,6 +5780,26 @@ export interface paths {
          * @description Fetch every SubnetLeaseCreated/SubnetLeaseTerminated event one subnet has had (#6719, part of epic #6717), decoded from the account_events stream #6718 started capturing. Served live from the chain_events lakehouse table, no static file. A subnet that has never been leased returns an empty lease_events array, not an error — that's the common case.
          */
         get: operations["subnetLeaseHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/lending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one subnet's borrowing rates, live
+         * @description One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null.
+         */
+        get: operations["subnetLending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7638,6 +7678,24 @@ export interface components {
             longs: components["schemas"]["LendingLongPosition"][];
             shorts: components["schemas"]["LendingShortPosition"][];
         };
+        /** @description One account's open Lending positions at the finalized head with the yearly rate each accrues at, from LendingRuntimeApi (runtime 508+). Empty lists with the block set mean no open position. Mainnet only. */
+        AccountLendingRatesArtifact: {
+            /** @description That block's hash; null with block_number. */
+            block_hash: string | null;
+            /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+            block_number: number | null;
+            /** @description The lifted TAO buys alpha that is locked with the holder's collateral. */
+            buy_longs: components["schemas"]["LendingLongRate"][] | null;
+            /** @description The holder receives the lifted TAO. */
+            longs: components["schemas"]["LendingLongRate"][] | null;
+            /** @description When the chain was asked (ISO 8601). */
+            queried_at: string;
+            /** @constant */
+            schema_version: 1;
+            shorts: components["schemas"]["LendingShortRate"][] | null;
+            /** @description The account asked about. */
+            ss58: string;
+        };
         /** @description One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. */
         AccountLocksArtifact: {
             captured_at: string | null;
@@ -8766,7 +8824,7 @@ export interface components {
             table_filter?: string | null;
             updated_at?: string | null;
         };
-        /** @description All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
+        /** @description The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
         AlphaPoolHistoryArtifact: {
             captured_at: string | null;
             /** @description Epochs in this page. Null until the producer has observed the hotkey-alpha family. */
@@ -8775,16 +8833,22 @@ export interface components {
             hotkey: string;
             limit: number | null;
             netuid: number;
-            /** @description Latest stored observation block for this subnet across all pages. */
+            /** @description Latest stored observation block for this registration across all pages. */
             newest_block: number | null;
             /** @description Use as before to continue. Null on the last page or an unavailable read. */
             next_before: number | null;
             /** @description Last completed finalized hotkey alpha pass. */
             observed_block: number | null;
-            /** @description Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
+            /** @description Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
             oldest_block: number | null;
             /** @description Null unless requested and available. */
             performance: components["schemas"]["PoolPerformance"] | null;
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
+            /** @description Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history. */
+            registrations: components["schemas"]["SubnetRegistration"][];
             schema_version: number;
         };
         /** @description One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey. */
@@ -8820,6 +8884,10 @@ export interface components {
             observed_block: number | null;
             /** @description The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families. */
             pool: components["schemas"]["AlphaPoolSummary"] | null;
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
             schema_version: number;
         };
         /** @description One hotkey's alpha pool on a subnet at the newest epoch. */
@@ -13590,6 +13658,27 @@ export interface components {
             netuid: number;
             opened_at_block: number;
         };
+        /** @description One open long or buy long and the rate it accrues at. */
+        LendingLongRate: {
+            /** @description Last block of the next interest charge window, not the scheduled charge block. */
+            charge_by_block: number;
+            collateral_alpha_rao: string;
+            /** @description Last block of the end window under the duration in force. */
+            ends_by_block: number;
+            /** @description First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window. */
+            ends_from_block: number;
+            /** @description Hotkey where the collateral was staked. */
+            hotkey: string;
+            lifted_alpha_rao: string;
+            lifted_tao_rao: string;
+            netuid: number;
+            opened_at_block: number;
+            /** @description The yearly rate this position accrues at now. */
+            rate_bps: number;
+            /** @description What the pool would pay for the collateral now. */
+            sale_value_tao_rao: string;
+            subnet_rate_bps: number | null;
+        };
         LendingShortPosition: {
             /** @description Last block of the next interest charge window, not the scheduled charge block. */
             charge_by_block: number;
@@ -13608,6 +13697,37 @@ export interface components {
             opened_at_block: number;
             owed_alpha_rao: string;
             proceeds_tao_rao: string;
+        };
+        /** @description One open short and the rate it accrues at. */
+        LendingShortRate: {
+            /** @description Last block of the next interest charge window, not the scheduled charge block. */
+            charge_by_block: number;
+            /** @description Includes root stake securing this short. Do not add the same amount again from short_root_collateral. */
+            collateral_tao_rao: string;
+            /** @description What the owed alpha is worth at spot, in rao. */
+            debt_value_tao_rao: string;
+            /** @description Last block of the end window under the duration in force. */
+            ends_by_block: number;
+            /** @description First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window. */
+            ends_from_block: number;
+            /**
+             * @description Funding method at open.
+             * @enum {string}
+             */
+            funding: "lift" | "mint";
+            /** @description Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null. */
+            interest_base_tao_rao: string | null;
+            /** @description Interest charged that the collateral could not pay, in rao. */
+            interest_due_tao_rao: string;
+            /** @description TAO reserved for return to the pool. Zero for minted shorts. */
+            lifted_tao_rao: string;
+            netuid: number;
+            opened_at_block: number;
+            owed_alpha_rao: string;
+            proceeds_tao_rao: string;
+            /** @description The yearly rate this position accrues at now. */
+            rate_bps: number;
+            subnet_rate_bps: number | null;
         };
         LineageArtifact: {
             broken_link_count?: number;
@@ -15607,6 +15727,10 @@ export interface components {
             /** @description Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families. */
             pool_count: number | null;
             pools: components["schemas"]["SubnetAlphaPool"][];
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
             schema_version: number;
             subnet_alpha: string | null;
         };
@@ -16900,6 +17024,10 @@ export interface components {
             observed_block: number | null;
             /** @description The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured. */
             positions_captured_at: string | null;
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
             schema_version: number;
             total_alpha: number | null;
         };
@@ -17229,6 +17357,31 @@ export interface components {
             netuid: number;
             schema_version: number;
         };
+        /** @description What borrowing costs on one subnet at the finalized head, from LendingRuntimeApi (runtime 508+). Rates are yearly, in basis points. Mainnet only. */
+        SubnetLendingArtifact: {
+            /** @description That block's hash; null with block_number. */
+            block_hash: string | null;
+            /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+            block_number: number | null;
+            /** @description Null with the block set means the subnet does not exist. */
+            market: components["schemas"]["SubnetLendingMarket"] | null;
+            netuid: number;
+            /** @description When the chain was asked (ISO 8601). */
+            queried_at: string;
+            /** @constant */
+            schema_version: 1;
+        };
+        /** @description One subnet's Lending market. */
+        SubnetLendingMarket: {
+            /** @description Whether the subnet is being dissolved. Its positions settle. */
+            dissolving: boolean;
+            longs: components["schemas"]["SubnetLongMarket"];
+            /** @description The pool's alpha, in raw units. */
+            pool_alpha_rao: string;
+            /** @description The pool's TAO, in rao. */
+            pool_tao_rao: string;
+            shorts: components["schemas"]["SubnetShortMarket"];
+        };
         SubnetLifecycleArtifact: {
             entries: {
                 block_number: number | null;
@@ -17289,6 +17442,25 @@ export interface components {
             /** @description The subnet's captured orders, newest capture first. */
             orders: components["schemas"]["SubnetLimitOrder"][];
             schema_version: number;
+        };
+        /** @description What longs and buy longs cost on one subnet. */
+        SubnetLongMarket: {
+            /** @description The configured APR floor. */
+            apr_floor_bps: number;
+            /** @description Whether buy longs may open on Finney. */
+            buy_longs_enabled: boolean;
+            /** @description Whether longs may open on Finney. */
+            enabled: boolean;
+            /** @description TAO lifted by open longs and buy longs, in rao. */
+            lifted_tao_rao: string;
+            /** @description The subnet rate: the greater of the floor and the staker yield, up to the cap. Utilization does not change it. A position whose collateral would sell for less than its lifted TAO pays more. */
+            rate_bps: number;
+            /** @description The most any long or buy long pays. */
+            rate_cap_bps: number;
+            /** @description The most TAO in rao one more long can lift. */
+            room_rao: string;
+            /** @description The long yield multiplier times the subnet's root proportion. */
+            staker_yield_bps: number;
         };
         /** @description One mechanism (sub-subnet) of a subnet: its id, emission split, consensus mode and capture stamp. */
         SubnetMechanism: {
@@ -18190,6 +18362,12 @@ export interface components {
             recycled_tao?: number | null;
             schema_version: number;
         };
+        /** @description One registration of a netuid. */
+        SubnetRegistration: {
+            /** @description First block it was seen gone at. Null while it is active. */
+            ended_at_block: number | null;
+            registered_at_block: number;
+        };
         SubnetRegistrationsArtifact: {
             degraded?: components["schemas"]["DegradedInfo"] | null;
             distinct_registrants: number;
@@ -18337,6 +18515,23 @@ export interface components {
             observed_at: string | null;
             schema_version: number;
             window: ("7d" | "30d") | null;
+        };
+        /** @description What shorts cost on one subnet. */
+        SubnetShortMarket: {
+            /** @description The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508. */
+            base_rate_bps: number;
+            /** @description Whether shorts may open on Finney. */
+            enabled: boolean;
+            open_interest_limit_rao: string | null;
+            open_interest_rao: string | null;
+            /** @description The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more. */
+            rate_bps: number;
+            /** @description The most any short pays. */
+            rate_cap_bps: number;
+            /** @description The largest principal in rao one more short can add. It also leaves room for short covers that are still maturing. */
+            room_rao: string;
+            /** @description The measured yearly staker yield, or the short yield multiplier times the root proportion until a yield is measured. */
+            staker_yield_bps: number;
         };
         /** @description Per-subnet net stake flow (#7172) over a 7d/30d/90d window. Zeroed card on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/stake-flow' data envelope. */
         SubnetStakeFlowArtifact: {
@@ -28979,6 +29174,172 @@ export interface operations {
                      *     2026-06-27T00:00:00.000Z,Alice,https://alice.example,https://github.com/alice,https://alice.example/avatar.png,https://discord.gg/alice,Sample account,extra,hash_sample
                      */
                     "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountLending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
+                     *         "buy_longs": [
+                     *           {
+                     *             "charge_by_block": 5000000,
+                     *             "collateral_alpha_rao": "1844674407370955161",
+                     *             "ends_by_block": 5000000,
+                     *             "ends_from_block": 5000000,
+                     *             "hotkey": "example",
+                     *             "lifted_alpha_rao": "1844674407370955161",
+                     *             "lifted_tao_rao": "1844674407370955161",
+                     *             "netuid": 7,
+                     *             "opened_at_block": 5000000,
+                     *             "rate_bps": 1,
+                     *             "sale_value_tao_rao": "1250000000000",
+                     *             "subnet_rate_bps": 1
+                     *           }
+                     *         ],
+                     *         "longs": [
+                     *           {
+                     *             "charge_by_block": 5000000,
+                     *             "collateral_alpha_rao": "1844674407370955161",
+                     *             "ends_by_block": 5000000,
+                     *             "ends_from_block": 5000000,
+                     *             "hotkey": "example",
+                     *             "lifted_alpha_rao": "1844674407370955161",
+                     *             "lifted_tao_rao": "1844674407370955161",
+                     *             "netuid": 7,
+                     *             "opened_at_block": 5000000,
+                     *             "rate_bps": 1,
+                     *             "sale_value_tao_rao": "1250000000000",
+                     *             "subnet_rate_bps": 1
+                     *           }
+                     *         ],
+                     *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "schema_version": 1,
+                     *         "shorts": [
+                     *           {
+                     *             "charge_by_block": 5000000,
+                     *             "collateral_tao_rao": "1844674407370955161",
+                     *             "debt_value_tao_rao": "1250000000000",
+                     *             "ends_by_block": 5000000,
+                     *             "ends_from_block": 5000000,
+                     *             "funding": "lift",
+                     *             "interest_base_tao_rao": "1844674407370955161",
+                     *             "interest_due_tao_rao": "1250000000000",
+                     *             "lifted_tao_rao": "1844674407370955161",
+                     *             "netuid": 7,
+                     *             "opened_at_block": 5000000,
+                     *             "owed_alpha_rao": "1844674407370955161",
+                     *             "proceeds_tao_rao": "1844674407370955161",
+                     *             "rate_bps": 1,
+                     *             "subnet_rate_bps": 1
+                     *           }
+                     *         ],
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountLendingRatesArtifact"];
+                    };
                 };
             };
             /** @description ETag matched and the cached response is still valid. */
@@ -54576,6 +54937,8 @@ export interface operations {
                      *             "shares": "1187500000000.5"
                      *           }
                      *         ],
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "subnet_alpha": "1250000000000"
                      *       },
@@ -54712,6 +55075,8 @@ export interface operations {
                      *           "alpha_per_share": 0.5,
                      *           "shares": "1187500000000.5"
                      *         },
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
                      *         "schema_version": 1
                      *       },
                      *       "meta": {
@@ -54803,6 +55168,8 @@ export interface operations {
                 include_performance?: boolean;
                 /** @description Exclusive observation block. Pass next_before for the next older page. */
                 before?: number;
+                /** @description registered_at_block of the registration to read, from the answer's registrations. Defaults to the netuid's newest one. */
+                registration?: number;
                 /** @description Maximum number of rows to return in one page (at most 240). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 240. */
                 limit?: number;
             };
@@ -54896,6 +55263,14 @@ export interface operations {
                      *             }
                      *           ]
                      *         },
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
+                     *         "registrations": [
+                     *           {
+                     *             "ended_at_block": 5000000,
+                     *             "registered_at_block": 5000000
+                     *           }
+                     *         ],
                      *         "schema_version": 1
                      *       },
                      *       "meta": {
@@ -59360,6 +59735,8 @@ export interface operations {
                      *         "netuid": 7,
                      *         "observed_block": 5000000,
                      *         "positions_captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "total_alpha": 0.5
                      *       },
@@ -60750,6 +61127,146 @@ export interface operations {
                     /** @description Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed. */
                     "payment-response": components["headers"]["X402PaymentResponse"];
                     "retry-after": components["headers"]["X402RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetLending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
+                     *         "market": {
+                     *           "dissolving": false,
+                     *           "longs": {
+                     *             "apr_floor_bps": 1,
+                     *             "buy_longs_enabled": false,
+                     *             "enabled": true,
+                     *             "lifted_tao_rao": "1250000000000",
+                     *             "rate_bps": 1,
+                     *             "rate_cap_bps": 1,
+                     *             "room_rao": "1250000000000",
+                     *             "staker_yield_bps": 1
+                     *           },
+                     *           "pool_alpha_rao": "1250000000000",
+                     *           "pool_tao_rao": "1250000000000",
+                     *           "shorts": {
+                     *             "base_rate_bps": 1,
+                     *             "enabled": true,
+                     *             "open_interest_limit_rao": "1250000000000",
+                     *             "open_interest_rao": "1250000000000",
+                     *             "rate_bps": 1,
+                     *             "rate_cap_bps": 1,
+                     *             "room_rao": "1250000000000",
+                     *             "staker_yield_bps": 1
+                     *           }
+                     *         },
+                     *         "netuid": 7,
+                     *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetLendingArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
