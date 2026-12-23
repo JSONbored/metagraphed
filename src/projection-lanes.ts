@@ -42,7 +42,12 @@ import {
   type ChainCoreTransferPairsWindow,
   type ChainCoreTransfersWindow,
 } from "./chain-core-transfers.ts";
-import { loadChainCoreExtrinsicDays } from "./chain-core-extrinsic-days.ts";
+import {
+  loadChainCoreExtrinsicDays,
+  loadChainCoreExtrinsicNewest,
+} from "./chain-core-extrinsic-days.ts";
+import { loadChainCoreExtrinsicMedians } from "./chain-core-extrinsic-medians.ts";
+import { loadChainCoreExtrinsicSigners } from "./chain-core-extrinsic-signers.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
 import {
@@ -572,13 +577,17 @@ async function computeChainCalls(
     EXTRINSIC_TABLES,
     ANALYTICS_WINDOW_DAYS,
   )) {
+    const cutoff = generatedAt - days * DAY_MS;
+    const modulePredicate = projectionModulePredicate(env);
     const [freshSql, moduleSql, moduleFunctionSql, totalSql] =
-      chainCallsWindowSql(
-        generatedAt - days * DAY_MS,
-        network,
-        projectionModulePredicate(env),
-      );
-    const fresh = await laneQuery(env, freshSql!);
+      chainCallsWindowSql(cutoff, network, modulePredicate);
+    // The window's newest row alone where the chain core holds it, otherwise
+    // every row's time.
+    const newest =
+      modulePredicate === ""
+        ? await loadChainCoreExtrinsicNewest(env, network, cutoff)
+        : null;
+    const fresh = newest ?? (await laneQuery(env, freshSql!));
     if (fresh === null) return null;
     const moduleRows = await laneQuery(env, moduleSql!);
     if (moduleRows === null) return null;
@@ -678,10 +687,10 @@ async function computeChainFees(
     );
     // The chain core's day rollups where they hold the window and it is the
     // whole chain's (src/chain-core-extrinsic-days.ts), otherwise the rows.
-    const rolled =
-      modulePredicate === ""
-        ? await loadChainCoreExtrinsicDays(env, network, cutoff)
-        : null;
+    const wholeChain = modulePredicate === "";
+    const rolled = wholeChain
+      ? await loadChainCoreExtrinsicDays(env, network, cutoff)
+      : null;
     const daily =
       rolled?.map((row) => ({
         day_index: row.day_index,
@@ -693,27 +702,29 @@ async function computeChainFees(
     if (daily === null) return null;
     const payers = await laneQuery(env, payersSql!);
     if (payers === null) return null;
-    const feeMedians = await laneQuery(
-      env,
-      chainFeesMedianSql(
-        cutoff,
-        "fee_tao",
-        network,
-        projectionModulePredicate(env),
-      ),
-    );
+    // Each finished day's medians are read once
+    // (src/chain-core-extrinsic-medians.ts), otherwise the whole window's.
+    const medians = wholeChain
+      ? await loadChainCoreExtrinsicMedians(env, network, cutoff, generatedAt)
+      : null;
+    const feeMedians =
+      medians?.fee ??
+      (await laneQuery(
+        env,
+        chainFeesMedianSql(cutoff, "fee_tao", network, modulePredicate),
+      ));
     if (feeMedians === null) return null;
-    const tipMedians = await laneQuery(
-      env,
-      chainFeesMedianSql(
-        cutoff,
-        "tip_tao",
-        network,
-        projectionModulePredicate(env),
-      ),
-    );
+    const tipMedians =
+      medians?.tip ??
+      (await laneQuery(
+        env,
+        chainFeesMedianSql(cutoff, "tip_tao", network, modulePredicate),
+      ));
     if (tipMedians === null) return null;
-    const fresh = await laneQuery(env, freshSql!);
+    const newest = wholeChain
+      ? await loadChainCoreExtrinsicNewest(env, network, cutoff)
+      : null;
+    const fresh = newest ?? (await laneQuery(env, freshSql!));
     if (fresh === null) return null;
     const dailyRows = withDayLabels(daily);
     if (dailyRows === null) return null;
@@ -794,16 +805,32 @@ async function computeChainSigners(
     EXTRINSIC_TABLES,
     ANALYTICS_WINDOW_DAYS,
   )) {
+    const cutoff = generatedAt - days * DAY_MS;
+    const modulePredicate = projectionModulePredicate(env);
+    const wholeChain = modulePredicate === "";
     const [freshSql, txCountSql, feeSql] = chainSignersWindowSql(
-      generatedAt - days * DAY_MS,
+      cutoff,
       network,
-      projectionModulePredicate(env),
+      modulePredicate,
     );
-    const fresh = await laneQuery(env, freshSql!);
+    const newest = wholeChain
+      ? await loadChainCoreExtrinsicNewest(env, network, cutoff)
+      : null;
+    const fresh = newest ?? (await laneQuery(env, freshSql!));
     if (fresh === null) return null;
-    const txCountRows = await laneQuery(env, txCountSql!);
+    // Both orders from one read of the window where the chain core holds it
+    // (src/chain-core-extrinsic-signers.ts), otherwise one read each.
+    const boards = wholeChain
+      ? await loadChainCoreExtrinsicSigners(
+          env,
+          network,
+          cutoff,
+          CHAIN_SIGNERS_LIMIT_MAX,
+        )
+      : null;
+    const txCountRows = boards?.tx_count ?? (await laneQuery(env, txCountSql!));
     if (txCountRows === null) return null;
-    const feeRows = await laneQuery(env, feeSql!);
+    const feeRows = boards?.total_fee_tao ?? (await laneQuery(env, feeSql!));
     if (feeRows === null) return null;
     windows[label] = {
       days,
