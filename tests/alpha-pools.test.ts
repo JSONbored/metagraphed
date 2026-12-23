@@ -383,7 +383,7 @@ describe("createStateAlphaPoolsStore", () => {
       ],
     });
     const select = state.calls[1]!;
-    assert.deepEqual(select.values, [7, 7]);
+    assert.deepEqual(select.values, [7, 7, 7]);
     assert.match(select.text, /ORDER BY block_number DESC LIMIT 1\)/);
     assert.match(select.text, new RegExp(`LIMIT ${ALPHA_POOL_ROW_CAP}\\)`));
     assert.match(select.text, /s\.valid_to IS NULL/);

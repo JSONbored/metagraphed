@@ -194,6 +194,7 @@ export async function checkReusedNetuids(db: Engine) {
       await reader.query<{ alpha: string }>(HOLDINGS_SQL, [
         netuid,
         netuid,
+        netuid,
         JSON.stringify([COLDKEY]),
       ])
     )[0]!.alpha;

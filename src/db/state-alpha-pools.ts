@@ -29,7 +29,7 @@ import {
 } from "../alpha-pools-store.ts";
 import type { DelegationQuery } from "../delegation-returns.ts";
 import { heldRead } from "../held-read.ts";
-import { newestRegistration, readRegistrations } from "./registrations.ts";
+import { NEWEST_REGISTRATION, readRegistrations } from "./registrations.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -68,13 +68,13 @@ async function observed(state: Query, families: readonly string[]) {
 
 const BOTH = ["stake_shares", "hotkey_alpha"] as const;
 
-/** (netuid, netuid): the newest epoch row of a netuid's newest registration as
+/** (netuid, three times): the newest epoch row of a netuid's newest registration as
  * one row per pool, the most alpha first, each with its current holder count,
  * and the row's own totals over every pool. */
 const POOLS_SQL =
   "WITH e AS (SELECT block_number, epoch_block, block_time, hotkeys, total_alpha, total_shares " +
   "FROM hotkey_alpha_epochs WHERE netuid = ? " +
-  `AND block_number >= ${newestRegistration("hotkey_alpha_epochs.netuid")} ` +
+  `AND block_number >= ${NEWEST_REGISTRATION} ` +
   "ORDER BY block_number DESC LIMIT 1), " +
   "pool AS (SELECT p.hotkey, p.alpha, p.shares FROM e " +
   "CROSS JOIN LATERAL unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares) " +
@@ -90,14 +90,14 @@ const POOLS_SQL =
   "AND s.valid_to IS NULL)::text AS holders " +
   "FROM e LEFT JOIN ranked r ON true ORDER BY r.alpha DESC NULLS LAST, r.hotkey";
 
-/** (hotkey hex, netuid): one pool at that same epoch row. */
+/** (hotkey hex, netuid, netuid): one pool at that same epoch row. */
 const POOL_SQL =
   "SELECT x.block_number::text AS block, " +
   `${ms("x.block_time")} AS captured, ` +
   "x.total_alpha[x.i]::text AS alpha, x.total_shares[x.i]::text AS shares FROM (" +
   "SELECT block_number, block_time, total_alpha, total_shares, " +
   "array_position(hotkeys, decode(?, 'hex')) AS i FROM hotkey_alpha_epochs " +
-  `WHERE netuid = ? AND block_number >= ${newestRegistration("hotkey_alpha_epochs.netuid")} ` +
+  `WHERE netuid = ? AND block_number >= ${NEWEST_REGISTRATION} ` +
   "ORDER BY block_number DESC LIMIT 1) x";
 
 /** (pool alpha, pool shares, pool shares, hotkey hex, netuid): the pool's
@@ -191,7 +191,7 @@ export function createStateAlphaPoolsStore(
       checkNetuid(netuid);
       if (!(await observed(state, BOTH))) return null;
       const [rows, registrations] = await Promise.all([
-        state.query<PoolRow>(POOLS_SQL, [netuid, netuid]),
+        state.query<PoolRow>(POOLS_SQL, [netuid, netuid, netuid]),
         readRegistrations(state, netuid),
       ]);
       // No epoch row: the subnet has not run an epoch the producer saw.
@@ -224,7 +224,7 @@ export function createStateAlphaPoolsStore(
           captured: string;
           alpha: string | null;
           shares: string | null;
-        }>(POOL_SQL, [hex, netuid]),
+        }>(POOL_SQL, [hex, netuid, netuid]),
         readRegistrations(state, netuid),
       ]);
       if (!pool) return null;

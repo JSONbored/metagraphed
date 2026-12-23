@@ -28,12 +28,13 @@ const REGISTRATIONS_SQL =
 export const readRegistrations = (state: Reader, netuid: number) =>
   state.query<Registration>(REGISTRATIONS_SQL, [netuid]);
 
-/** The first block of a netuid's newest registration, for a read that serves
- * the netuid as it is now: a subnet registered again never answers with the
- * old one's epochs. 0 when none is recorded, which bounds nothing. */
-export const newestRegistration = (netuid: string) =>
-  "COALESCE((SELECT max(r.registered_at_block) FROM subnets r " +
-  `WHERE r.netuid = ${netuid}), 0)`;
+/** (netuid): the first block of a netuid's newest registration, for a read
+ * that serves the netuid as it is now: a subnet registered again never answers
+ * with the old one's epochs. 0 when none is recorded, which bounds nothing.
+ * It is bound, not correlated, so it is one value the epoch index seeks to and
+ * the old subnet's rows are never walked. */
+export const NEWEST_REGISTRATION =
+  "COALESCE((SELECT max(r.registered_at_block) FROM subnets r WHERE r.netuid = ?), 0)";
 
 /** Whether an epoch row `e` (netuid, block_number) is the active subnet's.
  * Root is never dissolved. A row the subnets pass has not reached yet is

@@ -40,7 +40,7 @@ import type {
   NeuronSummaryStore,
 } from "../neuron-summary-store.ts";
 import { encodeAccountId32 } from "../ss58.ts";
-import { newestRegistration, readRegistrations } from "./registrations.ts";
+import { NEWEST_REGISTRATION, readRegistrations } from "./registrations.ts";
 import type { StakeStateStore } from "../stake-state-store.ts";
 import type { SubnetEnrichmentStore } from "../subnet-enrichment-store.ts";
 
@@ -234,9 +234,9 @@ export function createStateStakeReads(
         state.query<{ block: string; ms: string }>(
           `SELECT block_number::text AS block, ${ms("block_time")} AS ms ` +
             "FROM hotkey_alpha_epochs WHERE netuid = ? AND block_number <= ?::bigint " +
-            `AND block_number >= ${newestRegistration("hotkey_alpha_epochs.netuid")} ` +
+            `AND block_number >= ${NEWEST_REGISTRATION} ` +
             "ORDER BY block_number DESC LIMIT 1",
-          [netuid, seen.shares.block],
+          [netuid, seen.shares.block, netuid],
         ),
         readRegistrations(state, netuid),
       ]);
