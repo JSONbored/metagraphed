@@ -40,6 +40,15 @@ export function isDeliveryRateLimited(
   return nowMs - lastDeliveredAtMs < minIntervalMs;
 }
 
+/** A delivery that failed before its request left this process, so sending it
+ * again cannot repeat it. Any other failure may have arrived. */
+export class AlertNotSentError extends Error {
+  constructor(cause: unknown) {
+    super("the alert was not sent", { cause });
+    this.name = "AlertNotSentError";
+  }
+}
+
 const DISCORD_CONTENT_MAX_LENGTH = 2000; // Discord's own message-content cap
 const TELEGRAM_TEXT_MAX_LENGTH = 4096; // and Telegram's
 

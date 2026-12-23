@@ -3311,7 +3311,7 @@ async function handleAlertTriggerEvents(
 ) {
   const configured = env.ALERT_TRIGGERS_INTERNAL_TOKEN;
   const kv = appKv(env);
-  if (!configured || !kv?.get || !kv.put) {
+  if (!configured || !kv?.get || !kv.put || !kv.delete) {
     return writeJson(
       { error: "account-event alerts are not provisioned here" },
       503,
@@ -3339,7 +3339,6 @@ async function handleAlertTriggerEvents(
         store,
         await activeAlertTriggers(sql),
         dailyLimit,
-        Date.now(),
       ),
     }),
   );

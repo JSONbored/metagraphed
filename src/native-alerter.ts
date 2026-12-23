@@ -5,6 +5,7 @@ import {
   deliverAlertMatch,
   type AlerterHubEnv,
 } from "../workers/alerter-hub.ts";
+import { AlertNotSentError } from "./alert-delivery.ts";
 import { createNativeWorkGroup } from "./native-work-group.ts";
 import { bufferNativeRequest } from "./native-request.ts";
 import { bufferNativeResponse } from "./native-buffered-response.ts";
@@ -306,7 +307,21 @@ export async function createNativeAlerter(
           return result;
         }),
     );
-  const outbound: typeof fetch = async (input, init) =>
+  const outbound: typeof fetch = async (input, init) => {
+    let begun = false;
+    try {
+      return await send(input, init, () => {
+        begun = true;
+      });
+    } catch (error) {
+      throw begun ? error : new AlertNotSentError(error);
+    }
+  };
+  const send = (
+    input: Parameters<typeof fetch>[0],
+    init: RequestInit | undefined,
+    onSend: () => void,
+  ) =>
     work.run(
       "outbound",
       options.maxConcurrentOutbound,
@@ -341,6 +356,7 @@ export async function createNativeAlerter(
             () => {
               active();
               combined.throwIfAborted();
+              onSend();
             },
           );
           const result = await bufferNativeResponse(

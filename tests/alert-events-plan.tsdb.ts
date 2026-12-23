@@ -71,8 +71,6 @@ describe("the alerts' read of new account events", () => {
       SELECT 'finney', b, decode(lpad(to_hex(b), 64, '0'), 'hex'), 600,
         to_timestamp(${T0} + (b - ${BASE}) * 12), 1, 10, 0, 0, now()
       FROM generate_series(${BASE}, ${HEAD}) b;
-      INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
-      VALUES ('finney', 'account_events', ${BASE}, ${HEAD});
       INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index,
         kind, coldkey, hotkey, netuid, amount_rao)
       SELECT 'finney', b, i, i, 1 + i % 2, 1 + (b * 7 + i) % ${ACCOUNTS},

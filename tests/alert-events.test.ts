@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test, vi } from "vitest";
 import { accountEventsPayload } from "../src/alert-event-payload.ts";
 import {
+  ALERT_EVENT_ANSWER_BYTES,
   ALERT_EVENT_BLOCK_READS,
+  ALERT_EVENT_CLAIM_MAX_MS,
   ALERT_EVENT_LIST_MAX,
   ALERT_EVENT_MAX_AGE_MS,
   ALERT_EVENT_ROWS_MAX,
@@ -17,6 +19,7 @@ import {
 } from "../src/alert-event-store.ts";
 import type { AlertTriggerRow } from "../src/alert-state-pg.ts";
 import type { AppKv } from "../src/app-kv-types.ts";
+import { ACCOUNT_EVENT_READ_TIMEOUT_MS } from "../workers/alerter-hub.ts";
 import type { DueAccountEvents } from "../schemas-src/alert-event-wire.ts";
 
 const BLOCK_MS = 12_000;
@@ -58,16 +61,16 @@ const alert = (id: number, changes: Record<string, unknown> = {}) =>
     channel: "webhook",
     destination: "https://example.com/hook",
     created_at: 0,
+    updated_at: 0,
     ...changes,
   }) as unknown as AlertTriggerRow;
 
-/** The index as the chain core keeps it: which blocks are stored, the newest
- * contiguous range of them, and their rows. */
+/** The chain core as the alerts read it: which blocks are stored, which of
+ * them only in part, and the account events' rows. */
 class Index {
   stored = new Set<number>();
+  partial = new Set<number>();
   rows: AlertEventRow[] = [];
-  low = 0;
-  high = 0;
   reads: { from: number; to: number; after?: number }[] = [];
   data = new Map<string, string>();
   now = NOW;
@@ -75,29 +78,42 @@ class Index {
   constructor(from: number, to: number) {
     this.store(from, to);
   }
-  /** One batch of the writer: a run past a gap starts the range again. */
+  /** One write, by any writer: the head poll, a repair or a refill. */
   store(from: number, to: number, rows: AlertEventRow[] = []) {
     for (let block = from; block <= to; block += 1) this.stored.add(block);
     this.rows.push(...rows);
-    if (from > this.high + 1 || this.high === 0) this.low = from;
-    this.high = Math.max(this.high, to);
-    while (this.stored.has(this.low - 1)) this.low -= 1;
   }
   kv = {
-    get: async (key: string) =>
-      JSON.parse(this.data.get(key) ?? "null") as unknown,
+    get: async (key: string) => this.data.get(key) ?? null,
     put: async (key: string, value: string) => void this.data.set(key, value),
+    delete: async (key: string) => void this.data.delete(key),
+    consume: async (key: string) => {
+      const value = this.data.get(key) ?? null;
+      this.data.delete(key);
+      return value;
+    },
   } as unknown as AppKv;
   env = {
     ALERT_EVENT_STORE: {
-      reach: async (sinceMs: number) => ({
-        low: this.low,
-        high: this.high,
+      reach: async (
+        sinceMs: number,
+      ): Promise<{ head: number; fresh: number | null } | null> => ({
+        head: Math.max(...this.stored),
         fresh:
           [...this.stored]
             .sort((a, b) => a - b)
             .find((b) => at(b) >= sinceMs) ?? null,
       }),
+      wholeThrough: async (from: number, to: number) => {
+        let through = from - 1;
+        while (
+          through < to &&
+          this.stored.has(through + 1) &&
+          !this.partial.has(through + 1)
+        )
+          through += 1;
+        return through < from ? null : through;
+      },
       events: async (
         range: { from: number; to: number; after?: number },
         _filters: unknown,
@@ -117,13 +133,13 @@ class Index {
     },
   };
   claim(alerts: AlertTriggerRow[] = [alert(1)], limit = LIMIT) {
-    return claimAccountEvents(this.env, this.kv, alerts, limit, this.now);
+    return claimAccountEvents(this.env, this.kv, alerts, limit, () => this.now);
   }
   through() {
-    return JSON.parse(this.data.get("alerts:account-events")!)
-      .through as number;
+    return JSON.parse(this.data.get(RECORD)!).through as number;
   }
 }
+const RECORD = "alerts:account-events";
 const blocksOf = (due: DueAccountEvents[]) =>
   due.flatMap((one) => one.events.map((event) => event.block_number));
 
@@ -190,36 +206,63 @@ describe("only a new block alerts", () => {
     assert.equal(idle.through(), 990);
   });
 
-  test("an alert is owed nothing from before it was made", async () => {
-    const index = await started();
-    index.store(991, 992, [row(991), row(992)]);
-    const due = await index.claim([alert(1, { created_at: at(992) })]);
-    assert.deepEqual(blocksOf(due), [992]);
+  test("an alert is owed nothing from before it was made, resumed or changed", async () => {
+    for (const changed of ["created_at", "updated_at"]) {
+      const index = await started();
+      index.store(991, 992, [row(991), row(992)]);
+      const due = await index.claim([alert(1, { [changed]: at(992) })]);
+      assert.deepEqual(blocksOf(due), [992]);
+    }
   });
 });
 
-describe("a gap", () => {
-  test("is waited for, and its events are owed once it closes", async () => {
+describe("a block that is missing or partly written", () => {
+  test("is waited for, and its events are owed once it is whole", async () => {
     const index = await started();
-    // 991 to 993 failed to store; the head went on.
-    index.store(994, 996, [row(994)]);
-    assert.deepEqual([index.low, index.high], [994, 996]);
+    // 991 failed to store and 994 has only its first part; the head went on.
+    index.store(992, 996, [row(992), row(994, 1)]);
+    index.partial.add(994);
     assert.deepEqual(await index.claim(), []);
     assert.equal(index.through(), 990);
-    index.store(991, 993, [row(992)]);
-    assert.deepEqual(blocksOf(await index.claim()), [992, 994]);
+    index.store(991, 991, [row(991)]);
+    assert.deepEqual(blocksOf(await index.claim()), [991, 992]);
+    assert.equal(index.through(), 993);
+    index.partial.delete(994);
+    index.store(994, 994, [row(994, 2)]);
+    assert.deepEqual(blocksOf(await index.claim()), [994, 994]);
     assert.equal(warned.mock.calls.length, 0);
   });
 
-  test("that never closes is passed over once its blocks are too old", async () => {
+  test("is passed over and counted once it is too old, and owes nothing if repaired later", async () => {
     const index = await started();
     index.store(994, 996, [row(994)]);
     index.now = at(994) + ALERT_EVENT_MAX_AGE_MS;
     assert.deepEqual(blocksOf(await index.claim()), [994]);
     assert.match(String(warned.mock.calls[0]![0]), /"blocks":3/);
-    // Repaired later, it is behind the height.
     index.store(991, 993, [row(992)]);
     assert.deepEqual(await index.claim(), []);
+  });
+
+  test("again and again holds back only itself", async () => {
+    const index = new Index(1, 900);
+    index.now = at(900);
+    await index.claim();
+    // Every 30th block, six minutes apart, never arrives.
+    const missing = (block: number) => block % 30 === 1;
+    const owed: number[] = [];
+    for (let block = 901; block <= 1_100; block += 1) {
+      if (!missing(block)) index.store(block, block, [row(block)]);
+      index.now = at(block);
+      owed.push(...blocksOf(await index.claim()));
+    }
+    const sent = owed.at(-1)!;
+    assert.ok(sent > 1_000, `alerts stopped at ${sent}`);
+    assert.deepEqual(
+      owed,
+      Array.from({ length: sent - 900 }, (_, i) => 901 + i).filter(
+        (block) => !missing(block),
+      ),
+    );
   });
 });
 
@@ -346,7 +389,7 @@ describe("the daily limit", () => {
     );
     assert.deepEqual(await next(993), []);
     index.data.set(
-      "alerts:account-events",
+      RECORD,
       JSON.stringify({ through: 993, day: "2026-12-22", sent: { 1: 2 } }),
     );
     assert.equal((await next(994)).length, 1);
@@ -359,48 +402,126 @@ describe("the daily limit", () => {
   });
 });
 
-describe("two claims at once", () => {
-  test("in one process, the second owes nothing", async () => {
+describe("a claim that does not go well", () => {
+  test("two at once in one process: the second owes nothing", async () => {
     const index = await started();
     index.store(991, 991, [row(991)]);
     const both = await Promise.all([index.claim(), index.claim()]);
     assert.deepEqual(both.map((due) => due.length).sort(), [0, 1]);
+    assert.equal(index.through(), 991);
   });
 
-  test("in two, whoever saved first has the blocks", async () => {
+  test("a height another process holds cannot be claimed from twice", async () => {
+    const index = await started();
+    index.store(991, 993, [row(991), row(993)]);
+    const { events } = index.env.ALERT_EVENT_STORE;
+    let other: DueAccountEvents[] | undefined;
+    // The module as another process loads it, asking in the middle of this
+    // one's read.
+    vi.resetModules();
+    const peer = await import("../src/alert-events.ts");
+    index.env.ALERT_EVENT_STORE.events = async (...args) => {
+      index.env.ALERT_EVENT_STORE.events = events;
+      other = await peer.claimAccountEvents(
+        index.env,
+        index.kv,
+        [alert(1)],
+        LIMIT,
+        () => index.now,
+      );
+      return events(...args);
+    };
+    assert.deepEqual(blocksOf(await index.claim()), [991, 993]);
+    assert.deepEqual(other, []);
+    assert.deepEqual(await index.claim(), []);
+  });
+
+  test("one slower than the evaluator waits is given up, and its blocks stay owed", async () => {
     const index = await started();
     index.store(991, 991, [row(991)]);
     const { events } = index.env.ALERT_EVENT_STORE;
     index.env.ALERT_EVENT_STORE.events = async (...args) => {
-      index.data.set(
-        "alerts:account-events",
-        JSON.stringify({ through: 991, day: "2026-12-23", sent: {} }),
-      );
+      index.now += ALERT_EVENT_CLAIM_MAX_MS + 1;
       return events(...args);
     };
-    assert.deepEqual(await index.claim(), []);
+    await assert.rejects(index.claim(), /took too long/);
+    assert.deepEqual(JSON.parse(index.data.get(RECORD)!), {
+      through: 990,
+      day: "2026-12-23",
+      sent: {},
+    });
+    index.env.ALERT_EVENT_STORE.events = events;
+    assert.deepEqual(blocksOf(await index.claim()), [991]);
+    // The evaluator stops waiting only after that.
+    assert.ok(ALERT_EVENT_CLAIM_MAX_MS < ACCOUNT_EVENT_READ_TIMEOUT_MS);
   });
 
-  test("a claim that could not be saved owes nothing, and the next one does", async () => {
+  test("one whose read fails gives the height back", async () => {
     const index = await started();
     index.store(991, 991, [row(991)]);
-    const { put } = index.kv;
-    index.kv.put = async () => {
-      throw new Error("store down");
+    const { events } = index.env.ALERT_EVENT_STORE;
+    index.env.ALERT_EVENT_STORE.events = async () => {
+      throw new Error("statement timeout");
     };
-    await assert.rejects(index.claim(), /store down/);
-    index.kv.put = put;
+    await assert.rejects(index.claim(), /statement timeout/);
+    index.env.ALERT_EVENT_STORE.events = events;
     assert.deepEqual(blocksOf(await index.claim()), [991]);
+  });
+
+  test("one that dies holding the height, or finds it unreadable, starts again at the head", async () => {
+    for (const left of [null, "{", '{"through":"990"}']) {
+      const index = await started();
+      index.store(991, 992, [row(991)]);
+      if (left === null) index.data.delete(RECORD);
+      else index.data.set(RECORD, left);
+      assert.deepEqual(await index.claim(), []);
+      assert.equal(index.through(), 992);
+    }
+  });
+});
+
+describe("an answer larger than the evaluator accepts", () => {
+  test("lists fewer events, then holds fewer alerts, and says so", async () => {
+    const index = await started();
+    index.store(
+      991,
+      991,
+      Array.from({ length: ALERT_EVENT_LIST_MAX }, (_, event) =>
+        row(991, event),
+      ),
+    );
+    const of = (count: number) =>
+      index.claim(Array.from({ length: count }, (_, id) => alert(id + 1)));
+    const size = (due: DueAccountEvents[]) => JSON.stringify({ due }).length;
+    // `{"due":[]}` itself is not counted.
+    const most = ALERT_EVENT_ANSWER_BYTES + 16;
+    const many = await of(800);
+    assert.equal(many.length, 800);
+    assert.equal(many[0]!.events.length, 5);
+    assert.equal(many[0]!.event_count, ALERT_EVENT_LIST_MAX);
+    assert.ok(size(many) <= most);
+    assert.equal(warned.mock.calls.length, 0);
+
+    index.store(992, 992, [row(992)]);
+    const some = await of(6_000);
+    assert.ok(some.length < 6_000 && size(some) <= most);
+    assert.deepEqual(JSON.parse(String(warned.mock.calls[0]![0])), {
+      event: "account-event-alerts-over-budget",
+      alerts: 6_000 - some.length,
+    });
+    // An alert that was left out has not used one of its day's messages.
+    const { sent } = JSON.parse(index.data.get(RECORD)!);
+    assert.deepEqual([sent[1], sent[6_000]], [2, undefined]);
   });
 });
 
 test("an index that cannot say what it holds moves nothing", async () => {
   const index = await started();
-  index.env.ALERT_EVENT_STORE.reach = async () => null as never;
+  index.env.ALERT_EVENT_STORE.reach = async () => null;
   assert.deepEqual(await index.claim(), []);
   assert.equal(index.through(), 990);
   await assert.rejects(
-    claimAccountEvents({}, index.kv, [alert(1)], LIMIT, NOW),
+    claimAccountEvents({}, index.kv, [alert(1)], LIMIT),
     /no account-event store/,
   );
   assert.equal(selectedAlertEventStore(null), null);
@@ -457,7 +578,7 @@ describe("the message", () => {
     );
     assert.equal(
       await link({ account: null, event_kind: "StakeAdded" }),
-      "/api/v1/chain-events?pallet=SubtensorModule&method=StakeAdded&before=992",
+      "/api/v1/chain-events?method=StakeAdded&before=992",
     );
     // No feed filters by amount alone.
     assert.equal(await link({ account: null, min_amount_tao: 1 }), null);

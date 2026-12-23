@@ -38,8 +38,8 @@ function feedUrl(due: DueAccountEvents): string | null {
     query.set("block_start", String(due.from_block));
     query.set("block_end", String(due.to_block));
   } else if (eventKind) {
+    // By name alone, as the alert is: two pallets may share one.
     path = "/api/v1/chain-events";
-    query.set("pallet", due.events[0]!.pallet);
     query.set("method", eventKind);
     query.set("before", String(due.to_block + 1));
   } else return null;

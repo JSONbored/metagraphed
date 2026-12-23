@@ -27,11 +27,12 @@ const RAO_MAX = 9e18;
 
 /** (since) */
 const REACH_SQL =
-  "SELECT c.complete_from::float8 AS low, c.complete_through::float8 AS high, " +
+  "SELECT h.head::float8 AS head, " +
   `(SELECT block_number FROM blocks WHERE ${NETWORK} ` +
   "AND produced_at >= to_timestamp(?::float8 / 1000) " +
   "ORDER BY produced_at LIMIT 1)::float8 AS fresh " +
-  `FROM coverage c WHERE c.${NETWORK} AND c.family = 'account_events'`;
+  `FROM (SELECT max(block_number) AS head FROM blocks WHERE ${NETWORK}) h ` +
+  "WHERE h.head IS NOT NULL";
 
 const integer = (value: unknown): string => {
   const text = String(value);
@@ -126,6 +127,28 @@ export function createStateAlertEvents(chain: Query): AlertEventStore {
     async reach(sinceMs: number) {
       const [row] = await chain.query<AlertEventReach>(REACH_SQL, [sinceMs]);
       return row ?? null;
+    },
+
+    async wholeThrough(from: number, to: number) {
+      const range = `${NETWORK} AND block_number BETWEEN ${integer(from)} AND ${integer(to)}`;
+      const [blocks, counted] = await Promise.all([
+        chain.query<{ block: number; events: number }>(
+          "SELECT block_number::float8 AS block, event_count::float8 AS events " +
+            `FROM blocks WHERE ${range} ORDER BY block_number`,
+        ),
+        chain.query<{ block: number; events: number }>(
+          "SELECT block_number::float8 AS block, count(*)::float8 AS events " +
+            `FROM events WHERE ${range} GROUP BY block_number`,
+        ),
+      ]);
+      const held = new Map(counted.map((row) => [row.block, row.events]));
+      let through: number | null = null;
+      for (const { block, events } of blocks) {
+        if (block !== (through ?? from - 1) + 1) break;
+        if ((held.get(block) ?? 0) !== events) break;
+        through = block;
+      }
+      return through;
     },
 
     async events(

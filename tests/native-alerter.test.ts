@@ -670,6 +670,70 @@ test("unprovisioned optional channels retain attempted counts without ambient te
   assert.equal(ambient.mock.calls.length, 0);
 });
 
+test("an account-event alert is sent again only when its request never left", async () => {
+  const event = {
+    block_number: 9,
+    event_index: 1,
+    extrinsic_index: null,
+    observed_at: "2026-12-23T12:00:00.000Z",
+    pallet: "SubtensorModule",
+    event_kind: "StakeAdded",
+    hotkey: null,
+    coldkey: "COLD",
+    netuid: 7,
+    amount_tao: 1,
+    alpha_amount: null,
+  };
+  const due = {
+    trigger,
+    from_block: 9,
+    to_block: 9,
+    event_count: 1,
+    count_exact: true,
+    events: [event],
+    last_today: false,
+  };
+  /** How often one alert is tried when its first request fails here. */
+  const tries = async (left: boolean) => {
+    let sends = 0;
+    const base = fixture().options;
+    const f = fixture({
+      dataApi: {
+        async fetch(input) {
+          return new URL(input.url).pathname.endsWith("/events")
+            ? Response.json({ due: [due] })
+            : base.dataApi.fetch(input);
+        },
+      },
+      outbound: {
+        ...base.outbound,
+        async send(input, addresses, beforeSend) {
+          sends += 1;
+          if (sends > 1)
+            return base.outbound.send(input, addresses, beforeSend);
+          if (left) beforeSend();
+          throw new Error("connection failed");
+        },
+      },
+    });
+    const service = await f.start();
+    // Loads the alerts; the block itself matches none.
+    await service.fetch(request({ table: "blocks", block_number: 9 }));
+    const sweep = () =>
+      service.fetch(
+        new Request("https://alerter.invalid/account-events", {
+          method: "POST",
+        }),
+      );
+    for (let i = 0; i < 3; i += 1) assert.equal((await sweep()).status, 204);
+    await service.close();
+    services.splice(services.indexOf(service), 1);
+    return sends;
+  };
+  assert.equal(await tries(false), 2);
+  assert.equal(await tries(true), 1);
+});
+
 test("DNS and delivery admission limits retain attempted counts without extra effects", async () => {
   for (const distinctHosts of [true, false]) {
     const entered = queueDeferred(),

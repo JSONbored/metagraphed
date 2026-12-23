@@ -2319,6 +2319,40 @@ test("broadcast: the ALERTER_HUB ping carries a bounded AbortSignal, so a slow/s
   assert.equal(signal.aborted, false);
 });
 
+test("broadcast: a block starts an account-event sweep and does not wait for it", async () => {
+  const urls: string[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const alerterHub = {
+    idFromName: (name: string) => name,
+    get: () => ({
+      fetch: async (url: string, init: RequestInit) => {
+        urls.push(new URL(url).pathname);
+        signals.push(init.signal);
+        // A sweep that never ends, and one that fails at once.
+        if (!url.endsWith("/account-events")) return new Response("{}");
+        if (urls.length > 2) throw new Error("gone");
+        return new Promise<Response>(() => {});
+      },
+    }),
+  };
+  const hub = new ChainFirehoseHub(
+    stubState(),
+    mockEnv({ ALERTER_HUB: alerterHub }),
+  );
+  await hub.broadcast({ table: "blocks", block_number: 1 });
+  await hub.broadcast({ table: "blocks", block_number: 2 });
+  assert.deepEqual(urls, [
+    "/evaluate",
+    "/account-events",
+    "/evaluate",
+    "/account-events",
+  ]);
+  assert.ok(signals.every((signal) => signal instanceof AbortSignal));
+  // Only a new block starts one.
+  await hub.broadcast({ table: "account_events", block_number: 2 });
+  assert.equal(urls.length, 5);
+});
+
 test("ALERTER_HUB_EVALUATE_TIMEOUT_MS is generous enough to cover AlerterHub's own worst-case refresh+delivery cycle", () => {
   // Documents the reasoning, not just the number: workers/alerter-hub.ts's
   // own ALERT_TRIGGER_REFRESH_TIMEOUT_MS (4000) plus ALERT_DELIVERY_TIMEOUT_MS

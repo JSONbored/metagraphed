@@ -1,5 +1,5 @@
-// The account-event alerts' seam: how far the account events are held whole,
-// and the rows a set of alerts asks for. Its PostgreSQL implementation is
+// The account-event alerts' seam: how far the chain's blocks are stored whole,
+// and the account events a set of alerts asks for. Its PostgreSQL implementation is
 // src/db/state-alert-events.ts.
 
 /** What one alert filters on; at least one field is set. */
@@ -11,11 +11,9 @@ export interface AlertEventFilter {
 }
 
 export interface AlertEventReach {
-  /** Every block of [low, high] is stored whole. A run of blocks written past
-   * a gap moves `low` above it (mergeCoverage, src/chain-core-pg.ts). */
-  low: number;
-  high: number;
-  /** The oldest held block produced at or after the instant asked for. */
+  /** The newest stored block. */
+  head: number;
+  /** The oldest stored block produced at or after the instant asked for. */
   fresh: number | null;
 }
 
@@ -42,6 +40,9 @@ export interface AlertEventRange {
 
 export interface AlertEventStore {
   reach(sinceMs: number): Promise<AlertEventReach | null>;
+  /** The last block of the whole run that starts at `from`, at most `to`: each
+   * stored with every event it declares. Null where `from` itself is not. */
+  wholeThrough(from: number, to: number): Promise<number | null>;
   /** The rows any filter matches, oldest first and at most `limit`. */
   events(
     range: AlertEventRange,

@@ -1409,17 +1409,19 @@ test("account events: off until the daily limit is set, then claimed with the in
   const headers = { "x-alert-triggers-internal-token": INTERNAL_TOKEN };
   const held = new Map<string, string>();
   const METAGRAPH_CONTROL = {
-    get: async (key: string) => JSON.parse(held.get(key) ?? "null") as unknown,
+    get: async (key: string) => held.get(key) ?? null,
     put: async (key: string, value: string) => void held.set(key, value),
+    delete: async (key: string) => void held.delete(key),
   };
   const now = Date.now();
   const reached: number[] = [];
-  let high = 10;
+  let head = 10;
   const ALERT_EVENT_STORE = {
     reach: async (sinceMs: number) => {
       reached.push(sinceMs);
-      return { low: 1, high, fresh: 9 };
+      return { head, fresh: 9 };
     },
+    wholeThrough: async (_from: number, to: number) => to,
     events: async () => [
       {
         block: 11,
@@ -1442,6 +1444,10 @@ test("account events: off until the daily limit is set, then claimed with the in
     fetch(req(path, { method: "POST", headers: given }), bound);
   for (const missing of [
     dataApiEnv({ ...on, METAGRAPH_CONTROL: undefined }),
+    dataApiEnv({
+      ...on,
+      METAGRAPH_CONTROL: { ...METAGRAPH_CONTROL, delete: undefined },
+    }),
     dataApiEnv({ ...on, ALERT_TRIGGERS_INTERNAL_TOKEN: undefined }),
   ])
     assert.equal((await post(missing)).status, 503);
@@ -1453,7 +1459,7 @@ test("account events: off until the daily limit is set, then claimed with the in
 
   mockQueue.current.push([row()], [row()]);
   assert.deepEqual(await (await post(on)).json(), { due: [] });
-  high = 11;
+  head = 11;
   const { due } = (await (await post(on)).json()) as {
     due: { trigger: Row; event_count: number }[];
   };

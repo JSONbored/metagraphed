@@ -33,9 +33,9 @@ const store = createStateAlertEvents({
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(`CREATE SCHEMA chain;
-    CREATE TABLE chain.coverage (network_id text, family text,
-      complete_from bigint, complete_through bigint);
-    CREATE TABLE chain.blocks (network_id text, block_number bigint, produced_at timestamptz);
+    CREATE TABLE chain.blocks (network_id text, block_number bigint,
+      event_count integer, produced_at timestamptz);
+    CREATE TABLE chain.events (network_id text, block_number bigint, event_index integer);
     CREATE TABLE chain.event_kinds (kind smallint, pallet text, name text);
     CREATE TABLE chain.accounts (account bigint, ss58 text);
     CREATE TABLE chain.account_events (network_id text, block_number bigint,
@@ -45,12 +45,13 @@ beforeAll(async () => {
     INSERT INTO chain.event_kinds VALUES (1, 'SubtensorModule', 'StakeAdded'),
       (2, 'Balances', 'Transfer'), (3, 'Assets', 'Transfer');
     INSERT INTO chain.accounts VALUES (1, 'COLD'), (2, 'HOT'), (3, 'OTHER');
-    INSERT INTO chain.coverage VALUES ('finney', 'account_events', 100, 103),
-      ('finney', 'blocks', 1, 999), ('testnet', 'account_events', 1, 2);
     INSERT INTO chain.blocks VALUES
-      ('finney', 100, '${iso(NOW - 600_001)}'), ('finney', 101, '${iso(NOW - 24_000)}'),
-      ('finney', 102, '${iso(NOW - 12_000)}'), ('finney', 103, '${iso(NOW)}'),
-      ('testnet', 101, '${iso(NOW - 24_000)}');
+      ('finney', 100, 1, '${iso(NOW - 600_001)}'), ('finney', 101, 3, '${iso(NOW - 24_000)}'),
+      ('finney', 102, 0, '${iso(NOW - 12_000)}'), ('finney', 103, 2, '${iso(NOW)}'),
+      ('finney', 105, 1, '${iso(NOW)}'), ('testnet', 104, 1, '${iso(NOW)}');
+    INSERT INTO chain.events VALUES ('finney', 100, 0),
+      ('finney', 101, 0), ('finney', 101, 1), ('finney', 101, 2),
+      ('finney', 103, 0), ('testnet', 103, 1), ('testnet', 104, 0), ('finney', 105, 0);
     INSERT INTO chain.account_events VALUES
       ('finney', 101, 1, 4, 1, 1, 2, 7, NULL, 5000000000, 9000000000),
       ('finney', 101, 2, NULL, 2, 1, NULL, NULL, NULL, 500000000, NULL),
@@ -70,13 +71,18 @@ const read = async (
     (row) => `${row.block}-${row.event}`,
   );
 
-test("reach: the account events' own range, and the oldest block young enough", async () => {
-  assert.deepEqual(await store.reach(NOW - 600_000), {
-    low: 100,
-    high: 103,
-    fresh: 101,
-  });
+test("reach: the newest block, and the oldest one young enough", async () => {
+  assert.deepEqual(await store.reach(NOW - 600_000), { head: 105, fresh: 101 });
   assert.equal((await store.reach(NOW + 1))!.fresh, null);
+});
+
+test("wholeThrough: up to the first block that is missing or lacks an event it declares", async () => {
+  // 103 declares two events and one is stored; 104 is another network's.
+  assert.equal(await store.wholeThrough(100, 105), 102);
+  assert.equal(await store.wholeThrough(100, 101), 101);
+  assert.equal(await store.wholeThrough(103, 105), null);
+  assert.equal(await store.wholeThrough(104, 105), null);
+  assert.equal(await store.wholeThrough(105, 105), 105);
 });
 
 test("reach: null before anything is indexed", async () => {
