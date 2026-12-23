@@ -764,18 +764,7 @@ export async function writeChainCoreBatch(
   rows: ChainCoreRows,
   log: (line: string) => void = console.log,
 ): Promise<ChainCoreWriteOutcome> {
-  // An archive replay can still supply the executing spec for the 509
-  // upgrade block. Preserve its verified post-state on a fresh import too
-  // (migration 0141). Never change how the block's calls or events decode.
-  const blocks = rows.blockRows.map<Row>((row) =>
-    network === "finney" &&
-    row.block_number === 9_750_433 &&
-    row.spec_version === 508 &&
-    hexBytes(row.block_hash) ===
-      "bd9bc2228e256eec5071be3a1dc571fde49c36a173bfb426ed7c6421a68766bc"
-      ? { ...row, spec_version: 509 }
-      : row,
-  );
+  const blocks = rows.blockRows;
   if (blocks.length === 0)
     return {
       blocks: 0,

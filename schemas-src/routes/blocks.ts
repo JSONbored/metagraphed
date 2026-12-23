@@ -20,7 +20,13 @@ export const BlockSchema = z
     author: z.string().nullable(),
     extrinsic_count: z.int().min(0).nullable(),
     event_count: z.int().min(0).nullable(),
-    spec_version: z.int().min(0).nullable(),
+    spec_version: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "The version that executed this block. A block that upgrades the runtime still belongs to the old version; asked for its state at that block, a node already answers with the new one.",
+      ),
     observed_at: z.string().nullable(),
     decode_status: z.enum(["pending", "complete", "unavailable"]),
     native_transfer_tao: z.number().min(0).nullable(),

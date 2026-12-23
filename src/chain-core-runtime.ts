@@ -13,7 +13,8 @@
 // end is its upper end) is a transition: its upper end is the first block the
 // core holds on the newer version. Every read is a LATERAL probe under a
 // LIMIT, so the planner has no join it could answer with a scan. Inside the covered
-// range the core holds every block, so that is the upgrade's own block.
+// range the core holds every block, so that is the block after
+// the upgrade's own, which the older version executed.
 //
 // The coverage is chain.coverage's blocks run, never the newest or oldest row:
 // a timeline that starts after genesis is not complete, whatever its gaps say.
