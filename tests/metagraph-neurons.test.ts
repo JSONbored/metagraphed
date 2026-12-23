@@ -1153,6 +1153,7 @@ describe("metagraph-neurons builders", () => {
       uid: 0,
       // Invalid raw voting weight remains unknown, never a measured zero.
       stake_alpha: null,
+      voting_weight: null,
       emission_alpha: 0,
       validator_trust: null,
     });

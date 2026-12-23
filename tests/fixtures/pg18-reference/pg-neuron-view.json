@@ -85,7 +85,7 @@
   },
   {
     "label": "accounts/key-1/subnets",
-    "value": "{\"schema_version\":1,\"ss58\":\"key-1\",\"subnet_count\":3,\"subnets\":[{\"netuid\":0,\"uid\":1,\"stake_tao\":1,\"validator_permit\":true,\"active\":false},{\"netuid\":7,\"uid\":1,\"stake_tao\":5,\"validator_permit\":true,\"active\":true},{\"netuid\":8,\"uid\":1,\"stake_tao\":2,\"validator_permit\":false,\"active\":false}]}"
+    "value": "{\"schema_version\":1,\"ss58\":\"key-1\",\"subnet_count\":3,\"subnets\":[{\"netuid\":0,\"uid\":1,\"stake_tao\":1,\"voting_weight\":1,\"validator_permit\":true,\"active\":false},{\"netuid\":7,\"uid\":1,\"stake_tao\":5,\"voting_weight\":5,\"validator_permit\":true,\"active\":true},{\"netuid\":8,\"uid\":1,\"stake_tao\":2,\"voting_weight\":2,\"validator_permit\":false,\"active\":false}]}"
   },
   {
     "label": "shared-membership",
