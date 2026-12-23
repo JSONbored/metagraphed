@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { poolPerformanceQuery, subnetSwapQuoteQuery } from "@/lib/metagraphed/queries";
+import { earlyStart } from "@/lib/metagraphed/delegation-window";
 import type { ApiSchema } from "@/lib/metagraphed/types";
 import { alphaToRawAlpha, asRao, parseUnsignedDecimal, raoToTao } from "@/lib/metagraphed/units";
 import {
@@ -98,6 +99,7 @@ function Breakdown({ data }: { data: Performance }) {
         <p className="text-11 text-ink-muted">
           {start ? `${formatAbsoluteTime(start.captured_at)} to ` : "Through "}
           {formatAbsoluteTime(end.captured_at)} · {coverage}
+          {earlyStart(period.start_early_hours, period.days)}
         </p>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {value("Alpha per share", period.alpha_return)}
@@ -140,9 +142,10 @@ function Breakdown({ data }: { data: Performance }) {
         <p className="text-11 text-ink-muted">
           A constant pool share reflects rewards after validator take. We compound its change with
           spot prices in TAO and USD. The difference from holding TAO is in percentage points. Daily
-          observations may precede their target by up to eight hours. Prices can be up to two hours
-          older. TAO risk uses the largest sampled decline from a peak, the standard deviation of
-          daily returns and the root mean square of their negative parts.
+          observations may precede their target by up to eight hours, or by less than a day where a
+          subnet&apos;s epochs are that far apart. Prices can be up to two hours older. TAO risk
+          uses the largest sampled decline from a peak, the standard deviation of daily returns and
+          the root mean square of their negative parts.
         </p>
       </details>
     </div>

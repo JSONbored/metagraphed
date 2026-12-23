@@ -88,7 +88,10 @@ const epoch = (
   days_ago,
   block_number: TIP - days_ago * DAY - 10,
   epoch_block: TIP - days_ago * DAY - 20,
-  captured_at: AT,
+  // The first epoch of a window lies two hours before the asked start.
+  captured_at: new Date(
+    Date.parse(AT) - days_ago * 86_400_000 - (days_ago ? 7_200_000 : 0),
+  ).toISOString(),
   permits: days_ago === 0 ? [A] : null,
   pools: [[A, alpha, "10", "0"]],
   spot_block: 1,
@@ -295,6 +298,7 @@ describe("each figure", () => {
     assert.equal(row!.sampled_from_block, TIP - 7 * DAY);
     assert.equal(row!.metagraph_block, TIP - 5);
     assert.equal(row!.delegation_from_block, TIP - 7 * DAY - 10);
+    assert.equal(row!.delegation_start_early_hours, 2);
     assert.equal(row!.endpoints_checked_at, AT);
     assert.deepEqual(
       (row!.comparison as Row[]).map((one) => [

@@ -10,11 +10,16 @@ interface Reader {
   query<T>(text: string, values: unknown[]): Promise<T[]>;
 }
 
-// One bounded index seek per target. The eight-hour allowance covers
-// subnets with six-hour epochs, but never reuses a day for a missing day.
+// One bounded index seek per target. It looks back eight hours, or as far as
+// the subnet's last two epochs lie apart where that is more: a subnet whose
+// epochs are a day apart has at most one near any target. Always less than a
+// day, so no epoch stands for two days, and a missing day stays missing.
+const REACH = `least(interval '24 hours', greatest(interval '8 hours',
+    (h.epoch_block - (SELECT max(epoch_block) FROM hotkey_alpha_epochs
+      WHERE netuid = h.netuid AND epoch_block < h.epoch_block)) * interval '12 seconds'))`;
 const AT_TARGET = `FROM hotkey_alpha_epochs
   WHERE netuid = t.netuid AND block_number <= t.block_number
-    AND block_time BETWEEN t.target - interval '8 hours' AND t.target
+    AND block_time > t.target - t.reach AND block_time <= t.target
   ORDER BY block_time DESC, block_number DESC LIMIT 1`;
 
 // A pool's generation counts its resets and only rises within a registration.
@@ -46,8 +51,8 @@ const generation = (key: string) => {
 
 const SAMPLES = `
 WITH anchor AS (
-  SELECT netuid, block_number, block_time, decode(?, 'hex') AS key
-  FROM hotkey_alpha_epochs WHERE netuid = ? AND block_number = ?
+  SELECT netuid, block_number, block_time, decode(?, 'hex') AS key, ${REACH} AS reach
+  FROM hotkey_alpha_epochs h WHERE netuid = ? AND block_number = ?
 ), targets AS (
   SELECT a.*, days_ago, a.block_time - days_ago * interval '24 hours' AS target
   FROM anchor a CROSS JOIN generate_series(0, 90) days_ago
@@ -151,11 +156,11 @@ WITH tip AS (
   SELECT min(block_number) AS block FROM observations
   WHERE family IN ('hotkey_alpha', 'subnets', 'account_subnets') HAVING count(*) = 3
 ), anchor AS (
-  SELECT s.netuid, s.registered_at_block, e.block_number, e.block_time
+  SELECT s.netuid, s.registered_at_block, e.block_number, e.block_time, e.reach
   FROM tip JOIN subnets s ON s.valid_from <= tip.block
     AND (s.valid_to IS NULL OR tip.block < s.valid_to)
   CROSS JOIN LATERAL (
-    SELECT block_number, block_time FROM hotkey_alpha_epochs
+    SELECT block_number, block_time, ${REACH} AS reach FROM hotkey_alpha_epochs h
     WHERE netuid = s.netuid AND block_number <= least(tip.block,
       (SELECT max(block_number) ${CENSUS} AND netuid = s.netuid))
     ORDER BY block_number DESC LIMIT 1

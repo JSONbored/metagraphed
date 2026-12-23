@@ -4456,7 +4456,7 @@ export type DegradedInfo = {
   reason: Scalars['String']['output'];
 };
 
-/** One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price. */
+/** One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target, or less than a day where the subnet's epochs are that far apart, and each price at most two hours older. An index reading without quorum has no USD price. */
 export type DelegationMark = {
   __typename?: 'DelegationMark';
   block_number: Scalars['Int']['output'];
@@ -4533,6 +4533,8 @@ export type DelegationSubnet = {
   samples_observed: Scalars['Int']['output'];
   /** The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid. */
   start?: Maybe<DelegationMark>;
+  /** How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start. */
+  start_early_hours?: Maybe<Scalars['Float']['output']>;
   /** Change in USD per TAO. A fraction, 0.01 meaning 1%. */
   tao_usd_return?: Maybe<Scalars['Float']['output']>;
   /** Null when one hotkey was asked for. */
@@ -6651,7 +6653,7 @@ export type PoolPerformance = {
   windows: Array<PoolReturnWindow>;
 };
 
-/** Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
+/** Finalized observation at or up to eight hours before a daily target, or less than a day where the subnet's epochs are that far apart. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
 export type PoolPerformanceSample = {
   __typename?: 'PoolPerformanceSample';
   alpha?: Maybe<Scalars['String']['output']>;
@@ -6683,6 +6685,8 @@ export type PoolReturnWindow = {
   reasons: Array<Scalars['String']['output']>;
   samples_observed: Scalars['Int']['output'];
   start_block?: Maybe<Scalars['Int']['output']>;
+  /** How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start. */
+  start_early_hours?: Maybe<Scalars['Float']['output']>;
   tao_return?: Maybe<Scalars['Float']['output']>;
   tao_usd_return?: Maybe<Scalars['Float']['output']>;
   usd_return?: Maybe<Scalars['Float']['output']>;
@@ -10217,6 +10221,8 @@ export type ScreenedSubnet = {
   delegation_coverage?: Maybe<Scalars['Float']['output']>;
   /** Epoch the delegation returns start at. */
   delegation_from_block?: Maybe<Scalars['Int']['output']>;
+  /** How many hours before the asked start the delegation returns begin. Under 8, or under 24 for a subnet whose epochs are up to a day apart. */
+  delegation_start_early_hours?: Maybe<Scalars['Float']['output']>;
   /** delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction. */
   delegation_tao_return?: Maybe<Scalars['Float']['output']>;
   /** Epoch the delegation returns end at. */
@@ -19417,6 +19423,7 @@ export type DelegationSubnetResolvers<ContextType = GqlContext, ParentType exten
   registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   samples_observed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   start?: Resolver<Maybe<ResolversTypes['DelegationMark']>, ParentType, ContextType>;
+  start_early_hours?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   validators?: Resolver<Maybe<ResolversTypes['SubnetDelegationReturn']>, ParentType, ContextType>;
 }>;
@@ -20930,6 +20937,7 @@ export type PoolReturnWindowResolvers<ContextType = GqlContext, ParentType exten
   reasons?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   samples_observed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   start_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  start_early_hours?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -22023,6 +22031,7 @@ export type ScreenedSubnetResolvers<ContextType = GqlContext, ParentType extends
   delegation_alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  delegation_start_early_hours?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_to_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   delegation_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;

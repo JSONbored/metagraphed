@@ -47,6 +47,13 @@ export const ScreenedSubnetSchema = z
     sampled_from: z.string().nullable(),
     delegation_from_block: block("Epoch the delegation returns start at."),
     delegation_to_block: block("Epoch the delegation returns end at."),
+    delegation_start_early_hours: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        "How many hours before the asked start the delegation returns begin. Under 8, or under 24 for a subnet whose epochs are up to a day apart.",
+      ),
     metagraph_block: block(
       "Metagraph behind owner_emission_share: the last block it changed at.",
     ),

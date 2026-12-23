@@ -17,6 +17,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { API_BASE } from "@/lib/metagraphed/config";
 import { downloadCsvFromUrl } from "@/lib/metagraphed/csv-export";
+import { earlyStart } from "@/lib/metagraphed/delegation-window";
 import { DEFINITIONS } from "@/lib/metagraphed/definitions";
 import {
   formatAbsoluteTime,
@@ -286,7 +287,7 @@ function SavedScreens({ search }: { search: ScreenerSearch }) {
 }
 
 /** One subnet across every period, and why any of its cells are blank. */
-function RowDetail({ row }: { row: ScreenedSubnet }) {
+function RowDetail({ row, days }: { row: ScreenedSubnet; days: number }) {
   const missing = missingReasons(row);
   return (
     <div className="grid min-w-0 gap-3 whitespace-normal text-11">
@@ -310,7 +311,7 @@ function RowDetail({ row }: { row: ScreenedSubnet }) {
           : `Market figures start at block ${formatNumber(row.sampled_from_block)}, ${formatAbsoluteTime(row.sampled_from)}.`}
         {row.delegation_from_block === null
           ? null
-          : ` Delegation runs from epoch block ${formatNumber(row.delegation_from_block)} to ${formatNumber(row.delegation_to_block)}.`}
+          : ` Delegation runs from epoch block ${formatNumber(row.delegation_from_block)} to ${formatNumber(row.delegation_to_block)}.${earlyStart(row.delegation_start_early_hours, days)}`}
         {row.last_push_at ? ` Last push ${formatAbsoluteTime(row.last_push_at)}.` : null}
         {row.endpoints_checked_at
           ? ` Endpoints checked ${formatAbsoluteTime(row.endpoints_checked_at)}.`
@@ -458,7 +459,7 @@ export function ScreenerPage() {
                   sort={sort ? { key: sort, dir: search.order } : null}
                   onSort={(next) => update({ sort: next?.key ?? "", order: next?.dir ?? "desc" })}
                   paginate={false}
-                  expand={(row) => <RowDetail row={row} />}
+                  expand={(row) => <RowDetail row={row} days={data!.window_days} />}
                   link={RouterLink}
                   source="subnet-screener"
                   storageKey="subnet-screener-columns"

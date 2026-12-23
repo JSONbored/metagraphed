@@ -11925,7 +11925,7 @@ export interface components {
             detail?: string;
             reason: string;
         };
-        /** @description One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price. */
+        /** @description One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target, or less than a day where the subnet's epochs are that far apart, and each price at most two hours older. An index reading without quorum has no USD price. */
         DelegationMark: {
             block_number: number;
             captured_at: string;
@@ -11999,6 +11999,8 @@ export interface components {
             samples_observed: number;
             /** @description The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid. */
             start: components["schemas"]["DelegationMark"] | null;
+            /** @description How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start. */
+            start_early_hours: number | null;
             /** @description Change in USD per TAO. A fraction, 0.01 meaning 1%. */
             tao_usd_return: number | null;
             /** @description Null when one hotkey was asked for. */
@@ -14410,7 +14412,7 @@ export interface components {
             samples: components["schemas"]["PoolPerformanceSample"][];
             windows: components["schemas"]["PoolReturnWindow"][];
         };
-        /** @description Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
+        /** @description Finalized observation at or up to eight hours before a daily target, or less than a day where the subnet's epochs are that far apart. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
         PoolPerformanceSample: {
             alpha: string | null;
             block_number: number;
@@ -14439,6 +14441,8 @@ export interface components {
             reasons: string[];
             samples_observed: number;
             start_block: number | null;
+            /** @description How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start. */
+            start_early_hours: number | null;
             tao_return: number | null;
             tao_usd_return: number | null;
             usd_return: number | null;
@@ -14884,7 +14888,7 @@ export interface components {
             pagination?: components["schemas"]["PaginationMeta"];
             /** @description Real publish time from the KV latest pointer, distinct from generated_at. Null before the first publish or when the control KV is unbound. */
             published_at?: string | null;
-            /** @description Where the figures come from, several joined by +. Among them: chain-state, chain-events, chain-extrinsics, economics (the economics capture), registry, tao-usd (the TAO/USD index), live-cron-prober (endpoint probes) and rpc-proxy. */
+            /** @description Where the figures come from, several joined by +, such as chain-state+chain-events. */
             source?: string;
             /** @description Present ONLY when the served artifact was built under an older contract than the live one (serve-time drift, #1001) — the body may predate a schema change. Mirrored on the x-metagraph-stale-contract response header for monitoring. */
             stale_contract?: {
@@ -15807,6 +15811,8 @@ export interface components {
             delegation_coverage: number | null;
             /** @description Epoch the delegation returns start at. */
             delegation_from_block: number | null;
+            /** @description How many hours before the asked start the delegation returns begin. Under 8, or under 24 for a subnet whose epochs are up to a day apart. */
+            delegation_start_early_hours: number | null;
             /** @description delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction. */
             delegation_tao_return: number | null;
             /** @description Epoch the delegation returns end at. */
@@ -37933,6 +37939,7 @@ export interface operations {
                      *               "usd_at": "2026-06-01T00:00:00.000Z",
                      *               "usd_per_tao": "example"
                      *             },
+                     *             "start_early_hours": 0.5,
                      *             "tao_usd_return": 0.5,
                      *             "validators": {
                      *               "alpha_coverage": 0.5,
@@ -42013,6 +42020,7 @@ export interface operations {
                      *             "delegation_alpha_return": 0.5,
                      *             "delegation_coverage": 0.5,
                      *             "delegation_from_block": 5000000,
+                     *             "delegation_start_early_hours": 0.5,
                      *             "delegation_tao_return": 0.5,
                      *             "delegation_to_block": 5000000,
                      *             "delegation_usd_return": 0.5,
@@ -42103,8 +42111,8 @@ export interface operations {
                         data?: components["schemas"]["SubnetScreenerArtifact"];
                     };
                     /**
-                     * @example netuid,name,symbol,registered_at_block,owner_coldkey,sampled_from_block,sampled_from,delegation_from_block,delegation_to_block,metagraph_block,last_push_at,endpoints_checked_at,alpha_price_tao,price_return_tao,price_return_usd,max_drawdown,volatility,downside_deviation,delegation_alpha_return,delegation_tao_return,delegation_usd_return,delegation_coverage,net_flow_tao,flow_acceleration_tao,volume_tao,turnover,pool_tao,exit_price_impact,exit_cost,tao_emission_share,tao_emission_per_day,alpha_supply_growth,alpha_burned,alpha_recycled,miner_burned_fraction,owner_cut_alpha,owner_emission_share,validators,validator_hhi,validator_hhi_change,top_validator_share,registration_age_days,owner_changes,deregistration_rank,immunity_days_left,days_since_push,commits_13w,endpoints_probed,endpoints_ok_share,missing
-                     *     7,Sample,,9500000,5Coldkey_sample,,,,,,,,0.0125,,,,,,,,,,,,,,3120.5,,,,,,,,,,,,,,,,,,,,,,,"[{""reason"":""registered_after_window_start"",""metrics"":[""price_return_tao""]}]"
+                     * @example netuid,name,symbol,registered_at_block,owner_coldkey,sampled_from_block,sampled_from,delegation_from_block,delegation_to_block,delegation_start_early_hours,metagraph_block,last_push_at,endpoints_checked_at,alpha_price_tao,price_return_tao,price_return_usd,max_drawdown,volatility,downside_deviation,delegation_alpha_return,delegation_tao_return,delegation_usd_return,delegation_coverage,net_flow_tao,flow_acceleration_tao,volume_tao,turnover,pool_tao,exit_price_impact,exit_cost,tao_emission_share,tao_emission_per_day,alpha_supply_growth,alpha_burned,alpha_recycled,miner_burned_fraction,owner_cut_alpha,owner_emission_share,validators,validator_hhi,validator_hhi_change,top_validator_share,registration_age_days,owner_changes,deregistration_rank,immunity_days_left,days_since_push,commits_13w,endpoints_probed,endpoints_ok_share,missing
+                     *     7,Sample,,9500000,5Coldkey_sample,,,,,,,,,0.0125,,,,,,,,,,,,,,3120.5,,,,,,,,,,,,,,,,,,,,,,,"[{""reason"":""registered_after_window_start"",""metrics"":[""price_return_tao""]}]"
                      */
                     "text/csv": string;
                 };
@@ -56711,6 +56719,7 @@ export interface operations {
                      *               ],
                      *               "samples_observed": 1,
                      *               "start_block": 5000000,
+                     *               "start_early_hours": 0.5,
                      *               "tao_return": 0.5,
                      *               "tao_usd_return": 0.5,
                      *               "usd_return": 0.5

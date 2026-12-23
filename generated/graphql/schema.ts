@@ -2383,6 +2383,11 @@ type ScreenedSubnet {
   """Epoch the delegation returns end at."""
   delegation_to_block: Int
 
+  """
+  How many hours before the asked start the delegation returns begin. Under 8, or under 24 for a subnet whose epochs are up to a day apart.
+  """
+  delegation_start_early_hours: Float
+
   """Metagraph behind owner_emission_share: the last block it changed at."""
   metagraph_block: Int
 
@@ -2857,6 +2862,11 @@ type DelegationSubnet {
   start: DelegationMark
 
   """
+  How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start.
+  """
+  start_early_hours: Float
+
+  """
   The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet.
   """
   end: DelegationMark!
@@ -2875,7 +2885,7 @@ type DelegationSubnet {
 }
 
 """
-One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price.
+One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target, or less than a day where the subnet's epochs are that far apart, and each price at most two hours older. An index reading without quorum has no USD price.
 """
 type DelegationMark {
   days_ago: Int!
@@ -5270,7 +5280,7 @@ type PoolPerformance {
 }
 
 """
-Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price.
+Finalized observation at or up to eight hours before a daily target, or less than a day where the subnet's epochs are that far apart. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price.
 """
 type PoolPerformanceSample {
   days_ago: Int!
@@ -5299,6 +5309,11 @@ type PoolReturnWindow {
   days: Int!
   samples_observed: Int!
   start_block: Int
+
+  """
+  How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start.
+  """
+  start_early_hours: Float
   end_block: Int!
   alpha_return: Float
   alpha_price_return: Float

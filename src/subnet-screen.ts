@@ -14,6 +14,7 @@ import {
   dailyRisk,
   poolPerformance,
   priceChange,
+  startEarlyHours,
 } from "./alpha-pool-performance.ts";
 import {
   aggregateReturns,
@@ -703,6 +704,9 @@ function screenRows(
       sampled_from: context.start?.observed_at ?? null,
       delegation_from_block: context.delegated?.start?.block_number ?? null,
       delegation_to_block: context.delegated?.end.block_number ?? null,
+      delegation_start_early_hours: context.delegated?.start
+        ? startEarlyHours(context.delegated.start, context.delegated.end, days)
+        : null,
       metagraph_block: subnet.metagraph_block,
       last_push_at: text(entry?.github_last_push_at),
       endpoints_checked_at: text(context.health?.last_checked),
