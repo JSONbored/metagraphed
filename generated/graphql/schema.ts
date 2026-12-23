@@ -11192,7 +11192,7 @@ type BasketFundLife {
 }
 
 """
-A subnet's insider score under method insider-v1, with every factor behind it.
+A subnet's insider score under method insider-v2, with every factor behind it.
 """
 type SubnetInsiderScore {
   schema_version: Int!
@@ -11216,6 +11216,11 @@ type SubnetInsiderScore {
   """The share of the method's weight that is measured."""
   coverage: Float
   withheld_reason: String
+
+  """
+  Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.
+  """
+  notices: [String!]!
   factors: [InsiderScoreFactor!]!
   cannot_see: [String!]!
 }
@@ -11242,6 +11247,11 @@ type InsiderScoreFactor {
 
   """The value interpolated between the anchors; null when unmeasured."""
   points: Float
+
+  """
+  The measured facts behind the value in one sentence, where the signal states them; else null.
+  """
+  detail: String
 }
 
 """
@@ -11301,6 +11311,11 @@ type InsiderScoreHistoryPoint {
   """The share of the method's weight measured that day."""
   coverage: Float!
 
+  """
+  Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.
+  """
+  notices: [String!]!
+
   """Each signal's measured value that day by id, null when unmeasured."""
   values: JSON!
 }
@@ -11341,6 +11356,11 @@ type ChainInsiderScoreEntry {
 
   """The share of the method's weight measured."""
   coverage: Float!
+
+  """
+  Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.
+  """
+  notices: [String!]!
 }
 
 """
@@ -11403,15 +11423,20 @@ type InsiderSignal {
   missing: String
 
   """
-  The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20.
+  The accounts behind the value at the newest epoch, the largest part first; at most 20. Owner-linked, except for D4, D5 and D6, whose accounts need no link to the owner.
   """
   evidence: [InsiderSignalEvidence!]!
 
   """Supporting measurements, each with its unit."""
   figures: [InsiderSignalFigure!]!
+
+  """
+  The measured facts behind the value in one sentence, where the signal states them; else null.
+  """
+  detail: String
 }
 
-"""One owner-linked account behind a signal's value."""
+"""One account behind a signal's value."""
 type InsiderSignalEvidence {
   coldkey: String!
   hotkey: String
@@ -11496,12 +11521,12 @@ type SubnetConcentrationRank {
   uids_per_entity: Float
 
   """
-  Non-validator UIDs on this subnet's current metagraph, the burn sink excluded (#11094/#11098). The number every leaderboard calls 'miners'.
+  Miner UIDs on this subnet's current metagraph: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive (#11094/#11098). Close to the number every leaderboard calls 'miners'.
   """
   miner_uid_count: Int
 
   """
-  How many of them carry emission right now. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in \`miner_earnings.earning_miner_count\` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now.
+  How many of them are paid miner incentive right now; 0 where the subnet's split gives miners nothing. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in \`miner_earnings.earning_miner_count\` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now.
   """
   earning_miner_count: Int
 

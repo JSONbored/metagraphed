@@ -3070,6 +3070,8 @@ export type ChainInsiderScoreEntry = {
   /** The share of the method's weight measured. */
   coverage: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
+  /** Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
+  notices: Array<Scalars['String']['output']>;
   observed_block: Scalars['Int']['output'];
   /** Position among the scored subnets, 1 the highest; null when the score is withheld. */
   rank?: Maybe<Scalars['Int']['output']>;
@@ -5736,6 +5738,8 @@ export type IndexerLagWindow = {
 /** One scored signal of the method. */
 export type InsiderScoreFactor = {
   __typename?: 'InsiderScoreFactor';
+  /** The measured facts behind the value in one sentence, where the signal states them; else null. */
+  detail?: Maybe<Scalars['String']['output']>;
   group?: Maybe<Scalars['String']['output']>;
   /** The anchor at or above which the factor scores 1. */
   high: Scalars['Float']['output'];
@@ -5759,6 +5763,8 @@ export type InsiderScoreHistoryPoint = {
   /** The share of the method's weight measured that day. */
   coverage: Scalars['Float']['output'];
   day: Scalars['String']['output'];
+  /** Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
+  notices: Array<Scalars['String']['output']>;
   /** The newest epoch the day's signals were read at. */
   observed_block: Scalars['Int']['output'];
   /** True when the day carries the previous day's block: not an independent reading, so an unchanged score may simply not have been re-measured. */
@@ -5779,9 +5785,11 @@ export type InsiderSignal = {
   basis: Scalars['String']['output'];
   /** The newest epoch's figure when the value is a window's; else null. */
   current?: Maybe<Scalars['Float']['output']>;
+  /** The measured facts behind the value in one sentence, where the signal states them; else null. */
+  detail?: Maybe<Scalars['String']['output']>;
   /** True for a signal the method shows but never scores. */
   display_only: Scalars['Boolean']['output'];
-  /** The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20. */
+  /** The accounts behind the value at the newest epoch, the largest part first; at most 20. Owner-linked, except for D4, D5 and D6, whose accounts need no link to the owner. */
   evidence: Array<InsiderSignalEvidence>;
   /** Supporting measurements, each with its unit. */
   figures: Array<InsiderSignalFigure>;
@@ -5798,7 +5806,7 @@ export type InsiderSignal = {
   window_days?: Maybe<Scalars['Int']['output']>;
 };
 
-/** One owner-linked account behind a signal's value. */
+/** One account behind a signal's value. */
 export type InsiderSignalEvidence = {
   __typename?: 'InsiderSignalEvidence';
   coldkey: Scalars['String']['output'];
@@ -10430,7 +10438,7 @@ export type SubnetConcentrationHistoryPoint = {
 
 export type SubnetConcentrationRank = {
   __typename?: 'SubnetConcentrationRank';
-  /** How many of them carry emission right now. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in `miner_earnings.earning_miner_count` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now. */
+  /** How many of them are paid miner incentive right now; 0 where the subnet's split gives miners nothing. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in `miner_earnings.earning_miner_count` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now. */
   earning_miner_count?: Maybe<Scalars['Int']['output']>;
   /** Distinct reported coldkeys plus one group per UID with no reported coldkey (controlling account). A person can control several coldkeys. */
   entity_count: Scalars['Int']['output'];
@@ -10444,7 +10452,7 @@ export type SubnetConcentrationRank = {
   hhi_normalized?: Maybe<Scalars['Float']['output']>;
   /** Number of positive entries in this distribution. The lens determines what each entry represents. */
   holders?: Maybe<Scalars['Int']['output']>;
-  /** Non-validator UIDs on this subnet's current metagraph, the burn sink excluded (#11094/#11098). The number every leaderboard calls 'miners'. */
+  /** Miner UIDs on this subnet's current metagraph: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive (#11094/#11098). Close to the number every leaderboard calls 'miners'. */
   miner_uid_count?: Maybe<Scalars['Int']['output']>;
   /** Minimum number of entries whose combined share strictly exceeds 50%. */
   nakamoto_coefficient?: Maybe<Scalars['Int']['output']>;
@@ -11277,7 +11285,7 @@ export type SubnetIndexEntryAlsoOn = {
   network?: Maybe<Scalars['String']['output']>;
 };
 
-/** A subnet's insider score under method insider-v1, with every factor behind it. */
+/** A subnet's insider score under method insider-v2, with every factor behind it. */
 export type SubnetInsiderScore = {
   __typename?: 'SubnetInsiderScore';
   /** Under 25, 25 to 50, 50 to 75, 75 and over. */
@@ -11289,6 +11297,8 @@ export type SubnetInsiderScore = {
   factors: Array<InsiderScoreFactor>;
   method: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
+  /** Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
+  notices: Array<Scalars['String']['output']>;
   observed_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   /** The weight-averaged points of the measured factors times 100; null when withheld. */
@@ -17801,6 +17811,7 @@ export type ChainInsiderScoreEntryResolvers<ContextType = GqlContext, ParentType
   band?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coverage?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  notices?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   rank?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   score?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -19731,6 +19742,7 @@ export type IndexerLagWindowResolvers<ContextType = GqlContext, ParentType exten
 }>;
 
 export type InsiderScoreFactorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['InsiderScoreFactor'] = ResolversParentTypes['InsiderScoreFactor']> = ResolversObject<{
+  detail?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   group?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   high?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -19746,6 +19758,7 @@ export type InsiderScoreHistoryPointResolvers<ContextType = GqlContext, ParentTy
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coverage?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  notices?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   repeats_previous_observation?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   score?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -19757,6 +19770,7 @@ export type InsiderScoreHistoryPointResolvers<ContextType = GqlContext, ParentTy
 export type InsiderSignalResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['InsiderSignal'] = ResolversParentTypes['InsiderSignal']> = ResolversObject<{
   basis?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   current?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  detail?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   display_only?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   evidence?: Resolver<Array<ResolversTypes['InsiderSignalEvidence']>, ParentType, ContextType>;
   figures?: Resolver<Array<ResolversTypes['InsiderSignalFigure']>, ParentType, ContextType>;
@@ -22220,6 +22234,7 @@ export type SubnetInsiderScoreResolvers<ContextType = GqlContext, ParentType ext
   factors?: Resolver<Array<ResolversTypes['InsiderScoreFactor']>, ParentType, ContextType>;
   method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  notices?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   score?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
