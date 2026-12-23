@@ -17,15 +17,33 @@
 //
 // One subnet's day is loadSubnetInsiderSignals -- the same owner links,
 // signal inputs and lever reads GET /subnets/{netuid}/insider-signals serves
-// -- reduced to each signal's id, group and value. Subnets are read a few at
-// a time so a daily pass does not take the pool from the serving reads.
+// -- reduced to each signal's id, group and value. Subnets are read one at a
+// time so a daily pass does not take the pool from the serving reads.
 //
-// ## Why the writes are guarded rather than trusted
+// ## Each row is written as it is read, and a day is finished, never redone
 //
-// A pass that reads only part of the network is not a quiet day. Below
-// INSIDER_DAILY_COVERAGE_FLOOR subnets nothing is written and the lane's
-// verdict says why, and the upsert only replaces a day's row from a block at
-// least as new as the one stored.
+// A pass used to write every row in one statement at its end. On 2026-12-23
+// its reads slowed to 12 s each, the scheduler's 840 s deadline passed, and the
+// pass read on for 25 minutes with nothing stored: a restart would have lost
+// the day, and a day is measured on that day or never. So each subnet's row is
+// written when it is read, the pass stops after the subnet it is on when its
+// signal is aborted (the deadline, or a shutdown), and every pass starts from
+// the rows its day already holds. The hourly ticks after the daily one read
+// what is still missing (insiderDailyFillDue) and cost two small reads when
+// nothing is.
+//
+// ## Why a reader never ranks half a day
+//
+// The network ranking serves the newest WHOLE day (loadInsiderScoresLatest):
+// one holding nearly as many subnets as the fullest of the days just before
+// it. While a day is being written, or after a pass that stopped early, the
+// ranking stays on the day before. One subnet's own series shows its new point
+// as soon as it is written.
+//
+// A pass that reads only part of the network is not a quiet day either. Below
+// INSIDER_DAILY_COVERAGE_FLOOR subnets the lane's verdict is stale and says
+// why, and the upsert only replaces a day's row from a block at least as new
+// as the one stored.
 
 import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
@@ -52,19 +70,24 @@ export const SUBNET_INSIDER_DAILY_LANE = "subnet-insider-daily";
 
 export const SUBNET_INSIDER_DAILY_TABLE = "subnet_insider_daily";
 
-/** The fewest subnets a pass must read before it writes. Mainnet has run
- * 128-129 subnets; a pass under 100 read part of the network. */
+/** The fewest subnets a day must hold for its pass to be ok. Mainnet has run
+ * 128-142 subnets; a day under 100 holds part of the network. */
 export const INSIDER_DAILY_COVERAGE_FLOOR = 100;
 
-/** Subnets read at once: one. Each read is the live route's, and one read
- * runs several statements in parallel (the owner links, the inputs, then the
- * levers). Three at once, beside the deregistration lane on the same tick,
- * held every one of the process pool's 16 slots: on 2026-12-07 at 05:17Z the
- * refusal named this cron as the holder of all 16 (`pg-admission-refused`,
- * `holders: {"cron api 17 5 * * *": 16}`), and 132 of 134 reads were refused.
- * A read takes under a second, so one at a time finishes the pass in about
- * two minutes and leaves the pool to everything else. */
-export const INSIDER_DAILY_READ_CONCURRENCY = 1;
+/** How full a day must be to be ranked, in percent of the fullest of the
+ * days within a week before it: all but a few of about 142, since a subnet or
+ * two can dissolve in between and a pass can leave one unread. */
+export const INSIDER_DAILY_WHOLE_PERCENT = 95;
+
+/** The first UTC hour whose hourly tick reads what the day's pass left. The
+ * pass starts at 05:17 and its deadline is 05:31. */
+export const INSIDER_DAILY_FILL_FROM_HOUR = 6;
+
+/** Whether an hourly tick is one that finishes the day's rows: any after the
+ * daily pass, never one before it, which would start the day early. */
+export function insiderDailyFillDue(scheduledTime: number): boolean {
+  return new Date(scheduledTime).getUTCHours() >= INSIDER_DAILY_FILL_FROM_HOUR;
+}
 
 /** The pauses before each re-read of the subnets a pass could not read.
  *
@@ -165,31 +188,23 @@ export interface InsiderDailyDeps {
   laneHealthDb?: LaneHealthDb | null;
   now?: () => number;
   coverageFloor?: number;
-  /** The pauses before each re-read; INSIDER_DAILY_RETRY_WAITS_MS by default. */
+  /** The pauses before each re-read; INSIDER_DAILY_RETRY_WAITS_MS by default,
+   * none for a fill, whose next tick is an hour away. */
   retryWaitsMs?: readonly number[];
   sleep?: (ms: number) => Promise<void>;
+  /** Aborted at the scheduler's deadline or a shutdown: the pass stops after
+   * the subnet it is on. */
+  signal?: AbortSignal;
+  /** An hourly tick after the day's pass. It reads only what the day still
+   * lacks, and leaves the lane's verdict alone when that is nothing. */
+  fill?: boolean;
 }
 
-/** Each item through `fn`, at most `limit` at once, in input order. */
-async function boundedMap<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      out[index] = await fn(items[index]!);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, worker),
-  );
-  return out;
-}
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+/** The subnets a day already holds a row for. */
+const HELD_SQL = `SELECT netuid FROM ${SUBNET_INSIDER_DAILY_TABLE} WHERE snapshot_date = $1`;
 
 /**
  * One pass. Returns a summary rather than throwing: a capture lane that could
@@ -203,8 +218,11 @@ export async function runSubnetInsiderDailyLane(
   const floor = deps.coverageFloor ?? INSIDER_DAILY_COVERAGE_FLOOR;
   const capturedAt = now();
   const snapshotDate = new Date(capturedAt).toISOString().slice(0, 10);
+  // A fill has a verdict only once it knows the day lacks something.
+  let reports = deps.fill !== true;
 
   const record = async (verdict: "ok" | "stale", detail: string) => {
+    if (!reports) return;
     await recordLaneVerdict(laneHealthStore(env, deps.laneHealthDb), {
       lane: SUBNET_INSIDER_DAILY_LANE,
       verdict,
@@ -214,16 +232,15 @@ export async function runSubnetInsiderDailyLane(
     });
   };
 
-  const sql =
-    deps.sql ??
-    selectedNativeWriteRunner(env, SUBNET_INSIDER_DAILY_LANE) ??
-    null;
-  if (!sql?.unsafe) {
-    await record("stale", "no store bound");
-    return { ok: false, reason: "no_store_bound" };
-  }
-
   try {
+    const sql =
+      deps.sql ??
+      selectedNativeWriteRunner(env, SUBNET_INSIDER_DAILY_LANE) ??
+      null;
+    if (!sql?.unsafe) {
+      await record("stale", "no store bound");
+      return { ok: false, reason: "no_store_bound" };
+    }
     const listed = deps.netuids
       ? await deps.netuids()
       : ((await selectedSubnetStateStore(env)?.burnOwners())?.map(
@@ -235,66 +252,89 @@ export async function runSubnetInsiderDailyLane(
     }
     // Root holds no owner-linked set to measure.
     const netuids = [...new Set(listed)].filter((netuid) => netuid > 0);
+    const rows = (await sql.unsafe(HELD_SQL, [snapshotDate])) as Row[];
+    const held = new Set(rows.map((row) => Number(row.netuid)));
+    let unread = netuids.filter((netuid) => !held.has(netuid));
+    if (deps.fill && unread.length === 0)
+      return { ok: true, reason: "day_complete", snapshot_date: snapshotDate };
+    reports = true;
+
     const read =
       deps.read ?? ((netuid: number) => loadSubnetInsiderSignals(env, netuid));
-    const readRow = async (netuid: number) => {
-      const subnet = await read(netuid);
-      return subnet
-        ? insiderDailyRow(netuid, subnet, snapshotDate, capturedAt)
-        : null;
+    const stopped = () => deps.signal?.aborted === true;
+    let failure = "";
+    // One subnet at a time. Each read is the live route's, and one read runs
+    // several statements in parallel (the owner links, the inputs, then the
+    // levers). Three at once, beside the deregistration lane on the same tick,
+    // held every one of the process pool's 16 slots: on 2026-12-07 at 05:17Z
+    // the refusal named this cron as the holder of all 16
+    // (`pg-admission-refused`, `holders: {"cron api 17 5 * * *": 16}`), and 132
+    // of 134 reads were refused. A read takes under a second, so one at a time
+    // finishes the pass in about two minutes and leaves the pool to everything
+    // else. Returns the subnets still without a row.
+    const readAll = async (pending: readonly number[]): Promise<number[]> => {
+      const left: number[] = [];
+      failure = "";
+      for (const netuid of pending) {
+        if (stopped()) {
+          left.push(netuid);
+          continue;
+        }
+        let subnet: InsiderSignalsReads | null = null;
+        try {
+          subnet = await read(netuid);
+        } catch (error) {
+          failure = `; subnet ${netuid}: ${messageOf(error)}`;
+        }
+        if (subnet === null) {
+          left.push(netuid);
+          continue;
+        }
+        // A failed write ends the pass: the reads after it would be lost too.
+        await sql.unsafe(
+          insiderDailyUpsertSql(1),
+          insiderDailyBinds([
+            insiderDailyRow(netuid, subnet, snapshotDate, capturedAt),
+          ]),
+        );
+      }
+      return left;
     };
-    const reads = await boundedMap(
-      netuids,
-      INSIDER_DAILY_READ_CONCURRENCY,
-      readRow,
-    );
+
+    unread = await readAll(unread);
     const sleep = deps.sleep ?? pause;
-    for (const wait of deps.retryWaitsMs ?? INSIDER_DAILY_RETRY_WAITS_MS) {
-      const unread = reads.flatMap((row, index) =>
-        row === null ? [index] : [],
-      );
-      if (unread.length === 0) break;
-      await sleep(wait);
-      const again = await boundedMap(
-        unread.map((index) => netuids[index]!),
-        INSIDER_DAILY_READ_CONCURRENCY,
-        readRow,
-      );
-      unread.forEach((index, at) => {
-        reads[index] = again[at]!;
-      });
+    const waits =
+      deps.retryWaitsMs ?? (deps.fill ? [] : INSIDER_DAILY_RETRY_WAITS_MS);
+    const aborted = new Promise<void>((resolve) => {
+      deps.signal?.addEventListener("abort", () => resolve(), { once: true });
+    });
+    for (const wait of waits) {
+      if (unread.length === 0 || stopped()) break;
+      await Promise.race([sleep(wait), aborted]);
+      unread = await readAll(unread);
     }
-    const rows = reads.filter((row): row is InsiderDailyRow => row !== null);
-    if (rows.length < floor) {
-      await record(
-        "stale",
-        `partial: ${rows.length} of ${netuids.length} subnet(s) read, under the ${floor} floor -- nothing written`,
-      );
-      return {
-        ok: false,
-        reason: "partial_coverage",
-        captured: rows.length,
-        listed: netuids.length,
-      };
-    }
-    await sql.unsafe(
-      insiderDailyUpsertSql(rows.length),
-      insiderDailyBinds(rows),
-    );
-    await record(
-      "ok",
-      `captured ${rows.length} of ${netuids.length} subnet(s) for ${snapshotDate}`,
-    );
-    return {
-      ok: true,
-      captured: rows.length,
+
+    const captured = netuids.length - unread.length;
+    const wrote = `${captured} of ${netuids.length} subnet(s) written for ${snapshotDate}`;
+    const summary = {
+      captured,
       listed: netuids.length,
       snapshot_date: snapshotDate,
     };
+    if (unread.length > 0 && (stopped() || captured < floor)) {
+      const reason = stopped() ? "stopped" : "partial_coverage";
+      await record(
+        "stale",
+        `${reason}: ${wrote}; the next hourly tick reads the rest${failure}`,
+      );
+      return { ok: false, reason, ...summary };
+    }
+    await record("ok", `${wrote}${failure}`);
+    return { ok: true, ...summary };
   } catch (error) {
-    const reason = String((error as Error)?.message ?? error);
-    await record("stale", `pass failed: ${reason}`);
-    return { ok: false, reason: "pass_failed", detail: reason };
+    const detail = messageOf(error);
+    await record("stale", `pass failed: ${detail}`);
+    return { ok: false, reason: "pass_failed", detail };
   }
 }
 
@@ -330,7 +370,20 @@ export async function loadInsiderScoreHistory(
   }
 }
 
-/** Every subnet's row on the newest day written; null when unreadable. */
+/** The newest whole day: of the days within a week of the newest one, the
+ * latest holding INSIDER_DAILY_WHOLE_PERCENT of the most rows any of those
+ * before it held. The oldest of them has none before it, so a table's first
+ * day is served as it stands. */
+const WHOLE_DAY_SQL =
+  "SELECT d.snapshot_date FROM (SELECT snapshot_date, count(*) AS held, " +
+  "max(count(*)) OVER (ORDER BY snapshot_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS before " +
+  `FROM ${SUBNET_INSIDER_DAILY_TABLE} WHERE snapshot_date >= ` +
+  `(SELECT to_char(max(snapshot_date)::date - 7, 'YYYY-MM-DD') FROM ${SUBNET_INSIDER_DAILY_TABLE}) ` +
+  "GROUP BY snapshot_date) d " +
+  `WHERE d.held * 100 >= COALESCE(d.before, 0) * ${INSIDER_DAILY_WHOLE_PERCENT} ` +
+  "ORDER BY d.snapshot_date DESC LIMIT 1";
+
+/** Every subnet's row on the newest whole day; null when unreadable. */
 export async function loadInsiderScoresLatest(
   db: InsiderDailyDb | null | undefined,
 ): Promise<Row[] | null> {
@@ -338,7 +391,7 @@ export async function loadInsiderScoresLatest(
   try {
     return await db.query<Row>(
       `SELECT ${READ_COLUMNS} FROM ${SUBNET_INSIDER_DAILY_TABLE}` +
-        ` WHERE snapshot_date = (SELECT max(snapshot_date) FROM ${SUBNET_INSIDER_DAILY_TABLE})` +
+        ` WHERE snapshot_date = (${WHOLE_DAY_SQL})` +
         " ORDER BY netuid ASC",
     );
   } catch {
