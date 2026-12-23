@@ -600,6 +600,10 @@ import {
   answerHeadersPending,
   answerHeadersRepair,
 } from "../src/chain-core-headers.ts";
+import {
+  answerReceiptsPending,
+  answerReceiptsRepair,
+} from "../src/chain-core-evm-receipts.ts";
 import { buildAccountPositionHistory } from "../src/account-position-history.ts";
 import {
   createUnkeyKey,
@@ -1304,10 +1308,39 @@ async function handleChainDetailSyncHead(request: Request, env: DataApiEnv) {
 // token as the sync it repairs, since it is the same producer on the same
 // trust boundary; the logic is src/chain-core-headers.ts.
 async function handleChainDetailHeaders(request: Request, env: DataApiEnv) {
+  return handleChainDetailRepair(
+    request,
+    env,
+    answerHeadersPending,
+    answerHeadersRepair,
+  );
+}
+
+// --- GET|POST /api/v1/internal/chain-detail-sync/evm-receipts (0150) --------
+//
+// The chain core's EVM receipt repair, on the same terms: the held blocks
+// with a transaction whose receipt is unread, and the producer's receipts for
+// them. The logic is src/chain-core-evm-receipts.ts.
+async function handleChainDetailEvmReceipts(request: Request, env: DataApiEnv) {
+  return handleChainDetailRepair(
+    request,
+    env,
+    answerReceiptsPending,
+    answerReceiptsRepair,
+  );
+}
+
+/** A repair route: GET a page of what is missing, POST what fills it. */
+async function handleChainDetailRepair(
+  request: Request,
+  env: DataApiEnv,
+  pending: typeof answerHeadersPending,
+  repair: typeof answerHeadersRepair,
+) {
   const denied = chainDetailSyncAuth(request, env);
   if (denied) return denied;
   if (request.method === "GET") {
-    const answer = await answerHeadersPending(env, new URL(request.url));
+    const answer = await pending(env, new URL(request.url));
     return writeJson(answer.body, answer.status);
   }
   let raw: string | null;
@@ -1329,7 +1362,7 @@ async function handleChainDetailHeaders(request: Request, env: DataApiEnv) {
   } catch {
     return writeJson({ error: "body must be JSON" }, 400);
   }
-  const answer = await answerHeadersRepair(env, parsed);
+  const answer = await repair(env, parsed);
   return writeJson(answer.body, answer.status);
 }
 
@@ -8522,6 +8555,12 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/chain-detail-sync/headers"
     ) {
       return handleChainDetailHeaders(request, env);
+    }
+    if (
+      (request.method === "GET" || request.method === "POST") &&
+      url.pathname === "/api/v1/internal/chain-detail-sync/evm-receipts"
+    ) {
+      return handleChainDetailEvmReceipts(request, env);
     }
     if (
       request.method === "POST" &&

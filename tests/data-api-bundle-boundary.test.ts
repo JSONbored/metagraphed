@@ -672,11 +672,15 @@ describe("data-api's bundle boundary", () => {
     // src/account-portfolio.ts, src/metagraph-neurons.ts and
     // src/validator-operator-directory.ts with its schema. No new module. The
     // ceiling rises by the same 4,633.
+    // The EVM receipt repair route: +8,302 source bytes, the parser and
+    // answers of src/chain-core-evm-receipts.ts (+7,169) and its handler in
+    // workers/data-api.ts (+1,133). Its SQL is the store's, outside this
+    // graph. The ceiling rises by the same 8,302.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_345_260,
+      firstParty < 5_353_562,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
