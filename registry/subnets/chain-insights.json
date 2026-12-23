@@ -1,0 +1,49 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Chain Insights",
+  "netuid": 134,
+  "registered_at_block": 9660010,
+  "schema_version": 1,
+  "slug": "sn-134",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-134-chain-insights-subnet-api",
+      "kind": "subnet-api",
+      "name": "Chain Insights subnet API mechanisms",
+      "notes": "Lists the subnet's mechanisms; the rounds, leaderboard and summary routes hang off each slug. The subnet dashboard reads this API.",
+      "provider": "chain-insights",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": ["https://v2.chain-insights.ai/subnet/dashboard/mining/"],
+      "url": "https://subnet-api.chain-insights.ai/v1/mechanisms"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-134-chain-insights-subnet-api-mcp-chain-insights-ai",
+      "kind": "subnet-api",
+      "name": "Chain Insights Graph service listing",
+      "notes": "Service listing for netuid 134: publisher, MCP endpoint and payment terms. The official client reads it.",
+      "provider": "chain-insights",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/chainswarm/chain-insights/blob/e2fe0c742a42b4ba746c427968f96d2e98f3b390/src/gamma/service.ts"
+      ],
+      "url": "https://mcp.chain-insights.ai/services.json"
+    }
+  ]
+}
