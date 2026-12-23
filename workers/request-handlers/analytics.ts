@@ -116,7 +116,7 @@ import { buildChainRegistrations } from "../../src/chain-registrations.ts";
 import { buildChainDeregistrations } from "../../src/chain-deregistrations.ts";
 import { delegationReturns } from "../../src/delegation-returns.ts";
 import { subnetChanges } from "../../src/subnet-changes.ts";
-import { watchlistChanges, type WatchQuery } from "../../src/watch-changes.ts";
+import { watchlistChanges } from "../../src/watch-changes.ts";
 import {
   buildChainSubnetLifecycle,
   DEFAULT_SUBNET_LIFECYCLE_WINDOW,
@@ -2175,10 +2175,10 @@ export async function handleWatchlistChanges(
     env,
     edgeCacheScope("watchlist-changes", DEFAULT_CHAIN_NETWORK),
     async () => {
-      const result = await watchlistChanges(
-        env,
-        routeQuery(url) as unknown as WatchQuery,
-      );
+      const result = await watchlistChanges(env, {
+        ...routeQuery(url),
+        netuids: routeValue<string>(url, "netuids"),
+      });
       if (result.error) return analyticsQueryError(result.error);
       return envelopeResponse(
         cacheRequest,

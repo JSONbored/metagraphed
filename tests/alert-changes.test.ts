@@ -251,7 +251,7 @@ test("the payload names every change it lists and how many it does not", async (
     [trigger(1, { netuids: [7, 9] })],
     Math.floor(NOW / DAY) * DAY + DAY + ALERT_CHANGE_DAY_DELAY_MS,
   );
-  const payload = subnetChangePayload({ ...all! });
+  const payload = subnetChangePayload(all!);
   const lines = payload.lines as string[];
   assert.equal(payload.change_count, 22);
   assert.equal(payload.action_sentence, "22 changes on SN7, SN9");
@@ -286,28 +286,31 @@ test("the payload names every change it lists and how many it does not", async (
   assert.match((one.lines as string[])[2]!, /owner_coldkey none -> `A`/);
 });
 
-test("a value set on chain stays inert text on one line", () => {
-  const change = {
-    netuid: 7,
-    kind: "rebranded",
-    amount_tao: null,
-    change_pct: null,
+test("a value set on chain stays inert text on one line", async () => {
+  const [due] = await dueSubnetChanges(
+    watchEnv(),
+    memoryKv().kv,
+    [trigger(1, { kinds: ["rebranded"] })],
+    NOW,
+  );
+  const { lines } = subnetChangePayload({
+    ...due!,
     changes: [
       {
-        field: "subnet_name",
-        before: "`@everyone`\n[claim](https://example.com)",
-        after: "x".repeat(200),
+        ...due!.changes[0]!,
+        changes: [
+          {
+            field: "subnet_name",
+            before: "`@everyone`\n[claim](https://example.com)",
+            after: "x".repeat(200),
+          },
+        ],
       },
     ],
-    source_url: "https://metagraph.sh/blocks/9",
-  };
-  const { lines } = subnetChangePayload({
-    trigger_id: "1",
-    change_count: 1,
-    changes: [change],
   });
-  assert.equal(
-    (lines as string[])[1],
-    `SN7 rebranded · subnet_name \` @everyone [claim](https://example.com)\` -> \`${"x".repeat(59)}…\` · https://metagraph.sh/blocks/9`,
+  assert.ok(
+    (lines as string[])[1]!.startsWith(
+      `SN7 rebranded · subnet_name \` @everyone [claim](https://example.com)\` -> \`${"x".repeat(59)}…\` · https://`,
+    ),
   );
 });

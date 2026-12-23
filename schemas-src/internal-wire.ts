@@ -34,6 +34,7 @@
 // the one that drifts is always the validator.
 import { z } from "zod";
 import { netuidSchema } from "./query-params.ts";
+import { WatchChangeSchema } from "./routes/watchlist-changes.ts";
 
 /** A session id as the hubs accept it: present and non-empty. */
 const SessionIdSchema = z.string().min(1);
@@ -341,8 +342,18 @@ export const AlertChangeRecordSchema = z.object({
 export type AlertChangeRecord = z.infer<typeof AlertChangeRecordSchema>;
 
 /** `GET /api/v1/internal/alert-triggers/changes`: what each trigger is owed. */
+const DueSubnetChangesSchema = z.object({
+  trigger_id: z.string(),
+  since: z.string(),
+  until: z.string(),
+  change_count: z.number(),
+  changes: z.array(WatchChangeSchema),
+  // Time no longer readable when the evaluator came back.
+  missed: z.object({ from: z.string(), to: z.string() }).nullable(),
+});
+export type DueSubnetChanges = z.infer<typeof DueSubnetChangesSchema>;
 export const AlertChangesDueResponseSchema = z.object({
-  due: z.array(z.object({ trigger_id: z.string() }).catchall(z.unknown())),
+  due: z.array(DueSubnetChangesSchema),
 });
 
 /**

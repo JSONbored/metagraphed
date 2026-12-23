@@ -2564,8 +2564,18 @@ test("refreshTriggers: the schema establishes the evaluator's fields (#11339)", 
 // --- the subnet-change watch -------------------------------------------------
 
 const CHANGE = {
+  id: "7-owner_changed-9-1",
   netuid: 7,
+  registered_at_block: 1,
   kind: "owner_changed",
+  block: 9,
+  at: "2026-12-21T12:00:00.000Z",
+  evidence: "exact",
+  first_observed_block: null,
+  from_block: null,
+  from_at: null,
+  account: null,
+  counterparty: null,
   amount_tao: null,
   change_pct: null,
   changes: [],

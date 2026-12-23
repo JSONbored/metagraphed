@@ -23,6 +23,7 @@ import {
   AlertChangeRecordSchema,
   type AlertChangeCursor,
   type AlertChangeRecord,
+  type DueSubnetChanges,
 } from "../schemas-src/internal-wire.ts";
 import type { AlertTriggerRow } from "./alert-state-pg.ts";
 import {
@@ -39,7 +40,6 @@ import {
   readWatchChanges,
   selectWatchChanges,
   WATCH_MEASURED_KINDS,
-  type WatchChange,
   type WatchFilter,
   type WatchRead,
 } from "./watch-changes.ts";
@@ -58,16 +58,6 @@ export const ALERT_CHANGE_SEEN_MAX = 1_000;
 const RECORD_TTL_SECONDS = 90 * 86_400;
 
 type Store = Pick<AppKv, "get" | "put">;
-
-export interface DueSubnetChanges {
-  trigger_id: string;
-  since: string;
-  until: string;
-  change_count: number;
-  changes: WatchChange[];
-  /** Time no longer readable when the evaluator came back, or null. */
-  missed: { from: string; to: string } | null;
-}
 
 const recordKey = (id: string) => `alerts:subnet-changes:${id}`;
 const dayOf = (ms: number) => Math.floor(ms / DAY_MS) * DAY_MS;

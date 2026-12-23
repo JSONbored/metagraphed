@@ -1,7 +1,7 @@
 // What a subnet-change alert says. One payload for every channel: a webhook
 // receives the changes whole, a chat or an email one line each, a push the
 // sentence.
-import type { DueSubnetChanges } from "./alert-changes.ts";
+import type { DueSubnetChanges } from "../schemas-src/internal-wire.ts";
 import type { WatchChange } from "./watch-changes.ts";
 
 /** The most lines a chat message lists. */
@@ -44,9 +44,8 @@ function line(change: WatchChange): string {
 }
 
 export function subnetChangePayload(
-  row: { trigger_id: string } & Record<string, unknown>,
+  due: DueSubnetChanges,
 ): Record<string, unknown> {
-  const due = row as unknown as DueSubnetChanges;
   const netuids = [...new Set(due.changes.map((change) => change.netuid))];
   const noun = due.change_count === 1 ? "change" : "changes";
   const sentence = `${due.change_count} ${noun} on ${netuids.map((id) => `SN${id}`).join(", ")}`;
