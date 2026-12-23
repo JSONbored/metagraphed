@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Axonry",
+  "netuid": 99,
+  "registered_at_block": 9447220,
+  "schema_version": 1,
+  "slug": "sn-99",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-99-axonry-data-artifact",
+      "kind": "data-artifact",
+      "name": "Axonry lines index",
+      "notes": "The lines in force with their weight share, and every rules version. Part of the subnet's published decision data.",
+      "provider": "axonry",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/AxOrganization/axonry/blob/f5d7f01dfb4c405da4e5677baf7a32f252540e9b/README.md"
+      ],
+      "url": "https://storage.axonry.ai/index.json"
+    }
+  ]
+}
