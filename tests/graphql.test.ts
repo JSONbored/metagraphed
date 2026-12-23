@@ -8,6 +8,7 @@ import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import * as accountFeeds from "../src/indexed-account-feeds.ts";
+import * as eventKinds from "../src/unindexed-event-kinds.ts";
 import * as eventLoaders from "../src/data-api-mcp.ts";
 import assert from "node:assert/strict";
 import { resetSurfacesMemo } from "../src/revenue-load.ts";
@@ -17115,6 +17116,11 @@ describe("graphql — account_events (#5890, Postgres-tier hotkey/coldkey feed)"
                 }),
               ]
             : [];
+        // The feed refuses both kinds until the producer indexes them
+        // (src/unindexed-event-kinds.ts); this is the answer they get once it does.
+        const refusal = vi
+          .spyOn(eventKinds, "eventKindRefusal")
+          .mockReturnValue(null);
         const read = vi
           .spyOn(accountFeeds, "loadIndexedAccountFeedPage")
           .mockResolvedValue(rows);
@@ -17161,6 +17167,7 @@ describe("graphql — account_events (#5890, Postgres-tier hotkey/coldkey feed)"
           assert.equal(read.mock.lastCall?.[2], 2);
         } finally {
           read.mockRestore();
+          refusal.mockRestore();
         }
       }
     }
