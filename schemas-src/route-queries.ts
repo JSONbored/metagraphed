@@ -637,6 +637,15 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         )
         .meta({ examples: [9712312] })
         .optional(),
+      registration: z
+        .int()
+        .min(0)
+        .max(2_147_483_647)
+        .describe(
+          "registered_at_block of the registration to read, from the answer's registrations. Defaults to the netuid's newest one.",
+        )
+        .meta({ examples: [9568319] })
+        .optional(),
       limit: limitSchema(
         ALPHA_POOL_HISTORY_CAP,
         ALPHA_POOL_HISTORY_CAP,

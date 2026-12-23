@@ -3214,6 +3214,14 @@
                 }
               ]
             },
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
+            "registrations": [
+              {
+                "ended_at_block": 5000000,
+                "registered_at_block": 5000000
+              }
+            ],
             "schema_version": 1
           },
           "meta": {
@@ -3270,6 +3278,8 @@
               "alpha_per_share": 0.5,
               "shares": "1187500000000.5"
             },
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
             "schema_version": 1
           },
           "meta": {
@@ -12627,6 +12637,8 @@
                 "shares": "1187500000000.5"
               }
             ],
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
             "schema_version": 1,
             "subnet_alpha": "1250000000000"
           },
@@ -14747,6 +14759,8 @@
             "netuid": 7,
             "observed_block": 5000000,
             "positions_captured_at": "2026-06-01T00:00:00.000Z",
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
             "schema_version": 1,
             "total_alpha": 0.5
           },
@@ -29166,7 +29180,7 @@
       },
       "AlphaPoolHistoryArtifact": {
         "additionalProperties": false,
-        "description": "All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
+        "description": "The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
         "properties": {
           "captured_at": {
             "type": [
@@ -29222,7 +29236,7 @@
                 "type": "null"
               }
             ],
-            "description": "Latest stored observation block for this subnet across all pages."
+            "description": "Latest stored observation block for this registration across all pages."
           },
           "next_before": {
             "anyOf": [
@@ -29261,7 +29275,7 @@
                 "type": "null"
               }
             ],
-            "description": "Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage."
+            "description": "Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage."
           },
           "performance": {
             "anyOf": [
@@ -29271,6 +29285,37 @@
               }
             ],
             "description": "Null unless requested and available."
+          },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
+          "registrations": {
+            "description": "Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history.",
+            "items": { "$ref": "#/components/schemas/SubnetRegistration" },
+            "type": "array"
           },
           "schema_version": {
             "maximum": 9007199254740991,
@@ -29283,6 +29328,9 @@
           "netuid",
           "hotkey",
           "limit",
+          "registered_at_block",
+          "registration_ended_at_block",
+          "registrations",
           "observed_block",
           "oldest_block",
           "newest_block",
@@ -29463,6 +29511,32 @@
             ],
             "description": "The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families."
           },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
           "schema_version": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -29475,6 +29549,8 @@
           "hotkey",
           "observed_block",
           "captured_at",
+          "registered_at_block",
+          "registration_ended_at_block",
           "pool",
           "holder_count",
           "holders"
@@ -62280,6 +62356,32 @@
             "items": { "$ref": "#/components/schemas/SubnetAlphaPool" },
             "type": "array"
           },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
           "schema_version": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -62304,6 +62406,8 @@
           "observed_block",
           "epoch_block",
           "captured_at",
+          "registered_at_block",
+          "registration_ended_at_block",
           "pool_count",
           "subnet_alpha",
           "pools"
@@ -68335,6 +68439,32 @@
             ],
             "description": "The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured."
           },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
           "schema_version": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -68360,6 +68490,8 @@
           "total_alpha",
           "concentration",
           "observed_block",
+          "registered_at_block",
+          "registration_ended_at_block",
           "captured_at",
           "positions_captured_at",
           "holders"
@@ -75151,6 +75283,35 @@
           "schema_version",
           "netuid",
           "field_sources"
+        ],
+        "type": "object"
+      },
+      "SubnetRegistration": {
+        "additionalProperties": false,
+        "description": "One registration of a netuid.",
+        "properties": {
+          "ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block it was seen gone at. Null while it is active."
+          },
+          "registered_at_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "registered_at_block",
+          "ended_at_block"
         ],
         "type": "object"
       },
@@ -116141,7 +116302,7 @@
     },
     "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": {
       "get": {
-        "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
+        "description": "Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first. A reused netuid answers for its newest registration; registrations lists the earlier ones, and registration=<registered_at_block> reads one. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
         "operationId": "alphaPoolHistory",
         "parameters": [
           {
@@ -116178,6 +116339,17 @@
             "description": "Exclusive observation block. Pass next_before for the next older page.",
             "in": "query",
             "name": "before",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "registered_at_block of the registration to read, from the answer's registrations. Defaults to the netuid's newest one.",
+            "in": "query",
+            "name": "registration",
             "required": false,
             "schema": {
               "maximum": 2147483647,

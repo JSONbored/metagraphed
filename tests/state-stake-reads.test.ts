@@ -28,7 +28,10 @@ import {
   type StakeStateStore,
 } from "../src/stake-state-store.ts";
 import type { SubnetEnrichmentStore } from "../src/subnet-enrichment-store.ts";
-import { loadSubnetHolders } from "../src/subnet-holders.ts";
+import {
+  buildSubnetHolders,
+  loadSubnetHolders,
+} from "../src/subnet-holders.ts";
 import { topHoldersHoldings } from "../src/top-holders-holdings.ts";
 import { loadNominatorPositions } from "../src/validator-nominator-positions.ts";
 
@@ -213,6 +216,7 @@ describe("the stake reads", () => {
       },
       capturedAt: at(90),
       block: 90,
+      registration: null,
     });
     assert.deepEqual((await reads.subnetHolders(1, 5))!.rows, [
       { coldkey: ss58(C2), alpha: 2.5, hotkey_count: 1 },
@@ -231,6 +235,7 @@ describe("the stake reads", () => {
       },
       capturedAt: at(95),
       block: null,
+      registration: null,
     });
     await assert.rejects(reads.subnetHolders(0, 5), /holders identity/);
     await assert.rejects(reads.subnetHolders(1, 0), /holders limit/);
@@ -782,6 +787,7 @@ describe("the loaders answer from the stake seam alone", () => {
             aggregate: { holder_count: 1, total_alpha: 3, top5_alpha: 3 },
             capturedAt: 9,
             block: 7,
+            registration: { registered_at_block: 3, ended_at_block: 8 },
           }),
         }),
       ),
@@ -792,6 +798,9 @@ describe("the loaders answer from the stake seam alone", () => {
     assert.equal(answered.aggregate!.holderCount, 1);
     assert.equal(answered.capturedAt, 9);
     assert.equal(answered.block, 7);
+    const card = buildSubnetHolders(answered, 3);
+    assert.equal(card.registered_at_block, 3);
+    assert.equal(card.registration_ended_at_block, 8);
     assert.equal(answered.decline, null);
     // Before the pass the pool totals are unproven; on failure, unavailable.
     const before = await loadSubnetHolders(3, {}, env(seam({})));

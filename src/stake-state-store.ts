@@ -4,6 +4,8 @@
 // Each read answers null until the producer has observed the families it
 // rests on, and the loader then declines.
 
+import type { Registration } from "./db/registrations.ts";
+
 type Row = Record<string, unknown>;
 
 /** Rows in the shape the loader's own statement selected, with the pool
@@ -21,7 +23,13 @@ export interface StakeStateStore {
     netuid: number,
     limit: number,
   ): Promise<
-    (StakeStateRead & { aggregate: Row; block: number | null }) | null
+    | (StakeStateRead & {
+        aggregate: Row;
+        block: number | null;
+        /** The registration `block` belongs to, ended when it is gone. */
+        registration?: Registration | null;
+      })
+    | null
   >;
   /** Every subnet's holder concentration, each row read at its own
    * `observed_block`. */

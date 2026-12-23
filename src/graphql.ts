@@ -4248,6 +4248,7 @@ const rootValue = {
       hotkey,
       before,
       limit,
+      registration,
       include_performance,
     }: QueryAlpha_Pool_HistoryArgs,
     context: GqlContext,
@@ -4261,6 +4262,7 @@ const rootValue = {
     return buildAlphaPoolHistory(
       await loadAlphaPoolHistory(context.env, netuid, hotkey, {
         include_performance,
+        registration,
         before,
         limit,
       }),

@@ -336,9 +336,9 @@ type Query {
   alpha_pool_holders(netuid: Int!, hotkey: String!): AlphaPoolHolders!
 
   """
-  All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
+  All recorded epochs of one subnet registration for one hotkey, newest first, the newest registration unless registration names an earlier one from registrations. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
   """
-  alpha_pool_history(netuid: Int!, hotkey: String!, include_performance: Boolean, before: Int, limit: Int): AlphaPoolHistory!
+  alpha_pool_history(netuid: Int!, hotkey: String!, include_performance: Boolean, before: Int, registration: Int, limit: Int): AlphaPoolHistory!
 
   """
   One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
@@ -4273,6 +4273,16 @@ type SubnetAlphaPools {
   captured_at: String
 
   """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
+
+  """
   Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families.
   """
   pool_count: Int
@@ -4321,6 +4331,16 @@ type AlphaPoolHolders {
   hotkey: String!
   observed_block: Int
   captured_at: String
+
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
 
   """
   The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families.
@@ -4374,7 +4394,7 @@ type AlphaPoolHolder {
 }
 
 """
-All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.
+The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.
 """
 type AlphaPoolHistory {
   schema_version: Int!
@@ -4382,15 +4402,32 @@ type AlphaPoolHistory {
   hotkey: String!
   limit: Int
 
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
+
+  """
+  Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history.
+  """
+  registrations: [SubnetRegistration!]!
+
   """Last completed finalized hotkey alpha pass."""
   observed_block: Int
 
   """
-  Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage.
+  Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage.
   """
   oldest_block: Int
 
-  """Latest stored observation block for this subnet across all pages."""
+  """
+  Latest stored observation block for this registration across all pages.
+  """
   newest_block: Int
 
   """
@@ -4407,6 +4444,14 @@ type AlphaPoolHistory {
 
   """Null unless requested and available."""
   performance: PoolPerformance
+}
+
+"""One registration of a netuid."""
+type SubnetRegistration {
+  registered_at_block: Int!
+
+  """First block it was seen gone at. Null while it is active."""
+  ended_at_block: Int
 }
 
 """
@@ -6857,6 +6902,16 @@ type SubnetHolders {
   The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at.
   """
   observed_block: Int
+
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
 
   """The time of observed_block, which every row was valued at."""
   captured_at: String

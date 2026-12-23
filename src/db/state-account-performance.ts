@@ -21,6 +21,7 @@ import type {
   PerformanceStateRead,
 } from "../account-performance-store.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
+import { registrationFloor } from "./registrations.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -64,7 +65,8 @@ const HOLDINGS_SQL =
   "WHERE coldkey = decode(?, 'hex') AND hotkey = decode(p.hotkey, 'hex') " +
   "AND netuid = p.netuid AND valid_from <= m.block ORDER BY valid_from DESC LIMIT 1) s";
 
-/** (netuids, blocks, day, hotkeys, netuids): each pool's rate at each mark. */
+/** (netuids, blocks, day, hotkeys, netuids): each pool's rate at each mark,
+ * never one of the subnet that held the netuid before it. */
 const RATES_SQL =
   "SELECT p.k::integer - 1 AS position, m.i::integer - 1 AS mark, " +
   "e.block_number::float8 AS block, " +
@@ -73,7 +75,8 @@ const RATES_SQL =
   "CROSS JOIN unnest(?::bigint[]) WITH ORDINALITY AS m(block, i) " +
   "CROSS JOIN LATERAL (SELECT block_number, hotkeys, total_alpha, total_shares " +
   "FROM hotkey_alpha_epochs WHERE netuid = n.netuid AND block_number <= m.block " +
-  "AND block_number > m.block - ? ORDER BY block_number DESC LIMIT 1) e " +
+  `AND block_number > m.block - ? AND block_number >= ${registrationFloor("n.netuid", "m.block")} ` +
+  "ORDER BY block_number DESC LIMIT 1) e " +
   `JOIN ${PAIRS} AS p(hotkey, netuid, k) ON p.netuid = n.netuid ` +
   "CROSS JOIN LATERAL (SELECT array_position(e.hotkeys, decode(p.hotkey, 'hex')) AS at) x " +
   "WHERE e.total_shares[x.at] > 0";
