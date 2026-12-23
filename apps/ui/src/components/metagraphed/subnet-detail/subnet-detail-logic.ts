@@ -10,8 +10,6 @@ import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import type {
   CommitmentField,
   CommitmentReveal,
-  DeclaredEmissionSplit,
-  EmissionSplitPoint,
   MetagraphNeuron,
   SubnetEconomics,
   SubnetHistoryPoint,
@@ -217,102 +215,6 @@ export function volumeOver(
   return recent.length > 0 ? sum : null;
 }
 
-export const EMISSION_SERIES = ["owner", "validators", "miners", "burned", "gamma"] as const;
-
-export interface EmissionColumn {
-  key: string;
-  label: string;
-  axisLabel: string;
-  total: number;
-  segments: { key: string; label: string; value: number }[];
-}
-
-const finiteOrNull = (value: number | null | undefined): number | null =>
-  typeof value === "number" && Number.isFinite(value) ? value : null;
-
-/**
- * Per-day emission by recipient class, in alpha.
- *
- * Every segment is a DAY's alpha. The API's `validator_alpha`, `miner_alpha`
- * and `burned_alpha` are not: they sum each UID's chain `Emission`, which is
- * one tempo's payout, while `owner_alpha` is the owner's cut of the day's
- * `total_alpha`. Stacking them put a day beside a tempo -- SN133 drew its
- * owner at 82% of a column whose validators, at one tempo's 32 α, were a
- * twentieth of their day. So the UID legs are the day's distributable alpha
- * (what the owner cut, the declared burn/recycle and gamma leave) split by the
- * measured shares, which are ratios and hold for any period. A burn UID and
- * the declared burn/recycle slots both leave circulation, so both are
- * "Burned".
- *
- * Days with no daily total, or where nothing was paid, are dropped rather than
- * drawn as an empty column -- an all-zero column in a stacked chart reads as
- * "the subnet paid nobody", which is a different claim from "we have no
- * reading".
- */
-export function emissionColumns(points: readonly EmissionSplitPoint[]): EmissionColumn[] {
-  const columns: EmissionColumn[] = [];
-  for (const point of points) {
-    const total = finiteOrNull(point.total_alpha);
-    const owner = finiteOrNull(point.owner_alpha);
-    if (total === null || owner === null) continue;
-    const removed = finiteOrNull(point.removed_alpha) ?? 0;
-    const gamma = finiteOrNull(point.gamma_alpha) ?? 0;
-    const distributable = Math.max(0, total - owner - removed - gamma);
-    const leg = (share: number | null | undefined) => distributable * (finiteOrNull(share) ?? 0);
-    const parts = [
-      { key: "owner", label: "Owner", value: owner },
-      { key: "validators", label: "Validators", value: leg(point.validator_share_of_uid) },
-      { key: "miners", label: "Miners", value: leg(point.miner_share_of_uid) },
-      { key: "burned", label: "Burned", value: leg(point.burned_share_of_uid) + removed },
-      { key: "gamma", label: "Gamma", value: gamma },
-    ];
-    const sum = parts.reduce((acc, p) => acc + p.value, 0);
-    if (sum <= 0) continue;
-    const day = point.snapshot_date;
-    columns.push({
-      key: day,
-      label: day,
-      axisLabel: day.slice(5),
-      total: sum,
-      segments: parts,
-    });
-  }
-  return columns;
-}
-
-/** Totals per recipient class over the whole series, for the legend. */
-export function emissionTotals(columns: readonly EmissionColumn[]): {
-  key: string;
-  label: string;
-  value: number;
-  share: number;
-}[] {
-  const totals = new Map<string, { label: string; value: number }>();
-  let grand = 0;
-  for (const column of columns) {
-    for (const segment of column.segments) {
-      const entry = totals.get(segment.key) ?? { label: segment.label, value: 0 };
-      entry.value += segment.value;
-      totals.set(segment.key, entry);
-      grand += segment.value;
-    }
-  }
-  return (
-    [...totals.entries()]
-      // Gamma is a leg only some subnets pay; a legend row of "Gamma 0 α" on
-      // every other subnet says nothing. A zero miner leg stays: miners earning
-      // nothing is the finding.
-      .filter(([key, entry]) => key !== "gamma" || entry.value > 0)
-      .map(([key, entry]) => ({
-        key,
-        label: entry.label,
-        value: entry.value,
-        share: grand > 0 ? entry.value / grand : 0,
-      }))
-      .sort((a, b) => b.value - a.value)
-  );
-}
-
 /** The validator with the most stake — the hero's delegate target. */
 export function topValidator(validators: readonly MetagraphNeuron[]): MetagraphNeuron | null {
   let best: MetagraphNeuron | null = null;
@@ -501,31 +403,6 @@ export function seriesOf(
   pick: (point: SubnetHistoryPoint) => number | null | undefined,
 ): (number | null | undefined)[] {
   return points.map(pick);
-}
-
-/**
- * The split the chain DECLARES (MET-7365), one row a recipient, largest
- * first. Burn and recycle are one row because both take alpha out of the
- * subnet's circulation; a slot the subnet does not use is left out rather
- * than drawn as a zero, and each gamma share names the subnet it converts
- * into.
- */
-export function declaredSplitRows(
-  split: DeclaredEmissionSplit | null,
-): { key: string; label: string; share: number }[] {
-  if (!split) return [];
-  const rows = [
-    { key: "owner", label: "Owner", share: split.owner },
-    { key: "validator", label: "Validators", share: split.validator },
-    { key: "miner", label: "Miners", share: split.miner },
-    { key: "burn", label: "Burn + recycle", share: split.burn + split.recycle },
-    ...split.gamma_shares.map((gamma) => ({
-      key: `gamma-${gamma.target_netuid}`,
-      label: `Gamma, SN${gamma.target_netuid}`,
-      share: gamma.share,
-    })),
-  ];
-  return rows.filter((row) => row.share > 0).sort((a, b) => b.share - a.share);
 }
 
 const HASH_LABELS: Record<string, string> = {
@@ -872,10 +749,10 @@ export function sectionEmpty(loading: boolean, reason: string): string | false {
   return loading ? false : reason;
 }
 
-/** Why the Value flow section has no columns: root has no alpha emission to
- * split, and any other subnet recorded none in the window. */
+/** Why the Value flow section has nothing to draw: root has no alpha emission
+ * to split, and no epoch of any other subnet was read for the period. */
 export function emissionSplitEmptyReason(netuid: number): string {
   return netuid === 0
     ? "Root has no alpha emission to split."
-    : "No emission recorded in this window.";
+    : "No epoch of this subnet could be read for this period.";
 }

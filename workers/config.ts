@@ -767,6 +767,9 @@ export const ACCOUNT_GAMMA_PATH_PATTERN =
 // services store.
 export const SUBNET_SERVICES_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/services$/;
+// Where one subnet's emission goes, over its live epochs, no static file.
+export const SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/emission-recipients$/;
 // One subnet's emission split and lifecycle state (MET-7365), live from the
 // state store.
 export const SUBNET_EMISSION_SPLIT_PATH_PATTERN =

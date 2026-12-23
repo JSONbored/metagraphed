@@ -161,6 +161,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["get_subnet_deregistrations", "subnets"],
   ["get_subnet_detail", "subnets"],
   ["get_subnet_economics", "economics"],
+  ["get_subnet_emission_recipients", "economics"],
   ["get_subnet_emission_split", "economics"],
   ["get_subnet_emission_split_history", "economics"],
   ["get_subnet_endpoints", "registry"],

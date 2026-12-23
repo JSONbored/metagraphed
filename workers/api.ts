@@ -359,6 +359,7 @@ import {
   ACCOUNT_HOLDER_DIRECTORY_CACHE_LABEL,
   VALIDATOR_OPERATOR_DIRECTORY_CACHE_LABEL,
 } from "./request-handlers/explorer-directories.ts";
+import { handleSubnetEmissionRecipients } from "./request-handlers/emission-recipients.ts";
 import {
   DEGRADED_HEADER,
   degradedSince,
@@ -967,6 +968,7 @@ import {
   GAMMA_SPENDS_PATH,
   ACCOUNT_GAMMA_PATH_PATTERN,
   SUBNET_SERVICES_PATH_PATTERN,
+  SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN,
   SUBNET_EMISSION_SPLIT_PATH_PATTERN,
   CHAIN_EMISSION_SPLITS_PATH,
   SUBNET_POOL_PATH_PATTERN,
@@ -7757,6 +7759,27 @@ async function dispatchRequest(
         Number(emissionSplitMatch[1]),
       );
     }
+    const recipientsMatch = SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (recipientsMatch) {
+      // Every epoch of the window and the owner's links: bounded reads that
+      // spend the caller's data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-emission-recipients",
+      );
+      if (limited) return limited;
+      return handleSubnetEmissionRecipients(
+        request,
+        env,
+        Number(recipientsMatch[1]),
+        resolved.url,
+        ctx,
+      );
+    }
     if (resolved.url.pathname === CHAIN_EMISSION_SPLITS_PATH) {
       // MET-7365: every subnet's emission split, through the same seam.
       return handleChainEmissionSplits(request, env);
@@ -9179,6 +9202,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // MET-7365: state.subnet_emission_splits / state.subnet_lifecycle_states
     // carry no network dimension.
     SUBNET_EMISSION_SPLIT_PATH_PATTERN.test(pathname) ||
+    SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_EMISSION_SPLITS_PATH ||
     // market.pool_samples / market.chain_samples / state.mech_weight_delegates
     // carry no network dimension.

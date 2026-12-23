@@ -740,6 +740,17 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/7/emission-recipients?window=30d",
+    (body) => {
+      // No store is bound in this harness, so the one honest body is the
+      // decline: no block, and no part claimed as zero.
+      assert.equal(body.data.netuid, 7);
+      assert.equal(body.data.window_days, 30);
+      assert.equal(body.data.observed_block, null);
+      assert.deepEqual(body.data.parts, []);
+    },
+  ],
+  [
     "/api/v1/chain/delegation-returns?netuid=7&window=30d",
     (body) => {
       assert.equal(body.data.netuid, 7);

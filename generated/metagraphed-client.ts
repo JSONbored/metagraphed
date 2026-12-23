@@ -1419,6 +1419,8 @@ export const QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATION_RANKING_HISTORY__WINDOW
 export const QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATIONS__WINDOW = ["7d","30d"] as const;
 /** /api/v1/subnets/{netuid}/emission-pipeline/history `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_PIPELINE_HISTORY__WINDOW = ["7d","30d","90d","180d"] as const;
+/** /api/v1/subnets/{netuid}/emission-recipients `window`. */
+export const QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_RECIPIENTS__WINDOW = ["1d","7d","30d"] as const;
 /** /api/v1/subnets/{netuid}/emission-split/history `format`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__FORMAT = ["json","csv"] as const;
 /** /api/v1/subnets/{netuid}/emission-split/history `window`. */
@@ -2250,6 +2252,9 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/subnets/{netuid}/emission-pipeline/history": {
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_PIPELINE_HISTORY__WINDOW,
+  },
+  "/api/v1/subnets/{netuid}/emission-recipients": {
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_RECIPIENTS__WINDOW,
   },
   "/api/v1/subnets/{netuid}/emission-split/history": {
     "format": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__FORMAT,

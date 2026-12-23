@@ -209,6 +209,8 @@ export const FIELD_COMPLEXITY = {
   subnet_alpha_pools: RELATIONSHIP_FIELD_COMPLEXITY,
   subnet_timeline: RELATIONSHIP_FIELD_COMPLEXITY,
   subnet_owner_links: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One subnet's epochs of at most 30 days, and its owner links.
+  subnet_emission_recipients: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_holders: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_history: RELATIONSHIP_FIELD_COMPLEXITY,
   // Reads every active subnet once, shared by a window's filters and pages.

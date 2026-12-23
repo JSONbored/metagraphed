@@ -1192,6 +1192,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Computed live at /api/v1/subnets/{netuid}/emission-recipients (no static file). Before any epoch is observed the parts are empty and observed_block is null.",
+      "id": "subnet-emission-recipients",
+      "path": "/metagraph/subnets/{netuid}/emission-recipients.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetEmissionRecipientsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Every subnet's current emission split and lifecycle state from chain storage (MET-7365, runtime spec 497), with how many carry a split other than the runtime's default and how many route emission to gamma. Served live from the state store at /api/v1/chain/emission-splits (no static file). With no capture observed, the list is empty and every count null.",
       "id": "chain-emission-splits",
       "path": "/metagraph/chain/emission-splits.json",
@@ -3750,7 +3761,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 245,
+    "mainnet_only_route_count": 246,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

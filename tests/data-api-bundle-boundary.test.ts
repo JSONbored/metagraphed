@@ -149,6 +149,9 @@ describe("data-api's bundle boundary", () => {
     "src/subnet-screen.ts",
     "src/db/subnet-screen.ts",
     "workers/request-handlers/subnet-screener.ts",
+    "src/emission-recipients.ts",
+    "src/db/state-emission-recipients.ts",
+    "workers/request-handlers/emission-recipients.ts",
     "src/graphql.ts",
     "generated/graphql/schema.ts",
     "workers/api.ts",
@@ -630,11 +633,18 @@ describe("data-api's bundle boundary", () => {
     // src/alpha-pool-performance.ts (+4,224). The screen, its reads and its
     // handler stay out, and are named above. The ceiling rises by the same
     // 6,723.
+    // The emission recipients route (#14457): its windows and part names in
+    // src/emission-recipients-store.ts (+4,125, one new module with no
+    // imports), its declarations in src/contracts.ts (+2,512),
+    // schemas-src/route-queries.ts, workers/config.ts, src/artifact-storage.ts
+    // and src/route-cost-weights.ts (+628), and the miner count in
+    // src/emission-split.ts (+257). The builder, its reads and its handler stay
+    // out, and are named above. The ceiling rises by the same 7,522.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_302_223,
+      firstParty < 5_309_745,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

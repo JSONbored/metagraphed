@@ -374,6 +374,8 @@ import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
 import { delegationReturns } from "./delegation-returns.ts";
 import { screenSubnets } from "./subnet-screen.ts";
+import { emissionRecipients } from "./emission-recipients.ts";
+import type { RecipientWindow } from "./emission-recipients-store.ts";
 import { subnetChanges } from "./subnet-changes.ts";
 import { watchlistChanges } from "./watch-changes.ts";
 import {
@@ -1112,6 +1114,7 @@ import type {
   QueryDelegation_ReturnsArgs,
   QueryWatchlist_ChangesArgs,
   QuerySubnet_ScreenerArgs,
+  QuerySubnet_Emission_RecipientsArgs,
   QueryChain_Subnet_LifecycleArgs,
   QuerySubnet_LifecycleArgs,
   QuerySubnet_Hyperparameters_HistoryArgs,
@@ -2777,6 +2780,20 @@ const rootValue = {
     );
     if (result.error) throw routeInputError(result.error.message);
     return result.data;
+  },
+
+  async subnet_emission_recipients(
+    { netuid, window }: QuerySubnet_Emission_RecipientsArgs,
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    // The argument's own enum is checked at dispatch.
+    const { data } = await emissionRecipients(
+      context.env,
+      netuid,
+      window as RecipientWindow | null | undefined,
+    );
+    return data;
   },
 
   async delegation_returns(

@@ -139,7 +139,8 @@ describe("checkQueryArguments", () => {
     // watchlist_changes takes its REST route's query.
     // #14194 adds seventeen the same way, two arguments of the feed declared.
     // subnet_screener takes its route's filters, order and page.
-    assert.equal(report.exact, 277);
+    // subnet_emission_recipients takes netuid and window.
+    assert.equal(report.exact, 278);
     assert.equal(report.skipped, 0);
   });
 
