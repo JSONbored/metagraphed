@@ -1,6 +1,6 @@
 // How and why one account's value changed over a window (GET
 // /api/v1/accounts/{ss58}/performance): pure valuation, reconciliation and
-// gains. The loader (src/account-performance-load.ts) hands in the reads.
+// gains. The loader (src/chain-core-account-performance.ts) hands in the reads.
 //
 // THE IDENTITY. Between two marks,
 //   end = begin + external flows + rewards + market change - fees + residual,

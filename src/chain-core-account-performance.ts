@@ -294,7 +294,7 @@ let shared = new WeakMap<
   AccountPerformanceStore,
   SharedReads<AccountPerformance>
 >();
-registerModuleStateReset("src/account-performance-load.ts", () => {
+registerModuleStateReset("src/chain-core-account-performance.ts", () => {
   shared = new WeakMap();
 });
 

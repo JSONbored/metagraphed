@@ -11,7 +11,7 @@ import {
   PERFORMANCE_REPLAY_BLOCKS,
   PERFORMANCE_RUNNING,
   PERFORMANCE_WAITING,
-} from "../src/account-performance-load.ts";
+} from "../src/chain-core-account-performance.ts";
 import type { PerformanceStateRead } from "../src/account-performance-store.ts";
 import { AccountPerformanceArtifactSchema } from "../schemas-src/routes/account-performance.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";

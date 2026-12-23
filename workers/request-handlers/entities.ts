@@ -159,7 +159,7 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "../../src/account-balance-history.ts";
-import { loadAccountPerformance } from "../../src/account-performance-load.ts";
+import { loadAccountPerformance } from "../../src/chain-core-account-performance.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,

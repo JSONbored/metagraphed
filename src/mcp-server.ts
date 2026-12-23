@@ -1772,7 +1772,7 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "./account-balance-history.ts";
-import { loadAccountPerformance } from "./account-performance-load.ts";
+import { loadAccountPerformance } from "./chain-core-account-performance.ts";
 import {
   buildAlphaPoolHistory,
   buildAlphaPoolHolders,
