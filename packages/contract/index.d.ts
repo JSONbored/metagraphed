@@ -14862,6 +14862,7 @@ export interface components {
             pagination?: components["schemas"]["PaginationMeta"];
             /** @description Real publish time from the KV latest pointer, distinct from generated_at. Null before the first publish or when the control KV is unbound. */
             published_at?: string | null;
+            /** @description Where the figures come from, several joined by +. Among them: chain-state, chain-events, chain-extrinsics, economics (the economics capture), registry, tao-usd (the TAO/USD index), live-cron-prober (endpoint probes) and rpc-proxy. */
             source?: string;
             /** @description Present ONLY when the served artifact was built under an older contract than the live one (serve-time drift, #1001) — the body may predate a schema change. Mirrored on the x-metagraph-stale-contract response header for monitoring. */
             stale_contract?: {

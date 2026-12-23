@@ -1436,7 +1436,7 @@ describe("live health overlay (rpc-endpoints + freshness)", () => {
       res,
       successEnvelopeSchema(RpcEndpointsArtifactSchema),
     );
-    assert.equal(body.meta.source, "live-cron-prober");
+    assert.equal(body.meta.source, "registry+live-cron-prober");
   });
 
   test("/api/v1/freshness overlays the live KV meta", async () => {

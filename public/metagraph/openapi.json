@@ -58501,6 +58501,7 @@
             "description": "Real publish time from the KV latest pointer, distinct from generated_at. Null before the first publish or when the control KV is unbound."
           },
           "source": {
+            "description": "Where the figures come from, several joined by +. Among them: chain-state, chain-events, chain-extrinsics, economics (the economics capture), registry, tao-usd (the TAO/USD index), live-cron-prober (endpoint probes) and rpc-proxy.",
             "type": "string"
           },
           "stale_contract": {

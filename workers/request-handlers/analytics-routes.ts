@@ -1,3 +1,4 @@
+import { SOURCES } from "../../src/field-provenance.ts";
 import { loadValidatorDetailBatchTier } from "../../src/validator-detail-batch-tier.ts";
 // Analytics handlers extracted from workers/api.ts (#1763, continuation).
 // Trajectory, uptime, leaderboards, and compare share the registry-projection
@@ -313,6 +314,8 @@ export async function handleTrajectory(
         env,
         `/metagraph/subnets/${netuid}/trajectory.json`,
         null,
+        SOURCES.registry,
+        SOURCES.economics,
       ),
     },
     "short",
@@ -383,7 +386,12 @@ export async function handleEconomicsTrends(
     request,
     {
       data,
-      meta: await analyticsMeta(env, "/metagraph/economics/trends.json", null),
+      meta: await analyticsMeta(
+        env,
+        "/metagraph/economics/trends.json",
+        null,
+        SOURCES.economics,
+      ),
     },
     "short",
   );
@@ -446,6 +454,7 @@ export async function handleUptime(
         env,
         `/metagraph/subnets/${netuid}/uptime.json`,
         data.observed_at,
+        SOURCES.prober,
       ),
     },
     "short",
@@ -1176,7 +1185,12 @@ export async function handleEmissionPipeline(
     request,
     {
       data,
-      meta: await analyticsMeta(env, "/metagraph/economics.json", null),
+      meta: await analyticsMeta(
+        env,
+        "/metagraph/economics.json",
+        null,
+        SOURCES.economics,
+      ),
     },
     "short",
   );
@@ -1220,7 +1234,12 @@ export async function handleDeregistrationRanking(
     request,
     {
       data,
-      meta: await analyticsMeta(env, "/metagraph/economics.json", null),
+      meta: await analyticsMeta(
+        env,
+        "/metagraph/economics.json",
+        null,
+        SOURCES.economics,
+      ),
     },
     "short",
   );
@@ -1256,7 +1275,12 @@ export async function handleChainTokenomics(
     request,
     {
       data,
-      meta: await analyticsMeta(env, "/metagraph/economics.json", null),
+      meta: await analyticsMeta(
+        env,
+        "/metagraph/economics.json",
+        null,
+        SOURCES.economics,
+      ),
     },
     "short",
   );
