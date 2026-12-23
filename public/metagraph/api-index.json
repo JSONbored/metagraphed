@@ -1274,6 +1274,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "chain-subnet-screener",
+      "path": "/metagraph/chain/subnet-screener.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetScreenerArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-delegation-returns",
       "path": "/metagraph/chain/delegation-returns.json",
       "retirement": null,
@@ -3146,7 +3155,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 244,
+    "mainnet_only_route_count": 245,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -10531,6 +10540,155 @@
             "minimum": 1,
             "type": "integer",
             "x-serving-bound": true
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/chain/subnet-screener.json",
+      "cache": "short",
+      "description": "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score.",
+      "id": "chain-subnet-screener",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/subnet-screener",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "name": "window",
+          "schema": {
+            "default": "7d",
+            "enum": [
+              "1d",
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        {
+          "description": "Size of the exit that exit_price_impact and exit_cost price, in TAO at spot. Defaults to 100.",
+          "name": "exit_tao",
+          "schema": {
+            "default": 100,
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          }
+        },
+        {
+          "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+          "name": "netuids",
+          "schema": {
+            "maxLength": 6143,
+            "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Up to 12 comma-separated conditions, all of which must hold, each metric:op:value with op one of gt, gte, lt or lte. The metrics are the sort columns other than netuid. Fractions are fractions, 0.05 for 5%.",
+          "name": "filter",
+          "schema": {
+            "maxLength": 1000,
+            "pattern": "^[a-z0-9_]{1,40}:(?:gt|gte|lt|lte):-?\\d{1,15}(?:\\.\\d{1,18})?(?:,[a-z0-9_]{1,40}:(?:gt|gte|lt|lte):-?\\d{1,15}(?:\\.\\d{1,18})?){0,11}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Column to rank the result by; pair with `order` for direction. Options are per-tool; see this parameter's enum. Defaults to tao_emission_share.",
+          "name": "sort",
+          "schema": {
+            "default": "tao_emission_share",
+            "enum": [
+              "netuid",
+              "alpha_price_tao",
+              "price_return_tao",
+              "price_return_usd",
+              "max_drawdown",
+              "volatility",
+              "downside_deviation",
+              "delegation_alpha_return",
+              "delegation_tao_return",
+              "delegation_usd_return",
+              "delegation_coverage",
+              "net_flow_tao",
+              "flow_acceleration_tao",
+              "volume_tao",
+              "turnover",
+              "pool_tao",
+              "exit_price_impact",
+              "exit_cost",
+              "tao_emission_share",
+              "tao_emission_per_day",
+              "alpha_supply_growth",
+              "alpha_burned",
+              "alpha_recycled",
+              "miner_burned_fraction",
+              "owner_cut_alpha",
+              "owner_emission_share",
+              "validators",
+              "validator_hhi",
+              "validator_hhi_change",
+              "top_validator_share",
+              "registration_age_days",
+              "owner_changes",
+              "deregistration_rank",
+              "immunity_days_left",
+              "days_since_push",
+              "commits_13w",
+              "endpoints_probed",
+              "endpoints_ok_share"
+            ],
+            "type": "string"
+          }
+        },
+        {
+          "description": "Sort direction for the chosen sort key: `asc` smallest-first, `desc` largest-first. Defaults to desc.",
+          "name": "order",
+          "schema": {
+            "default": "desc",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "default": 25,
+            "maximum": 256,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
+          }
+        },
+        {
+          "description": "Pass next_cursor verbatim with the same window, filters, sort and order.",
+          "name": "cursor",
+          "schema": {
+            "maxLength": 64,
+            "pattern": "^(?:-|-?\\d{1,22}(?:\\.\\d{1,25})?(?:e[+-]\\d{1,3})?):\\d{1,5}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Response format override. Use `csv` to download the route rows as text/csv; `json` keeps the default response envelope.",
+          "name": "format",
+          "schema": {
+            "default": "json",
+            "enum": [
+              "json",
+              "csv"
+            ],
+            "type": "string"
           }
         }
       ]

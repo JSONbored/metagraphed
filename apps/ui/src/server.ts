@@ -659,6 +659,11 @@ export const OG_SECTIONS: Record<string, OgCopy> = {
     subtitle: "Every Bittensor subnet, its surfaces, health and economics",
     eyebrow: "Registry",
   },
+  "/subnets/screener": {
+    title: "Subnet screener",
+    subtitle: "Filter active subnets by returns, flows, exit liquidity and risk",
+    eyebrow: "Registry",
+  },
   "/validators": {
     title: "Validators",
     subtitle: "Validator hotkeys, declared identities, observed take and subnet memberships",

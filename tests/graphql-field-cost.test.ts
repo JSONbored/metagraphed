@@ -241,6 +241,36 @@ describe("the handler", () => {
     assert.equal(((await res.json()) as { data?: unknown }).data, undefined);
   });
 
+  test("aliased reads across subnets are charged each, before the store is asked", async () => {
+    const { env, debits } = limiterEnv(false);
+    let reads = 0;
+    const read = async () => {
+      reads += 1;
+      return null;
+    };
+    Object.assign(env, {
+      SUBNET_SCREEN_STORE: { read },
+      ALPHA_POOLS_STORE: {
+        pools: read,
+        holders: read,
+        history: read,
+        returns: read,
+      },
+    });
+    const hotkey = "5CS3g6nVJM6ouns8n9buN9CzFf2C1YDHVcVGRcxoirKs2xbV";
+    const response = await handleGraphQLRequest(
+      post(`{
+        a: delegation_returns(hotkey: "${hotkey}") { count }
+        b: delegation_returns(netuid: 7) { count }
+        c: subnet_screener { total }
+      }`),
+      env,
+    );
+    assert.equal(response.status, 429);
+    assert.deepEqual(debits, [3 * DEEP]);
+    assert.equal(reads, 0);
+  });
+
   test("a document with no priced field never touches the data limiter", async () => {
     const { env, keys } = limiterEnv(false);
     const response = await handleGraphQLRequest(post("{ __typename }"), env);

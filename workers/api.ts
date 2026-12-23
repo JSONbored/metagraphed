@@ -592,6 +592,7 @@ import {
   handleTrajectory,
   handleUptime,
 } from "./request-handlers/analytics-routes.ts";
+import { handleSubnetScreener } from "./request-handlers/subnet-screener.ts";
 import {
   classifyUpstreamAttempt,
   configureRpcProxy,
@@ -9231,6 +9232,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === "/api/v1/chain/idle-stake" ||
     pathname === "/api/v1/chain/identity-history" ||
     pathname === "/api/v1/chain/delegation-returns" ||
+    pathname === "/api/v1/chain/subnet-screener" ||
     pathname === "/api/v1/chain/subnet-changes" ||
     pathname === "/api/v1/chain/watchlist-changes" ||
     pathname === "/api/v1/chain/subnet-lifecycle" ||
@@ -9684,6 +9686,7 @@ async function dispatchProjectionRoute(
 const METERED_PROJECTION_ROUTES: ReadonlySet<string> = new Set([
   "/api/v1/chain/delegation-returns",
   "/api/v1/chain/watchlist-changes",
+  "/api/v1/chain/subnet-screener",
 ]);
 
 /**
@@ -9714,6 +9717,7 @@ const PROJECTION_ROUTE_HANDLERS: Record<
   "/api/v1/chain/registrations": handleChainRegistrations,
   "/api/v1/chain/deregistrations": handleChainDeregistrations,
   "/api/v1/chain/delegation-returns": handleDelegationReturns,
+  "/api/v1/chain/subnet-screener": handleSubnetScreener,
   "/api/v1/chain/subnet-changes": handleChainSubnetChanges,
   "/api/v1/chain/watchlist-changes": handleWatchlistChanges,
   "/api/v1/chain/subnet-lifecycle": handleChainSubnetLifecycle,

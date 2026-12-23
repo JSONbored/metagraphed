@@ -34,6 +34,7 @@ import { createPgAccountIdentityStateStore } from "./pg-account-identity.ts";
 import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import { createStateWeightVectorsStore } from "./db/state-weight-vectors.ts";
 import { createStateAlphaPoolsStore } from "./db/state-alpha-pools.ts";
+import { createSubnetScreenStore } from "./db/subnet-screen.ts";
 import { createStateOwnerLinksStore } from "./db/state-owner-links.ts";
 import { createStateInsiderSignalsStore } from "./db/state-insider-signals.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
@@ -235,6 +236,8 @@ export function createNativeStateBindings(
     SLOT_HOLDER_STORE: createStateSlotHoldersStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
     ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read, market.read),
+    // Every active subnet's measured figures (src/db/subnet-screen.ts).
+    SUBNET_SCREEN_STORE: createSubnetScreenStore(state.read, market.read),
     // A subnet owner's keys and the accounts one on-chain step from the
     // owner coldkey (src/db/state-owner-links.ts).
     OWNER_LINKS_STORE: createStateOwnerLinksStore(

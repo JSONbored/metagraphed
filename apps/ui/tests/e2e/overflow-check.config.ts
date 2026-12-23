@@ -10,6 +10,9 @@ export const ROUTES = [
   // sticky-table-header.spec.ts; that spec resolves fixtures through
   // harPathForRoute, so a route being listed here is what makes one exist.
   "/subnets",
+  // Every active subnet under filters. Its columns are a different set from the
+  // index's, with a form above them.
+  "/subnets/screener",
   "/subnets/1",
   // #11612: a SECOND subnet detail page, because the rebuilt route renders
   // from data that differs per subnet in ways that change its layout -- SN19
