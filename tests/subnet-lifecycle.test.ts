@@ -257,6 +257,29 @@ describe("the lane tick", () => {
     assert.equal(verdict().verdict, "ok");
   });
 
+  test("registrations that disagree with the chain's events are reported, not repaired", async () => {
+    const known: [number, string][] = active.map((id) => [id, "registered"]);
+    for (const [read, alerted] of [
+      [async () => ["7 removed at 9 and still held since 3"], true],
+      [async () => [], false],
+      [async () => null, false],
+      [async () => Promise.reject(new Error("unavailable")), false],
+    ] as const) {
+      pg.control.queries.length = 0;
+      answer(active, known);
+      const lane = withMembership(active);
+      lane.SUBNET_STATE_STORE.receiptMismatches = read as () => Promise<
+        string[] | null
+      >;
+      const result = await runSubnetLifecycleLane(lane);
+      assert.equal(result.ok, true);
+      assert.equal(result.alerted, alerted);
+      assert.equal(inserts().length, 0);
+      assert.equal(verdict().verdict, alerted ? "stale" : "ok");
+      if (alerted) assert.match(String(verdict().detail), /7 removed at 9/);
+    }
+  });
+
   test("unavailable or malformed registration sets cannot seed the append-only table", async () => {
     answer(active);
     for (const ids of [null, [], active.slice(1), [...active, 0]]) {

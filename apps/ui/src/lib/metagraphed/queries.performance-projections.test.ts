@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "./client";
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
 import { economicsQuery, subnetProfileQuery } from "./queries";
 
 vi.mock("./client", async (importOriginal) => {
@@ -145,5 +145,24 @@ describe("route performance projections", () => {
     expect(result.data.surfaces).toBeUndefined();
     expect(result.data.endpoints).toBeUndefined();
     expect(result.data.candidate_surfaces).toBeUndefined();
+  });
+
+  it("reads the detail record for a subnet with no profile yet, and only then", async () => {
+    mockedApiFetch
+      .mockRejectedValueOnce(new ApiError("missing", { status: 404, url: "/x" }))
+      .mockResolvedValueOnce({
+        data: { subnet: { netuid: 142, name: "Newborn", surface_count: 0 } },
+        meta: {} as ApiResult<unknown>["meta"],
+        url: "/api/v1/subnets/142",
+      });
+    const result = await runQuery(subnetProfileQuery(142));
+    expect(mockedApiFetch).toHaveBeenLastCalledWith(
+      "/api/v1/subnets/142",
+      expect.objectContaining({ params: { sections: "subnet" } }),
+    );
+    expect(result.data).toMatchObject({ netuid: 142, name: "Newborn" });
+
+    mockedApiFetch.mockRejectedValueOnce(new ApiError("down", { status: 503, url: "/x" }));
+    await expect(runQuery(subnetProfileQuery(142))).rejects.toMatchObject({ status: 503 });
   });
 });

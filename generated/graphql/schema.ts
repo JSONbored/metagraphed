@@ -1331,9 +1331,35 @@ type SubnetList {
   Capture stamp of the native (SDK) snapshot the identity overlay was merged onto.
   """
   native_snapshot_captured_at: String
+  registry_state: RegistryState
   items: [Subnet!]!
   total: Int!
   next_cursor: String
+}
+
+"""
+The block this registry was built at, the block it was compared with, and the netuids that changed between them.
+"""
+type RegistryState {
+  """
+  \`stale\` when any list below holds a subnet. \`unknown\` is never \`current\`.
+  """
+  status: String!
+
+  """
+  The block the registry read the chain at; null when no build holds the subnet.
+  """
+  built_at_block: Int
+
+  """
+  The block of the chain observation it was compared with; null when that was not read.
+  """
+  checked_at_block: Int
+  checked_at: String
+  pending: [Int!]!
+  replaced: [Int!]!
+  identity_changed: [Int!]!
+  removed: [Int!]!
 }
 
 type Subnet {
@@ -1355,6 +1381,11 @@ type Subnet {
   official_surface_count: Int
   probed_surface_count: Int
   registered_at_block: Int
+
+  """
+  The record against the chain. \`current\`: the chain holds the same registration and no newer identity. \`identity-changed\`: the same registration has a newer declared identity than this record. \`pending\`: registered since the registry was built, so only chain facts are served. \`replaced\`: the netuid was registered again since the build; the previous registration's record is not carried over. \`removed\`: in the build and no longer registered. \`unknown\`: the chain side was not read, or is older than the build.
+  """
+  registry_status: String
   slug: String!
   status: String!
   subnet_type: String!
@@ -1857,6 +1888,11 @@ type SubnetTimelineEntry {
   event_index: Int
 
   """
+  The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic.
+  """
+  extrinsic_index: Int
+
+  """
   The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
@@ -1880,7 +1916,7 @@ type SubnetTimelineEntry {
   registered_at_block: Int
 
   """
-  For an owner or token change: \`registration\` when a new registration of the netuid made it, \`transfer\` within one registration; else null.
+  What made an owner or token change; null for every other kind. \`registration\`: a new registration of the netuid. Within one registration, the matched event: \`coldkey-swap\` (ColdkeySwapped: the owner account moved to a new coldkey), \`owner-hotkey-set\` (SubnetOwnerHotkeySet with the owner unchanged), \`owner-reassigned\` (SubnetOwnerChanged: the runtime gave the subnet another owner) or \`symbol-updated\` (SymbolUpdated). \`unmatched\`: the state changed and no single matching event was found. None of them says why, or that anything was sold.
   """
   cause: String
 
@@ -2115,6 +2151,11 @@ type ChainSubnetChange {
   event_index: Int
 
   """
+  The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic.
+  """
+  extrinsic_index: Int
+
+  """
   The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
@@ -2138,7 +2179,7 @@ type ChainSubnetChange {
   registered_at_block: Int
 
   """
-  For an owner or token change: \`registration\` when a new registration of the netuid made it, \`transfer\` within one registration; else null.
+  What made an owner or token change; null for every other kind. \`registration\`: a new registration of the netuid. Within one registration, the matched event: \`coldkey-swap\` (ColdkeySwapped: the owner account moved to a new coldkey), \`owner-hotkey-set\` (SubnetOwnerHotkeySet with the owner unchanged), \`owner-reassigned\` (SubnetOwnerChanged: the runtime gave the subnet another owner) or \`symbol-updated\` (SymbolUpdated). \`unmatched\`: the state changed and no single matching event was found. None of them says why, or that anything was sold.
   """
   cause: String
 
@@ -13915,6 +13956,11 @@ type SubnetOwnershipHistory {
   observed_through: String
 
   """
+  Every registration of the netuid, oldest first, with the owner it opened with and the finalized evidence for it. An empty ownership_changes with a registration here is a subnet whose owner has not changed. Null when the openings could not be read.
+  """
+  registrations: [SubnetOpening!]
+
+  """
   Present ONLY when the tier could not answer. All three surfaces publish the SAME marked empty for this route (#11423); an empty result WITHOUT it is a measurement.
   """
   degraded: DegradedInfo
@@ -13927,6 +13973,55 @@ type SubnetOwnershipHistoryArtifactOwnershipChanges {
   block_number: Int
   observed_at: String
   source: String
+  event_method: String
+  event_index: Int
+
+  """
+  The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic.
+  """
+  extrinsic_index: Int
+}
+
+"""The owner one registration opened with. It is not a change of owner."""
+type SubnetOpening {
+  registered_at_block: Int!
+  block_hash: String
+  observed_at: String
+  owner_coldkey: String!
+  owner_hotkey: String
+
+  """
+  \`confirmed\`: the account the registration call ran as is the first owner the chain state held for the registration. \`unresolved\`: the registration's event is held but that account could not be read or does not agree; \`reason\` says which. \`not-held\`: no NetworkAdded event is held for it.
+  """
+  status: String!
+  reason: String
+
+  """The NetworkAdded event at registered_at_block."""
+  added_event_index: Int
+  request: SubnetOpeningRequest
+}
+
+type SubnetOpeningRequest {
+  block_number: Int!
+  extrinsic_index: Int!
+
+  """
+  The NetworkRegistrationQueued event for a registration that waited for a free netuid; null for one applied by its own extrinsic.
+  """
+  event_index: Int
+
+  """
+  The account that signed the extrinsic. For a multisig it is one approver and for a proxy the delegate, not the registrant.
+  """
+  signer: String
+
+  """The wrapping calls, outermost first; empty for a direct call."""
+  via: [String!]!
+
+  """
+  The account the registration call ran as; null when it could not be read.
+  """
+  effective_coldkey: String
 }
 
 """
@@ -13947,6 +14042,7 @@ type SubnetConviction {
   count: Int!
   leaderboard: [SubnetConvictionArtifactLeaderboard!]!
   ownership: SubnetConvictionOwnership
+  ownership_withheld: SubnetConvictionOwnershipWithheld
 
   """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
@@ -13997,6 +14093,14 @@ type SubnetConvictionOwnership {
   """Threshold minus leading conviction in alpha. Negative above it."""
   gap_alpha: Float
   status: String!
+}
+
+"""
+Why \`ownership\` is null. \`root-subnet\`: root has no owner contest. \`unreviewed-runtime\`: the chain runs a runtime whose ownership rule has not been reviewed. \`evidence-unread\`: a required value could not be read at the finalized block.
+"""
+type SubnetConvictionOwnershipWithheld {
+  reason: String!
+  spec_version: Int
 }
 
 """

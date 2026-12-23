@@ -106,12 +106,67 @@ export interface SubnetStateStore {
    * block's time (src/subnet-timeline.ts builds the entries). Optional, so
    * a store built before the timeline declines it. */
   timeline?(netuid: number): Promise<SubnetTimelineRead | null>;
+  /** How each registration of one netuid entered the chain, oldest first
+   * (src/db/subnet-opening.ts). Null before the subnets family is observed. */
+  openings?(netuid: number): Promise<SubnetOpening[] | null>;
+  /** The held registrations that disagree with the chain's own ordered add
+   * and remove events at the same block, one line each. Null where the events
+   * do not cover the window compared. */
+  receiptMismatches?(): Promise<string[] | null>;
+  /** Every current registration and declared identity at one observation,
+   * for comparing the published registry with the chain. */
+  registry?(): Promise<SubnetRegistryRead | null>;
   /** All subnet timelines at the common observation of both state families. */
   timelines?(): Promise<{
     observed_block: number;
     observed_ms: number;
     reads: Map<number, SubnetTimelineRead>;
   } | null>;
+}
+
+/** The request that led to a registration. */
+export interface SubnetOpeningRequest {
+  block_number: number;
+  extrinsic_index: number;
+  /** The queued registration's event; null for one applied at once. */
+  event_index: number | null;
+  /** The account that signed the extrinsic, which for a multisig or a proxy
+   * is not the account the call ran as. */
+  signer: string | null;
+  /** The wrapping calls, outermost first; empty for a direct call. */
+  via: string[];
+  /** The account the call ran as; null when it could not be read. */
+  effective_coldkey: string | null;
+}
+
+/** One registration's opening owner, with the finalized evidence for it. */
+export interface SubnetOpening {
+  registered_at_block: number;
+  block_hash: string | null;
+  observed_at: string | null;
+  owner_coldkey: string;
+  owner_hotkey: string | null;
+  /** `confirmed`: the call's effective origin is the owner the chain held.
+   * `unresolved`: the registration's event is held, but its origin could not
+   * be read or does not agree. `not-held`: no event is held for it. */
+  status: "confirmed" | "unresolved" | "not-held";
+  reason: string | null;
+  added_event_index: number | null;
+  request: SubnetOpeningRequest | null;
+}
+
+/** The current registrations and identities at one observed block. */
+export interface SubnetRegistryRead {
+  observed_block: number;
+  observed_ms: number;
+  /** The identities' own observation, which can trail the registrations'. */
+  identities_block: number | null;
+  subnets: {
+    netuid: number;
+    registered_at_block: number;
+    token_symbol: string | null;
+  }[];
+  identities: { netuid: number; since_block: number; name: string | null }[];
 }
 
 /** One state.subnets row of a netuid: its owner keys (SS58; the hotkey is
@@ -134,11 +189,14 @@ export interface SubnetTimelineIdentityRow {
   fields: Record<string, string | null>;
 }
 
-/** A finalized change matched to a later state observation. */
+/** A finalized change matched to a state change. `first_observed_block` is
+ * absent where the state already held the change's own block. */
 export interface SubnetConfirmation {
   block_number: number;
-  first_observed_block: number;
+  first_observed_block?: number;
   event_index: number;
+  /** Null for an event the runtime emitted outside any extrinsic. */
+  extrinsic_index?: number | null;
   event_method: string;
 }
 

@@ -2,6 +2,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type ApiResult } from "../client";
 import { isValidSs58 } from "../accounts";
+import { isMissingEntityError } from "../entity-not-found-meta";
 import type {
   Candidate,
   CurationLevel,
@@ -17,6 +18,7 @@ import type {
   SubnetConvictionEntry,
   SubnetControl,
   SubnetOwnershipHistory,
+  SubnetOpening,
   SubnetOwnershipChange,
   SubnetValidators,
   SubnetEmissionSplitHistory,
@@ -326,6 +328,14 @@ export const subnetProfileQuery = (netuid: number) =>
       const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/profile`, {
         params: { sections: "profile,subnet" },
         signal,
+      }).catch((error: unknown) => {
+        // A subnet registered since the registry was built has no profile yet.
+        // Its detail record already holds what the chain states about it.
+        if (!isMissingEntityError(error)) throw error;
+        return apiFetch<unknown>(`/api/v1/subnets/${netuid}`, {
+          params: { sections: "subnet" },
+          signal,
+        });
       });
       const profile = normalizeSubnetProfile(res.data, netuid);
       return {
@@ -437,6 +447,14 @@ export function normalizeSubnetConviction(netuid: number, raw: unknown): SubnetC
     king: firstString(d.king) ?? null,
     owner_hotkey: firstString(d.owner_hotkey) ?? null,
     ownership: subnetControl(d, netuid),
+    ...(isRecord(d.ownership_withheld) && firstString(d.ownership_withheld.reason)
+      ? {
+          ownership_withheld: {
+            reason: firstString(d.ownership_withheld.reason)!,
+            spec_version: firstFiniteNumber(d.ownership_withheld.spec_version) ?? null,
+          },
+        }
+      : {}),
     count: firstFiniteNumber(d.count) ?? leaderboard.length,
     leaderboard,
   };
@@ -473,6 +491,36 @@ export function normalizeSubnetOwnershipChange(raw: unknown): SubnetOwnershipCha
   };
 }
 
+/** One registration's opening, or null for a row that names no owner. */
+export function normalizeSubnetOpening(raw: unknown): SubnetOpening | null {
+  if (!isRecord(raw)) return null;
+  const block = firstFiniteNumber(raw.registered_at_block);
+  const owner = firstString(raw.owner_coldkey);
+  if (block == null || !owner) return null;
+  const request = isRecord(raw.request) ? raw.request : {};
+  const height = firstFiniteNumber(request.block_number);
+  const index = firstFiniteNumber(request.extrinsic_index);
+  return {
+    registered_at_block: block,
+    observed_at: firstString(raw.observed_at) ?? null,
+    owner_coldkey: owner,
+    owner_hotkey: firstString(raw.owner_hotkey) ?? null,
+    status: firstString(raw.status) ?? "unresolved",
+    reason: firstString(raw.reason) ?? null,
+    request:
+      height == null || index == null
+        ? null
+        : {
+            block_number: height,
+            extrinsic_index: index,
+            signer: firstString(request.signer) ?? null,
+            via: Array.isArray(request.via)
+              ? request.via.filter((call): call is string => typeof call === "string")
+              : [],
+          },
+  };
+}
+
 // Cold/absent store or a subnet that has never changed hands both yield a
 // schema-stable empty history -- never throws, matching the OHLC/volume
 // live-tier convention.
@@ -493,6 +541,13 @@ export function normalizeSubnetOwnershipHistory(
     event_method: firstString(d.event_method) ?? "SubnetOwnerChanged",
     count: firstFiniteNumber(d.count) ?? changes.length,
     ownership_changes: changes,
+    ...(Array.isArray(d.registrations)
+      ? {
+          registrations: d.registrations
+            .map(normalizeSubnetOpening)
+            .filter((row): row is SubnetOpening => row != null),
+        }
+      : {}),
   };
 }
 

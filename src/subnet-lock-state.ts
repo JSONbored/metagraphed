@@ -65,7 +65,10 @@
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { z } from "zod";
-import type { OwnershipAssessment } from "../schemas-src/routes/subnet-conviction.ts";
+import type {
+  OwnershipAssessment,
+  OwnershipWithheld,
+} from "../schemas-src/routes/subnet-conviction.ts";
 import { decodeSs58, encodeAccountId32 } from "./ss58.ts";
 import { buildSubnetConviction } from "./subnet-conviction.ts";
 import {
@@ -86,7 +89,7 @@ export const LOCK_STATE_KV_TTL = 60;
  * long enough that a throttled endpoint is not retried on every request. */
 // Logical retry seconds; physical KV expiration is at least 60 seconds.
 export const LOCK_STATE_NEGATIVE_KV_TTL = 10;
-const LOCK_STATE_KV_PREFIX = "subnet-conviction:v2";
+const LOCK_STATE_KV_PREFIX = "subnet-conviction:v3";
 
 /**
  * `UnlockRate`'s on-chain default, applied when the StorageValue is absent.
@@ -215,7 +218,8 @@ function rateOrDefault(raw: unknown): number | null {
 // leave the items read below and the lock age and threshold rule unchanged
 // (601 settles an individual lock lazily after its hotkey stops being the
 // owner's; the aggregates read here still roll at that change);
-// any other runtime gets no assessment rather than one computed on trust.
+// any other runtime gets no assessment rather than one computed on trust,
+// and the board says which runtime that was.
 const OWNERSHIP_REVIEWED_SPECS: ReadonlySet<number> = new Set([
   502, 506, 507, 508, 509, 600, 601, 602,
 ]);
@@ -317,15 +321,25 @@ export async function loadSubnetConvictionChainTier(
     maturityRate,
     ownerHotkey,
   });
-  const version = (runtime as { specVersion?: unknown } | null)?.specVersion;
-  const ownership =
-    netuid > 0 &&
-    typeof version === "number" &&
-    OWNERSHIP_REVIEWED_SPECS.has(version) &&
-    ownerHotkey
+  const raw = (runtime as { specVersion?: unknown } | null)?.specVersion;
+  const version = typeof raw === "number" ? raw : null;
+  const withheld = (reason: OwnershipWithheld["reason"]) => ({
+    ownership: null,
+    ownership_withheld: { reason, spec_version: version },
+  });
+  const assess = async () => {
+    if (netuid === 0) return withheld("root-subnet");
+    if (version === null) return withheld("evidence-unread");
+    if (!OWNERSHIP_REVIEWED_SPECS.has(version))
+      return withheld("unreviewed-runtime");
+    const ownership = ownerHotkey
       ? await readOwnership(pinned, hash, netuid, now, board, version)
       : null;
-  return await remember(kv, cacheKey, { ...board, ownership });
+    return ownership
+      ? { ownership, ownership_withheld: null }
+      : withheld("evidence-unread");
+  };
+  return await remember(kv, cacheKey, { ...board, ...(await assess()) });
 }
 
 /** The minimal KV surface this module needs -- structural, so tests can hand a
@@ -449,7 +463,7 @@ const changesAt = z.tuple([
   }),
 ]);
 
-// Finney 502, 506 and 507, pallets/subtensor/src/staking/lock.rs.
+// Finney 502 through 602, pallets/subtensor/src/staking/lock.rs.
 // Only the leading hotkey counts. The epoch can still fail to register a winner.
 const AGE_BLOCKS = 7200 * 365 + 1800;
 const THRESHOLD = 18;

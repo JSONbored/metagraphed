@@ -3048,12 +3048,14 @@ export type ChainSubnetChange = {
   block_exact: Scalars['Boolean']['output'];
   /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
   block_number: Scalars['Int']['output'];
-  /** For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
+  /** What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
   cause?: Maybe<Scalars['String']['output']>;
   /** An identity change's fields, each from and to; empty for every other kind. */
   changes: Array<SubnetTimelineChange>;
   event_index?: Maybe<Scalars['Int']['output']>;
   event_method?: Maybe<Scalars['String']['output']>;
+  /** The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic. */
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
   /** The state pass that first observed a confirmed change. */
   first_observed_block?: Maybe<Scalars['Int']['output']>;
   /** `registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`. */
@@ -8455,6 +8457,22 @@ export type RegistryLeaderboards = {
   source: Scalars['String']['output'];
 };
 
+/** The block this registry was built at, the block it was compared with, and the netuids that changed between them. */
+export type RegistryState = {
+  __typename?: 'RegistryState';
+  /** The block the registry read the chain at; null when no build holds the subnet. */
+  built_at_block?: Maybe<Scalars['Int']['output']>;
+  checked_at?: Maybe<Scalars['String']['output']>;
+  /** The block of the chain observation it was compared with; null when that was not read. */
+  checked_at_block?: Maybe<Scalars['Int']['output']>;
+  identity_changed: Array<Scalars['Int']['output']>;
+  pending: Array<Scalars['Int']['output']>;
+  removed: Array<Scalars['Int']['output']>;
+  replaced: Array<Scalars['Int']['output']>;
+  /** `stale` when any list below holds a subnet. `unknown` is never `current`. */
+  status: Scalars['String']['output'];
+};
+
 export type RelationCoverage = {
   __typename?: 'RelationCoverage';
   complete_from: Scalars['Int']['output'];
@@ -9301,6 +9319,8 @@ export type Subnet = {
   official_surface_count?: Maybe<Scalars['Int']['output']>;
   probed_surface_count?: Maybe<Scalars['Int']['output']>;
   registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** The record against the chain. `current`: the chain holds the same registration and no newer identity. `identity-changed`: the same registration has a newer declared identity than this record. `pending`: registered since the registry was built, so only chain facts are served. `replaced`: the netuid was registered again since the build; the previous registration's record is not carried over. `removed`: in the build and no longer registered. `unknown`: the chain side was not read, or is older than the build. */
+  registry_status?: Maybe<Scalars['String']['output']>;
   slug: Scalars['String']['output'];
   status: Scalars['String']['output'];
   subnet_type: Scalars['String']['output'];
@@ -9609,6 +9629,7 @@ export type SubnetConviction = {
   /** The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
   owner_hotkey?: Maybe<Scalars['String']['output']>;
   ownership?: Maybe<SubnetConvictionOwnership>;
+  ownership_withheld?: Maybe<SubnetConvictionOwnershipWithheld>;
   queried_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   unlock_rate?: Maybe<Scalars['Float']['output']>;
@@ -9644,6 +9665,13 @@ export type SubnetConvictionOwnership = {
   spec_version: Scalars['Int']['output'];
   status: Scalars['String']['output'];
   threshold_percent: Scalars['Float']['output'];
+};
+
+/** Why `ownership` is null. `root-subnet`: root has no owner contest. `unreviewed-runtime`: the chain runs a runtime whose ownership rule has not been reviewed. `evidence-unread`: a required value could not be read at the finalized block. */
+export type SubnetConvictionOwnershipWithheld = {
+  __typename?: 'SubnetConvictionOwnershipWithheld';
+  reason: Scalars['String']['output'];
+  spec_version?: Maybe<Scalars['Int']['output']>;
 };
 
 /** What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number, not interchangeable: `entry_cost` is measured on chain and exact; `declared_compute` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; `earnings` is what miners there actually earned. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. A declared minimum is the floor to RUN, not the spec to EARN. Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate. */
@@ -10551,6 +10579,7 @@ export type SubnetList = {
   /** Capture stamp of the native (SDK) snapshot the identity overlay was merged onto. */
   native_snapshot_captured_at?: Maybe<Scalars['String']['output']>;
   next_cursor?: Maybe<Scalars['String']['output']>;
+  registry_state?: Maybe<RegistryState>;
   total: Scalars['Int']['output'];
 };
 
@@ -10828,6 +10857,36 @@ export type SubnetOhlcCandle = {
   volume_usd?: Maybe<Scalars['Float']['output']>;
 };
 
+/** The owner one registration opened with. It is not a change of owner. */
+export type SubnetOpening = {
+  __typename?: 'SubnetOpening';
+  /** The NetworkAdded event at registered_at_block. */
+  added_event_index?: Maybe<Scalars['Int']['output']>;
+  block_hash?: Maybe<Scalars['String']['output']>;
+  observed_at?: Maybe<Scalars['String']['output']>;
+  owner_coldkey: Scalars['String']['output'];
+  owner_hotkey?: Maybe<Scalars['String']['output']>;
+  reason?: Maybe<Scalars['String']['output']>;
+  registered_at_block: Scalars['Int']['output'];
+  request?: Maybe<SubnetOpeningRequest>;
+  /** `confirmed`: the account the registration call ran as is the first owner the chain state held for the registration. `unresolved`: the registration's event is held but that account could not be read or does not agree; `reason` says which. `not-held`: no NetworkAdded event is held for it. */
+  status: Scalars['String']['output'];
+};
+
+export type SubnetOpeningRequest = {
+  __typename?: 'SubnetOpeningRequest';
+  block_number: Scalars['Int']['output'];
+  /** The account the registration call ran as; null when it could not be read. */
+  effective_coldkey?: Maybe<Scalars['String']['output']>;
+  /** The NetworkRegistrationQueued event for a registration that waited for a free netuid; null for one applied by its own extrinsic. */
+  event_index?: Maybe<Scalars['Int']['output']>;
+  extrinsic_index: Scalars['Int']['output'];
+  /** The account that signed the extrinsic. For a multisig it is one approver and for a proxy the delegate, not the registrant. */
+  signer?: Maybe<Scalars['String']['output']>;
+  /** The wrapping calls, outermost first; empty for a direct call. */
+  via: Array<Scalars['String']['output']>;
+};
+
 /** How much of one subnet's emission reaches its owner, over a 7d/30d/90d window, newest first — the protocol cut (L1) and emission landing on owner-held UIDs (L2), which are both chain-visible. What the owner ULTIMATELY KEEPS is not published: that depends on the stake behind those validators (L3) and on any application-layer treasury cut (L4), and `blind_spots` states both in the response. Every other stakeholder address reports `verdict: unresolved`, which is the honest default and not a negative finding. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/owner-capture. */
 export type SubnetOwnerCapture = {
   __typename?: 'SubnetOwnerCapture';
@@ -10977,12 +11036,18 @@ export type SubnetOwnershipHistory = {
   observed_through?: Maybe<Scalars['String']['output']>;
   /** Each record carries a source: chain-event (SubnetOwnerChanged), coldkey-swap (ColdkeySwapped matched on both keys within one registration), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it). */
   ownership_changes: Array<SubnetOwnershipHistoryArtifactOwnershipChanges>;
+  /** Every registration of the netuid, oldest first, with the owner it opened with and the finalized evidence for it. An empty ownership_changes with a registration here is a subnet whose owner has not changed. Null when the openings could not be read. */
+  registrations?: Maybe<Array<SubnetOpening>>;
   schema_version: Scalars['Int']['output'];
 };
 
 export type SubnetOwnershipHistoryArtifactOwnershipChanges = {
   __typename?: 'SubnetOwnershipHistoryArtifactOwnershipChanges';
   block_number?: Maybe<Scalars['Int']['output']>;
+  event_index?: Maybe<Scalars['Int']['output']>;
+  event_method?: Maybe<Scalars['String']['output']>;
+  /** The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic. */
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
   netuid?: Maybe<Scalars['Int']['output']>;
   new_coldkey?: Maybe<Scalars['String']['output']>;
   observed_at?: Maybe<Scalars['String']['output']>;
@@ -11558,12 +11623,14 @@ export type SubnetTimelineEntry = {
   block_exact: Scalars['Boolean']['output'];
   /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
   block_number: Scalars['Int']['output'];
-  /** For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
+  /** What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
   cause?: Maybe<Scalars['String']['output']>;
   /** An identity change's fields, each from and to; empty for every other kind. */
   changes: Array<SubnetTimelineChange>;
   event_index?: Maybe<Scalars['Int']['output']>;
   event_method?: Maybe<Scalars['String']['output']>;
+  /** The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic. */
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
   /** The state pass that first observed a confirmed change. */
   first_observed_block?: Maybe<Scalars['Int']['output']>;
   /** `registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`. */
@@ -13394,6 +13461,7 @@ export type ResolversTypes = ResolversObject<{
   ProviderList: ResolverTypeWrapper<ProviderList>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   RegistryLeaderboards: ResolverTypeWrapper<RegistryLeaderboards>;
+  RegistryState: ResolverTypeWrapper<RegistryState>;
   RelationCoverage: ResolverTypeWrapper<RelationCoverage>;
   RevenueCoverageBasis: ResolverTypeWrapper<RevenueCoverageBasis>;
   RevenueEmission: ResolverTypeWrapper<RevenueEmission>;
@@ -13476,6 +13544,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetConviction: ResolverTypeWrapper<SubnetConviction>;
   SubnetConvictionArtifactLeaderboard: ResolverTypeWrapper<SubnetConvictionArtifactLeaderboard>;
   SubnetConvictionOwnership: ResolverTypeWrapper<SubnetConvictionOwnership>;
+  SubnetConvictionOwnershipWithheld: ResolverTypeWrapper<SubnetConvictionOwnershipWithheld>;
   SubnetCostToParticipate: ResolverTypeWrapper<SubnetCostToParticipate>;
   SubnetDeclaredCompute: ResolverTypeWrapper<SubnetDeclaredCompute>;
   SubnetDeclaredComputeSpec: ResolverTypeWrapper<SubnetDeclaredComputeSpec>;
@@ -13547,6 +13616,8 @@ export type ResolversTypes = ResolversObject<{
   SubnetMoversNetwork: ResolverTypeWrapper<SubnetMoversNetwork>;
   SubnetOhlc: ResolverTypeWrapper<SubnetOhlc>;
   SubnetOhlcCandle: ResolverTypeWrapper<SubnetOhlcCandle>;
+  SubnetOpening: ResolverTypeWrapper<SubnetOpening>;
+  SubnetOpeningRequest: ResolverTypeWrapper<SubnetOpeningRequest>;
   SubnetOwnerCapture: ResolverTypeWrapper<SubnetOwnerCapture>;
   SubnetOwnerCaptureBlindSpot: ResolverTypeWrapper<SubnetOwnerCaptureBlindSpot>;
   SubnetOwnerCapturePoint: ResolverTypeWrapper<SubnetOwnerCapturePoint>;
@@ -14088,6 +14159,7 @@ export type ResolversParentTypes = ResolversObject<{
   ProviderList: ProviderList;
   Query: Record<PropertyKey, never>;
   RegistryLeaderboards: RegistryLeaderboards;
+  RegistryState: RegistryState;
   RelationCoverage: RelationCoverage;
   RevenueCoverageBasis: RevenueCoverageBasis;
   RevenueEmission: RevenueEmission;
@@ -14170,6 +14242,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetConviction: SubnetConviction;
   SubnetConvictionArtifactLeaderboard: SubnetConvictionArtifactLeaderboard;
   SubnetConvictionOwnership: SubnetConvictionOwnership;
+  SubnetConvictionOwnershipWithheld: SubnetConvictionOwnershipWithheld;
   SubnetCostToParticipate: SubnetCostToParticipate;
   SubnetDeclaredCompute: SubnetDeclaredCompute;
   SubnetDeclaredComputeSpec: SubnetDeclaredComputeSpec;
@@ -14241,6 +14314,8 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetMoversNetwork: SubnetMoversNetwork;
   SubnetOhlc: SubnetOhlc;
   SubnetOhlcCandle: SubnetOhlcCandle;
+  SubnetOpening: SubnetOpening;
+  SubnetOpeningRequest: SubnetOpeningRequest;
   SubnetOwnerCapture: SubnetOwnerCapture;
   SubnetOwnerCaptureBlindSpot: SubnetOwnerCaptureBlindSpot;
   SubnetOwnerCapturePoint: SubnetOwnerCapturePoint;
@@ -16539,6 +16614,7 @@ export type ChainSubnetChangeResolvers<ContextType = GqlContext, ParentType exte
   changes?: Resolver<Array<ResolversTypes['SubnetTimelineChange']>, ParentType, ContextType>;
   event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   event_method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   first_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -19002,6 +19078,17 @@ export type RegistryLeaderboardsResolvers<ContextType = GqlContext, ParentType e
   source?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type RegistryStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RegistryState'] = ResolversParentTypes['RegistryState']> = ResolversObject<{
+  built_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  checked_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  checked_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  identity_changed?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+  pending?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+  removed?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+  replaced?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type RelationCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RelationCoverage'] = ResolversParentTypes['RelationCoverage']> = ResolversObject<{
   complete_from?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   complete_through?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -19687,6 +19774,7 @@ export type SubnetResolvers<ContextType = GqlContext, ParentType extends Resolve
   official_surface_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   probed_surface_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registry_status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   slug?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   subnet_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -19874,6 +19962,7 @@ export type SubnetConvictionResolvers<ContextType = GqlContext, ParentType exten
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   ownership?: Resolver<Maybe<ResolversTypes['SubnetConvictionOwnership']>, ParentType, ContextType>;
+  ownership_withheld?: Resolver<Maybe<ResolversTypes['SubnetConvictionOwnershipWithheld']>, ParentType, ContextType>;
   queried_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unlock_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -19902,6 +19991,11 @@ export type SubnetConvictionOwnershipResolvers<ContextType = GqlContext, ParentT
   spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   threshold_percent?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type SubnetConvictionOwnershipWithheldResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetConvictionOwnershipWithheld'] = ResolversParentTypes['SubnetConvictionOwnershipWithheld']> = ResolversObject<{
+  reason?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type SubnetCostToParticipateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetCostToParticipate'] = ResolversParentTypes['SubnetCostToParticipate']> = ResolversObject<{
@@ -20528,6 +20622,7 @@ export type SubnetListResolvers<ContextType = GqlContext, ParentType extends Res
   items?: Resolver<Array<ResolversTypes['Subnet']>, ParentType, ContextType>;
   native_snapshot_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  registry_state?: Resolver<Maybe<ResolversTypes['RegistryState']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -20717,6 +20812,27 @@ export type SubnetOhlcCandleResolvers<ContextType = GqlContext, ParentType exten
   volume_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
+export type SubnetOpeningResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetOpening'] = ResolversParentTypes['SubnetOpening']> = ResolversObject<{
+  added_event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  request?: Resolver<Maybe<ResolversTypes['SubnetOpeningRequest']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type SubnetOpeningRequestResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetOpeningRequest'] = ResolversParentTypes['SubnetOpeningRequest']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  effective_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  signer?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  via?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type SubnetOwnerCaptureResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetOwnerCapture'] = ResolversParentTypes['SubnetOwnerCapture']> = ResolversObject<{
   attribution?: Resolver<Maybe<Array<ResolversTypes['SubnetOwnerCaptureStakeholder']>>, ParentType, ContextType>;
   attribution_vocabulary?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
@@ -20812,11 +20928,15 @@ export type SubnetOwnershipHistoryResolvers<ContextType = GqlContext, ParentType
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_through?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   ownership_changes?: Resolver<Array<ResolversTypes['SubnetOwnershipHistoryArtifactOwnershipChanges']>, ParentType, ContextType>;
+  registrations?: Resolver<Maybe<Array<ResolversTypes['SubnetOpening']>>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetOwnershipHistoryArtifactOwnershipChangesResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetOwnershipHistoryArtifactOwnershipChanges'] = ResolversParentTypes['SubnetOwnershipHistoryArtifactOwnershipChanges']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  event_method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   new_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -21277,6 +21397,7 @@ export type SubnetTimelineEntryResolvers<ContextType = GqlContext, ParentType ex
   changes?: Resolver<Array<ResolversTypes['SubnetTimelineChange']>, ParentType, ContextType>;
   event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   event_method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   first_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -22612,6 +22733,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ProviderList?: ProviderListResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   RegistryLeaderboards?: RegistryLeaderboardsResolvers<ContextType>;
+  RegistryState?: RegistryStateResolvers<ContextType>;
   RelationCoverage?: RelationCoverageResolvers<ContextType>;
   RevenueCoverageBasis?: RevenueCoverageBasisResolvers<ContextType>;
   RevenueEmission?: RevenueEmissionResolvers<ContextType>;
@@ -22693,6 +22815,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetConviction?: SubnetConvictionResolvers<ContextType>;
   SubnetConvictionArtifactLeaderboard?: SubnetConvictionArtifactLeaderboardResolvers<ContextType>;
   SubnetConvictionOwnership?: SubnetConvictionOwnershipResolvers<ContextType>;
+  SubnetConvictionOwnershipWithheld?: SubnetConvictionOwnershipWithheldResolvers<ContextType>;
   SubnetCostToParticipate?: SubnetCostToParticipateResolvers<ContextType>;
   SubnetDeclaredCompute?: SubnetDeclaredComputeResolvers<ContextType>;
   SubnetDeclaredComputeSpec?: SubnetDeclaredComputeSpecResolvers<ContextType>;
@@ -22764,6 +22887,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetMoversNetwork?: SubnetMoversNetworkResolvers<ContextType>;
   SubnetOhlc?: SubnetOhlcResolvers<ContextType>;
   SubnetOhlcCandle?: SubnetOhlcCandleResolvers<ContextType>;
+  SubnetOpening?: SubnetOpeningResolvers<ContextType>;
+  SubnetOpeningRequest?: SubnetOpeningRequestResolvers<ContextType>;
   SubnetOwnerCapture?: SubnetOwnerCaptureResolvers<ContextType>;
   SubnetOwnerCaptureBlindSpot?: SubnetOwnerCaptureBlindSpotResolvers<ContextType>;
   SubnetOwnerCapturePoint?: SubnetOwnerCapturePointResolvers<ContextType>;

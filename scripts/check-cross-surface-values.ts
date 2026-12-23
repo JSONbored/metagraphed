@@ -1141,8 +1141,8 @@ async function checkFinneyCatalog() {
     const query = `{ subnet_timeline(netuid: ${netuid}) {
       netuid walked complete_from exact_from entry_count
       entries {
-        kind first_observed_block event_method event_index block_number
-        observed_at block_exact predates_capture registered_at_block cause
+        kind first_observed_block event_method event_index extrinsic_index
+        block_number observed_at block_exact predates_capture registered_at_block cause
         owner_coldkey owner_hotkey previous_owner_coldkey previous_owner_hotkey
         token_symbol previous_token_symbol changes { field from to }
       }

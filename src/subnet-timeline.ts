@@ -14,6 +14,11 @@
 // saw it for forward rows unless a finalized event confirms the boundary.
 // Keep that first observation separately when an event supplies the time.
 //
+// WHAT MADE A CHANGE. An owner or token change within one registration names
+// the event that made it, and nothing more: a swapped coldkey, an owner
+// hotkey set by a call, or the runtime's own reassignment. A change with no
+// matching event is `unmatched`, never a transfer.
+//
 // HOW FAR IT IS WHOLE. `complete_from` is the first block the record is
 // whole from: the walk's first block once a walk has landed, else the first
 // block the state lanes hold for the netuid. An entry before it (a
@@ -56,6 +61,26 @@ export const TIMELINE_ENTRY_CAP = 2_000;
 
 type Kind = (typeof TIMELINE_KINDS)[number];
 
+/** What made an owner or token change. Each but the last is a chain fact;
+ * `unmatched` is a change of state with no matching event found. */
+export const TIMELINE_CAUSES = [
+  "registration",
+  "coldkey-swap",
+  "owner-hotkey-set",
+  "owner-reassigned",
+  "symbol-updated",
+  "unmatched",
+] as const;
+
+type Cause = (typeof TIMELINE_CAUSES)[number];
+
+const EVENT_CAUSES: Readonly<Record<string, Cause>> = {
+  ColdkeySwapped: "coldkey-swap",
+  SubnetOwnerHotkeySet: "owner-hotkey-set",
+  SubnetOwnerChanged: "owner-reassigned",
+  SymbolUpdated: "symbol-updated",
+};
+
 interface TimelineChange {
   field: string;
   from: string | null;
@@ -66,13 +91,14 @@ export interface TimelineEntry {
   first_observed_block?: number;
   event_method?: string;
   event_index?: number;
+  extrinsic_index?: number | null;
   kind: Kind;
   block_number: number;
   observed_at: string | null;
   block_exact: boolean;
   predates_capture: boolean;
   registered_at_block: number | null;
-  cause: "registration" | "transfer" | null;
+  cause: Cause | null;
   owner_coldkey: string | null;
   owner_hotkey: string | null;
   previous_owner_coldkey: string | null;
@@ -172,7 +198,7 @@ export function timelineEntries(read: SubnetTimelineRead): TimelineEntry[] {
     if (previous !== null) {
       const block = registered ? row.registered_at_block : row.valid_from;
       const exact = registered || before(subnetsFloor, row.valid_from);
-      const cause = registered ? "registration" : "transfer";
+      const cause: Cause = registered ? "registration" : "unmatched";
       // A hotkey that only appeared (SubnetOwnerHotkey arriving) is no
       // change of hands.
       const hotkeyMoved =
@@ -280,6 +306,10 @@ export function timelineEntries(read: SubnetTimelineRead): TimelineEntry[] {
       return {
         ...entry,
         ...confirmed,
+        cause:
+          entry.cause === "unmatched" && confirmed
+            ? EVENT_CAUSES[confirmed.event_method]!
+            : entry.cause,
         block_exact: entry.block_exact || !!confirmed,
         observed_at: toIso(read.times[block]),
         predates_capture: from !== null && block < from,

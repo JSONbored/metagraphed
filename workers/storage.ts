@@ -47,7 +47,8 @@ export type ArtifactResolution = "manifest" | "prefix" | "fallback";
 export interface StorageReadOk {
   ok: true;
   data: unknown;
-  source: "static-assets" | "r2" | "kv";
+  /** `chain-state` is a document made from the state schema alone. */
+  source: "static-assets" | "r2" | "kv" | "chain-state";
   storage_tier: string;
   resolution?: ArtifactResolution;
 }

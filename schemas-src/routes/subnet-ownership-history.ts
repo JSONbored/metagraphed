@@ -7,6 +7,64 @@
 import { z } from "zod";
 import { EventStreamDegradedSchema } from "./event-stream-honesty.ts";
 
+const block = z.int().min(0);
+
+const SubnetOpeningRequestSchema = z
+  .object({
+    block_number: block,
+    extrinsic_index: z.int().min(0),
+    event_index: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "The NetworkRegistrationQueued event for a registration that waited for a free netuid; null for one applied by its own extrinsic.",
+      ),
+    signer: z
+      .string()
+      .nullable()
+      .describe(
+        "The account that signed the extrinsic. For a multisig it is one approver and for a proxy the delegate, not the registrant.",
+      ),
+    via: z
+      .array(z.string())
+      .describe(
+        "The wrapping calls, outermost first; empty for a direct call.",
+      ),
+    effective_coldkey: z
+      .string()
+      .nullable()
+      .describe(
+        "The account the registration call ran as; null when it could not be read.",
+      ),
+  })
+  .strict();
+
+const SubnetOpeningSchema = z
+  .object({
+    registered_at_block: block,
+    block_hash: z.string().nullable(),
+    observed_at: z.iso.datetime().nullable(),
+    owner_coldkey: z.string(),
+    owner_hotkey: z.string().nullable(),
+    status: z
+      .enum(["confirmed", "unresolved", "not-held"])
+      .describe(
+        "`confirmed`: the account the registration call ran as is the first owner the chain state held for the registration. `unresolved`: the registration's event is held but that account could not be read or does not agree; `reason` says which. `not-held`: no NetworkAdded event is held for it.",
+      ),
+    reason: z.string().nullable(),
+    added_event_index: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("The NetworkAdded event at registered_at_block."),
+    request: SubnetOpeningRequestSchema.nullable(),
+  })
+  .strict()
+  .describe(
+    "The owner one registration opened with. It is not a change of owner.",
+  );
+
 // objectItems-equivalent looseness: no field required at the item level,
 // matching the hand-written original exactly.
 const SubnetOwnershipChangeSchema = z
@@ -35,6 +93,16 @@ const SubnetOwnershipChangeSchema = z
       ])
       .nullable()
       .optional(),
+    event_method: z.string().nullable().optional(),
+    event_index: z.int().min(0).nullable().optional(),
+    extrinsic_index: z
+      .int()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic.",
+      ),
   })
   .strict();
 
@@ -75,6 +143,13 @@ export const SubnetOwnershipHistoryArtifactSchema = z
       .optional()
       .describe(
         "The newest owner observation for this subnet, ISO-8601 -- how far the observation source covers it at all, so watched-but-never-changed-hands is distinguishable from not-watched-since. Null when no observations were read.",
+      ),
+    registrations: z
+      .array(SubnetOpeningSchema)
+      .nullable()
+      .optional()
+      .describe(
+        "Every registration of the netuid, oldest first, with the owner it opened with and the finalized evidence for it. An empty ownership_changes with a registration here is a subnet whose owner has not changed. Null when the openings could not be read.",
       ),
     degraded: EventStreamDegradedSchema.nullable()
       .optional()

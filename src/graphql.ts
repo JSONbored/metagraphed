@@ -155,6 +155,7 @@ import {
   loadValidatorBaskets,
 } from "./validator-baskets.ts";
 import { readArtifact, readHealthKv } from "../workers/storage.ts";
+import { withRegistryState } from "./registry-currency.ts";
 import { loadChainStakeMovesFromArtifact } from "./chain-stake-moves-artifact.ts";
 import { loadChainStakeTransfersFromArtifact } from "./chain-stake-transfers-artifact.ts";
 import { loadChainSignersFromArtifact } from "./chain-signers-artifact.ts";
@@ -1650,11 +1651,19 @@ function loadArtifact<T = Row>(
   context: GqlContext,
   path: string,
 ): Promise<T | null> {
-  return once(context, path, () =>
-    readArtifact(context.env, path).then((res) =>
-      res.ok ? (res.data as T) : null,
-    ),
-  );
+  return once(context, path, async () => {
+    const res = await withRegistryState(
+      context.env,
+      path,
+      await readArtifact(context.env, path),
+      // The list as built, read once however many subnets a document names.
+      () =>
+        once(context, `${ARTIFACT.subnets}#built`, () =>
+          readArtifact(context.env, ARTIFACT.subnets, { shared: true }),
+        ),
+    );
+    return res.ok ? (res.data as T) : null;
+  });
 }
 
 // Rows under `key`, filtered to one subnet when `netuid` is given.
@@ -2529,7 +2538,12 @@ const rootValue = {
         // dropped with the build envelope (#10790): they date the CHAIN
         // snapshot the rows were read from, and the identity overlay merged
         // onto it, which `generated_at` does not.
-        envelope: ["captured_at", "native_snapshot_captured_at"],
+        // How old the build is against the chain rides with them.
+        envelope: [
+          "captured_at",
+          "native_snapshot_captured_at",
+          "registry_state",
+        ],
         // list_subnets' own pipeline: categorical inclusion + negation, then the
         // numeric range bounds, then the optional sort -- applied to the full
         // matching set before pagination via the shared helpers.

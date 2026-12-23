@@ -1059,6 +1059,7 @@ import {
   STATE_SYNC_TOTAL_RATE_LIMIT,
 } from "../src/state-history.ts";
 import { withAlphaUsdEconomics } from "../src/alpha-usd-overlay.ts";
+import { withRegistryState } from "../src/registry-currency.ts";
 import { readTaoUsdCurrentKv } from "./tao-usd-current.ts";
 import { runSafeModeWatchdog } from "../src/safe-mode-watchdog.ts";
 import {
@@ -11096,7 +11097,12 @@ async function handleApiRequest(
       ? NO_STORED_ARTIFACT
       : await readArtifact(env, artifactPath);
   } else {
-    artifact = await readArtifact(env, artifactPath, sharedRead);
+    artifact = await withRegistryState(
+      env,
+      artifactPath,
+      await readArtifact(env, artifactPath, sharedRead),
+      () => readArtifact(env, "/metagraph/subnets.json", { shared: true }),
+    );
     live = await liveHealthOverlay(
       env,
       matched,

@@ -1795,6 +1795,7 @@ import {
   loadSubnetAlphaPools,
 } from "./alpha-pools.ts";
 import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
+import { withRegistryState } from "./registry-currency.ts";
 import { buildSubnetTimeline, loadSubnetTimeline } from "./subnet-timeline.ts";
 import {
   buildAccountFunding,
@@ -3426,7 +3427,14 @@ export function networkArtifactPath(
 }
 
 async function loadArtifactData(ctx: McpCtx, artifactPath: string) {
-  const result = await ctx.readArtifact!(ctx.env, artifactPath);
+  // The injected reader is untyped, and so is what its callers read.
+  const result: ReturnType<AnyFn> = await withRegistryState(
+    ctx.env,
+    artifactPath,
+    await ctx.readArtifact!(ctx.env, artifactPath),
+    () =>
+      ctx.readArtifact!(ctx.env, "/metagraph/subnets.json", { shared: true }),
+  );
   if (!result || !result.ok) {
     const code = result?.code || "artifact_unavailable";
     if (code === "artifact_not_found") {
@@ -7043,7 +7051,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "Enumerate the full Bittensor subnet registry, paginated. Returns every " +
       "subnet's netuid, slug, title, type, status, integration-readiness score " +
-      "(0-100), and callable-surface count. Use this to walk or page through the " +
+      "(0-100), and callable-surface count. `registry_state` names the block the " +
+      "registry was built at and the subnets registered, replaced, renamed or " +
+      "removed since. Use this to walk or page through the " +
       "whole registry, and q to narrow it by name/slug alongside the other " +
       "filters -- for ranked keyword or capability discovery use search_subnets " +
       "/ find_subnets_by_capability instead. Defaults to mainnet; pass " +
@@ -7100,6 +7110,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         title: subnet.name ?? null,
         subnet_type: subnet.subnet_type ?? null,
         status: subnet.status ?? null,
+        registry_status: subnet.registry_status ?? null,
         integration_readiness:
           typeof subnet.integration_readiness === "number"
             ? subnet.integration_readiness
@@ -7119,6 +7130,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         sort: sort ?? null,
         order: sort ? order : null,
         next_cursor,
+        registry_state: index.registry_state ?? null,
         subnets,
       };
     },

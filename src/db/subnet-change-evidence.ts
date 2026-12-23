@@ -1,6 +1,11 @@
 // Confirm a state boundary against finalized events. Look only immediately
 // before changed observations (64 blocks, just over two normal passes).
 // No global scan of the compressed event stream, even for the network feed.
+//
+// A change the history walk recorded already has its own block. What it lacks
+// is the event that made it, so its owner and token changes read that one
+// block. A finalized block's events never change: `held` keeps them, and the
+// network feed reads each such block once per process.
 import { decodeChainEventArgs } from "../chain-event-args.ts";
 import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetTimelineRead } from "../subnet-state-store.ts";
@@ -15,12 +20,16 @@ interface Evidence {
   block: string;
   ms: string;
   event_index: number;
+  extrinsic_index?: number | null;
   method: string;
   args: unknown;
 }
 
+/** The owner and token events of exact blocks already read, by block. */
+export type HeldEvents = Map<number, Evidence[]>;
+
 const SQL =
-  "SELECT w.seen::text, e.block_number::text AS block, e.event_index, " +
+  "SELECT w.seen::text, e.block_number::text AS block, e.event_index, e.extrinsic_index, " +
   "k.name AS method, e.args, " +
   "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS ms " +
   "FROM unnest(?::bigint[]) AS w(seen) " +
@@ -29,10 +38,26 @@ const SQL =
   "JOIN event_kinds k ON k.pallet = 'SubtensorModule' AND k.name IN " +
   "('ColdkeySwapped','SubnetOwnerChanged','SubnetOwnerHotkeySet','SymbolUpdated'," +
   "'NetworkRemoved','SubnetIdentitySet','SubnetIdentityRemoved') " +
-  "JOIN LATERAL (SELECT block_number, event_index, args FROM events " +
+  "JOIN LATERAL (SELECT block_number, event_index, extrinsic_index, args FROM events " +
   "WHERE network_id = 'finney' AND kind = k.kind " +
   "AND block_number BETWEEN w.seen - 63 AND w.seen LIMIT 65) e ON true " +
   "JOIN blocks b ON b.network_id = 'finney' AND b.block_number = e.block_number";
+
+// One lookup per block, every kind at once: a compressed batch is read by
+// its blocks, so a lookup per kind would decompress the same batch each time.
+const EXACT_SQL =
+  "SELECT w.seen::text, w.seen::text AS block, e.event_index, e.extrinsic_index, " +
+  "k.name AS method, e.args, " +
+  "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS ms " +
+  "FROM unnest(?::bigint[]) AS w(seen) " +
+  "JOIN coverage c ON c.network_id = 'finney' AND c.family = 'events' " +
+  "AND c.complete_from <= w.seen AND c.complete_through >= w.seen " +
+  "JOIN blocks b ON b.network_id = 'finney' AND b.block_number = w.seen " +
+  "LEFT JOIN LATERAL (SELECT kind, event_index, extrinsic_index, args FROM events " +
+  "WHERE network_id = 'finney' AND block_number = w.seen AND kind = ANY(ARRAY(" +
+  "SELECT kind FROM event_kinds WHERE pallet = 'SubtensorModule' AND name IN " +
+  "('ColdkeySwapped','SubnetOwnerChanged','SubnetOwnerHotkeySet','SymbolUpdated')))) e ON true " +
+  "LEFT JOIN event_kinds k ON k.kind = e.kind";
 
 type Args = Record<string, unknown>;
 
@@ -83,12 +108,11 @@ function agrees(event: Evidence, entry: TimelineEntry) {
       );
     }
     case "SubnetOwnerHotkeySet": {
-      const hotkey = (event.args as unknown[])[1];
+      const hotkey = setHotkey(event);
       return (
         entry.previous_owner_coldkey === entry.owner_coldkey &&
-        Array.isArray(hotkey) &&
-        Array.isArray(hotkey[0]) &&
-        encodeAccountId32(hotkey[0]) === entry.owner_hotkey
+        hotkey !== null &&
+        hotkey === entry.owner_hotkey
       );
     }
     case "ColdkeySwapped":
@@ -98,21 +122,53 @@ function agrees(event: Evidence, entry: TimelineEntry) {
   }
 }
 
+/** The owner hotkey a SubnetOwnerHotkeySet names, or null. */
+function setHotkey(event: Evidence): string | null {
+  const value = Array.isArray(event.args) ? event.args[1] : null;
+  const bytes = Array.isArray(value) ? value[0] : null;
+  return Array.isArray(bytes) ? encodeAccountId32(bytes) : null;
+}
+
+/** The one event that made the change, or null when none or several could
+ * have. A reassignment sets the owner hotkey first and then reports the new
+ * coldkey, so that ordered pair in one block is one change. */
+function changeEvent(candidates: Evidence[], entry: TimelineEntry) {
+  if (candidates.length === 2) {
+    const [first, second] = [...candidates].sort(
+      (a, b) =>
+        Number(a.block) - Number(b.block) || a.event_index - b.event_index,
+    ) as [Evidence, Evidence];
+    return first.method === "SubnetOwnerHotkeySet" &&
+      second.method === "SubnetOwnerChanged" &&
+      Number(first.block) === Number(second.block) &&
+      setHotkey(first) === entry.owner_hotkey
+      ? second
+      : null;
+  }
+  const [event] = candidates;
+  return candidates.length === 1 && agrees(event!, entry) ? event! : null;
+}
+
 export async function confirmSubnetChanges(
   chain: Query,
   reads: Map<number, SubnetTimelineRead>,
+  held: HeldEvents = new Map(),
 ) {
   const pending = new Map<
     number,
     { netuid: number; entry: TimelineEntry; after: number }[]
   >();
+  const exact: { netuid: number; entry: TimelineEntry }[] = [];
   for (const [netuid, read] of reads) {
     const last = new Map<string, number>();
     for (const entry of timelineEntries(read)) {
       const { kind, block_number: seen } = entry;
       const after = last.get(kind) ?? -1;
       last.set(kind, seen);
-      if (entry.block_exact) continue;
+      if (entry.block_exact) {
+        if (entry.cause === "unmatched") exact.push({ netuid, entry });
+        continue;
+      }
       const group = pending.get(seen) ?? [];
       group.push({ netuid, entry, after });
       pending.set(seen, group);
@@ -141,9 +197,8 @@ export async function confirmSubnetChanges(
             Number(event.block) >= (entry.registered_at_block ?? 0) &&
             applies(event, netuid, entry),
         );
-        if (candidates.length !== 1) continue;
-        const event = candidates[0]!;
-        if (!event.ms || !agrees(event, entry)) continue;
+        const event = changeEvent(candidates, entry);
+        if (!event?.ms) continue;
         const read = reads.get(netuid)!;
         const block = Number(event.block);
         read.times[block] = Number(event.ms);
@@ -151,10 +206,43 @@ export async function confirmSubnetChanges(
         read.confirmations.set(`${entry.kind}:${seen}`, {
           first_observed_block: seen,
           event_index: event.event_index,
+          extrinsic_index: event.extrinsic_index ?? null,
           event_method: event.method,
           block_number: block,
         });
       }
     }
+  }
+  const unread = [
+    ...new Set(exact.map(({ entry }) => entry.block_number)),
+  ].filter((block) => !held.has(block));
+  for (let i = 0; i < unread.length; i += 128) {
+    const rows = await chain
+      .query<Evidence>(EXACT_SQL, [unread.slice(i, i + 128).map(String)])
+      .catch(() => []);
+    // A covered block with no such event still returns a row, so "none" is
+    // kept and a block outside coverage is asked for again.
+    for (const event of rows) {
+      const block = Number(event.seen);
+      const events = held.get(block) ?? [];
+      if (event.method !== null) events.push(event);
+      held.set(block, events);
+    }
+  }
+  for (const { netuid, entry } of exact) {
+    const block = entry.block_number;
+    const event = changeEvent(
+      (held.get(block) ?? []).filter((row) => applies(row, netuid, entry)),
+      entry,
+    );
+    if (!event) continue;
+    const read = reads.get(netuid)!;
+    read.confirmations ??= new Map();
+    read.confirmations.set(`${entry.kind}:${block}`, {
+      event_index: event.event_index,
+      extrinsic_index: event.extrinsic_index ?? null,
+      event_method: event.method,
+      block_number: block,
+    });
   }
 }

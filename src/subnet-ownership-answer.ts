@@ -24,7 +24,12 @@
 // them may do is turn a decline into `ownership_changes: []`, which reads
 // exactly like a subnet that never changed hands.
 
+import { safeBlockNumber } from "./history-readers.ts";
 import { loadSubnetOwnershipHistoryColdTier } from "./subnet-ownership-cold-tier.ts";
+import {
+  selectedSubnetStateStore,
+  type SubnetOpening,
+} from "./subnet-state-store.ts";
 
 type Row = Record<string, unknown>;
 
@@ -47,7 +52,19 @@ export async function answerSubnetOwnershipHistory(
     coldTier = loadSubnetOwnershipHistoryColdTier,
   }: AnswerSubnetOwnershipHistoryOptions = {},
 ): Promise<Row | null> {
-  return await coldTier(env, netuid);
+  const history = await coldTier(env, netuid);
+  const id = safeBlockNumber(netuid);
+  if (history === null || id === null) return history;
+  // How each registration opened is separate evidence: a failed read leaves
+  // the changes standing and says the openings were not read.
+  let registrations: SubnetOpening[] | null = null;
+  try {
+    registrations =
+      (await selectedSubnetStateStore(env)?.openings?.(id)) ?? null;
+  } catch (error) {
+    console.error("subnet opening read failed:", error);
+  }
+  return { ...history, registrations };
 }
 
 /**
@@ -81,5 +98,6 @@ export function subnetOwnershipHistoryNode(
       ? data.ownership_changes
       : [],
     observed_through: data?.observed_through ?? null,
+    registrations: data?.registrations ?? null,
   };
 }

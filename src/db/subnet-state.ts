@@ -415,7 +415,11 @@ export function createPgSubnetStateStore(
           block_number: proof || walked ? block : null,
           registered_at_block: row.registered_at_block,
           registered_at: read.times[row.registered_at_block] ?? null,
-          ...(proof && { event_method: proof.event_method }),
+          ...(proof && {
+            event_method: proof.event_method,
+            event_index: proof.event_index,
+            extrinsic_index: proof.extrinsic_index ?? null,
+          }),
         };
       });
       const last = read.subnets.at(-1);

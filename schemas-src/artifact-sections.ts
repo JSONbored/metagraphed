@@ -56,6 +56,9 @@ export const ENVELOPE_SECTIONS: readonly string[] = [
   "generated_at",
   "operational_observed_at",
   "health_source",
+  // How old the record is against the chain. Dropping it would let a section
+  // of a replaced registration be read as the current one.
+  "registry_state",
 ];
 
 /**

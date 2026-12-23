@@ -656,6 +656,9 @@ describe("confirmed subnet changes", () => {
         new_coldkey: ss58(21),
         block_number: 195,
         observed_at: new Date(at(195)).toISOString(),
+        event_method: "ColdkeySwapped",
+        event_index: 344,
+        extrinsic_index: null,
         source: "coldkey-swap",
       },
     ]);

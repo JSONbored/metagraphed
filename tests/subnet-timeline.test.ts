@@ -41,7 +41,8 @@ test("GraphQL preserves registration boundaries, exact blocks and identity chang
           query: `{ subnet_timeline(netuid: ${netuid}) {
             schema_version netuid observed_block captured_at complete_from
             exact_from walked entry_count entries {
-              kind first_observed_block event_method event_index block_number
+              kind first_observed_block event_method event_index
+              extrinsic_index block_number
               observed_at block_exact predates_capture registered_at_block
               cause owner_coldkey owner_hotkey previous_owner_coldkey
               previous_owner_hotkey token_symbol previous_token_symbol
@@ -82,6 +83,7 @@ test("GraphQL preserves registration boundaries, exact blocks and identity chang
         first_observed_block: null,
         event_method: null,
         event_index: null,
+        extrinsic_index: null,
         ...entry,
       })),
     });
@@ -187,7 +189,7 @@ describe("timelineEntries", () => {
         block_number: 300,
         block_exact: true,
         registered_at_block: 10,
-        cause: "transfer",
+        cause: "unmatched",
         owner_coldkey: "B",
         previous_owner_coldkey: "A",
       },
@@ -269,7 +271,7 @@ describe("timelineEntries", () => {
         block_number: 2000,
         block_exact: false,
         registered_at_block: 500,
-        cause: "transfer",
+        cause: "unmatched",
         owner_coldkey: "C",
         owner_hotkey: "H2",
         previous_owner_coldkey: "C",
@@ -281,7 +283,7 @@ describe("timelineEntries", () => {
         block_number: 2000,
         block_exact: false,
         registered_at_block: 500,
-        cause: "transfer",
+        cause: "unmatched",
         token_symbol: "γ",
         previous_token_symbol: "β",
       },
