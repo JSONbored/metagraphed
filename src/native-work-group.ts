@@ -49,7 +49,7 @@ export function createNativeWorkGroup(options: NativeWorkOptions) {
     run<T>(
       key: string,
       maxConcurrent: number,
-      atCapacity: () => T,
+      atCapacity: () => T | Promise<T>,
       operation: (scope: NativeWorkScope) => Promise<T>,
     ): Promise<T> {
       if (!open)
@@ -152,32 +152,26 @@ export function createNativeWorkGroup(options: NativeWorkOptions) {
       operation: (scope: NativeWorkScope) => Promise<T>,
     ): Promise<T> {
       if (signal.aborted) return Promise.reject(signal.reason);
-      const begin = () =>
-        group.run<T>(
-          key,
-          maxConcurrent,
-          () => {
-            throw new Error(`${options.name} place was taken`);
-          },
-          operation,
-        );
-      const queue = waiting.get(key) ?? [];
-      waiting.set(key, queue);
-      if ((counts.get(key) ?? 0) < maxConcurrent) return begin();
-      return new Promise<T>((resolve, reject) => {
-        // The work that gives its place up begins this, so it is bound to its
-        // own async context and not to theirs.
-        const turn = AsyncResource.bind(() => {
-          signal.removeEventListener("abort", refuse);
-          resolve(begin());
+      const begin = (): Promise<T> =>
+        group.run<T>(key, maxConcurrent, wait, operation);
+      const wait = () =>
+        new Promise<T>((resolve, reject) => {
+          const queue = waiting.get(key) ?? [];
+          waiting.set(key, queue);
+          // The work that gives its place up begins this, so it is bound to its
+          // own async context and not to theirs.
+          const turn = AsyncResource.bind(() => {
+            signal.removeEventListener("abort", refuse);
+            resolve(begin());
+          });
+          const refuse = () => {
+            queue.splice(queue.indexOf(turn), 1);
+            reject(signal.reason);
+          };
+          queue.push(turn);
+          signal.addEventListener("abort", refuse, { once: true });
         });
-        const refuse = () => {
-          queue.splice(queue.indexOf(turn), 1);
-          reject(signal.reason);
-        };
-        queue.push(turn);
-        signal.addEventListener("abort", refuse, { once: true });
-      });
+      return begin();
     },
     close(): Promise<void> {
       if (closing) return closing;

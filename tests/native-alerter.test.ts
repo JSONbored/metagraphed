@@ -1012,6 +1012,30 @@ test("a name that never answers is a failed attempt, and the others go out", asy
   hung.resolve();
 });
 
+test("a lookup that fails inside the send itself is a failed delivery", async () => {
+  const { ids, f, sent, recorded } = dueChanges(
+    {
+      secrets: {
+        ALERT_TRIGGERS_INTERNAL_TOKEN: "fixture",
+        TELEGRAM_BOT_TOKEN: "fixture",
+      },
+    },
+    () => "123",
+    "telegram",
+  );
+  f.options.outbound.resolve = async () => {
+    throw new Error("SERVFAIL");
+  };
+  const service = await f.start();
+  await service.fetch(block());
+  await service.fetch(block());
+  assert.deepEqual(sent, []);
+  assert.deepEqual(
+    recorded.map(({ delivered }) => delivered),
+    ids.map(() => false),
+  );
+});
+
 test("a lookup refused inside the send itself is no failed delivery either", async () => {
   // Only a webhook's name is looked up before it is sent; this channel's is
   // looked up by the sender.
