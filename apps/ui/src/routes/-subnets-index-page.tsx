@@ -3,6 +3,7 @@ import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { AnalyticsPage, EntityHero, Raw, type FactCells, type RawRow } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { HubSections } from "@/components/metagraphed/hub-prose";
 import { RankingsSection } from "@/components/metagraphed/subnets-index/rankings";
@@ -217,6 +218,11 @@ export function SubnetsPage() {
           <EntityHero
             className="mg-hero--directory"
             name="Subnets"
+            secondary={
+              <RouterLink className="mg-section-more" href="/subnets/screener">
+                Screen and compare
+              </RouterLink>
+            }
             cells={cells}
             live={{
               updatedAt: economics.data?.capturedAt ?? null,

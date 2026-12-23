@@ -242,6 +242,13 @@ const STATIC_ROUTES_TAIL: RouteEntry[] = [
     scope: "route",
   },
   {
+    label: "Subnet screener",
+    to: "/subnets/screener",
+    hint: "Filter subnets by returns, flows and risk",
+    icon: ArrowRightLeft,
+    scope: "route",
+  },
+  {
     label: "Compare",
     to: "/compare",
     hint: "Subnets or validators side by side",

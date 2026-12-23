@@ -1891,6 +1891,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "chain-subnet-screener",
+    "/metagraph/chain/subnet-screener.json",
+    "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score.",
+    "SubnetScreenerArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-delegation-returns",
     "/metagraph/chain/delegation-returns.json",
     "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
@@ -4451,6 +4458,17 @@ export const API_ROUTES = [
     [],
   ),
   route(
+    "chain-subnet-screener",
+    "GET",
+    "/api/v1/chain/subnet-screener",
+    "/metagraph/chain/subnet-screener.json",
+    "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score.",
+    "short",
+    ["chain", "analytics"],
+    csvRouteQuery([]),
+    [],
+  ),
+  route(
     "chain-delegation-returns",
     "GET",
     "/api/v1/chain/delegation-returns",
@@ -6939,6 +6957,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/subnets/{netuid}/hyperparameters/history",
   "/api/v1/subnets/{netuid}/lifecycle",
   "/api/v1/chain/delegation-returns",
+  "/api/v1/chain/subnet-screener",
   "/api/v1/chain/subnet-changes",
   "/api/v1/chain/watchlist-changes",
   "/api/v1/chain/subnet-lifecycle",
@@ -7824,6 +7843,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
     "Fetch one subnet's registration and deregistration events",
   "chain-delegation-returns":
     "Fetch delegation returns by validator or by subnet",
+  "chain-subnet-screener":
+    "List active subnets that pass market and risk filters",
   "chain-subnet-changes": "List subnet changes across Finney",
   "watchlist-changes": "List what changed across a watchlist",
   "chain-subnet-lifecycle": "List every subnet registration and deregistration",

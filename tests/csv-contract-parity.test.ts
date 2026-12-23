@@ -69,6 +69,10 @@ const PATH_FIXTURES: Record<string, string> = {
  * env, and why. Every entry is a statement someone made; a stale one fails.
  */
 const DECLARED_NOT_LOCALLY_SERVABLE: Record<string, string> = {
+  "/api/v1/chain/subnet-screener":
+    "rows come from the state and market stores; unbound here, so the " +
+    "handler declines to null counts in JSON (tests/subnet-screen.test.ts " +
+    "serves the CSV)",
   // Rows come from the chain-events tier, which this env does not bind. The
   // handler declines to the schema-stable empty JSON envelope rather than
   // emitting a CSV with a header and no rows. Verified live: production
