@@ -387,7 +387,7 @@ export async function createNativeAlerter(
         // that a failure.
         return bufferNativeResponse(
           response,
-          signal,
+          new AbortController().signal,
           options.maxOutboundResponseBytes,
         );
       },

@@ -126,9 +126,9 @@ export function createNativeAlertOutbound(
           signal,
           options.maxResponseBytes,
         );
-        signal.throwIfAborted();
+        // Answered in full: whatever ends from here, the receiver has it, and
+        // calling it a failure would send it again.
         await connection.close();
-        signal.throwIfAborted();
         finished = true;
         return result;
       } finally {

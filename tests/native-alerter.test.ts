@@ -787,7 +787,11 @@ test("a writeback waits for an internal place and is not dropped", async () => {
 
 /** Five subnet-change alerts due at once in an evaluator with two places of
  * each kind, as production has. */
-function dueChanges(overrides: Partial<NativeAlerterOptions> = {}) {
+function dueChanges(
+  overrides: Partial<NativeAlerterOptions> = {},
+  destination = (id: string) => `https://example.com/${id}`,
+  channel = "webhook",
+) {
   const ids = ["1", "2", "3", "4", "5"];
   const owed = new Set(ids);
   const recorded: { trigger_id: string; delivered: boolean }[] = [];
@@ -812,7 +816,8 @@ function dueChanges(overrides: Partial<NativeAlerterOptions> = {}) {
     ...trigger,
     id,
     netuid: null,
-    destination: `https://example.com/${id}`,
+    channel,
+    destination: destination(id),
     condition: { metric: "subnet_change", netuids: [7] },
   }));
   const f = fixture({
@@ -976,32 +981,81 @@ test("an abandoned block costs no attempt to what it did not send", async () => 
   assert.deepEqual(recorded, []);
   await service.fetch(block());
   assert.deepEqual(sent, ids);
+  // The two that were answered are delivered, and the three that never left
+  // have had no attempt.
   assert.deepEqual(
-    recorded.filter(({ delivered }) => !delivered),
-    [],
+    recorded.toSorted((a, b) => a.trigger_id.localeCompare(b.trigger_id)),
+    ids.map((trigger_id) => ({ trigger_id, delivered: true })),
   );
   logged.mockRestore();
 });
 
-test("a name that never answers is a failed attempt, and does not hold back the others for good", async () => {
-  const { ids, f, sent, recorded } = dueChanges({ lookupTimeoutMillis: 20 });
+test("a name that never answers is a failed attempt, and the others go out", async () => {
+  const { ids, f, sent, recorded } = dueChanges(
+    { lookupTimeoutMillis: 20 },
+    (id) => `https://sn${id}.example.com/${id}`,
+  );
   const { resolve } = f.options.outbound;
   const hung = queueDeferred();
-  let lookups = 0;
-  f.options.outbound.resolve = async (...args) => {
-    if (++lookups === 1) await hung.promise;
-    return resolve(...args);
+  f.options.outbound.resolve = async (host, signal) => {
+    if (host === "sn1.example.com") await hung.promise;
+    return resolve(host, signal);
   };
   const service = await f.start();
   await service.fetch(block());
   await service.fetch(block());
-  // One lookup serves the whole evaluation, so these all share its answer.
-  assert.deepEqual(sent, []);
+  assert.deepEqual(sent.toSorted(), ids.slice(1));
   assert.deepEqual(
-    recorded.map(({ delivered }) => delivered),
-    ids.map(() => false),
+    recorded.toSorted((a, b) => a.trigger_id.localeCompare(b.trigger_id)),
+    ids.map((trigger_id) => ({ trigger_id, delivered: trigger_id !== "1" })),
   );
   hung.resolve();
+});
+
+test("a lookup refused inside the send itself is no failed delivery either", async () => {
+  // Only a webhook's name is looked up before it is sent; this channel's is
+  // looked up by the sender.
+  const entered = queueDeferred(),
+    gate = queueDeferred();
+  const { ids, f, sent, recorded } = dueChanges(
+    {
+      secrets: {
+        ALERT_TRIGGERS_INTERNAL_TOKEN: "fixture",
+        TELEGRAM_BOT_TOKEN: "fixture",
+      },
+    },
+    () => "123",
+    "telegram",
+  );
+  const { resolve } = f.options.outbound;
+  let lookups = 0;
+  f.options.outbound.resolve = async (...args) => {
+    if (++lookups === 1) {
+      entered.resolve();
+      await gate.promise;
+    }
+    return resolve(...args);
+  };
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const service = await f.start();
+  await service.fetch(block());
+  const controller = new AbortController();
+  const abandoned = service.fetch(
+    new Request("https://alerter.invalid/evaluate", {
+      method: "POST",
+      body: JSON.stringify({ table: "blocks", block_number: 9 }),
+      signal: controller.signal,
+    }),
+  );
+  await entered.promise;
+  controller.abort(new Error("ping abandoned"));
+  gate.resolve();
+  await abandoned;
+  assert.deepEqual([sent, recorded], [[], []]);
+  await service.fetch(block());
+  assert.equal(sent.length, ids.length);
+  assert.ok(recorded.every(({ delivered }) => delivered));
+  logged.mockRestore();
 });
 
 test("an alert sent as the lease is lost is recorded by the evaluator that follows, not sent again", async () => {
