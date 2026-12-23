@@ -44,7 +44,6 @@ import {
   signedWord,
   type ChainWindow,
   normalizeChainRows,
-  eventCount,
   nonNegativeInteger,
   normalizeDeclaredSplit,
   unsignedText,
