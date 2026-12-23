@@ -186,6 +186,20 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Finney subnet activity, newest first. Filter by subnet, change kind, inclusive block range or timestamps. Mirrors GET /api/v1/chain/subnet-changes.",
   },
   {
+    field: "subnet_screener",
+    operation: "chain-subnet-screener",
+    returns: "SubnetScreener!",
+    description:
+      "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Mirrors GET /api/v1/chain/subnet-screener.",
+  },
+  {
+    field: "subnet_emission_recipients",
+    operation: "subnet-emission-recipients",
+    returns: "SubnetEmissionRecipients!",
+    description:
+      "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients.",
+  },
+  {
     field: "delegation_returns",
     operation: "chain-delegation-returns",
     returns: "DelegationReturns!",
@@ -1253,6 +1267,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Site-wide runtime spec-version transition timeline: the earliest known block at each distinct spec_version observed (ascending), the current spec_version, and where coverage starts. The empty shape (transition_count 0, current_spec_version null) is schema-stable, never a GraphQL error, when the store has no reading yet. Mirrors GET /api/v1/runtime.",
   },
   {
+    field: "runtime_version",
+    operation: "runtime-version",
+    returns: "RuntimeVersion!",
+    description:
+      "One runtime spec version on Finney: when it ran and for how long, the reviewed notes with their upstream sources, and every call, event, error, storage item, constant and pallet that differs from the version before it. `version` is null for a spec version that never ran on Finney. Mirrors GET /api/v1/runtime/{spec_version}.",
+  },
+  {
     field: "validators",
     operation: "global-validators",
     returns: "ValidatorList!",
@@ -1566,7 +1587,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "account-events",
     returns: "AccountEvents!",
     description:
-      "One account's first-party chain-event feed, newest first -- every event where this address is the hotkey OR coldkey (the union account_extrinsics does not use), each carrying its block/event index, event_kind, hotkey/coldkey, netuid/uid, amount_tao/alpha_amount, extrinsic_index and observed_at. kind filters to one event kind (e.g. StakeAdded, NeuronRegistered, AxonServed, WeightsSet); netuid scopes to one subnet; block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). event_count is the page count, not a grand total. An address with no matching events resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/events.",
+      "One account's first-party chain-event feed, newest first -- every event where this address is the hotkey OR coldkey (the union account_extrinsics does not use), each carrying its block/event index, event_kind, hotkey/coldkey, netuid/uid, amount_tao/alpha_amount, extrinsic_index and observed_at. kind filters to one event kind (e.g. StakeAdded, NeuronRegistered, AxonServed, StakeMoved); netuid scopes to one subnet; block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). event_count is the page count, not a grand total. An address with no matching events resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/events.",
   },
   {
     field: "account_history",

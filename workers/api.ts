@@ -359,6 +359,7 @@ import {
   ACCOUNT_HOLDER_DIRECTORY_CACHE_LABEL,
   VALIDATOR_OPERATOR_DIRECTORY_CACHE_LABEL,
 } from "./request-handlers/explorer-directories.ts";
+import { handleSubnetEmissionRecipients } from "./request-handlers/emission-recipients.ts";
 import {
   DEGRADED_HEADER,
   degradedSince,
@@ -572,6 +573,7 @@ import {
   handleRandomnessStatus,
   handleGovernanceConfigChanges,
   handleRuntime,
+  handleRuntimeVersion,
 } from "./request-handlers/entities.ts";
 import {
   canonicalCompareCachePath,
@@ -592,6 +594,7 @@ import {
   handleTrajectory,
   handleUptime,
 } from "./request-handlers/analytics-routes.ts";
+import { handleSubnetScreener } from "./request-handlers/subnet-screener.ts";
 import {
   classifyUpstreamAttempt,
   configureRpcProxy,
@@ -756,7 +759,10 @@ import { runDegenerateOutputWatchdog } from "../src/degenerate-output-watchdog.t
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { runSubnetDeregistrationDailyLane } from "../src/subnet-deregistration-daily.ts";
 import { recoverDeregistrationClose } from "../src/subnet-deregistration-recovery.ts";
-import { runSubnetInsiderDailyLane } from "../src/insider-daily.ts";
+import {
+  insiderDailyFillDue,
+  runSubnetInsiderDailyLane,
+} from "../src/insider-daily.ts";
 import { resolveEmissionPipelineEconomics } from "../src/emission-pipeline-surface.ts";
 import { runTopHoldersStalenessWatchdog } from "../src/top-holders-staleness-watchdog.ts";
 import {
@@ -890,6 +896,7 @@ import {
   RETIRED_CURRENT_HEALTH_ARTIFACT_PATTERN,
   resolveClientIp,
   RUNTIME_VERSIONS_PATH_PATTERN,
+  RUNTIME_VERSION_PATH_PATTERN,
   SUBNET_BURN_HISTORY_PATH_PATTERN,
   SUBNET_HOLDERS_PATH_PATTERN,
   SUBNET_SURFACE_HISTORY_PATH_PATTERN,
@@ -963,6 +970,7 @@ import {
   GAMMA_SPENDS_PATH,
   ACCOUNT_GAMMA_PATH_PATTERN,
   SUBNET_SERVICES_PATH_PATTERN,
+  SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN,
   SUBNET_EMISSION_SPLIT_PATH_PATTERN,
   CHAIN_EMISSION_SPLITS_PATH,
   SUBNET_POOL_PATH_PATTERN,
@@ -1014,6 +1022,7 @@ import {
   WEBHOOK_TTL_SECONDS,
 } from "./config.ts";
 import { evaluateUpgradeRadarScan } from "../src/upgrade-radar.ts";
+import { RUNTIME_METADATA_SYNC_PATH } from "../src/runtime-metadata-receiver.ts";
 import { evaluateFreshness, shouldReport } from "../src/freshness-watchdog.ts";
 import { answerNetworks, NETWORKS } from "../src/networks-answer.ts";
 import { sharedFeedLoad } from "../src/feed-source-memo.ts";
@@ -3813,7 +3822,16 @@ async function dispatchScheduled(
     // day derived from it would be a frozen one. Unbound, the rollup answers
     // `unavailable` rather than reading it.
     const native = selectedChainConcentrationStore(env) ?? undefined;
-    return rollupChainConcentration(null, { env, native });
+    // The insider day's rows ride this hourly tick once the daily pass is over:
+    // whatever a stopped or short pass left is read here. Two small reads when
+    // the day is whole. The lane reports its own verdict and never throws.
+    const [rollup] = await Promise.all([
+      rollupChainConcentration(null, { env, native }),
+      ...(insiderDailyFillDue(controller.scheduledTime)
+        ? [runSubnetInsiderDailyLane(env, { fill: true, signal: ctx.signal })]
+        : []),
+    ]);
+    return rollup;
   }
   if (cron === SUBNET_DEREGISTRATION_DAILY_CRON) {
     // #10296: one row per subnet per day of what the deregistration ranking is
@@ -3857,7 +3875,7 @@ async function dispatchScheduled(
             readArtifact: async () => null,
           }),
       }),
-      runSubnetInsiderDailyLane(env),
+      runSubnetInsiderDailyLane(env, { signal: ctx.signal }),
     ]);
     return deregistration;
   }
@@ -6430,6 +6448,17 @@ async function dispatchRequest(
       method: request.method === "GET" ? "GET" : "POST",
     });
   }
+  // Each runtime's metadata, from the same producer: a GET for the versions
+  // still missing, a POST for one (src/runtime-metadata-sync.ts).
+  if (url.pathname === RUNTIME_METADATA_SYNC_PATH) {
+    return proxyToDataApi(request, env, {
+      code: "runtime_metadata_sync_unavailable",
+      notBoundMessage: "The runtime metadata writer is not bound.",
+      unreadableMessage:
+        "The runtime metadata writer returned an unreadable response.",
+      method: request.method === "GET" ? "GET" : "POST",
+    });
+  }
   // State passes share the snapshot route's token. Every request spends one
   // per-client total here, before its body is read or forwarded; the data
   // role then takes the live or the history bucket after the token, because
@@ -7749,6 +7778,27 @@ async function dispatchRequest(
         Number(emissionSplitMatch[1]),
       );
     }
+    const recipientsMatch = SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (recipientsMatch) {
+      // Every epoch of the window and the owner's links: bounded reads that
+      // spend the caller's data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-emission-recipients",
+      );
+      if (limited) return limited;
+      return handleSubnetEmissionRecipients(
+        request,
+        env,
+        Number(recipientsMatch[1]),
+        resolved.url,
+        ctx,
+      );
+    }
     if (resolved.url.pathname === CHAIN_EMISSION_SPLITS_PATH) {
       // MET-7365: every subnet's emission split, through the same seam.
       return handleChainEmissionSplits(request, env);
@@ -8774,6 +8824,30 @@ async function dispatchRequest(
           })
         : response;
     }
+    const runtimeVersionMatch = RUNTIME_VERSION_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (runtimeVersionMatch) {
+      // Each answer reads the whole timeline, and the caller picks the number:
+      // the cache alone would let a walk of unused numbers read it every time.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "runtime-version",
+      );
+      if (limited) return limited;
+      const specVersion = Number(runtimeVersionMatch[1]);
+      return withEdgeCache(
+        request,
+        ctx,
+        env,
+        "runtime-version",
+        (cacheRequest) => handleRuntimeVersion(cacheRequest, env, specVersion),
+        // One entry for a version however it was zero-padded.
+        `/api/v1/runtime/${specVersion}`,
+      );
+    }
     if (resolved.url.pathname === "/api/v1/incidents") {
       return withEdgeCache(request, ctx, env, "global-incidents", () =>
         handleGlobalIncidents(request, env, resolved.url),
@@ -9171,6 +9245,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // MET-7365: state.subnet_emission_splits / state.subnet_lifecycle_states
     // carry no network dimension.
     SUBNET_EMISSION_SPLIT_PATH_PATTERN.test(pathname) ||
+    SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_EMISSION_SPLITS_PATH ||
     // market.pool_samples / market.chain_samples / state.mech_weight_delegates
     // carry no network dimension.
@@ -9236,6 +9311,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === "/api/v1/chain/idle-stake" ||
     pathname === "/api/v1/chain/identity-history" ||
     pathname === "/api/v1/chain/delegation-returns" ||
+    pathname === "/api/v1/chain/subnet-screener" ||
     pathname === "/api/v1/chain/subnet-changes" ||
     pathname === "/api/v1/chain/watchlist-changes" ||
     pathname === "/api/v1/chain/subnet-lifecycle" ||
@@ -9347,7 +9423,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ACCOUNT_AXON_REMOVALS_PATH_PATTERN.test(pathname) ||
     SUDO_CALLS_PATH_PATTERN.test(pathname) ||
     GOVERNANCE_CONFIG_CHANGES_PATH_PATTERN.test(pathname) ||
-    RUNTIME_VERSIONS_PATH_PATTERN.test(pathname)
+    RUNTIME_VERSIONS_PATH_PATTERN.test(pathname) ||
+    RUNTIME_VERSION_PATH_PATTERN.test(pathname)
   );
 }
 
@@ -9689,6 +9766,7 @@ async function dispatchProjectionRoute(
 const METERED_PROJECTION_ROUTES: ReadonlySet<string> = new Set([
   "/api/v1/chain/delegation-returns",
   "/api/v1/chain/watchlist-changes",
+  "/api/v1/chain/subnet-screener",
 ]);
 
 /**
@@ -9719,6 +9797,7 @@ const PROJECTION_ROUTE_HANDLERS: Record<
   "/api/v1/chain/registrations": handleChainRegistrations,
   "/api/v1/chain/deregistrations": handleChainDeregistrations,
   "/api/v1/chain/delegation-returns": handleDelegationReturns,
+  "/api/v1/chain/subnet-screener": handleSubnetScreener,
   "/api/v1/chain/subnet-changes": handleChainSubnetChanges,
   "/api/v1/chain/watchlist-changes": handleWatchlistChanges,
   "/api/v1/chain/subnet-lifecycle": handleChainSubnetLifecycle,

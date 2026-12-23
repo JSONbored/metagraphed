@@ -86,6 +86,16 @@ type Query {
   chain_subnet_changes(netuid: Int, kind: String, from_block: Int, to_block: Int, since: String, until: String, cursor: String, limit: Int): ChainSubnetChanges!
 
   """
+  Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Mirrors GET /api/v1/chain/subnet-screener.
+  """
+  subnet_screener(window: String, exit_tao: Float, netuids: String, filter: String, sort: String, order: String, limit: Int, cursor: String): SubnetScreener!
+
+  """
+  Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients.
+  """
+  subnet_emission_recipients(netuid: Int!, window: String): SubnetEmissionRecipients!
+
+  """
   Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns.
   """
   delegation_returns(netuid: Int, hotkey: String, window: String): DelegationReturns!
@@ -826,6 +836,11 @@ type Query {
   runtime: RuntimeVersionHistory!
 
   """
+  One runtime spec version on Finney: when it ran and for how long, the reviewed notes with their upstream sources, and every call, event, error, storage item, constant and pallet that differs from the version before it. \`version\` is null for a spec version that never ran on Finney. Mirrors GET /api/v1/runtime/{spec_version}.
+  """
+  runtime_version(spec_version: Int!): RuntimeVersion!
+
+  """
   Network-wide validator/operator leaderboard, grouped by hotkey across every subnet it operates in. Paginate with limit/cursor like providers. Mirrors GET /api/v1/validators.
   """
   validators(sort: String, limit: Int, cursor: String): ValidatorList!
@@ -1046,7 +1061,7 @@ type Query {
   account_extrinsics(ss58: String!, block_start: Int, block_end: Int, limit: Int, offset: Int, cursor: String): AccountExtrinsics!
 
   """
-  One account's first-party chain-event feed, newest first -- every event where this address is the hotkey OR coldkey (the union account_extrinsics does not use), each carrying its block/event index, event_kind, hotkey/coldkey, netuid/uid, amount_tao/alpha_amount, extrinsic_index and observed_at. kind filters to one event kind (e.g. StakeAdded, NeuronRegistered, AxonServed, WeightsSet); netuid scopes to one subnet; block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). event_count is the page count, not a grand total. An address with no matching events resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/events.
+  One account's first-party chain-event feed, newest first -- every event where this address is the hotkey OR coldkey (the union account_extrinsics does not use), each carrying its block/event index, event_kind, hotkey/coldkey, netuid/uid, amount_tao/alpha_amount, extrinsic_index and observed_at. kind filters to one event kind (e.g. StakeAdded, NeuronRegistered, AxonServed, StakeMoved); netuid scopes to one subnet; block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). event_count is the page count, not a grand total. An address with no matching events resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/events.
   """
   account_events(ss58: String!, kind: String, netuid: Int, block_start: Int, block_end: Int, limit: Int, offset: Int, cursor: String): AccountEvents!
 
@@ -1978,7 +1993,7 @@ type SubnetTimelineEntry {
   extrinsic_index: Int
 
   """
-  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
 
@@ -1996,7 +2011,7 @@ type SubnetTimelineEntry {
   predates_capture: Boolean!
 
   """
-  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration.
   """
   registered_at_block: Int
 
@@ -2241,7 +2256,7 @@ type ChainSubnetChange {
   extrinsic_index: Int
 
   """
-  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
 
@@ -2259,7 +2274,7 @@ type ChainSubnetChange {
   predates_capture: Boolean!
 
   """
-  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration.
   """
   registered_at_block: Int
 
@@ -2285,6 +2300,523 @@ type ChainSubnetChange {
   """
   changes: [SubnetTimelineChange!]!
   netuid: Int!
+}
+
+"""
+Active Finney subnets matching the filters. A null metric matches no filter and sorts last in both directions. Ties are in netuid order.
+"""
+type SubnetScreener {
+  schema_version: Int!
+  window: String!
+  window_days: Int!
+  exit_tao: Float!
+
+  """Newest pool sample. Null when the read is unavailable."""
+  observed_block: Int
+  captured_at: String
+
+  """Start of the whole hours net_flow_tao sums."""
+  flow_from: String
+
+  """End of the whole hours net_flow_tao sums."""
+  flow_until: String
+
+  """Block the deregistration order and immunity were read at."""
+  deregistration_block: Int
+
+  """
+  When the registry rows behind names and repository activity were built.
+  """
+  registry_generated_at: String
+
+  """When the last endpoint probe finished."""
+  health_observed_at: String
+  sort: String!
+  order: String!
+  limit: Int!
+  filters: [ScreenFilter!]!
+
+  """Every active non-root registration, before any filter."""
+  network_count: Int
+
+  """Subnets matching every filter, across all pages."""
+  total: Int
+
+  """Subnets on this page."""
+  count: Int
+  next_cursor: String
+  subnets: [ScreenedSubnet!]!
+}
+
+"""One applied filter and what it alone matches."""
+type ScreenFilter {
+  metric: String!
+  op: String!
+  value: Float!
+  matched: Int!
+
+  """Subnets this filter excludes because the metric is null."""
+  unmeasured: Int!
+}
+
+"""
+One active registration's figures. A null has its reason in missing and is never a zero.
+"""
+type ScreenedSubnet {
+  netuid: Int!
+  name: String
+  symbol: String
+
+  """
+  Block of the netuid's current registration. A netuid can be reused, and figures never cross into an earlier one.
+  """
+  registered_at_block: Int!
+  owner_coldkey: String!
+
+  """Pool sample the window's market figures start at."""
+  sampled_from_block: Int
+  sampled_from: String
+
+  """Epoch the delegation returns start at."""
+  delegation_from_block: Int
+
+  """Epoch the delegation returns end at."""
+  delegation_to_block: Int
+
+  """Metagraph behind owner_emission_share: the last block it changed at."""
+  metagraph_block: Int
+
+  """Last push to the source repository, from GitHub."""
+  last_push_at: String
+
+  """When the subnet's endpoints were probed."""
+  endpoints_checked_at: String
+
+  """Alpha spot price in TAO at the newest sample."""
+  alpha_price_tao: Float
+
+  """Change in the alpha spot price in TAO over the window, a fraction."""
+  price_return_tao: Float
+
+  """
+  price_return_tao compounded with the change in USD per TAO, a fraction.
+  """
+  price_return_usd: Float
+
+  """
+  Largest fall of the daily alpha price in TAO from an earlier peak in the window, a nonpositive fraction. Needs every daily mark.
+  """
+  max_drawdown: Float
+
+  """
+  Population standard deviation of daily alpha price changes in TAO, not annualized, a fraction.
+  """
+  volatility: Float
+
+  """
+  Root mean square of the negative daily alpha price changes in TAO, not annualized, a fraction.
+  """
+  downside_deviation: Float
+
+  """
+  Mean change in alpha per share of the measured validators, weighted by each pool's alpha at the start, after validator take, a fraction.
+  """
+  delegation_alpha_return: Float
+
+  """
+  delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction.
+  """
+  delegation_tao_return: Float
+
+  """delegation_tao_return compounded with USD per TAO, a fraction."""
+  delegation_usd_return: Float
+
+  """
+  Alpha now in the measured validators' pools over the alpha of every permitted validator, a fraction.
+  """
+  delegation_coverage: Float
+
+  """
+  TAO staked into the subnet less TAO unstaked from it over the window's whole hours. Stake moved between keys within the subnet cancels out.
+  """
+  net_flow_tao: Float
+
+  """net_flow_tao less the net flow of the equal period before it, in TAO."""
+  flow_acceleration_tao: Float
+
+  """
+  TAO swapped through the pool over the window, the change in the chain's SubnetVolume. The chain's own buys are in it. Stake moved within the subnet is not.
+  """
+  volume_tao: Float
+
+  """volume_tao over the TAO in the pool now, a ratio."""
+  turnover: Float
+
+  """TAO in the pool at the newest sample."""
+  pool_tao: Float
+
+  """
+  Estimated price impact of selling alpha worth exit_tao at spot, from the sampled reserves and pool weights, before the swap fee, a fraction. The runtime quote at the current block is /subnets/{netuid}/swap-quote.
+  """
+  exit_price_impact: Float
+
+  """exit_price_impact with the swap fee, a fraction of the spot value."""
+  exit_cost: Float
+
+  """
+  The subnet's TAO emission at the newest sample, pool injection and chain buys together, over every listed subnet's, a fraction.
+  """
+  tao_emission_share: Float
+
+  """
+  The subnet's TAO emission a block at the newest sample, times 7,200 blocks.
+  """
+  tao_emission_per_day: Float
+
+  """
+  Growth of the subnet's alpha supply, in and out of the pool, over the window, net of burns and recycling, a fraction. A trade moves alpha between the two and does not change it.
+  """
+  alpha_supply_growth: Float
+
+  """Alpha burned over the window, the change in AlphaBurned."""
+  alpha_burned: Float
+
+  """Alpha recycled over the window, the change in AlphaRecycled."""
+  alpha_recycled: Float
+
+  """
+  Share of the miners' emission the subnet burned at the newest sample (MinerBurned), a fraction.
+  """
+  miner_burned_fraction: Float
+
+  """
+  Alpha accrued to the subnet owner's cut over the window, the change in SubnetOwnerCutAccrued.
+  """
+  owner_cut_alpha: Float
+
+  """
+  Emission of UIDs registered to the owner account over every UID's in the newest metagraph, a fraction. It does not say what the owner keeps.
+  """
+  owner_emission_share: Float
+
+  """UIDs with a validator permit in the newest metagraph epoch."""
+  validators: Float
+
+  """
+  Herfindahl index of the permitted validators' voting weight, 1 for a single holder.
+  """
+  validator_hhi: Float
+
+  """
+  validator_hhi less its value at the start of the window, each over the validators permitted then.
+  """
+  validator_hhi_change: Float
+
+  """
+  Largest permitted validator's share of the permitted voting weight, a fraction.
+  """
+  top_validator_share: Float
+
+  """Blocks since this netuid's current registration over 7,200."""
+  registration_age_days: Float
+
+  """
+  Times the owner account changed within this registration during the window, or since the registration if that is later.
+  """
+  owner_changes: Float
+
+  """
+  Position in the chain's own pruning order, 1 being the next subnet to go. An immune subnet has none.
+  """
+  deregistration_rank: Float
+
+  """Days of 7,200 blocks until an immune subnet can be deregistered."""
+  immunity_days_left: Float
+
+  """Days since the last push to the subnet's source repository on GitHub."""
+  days_since_push: Float
+
+  """Default-branch commits in the last 13 weeks GitHub reported."""
+  commits_13w: Float
+
+  """Registered operational endpoints in the last probe."""
+  endpoints_probed: Float
+
+  """
+  Endpoints the last probe found working over those it probed, a fraction.
+  """
+  endpoints_ok_share: Float
+  comparison: [ScreenComparison!]!
+  missing: [ScreenMissing!]!
+}
+
+"""
+One subnet's price and delegation returns over one window, as fractions. Null when the window is not covered.
+"""
+type ScreenComparison {
+  window: String!
+  price_return_tao: Float
+  delegation_alpha_return: Float
+  delegation_tao_return: Float
+}
+
+"""Why a subnet's metrics are null, one entry per reason."""
+type ScreenMissing {
+  reason: String!
+  metrics: [String!]!
+}
+
+"""
+Where one subnet's emission goes over a window: the split's slots, and the parts of the miner and validator slots by who was paid. Every UID's pay is counted once.
+"""
+type SubnetEmissionRecipients {
+  schema_version: Int!
+  netuid: Int!
+  window: String!
+  window_days: Int!
+
+  """
+  The block the newest epoch was read at. Null when no epoch could be read.
+  """
+  observed_block: Int
+  captured_at: String
+  epochs: RecipientEpochs
+  owner_coldkey: String
+
+  """
+  The word the subnet's own source uses for the recipient its published policy names, or \`treasury\` where the reviewed record holds none. Null without a reviewed record for this registration, even while no miner pay reaches it.
+  """
+  treasury_label: String
+
+  """
+  False when the owner's links could not be read, so \`same_owner\` and \`paid_by_owner\` miners are among the others.
+  """
+  owner_links_read: Boolean!
+
+  """Accounts paid miner incentive, the owner's excluded."""
+  miners_paid: Int
+
+  """
+  Miners the owner's account paid directly in a period of 30 days in which it paid 25 accounts or more. Such a transfer says nothing about one of them, so they are counted among the other miners.
+  """
+  paid_beside_many: Int
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+  price: RecipientPrice
+
+  """
+  The splits in force during the epochs read, newest first. The first is in force now.
+  """
+  splits: [RecipientSplit!]!
+  parts: [RecipientShare!]!
+
+  """
+  The accounts under each named part, best paid first, at most 20 a part.
+  """
+  accounts: [RecipientAccount!]!
+
+  """
+  Null when the owner's keys hold no paid validator, or when one's take or stake is not recorded.
+  """
+  owner_validator_split: OwnerValidatorSplit
+
+  """Newest day first."""
+  points: [RecipientPoint!]!
+}
+
+"""
+The epochs every share is a mean of. An epoch from an earlier registration, or from before the subnet's split was first captured, is not read.
+"""
+type RecipientEpochs {
+  count: Int!
+  first_block: Int!
+  last_block: Int!
+}
+
+"""The newest prices, to value an amount of alpha now."""
+type RecipientPrice {
+  block_number: Int!
+  observed_at: String!
+
+  """The alpha pool's spot price in TAO."""
+  alpha_price_tao: Float!
+
+  """
+  USD per TAO; null when the newest index reading is more than two hours older than the pool's, or has no quorum.
+  """
+  tao_usd: Float
+}
+
+"""One split the subnet declared on chain. Its slots sum to one."""
+type RecipientSplit {
+  """The first block the split held from."""
+  valid_from: Int!
+
+  """The owner's slot. A fraction of the whole emission."""
+  owner: Float!
+
+  """The validators' slot. A fraction of the whole emission."""
+  validators: Float!
+
+  """The miners' slot. A fraction of the whole emission."""
+  miners: Float!
+
+  """The burn slot. A fraction of the whole emission."""
+  burned: Float!
+
+  """The recycle slot. A fraction of the whole emission."""
+  recycled: Float!
+
+  """
+  The part converted into other subnets' gamma. A fraction of the whole emission.
+  """
+  gamma: Float!
+}
+
+"""
+One part of the emission. The slots sum to one, and the parts of a slot sum to it.
+"""
+type RecipientShare {
+  """
+  The slots are \`owner\`, \`validators\`, \`miners\`, \`burned\`, \`recycled\` and \`gamma\` (converted into other subnets' gamma). \`owner_validators\` is what validators the owner's keys hold were paid with their stakers. \`treasury\` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. \`same_owner\` is an account linked to the owner's by a coldkey swap. \`paid_by_owner\` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. \`largest_miners\` are the three best paid other miners and \`other_miners\` the rest. \`withheld\` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The \`not_attributed\` parts are what no registered account was seen to be paid.
+  """
+  part: String!
+
+  """The slot this part divides; null for a slot itself."""
+  of: String
+
+  """
+  The part's mean share over the window. A fraction of the whole emission.
+  """
+  share: Float!
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+}
+
+"""One account paid under a named part."""
+type RecipientAccount {
+  """
+  The slots are \`owner\`, \`validators\`, \`miners\`, \`burned\`, \`recycled\` and \`gamma\` (converted into other subnets' gamma). \`owner_validators\` is what validators the owner's keys hold were paid with their stakers. \`treasury\` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. \`same_owner\` is an account linked to the owner's by a coldkey swap. \`paid_by_owner\` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. \`largest_miners\` are the three best paid other miners and \`other_miners\` the rest. \`withheld\` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The \`not_attributed\` parts are what no registered account was seen to be paid.
+  """
+  part: String!
+  coldkey: String!
+
+  """The UIDs it was paid at in the window."""
+  uids: [Int!]!
+  hotkeys: [String!]!
+
+  """
+  The account's mean share over the window. A fraction of the whole emission.
+  """
+  share: Float!
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+
+  """
+  For \`same_owner\` and \`paid_by_owner\`, the events observed, newest first. Empty for every other part.
+  """
+  links: [RecipientOwnerLink!]!
+}
+
+"""
+One on-chain event between the owner's account and this one, directly. No path through a third account is read.
+"""
+type RecipientOwnerLink {
+  """
+  \`successor\`: the owner account swapped to this account. \`predecessor\`: this account swapped to the owner account. \`funded-by-owner\`: the owner account sent this account TAO. \`stake-from-owner\`: the owner account transferred stake to this account, on any subnet.
+  """
+  relation: String!
+
+  """
+  The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred.
+  """
+  method: String!
+
+  """
+  The event's block; for a funding or stake path, its first transfer read.
+  """
+  block_number: Int!
+
+  """
+  The event's index in its block; null when a funding path's first transfer could not be found in its block.
+  """
+  event_index: Int
+
+  """A funding or stake path's newest transfer read; null for a key swap."""
+  last_block: Int
+
+  """
+  How many transfers the funding or stake path holds; null for a key swap.
+  """
+  transfers: Int
+
+  """
+  The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount.
+  """
+  amount_rao: String
+
+  """
+  The explorer page of the event, or of its block when the event was not found in it.
+  """
+  source_url: String!
+
+  """The time of the event's block; null when it is not held."""
+  observed_at: String
+}
+
+"""
+How \`owner_validators\` divides, by each validator's take and stake now.
+"""
+type OwnerValidatorSplit {
+  """
+  Paid to the owner's validators as their take. A fraction of the whole emission.
+  """
+  take: Float!
+
+  """
+  Paid to the owner's own stake behind them. A fraction of the whole emission.
+  """
+  own_stake: Float!
+
+  """
+  Paid to everybody else staked behind them. A fraction of the whole emission.
+  """
+  stakers: Float!
+}
+
+"""
+One UTC day. \`largest_miners\` is not in it: \`other_miners\` holds every miner no other part names.
+"""
+type RecipientPoint {
+  day: String!
+
+  """Epochs read on this UTC day."""
+  epochs: Int!
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+  parts: [RecipientPointPart!]!
+}
+
+type RecipientPointPart {
+  """
+  The slots are \`owner\`, \`validators\`, \`miners\`, \`burned\`, \`recycled\` and \`gamma\` (converted into other subnets' gamma). \`owner_validators\` is what validators the owner's keys hold were paid with their stakers. \`treasury\` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. \`same_owner\` is an account linked to the owner's by a coldkey swap. \`paid_by_owner\` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. \`largest_miners\` are the three best paid other miners and \`other_miners\` the rest. \`withheld\` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The \`not_attributed\` parts are what no registered account was seen to be paid.
+  """
+  part: String!
+
+  """The part's share that day. A fraction of the whole emission."""
+  share: Float!
 }
 
 """
@@ -6098,8 +6630,20 @@ type SubnetEmissionSplitHistory {
 
 type SubnetEmissionSplitHistoryPoint {
   snapshot_date: String!
+
+  """
+  UIDs in \`validator_count\` or \`miner_count\`, each once: a UID paid for both is in both of those counts.
+  """
   neuron_count: Int
+
+  """
+  Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit.
+  """
   validator_count: Int
+
+  """
+  Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive.
+  """
   miner_count: Int
 
   """UIDs that were paid dividends on this day."""
@@ -10133,6 +10677,42 @@ type RuntimeTransition {
   spec_version: Int!
   block_number: Int!
   observed_at: String
+
+  """
+  The block the next version went live at; null for the version running now.
+  """
+  ended_block: Int
+  ended_at: String
+
+  """The first reviewed note, or null when there is none."""
+  headline: String
+
+  """The newest upstream release of this spec version, or null."""
+  release_tag: String
+
+  """
+  \`reviewed\`: the notes were written from the named upstream source. \`not_described\`: an upstream source names this spec version but does not say what changed. \`not_found\`: no public release notes were found. \`pending\`: nobody has reviewed this version yet.
+  """
+  notes_status: String!
+
+  """
+  \`compared\`: this runtime's stored metadata was compared with the version that ran immediately before it. \`pending\`: one of the two has not been stored yet, so nothing is known about the difference. \`first\`: no version ran before it.
+  """
+  comparison_status: String!
+
+  """
+  How many declarations differ from the previous version. Null until the comparison exists, never 0.
+  """
+  change_counts: RuntimeChangeCounts
+
+  """Every pallet with a difference, by name. Null as above."""
+  changed_pallets: [String!]
+}
+
+type RuntimeChangeCounts {
+  added: Int!
+  removed: Int!
+  changed: Int!
 }
 
 type RuntimeCoverageGap {
@@ -10178,6 +10758,119 @@ type SubtensorRelease {
   url: String
   prerelease: Boolean!
   spec_version: Int!
+}
+
+"""
+One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}.
+"""
+type RuntimeVersion {
+  schema_version: Int!
+  spec_version: Int!
+
+  """
+  Null when this spec version never ran on Finney, or the timeline could not be read.
+  """
+  version: RuntimeVersionDetail
+}
+
+type RuntimeVersionDetail {
+  spec_version: Int!
+  block_number: Int!
+  block_hash: String
+  observed_at: String
+  ended_block: Int
+  ended_at: String
+
+  """Blocks this version ran for; null while it still runs."""
+  active_blocks: Int
+  is_current: Boolean!
+  previous_spec_version: Int
+  next_spec_version: Int
+
+  """
+  \`reviewed\`: the notes were written from the named upstream source. \`not_described\`: an upstream source names this spec version but does not say what changed. \`not_found\`: no public release notes were found. \`pending\`: nobody has reviewed this version yet.
+  """
+  notes_status: String!
+  notes: [RuntimeNote!]!
+
+  """
+  Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here.
+  """
+  releases: [RuntimeRelease!]!
+  commit: RuntimeCommit
+  skipped_versions: [RuntimeSkippedVersion!]!
+  references: [RuntimeReference!]!
+  comparison: RuntimeComparison!
+  metadata: RuntimeStoredMetadata
+}
+
+type RuntimeNote {
+  audiences: [String!]!
+  text: String!
+}
+
+type RuntimeRelease {
+  tag: String!
+  name: String
+  published_at: String!
+  url: String!
+  prerelease: Boolean!
+}
+
+type RuntimeCommit {
+  sha: String!
+  title: String!
+  url: String!
+  committed_at: String!
+
+  """
+  False when only a development branch ever declared this spec version, which does not prove that this commit is what ran.
+  """
+  on_main: Boolean!
+}
+
+type RuntimeSkippedVersion {
+  spec_version: Int!
+  tag: String!
+  url: String!
+}
+
+type RuntimeReference {
+  title: String!
+  url: String!
+}
+
+type RuntimeComparison {
+  """
+  \`compared\`: this runtime's stored metadata was compared with the version that ran immediately before it. \`pending\`: one of the two has not been stored yet, so nothing is known about the difference. \`first\`: no version ran before it.
+  """
+  status: String!
+
+  """The spec version that ran immediately before this one."""
+  compared_with: Int
+  counts: RuntimeChangeCounts
+  pallets: [String!]
+  changes: [RuntimeChange!]
+}
+
+"""
+One declaration that differs from the previous runtime. \`before\` and \`after\` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not.
+"""
+type RuntimeChange {
+  kind: String!
+  change: String!
+  pallet: String!
+  name: String!
+  before: String
+  after: String
+}
+
+"""
+The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash.
+"""
+type RuntimeStoredMetadata {
+  sha256: String!
+  bytes: Int!
 }
 
 type ValidatorList {

@@ -278,6 +278,8 @@ export interface GovernanceRow {
   block: number | null;
   at: string | null;
   summary: string;
+  /** The page about this change, where it has one. */
+  href?: string;
   signer: string | null;
 }
 
@@ -302,6 +304,7 @@ export function governanceRows(
       block: transition.block_number ?? null,
       at: transition.observed_at ?? null,
       summary: `spec ${transition.spec_version}`,
+      href: `/chain/runtime/${transition.spec_version}`,
       signer: null,
     });
   }

@@ -315,7 +315,26 @@ import {
   SubnetHyperparametersArtifactSchema,
   SubnetHyperparamsHistoryArtifactSchema,
 } from "./routes/subnet-hyperparameters.ts";
+import {
+  OwnerValidatorSplitSchema,
+  RecipientAccountSchema,
+  RecipientEpochsSchema,
+  RecipientOwnerLinkSchema,
+  RecipientPointPartSchema,
+  RecipientPointSchema,
+  RecipientPriceSchema,
+  RecipientShareSchema,
+  RecipientSplitSchema,
+  SubnetEmissionRecipientsArtifactSchema,
+} from "./routes/subnet-emission-recipients.ts";
 import { ChainSubnetChangesArtifactSchema } from "./routes/chain-subnet-changes.ts";
+import {
+  ScreenComparisonSchema,
+  ScreenedSubnetSchema,
+  ScreenFilterSchema,
+  ScreenMissingSchema,
+  SubnetScreenerArtifactSchema,
+} from "./routes/subnet-screener.ts";
 import {
   DelegationMarkSchema,
   DelegationReturnSchema,
@@ -666,7 +685,19 @@ import {
   BlockDetailArtifactSchema,
 } from "./routes/blocks.ts";
 import { BlocksSummaryArtifactSchema } from "./routes/blocks-summary.ts";
-import { RuntimeVersionsArtifactSchema } from "./routes/runtime-versions.ts";
+import {
+  RuntimeChangeCountsSchema,
+  RuntimeChangeSchema,
+  RuntimeCommitSchema,
+  RuntimeComparisonSchema,
+  RuntimeNoteSchema,
+  RuntimeReferenceSchema,
+  RuntimeSkippedVersionSchema,
+  RuntimeStoredMetadataSchema,
+  RuntimeVersionArtifactSchema,
+  RuntimeVersionDetailSchema,
+  RuntimeVersionsArtifactSchema,
+} from "./routes/runtime-versions.ts";
 import { NetworkCapabilitiesArtifactSchema } from "./routes/network-capabilities.ts";
 import {
   ExtrinsicsFeedArtifactSchema,
@@ -1041,6 +1072,19 @@ register(
   "SubnetEmissionSplitHistoryArtifact",
 );
 register(SubnetOwnerCaptureArtifactSchema, "SubnetOwnerCaptureArtifact");
+register(RecipientSplitSchema, "RecipientSplit");
+register(RecipientShareSchema, "RecipientShare");
+register(RecipientOwnerLinkSchema, "RecipientOwnerLink");
+register(RecipientAccountSchema, "RecipientAccount");
+register(RecipientPriceSchema, "RecipientPrice");
+register(OwnerValidatorSplitSchema, "OwnerValidatorSplit");
+register(RecipientPointPartSchema, "RecipientPointPart");
+register(RecipientPointSchema, "RecipientPoint");
+register(RecipientEpochsSchema, "RecipientEpochs");
+register(
+  SubnetEmissionRecipientsArtifactSchema,
+  "SubnetEmissionRecipientsArtifact",
+);
 register(SubnetTreasuryArtifactSchema, "SubnetTreasuryArtifact");
 register(
   SubnetCostToParticipateArtifactSchema,
@@ -1163,6 +1207,11 @@ register(
 );
 register(SubnetLifecycleArtifactSchema, "SubnetLifecycleArtifact");
 register(ChainSubnetChangesArtifactSchema, "ChainSubnetChangesArtifact");
+register(ScreenComparisonSchema, "ScreenComparison");
+register(ScreenMissingSchema, "ScreenMissing");
+register(ScreenedSubnetSchema, "ScreenedSubnet");
+register(ScreenFilterSchema, "ScreenFilter");
+register(SubnetScreenerArtifactSchema, "SubnetScreenerArtifact");
 register(DelegationMarkSchema, "DelegationMark");
 register(SubnetDelegationReturnSchema, "SubnetDelegationReturn");
 register(DelegationSubnetSchema, "DelegationSubnet");
@@ -1407,6 +1456,16 @@ register(SudoKeyArtifactSchema, "SudoKeyArtifact");
 register(BlocksFeedArtifactSchema, "BlocksFeedArtifact");
 register(BlockDetailArtifactSchema, "BlockDetailArtifact");
 register(BlocksSummaryArtifactSchema, "BlocksSummaryArtifact");
+register(RuntimeChangeCountsSchema, "RuntimeChangeCounts");
+register(RuntimeChangeSchema, "RuntimeChange");
+register(RuntimeCommitSchema, "RuntimeCommit");
+register(RuntimeComparisonSchema, "RuntimeComparison");
+register(RuntimeNoteSchema, "RuntimeNote");
+register(RuntimeReferenceSchema, "RuntimeReference");
+register(RuntimeSkippedVersionSchema, "RuntimeSkippedVersion");
+register(RuntimeStoredMetadataSchema, "RuntimeStoredMetadata");
+register(RuntimeVersionDetailSchema, "RuntimeVersionDetail");
+register(RuntimeVersionArtifactSchema, "RuntimeVersionArtifact");
 register(RuntimeVersionsArtifactSchema, "RuntimeVersionsArtifact");
 register(NetworkCapabilitiesArtifactSchema, "NetworkCapabilitiesArtifact");
 register(ExtrinsicsFeedArtifactSchema, "ExtrinsicsFeedArtifact");

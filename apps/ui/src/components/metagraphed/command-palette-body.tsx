@@ -202,7 +202,7 @@ const STATIC_ROUTES_TAIL: RouteEntry[] = [
     // The hub itself had never been listed here, so this also stops the palette
     // being the one place on the site with no way to reach it.
     to: "/chain",
-    hint: "Throughput, fees, emission, governance & runtime",
+    hint: "Throughput, fees, emission & governance",
     icon: GitBranch,
     scope: "route",
   },
@@ -235,10 +235,24 @@ const STATIC_ROUTES_TAIL: RouteEntry[] = [
     scope: "route",
   },
   {
+    label: "Runtime upgrades",
+    to: "/chain/runtime",
+    hint: "Every spec version, its notes & changes",
+    icon: GitBranch,
+    scope: "route",
+  },
+  {
     label: "Accounts",
     to: "/accounts",
     hint: "Hotkey & coldkey activity",
     icon: User,
+    scope: "route",
+  },
+  {
+    label: "Subnet screener",
+    to: "/subnets/screener",
+    hint: "Filter subnets by returns, flows and risk",
+    icon: ArrowRightLeft,
     scope: "route",
   },
   {

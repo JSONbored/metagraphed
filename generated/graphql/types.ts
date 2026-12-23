@@ -3515,7 +3515,7 @@ export type ChainSubnetChange = {
   __typename?: 'ChainSubnetChange';
   /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
   block_exact: Scalars['Boolean']['output'];
-  /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+  /** The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
   block_number: Scalars['Int']['output'];
   /** What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
   cause?: Maybe<Scalars['String']['output']>;
@@ -3541,7 +3541,7 @@ export type ChainSubnetChange = {
   previous_owner_coldkey?: Maybe<Scalars['String']['output']>;
   previous_owner_hotkey?: Maybe<Scalars['String']['output']>;
   previous_token_symbol?: Maybe<Scalars['String']['output']>;
-  /** The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+  /** The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
   registered_at_block?: Maybe<Scalars['Int']['output']>;
   token_symbol?: Maybe<Scalars['String']['output']>;
 };
@@ -6522,6 +6522,17 @@ export type OwnerStakeActivity = {
   unstaked_alpha: Scalars['Float']['output'];
 };
 
+/** How `owner_validators` divides, by each validator's take and stake now. */
+export type OwnerValidatorSplit = {
+  __typename?: 'OwnerValidatorSplit';
+  /** Paid to the owner's own stake behind them. A fraction of the whole emission. */
+  own_stake: Scalars['Float']['output'];
+  /** Paid to everybody else staked behind them. A fraction of the whole emission. */
+  stakers: Scalars['Float']['output'];
+  /** Paid to the owner's validators as their take. A fraction of the whole emission. */
+  take: Scalars['Float']['output'];
+};
+
 /** The stored child-key detail beside the live parents graph (#13166): the account's takes and its child-keyed capture history. The pending queue and threshold bookkeeping are parent-keyed state and live on the children surface. */
 export type ParentKeyDetail = {
   __typename?: 'ParentKeyDetail';
@@ -6810,7 +6821,7 @@ export type Query = {
   account_deregistrations: AccountDeregistrations;
   /** One coldkey's community-contributed entity labels (exchange/foundation/operator/other) plus every subnet-ownership tie it has via the chain_events SubnetOwnerChanged stream (either side of an automatic conviction-contest transfer). Only tracks automatic SubnetOwnerChanged transfers, not genesis ownership -- a coldkey that has held a subnet since registration and never lost it to a challenger will not appear in ownership_ties. An address with no labels or ties resolves to a schema-stable empty card, never null. Mirrors GET /api/v1/accounts/{ss58}/entities. */
   account_entities: AccountEntities;
-  /** One account's first-party chain-event feed, newest first -- every event where this address is the hotkey OR coldkey (the union account_extrinsics does not use), each carrying its block/event index, event_kind, hotkey/coldkey, netuid/uid, amount_tao/alpha_amount, extrinsic_index and observed_at. kind filters to one event kind (e.g. StakeAdded, NeuronRegistered, AxonServed, WeightsSet); netuid scopes to one subnet; block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). event_count is the page count, not a grand total. An address with no matching events resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/events. */
+  /** One account's first-party chain-event feed, newest first -- every event where this address is the hotkey OR coldkey (the union account_extrinsics does not use), each carrying its block/event index, event_kind, hotkey/coldkey, netuid/uid, amount_tao/alpha_amount, extrinsic_index and observed_at. kind filters to one event kind (e.g. StakeAdded, NeuronRegistered, AxonServed, StakeMoved); netuid scopes to one subnet; block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). event_count is the page count, not a grand total. An address with no matching events resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/events. */
   account_events: AccountEvents;
   /** One account's signed-extrinsic feed, newest first -- the extrinsics whose signer is this address (matched by signer only, not the hotkey/coldkey union account_events uses), each carrying its block/index, hash, call_module/call_function, decoded call_args, success flag, fee and tip. block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). extrinsic_count is the page count, not a grand total. An address that signed nothing resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/extrinsics. */
   account_extrinsics: AccountExtrinsics;
@@ -7104,6 +7115,8 @@ export type Query = {
   rpc_usage: RpcUsage;
   /** Site-wide runtime spec-version transition timeline: the earliest known block at each distinct spec_version observed (ascending), the current spec_version, and where coverage starts. The empty shape (transition_count 0, current_spec_version null) is schema-stable, never a GraphQL error, when the store has no reading yet. Mirrors GET /api/v1/runtime. */
   runtime: RuntimeVersionHistory;
+  /** One runtime spec version on Finney: when it ran and for how long, the reviewed notes with their upstream sources, and every call, event, error, storage item, constant and pallet that differs from the version before it. `version` is null for a spec version that never ran on Finney. Mirrors GET /api/v1/runtime/{spec_version}. */
+  runtime_version: RuntimeVersion;
   /** Run one maintainer-curated saved-query template by id, with its template-defined params object -- the same parameterized query library REST and the run_saved_query MCP tool execute. Resolves to {query_id, params, data} as opaque JSON. An unknown id or invalid params is a BAD_USER_INPUT error listing the valid template ids, not a silently substituted default. */
   saved_query?: Maybe<Scalars['JSON']['output']>;
   /** The registry's captured API-schema index: which subnet surfaces publish a machine-readable OpenAPI/Swagger schema, each schema's hash, and its drift status (new/unchanged/changed). Null when the schema index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the list_schemas MCP/REST shape. Mirrors GET /api/v1/schemas. */
@@ -7158,6 +7171,8 @@ export type Query = {
   subnet_deregistrations: SubnetDeregistrations;
   /** One subnet's stored pipeline inputs and legacy price share OVER TIME: emission share, the TAO split (pool-liquidity injection vs chain buys), alpha in/out emission, miner burned fraction and whether emission is enabled, one point per day, each pinned to the block it was captured at. chain_emission_pipeline answers ONE BLOCK for every subnet; this answers one subnet across days. READ THE DEPTH: the pipeline columns began on 2026-08-02, so a wide window returns the days that EXIST -- first_captured_day says where the series starts. READ distinct_observations, NOT point_count, when claiming a value moved: the snapshot writer carries the last capture forward when a fresh one has not landed, so two consecutive points can be THE SAME OBSERVATION, flagged per point as repeats_previous_observation. Treating one as an independent sample reports a value as FLAT when it was simply not re-measured. window is 7d, 30d (default), 90d or 180d. An empty series is a measurement. Mainnet only. Mirrors GET /api/v1/subnets/{netuid}/emission-pipeline/history. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   subnet_emission_pipeline_history: SubnetPipelineHistory;
+  /** Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients. */
+  subnet_emission_recipients: SubnetEmissionRecipients;
   /** One subnet's emission split as the chain declares it (MET-7365, runtime spec 497): the five fixed slots SubtensorModule.SubnetEmissionWeights holds -- burn, recycle, owner, validator, miner -- and the gamma shares SubnetGammaEmission routes to other subnets' gamma, as fractions and exact u64 parts, with its lifecycle stage, epoch consensus and lease origin and the validity-range history of both. The owner's cut is per subnet since v497: never assume 18%. With no capture observed, observed_block is null and there is no split. Mirrors GET /api/v1/subnets/{netuid}/emission-split. */
   subnet_emission_split: SubnetEmissionSplit;
   /** Per-subnet per-day emission split by recipient class from the neuron_daily rollup over a 7d/30d/90d window (default 30d): the owner, validator and miner legs, and how many UIDs of each class actually earned, newest first; each side's share is the subnet's own split, and which UIDs were paid as miners is read from their incentive, never from the validator permit; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. The owner leg and every absolute figure are reconstructed — the owner cut is paid outside the UID set. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
@@ -7250,6 +7265,8 @@ export type Query = {
   subnet_registrations: SubnetRegistrations;
   /** One subnet's external revenue against the TAO the network emits to it. ALWAYS read provenance and verification.verified: only chain-verified and probe-derived figures reach the headline, and revenue_usd/coverage_ratio/subsidy_multiple are NULL whenever revenue is unobserved -- the normal case, true of 127 of 129 subnets. NULL MEANS NOT OBSERVED, NEVER ZERO: rendering an unmeasured subnet as '0% covered' is a false claim about it. A declared surface that did not reach the headline is still reported in sources, with excluded_reason saying why. Never errors for a subnet with no revenue data. Mirrors GET /api/v1/subnets/{netuid}/revenue Takes ?window=1d|7d|30d (default 1d): a surface contributes only when the window is a whole number of its declared grain's periods, so a monthly figure needs 30d and is invisible at 1d. */
   subnet_revenue: SubnetRevenueCard;
+  /** Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Mirrors GET /api/v1/chain/subnet-screener. */
+  subnet_screener: SubnetScreener;
   /** One subnet's on-chain service-URL registry (#13164): each hotkey's published service URL (SubtensorModule.Services; events ServiceSet / ServiceRemoved) with the block it was set at and its capture stamp, ordered by hotkey. A subnet the last whole read found no binding for is a measured service_count 0; with no whole read observed this resolves to the schema-stable decline -- an empty services array with service_count NULL, never 0 from absence. Mirrors GET /api/v1/subnets/{netuid}/services. */
   subnet_services: SubnetServices;
   /** Per-subnet axon-serving activity over a 7d/30d window (distinct servers, AxonServed announcement count, and announcements per server); a subnet with no events in the window resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/subnets/{netuid}/serving. */
@@ -8431,6 +8448,11 @@ export type QueryRpc_UsageArgs = {
 };
 
 
+export type QueryRuntime_VersionArgs = {
+  spec_version: Scalars['Int']['input'];
+};
+
+
 export type QuerySaved_QueryArgs = {
   id: Scalars['String']['input'];
   params?: InputMaybe<Scalars['JSON']['input']>;
@@ -8596,6 +8618,12 @@ export type QuerySubnet_DeregistrationsArgs = {
 
 
 export type QuerySubnet_Emission_Pipeline_HistoryArgs = {
+  netuid: Scalars['Int']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QuerySubnet_Emission_RecipientsArgs = {
   netuid: Scalars['Int']['input'];
   window?: InputMaybe<Scalars['String']['input']>;
 };
@@ -8905,6 +8933,18 @@ export type QuerySubnet_RegistrationsArgs = {
 
 export type QuerySubnet_RevenueArgs = {
   netuid: Scalars['Int']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QuerySubnet_ScreenerArgs = {
+  cursor?: InputMaybe<Scalars['String']['input']>;
+  exit_tao?: InputMaybe<Scalars['Float']['input']>;
+  filter?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  netuids?: InputMaybe<Scalars['String']['input']>;
+  order?: InputMaybe<Scalars['String']['input']>;
+  sort?: InputMaybe<Scalars['String']['input']>;
   window?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -9225,6 +9265,116 @@ export type QueryWatchlist_ChangesArgs = {
   netuids: Scalars['String']['input'];
   since?: InputMaybe<Scalars['String']['input']>;
   until?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** One account paid under a named part. */
+export type RecipientAccount = {
+  __typename?: 'RecipientAccount';
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  coldkey: Scalars['String']['output'];
+  hotkeys: Array<Scalars['String']['output']>;
+  /** For `same_owner` and `paid_by_owner`, the events observed, newest first. Empty for every other part. */
+  links: Array<RecipientOwnerLink>;
+  /** The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid. */
+  part: Scalars['String']['output'];
+  /** The account's mean share over the window. A fraction of the whole emission. */
+  share: Scalars['Float']['output'];
+  /** The UIDs it was paid at in the window. */
+  uids: Array<Scalars['Int']['output']>;
+};
+
+/** The epochs every share is a mean of. An epoch from an earlier registration, or from before the subnet's split was first captured, is not read. */
+export type RecipientEpochs = {
+  __typename?: 'RecipientEpochs';
+  count: Scalars['Int']['output'];
+  first_block: Scalars['Int']['output'];
+  last_block: Scalars['Int']['output'];
+};
+
+/** One on-chain event between the owner's account and this one, directly. No path through a third account is read. */
+export type RecipientOwnerLink = {
+  __typename?: 'RecipientOwnerLink';
+  /** The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount. */
+  amount_rao?: Maybe<Scalars['String']['output']>;
+  /** The event's block; for a funding or stake path, its first transfer read. */
+  block_number: Scalars['Int']['output'];
+  /** The event's index in its block; null when a funding path's first transfer could not be found in its block. */
+  event_index?: Maybe<Scalars['Int']['output']>;
+  /** A funding or stake path's newest transfer read; null for a key swap. */
+  last_block?: Maybe<Scalars['Int']['output']>;
+  /** The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred. */
+  method: Scalars['String']['output'];
+  /** The time of the event's block; null when it is not held. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet. */
+  relation: Scalars['String']['output'];
+  /** The explorer page of the event, or of its block when the event was not found in it. */
+  source_url: Scalars['String']['output'];
+  /** How many transfers the funding or stake path holds; null for a key swap. */
+  transfers?: Maybe<Scalars['Int']['output']>;
+};
+
+/** One UTC day. `largest_miners` is not in it: `other_miners` holds every miner no other part names. */
+export type RecipientPoint = {
+  __typename?: 'RecipientPoint';
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  day: Scalars['String']['output'];
+  /** Epochs read on this UTC day. */
+  epochs: Scalars['Int']['output'];
+  parts: Array<RecipientPointPart>;
+};
+
+export type RecipientPointPart = {
+  __typename?: 'RecipientPointPart';
+  /** The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid. */
+  part: Scalars['String']['output'];
+  /** The part's share that day. A fraction of the whole emission. */
+  share: Scalars['Float']['output'];
+};
+
+/** The newest prices, to value an amount of alpha now. */
+export type RecipientPrice = {
+  __typename?: 'RecipientPrice';
+  /** The alpha pool's spot price in TAO. */
+  alpha_price_tao: Scalars['Float']['output'];
+  block_number: Scalars['Int']['output'];
+  observed_at: Scalars['String']['output'];
+  /** USD per TAO; null when the newest index reading is more than two hours older than the pool's, or has no quorum. */
+  tao_usd?: Maybe<Scalars['Float']['output']>;
+};
+
+/** One part of the emission. The slots sum to one, and the parts of a slot sum to it. */
+export type RecipientShare = {
+  __typename?: 'RecipientShare';
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  /** The slot this part divides; null for a slot itself. */
+  of?: Maybe<Scalars['String']['output']>;
+  /** The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid. */
+  part: Scalars['String']['output'];
+  /** The part's mean share over the window. A fraction of the whole emission. */
+  share: Scalars['Float']['output'];
+};
+
+/** One split the subnet declared on chain. Its slots sum to one. */
+export type RecipientSplit = {
+  __typename?: 'RecipientSplit';
+  /** The burn slot. A fraction of the whole emission. */
+  burned: Scalars['Float']['output'];
+  /** The part converted into other subnets' gamma. A fraction of the whole emission. */
+  gamma: Scalars['Float']['output'];
+  /** The miners' slot. A fraction of the whole emission. */
+  miners: Scalars['Float']['output'];
+  /** The owner's slot. A fraction of the whole emission. */
+  owner: Scalars['Float']['output'];
+  /** The recycle slot. A fraction of the whole emission. */
+  recycled: Scalars['Float']['output'];
+  /** The first block the split held from. */
+  valid_from: Scalars['Int']['output'];
+  /** The validators' slot. A fraction of the whole emission. */
+  validators: Scalars['Float']['output'];
 };
 
 /** Registry leaderboards over the operational + economic-opportunity boards. Mirrors GET /api/v1/registry/leaderboards. */
@@ -9828,6 +9978,45 @@ export type RpcUsageSummary = {
   total_requests: Scalars['Int']['output'];
 };
 
+/** One declaration that differs from the previous runtime. `before` and `after` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not. */
+export type RuntimeChange = {
+  __typename?: 'RuntimeChange';
+  after?: Maybe<Scalars['String']['output']>;
+  before?: Maybe<Scalars['String']['output']>;
+  change: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  pallet: Scalars['String']['output'];
+};
+
+export type RuntimeChangeCounts = {
+  __typename?: 'RuntimeChangeCounts';
+  added: Scalars['Int']['output'];
+  changed: Scalars['Int']['output'];
+  removed: Scalars['Int']['output'];
+};
+
+export type RuntimeCommit = {
+  __typename?: 'RuntimeCommit';
+  committed_at: Scalars['String']['output'];
+  /** False when only a development branch ever declared this spec version, which does not prove that this commit is what ran. */
+  on_main: Scalars['Boolean']['output'];
+  sha: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type RuntimeComparison = {
+  __typename?: 'RuntimeComparison';
+  changes?: Maybe<Array<RuntimeChange>>;
+  /** The spec version that ran immediately before this one. */
+  compared_with?: Maybe<Scalars['Int']['output']>;
+  counts?: Maybe<RuntimeChangeCounts>;
+  pallets?: Maybe<Array<Scalars['String']['output']>>;
+  /** `compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it. */
+  status: Scalars['String']['output'];
+};
+
 export type RuntimeCoverageGap = {
   __typename?: 'RuntimeCoverageGap';
   after_block: Scalars['Int']['output'];
@@ -9837,11 +10026,95 @@ export type RuntimeCoverageGap = {
   block_span: Scalars['Int']['output'];
 };
 
+export type RuntimeNote = {
+  __typename?: 'RuntimeNote';
+  audiences: Array<Scalars['String']['output']>;
+  text: Scalars['String']['output'];
+};
+
+export type RuntimeReference = {
+  __typename?: 'RuntimeReference';
+  title: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type RuntimeRelease = {
+  __typename?: 'RuntimeRelease';
+  name?: Maybe<Scalars['String']['output']>;
+  prerelease: Scalars['Boolean']['output'];
+  published_at: Scalars['String']['output'];
+  tag: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type RuntimeSkippedVersion = {
+  __typename?: 'RuntimeSkippedVersion';
+  spec_version: Scalars['Int']['output'];
+  tag: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+/** The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash. */
+export type RuntimeStoredMetadata = {
+  __typename?: 'RuntimeStoredMetadata';
+  bytes: Scalars['Int']['output'];
+  sha256: Scalars['String']['output'];
+};
+
 /** One runtime spec-version's first-seen block in the transition timeline. */
 export type RuntimeTransition = {
   __typename?: 'RuntimeTransition';
   block_number: Scalars['Int']['output'];
+  /** How many declarations differ from the previous version. Null until the comparison exists, never 0. */
+  change_counts?: Maybe<RuntimeChangeCounts>;
+  /** Every pallet with a difference, by name. Null as above. */
+  changed_pallets?: Maybe<Array<Scalars['String']['output']>>;
+  /** `compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it. */
+  comparison_status: Scalars['String']['output'];
+  ended_at?: Maybe<Scalars['String']['output']>;
+  /** The block the next version went live at; null for the version running now. */
+  ended_block?: Maybe<Scalars['Int']['output']>;
+  /** The first reviewed note, or null when there is none. */
+  headline?: Maybe<Scalars['String']['output']>;
+  /** `reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet. */
+  notes_status: Scalars['String']['output'];
   observed_at?: Maybe<Scalars['String']['output']>;
+  /** The newest upstream release of this spec version, or null. */
+  release_tag?: Maybe<Scalars['String']['output']>;
+  spec_version: Scalars['Int']['output'];
+};
+
+/** One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}. */
+export type RuntimeVersion = {
+  __typename?: 'RuntimeVersion';
+  schema_version: Scalars['Int']['output'];
+  spec_version: Scalars['Int']['output'];
+  /** Null when this spec version never ran on Finney, or the timeline could not be read. */
+  version?: Maybe<RuntimeVersionDetail>;
+};
+
+export type RuntimeVersionDetail = {
+  __typename?: 'RuntimeVersionDetail';
+  /** Blocks this version ran for; null while it still runs. */
+  active_blocks?: Maybe<Scalars['Int']['output']>;
+  block_hash?: Maybe<Scalars['String']['output']>;
+  block_number: Scalars['Int']['output'];
+  commit?: Maybe<RuntimeCommit>;
+  comparison: RuntimeComparison;
+  ended_at?: Maybe<Scalars['String']['output']>;
+  ended_block?: Maybe<Scalars['Int']['output']>;
+  is_current: Scalars['Boolean']['output'];
+  metadata?: Maybe<RuntimeStoredMetadata>;
+  next_spec_version?: Maybe<Scalars['Int']['output']>;
+  notes: Array<RuntimeNote>;
+  /** `reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet. */
+  notes_status: Scalars['String']['output'];
+  observed_at?: Maybe<Scalars['String']['output']>;
+  previous_spec_version?: Maybe<Scalars['Int']['output']>;
+  references: Array<RuntimeReference>;
+  /** Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here. */
+  releases: Array<RuntimeRelease>;
+  skipped_versions: Array<RuntimeSkippedVersion>;
   spec_version: Scalars['Int']['output'];
 };
 
@@ -9872,6 +10145,133 @@ export type ScoreDistribution = {
   p50?: Maybe<Scalars['Float']['output']>;
   p75?: Maybe<Scalars['Float']['output']>;
   p90?: Maybe<Scalars['Float']['output']>;
+};
+
+/** One subnet's price and delegation returns over one window, as fractions. Null when the window is not covered. */
+export type ScreenComparison = {
+  __typename?: 'ScreenComparison';
+  delegation_alpha_return?: Maybe<Scalars['Float']['output']>;
+  delegation_tao_return?: Maybe<Scalars['Float']['output']>;
+  price_return_tao?: Maybe<Scalars['Float']['output']>;
+  window: Scalars['String']['output'];
+};
+
+/** One applied filter and what it alone matches. */
+export type ScreenFilter = {
+  __typename?: 'ScreenFilter';
+  matched: Scalars['Int']['output'];
+  metric: Scalars['String']['output'];
+  op: Scalars['String']['output'];
+  /** Subnets this filter excludes because the metric is null. */
+  unmeasured: Scalars['Int']['output'];
+  value: Scalars['Float']['output'];
+};
+
+/** Why a subnet's metrics are null, one entry per reason. */
+export type ScreenMissing = {
+  __typename?: 'ScreenMissing';
+  metrics: Array<Scalars['String']['output']>;
+  reason: Scalars['String']['output'];
+};
+
+/** One active registration's figures. A null has its reason in missing and is never a zero. */
+export type ScreenedSubnet = {
+  __typename?: 'ScreenedSubnet';
+  /** Alpha burned over the window, the change in AlphaBurned. */
+  alpha_burned?: Maybe<Scalars['Float']['output']>;
+  /** Alpha spot price in TAO at the newest sample. */
+  alpha_price_tao?: Maybe<Scalars['Float']['output']>;
+  /** Alpha recycled over the window, the change in AlphaRecycled. */
+  alpha_recycled?: Maybe<Scalars['Float']['output']>;
+  /** Growth of the subnet's alpha supply, in and out of the pool, over the window, net of burns and recycling, a fraction. A trade moves alpha between the two and does not change it. */
+  alpha_supply_growth?: Maybe<Scalars['Float']['output']>;
+  /** Default-branch commits in the last 13 weeks GitHub reported. */
+  commits_13w?: Maybe<Scalars['Float']['output']>;
+  comparison: Array<ScreenComparison>;
+  /** Days since the last push to the subnet's source repository on GitHub. */
+  days_since_push?: Maybe<Scalars['Float']['output']>;
+  /** Mean change in alpha per share of the measured validators, weighted by each pool's alpha at the start, after validator take, a fraction. */
+  delegation_alpha_return?: Maybe<Scalars['Float']['output']>;
+  /** Alpha now in the measured validators' pools over the alpha of every permitted validator, a fraction. */
+  delegation_coverage?: Maybe<Scalars['Float']['output']>;
+  /** Epoch the delegation returns start at. */
+  delegation_from_block?: Maybe<Scalars['Int']['output']>;
+  /** delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction. */
+  delegation_tao_return?: Maybe<Scalars['Float']['output']>;
+  /** Epoch the delegation returns end at. */
+  delegation_to_block?: Maybe<Scalars['Int']['output']>;
+  /** delegation_tao_return compounded with USD per TAO, a fraction. */
+  delegation_usd_return?: Maybe<Scalars['Float']['output']>;
+  /** Position in the chain's own pruning order, 1 being the next subnet to go. An immune subnet has none. */
+  deregistration_rank?: Maybe<Scalars['Float']['output']>;
+  /** Root mean square of the negative daily alpha price changes in TAO, not annualized, a fraction. */
+  downside_deviation?: Maybe<Scalars['Float']['output']>;
+  /** When the subnet's endpoints were probed. */
+  endpoints_checked_at?: Maybe<Scalars['String']['output']>;
+  /** Endpoints the last probe found working over those it probed, a fraction. */
+  endpoints_ok_share?: Maybe<Scalars['Float']['output']>;
+  /** Registered operational endpoints in the last probe. */
+  endpoints_probed?: Maybe<Scalars['Float']['output']>;
+  /** exit_price_impact with the swap fee, a fraction of the spot value. */
+  exit_cost?: Maybe<Scalars['Float']['output']>;
+  /** Estimated price impact of selling alpha worth exit_tao at spot, from the sampled reserves and pool weights, before the swap fee, a fraction. The runtime quote at the current block is /subnets/{netuid}/swap-quote. */
+  exit_price_impact?: Maybe<Scalars['Float']['output']>;
+  /** net_flow_tao less the net flow of the equal period before it, in TAO. */
+  flow_acceleration_tao?: Maybe<Scalars['Float']['output']>;
+  /** Days of 7,200 blocks until an immune subnet can be deregistered. */
+  immunity_days_left?: Maybe<Scalars['Float']['output']>;
+  /** Last push to the source repository, from GitHub. */
+  last_push_at?: Maybe<Scalars['String']['output']>;
+  /** Largest fall of the daily alpha price in TAO from an earlier peak in the window, a nonpositive fraction. Needs every daily mark. */
+  max_drawdown?: Maybe<Scalars['Float']['output']>;
+  /** Metagraph behind owner_emission_share: the last block it changed at. */
+  metagraph_block?: Maybe<Scalars['Int']['output']>;
+  /** Share of the miners' emission the subnet burned at the newest sample (MinerBurned), a fraction. */
+  miner_burned_fraction?: Maybe<Scalars['Float']['output']>;
+  missing: Array<ScreenMissing>;
+  name?: Maybe<Scalars['String']['output']>;
+  /** TAO staked into the subnet less TAO unstaked from it over the window's whole hours. Stake moved between keys within the subnet cancels out. */
+  net_flow_tao?: Maybe<Scalars['Float']['output']>;
+  netuid: Scalars['Int']['output'];
+  /** Times the owner account changed within this registration during the window, or since the registration if that is later. */
+  owner_changes?: Maybe<Scalars['Float']['output']>;
+  owner_coldkey: Scalars['String']['output'];
+  /** Alpha accrued to the subnet owner's cut over the window, the change in SubnetOwnerCutAccrued. */
+  owner_cut_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Emission of UIDs registered to the owner account over every UID's in the newest metagraph, a fraction. It does not say what the owner keeps. */
+  owner_emission_share?: Maybe<Scalars['Float']['output']>;
+  /** TAO in the pool at the newest sample. */
+  pool_tao?: Maybe<Scalars['Float']['output']>;
+  /** Change in the alpha spot price in TAO over the window, a fraction. */
+  price_return_tao?: Maybe<Scalars['Float']['output']>;
+  /** price_return_tao compounded with the change in USD per TAO, a fraction. */
+  price_return_usd?: Maybe<Scalars['Float']['output']>;
+  /** Block of the netuid's current registration. A netuid can be reused, and figures never cross into an earlier one. */
+  registered_at_block: Scalars['Int']['output'];
+  /** Blocks since this netuid's current registration over 7,200. */
+  registration_age_days?: Maybe<Scalars['Float']['output']>;
+  sampled_from?: Maybe<Scalars['String']['output']>;
+  /** Pool sample the window's market figures start at. */
+  sampled_from_block?: Maybe<Scalars['Int']['output']>;
+  symbol?: Maybe<Scalars['String']['output']>;
+  /** The subnet's TAO emission a block at the newest sample, times 7,200 blocks. */
+  tao_emission_per_day?: Maybe<Scalars['Float']['output']>;
+  /** The subnet's TAO emission at the newest sample, pool injection and chain buys together, over every listed subnet's, a fraction. */
+  tao_emission_share?: Maybe<Scalars['Float']['output']>;
+  /** Largest permitted validator's share of the permitted voting weight, a fraction. */
+  top_validator_share?: Maybe<Scalars['Float']['output']>;
+  /** volume_tao over the TAO in the pool now, a ratio. */
+  turnover?: Maybe<Scalars['Float']['output']>;
+  /** Herfindahl index of the permitted validators' voting weight, 1 for a single holder. */
+  validator_hhi?: Maybe<Scalars['Float']['output']>;
+  /** validator_hhi less its value at the start of the window, each over the validators permitted then. */
+  validator_hhi_change?: Maybe<Scalars['Float']['output']>;
+  /** UIDs with a validator permit in the newest metagraph epoch. */
+  validators?: Maybe<Scalars['Float']['output']>;
+  /** Population standard deviation of daily alpha price changes in TAO, not annualized, a fraction. */
+  volatility?: Maybe<Scalars['Float']['output']>;
+  /** TAO swapped through the pool over the window, the change in the chain's SubnetVolume. The chain's own buys are in it. Stake moved within the subnet is not. */
+  volume_tao?: Maybe<Scalars['Float']['output']>;
 };
 
 export type SearchArtifactDocuments = {
@@ -10831,6 +11231,40 @@ export type SubnetEmissionDecomposition = {
   weighted_share?: Maybe<Scalars['Float']['output']>;
 };
 
+/** Where one subnet's emission goes over a window: the split's slots, and the parts of the miner and validator slots by who was paid. Every UID's pay is counted once. */
+export type SubnetEmissionRecipients = {
+  __typename?: 'SubnetEmissionRecipients';
+  /** The accounts under each named part, best paid first, at most 20 a part. */
+  accounts: Array<RecipientAccount>;
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  captured_at?: Maybe<Scalars['String']['output']>;
+  epochs?: Maybe<RecipientEpochs>;
+  /** Accounts paid miner incentive, the owner's excluded. */
+  miners_paid?: Maybe<Scalars['Int']['output']>;
+  netuid: Scalars['Int']['output'];
+  /** The block the newest epoch was read at. Null when no epoch could be read. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  owner_coldkey?: Maybe<Scalars['String']['output']>;
+  /** False when the owner's links could not be read, so `same_owner` and `paid_by_owner` miners are among the others. */
+  owner_links_read: Scalars['Boolean']['output'];
+  /** Null when the owner's keys hold no paid validator, or when one's take or stake is not recorded. */
+  owner_validator_split?: Maybe<OwnerValidatorSplit>;
+  /** Miners the owner's account paid directly in a period of 30 days in which it paid 25 accounts or more. Such a transfer says nothing about one of them, so they are counted among the other miners. */
+  paid_beside_many?: Maybe<Scalars['Int']['output']>;
+  parts: Array<RecipientShare>;
+  /** Newest day first. */
+  points: Array<RecipientPoint>;
+  price?: Maybe<RecipientPrice>;
+  schema_version: Scalars['Int']['output'];
+  /** The splits in force during the epochs read, newest first. The first is in force now. */
+  splits: Array<RecipientSplit>;
+  /** The word the subnet's own source uses for the recipient its published policy names, or `treasury` where the reviewed record holds none. Null without a reviewed record for this registration, even while no miner pay reaches it. */
+  treasury_label?: Maybe<Scalars['String']['output']>;
+  window: Scalars['String']['output'];
+  window_days: Scalars['Int']['output'];
+};
+
 /** One subnet's emission split and lifecycle state from chain storage (runtime spec 497). Mirrors GET /api/v1/subnets/{netuid}/emission-split. */
 export type SubnetEmissionSplit = {
   __typename?: 'SubnetEmissionSplit';
@@ -10898,6 +11332,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   gamma_usd_day?: Maybe<Scalars['Float']['output']>;
   /** Alpha paid as miner incentive over ONE TEMPO, as `validator_alpha` is, without what the runtime withholds from the subnet owner's own UIDs (`burned_alpha`), so this is what miners actually receive. A UID with a validator permit that earns incentive is counted here. A day's miner leg is `miner_share` x `total_alpha`. */
   miner_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive. */
   miner_count?: Maybe<Scalars['Int']['output']>;
   /** Miner share of the whole day: the day's miner slot, less what the runtime withheld from the owner's UIDs (`burned_share`). 0 when the split gives miners nothing. Reconstructed. */
   miner_share?: Maybe<Scalars['Float']['output']>;
@@ -10905,6 +11340,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   miner_share_of_uid?: Maybe<Scalars['Float']['output']>;
   /** What the subnet's miners collectively received that day in USD: the distributable day total x miner_share_of_uid (the owner UIDs' withheld incentive excluded), priced through the day's alpha price and TAO/USD rate. THE figure a revenue screen wants, derived from the subnet's own split rather than an assumed constant. */
   miner_usd_day?: Maybe<Scalars['Float']['output']>;
+  /** UIDs in `validator_count` or `miner_count`, each once: a UID paid for both is in both of those counts. */
   neuron_count?: Maybe<Scalars['Int']['output']>;
   /** The owner leg, `total_alpha x owner_cut`. RECONSTRUCTED. It is NOT summed from the rows — the owner cut is paid outside the UID set, so no per-UID row carries it. */
   owner_alpha?: Maybe<Scalars['Float']['output']>;
@@ -10935,6 +11371,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   uid_alpha?: Maybe<Scalars['Float']['output']>;
   /** Alpha paid as dividends over ONE TEMPO (the subnet's `tempo` hyperparameter, +1 blocks), not the day's: `uid_alpha` x `validator_share_of_uid`. A day's validator leg is `validator_share` x `total_alpha`. Null when the day's split is unobserved. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
   validator_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit. */
   validator_count?: Maybe<Scalars['Int']['output']>;
   /** Validator share of the WHOLE day: the day's validator slot, 0 where no UID earned dividends. Validators' stakers receive most of it. Reconstructed. */
   validator_share?: Maybe<Scalars['Float']['output']>;
@@ -12380,6 +12817,40 @@ export type SubnetRevenueCard = {
   schema_version: Scalars['Int']['output'];
 };
 
+/** Active Finney subnets matching the filters. A null metric matches no filter and sorts last in both directions. Ties are in netuid order. */
+export type SubnetScreener = {
+  __typename?: 'SubnetScreener';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** Subnets on this page. */
+  count?: Maybe<Scalars['Int']['output']>;
+  /** Block the deregistration order and immunity were read at. */
+  deregistration_block?: Maybe<Scalars['Int']['output']>;
+  exit_tao: Scalars['Float']['output'];
+  filters: Array<ScreenFilter>;
+  /** Start of the whole hours net_flow_tao sums. */
+  flow_from?: Maybe<Scalars['String']['output']>;
+  /** End of the whole hours net_flow_tao sums. */
+  flow_until?: Maybe<Scalars['String']['output']>;
+  /** When the last endpoint probe finished. */
+  health_observed_at?: Maybe<Scalars['String']['output']>;
+  limit: Scalars['Int']['output'];
+  /** Every active non-root registration, before any filter. */
+  network_count?: Maybe<Scalars['Int']['output']>;
+  next_cursor?: Maybe<Scalars['String']['output']>;
+  /** Newest pool sample. Null when the read is unavailable. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  order: Scalars['String']['output'];
+  /** When the registry rows behind names and repository activity were built. */
+  registry_generated_at?: Maybe<Scalars['String']['output']>;
+  schema_version: Scalars['Int']['output'];
+  sort: Scalars['String']['output'];
+  subnets: Array<ScreenedSubnet>;
+  /** Subnets matching every filter, across all pages. */
+  total?: Maybe<Scalars['Int']['output']>;
+  window: Scalars['String']['output'];
+  window_days: Scalars['Int']['output'];
+};
+
 /** One on-chain service binding: the hotkey, the URL it published, and the capture stamp. */
 export type SubnetService = {
   __typename?: 'SubnetService';
@@ -12584,7 +13055,7 @@ export type SubnetTimelineEntry = {
   __typename?: 'SubnetTimelineEntry';
   /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
   block_exact: Scalars['Boolean']['output'];
-  /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+  /** The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
   block_number: Scalars['Int']['output'];
   /** What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
   cause?: Maybe<Scalars['String']['output']>;
@@ -12609,7 +13080,7 @@ export type SubnetTimelineEntry = {
   previous_owner_coldkey?: Maybe<Scalars['String']['output']>;
   previous_owner_hotkey?: Maybe<Scalars['String']['output']>;
   previous_token_symbol?: Maybe<Scalars['String']['output']>;
-  /** The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+  /** The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
   registered_at_block?: Maybe<Scalars['Int']['output']>;
   token_symbol?: Maybe<Scalars['String']['output']>;
 };
@@ -14547,6 +15018,7 @@ export type ResolversTypes = ResolversObject<{
   OwnerLinkedAccount: ResolverTypeWrapper<OwnerLinkedAccount>;
   OwnerLinksCoverage: ResolverTypeWrapper<OwnerLinksCoverage>;
   OwnerStakeActivity: ResolverTypeWrapper<OwnerStakeActivity>;
+  OwnerValidatorSplit: ResolverTypeWrapper<OwnerValidatorSplit>;
   ParentKeyDetail: ResolverTypeWrapper<ParentKeyDetail>;
   PendingChildKeyEntry: ResolverTypeWrapper<PendingChildKeyEntry>;
   PendingColdkeySwaps: ResolverTypeWrapper<PendingColdkeySwaps>;
@@ -14561,6 +15033,14 @@ export type ResolversTypes = ResolversObject<{
   Provider: ResolverTypeWrapper<Provider>;
   ProviderList: ResolverTypeWrapper<ProviderList>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  RecipientAccount: ResolverTypeWrapper<RecipientAccount>;
+  RecipientEpochs: ResolverTypeWrapper<RecipientEpochs>;
+  RecipientOwnerLink: ResolverTypeWrapper<RecipientOwnerLink>;
+  RecipientPoint: ResolverTypeWrapper<RecipientPoint>;
+  RecipientPointPart: ResolverTypeWrapper<RecipientPointPart>;
+  RecipientPrice: ResolverTypeWrapper<RecipientPrice>;
+  RecipientShare: ResolverTypeWrapper<RecipientShare>;
+  RecipientSplit: ResolverTypeWrapper<RecipientSplit>;
   RegistryLeaderboards: ResolverTypeWrapper<RegistryLeaderboards>;
   RegistryState: ResolverTypeWrapper<RegistryState>;
   RelationCoverage: ResolverTypeWrapper<RelationCoverage>;
@@ -14604,10 +15084,25 @@ export type ResolversTypes = ResolversObject<{
   RpcUsageLatency: ResolverTypeWrapper<RpcUsageLatency>;
   RpcUsageNetwork: ResolverTypeWrapper<RpcUsageNetwork>;
   RpcUsageSummary: ResolverTypeWrapper<RpcUsageSummary>;
+  RuntimeChange: ResolverTypeWrapper<RuntimeChange>;
+  RuntimeChangeCounts: ResolverTypeWrapper<RuntimeChangeCounts>;
+  RuntimeCommit: ResolverTypeWrapper<RuntimeCommit>;
+  RuntimeComparison: ResolverTypeWrapper<RuntimeComparison>;
   RuntimeCoverageGap: ResolverTypeWrapper<RuntimeCoverageGap>;
+  RuntimeNote: ResolverTypeWrapper<RuntimeNote>;
+  RuntimeReference: ResolverTypeWrapper<RuntimeReference>;
+  RuntimeRelease: ResolverTypeWrapper<RuntimeRelease>;
+  RuntimeSkippedVersion: ResolverTypeWrapper<RuntimeSkippedVersion>;
+  RuntimeStoredMetadata: ResolverTypeWrapper<RuntimeStoredMetadata>;
   RuntimeTransition: ResolverTypeWrapper<RuntimeTransition>;
+  RuntimeVersion: ResolverTypeWrapper<RuntimeVersion>;
+  RuntimeVersionDetail: ResolverTypeWrapper<RuntimeVersionDetail>;
   RuntimeVersionHistory: ResolverTypeWrapper<RuntimeVersionHistory>;
   ScoreDistribution: ResolverTypeWrapper<ScoreDistribution>;
+  ScreenComparison: ResolverTypeWrapper<ScreenComparison>;
+  ScreenFilter: ResolverTypeWrapper<ScreenFilter>;
+  ScreenMissing: ResolverTypeWrapper<ScreenMissing>;
+  ScreenedSubnet: ResolverTypeWrapper<ScreenedSubnet>;
   SearchArtifactDocuments: ResolverTypeWrapper<SearchArtifactDocuments>;
   SearchDocumentList: ResolverTypeWrapper<SearchDocumentList>;
   SearchIndexArtifactDocuments: ResolverTypeWrapper<SearchIndexArtifactDocuments>;
@@ -14666,6 +15161,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetEconomicsEmissionGate: ResolverTypeWrapper<SubnetEconomicsEmissionGate>;
   SubnetEconomicsPendingPoolTax: ResolverTypeWrapper<SubnetEconomicsPendingPoolTax>;
   SubnetEmissionDecomposition: ResolverTypeWrapper<SubnetEmissionDecomposition>;
+  SubnetEmissionRecipients: ResolverTypeWrapper<SubnetEmissionRecipients>;
   SubnetEmissionSplit: ResolverTypeWrapper<SubnetEmissionSplit>;
   SubnetEmissionSplitHistory: ResolverTypeWrapper<SubnetEmissionSplitHistory>;
   SubnetEmissionSplitHistoryPoint: ResolverTypeWrapper<SubnetEmissionSplitHistoryPoint>;
@@ -14763,6 +15259,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetRegistrations: ResolverTypeWrapper<SubnetRegistrations>;
   SubnetRevenue: ResolverTypeWrapper<SubnetRevenue>;
   SubnetRevenueCard: ResolverTypeWrapper<SubnetRevenueCard>;
+  SubnetScreener: ResolverTypeWrapper<SubnetScreener>;
   SubnetService: ResolverTypeWrapper<SubnetService>;
   SubnetServices: ResolverTypeWrapper<SubnetServices>;
   SubnetServing: ResolverTypeWrapper<SubnetServing>;
@@ -15305,6 +15802,7 @@ export type ResolversParentTypes = ResolversObject<{
   OwnerLinkedAccount: OwnerLinkedAccount;
   OwnerLinksCoverage: OwnerLinksCoverage;
   OwnerStakeActivity: OwnerStakeActivity;
+  OwnerValidatorSplit: OwnerValidatorSplit;
   ParentKeyDetail: ParentKeyDetail;
   PendingChildKeyEntry: PendingChildKeyEntry;
   PendingColdkeySwaps: PendingColdkeySwaps;
@@ -15319,6 +15817,14 @@ export type ResolversParentTypes = ResolversObject<{
   Provider: Provider;
   ProviderList: ProviderList;
   Query: Record<PropertyKey, never>;
+  RecipientAccount: RecipientAccount;
+  RecipientEpochs: RecipientEpochs;
+  RecipientOwnerLink: RecipientOwnerLink;
+  RecipientPoint: RecipientPoint;
+  RecipientPointPart: RecipientPointPart;
+  RecipientPrice: RecipientPrice;
+  RecipientShare: RecipientShare;
+  RecipientSplit: RecipientSplit;
   RegistryLeaderboards: RegistryLeaderboards;
   RegistryState: RegistryState;
   RelationCoverage: RelationCoverage;
@@ -15362,10 +15868,25 @@ export type ResolversParentTypes = ResolversObject<{
   RpcUsageLatency: RpcUsageLatency;
   RpcUsageNetwork: RpcUsageNetwork;
   RpcUsageSummary: RpcUsageSummary;
+  RuntimeChange: RuntimeChange;
+  RuntimeChangeCounts: RuntimeChangeCounts;
+  RuntimeCommit: RuntimeCommit;
+  RuntimeComparison: RuntimeComparison;
   RuntimeCoverageGap: RuntimeCoverageGap;
+  RuntimeNote: RuntimeNote;
+  RuntimeReference: RuntimeReference;
+  RuntimeRelease: RuntimeRelease;
+  RuntimeSkippedVersion: RuntimeSkippedVersion;
+  RuntimeStoredMetadata: RuntimeStoredMetadata;
   RuntimeTransition: RuntimeTransition;
+  RuntimeVersion: RuntimeVersion;
+  RuntimeVersionDetail: RuntimeVersionDetail;
   RuntimeVersionHistory: RuntimeVersionHistory;
   ScoreDistribution: ScoreDistribution;
+  ScreenComparison: ScreenComparison;
+  ScreenFilter: ScreenFilter;
+  ScreenMissing: ScreenMissing;
+  ScreenedSubnet: ScreenedSubnet;
   SearchArtifactDocuments: SearchArtifactDocuments;
   SearchDocumentList: SearchDocumentList;
   SearchIndexArtifactDocuments: SearchIndexArtifactDocuments;
@@ -15424,6 +15945,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetEconomicsEmissionGate: SubnetEconomicsEmissionGate;
   SubnetEconomicsPendingPoolTax: SubnetEconomicsPendingPoolTax;
   SubnetEmissionDecomposition: SubnetEmissionDecomposition;
+  SubnetEmissionRecipients: SubnetEmissionRecipients;
   SubnetEmissionSplit: SubnetEmissionSplit;
   SubnetEmissionSplitHistory: SubnetEmissionSplitHistory;
   SubnetEmissionSplitHistoryPoint: SubnetEmissionSplitHistoryPoint;
@@ -15521,6 +16043,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetRegistrations: SubnetRegistrations;
   SubnetRevenue: SubnetRevenue;
   SubnetRevenueCard: SubnetRevenueCard;
+  SubnetScreener: SubnetScreener;
   SubnetService: SubnetService;
   SubnetServices: SubnetServices;
   SubnetServing: SubnetServing;
@@ -20269,6 +20792,12 @@ export type OwnerStakeActivityResolvers<ContextType = GqlContext, ParentType ext
   unstaked_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
+export type OwnerValidatorSplitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['OwnerValidatorSplit'] = ResolversParentTypes['OwnerValidatorSplit']> = ResolversObject<{
+  own_stake?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stakers?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  take?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type ParentKeyDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ParentKeyDetail'] = ResolversParentTypes['ParentKeyDetail']> = ResolversObject<{
   history?: Resolver<Array<ResolversTypes['ChildKeysHistoryEntry']>, ParentType, ContextType>;
   history_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -20612,6 +21141,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   rpc_pools?: Resolver<ResolversTypes['PoolList'], ParentType, ContextType, Partial<QueryRpc_PoolsArgs>>;
   rpc_usage?: Resolver<ResolversTypes['RpcUsage'], ParentType, ContextType, Partial<QueryRpc_UsageArgs>>;
   runtime?: Resolver<ResolversTypes['RuntimeVersionHistory'], ParentType, ContextType>;
+  runtime_version?: Resolver<ResolversTypes['RuntimeVersion'], ParentType, ContextType, RequireFields<QueryRuntime_VersionArgs, 'spec_version'>>;
   saved_query?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, RequireFields<QuerySaved_QueryArgs, 'id'>>;
   schemas?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
   search?: Resolver<ResolversTypes['SearchDocumentList'], ParentType, ContextType, Partial<QuerySearchArgs>>;
@@ -20639,6 +21169,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_deregistration_ranking_history?: Resolver<ResolversTypes['DeregistrationRankingHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Deregistration_Ranking_HistoryArgs, 'netuid'>>;
   subnet_deregistrations?: Resolver<ResolversTypes['SubnetDeregistrations'], ParentType, ContextType, RequireFields<QuerySubnet_DeregistrationsArgs, 'netuid'>>;
   subnet_emission_pipeline_history?: Resolver<ResolversTypes['SubnetPipelineHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_Pipeline_HistoryArgs, 'netuid'>>;
+  subnet_emission_recipients?: Resolver<ResolversTypes['SubnetEmissionRecipients'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_RecipientsArgs, 'netuid'>>;
   subnet_emission_split?: Resolver<ResolversTypes['SubnetEmissionSplit'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_SplitArgs, 'netuid'>>;
   subnet_emission_split_history?: Resolver<ResolversTypes['SubnetEmissionSplitHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_Split_HistoryArgs, 'netuid'>>;
   subnet_endpoints?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, RequireFields<QuerySubnet_EndpointsArgs, 'netuid'>>;
@@ -20685,6 +21216,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_recycled?: Resolver<Maybe<ResolversTypes['SubnetRecycled']>, ParentType, ContextType, RequireFields<QuerySubnet_RecycledArgs, 'netuid'>>;
   subnet_registrations?: Resolver<ResolversTypes['SubnetRegistrations'], ParentType, ContextType, RequireFields<QuerySubnet_RegistrationsArgs, 'netuid'>>;
   subnet_revenue?: Resolver<ResolversTypes['SubnetRevenueCard'], ParentType, ContextType, RequireFields<QuerySubnet_RevenueArgs, 'netuid'>>;
+  subnet_screener?: Resolver<ResolversTypes['SubnetScreener'], ParentType, ContextType, Partial<QuerySubnet_ScreenerArgs>>;
   subnet_services?: Resolver<ResolversTypes['SubnetServices'], ParentType, ContextType, RequireFields<QuerySubnet_ServicesArgs, 'netuid'>>;
   subnet_serving?: Resolver<ResolversTypes['SubnetServing'], ParentType, ContextType, RequireFields<QuerySubnet_ServingArgs, 'netuid'>>;
   subnet_stake_flow?: Resolver<ResolversTypes['SubnetStakeFlow'], ParentType, ContextType, RequireFields<QuerySubnet_Stake_FlowArgs, 'netuid'>>;
@@ -20727,6 +21259,70 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   validator_nominators?: Resolver<ResolversTypes['NominatorList'], ParentType, ContextType, RequireFields<QueryValidator_NominatorsArgs, 'hotkey'>>;
   validators?: Resolver<ResolversTypes['ValidatorList'], ParentType, ContextType, Partial<QueryValidatorsArgs>>;
   watchlist_changes?: Resolver<ResolversTypes['WatchlistChanges'], ParentType, ContextType, RequireFields<QueryWatchlist_ChangesArgs, 'netuids'>>;
+}>;
+
+export type RecipientAccountResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientAccount'] = ResolversParentTypes['RecipientAccount']> = ResolversObject<{
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  hotkeys?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  links?: Resolver<Array<ResolversTypes['RecipientOwnerLink']>, ParentType, ContextType>;
+  part?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uids?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type RecipientEpochsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientEpochs'] = ResolversParentTypes['RecipientEpochs']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  first_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  last_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type RecipientOwnerLinkResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientOwnerLink'] = ResolversParentTypes['RecipientOwnerLink']> = ResolversObject<{
+  amount_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  last_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  relation?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transfers?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type RecipientPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientPoint'] = ResolversParentTypes['RecipientPoint']> = ResolversObject<{
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  epochs?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  parts?: Resolver<Array<ResolversTypes['RecipientPointPart']>, ParentType, ContextType>;
+}>;
+
+export type RecipientPointPartResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientPointPart'] = ResolversParentTypes['RecipientPointPart']> = ResolversObject<{
+  part?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type RecipientPriceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientPrice'] = ResolversParentTypes['RecipientPrice']> = ResolversObject<{
+  alpha_price_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tao_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type RecipientShareResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientShare'] = ResolversParentTypes['RecipientShare']> = ResolversObject<{
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  of?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  part?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type RecipientSplitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientSplit'] = ResolversParentTypes['RecipientSplit']> = ResolversObject<{
+  burned?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  gamma?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  miners?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  owner?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  recycled?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  valid_from?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  validators?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type RegistryLeaderboardsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RegistryLeaderboards'] = ResolversParentTypes['RegistryLeaderboards']> = ResolversObject<{
@@ -21226,6 +21822,37 @@ export type RpcUsageSummaryResolvers<ContextType = GqlContext, ParentType extend
   total_requests?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type RuntimeChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeChange'] = ResolversParentTypes['RuntimeChange']> = ResolversObject<{
+  after?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  change?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeChangeCountsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeChangeCounts'] = ResolversParentTypes['RuntimeChangeCounts']> = ResolversObject<{
+  added?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  changed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  removed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type RuntimeCommitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeCommit'] = ResolversParentTypes['RuntimeCommit']> = ResolversObject<{
+  committed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  on_main?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  sha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeComparisonResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeComparison'] = ResolversParentTypes['RuntimeComparison']> = ResolversObject<{
+  changes?: Resolver<Maybe<Array<ResolversTypes['RuntimeChange']>>, ParentType, ContextType>;
+  compared_with?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  counts?: Resolver<Maybe<ResolversTypes['RuntimeChangeCounts']>, ParentType, ContextType>;
+  pallets?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type RuntimeCoverageGapResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeCoverageGap'] = ResolversParentTypes['RuntimeCoverageGap']> = ResolversObject<{
   after_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   after_spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -21234,9 +21861,73 @@ export type RuntimeCoverageGapResolvers<ContextType = GqlContext, ParentType ext
   block_span?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type RuntimeNoteResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeNote'] = ResolversParentTypes['RuntimeNote']> = ResolversObject<{
+  audiences?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeReferenceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeReference'] = ResolversParentTypes['RuntimeReference']> = ResolversObject<{
+  title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeReleaseResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeRelease'] = ResolversParentTypes['RuntimeRelease']> = ResolversObject<{
+  name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  prerelease?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  published_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tag?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeSkippedVersionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeSkippedVersion'] = ResolversParentTypes['RuntimeSkippedVersion']> = ResolversObject<{
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tag?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeStoredMetadataResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeStoredMetadata'] = ResolversParentTypes['RuntimeStoredMetadata']> = ResolversObject<{
+  bytes?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  sha256?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type RuntimeTransitionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeTransition'] = ResolversParentTypes['RuntimeTransition']> = ResolversObject<{
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  change_counts?: Resolver<Maybe<ResolversTypes['RuntimeChangeCounts']>, ParentType, ContextType>;
+  changed_pallets?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
+  comparison_status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ended_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ended_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  headline?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  notes_status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  release_tag?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type RuntimeVersionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeVersion'] = ResolversParentTypes['RuntimeVersion']> = ResolversObject<{
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  version?: Resolver<Maybe<ResolversTypes['RuntimeVersionDetail']>, ParentType, ContextType>;
+}>;
+
+export type RuntimeVersionDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeVersionDetail'] = ResolversParentTypes['RuntimeVersionDetail']> = ResolversObject<{
+  active_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  commit?: Resolver<Maybe<ResolversTypes['RuntimeCommit']>, ParentType, ContextType>;
+  comparison?: Resolver<ResolversTypes['RuntimeComparison'], ParentType, ContextType>;
+  ended_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ended_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  is_current?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  metadata?: Resolver<Maybe<ResolversTypes['RuntimeStoredMetadata']>, ParentType, ContextType>;
+  next_spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  notes?: Resolver<Array<ResolversTypes['RuntimeNote']>, ParentType, ContextType>;
+  notes_status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  previous_spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  references?: Resolver<Array<ResolversTypes['RuntimeReference']>, ParentType, ContextType>;
+  releases?: Resolver<Array<ResolversTypes['RuntimeRelease']>, ParentType, ContextType>;
+  skipped_versions?: Resolver<Array<ResolversTypes['RuntimeSkippedVersion']>, ParentType, ContextType>;
   spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -21262,6 +21953,80 @@ export type ScoreDistributionResolvers<ContextType = GqlContext, ParentType exte
   p50?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   p75?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   p90?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type ScreenComparisonResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ScreenComparison'] = ResolversParentTypes['ScreenComparison']> = ResolversObject<{
+  delegation_alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  delegation_tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  price_return_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ScreenFilterResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ScreenFilter'] = ResolversParentTypes['ScreenFilter']> = ResolversObject<{
+  matched?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  metric?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  op?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unmeasured?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  value?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type ScreenMissingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ScreenMissing'] = ResolversParentTypes['ScreenMissing']> = ResolversObject<{
+  metrics?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  reason?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ScreenedSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ScreenedSubnet'] = ResolversParentTypes['ScreenedSubnet']> = ResolversObject<{
+  alpha_burned?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  alpha_price_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  alpha_recycled?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  alpha_supply_growth?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  commits_13w?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  comparison?: Resolver<Array<ResolversTypes['ScreenComparison']>, ParentType, ContextType>;
+  days_since_push?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  delegation_alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  delegation_coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  delegation_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  delegation_tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  delegation_to_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  delegation_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  deregistration_rank?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  downside_deviation?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  endpoints_checked_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  endpoints_ok_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  endpoints_probed?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  exit_cost?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  exit_price_impact?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  flow_acceleration_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  immunity_days_left?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  last_push_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_drawdown?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  metagraph_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  miner_burned_fraction?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  missing?: Resolver<Array<ResolversTypes['ScreenMissing']>, ParentType, ContextType>;
+  name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  net_flow_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  owner_changes?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  owner_cut_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  owner_emission_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  pool_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  price_return_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  price_return_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  registration_age_days?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  sampled_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  sampled_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  symbol?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  tao_emission_per_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  tao_emission_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  top_validator_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  turnover?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  validator_hhi?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  validator_hhi_change?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  validators?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  volatility?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  volume_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type SearchArtifactDocumentsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SearchArtifactDocuments'] = ResolversParentTypes['SearchArtifactDocuments']> = ResolversObject<{
@@ -21909,6 +22674,28 @@ export type SubnetEmissionDecompositionResolvers<ContextType = GqlContext, Paren
   tao_in_emission?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_total?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   weighted_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type SubnetEmissionRecipientsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionRecipients'] = ResolversParentTypes['SubnetEmissionRecipients']> = ResolversObject<{
+  accounts?: Resolver<Array<ResolversTypes['RecipientAccount']>, ParentType, ContextType>;
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  epochs?: Resolver<Maybe<ResolversTypes['RecipientEpochs']>, ParentType, ContextType>;
+  miners_paid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_links_read?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  owner_validator_split?: Resolver<Maybe<ResolversTypes['OwnerValidatorSplit']>, ParentType, ContextType>;
+  paid_beside_many?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  parts?: Resolver<Array<ResolversTypes['RecipientShare']>, ParentType, ContextType>;
+  points?: Resolver<Array<ResolversTypes['RecipientPoint']>, ParentType, ContextType>;
+  price?: Resolver<Maybe<ResolversTypes['RecipientPrice']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  splits?: Resolver<Array<ResolversTypes['RecipientSplit']>, ParentType, ContextType>;
+  treasury_label?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  window_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetEmissionSplitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionSplit'] = ResolversParentTypes['SubnetEmissionSplit']> = ResolversObject<{
@@ -23027,6 +23814,29 @@ export type SubnetRevenueCardResolvers<ContextType = GqlContext, ParentType exte
   notes?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
   revenue?: Resolver<ResolversTypes['SubnetRevenue'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type SubnetScreenerResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetScreener'] = ResolversParentTypes['SubnetScreener']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  deregistration_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  exit_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  filters?: Resolver<Array<ResolversTypes['ScreenFilter']>, ParentType, ContextType>;
+  flow_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  flow_until?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  health_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  limit?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  network_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  order?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  registry_generated_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  sort?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  subnets?: Resolver<Array<ResolversTypes['ScreenedSubnet']>, ParentType, ContextType>;
+  total?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  window_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetServiceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetService'] = ResolversParentTypes['SubnetService']> = ResolversObject<{
@@ -24612,6 +25422,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   OwnerLinkedAccount?: OwnerLinkedAccountResolvers<ContextType>;
   OwnerLinksCoverage?: OwnerLinksCoverageResolvers<ContextType>;
   OwnerStakeActivity?: OwnerStakeActivityResolvers<ContextType>;
+  OwnerValidatorSplit?: OwnerValidatorSplitResolvers<ContextType>;
   ParentKeyDetail?: ParentKeyDetailResolvers<ContextType>;
   PendingChildKeyEntry?: PendingChildKeyEntryResolvers<ContextType>;
   PendingColdkeySwaps?: PendingColdkeySwapsResolvers<ContextType>;
@@ -24626,6 +25437,14 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   Provider?: ProviderResolvers<ContextType>;
   ProviderList?: ProviderListResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
+  RecipientAccount?: RecipientAccountResolvers<ContextType>;
+  RecipientEpochs?: RecipientEpochsResolvers<ContextType>;
+  RecipientOwnerLink?: RecipientOwnerLinkResolvers<ContextType>;
+  RecipientPoint?: RecipientPointResolvers<ContextType>;
+  RecipientPointPart?: RecipientPointPartResolvers<ContextType>;
+  RecipientPrice?: RecipientPriceResolvers<ContextType>;
+  RecipientShare?: RecipientShareResolvers<ContextType>;
+  RecipientSplit?: RecipientSplitResolvers<ContextType>;
   RegistryLeaderboards?: RegistryLeaderboardsResolvers<ContextType>;
   RegistryState?: RegistryStateResolvers<ContextType>;
   RelationCoverage?: RelationCoverageResolvers<ContextType>;
@@ -24669,10 +25488,25 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   RpcUsageLatency?: RpcUsageLatencyResolvers<ContextType>;
   RpcUsageNetwork?: RpcUsageNetworkResolvers<ContextType>;
   RpcUsageSummary?: RpcUsageSummaryResolvers<ContextType>;
+  RuntimeChange?: RuntimeChangeResolvers<ContextType>;
+  RuntimeChangeCounts?: RuntimeChangeCountsResolvers<ContextType>;
+  RuntimeCommit?: RuntimeCommitResolvers<ContextType>;
+  RuntimeComparison?: RuntimeComparisonResolvers<ContextType>;
   RuntimeCoverageGap?: RuntimeCoverageGapResolvers<ContextType>;
+  RuntimeNote?: RuntimeNoteResolvers<ContextType>;
+  RuntimeReference?: RuntimeReferenceResolvers<ContextType>;
+  RuntimeRelease?: RuntimeReleaseResolvers<ContextType>;
+  RuntimeSkippedVersion?: RuntimeSkippedVersionResolvers<ContextType>;
+  RuntimeStoredMetadata?: RuntimeStoredMetadataResolvers<ContextType>;
   RuntimeTransition?: RuntimeTransitionResolvers<ContextType>;
+  RuntimeVersion?: RuntimeVersionResolvers<ContextType>;
+  RuntimeVersionDetail?: RuntimeVersionDetailResolvers<ContextType>;
   RuntimeVersionHistory?: RuntimeVersionHistoryResolvers<ContextType>;
   ScoreDistribution?: ScoreDistributionResolvers<ContextType>;
+  ScreenComparison?: ScreenComparisonResolvers<ContextType>;
+  ScreenFilter?: ScreenFilterResolvers<ContextType>;
+  ScreenMissing?: ScreenMissingResolvers<ContextType>;
+  ScreenedSubnet?: ScreenedSubnetResolvers<ContextType>;
   SearchArtifactDocuments?: SearchArtifactDocumentsResolvers<ContextType>;
   SearchDocumentList?: SearchDocumentListResolvers<ContextType>;
   SearchIndexArtifactDocuments?: SearchIndexArtifactDocumentsResolvers<ContextType>;
@@ -24730,6 +25564,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetEconomicsEmissionGate?: SubnetEconomicsEmissionGateResolvers<ContextType>;
   SubnetEconomicsPendingPoolTax?: SubnetEconomicsPendingPoolTaxResolvers<ContextType>;
   SubnetEmissionDecomposition?: SubnetEmissionDecompositionResolvers<ContextType>;
+  SubnetEmissionRecipients?: SubnetEmissionRecipientsResolvers<ContextType>;
   SubnetEmissionSplit?: SubnetEmissionSplitResolvers<ContextType>;
   SubnetEmissionSplitHistory?: SubnetEmissionSplitHistoryResolvers<ContextType>;
   SubnetEmissionSplitHistoryPoint?: SubnetEmissionSplitHistoryPointResolvers<ContextType>;
@@ -24827,6 +25662,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetRegistrations?: SubnetRegistrationsResolvers<ContextType>;
   SubnetRevenue?: SubnetRevenueResolvers<ContextType>;
   SubnetRevenueCard?: SubnetRevenueCardResolvers<ContextType>;
+  SubnetScreener?: SubnetScreenerResolvers<ContextType>;
   SubnetService?: SubnetServiceResolvers<ContextType>;
   SubnetServices?: SubnetServicesResolvers<ContextType>;
   SubnetServing?: SubnetServingResolvers<ContextType>;

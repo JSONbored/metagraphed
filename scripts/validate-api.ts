@@ -730,6 +730,27 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/chain/subnet-screener?window=30d&filter=pool_tao:gte:1000&limit=5",
+    (body) => {
+      assert.equal(body.data.limit, 5);
+      assert.equal(body.data.filters[0].metric, "pool_tao");
+      assert.deepEqual(body.data.subnets, []);
+      // No store is bound in this harness, so the count declines to null.
+      assert.equal(body.data.network_count, null);
+    },
+  ],
+  [
+    "/api/v1/subnets/7/emission-recipients?window=30d",
+    (body) => {
+      // No store is bound in this harness, so the one honest body is the
+      // decline: no block, and no part claimed as zero.
+      assert.equal(body.data.netuid, 7);
+      assert.equal(body.data.window_days, 30);
+      assert.equal(body.data.observed_block, null);
+      assert.deepEqual(body.data.parts, []);
+    },
+  ],
+  [
     "/api/v1/chain/delegation-returns?netuid=7&window=30d",
     (body) => {
       assert.equal(body.data.netuid, 7);
@@ -2791,6 +2812,15 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     (body) => {
       assert.equal(Array.isArray(body.data.transitions), true);
       assert.equal(typeof body.data.transition_count, "number");
+    },
+  ],
+  [
+    "/api/v1/runtime/602",
+    (body) => {
+      // No chain store is bound in this harness, so the timeline is unread and
+      // the one honest body is version:null.
+      assert.equal(body.data.spec_version, 602);
+      assert.equal(body.data.version, null);
     },
   ],
   [

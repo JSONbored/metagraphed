@@ -135,6 +135,7 @@ beforeEach(async () => {
     "0089_state_param_scopes.sql",
     "0128_state_subnet_history.sql",
     "0145_state_history.sql",
+    "0148_state_registration_rewrites.sql",
   ])
     await db.exec(migration(name));
   await db.exec("SET search_path TO state, chain");

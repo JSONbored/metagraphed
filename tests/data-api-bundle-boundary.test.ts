@@ -146,10 +146,20 @@ describe("data-api's bundle boundary", () => {
     "src/network-parameters.ts",
     "src/chain-rpc.ts",
     "src/chain-rpc-admission.ts",
+    "src/subnet-screen.ts",
+    "src/db/subnet-screen.ts",
+    "workers/request-handlers/subnet-screener.ts",
+    "src/emission-recipients.ts",
+    "src/db/state-emission-recipients.ts",
+    "workers/request-handlers/emission-recipients.ts",
     "src/graphql.ts",
     "generated/graphql/schema.ts",
     "workers/api.ts",
     "workers/chain-firehose-hub.ts",
+    "src/runtime-metadata.ts",
+    "src/runtime-metadata-sync.ts",
+    "src/chain-core-runtime-metadata.ts",
+    "schemas-src/routes/runtime-versions.ts",
   ]) {
     test(`does not bundle ${forbidden}`, () => {
       assert.ok(
@@ -611,6 +621,37 @@ describe("data-api's bundle boundary", () => {
     // in src/state-sync-store.ts (+2,068) and 74 fewer in workers/data-api.ts.
     // The writer (src/db/state-history.ts) stays out, behind the store. The
     // ceiling rises by the same 22,096.
+    // A filtered chain-events page resolves its event kinds to ids before it
+    // reads them (#14468): +2,470 source bytes, the two statements in
+    // src/chain-core-read.ts (+1,667) and their caller in
+    // src/chain-core-detail.ts (+803), no new module. The ceiling rises by the
+    // same 2,470.
+    // A moved lending position names its accounts (#14471): +464 source bytes
+    // in src/chain-event-args.ts, no new module. The ceiling rises by the same
+    // 464.
+    // The subnet screener (#14423): its names and bounds in
+    // src/subnet-screen-limits.ts (+2,499, one new module with no imports of
+    // its own) and the route's declarations in src/contracts.ts,
+    // schemas-src/route-queries.ts, src/csv-route-examples.ts and
+    // src/artifact-storage.ts, with the risk helper it shares in
+    // src/alpha-pool-performance.ts (+4,224). The screen, its reads and its
+    // handler stay out, and are named above. The ceiling rises by the same
+    // 6,723.
+    // The emission recipients route (#14457): its windows and part names in
+    // src/emission-recipients-store.ts (+4,125, one new module with no
+    // imports), its declarations in src/contracts.ts (+2,512),
+    // schemas-src/route-queries.ts, workers/config.ts, src/artifact-storage.ts
+    // and src/route-cost-weights.ts (+628), and the miner count in
+    // src/emission-split.ts (+257). The builder, its reads and its handler stay
+    // out, and are named above. The ceiling rises by the same 7,522.
+    // The runtime timeline (#14439): +3,774 source bytes, the route's
+    // declarations in src/contracts.ts (+1,799), schemas-src/route-queries.ts,
+    // src/artifact-storage.ts, workers/config.ts and schemas-src/shared.ts
+    // (+491), and the internal metadata route: its lookup in
+    // src/runtime-metadata-receiver.ts (+1,154, one new module) and its
+    // dispatch in workers/data-api.ts (+330). The receiver, its decoder and
+    // its store stay out, and are named above. The ceiling rises by the same
+    // 3,774.
     // The EVM receipt repair route: +8,302 source bytes, the parser and
     // answers of src/chain-core-evm-receipts.ts (+7,169) and its handler in
     // workers/data-api.ts (+1,133). Its SQL is the store's, outside this
@@ -619,7 +660,7 @@ describe("data-api's bundle boundary", () => {
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_300_868,
+      firstParty < 5_321_821,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

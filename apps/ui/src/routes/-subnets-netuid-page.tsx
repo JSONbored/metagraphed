@@ -27,13 +27,12 @@ import { CopyLinkButton } from "@/components/metagraphed/copy-link-button";
 import { apiSnippet } from "@/components/metagraphed/endpoint-snippet";
 import { taoCompact } from "@/components/metagraphed/neuron-format";
 import { MomentumSection } from "@/components/metagraphed/subnet-detail/momentum";
-import { EmissionSplitSection } from "@/components/metagraphed/subnet-detail/emission-split";
+import { EmissionRecipientsSection } from "@/components/metagraphed/subnet-detail/emission-recipients";
 import { RevenueSection } from "@/components/metagraphed/subnet-detail/revenue";
 import { ValidatorsSection } from "@/components/metagraphed/subnet-detail/validators";
 import { SurfacesSection } from "@/components/metagraphed/subnet-detail/surfaces";
 import { PoolEvidence } from "@/components/metagraphed/subnet-detail/pool";
 import { SubnetAbout } from "@/components/metagraphed/subnet-detail/about";
-import { TreasuryEvidence } from "@/components/metagraphed/subnet-detail/treasury";
 import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity";
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
 import { OwnershipSection } from "@/components/metagraphed/subnet-detail/ownership";
@@ -64,7 +63,7 @@ const apiPaths = (netuid: number) => [
   `/api/v1/subnets/${netuid}/profile`,
   `/api/v1/subnets/${netuid}/ohlc`,
   `/api/v1/subnets/${netuid}/history`,
-  `/api/v1/subnets/${netuid}/emission-split/history`,
+  `/api/v1/subnets/${netuid}/emission-recipients`,
   `/api/v1/subnets/${netuid}/validators`,
   `/api/v1/subnets/${netuid}/surfaces`,
   `/api/v1/subnets/${netuid}/uptime`,
@@ -380,9 +379,8 @@ export function SubnetDetailPage() {
           onWindow={(next: Window) => void navigate({ search: { window: next }, replace: true })}
         >
           <PoolEvidence netuid={netuid} stakerYieldBps={row?.staker_yield_bps} />
-          <TreasuryEvidence netuid={netuid} />
         </MomentumSection>
-        <EmissionSplitSection netuid={netuid} window={window}>
+        <EmissionRecipientsSection key={`emission-${netuid}`} netuid={netuid}>
           <ul className="flex flex-wrap gap-x-4 gap-y-2 text-13" aria-label="Related subnet data">
             {EVIDENCE_LINKS.map(([id, page, label]) => (
               <li key={id} id={id}>
@@ -400,7 +398,7 @@ export function SubnetDetailPage() {
           {/* Root is emitted no TAO, so a revenue-against-emission ledger has
               nothing to measure there and could only ever read "Unavailable". */}
           {isRoot ? null : <RevenueSection netuid={netuid} />}
-        </EmissionSplitSection>
+        </EmissionRecipientsSection>
         <PeersSection
           netuid={netuid}
           economics={rows}

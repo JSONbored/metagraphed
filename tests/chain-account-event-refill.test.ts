@@ -15,6 +15,11 @@ import {
   type ChainCoreRows,
   type ChainCoreStore,
 } from "../src/chain-core-pg.ts";
+import { DEFAULT_CHAIN_NETWORK } from "../src/chain-network.ts";
+import { loadChainCoreStakeFlow } from "../src/chain-core-stake-flow.ts";
+import { loadChainCoreTopHolderFlows } from "../src/chain-core-top-holder-flows.ts";
+import { CHAIN_FIREHOSE_PUBLISHED_TABLES } from "../src/chain-firehose-topics.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { decodeSs58, encodeAccountId32 } from "../src/ss58.ts";
 
@@ -262,6 +267,292 @@ async function refilled(base: number, blocks: Block[], slice = 250) {
   assert.deepEqual(await held(older.db), await held(whole.db));
   return older;
 }
+
+/** Every kind the refill reads that no decoder did, in each layout its runtimes
+ * gave it, with the row the poller's decoder makes of it. */
+const UNREAD_KINDS: Event[] = (
+  [
+    [
+      "AddStakeBurn",
+      { netuid: [19], hotkey: raw(1), amount: [3e9], alpha: [4e9] },
+      { hotkey: 1, netuid: 19, amount_tao: "3", alpha_amount: "4" },
+    ],
+    [
+      "AllBalanceUnstakedAndTransferredToNewColdkey",
+      { current_coldkey: raw(1), new_coldkey: raw(2), total_balance: 3e9 },
+      { coldkey: 1, hotkey: 2, amount_tao: "3" },
+    ],
+    [
+      "AlphaBurned",
+      [raw(1), raw(2), [3e9], [19]],
+      { coldkey: 1, hotkey: 2, netuid: 19, alpha_amount: "3" },
+    ],
+    [
+      "AlphaRecycled",
+      [raw(1), raw(2), 3e9, 19],
+      { coldkey: 1, hotkey: 2, netuid: 19, alpha_amount: "3" },
+    ],
+    [
+      "AutoParentDelegationEnabledSet",
+      { hotkey: raw(1), enabled: true },
+      { hotkey: 1 },
+    ],
+    [
+      "AutoStakeDestinationSet",
+      { coldkey: raw(1), netuid: [19], hotkey: raw(2) },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    [
+      "BasketRedeemed",
+      {
+        hotkey: raw(1),
+        coldkey: raw(2),
+        shares: 9,
+        tao: [3e9],
+        remaining_shares: 8,
+      },
+      { coldkey: 2, hotkey: 1, amount_tao: "3" },
+    ],
+    ["BatchWeightsCompleted", [[[19], [20]], raw(1)], { hotkey: 1 }],
+    [
+      "ColdkeySwapAnnounced",
+      { who: raw(1), new_coldkey_hash: raw(9) },
+      { coldkey: 1 },
+    ],
+    ["ColdkeySwapCleared", { who: raw(1) }, { coldkey: 1 }],
+    ["ColdkeySwapDisputed", { coldkey: raw(1) }, { coldkey: 1 }],
+    ["ColdkeySwapReset", { who: raw(1) }, { coldkey: 1 }],
+    [
+      "ColdkeySwapScheduled",
+      { old_coldkey: raw(1), new_coldkey: raw(2), execution_block: 7 },
+      { coldkey: 1, hotkey: 2 },
+    ],
+    // From spec 233 with its cost, which is not an amount it moved.
+    [
+      "ColdkeySwapScheduled",
+      {
+        old_coldkey: raw(1),
+        new_coldkey: raw(2),
+        execution_block: 7,
+        swap_cost: [1e9],
+      },
+      { coldkey: 1, hotkey: 2 },
+    ],
+    [
+      "DissolveNetworkScheduled",
+      { account: raw(1), netuid: [19], execution_block: 7 },
+      { coldkey: 1, netuid: 19 },
+    ],
+    [
+      "EpochTriggered",
+      { netuid: [19], by: raw(1), fires_at: 7 },
+      { coldkey: 1, netuid: 19 },
+    ],
+    [
+      "EvmKeyAssociated",
+      {
+        netuid: [19],
+        hotkey: raw(1),
+        evm_key: [Array(20).fill(7)],
+        block_associated: 7,
+      },
+      { hotkey: 1, netuid: 19 },
+    ],
+    ["Faucet", [raw(1), 1e12], { coldkey: 1, amount_tao: "1000" }],
+    [
+      "GammaDepositClosed",
+      { netuid: [19], coldkey: raw(1), hotkey: raw(2) },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    [
+      "GammaDepositDailySpendCapSet",
+      {
+        netuid: [19],
+        coldkey: raw(1),
+        hotkey: raw(2),
+        daily_spend_cap: { name: "Some", values: [[5e9]] },
+      },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    [
+      "GammaDepositSpenderSet",
+      { netuid: [19], coldkey: raw(1), hotkey: raw(2), spender: raw(3) },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    [
+      "GammaEmissionMinted",
+      {
+        netuid: [19],
+        target: [20],
+        coldkey: raw(1),
+        hotkey: raw(2),
+        alpha_sold: [1e9],
+        tao: [2e9],
+        alpha: [3e9],
+        value: [4e9],
+        gamma: [5e9],
+      },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    [
+      "GammaMoved",
+      {
+        netuid: [19],
+        coldkey: raw(1),
+        origin_hotkey: raw(2),
+        destination_hotkey: raw(3),
+        amount: [5e9],
+      },
+      { coldkey: 1, hotkey: 3, netuid: 19 },
+    ],
+    [
+      "GammaSpendSkipped",
+      { netuid: [19], hotkey: raw(1), spender: raw(2), amount: [5e9] },
+      { hotkey: 1, netuid: 19 },
+    ],
+    // Specs 488-492, then 493 on: other fields under the same name.
+    [
+      "GammaSpent",
+      {
+        netuid: [19],
+        coldkey: raw(1),
+        hotkey: raw(2),
+        spender: raw(3),
+        amount: [5e9],
+        reference: Array(32).fill(9),
+      },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    [
+      "GammaSpent",
+      { netuid: [19], hotkey: raw(1), service: raw(2), amount: [5e9] },
+      { hotkey: 1, netuid: 19 },
+    ],
+    [
+      "HotkeySwapStakeRetained",
+      {
+        coldkey: raw(1),
+        old_hotkey: raw(2),
+        new_hotkey: raw(3),
+        netuid: [19],
+      },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    [
+      "HotkeySwappedOnSubnet",
+      {
+        coldkey: raw(1),
+        old_hotkey: raw(2),
+        new_hotkey: raw(3),
+        netuid: [19],
+      },
+      { coldkey: 1, hotkey: 3, netuid: 19 },
+    ],
+    [
+      "LendingBuyLongLockReduced",
+      { coldkey: raw(1), hotkey: raw(2), netuid: [19], amount: [3e9] },
+      { coldkey: 1, hotkey: 2, netuid: 19, alpha_amount: "3" },
+    ],
+    [
+      "MechWeightDelegateSet",
+      {
+        netuid: [19],
+        mecid: [1],
+        hotkey: raw(1),
+        delegate: { name: "Some", values: [raw(2)] },
+      },
+      { hotkey: 1, netuid: 19 },
+    ],
+    [
+      "NetworkRegistrationCancelled",
+      { coldkey: raw(1), hotkey: raw(2), lock_id: 7 },
+      { coldkey: 1, hotkey: 2 },
+    ],
+    // The escrow is not spent yet, so it is not an amount here.
+    [
+      "NetworkRegistrationQueued",
+      { coldkey: raw(1), hotkey: raw(2), mechid: 1, lock_amount: [9e11] },
+      { coldkey: 1, hotkey: 2 },
+    ],
+    [
+      "RejectLockedAlphaUpdated",
+      { coldkey: raw(1), enabled: true },
+      { coldkey: 1 },
+    ],
+    [
+      "RejectStakingHotkeyGrowthUpdated",
+      { coldkey: raw(1), enabled: true },
+      { coldkey: 1 },
+    ],
+    [
+      "RootClaimTypeSet",
+      { coldkey: raw(1), root_claim_type: { name: "Swap", values: [] } },
+      { coldkey: 1 },
+    ],
+    [
+      "SenateAdjusted",
+      { old_member: { name: "Some", values: [raw(1)] }, new_member: raw(2) },
+      { hotkey: 2 },
+    ],
+    ["SetChildren", [raw(1), [19], [[5, raw(2)]]], { hotkey: 1, netuid: 19 }],
+    [
+      "StakeAndHotkeyTransferred",
+      {
+        origin_coldkey: raw(1),
+        destination_coldkey: raw(2),
+        origin_hotkey: raw(3),
+        destination_hotkey: raw(4),
+        origin_netuid: [19],
+        destination_netuid: [20],
+        amount: [3e9],
+      },
+      { coldkey: 1, hotkey: 3, netuid: 19, amount_tao: "3" },
+    ],
+    [
+      "SubnetOwnerChanged",
+      { netuid: [19], old_coldkey: raw(1), new_coldkey: raw(2) },
+      { coldkey: 1, hotkey: 2, netuid: 19 },
+    ],
+    ["SubnetOwnerHotkeySet", [[19], raw(1)], { hotkey: 1, netuid: 19 }],
+    [
+      "SubnetOwnerRemark",
+      { netuid: [19], owner: raw(1), remark: [104, 105] },
+      { coldkey: 1, netuid: 19 },
+    ],
+    [
+      "TransactionFeePaidWithAlpha",
+      { who: raw(1), netuid: [19], alpha_fee: [4e9], tao_amount: [3e9] },
+      { coldkey: 1, netuid: 19, amount_tao: "3", alpha_amount: "4" },
+    ],
+    [
+      "WeightsBatchRevealed",
+      [raw(1), [19], [raw(9)]],
+      { hotkey: 1, netuid: 19 },
+    ],
+    // The second mechanism of subnet 19, and an index no subnet has.
+    [
+      "WeightsCommitted",
+      [raw(1), [4096 + 19], raw(9)],
+      { hotkey: 1, netuid: 19 },
+    ],
+    ["WeightsRevealed", [raw(1), [4096 + 2000], raw(9)], { hotkey: 1 }],
+  ] as [string, unknown, Record<string, unknown>][]
+).map(([method, args, row]) => ({
+  method,
+  args,
+  row: {
+    ...row,
+    ...(typeof row.coldkey === "number" ? { coldkey: ss58(row.coldkey) } : {}),
+    ...(typeof row.hotkey === "number" ? { hotkey: ss58(row.hotkey) } : {}),
+  },
+  posted: false,
+}));
+
+test("no producer publishes the rows a refill adds to the alerts", () => {
+  // An alert on account_events would otherwise fire for old blocks: whoever
+  // publishes that topic must first keep the refill's rows out of it.
+  assert.equal(CHAIN_FIREHOSE_PUBLISHED_TABLES.has("account_events"), false);
+});
 
 describe("the account events an older decoder passed by", () => {
   const early = (
@@ -834,6 +1125,107 @@ describe("the account events an older decoder passed by", () => {
       attributed: 0,
       unread: 0,
     });
+  });
+
+  test("each of the 43 kinds no decoder read names its accounts, subnet and moved amounts", async () => {
+    const { db } = await refilled(9_400_000, [
+      { events: UNREAD_KINDS.slice(0, 25) },
+      { events: UNREAD_KINDS.slice(25) },
+    ]);
+    const { rows: kinds } = await db.query<{ name: string }>(
+      "SELECT name FROM chain.account_event_refill_kinds WHERE last_block IS NULL ORDER BY name",
+    );
+    assert.equal(kinds.length, 43);
+    assert.deepEqual(
+      [...new Set(UNREAD_KINDS.map(({ method }) => method))].toSorted(),
+      kinds.map(({ name }) => name).toSorted(),
+    );
+    assert.deepEqual(await progress(db), {
+      last_block: 9_400_001,
+      pending_through: 9_399_999,
+      added: UNREAD_KINDS.length,
+      no_coldkey: 0,
+      attributed: 0,
+      unread: 0,
+    });
+  });
+
+  test("their rows change no stake flow, holder flow or watched trade", async () => {
+    const stake = (method: string, tao: number): Event => ({
+      method,
+      args: [raw(1), raw(2), tao * 1e9, 2e9, [19]],
+      row: {
+        coldkey: ss58(1),
+        hotkey: ss58(2),
+        netuid: 19,
+        amount_tao: String(tao),
+        alpha_amount: "2",
+      },
+    });
+    const { db, core } = await world();
+    const FIRST = 9_500_000;
+    await core.write(
+      "finney",
+      rows(
+        FIRST,
+        [
+          { events: [] },
+          { events: [stake("StakeAdded", 5), ...UNREAD_KINDS] },
+          { events: [stake("StakeRemoved", 3)] },
+        ],
+        "older",
+      ),
+    );
+    await db.query("UPDATE chain.account_event_refill SET first_block = $1", [
+      FIRST,
+    ]);
+    // Held from two days before, so the day the holder flow reads is whole.
+    await db.query(
+      `UPDATE chain.blocks SET produced_at = produced_at - interval '2 days',
+         observed_at = observed_at - interval '2 days' WHERE block_number = $1`,
+      [FIRST],
+    );
+    const env = {
+      NATIVE_PROJECTIONS: "enabled",
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string, values: unknown[] = []) =>
+            (await db.query(toPositionalPlaceholders(text), values)).rows,
+        },
+      },
+    };
+    const now = T0 + 60_000;
+    const read = async () => {
+      // Each read is memoized; the second must ask the database again.
+      resetModuleState();
+      const flow = await loadChainCoreStakeFlow(env, DEFAULT_CHAIN_NETWORK, T0);
+      const holders = await loadChainCoreTopHolderFlows(
+        env,
+        DEFAULT_CHAIN_NETWORK,
+        now,
+        [ss58(1), ss58(2)],
+        { net_flow_1d: 1 },
+      );
+      return { flow, holders };
+    };
+    const before = await read();
+    assert.deepEqual(
+      before
+        .flow!.map((row) => [row.event_kind, Number(row.total_tao)])
+        .toSorted(),
+      [
+        ["StakeAdded", 5],
+        ["StakeRemoved", 3],
+      ],
+    );
+    assert.deepEqual(before.holders, [{ coldkey: ss58(1), net_flow_1d: 2 }]);
+    assert.equal(await step(db), true);
+    assert.equal(
+      ((await progress(db)) as { added: number }).added,
+      UNREAD_KINDS.length,
+    );
+    assert.deepEqual(await read(), before);
   });
 
   test("a second mechanism's weights take their subnet, in the rows and every rollup", async () => {

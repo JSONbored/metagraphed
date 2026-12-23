@@ -10,6 +10,9 @@ export const ROUTES = [
   // sticky-table-header.spec.ts; that spec resolves fixtures through
   // harPathForRoute, so a route being listed here is what makes one exist.
   "/subnets",
+  // Every active subnet under filters. Its columns are a different set from the
+  // index's, with a form above them.
+  "/subnets/screener",
   "/subnets/1",
   // #11612: a SECOND subnet detail page, because the rebuilt route renders
   // from data that differs per subnet in ways that change its layout -- SN19
@@ -66,6 +69,10 @@ export const ROUTES = [
   "/chain/blocks",
   "/chain/events",
   "/chain/extrinsics",
+  // The upgrade timeline: 199 marks over four years, and one version with its
+  // notes, sources and table of differences.
+  "/chain/runtime",
+  "/chain/runtime/602",
   // #8539: extend the matrix to the account, portfolio, provider and
   // APIs-index routes. A measurement change, not a fix. /accounts/$ss58 uses
   // a real, stable top-stake account so the detail page renders real content

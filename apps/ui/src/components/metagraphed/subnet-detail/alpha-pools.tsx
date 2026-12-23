@@ -68,7 +68,7 @@ const COLUMNS: DataTableColumn<AlphaPoolRow>[] = [
 ];
 
 /** The current holders are independent of the selected history page. */
-function PoolHolders({ netuid, hotkey }: { netuid: number; hotkey: string }) {
+function PoolHolders({ netuid, hotkey, gone }: { netuid: number; hotkey: string; gone: boolean }) {
   const { data, isPending, isError, error, refetch } = useQuery({
     ...alphaPoolDetailQuery(netuid, hotkey),
     retry: 0,
@@ -81,10 +81,10 @@ function PoolHolders({ netuid, hotkey }: { netuid: number; hotkey: string }) {
     <div className="flex flex-col gap-2 text-11">
       <p className="text-ink-muted">
         {holder_count === null
-          ? "Current holders unavailable"
+          ? `${gone ? "Last recorded" : "Current"} holders unavailable`
           : holder_count === 0
-            ? "No current holders"
-            : "Largest current holders"}
+            ? `No ${gone ? "recorded" : "current"} holders`
+            : `Largest ${gone ? "last recorded" : "current"} holders`}
       </p>
       <ol className="flex flex-col gap-1">
         {holders.slice(0, HOLDERS_SHOWN).map((holder) => (
@@ -134,6 +134,7 @@ export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
   const rows = data?.data.rows ?? [];
   const count = data?.data.pool_count ?? null;
   const epoch = data?.data.epoch_block ?? null;
+  const ended = data?.data.registration_ended_at_block ?? null;
   // A subnet whose emission has not started has run no epoch, so its pools
   // are not formed: the API's declined read is that fact, not an outage.
   const declined = isError && isDataTierUnavailable(error);
@@ -153,6 +154,12 @@ export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
         question="Which hotkeys hold this subnet's stake, and who backs them."
       />
       <div className="mg-section-visual" ref={ref}>
+        {ended !== null ? (
+          <p className="mb-3 text-13 font-medium">
+            SN{netuid} no longer exists. It was gone by block {formatNumber(ended)}. These are the
+            last pools recorded for it.
+          </p>
+        ) : null}
         {nearViewport ? <PoolLookup key={netuid} netuid={netuid} /> : null}
         {nearViewport && netuid > 0 && !unformed ? (
           <DelegationReturns key={`returns-${netuid}`} subject={{ netuid }} />
@@ -219,7 +226,7 @@ export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
               expand={(row) => (
                 <div className="grid min-w-0 gap-4 whitespace-normal">
                   <PoolHistory key={row.hotkey} netuid={netuid} hotkey={row.hotkey} />
-                  <PoolHolders netuid={netuid} hotkey={row.hotkey} />
+                  <PoolHolders netuid={netuid} hotkey={row.hotkey} gone={ended !== null} />
                 </div>
               )}
               storageKey="subnet-alpha-pools-columns"

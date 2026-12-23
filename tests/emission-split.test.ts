@@ -1135,6 +1135,29 @@ describe("a UID is paid for what it did, whatever permit it holds", () => {
     assert.equal(point.miner_count, 1);
   });
 
+  test("a UID paid for both, the only earner, is a miner and a validator and one neuron", () => {
+    const { point, earnings } = read(
+      [
+        uid(1, {
+          validator_permit: true,
+          dividends: 1,
+          incentive: 1,
+          emission_tao: 295.2,
+        }),
+      ],
+      history({ owner: 0.18, burn: 0, validator: 0.41, miner: 0.41 }),
+    );
+    near(point.validator_share, 0.41);
+    near(point.miner_share, 0.41);
+    assert.equal(point.miner_count, 1);
+    assert.equal(point.earning_miner_count, 1);
+    assert.equal(point.validator_count, 1);
+    assert.equal(point.earning_validator_count, 1);
+    assert.equal(point.neuron_count, 1);
+    assert.equal((earnings as Row).earning_miner_count, 1);
+    assert.equal((earnings as Row).zero_miner_count, 0);
+  });
+
   test("a slot nobody was paid from is in no leg, and a split that pays no UID has none", () => {
     const { point } = read(
       [

@@ -125,14 +125,17 @@ describe("the real registry", () => {
   // subnet_treasury. The count is exact on purpose
   // -- it is a prompt to check that a new field carries a return type and a
   // description, not a number to widen past.
-  it("declares a return type and a description for all 273 fields", () => {
+  it("declares a return type and a description for all 276 fields", () => {
     // The owner projection, delegation returns and account_performance join
     // the shared reads.
     // subnet_lending and account_lending join the live reads.
     // So does watchlist_changes.
     // The reads #14194 mirrors join: wallets, baskets, insider scores,
     // crowdloans, networks, surfaces, the catalog, the feed and search.
-    expect(QUERY_BINDINGS).toHaveLength(273);
+    // subnet_screener joins the chain reads.
+    // So does subnet_emission_recipients.
+    // runtime_version joins the shared reads.
+    expect(QUERY_BINDINGS).toHaveLength(276);
     for (const binding of QUERY_BINDINGS) {
       expect(binding.returns, binding.field).toMatch(/^\[?\w+!?\]?!?$/);
       expect(binding.description.length, binding.field).toBeGreaterThan(0);

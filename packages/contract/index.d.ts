@@ -2704,6 +2704,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/subnet-screener": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active subnets that pass market and risk filters
+         * @description Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score.
+         */
+        get: operations["chainSubnetScreener"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/tokenomics": {
         parameters: {
             query?: never;
@@ -4737,9 +4757,29 @@ export interface paths {
         };
         /**
          * Fetch the runtime spec-version timeline
-         * @description Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields "unknown". Pass ?format=csv for the transition rows.
+         * @description Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields "unknown". Each transition also carries the block it ended at, a one-line headline from the reviewed notes, its upstream release tag, and how many declarations changed in which pallets; the full notes and difference are at /api/v1/runtime/{spec_version}. Pass ?format=csv for the transition rows.
          */
         get: operations["runtimeVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runtime/{spec_version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one runtime version's notes and changes
+         * @description Fetch one runtime spec version: the block and time it went live, how long it ran, reviewed notes on what changed and for whom, the upstream release or commit whose own source declares that spec version, and every pallet, call, event, error, storage item and constant that differs from the version that ran immediately before it. comparison.status is `pending`, with null counts, until both versions' metadata are stored. 200 with version:null for a spec version that never ran on Finney.
+         */
+        get: operations["runtimeVersion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5320,6 +5360,26 @@ export interface paths {
          * @description Fetch one subnet's emission-pipeline series. One subnet's stored pipeline inputs and legacy price share OVER TIME (#9625). /chain/emission-pipeline decomposes the v440 pipeline for every subnet as of ONE BLOCK; subnet_snapshots has persisted pipeline inputs alongside its legacy emission_share daily since 2026-08-02 -- emission_share, tao_in_pool_tao, the TAO split (tao_in_emission_tao pool-liquidity injection vs excess_tao chain buys), alpha_in/out_emission, miner_burned_fraction, emission_enabled, first_emission_block, alpha_price_tao, each pinned by pipeline_block/pipeline_block_hash -- and no route read the series, so 'was this subnet's miner burn climbing before its emission dropped?' was unanswerable from data already in the table. THE DEPTH IS FIVE DAYS AND THE ROUTE SAYS SO. subnet_snapshots holds 50,762 rows across 409 days; the PIPELINE columns hold 645 across 5 (measured 2026-08-06, 129 subnets a day, no gaps). oldest_day/newest_day and point_count come from the ROWS, not the window requested, and first_captured_day rides on every response so a caller receiving 5 points for a 90d window reads it as 'the series begins here' rather than '85 days were dropped'. A DAY CAN REPEAT THE PREVIOUS DAY'S OBSERVATION, AND THAT IS PUBLISHED. The daily snapshot writer carries the last pipeline capture forward when a fresh one has not landed for that day -- measured 2026-08-06, that day's row was captured at 05:00 UTC carrying block 8777280, yesterday's, while the chain was at 8782513. So two consecutive points can be THE SAME OBSERVATION, and a consumer reading them as two daily samples would conclude a value was flat when it was simply not re-measured. pipeline_block rides on every point, each point declares repeats_previous_observation, and distinct_observations is reported beside point_count -- the number of times the pipeline was actually READ, which is the honest denominator for any claim about how it moved. ?window= is 7d, 30d (default), 90d or 180d -- windows rather than a free day count, because the source is a daily snapshot. An EMPTY series is a measurement, not an error: a subnet registered after the capture began, or a window narrower than the days that exist, both return one legitimately. Mainnet-only: subnet_snapshots carries no network dimension. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified.
          */
         get: operations["subnetEmissionPipelineHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/emission-recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch where one subnet's emission goes
+         * @description Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices.
+         */
+        get: operations["subnetEmissionRecipients"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10859,7 +10919,7 @@ export interface components {
             entries: {
                 /** @description True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
                 block_exact: boolean;
-                /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+                /** @description The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
                 block_number: number;
                 /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
                 cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
@@ -10888,7 +10948,7 @@ export interface components {
                 previous_owner_coldkey: string | null;
                 previous_owner_hotkey: string | null;
                 previous_token_symbol: string | null;
-                /** @description The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+                /** @description The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
                 registered_at_block: number | null;
                 token_symbol: string | null;
             }[];
@@ -14208,6 +14268,15 @@ export interface components {
             transfers_from: number | null;
             transfers_through: number | null;
         };
+        /** @description How `owner_validators` divides, by each validator's take and stake now. */
+        OwnerValidatorSplit: {
+            /** @description Paid to the owner's own stake behind them. A fraction of the whole emission. */
+            own_stake: number;
+            /** @description Paid to everybody else staked behind them. A fraction of the whole emission. */
+            stakers: number;
+            /** @description Paid to the owner's validators as their take. A fraction of the whole emission. */
+            take: number;
+        };
         PaginationMeta: {
             collection: string;
             cursor: number;
@@ -14576,6 +14645,112 @@ export interface components {
             queried_at?: string | null;
             schema_version: number;
             stored_round_span?: number | null;
+        };
+        /** @description One account paid under a named part. */
+        RecipientAccount: {
+            /** @description Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+            alpha_day: number | null;
+            coldkey: string;
+            hotkeys: string[];
+            /** @description For `same_owner` and `paid_by_owner`, the events observed, newest first. Empty for every other part. */
+            links: components["schemas"]["RecipientOwnerLink"][];
+            /**
+             * @description The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.
+             * @enum {string}
+             */
+            part: "owner" | "validators" | "miners" | "burned" | "recycled" | "gamma" | "owner_validators" | "other_validators" | "validators_not_attributed" | "treasury" | "largest_miners" | "other_miners" | "same_owner" | "paid_by_owner" | "withheld" | "miners_not_attributed";
+            /** @description The account's mean share over the window. A fraction of the whole emission. */
+            share: number;
+            /** @description The UIDs it was paid at in the window. */
+            uids: number[];
+        };
+        /** @description The epochs every share is a mean of. An epoch from an earlier registration, or from before the subnet's split was first captured, is not read. */
+        RecipientEpochs: {
+            count: number;
+            first_block: number;
+            last_block: number;
+        };
+        /** @description One on-chain event between the owner's account and this one, directly. No path through a third account is read. */
+        RecipientOwnerLink: {
+            /** @description The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount. */
+            amount_rao: string | null;
+            /** @description The event's block; for a funding or stake path, its first transfer read. */
+            block_number: number;
+            /** @description The event's index in its block; null when a funding path's first transfer could not be found in its block. */
+            event_index: number | null;
+            /** @description A funding or stake path's newest transfer read; null for a key swap. */
+            last_block: number | null;
+            /** @description The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred. */
+            method: string;
+            /** @description The time of the event's block; null when it is not held. */
+            observed_at: string | null;
+            /**
+             * @description `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet.
+             * @enum {string}
+             */
+            relation: "successor" | "predecessor" | "funded-by-owner" | "stake-from-owner";
+            /** @description The explorer page of the event, or of its block when the event was not found in it. */
+            source_url: string;
+            /** @description How many transfers the funding or stake path holds; null for a key swap. */
+            transfers: number | null;
+        };
+        /** @description One UTC day. `largest_miners` is not in it: `other_miners` holds every miner no other part names. */
+        RecipientPoint: {
+            /** @description Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+            alpha_day: number | null;
+            day: string;
+            /** @description Epochs read on this UTC day. */
+            epochs: number;
+            parts: components["schemas"]["RecipientPointPart"][];
+        };
+        RecipientPointPart: {
+            /**
+             * @description The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.
+             * @enum {string}
+             */
+            part: "owner" | "validators" | "miners" | "burned" | "recycled" | "gamma" | "owner_validators" | "other_validators" | "validators_not_attributed" | "treasury" | "largest_miners" | "other_miners" | "same_owner" | "paid_by_owner" | "withheld" | "miners_not_attributed";
+            /** @description The part's share that day. A fraction of the whole emission. */
+            share: number;
+        };
+        /** @description The newest prices, to value an amount of alpha now. */
+        RecipientPrice: {
+            /** @description The alpha pool's spot price in TAO. */
+            alpha_price_tao: number;
+            block_number: number;
+            observed_at: string;
+            /** @description USD per TAO; null when the newest index reading is more than two hours older than the pool's, or has no quorum. */
+            tao_usd: number | null;
+        };
+        /** @description One part of the emission. The slots sum to one, and the parts of a slot sum to it. */
+        RecipientShare: {
+            /** @description Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+            alpha_day: number | null;
+            /** @description The slot this part divides; null for a slot itself. */
+            of: ("miners" | "validators") | null;
+            /**
+             * @description The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.
+             * @enum {string}
+             */
+            part: "owner" | "validators" | "miners" | "burned" | "recycled" | "gamma" | "owner_validators" | "other_validators" | "validators_not_attributed" | "treasury" | "largest_miners" | "other_miners" | "same_owner" | "paid_by_owner" | "withheld" | "miners_not_attributed";
+            /** @description The part's mean share over the window. A fraction of the whole emission. */
+            share: number;
+        };
+        /** @description One split the subnet declared on chain. Its slots sum to one. */
+        RecipientSplit: {
+            /** @description The burn slot. A fraction of the whole emission. */
+            burned: number;
+            /** @description The part converted into other subnets' gamma. A fraction of the whole emission. */
+            gamma: number;
+            /** @description The miners' slot. A fraction of the whole emission. */
+            miners: number;
+            /** @description The owner's slot. A fraction of the whole emission. */
+            owner: number;
+            /** @description The recycle slot. A fraction of the whole emission. */
+            recycled: number;
+            /** @description The first block the split held from. */
+            valid_from: number;
+            /** @description The validators' slot. A fraction of the whole emission. */
+            validators: number;
         };
         /** @description Registry leaderboards over the operational + economic-opportunity boards. Mirrors GET /api/v1/registry/leaderboards. */
         RegistryLeaderboardsArtifact: {
@@ -15280,6 +15455,100 @@ export interface components {
             };
             window?: string | null;
         };
+        /** @description One declaration that differs from the previous runtime. `before` and `after` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not. */
+        RuntimeChange: {
+            after: string | null;
+            before: string | null;
+            /** @enum {string} */
+            change: "added" | "removed" | "changed";
+            /** @enum {string} */
+            kind: "pallet" | "call" | "event" | "error" | "storage" | "constant";
+            name: string;
+            pallet: string;
+        };
+        RuntimeChangeCounts: {
+            added: number;
+            changed: number;
+            removed: number;
+        };
+        RuntimeCommit: {
+            committed_at: string;
+            /** @description False when only a development branch ever declared this spec version, which does not prove that this commit is what ran. */
+            on_main: boolean;
+            sha: string;
+            title: string;
+            url: string;
+        };
+        RuntimeComparison: {
+            changes: components["schemas"]["RuntimeChange"][] | null;
+            /** @description The spec version that ran immediately before this one. */
+            compared_with: number | null;
+            counts: components["schemas"]["RuntimeChangeCounts"] | null;
+            pallets: string[] | null;
+            /**
+             * @description `compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it.
+             * @enum {string}
+             */
+            status: "first" | "compared" | "pending";
+        };
+        RuntimeNote: {
+            audiences: ("users" | "miners" | "validators" | "subnet_owners" | "integrators")[];
+            text: string;
+        };
+        RuntimeReference: {
+            title: string;
+            url: string;
+        };
+        RuntimeSkippedVersion: {
+            spec_version: number;
+            tag: string;
+            url: string;
+        };
+        /** @description The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash. */
+        RuntimeStoredMetadata: {
+            bytes: number;
+            sha256: string;
+        };
+        /** @description One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}. */
+        RuntimeVersionArtifact: {
+            schema_version: number;
+            spec_version: number;
+            /** @description Null when this spec version never ran on Finney, or the timeline could not be read. */
+            version: components["schemas"]["RuntimeVersionDetail"] | null;
+        };
+        RuntimeVersionDetail: {
+            /** @description Blocks this version ran for; null while it still runs. */
+            active_blocks: number | null;
+            block_hash: string | null;
+            block_number: number;
+            commit: components["schemas"]["RuntimeCommit"] | null;
+            comparison: components["schemas"]["RuntimeComparison"];
+            ended_at: string | null;
+            ended_block: number | null;
+            is_current: boolean;
+            metadata: components["schemas"]["RuntimeStoredMetadata"] | null;
+            next_spec_version: number | null;
+            notes: components["schemas"]["RuntimeNote"][];
+            /**
+             * @description `reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet.
+             * @enum {string}
+             */
+            notes_status: "reviewed" | "not_described" | "not_found" | "pending";
+            observed_at: string | null;
+            previous_spec_version: number | null;
+            references: components["schemas"]["RuntimeReference"][];
+            /** @description Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here. */
+            releases: {
+                name: string | null;
+                prerelease: boolean;
+                /** Format: date-time */
+                published_at: string;
+                tag: string;
+                url: string;
+            }[];
+            skipped_versions: components["schemas"]["RuntimeSkippedVersion"][];
+            spec_version: number;
+        };
         /** @description Site-wide runtime spec-version transition timeline. Mirrors GET /api/v1/runtime. */
         RuntimeVersionsArtifact: {
             /** @description True when the certified block range starts at genesis. */
@@ -15329,7 +15598,28 @@ export interface components {
             transition_count: number;
             transitions: {
                 block_number: number;
+                /** @description How many declarations differ from the previous version. Null until the comparison exists, never 0. */
+                change_counts: components["schemas"]["RuntimeChangeCounts"] | null;
+                /** @description Every pallet with a difference, by name. Null as above. */
+                changed_pallets: string[] | null;
+                /**
+                 * @description `compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it.
+                 * @enum {string}
+                 */
+                comparison_status: "first" | "compared" | "pending";
+                ended_at: string | null;
+                /** @description The block the next version went live at; null for the version running now. */
+                ended_block: number | null;
+                /** @description The first reviewed note, or null when there is none. */
+                headline: string | null;
+                /**
+                 * @description `reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet.
+                 * @enum {string}
+                 */
+                notes_status: "reviewed" | "not_described" | "not_found" | "pending";
                 observed_at: string | null;
+                /** @description The newest upstream release of this spec version, or null. */
+                release_tag: string | null;
                 spec_version: number;
             }[];
         };
@@ -15464,6 +15754,127 @@ export interface components {
             p75?: number | null;
             p90?: number | null;
         } | null;
+        /** @description One subnet's price and delegation returns over one window, as fractions. Null when the window is not covered. */
+        ScreenComparison: {
+            delegation_alpha_return: number | null;
+            delegation_tao_return: number | null;
+            price_return_tao: number | null;
+            /** @enum {string} */
+            window: "1d" | "7d" | "30d" | "90d";
+        };
+        /** @description One active registration's figures. A null has its reason in missing and is never a zero. */
+        ScreenedSubnet: {
+            /** @description Alpha burned over the window, the change in AlphaBurned. */
+            alpha_burned: number | null;
+            /** @description Alpha spot price in TAO at the newest sample. */
+            alpha_price_tao: number | null;
+            /** @description Alpha recycled over the window, the change in AlphaRecycled. */
+            alpha_recycled: number | null;
+            /** @description Growth of the subnet's alpha supply, in and out of the pool, over the window, net of burns and recycling, a fraction. A trade moves alpha between the two and does not change it. */
+            alpha_supply_growth: number | null;
+            /** @description Default-branch commits in the last 13 weeks GitHub reported. */
+            commits_13w: number | null;
+            comparison: components["schemas"]["ScreenComparison"][];
+            /** @description Days since the last push to the subnet's source repository on GitHub. */
+            days_since_push: number | null;
+            /** @description Mean change in alpha per share of the measured validators, weighted by each pool's alpha at the start, after validator take, a fraction. */
+            delegation_alpha_return: number | null;
+            /** @description Alpha now in the measured validators' pools over the alpha of every permitted validator, a fraction. */
+            delegation_coverage: number | null;
+            /** @description Epoch the delegation returns start at. */
+            delegation_from_block: number | null;
+            /** @description delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction. */
+            delegation_tao_return: number | null;
+            /** @description Epoch the delegation returns end at. */
+            delegation_to_block: number | null;
+            /** @description delegation_tao_return compounded with USD per TAO, a fraction. */
+            delegation_usd_return: number | null;
+            /** @description Position in the chain's own pruning order, 1 being the next subnet to go. An immune subnet has none. */
+            deregistration_rank: number | null;
+            /** @description Root mean square of the negative daily alpha price changes in TAO, not annualized, a fraction. */
+            downside_deviation: number | null;
+            /** @description When the subnet's endpoints were probed. */
+            endpoints_checked_at: string | null;
+            /** @description Endpoints the last probe found working over those it probed, a fraction. */
+            endpoints_ok_share: number | null;
+            /** @description Registered operational endpoints in the last probe. */
+            endpoints_probed: number | null;
+            /** @description exit_price_impact with the swap fee, a fraction of the spot value. */
+            exit_cost: number | null;
+            /** @description Estimated price impact of selling alpha worth exit_tao at spot, from the sampled reserves and pool weights, before the swap fee, a fraction. The runtime quote at the current block is /subnets/{netuid}/swap-quote. */
+            exit_price_impact: number | null;
+            /** @description net_flow_tao less the net flow of the equal period before it, in TAO. */
+            flow_acceleration_tao: number | null;
+            /** @description Days of 7,200 blocks until an immune subnet can be deregistered. */
+            immunity_days_left: number | null;
+            /** @description Last push to the source repository, from GitHub. */
+            last_push_at: string | null;
+            /** @description Largest fall of the daily alpha price in TAO from an earlier peak in the window, a nonpositive fraction. Needs every daily mark. */
+            max_drawdown: number | null;
+            /** @description Metagraph behind owner_emission_share: the last block it changed at. */
+            metagraph_block: number | null;
+            /** @description Share of the miners' emission the subnet burned at the newest sample (MinerBurned), a fraction. */
+            miner_burned_fraction: number | null;
+            missing: components["schemas"]["ScreenMissing"][];
+            name: string | null;
+            /** @description TAO staked into the subnet less TAO unstaked from it over the window's whole hours. Stake moved between keys within the subnet cancels out. */
+            net_flow_tao: number | null;
+            netuid: number;
+            /** @description Times the owner account changed within this registration during the window, or since the registration if that is later. */
+            owner_changes: number | null;
+            owner_coldkey: string;
+            /** @description Alpha accrued to the subnet owner's cut over the window, the change in SubnetOwnerCutAccrued. */
+            owner_cut_alpha: number | null;
+            /** @description Emission of UIDs registered to the owner account over every UID's in the newest metagraph, a fraction. It does not say what the owner keeps. */
+            owner_emission_share: number | null;
+            /** @description TAO in the pool at the newest sample. */
+            pool_tao: number | null;
+            /** @description Change in the alpha spot price in TAO over the window, a fraction. */
+            price_return_tao: number | null;
+            /** @description price_return_tao compounded with the change in USD per TAO, a fraction. */
+            price_return_usd: number | null;
+            /** @description Block of the netuid's current registration. A netuid can be reused, and figures never cross into an earlier one. */
+            registered_at_block: number;
+            /** @description Blocks since this netuid's current registration over 7,200. */
+            registration_age_days: number | null;
+            sampled_from: string | null;
+            /** @description Pool sample the window's market figures start at. */
+            sampled_from_block: number | null;
+            symbol: string | null;
+            /** @description The subnet's TAO emission a block at the newest sample, times 7,200 blocks. */
+            tao_emission_per_day: number | null;
+            /** @description The subnet's TAO emission at the newest sample, pool injection and chain buys together, over every listed subnet's, a fraction. */
+            tao_emission_share: number | null;
+            /** @description Largest permitted validator's share of the permitted voting weight, a fraction. */
+            top_validator_share: number | null;
+            /** @description volume_tao over the TAO in the pool now, a ratio. */
+            turnover: number | null;
+            /** @description Herfindahl index of the permitted validators' voting weight, 1 for a single holder. */
+            validator_hhi: number | null;
+            /** @description validator_hhi less its value at the start of the window, each over the validators permitted then. */
+            validator_hhi_change: number | null;
+            /** @description UIDs with a validator permit in the newest metagraph epoch. */
+            validators: number | null;
+            /** @description Population standard deviation of daily alpha price changes in TAO, not annualized, a fraction. */
+            volatility: number | null;
+            /** @description TAO swapped through the pool over the window, the change in the chain's SubnetVolume. The chain's own buys are in it. Stake moved within the subnet is not. */
+            volume_tao: number | null;
+        };
+        /** @description One applied filter and what it alone matches. */
+        ScreenFilter: {
+            matched: number;
+            metric: string;
+            /** @enum {string} */
+            op: "gt" | "gte" | "lt" | "lte";
+            /** @description Subnets this filter excludes because the metric is null. */
+            unmeasured: number;
+            value: number;
+        };
+        /** @description Why a subnet's metrics are null, one entry per reason. */
+        ScreenMissing: {
+            metrics: string[];
+            reason: string;
+        };
         SearchArtifact: {
             contract_version?: string;
             document_count: number;
@@ -16666,6 +17077,39 @@ export interface components {
             total_stake_alpha: number | null;
             validator_count: number;
         };
+        /** @description Where one subnet's emission goes over a window: the split's slots, and the parts of the miner and validator slots by who was paid. Every UID's pay is counted once. */
+        SubnetEmissionRecipientsArtifact: {
+            /** @description The accounts under each named part, best paid first, at most 20 a part. */
+            accounts: components["schemas"]["RecipientAccount"][];
+            /** @description Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+            alpha_day: number | null;
+            captured_at: string | null;
+            epochs: components["schemas"]["RecipientEpochs"] | null;
+            /** @description Accounts paid miner incentive, the owner's excluded. */
+            miners_paid: number | null;
+            netuid: number;
+            /** @description The block the newest epoch was read at. Null when no epoch could be read. */
+            observed_block: number | null;
+            owner_coldkey: string | null;
+            /** @description False when the owner's links could not be read, so `same_owner` and `paid_by_owner` miners are among the others. */
+            owner_links_read: boolean;
+            /** @description Null when the owner's keys hold no paid validator, or when one's take or stake is not recorded. */
+            owner_validator_split: components["schemas"]["OwnerValidatorSplit"] | null;
+            /** @description Miners the owner's account paid directly in a period of 30 days in which it paid 25 accounts or more. Such a transfer says nothing about one of them, so they are counted among the other miners. */
+            paid_beside_many: number | null;
+            parts: components["schemas"]["RecipientShare"][];
+            /** @description Newest day first. */
+            points: components["schemas"]["RecipientPoint"][];
+            price: components["schemas"]["RecipientPrice"] | null;
+            schema_version: number;
+            /** @description The splits in force during the epochs read, newest first. The first is in force now. */
+            splits: components["schemas"]["RecipientSplit"][];
+            /** @description The word the subnet's own source uses for the recipient its published policy names, or `treasury` where the reviewed record holds none. Null without a reviewed record for this registration, even while no miner pay reaches it. */
+            treasury_label: string | null;
+            /** @enum {string} */
+            window: "1d" | "7d" | "30d";
+            window_days: number;
+        };
         /** @description One subnet's emission split and lifecycle state from chain storage (runtime spec 497). Mirrors GET /api/v1/subnets/{netuid}/emission-split. */
         SubnetEmissionSplitArtifact: {
             /** @description Whether the chain held this subnet at the observed block. False for a subnet dissolved since, or never registered; null with no observation. */
@@ -16752,6 +17196,7 @@ export interface components {
                 gamma_usd_day?: number | null;
                 /** @description Alpha paid as miner incentive over ONE TEMPO, as `validator_alpha` is, without what the runtime withholds from the subnet owner's own UIDs (`burned_alpha`), so this is what miners actually receive. A UID with a validator permit that earns incentive is counted here. A day's miner leg is `miner_share` x `total_alpha`. */
                 miner_alpha?: number | null;
+                /** @description Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive. */
                 miner_count?: number;
                 /** @description Miner share of the whole day: the day's miner slot, less what the runtime withheld from the owner's UIDs (`burned_share`). 0 when the split gives miners nothing. Reconstructed. */
                 miner_share?: number | null;
@@ -16759,6 +17204,7 @@ export interface components {
                 miner_share_of_uid?: number | null;
                 /** @description What the subnet's miners collectively received that day in USD: the distributable day total x miner_share_of_uid (the owner UIDs' withheld incentive excluded), priced through the day's alpha price and TAO/USD rate. THE figure a revenue screen wants, derived from the subnet's own split rather than an assumed constant. */
                 miner_usd_day?: number | null;
+                /** @description UIDs in `validator_count` or `miner_count`, each once: a UID paid for both is in both of those counts. */
                 neuron_count?: number;
                 /** @description The owner leg, `total_alpha x owner_cut`. RECONSTRUCTED. It is NOT summed from the rows — the owner cut is paid outside the UID set, so no per-UID row carries it. */
                 owner_alpha?: number | null;
@@ -16792,6 +17238,7 @@ export interface components {
                 uid_alpha?: number | null;
                 /** @description Alpha paid as dividends over ONE TEMPO (the subnet's `tempo` hyperparameter, +1 blocks), not the day's: `uid_alpha` x `validator_share_of_uid`. A day's validator leg is `validator_share` x `total_alpha`. Null when the day's split is unobserved. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
                 validator_alpha?: number | null;
+                /** @description Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit. */
                 validator_count?: number;
                 /** @description Validator share of the WHOLE day: the day's validator slot, 0 where no UID earned dividends. Validators' stakers receive most of it. Reconstructed. */
                 validator_share?: number | null;
@@ -18623,6 +19070,41 @@ export interface components {
             };
             subnets: components["schemas"]["SubnetIndexEntry"][];
         };
+        /** @description Active Finney subnets matching the filters. A null metric matches no filter and sorts last in both directions. Ties are in netuid order. */
+        SubnetScreenerArtifact: {
+            captured_at: string | null;
+            /** @description Subnets on this page. */
+            count: number | null;
+            /** @description Block the deregistration order and immunity were read at. */
+            deregistration_block: number | null;
+            exit_tao: number;
+            filters: components["schemas"]["ScreenFilter"][];
+            /** @description Start of the whole hours net_flow_tao sums. */
+            flow_from: string | null;
+            /** @description End of the whole hours net_flow_tao sums. */
+            flow_until: string | null;
+            /** @description When the last endpoint probe finished. */
+            health_observed_at: string | null;
+            limit: number;
+            /** @description Every active non-root registration, before any filter. */
+            network_count: number | null;
+            next_cursor: string | null;
+            /** @description Newest pool sample. Null when the read is unavailable. */
+            observed_block: number | null;
+            /** @enum {string} */
+            order: "asc" | "desc";
+            /** @description When the registry rows behind names and repository activity were built. */
+            registry_generated_at: string | null;
+            schema_version: number;
+            /** @enum {string} */
+            sort: "netuid" | "alpha_price_tao" | "price_return_tao" | "price_return_usd" | "max_drawdown" | "volatility" | "downside_deviation" | "delegation_alpha_return" | "delegation_tao_return" | "delegation_usd_return" | "delegation_coverage" | "net_flow_tao" | "flow_acceleration_tao" | "volume_tao" | "turnover" | "pool_tao" | "exit_price_impact" | "exit_cost" | "tao_emission_share" | "tao_emission_per_day" | "alpha_supply_growth" | "alpha_burned" | "alpha_recycled" | "miner_burned_fraction" | "owner_cut_alpha" | "owner_emission_share" | "validators" | "validator_hhi" | "validator_hhi_change" | "top_validator_share" | "registration_age_days" | "owner_changes" | "deregistration_rank" | "immunity_days_left" | "days_since_push" | "commits_13w" | "endpoints_probed" | "endpoints_ok_share";
+            subnets: components["schemas"]["ScreenedSubnet"][];
+            /** @description Subnets matching every filter, across all pages. */
+            total: number | null;
+            /** @enum {string} */
+            window: "1d" | "7d" | "30d" | "90d";
+            window_days: number;
+        };
         /** @description One on-chain service binding: the hotkey, the URL it published, and the capture stamp. */
         SubnetService: {
             captured_at: string | null;
@@ -18803,7 +19285,7 @@ export interface components {
         SubnetTimelineEntry: {
             /** @description True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
             block_exact: boolean;
-            /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+            /** @description The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
             block_number: number;
             /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
             cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
@@ -18831,7 +19313,7 @@ export interface components {
             previous_owner_coldkey: string | null;
             previous_owner_hotkey: string | null;
             previous_token_symbol: string | null;
-            /** @description The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+            /** @description The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
             registered_at_block: number | null;
             token_symbol: string | null;
         };
@@ -41409,6 +41891,230 @@ export interface operations {
             };
         };
     };
+    chainSubnetScreener: {
+        parameters: {
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "1d" | "7d" | "30d" | "90d";
+                /** @description Size of the exit that exit_price_impact and exit_cost price, in TAO at spot. Defaults to 100. */
+                exit_tao?: number;
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                netuids?: string;
+                /** @description Up to 12 comma-separated conditions, all of which must hold, each metric:op:value with op one of gt, gte, lt or lte. The metrics are the sort columns other than netuid. Fractions are fractions, 0.05 for 5%. */
+                filter?: string;
+                /** @description Column to rank the result by; pair with `order` for direction. Options are per-tool; see this parameter's enum. Defaults to tao_emission_share. */
+                sort?: "netuid" | "alpha_price_tao" | "price_return_tao" | "price_return_usd" | "max_drawdown" | "volatility" | "downside_deviation" | "delegation_alpha_return" | "delegation_tao_return" | "delegation_usd_return" | "delegation_coverage" | "net_flow_tao" | "flow_acceleration_tao" | "volume_tao" | "turnover" | "pool_tao" | "exit_price_impact" | "exit_cost" | "tao_emission_share" | "tao_emission_per_day" | "alpha_supply_growth" | "alpha_burned" | "alpha_recycled" | "miner_burned_fraction" | "owner_cut_alpha" | "owner_emission_share" | "validators" | "validator_hhi" | "validator_hhi_change" | "top_validator_share" | "registration_age_days" | "owner_changes" | "deregistration_rank" | "immunity_days_left" | "days_since_push" | "commits_13w" | "endpoints_probed" | "endpoints_ok_share";
+                /** @description Sort direction for the chosen sort key: `asc` smallest-first, `desc` largest-first. Defaults to desc. */
+                order?: "asc" | "desc";
+                /** @description Maximum number of rows to return in one page (at most 256). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 25. */
+                limit?: number;
+                /** @description Pass next_cursor verbatim with the same window, filters, sort and order. */
+                cursor?: string;
+                /** @description Response format override. Use `csv` to download the route rows as text/csv; `json` keeps the default response envelope. */
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope, or route rows as text/csv when CSV is requested. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "count": 1,
+                     *         "deregistration_block": 5000000,
+                     *         "exit_tao": 0.5,
+                     *         "filters": [
+                     *           {
+                     *             "matched": 1,
+                     *             "metric": "example",
+                     *             "op": "gt",
+                     *             "unmeasured": 1,
+                     *             "value": 0.5
+                     *           }
+                     *         ],
+                     *         "flow_from": "example",
+                     *         "flow_until": "example",
+                     *         "health_observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "limit": 1,
+                     *         "network_count": 1,
+                     *         "next_cursor": "example",
+                     *         "observed_block": 5000000,
+                     *         "order": "asc",
+                     *         "registry_generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "schema_version": 1,
+                     *         "sort": "netuid",
+                     *         "subnets": [
+                     *           {
+                     *             "alpha_burned": 0.5,
+                     *             "alpha_price_tao": 0.5,
+                     *             "alpha_recycled": 0.5,
+                     *             "alpha_supply_growth": 0.5,
+                     *             "commits_13w": 0.5,
+                     *             "comparison": [
+                     *               {
+                     *                 "delegation_alpha_return": 0.5,
+                     *                 "delegation_tao_return": 0.5,
+                     *                 "price_return_tao": 0.5,
+                     *                 "window": "1d"
+                     *               }
+                     *             ],
+                     *             "days_since_push": 0.5,
+                     *             "delegation_alpha_return": 0.5,
+                     *             "delegation_coverage": 0.5,
+                     *             "delegation_from_block": 5000000,
+                     *             "delegation_tao_return": 0.5,
+                     *             "delegation_to_block": 5000000,
+                     *             "delegation_usd_return": 0.5,
+                     *             "deregistration_rank": 0.5,
+                     *             "downside_deviation": 0.5,
+                     *             "endpoints_checked_at": "https://api.metagraph.sh/example",
+                     *             "endpoints_ok_share": 0.5,
+                     *             "endpoints_probed": 0.5,
+                     *             "exit_cost": 0.5,
+                     *             "exit_price_impact": 0.5,
+                     *             "flow_acceleration_tao": 0.5,
+                     *             "immunity_days_left": 0.5,
+                     *             "last_push_at": "2026-06-01T00:00:00.000Z",
+                     *             "max_drawdown": 0.5,
+                     *             "metagraph_block": 5000000,
+                     *             "miner_burned_fraction": 0.5,
+                     *             "missing": [
+                     *               {
+                     *                 "metrics": [
+                     *                   "example"
+                     *                 ],
+                     *                 "reason": "example"
+                     *               }
+                     *             ],
+                     *             "name": "Example Subnet",
+                     *             "net_flow_tao": 0.5,
+                     *             "netuid": 7,
+                     *             "owner_changes": 0.5,
+                     *             "owner_coldkey": "example",
+                     *             "owner_cut_alpha": 0.5,
+                     *             "owner_emission_share": 0.5,
+                     *             "pool_tao": 0.5,
+                     *             "price_return_tao": 0.5,
+                     *             "price_return_usd": 0.5,
+                     *             "registered_at_block": 5000000,
+                     *             "registration_age_days": 0.5,
+                     *             "sampled_from": "example",
+                     *             "sampled_from_block": 5000000,
+                     *             "symbol": "example",
+                     *             "tao_emission_per_day": 0.5,
+                     *             "tao_emission_share": 0.5,
+                     *             "top_validator_share": 0.5,
+                     *             "turnover": 0.5,
+                     *             "validator_hhi": 0.5,
+                     *             "validator_hhi_change": 0.5,
+                     *             "validators": 0.5,
+                     *             "volatility": 0.5,
+                     *             "volume_tao": 0.5
+                     *           }
+                     *         ],
+                     *         "total": 1,
+                     *         "window": "1d",
+                     *         "window_days": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetScreenerArtifact"];
+                    };
+                    /**
+                     * @example netuid,name,symbol,registered_at_block,owner_coldkey,sampled_from_block,sampled_from,delegation_from_block,delegation_to_block,metagraph_block,last_push_at,endpoints_checked_at,alpha_price_tao,price_return_tao,price_return_usd,max_drawdown,volatility,downside_deviation,delegation_alpha_return,delegation_tao_return,delegation_usd_return,delegation_coverage,net_flow_tao,flow_acceleration_tao,volume_tao,turnover,pool_tao,exit_price_impact,exit_cost,tao_emission_share,tao_emission_per_day,alpha_supply_growth,alpha_burned,alpha_recycled,miner_burned_fraction,owner_cut_alpha,owner_emission_share,validators,validator_hhi,validator_hhi_change,top_validator_share,registration_age_days,owner_changes,deregistration_rank,immunity_days_left,days_since_push,commits_13w,endpoints_probed,endpoints_ok_share,missing
+                     *     7,Sample,,9500000,5Coldkey_sample,,,,,,,,0.0125,,,,,,,,,,,,,,3120.5,,,,,,,,,,,,,,,,,,,,,,,"[{""reason"":""registered_after_window_start"",""metrics"":[""price_return_tao""]}]"
+                     */
+                    "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     chainTokenomics: {
         parameters: {
             query?: never;
@@ -53332,7 +54038,21 @@ export interface operations {
                      *         "transitions": [
                      *           {
                      *             "block_number": 5000000,
+                     *             "change_counts": {
+                     *               "added": 1,
+                     *               "changed": 1,
+                     *               "removed": 1
+                     *             },
+                     *             "changed_pallets": [
+                     *               "example"
+                     *             ],
+                     *             "comparison_status": "first",
+                     *             "ended_at": "2026-06-01T00:00:00.000Z",
+                     *             "ended_block": 5000000,
+                     *             "headline": "example",
+                     *             "notes_status": "reviewed",
                      *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "release_tag": "example",
                      *             "spec_version": 1
                      *           }
                      *         ]
@@ -53377,6 +54097,194 @@ export interface operations {
                      *     7,Allways
                      */
                     "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    runtimeVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description A runtime spec version that ran on Finney.
+                 * @example 602
+                 */
+                spec_version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "schema_version": 1,
+                     *         "spec_version": 1,
+                     *         "version": {
+                     *           "active_blocks": 5000000,
+                     *           "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "block_number": 5000000,
+                     *           "commit": {
+                     *             "committed_at": "2026-06-01T00:00:00.000Z",
+                     *             "on_main": false,
+                     *             "sha": "example",
+                     *             "title": "Example Subnet",
+                     *             "url": "https://api.metagraph.sh/example"
+                     *           },
+                     *           "comparison": {
+                     *             "changes": [
+                     *               {
+                     *                 "after": "example",
+                     *                 "before": "example",
+                     *                 "change": "added",
+                     *                 "kind": "pallet",
+                     *                 "name": "Example Subnet",
+                     *                 "pallet": "example"
+                     *               }
+                     *             ],
+                     *             "compared_with": 1,
+                     *             "counts": {
+                     *               "added": 1,
+                     *               "changed": 1,
+                     *               "removed": 1
+                     *             },
+                     *             "pallets": [
+                     *               "example"
+                     *             ],
+                     *             "status": "first"
+                     *           },
+                     *           "ended_at": "2026-06-01T00:00:00.000Z",
+                     *           "ended_block": 5000000,
+                     *           "is_current": false,
+                     *           "metadata": {
+                     *             "bytes": 1,
+                     *             "sha256": "example"
+                     *           },
+                     *           "next_spec_version": 1,
+                     *           "notes": [
+                     *             {
+                     *               "audiences": [
+                     *                 "users"
+                     *               ],
+                     *               "text": "example"
+                     *             }
+                     *           ],
+                     *           "notes_status": "reviewed",
+                     *           "observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "previous_spec_version": 1,
+                     *           "references": [
+                     *             {
+                     *               "title": "Example Subnet",
+                     *               "url": "https://api.metagraph.sh/example"
+                     *             }
+                     *           ],
+                     *           "releases": [
+                     *             {
+                     *               "name": "Example Subnet",
+                     *               "prerelease": false,
+                     *               "published_at": "2026-06-01T00:00:00.000Z",
+                     *               "tag": "example",
+                     *               "url": "https://api.metagraph.sh/example"
+                     *             }
+                     *           ],
+                     *           "skipped_versions": [
+                     *             {
+                     *               "spec_version": 1,
+                     *               "tag": "example",
+                     *               "url": "https://api.metagraph.sh/example"
+                     *             }
+                     *           ],
+                     *           "spec_version": 1
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["RuntimeVersionArtifact"];
+                    };
                 };
             };
             /** @description ETag matched and the cached response is still valid. */
@@ -58012,6 +58920,243 @@ export interface operations {
             /** @description Unexpected backend error. */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetEmissionRecipients: {
+        parameters: {
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "1d" | "7d" | "30d";
+            };
+            header?: {
+                /** @description Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations. */
+                "payment-signature"?: string;
+            };
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "accounts": [
+                     *           {
+                     *             "alpha_day": 0.5,
+                     *             "coldkey": "example",
+                     *             "hotkeys": [
+                     *               "example"
+                     *             ],
+                     *             "links": [
+                     *               {
+                     *                 "amount_rao": "1250000000000",
+                     *                 "block_number": 5000000,
+                     *                 "event_index": 1,
+                     *                 "last_block": 5000000,
+                     *                 "method": "GET",
+                     *                 "observed_at": "2026-06-01T00:00:00.000Z",
+                     *                 "relation": "successor",
+                     *                 "source_url": "https://api.metagraph.sh/example",
+                     *                 "transfers": 1
+                     *               }
+                     *             ],
+                     *             "part": "owner",
+                     *             "share": 0.5,
+                     *             "uids": [
+                     *               1
+                     *             ]
+                     *           }
+                     *         ],
+                     *         "alpha_day": 0.5,
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "epochs": {
+                     *           "count": 1,
+                     *           "first_block": 5000000,
+                     *           "last_block": 5000000
+                     *         },
+                     *         "miners_paid": 1,
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "owner_coldkey": "example",
+                     *         "owner_links_read": false,
+                     *         "owner_validator_split": {
+                     *           "own_stake": 0.5,
+                     *           "stakers": 0.5,
+                     *           "take": 0.5
+                     *         },
+                     *         "paid_beside_many": 1,
+                     *         "parts": [
+                     *           {
+                     *             "alpha_day": 0.5,
+                     *             "of": "miners",
+                     *             "part": "owner",
+                     *             "share": 0.5
+                     *           }
+                     *         ],
+                     *         "points": [
+                     *           {
+                     *             "alpha_day": 0.5,
+                     *             "day": "2026-06-01",
+                     *             "epochs": 1,
+                     *             "parts": [
+                     *               {
+                     *                 "part": "owner",
+                     *                 "share": 0.5
+                     *               }
+                     *             ]
+                     *           }
+                     *         ],
+                     *         "price": {
+                     *           "alpha_price_tao": 0.5,
+                     *           "block_number": 5000000,
+                     *           "observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "tao_usd": 0.5
+                     *         },
+                     *         "schema_version": 1,
+                     *         "splits": [
+                     *           {
+                     *             "burned": 0.5,
+                     *             "gamma": 0.5,
+                     *             "miners": 0.5,
+                     *             "owner": 0.5,
+                     *             "recycled": 0.5,
+                     *             "valid_from": 1,
+                     *             "validators": 0.5
+                     *           }
+                     *         ],
+                     *         "treasury_label": "example",
+                     *         "window": "1d",
+                     *         "window_days": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetEmissionRecipientsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters or payment encoding were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead. */
+            402: {
+                headers: {
+                    "payment-required": components["headers"]["X402PaymentRequired"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["X402PaymentRequired"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote. */
+            409: {
+                headers: {
+                    /** @description Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement. */
+            503: {
+                headers: {
+                    /** @description Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    "retry-after": components["headers"]["X402RetryAfter"];
                     [name: string]: unknown;
                 };
                 content: {

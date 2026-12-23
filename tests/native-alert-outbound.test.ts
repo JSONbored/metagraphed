@@ -240,32 +240,36 @@ test("failed dispatcher cleanup preserves the original transport failure", async
   );
 });
 
-test("deadline expiry during graceful connection close cannot return success", async () => {
-  const entered = queueDeferred(),
-    release = queueDeferred();
-  let destroyed = 0;
-  const f = fixture(undefined, {
-    timeoutMillis: 5,
-    dispatcher: () =>
-      ({
-        async close() {
-          entered.resolve();
-          await release.promise;
-        },
-        async destroy() {
-          destroyed++;
-          release.resolve();
-        },
-      }) as unknown as ReturnType<typeof createPinnedAddressDispatcher>,
-  });
-  const pending = f.outbound.send(
-    new Request("https://example.com/hook", { method: "POST" }),
-    addresses,
-    () => {},
-  );
-  await entered.promise;
-  await assert.rejects(pending, /deadline exceeded/);
-  assert.equal(destroyed, 1);
+test("a deadline during graceful connection close destroys it, and keeps the answer already received", async () => {
+  // The receiver has the alert: calling this a failure would send it again.
+  for (const closing of ["resolves", "rejects"]) {
+    const entered = queueDeferred(),
+      release = queueDeferred();
+    let destroyed = 0;
+    const f = fixture(undefined, {
+      timeoutMillis: 5,
+      dispatcher: () =>
+        ({
+          async close() {
+            entered.resolve();
+            await release.promise;
+            if (closing === "rejects") throw new Error("destroyed");
+          },
+          async destroy() {
+            destroyed++;
+            release.resolve();
+          },
+        }) as unknown as ReturnType<typeof createPinnedAddressDispatcher>,
+    });
+    const pending = f.outbound.send(
+      new Request("https://example.com/hook", { method: "POST" }),
+      addresses,
+      () => {},
+    );
+    await entered.promise;
+    assert.equal((await pending).status, 200);
+    assert.equal(destroyed, 1);
+  }
 });
 test("redirects remain responses and oversized bodies destroy the private connection", async () => {
   const redirect = fixture(

@@ -6535,6 +6535,9 @@
           "schema_version": 1
         }
       },
+      "ChainSubnetScreenerCsv": {
+        "value": "netuid,name,symbol,registered_at_block,owner_coldkey,sampled_from_block,sampled_from,delegation_from_block,delegation_to_block,metagraph_block,last_push_at,endpoints_checked_at,alpha_price_tao,price_return_tao,price_return_usd,max_drawdown,volatility,downside_deviation,delegation_alpha_return,delegation_tao_return,delegation_usd_return,delegation_coverage,net_flow_tao,flow_acceleration_tao,volume_tao,turnover,pool_tao,exit_price_impact,exit_cost,tao_emission_share,tao_emission_per_day,alpha_supply_growth,alpha_burned,alpha_recycled,miner_burned_fraction,owner_cut_alpha,owner_emission_share,validators,validator_hhi,validator_hhi_change,top_validator_share,registration_age_days,owner_changes,deregistration_rank,immunity_days_left,days_since_push,commits_13w,endpoints_probed,endpoints_ok_share,missing\r\n7,Sample,,9500000,5Coldkey_sample,,,,,,,,0.0125,,,,,,,,,,,,,,3120.5,,,,,,,,,,,,,,,,,,,,,,,\"[{\"\"reason\"\":\"\"registered_after_window_start\"\",\"\"metrics\"\":[\"\"price_return_tao\"\"]}]\""
+      },
       "ChainTokenomicsArtifactResponse": {
         "value": {
           "data": {
@@ -11936,6 +11939,120 @@
           "schema_version": 1
         }
       },
+      "RuntimeVersionArtifactResponse": {
+        "value": {
+          "data": {
+            "schema_version": 1,
+            "spec_version": 1,
+            "version": {
+              "active_blocks": 5000000,
+              "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "block_number": 5000000,
+              "commit": {
+                "committed_at": "2026-06-01T00:00:00.000Z",
+                "on_main": false,
+                "sha": "example",
+                "title": "Example Subnet",
+                "url": "https://api.metagraph.sh/example"
+              },
+              "comparison": {
+                "changes": [
+                  {
+                    "after": "example",
+                    "before": "example",
+                    "change": "added",
+                    "kind": "pallet",
+                    "name": "Example Subnet",
+                    "pallet": "example"
+                  }
+                ],
+                "compared_with": 1,
+                "counts": {
+                  "added": 1,
+                  "changed": 1,
+                  "removed": 1
+                },
+                "pallets": [
+                  "example"
+                ],
+                "status": "first"
+              },
+              "ended_at": "2026-06-01T00:00:00.000Z",
+              "ended_block": 5000000,
+              "is_current": false,
+              "metadata": {
+                "bytes": 1,
+                "sha256": "example"
+              },
+              "next_spec_version": 1,
+              "notes": [
+                {
+                  "audiences": [
+                    "users"
+                  ],
+                  "text": "example"
+                }
+              ],
+              "notes_status": "reviewed",
+              "observed_at": "2026-06-01T00:00:00.000Z",
+              "previous_spec_version": 1,
+              "references": [
+                {
+                  "title": "Example Subnet",
+                  "url": "https://api.metagraph.sh/example"
+                }
+              ],
+              "releases": [
+                {
+                  "name": "Example Subnet",
+                  "prerelease": false,
+                  "published_at": "2026-06-01T00:00:00.000Z",
+                  "tag": "example",
+                  "url": "https://api.metagraph.sh/example"
+                }
+              ],
+              "skipped_versions": [
+                {
+                  "spec_version": 1,
+                  "tag": "example",
+                  "url": "https://api.metagraph.sh/example"
+                }
+              ],
+              "spec_version": 1
+            }
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "RuntimeVersionsArtifactResponse": {
         "value": {
           "data": {
@@ -11979,7 +12096,21 @@
             "transitions": [
               {
                 "block_number": 5000000,
+                "change_counts": {
+                  "added": 1,
+                  "changed": 1,
+                  "removed": 1
+                },
+                "changed_pallets": [
+                  "example"
+                ],
+                "comparison_status": "first",
+                "ended_at": "2026-06-01T00:00:00.000Z",
+                "ended_block": 5000000,
+                "headline": "example",
+                "notes_status": "reviewed",
                 "observed_at": "2026-06-01T00:00:00.000Z",
+                "release_tag": "example",
                 "spec_version": 1
               }
             ]
@@ -13980,6 +14111,129 @@
                 "url": "https://api.metagraph.sh/example"
               }
             ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "SubnetEmissionRecipientsArtifactResponse": {
+        "value": {
+          "data": {
+            "accounts": [
+              {
+                "alpha_day": 0.5,
+                "coldkey": "example",
+                "hotkeys": [
+                  "example"
+                ],
+                "links": [
+                  {
+                    "amount_rao": "1250000000000",
+                    "block_number": 5000000,
+                    "event_index": 1,
+                    "last_block": 5000000,
+                    "method": "GET",
+                    "observed_at": "2026-06-01T00:00:00.000Z",
+                    "relation": "successor",
+                    "source_url": "https://api.metagraph.sh/example",
+                    "transfers": 1
+                  }
+                ],
+                "part": "owner",
+                "share": 0.5,
+                "uids": [
+                  1
+                ]
+              }
+            ],
+            "alpha_day": 0.5,
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "epochs": {
+              "count": 1,
+              "first_block": 5000000,
+              "last_block": 5000000
+            },
+            "miners_paid": 1,
+            "netuid": 7,
+            "observed_block": 5000000,
+            "owner_coldkey": "example",
+            "owner_links_read": false,
+            "owner_validator_split": {
+              "own_stake": 0.5,
+              "stakers": 0.5,
+              "take": 0.5
+            },
+            "paid_beside_many": 1,
+            "parts": [
+              {
+                "alpha_day": 0.5,
+                "of": "miners",
+                "part": "owner",
+                "share": 0.5
+              }
+            ],
+            "points": [
+              {
+                "alpha_day": 0.5,
+                "day": "2026-06-01",
+                "epochs": 1,
+                "parts": [
+                  {
+                    "part": "owner",
+                    "share": 0.5
+                  }
+                ]
+              }
+            ],
+            "price": {
+              "alpha_price_tao": 0.5,
+              "block_number": 5000000,
+              "observed_at": "2026-06-01T00:00:00.000Z",
+              "tao_usd": 0.5
+            },
+            "schema_version": 1,
+            "splits": [
+              {
+                "burned": 0.5,
+                "gamma": 0.5,
+                "miners": 0.5,
+                "owner": 0.5,
+                "recycled": 0.5,
+                "valid_from": 1,
+                "validators": 0.5
+              }
+            ],
+            "treasury_label": "example",
+            "window": "1d",
+            "window_days": 1
           },
           "meta": {
             "artifact_path": "example",
@@ -17712,6 +17966,138 @@
                 "surface_count": 1
               }
             ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "SubnetScreenerArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "count": 1,
+            "deregistration_block": 5000000,
+            "exit_tao": 0.5,
+            "filters": [
+              {
+                "matched": 1,
+                "metric": "example",
+                "op": "gt",
+                "unmeasured": 1,
+                "value": 0.5
+              }
+            ],
+            "flow_from": "example",
+            "flow_until": "example",
+            "health_observed_at": "2026-06-01T00:00:00.000Z",
+            "limit": 1,
+            "network_count": 1,
+            "next_cursor": "example",
+            "observed_block": 5000000,
+            "order": "asc",
+            "registry_generated_at": "2026-06-01T00:00:00.000Z",
+            "schema_version": 1,
+            "sort": "netuid",
+            "subnets": [
+              {
+                "alpha_burned": 0.5,
+                "alpha_price_tao": 0.5,
+                "alpha_recycled": 0.5,
+                "alpha_supply_growth": 0.5,
+                "commits_13w": 0.5,
+                "comparison": [
+                  {
+                    "delegation_alpha_return": 0.5,
+                    "delegation_tao_return": 0.5,
+                    "price_return_tao": 0.5,
+                    "window": "1d"
+                  }
+                ],
+                "days_since_push": 0.5,
+                "delegation_alpha_return": 0.5,
+                "delegation_coverage": 0.5,
+                "delegation_from_block": 5000000,
+                "delegation_tao_return": 0.5,
+                "delegation_to_block": 5000000,
+                "delegation_usd_return": 0.5,
+                "deregistration_rank": 0.5,
+                "downside_deviation": 0.5,
+                "endpoints_checked_at": "https://api.metagraph.sh/example",
+                "endpoints_ok_share": 0.5,
+                "endpoints_probed": 0.5,
+                "exit_cost": 0.5,
+                "exit_price_impact": 0.5,
+                "flow_acceleration_tao": 0.5,
+                "immunity_days_left": 0.5,
+                "last_push_at": "2026-06-01T00:00:00.000Z",
+                "max_drawdown": 0.5,
+                "metagraph_block": 5000000,
+                "miner_burned_fraction": 0.5,
+                "missing": [
+                  {
+                    "metrics": [
+                      "example"
+                    ],
+                    "reason": "example"
+                  }
+                ],
+                "name": "Example Subnet",
+                "net_flow_tao": 0.5,
+                "netuid": 7,
+                "owner_changes": 0.5,
+                "owner_coldkey": "example",
+                "owner_cut_alpha": 0.5,
+                "owner_emission_share": 0.5,
+                "pool_tao": 0.5,
+                "price_return_tao": 0.5,
+                "price_return_usd": 0.5,
+                "registered_at_block": 5000000,
+                "registration_age_days": 0.5,
+                "sampled_from": "example",
+                "sampled_from_block": 5000000,
+                "symbol": "example",
+                "tao_emission_per_day": 0.5,
+                "tao_emission_share": 0.5,
+                "top_validator_share": 0.5,
+                "turnover": 0.5,
+                "validator_hhi": 0.5,
+                "validator_hhi_change": 0.5,
+                "validators": 0.5,
+                "volatility": 0.5,
+                "volume_tao": 0.5
+              }
+            ],
+            "total": 1,
+            "window": "1d",
+            "window_days": 1
           },
           "meta": {
             "artifact_path": "example",
@@ -39518,7 +39904,7 @@
                   "type": "boolean"
                 },
                 "block_number": {
-                  "description": "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+                  "description": "The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -39650,7 +40036,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "The registration the entry belongs to; null for an identity change while the netuid was not registered."
+                  "description": "The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration."
                 },
                 "token_symbol": {
                   "type": [
@@ -55448,6 +55834,33 @@
         ],
         "type": "object"
       },
+      "OwnerValidatorSplit": {
+        "additionalProperties": false,
+        "description": "How `owner_validators` divides, by each validator's take and stake now.",
+        "properties": {
+          "own_stake": {
+            "description": "Paid to the owner's own stake behind them. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "stakers": {
+            "description": "Paid to everybody else staked behind them. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "take": {
+            "description": "Paid to the owner's validators as their take. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "take",
+          "own_stake",
+          "stakers"
+        ],
+        "type": "object"
+      },
       "PaginationMeta": {
         "additionalProperties": false,
         "properties": {
@@ -57095,6 +57508,443 @@
         "required": [
           "schema_version",
           "field_sources"
+        ],
+        "type": "object"
+      },
+      "RecipientAccount": {
+        "additionalProperties": false,
+        "description": "One account paid under a named part.",
+        "properties": {
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "coldkey": {
+            "type": "string"
+          },
+          "hotkeys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "For `same_owner` and `paid_by_owner`, the events observed, newest first. Empty for every other part.",
+            "items": { "$ref": "#/components/schemas/RecipientOwnerLink" },
+            "type": "array"
+          },
+          "part": {
+            "description": "The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.",
+            "enum": [
+              "owner",
+              "validators",
+              "miners",
+              "burned",
+              "recycled",
+              "gamma",
+              "owner_validators",
+              "other_validators",
+              "validators_not_attributed",
+              "treasury",
+              "largest_miners",
+              "other_miners",
+              "same_owner",
+              "paid_by_owner",
+              "withheld",
+              "miners_not_attributed"
+            ],
+            "type": "string"
+          },
+          "share": {
+            "description": "The account's mean share over the window. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "uids": {
+            "description": "The UIDs it was paid at in the window.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "part",
+          "coldkey",
+          "uids",
+          "hotkeys",
+          "share",
+          "alpha_day",
+          "links"
+        ],
+        "type": "object"
+      },
+      "RecipientEpochs": {
+        "additionalProperties": false,
+        "description": "The epochs every share is a mean of. An epoch from an earlier registration, or from before the subnet's split was first captured, is not read.",
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "first_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "first_block",
+          "last_block"
+        ],
+        "type": "object"
+      },
+      "RecipientOwnerLink": {
+        "additionalProperties": false,
+        "description": "One on-chain event between the owner's account and this one, directly. No path through a third account is read.",
+        "properties": {
+          "amount_rao": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount."
+          },
+          "block_number": {
+            "description": "The event's block; for a funding or stake path, its first transfer read.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "event_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event's index in its block; null when a funding path's first transfer could not be found in its block."
+          },
+          "last_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A funding or stake path's newest transfer read; null for a key swap."
+          },
+          "method": {
+            "description": "The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred.",
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "The time of the event's block; null when it is not held.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relation": {
+            "description": "`successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet.",
+            "enum": [
+              "successor",
+              "predecessor",
+              "funded-by-owner",
+              "stake-from-owner"
+            ],
+            "type": "string"
+          },
+          "source_url": {
+            "description": "The explorer page of the event, or of its block when the event was not found in it.",
+            "type": "string"
+          },
+          "transfers": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many transfers the funding or stake path holds; null for a key swap."
+          }
+        },
+        "required": [
+          "relation",
+          "method",
+          "block_number",
+          "event_index",
+          "last_block",
+          "transfers",
+          "amount_rao",
+          "source_url",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "RecipientPoint": {
+        "additionalProperties": false,
+        "description": "One UTC day. `largest_miners` is not in it: `other_miners` holds every miner no other part names.",
+        "properties": {
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "day": {
+            "type": "string"
+          },
+          "epochs": {
+            "description": "Epochs read on this UTC day.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "parts": {
+            "items": { "$ref": "#/components/schemas/RecipientPointPart" },
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "epochs",
+          "alpha_day",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "RecipientPointPart": {
+        "additionalProperties": false,
+        "properties": {
+          "part": {
+            "description": "The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.",
+            "enum": [
+              "owner",
+              "validators",
+              "miners",
+              "burned",
+              "recycled",
+              "gamma",
+              "owner_validators",
+              "other_validators",
+              "validators_not_attributed",
+              "treasury",
+              "largest_miners",
+              "other_miners",
+              "same_owner",
+              "paid_by_owner",
+              "withheld",
+              "miners_not_attributed"
+            ],
+            "type": "string"
+          },
+          "share": {
+            "description": "The part's share that day. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "part",
+          "share"
+        ],
+        "type": "object"
+      },
+      "RecipientPrice": {
+        "additionalProperties": false,
+        "description": "The newest prices, to value an amount of alpha now.",
+        "properties": {
+          "alpha_price_tao": {
+            "description": "The alpha pool's spot price in TAO.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "block_number": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "tao_usd": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "USD per TAO; null when the newest index reading is more than two hours older than the pool's, or has no quorum."
+          }
+        },
+        "required": [
+          "block_number",
+          "observed_at",
+          "alpha_price_tao",
+          "tao_usd"
+        ],
+        "type": "object"
+      },
+      "RecipientShare": {
+        "additionalProperties": false,
+        "description": "One part of the emission. The slots sum to one, and the parts of a slot sum to it.",
+        "properties": {
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "of": {
+            "anyOf": [
+              {
+                "enum": [
+                  "miners",
+                  "validators"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The slot this part divides; null for a slot itself."
+          },
+          "part": {
+            "description": "The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.",
+            "enum": [
+              "owner",
+              "validators",
+              "miners",
+              "burned",
+              "recycled",
+              "gamma",
+              "owner_validators",
+              "other_validators",
+              "validators_not_attributed",
+              "treasury",
+              "largest_miners",
+              "other_miners",
+              "same_owner",
+              "paid_by_owner",
+              "withheld",
+              "miners_not_attributed"
+            ],
+            "type": "string"
+          },
+          "share": {
+            "description": "The part's mean share over the window. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "part",
+          "of",
+          "share",
+          "alpha_day"
+        ],
+        "type": "object"
+      },
+      "RecipientSplit": {
+        "additionalProperties": false,
+        "description": "One split the subnet declared on chain. Its slots sum to one.",
+        "properties": {
+          "burned": {
+            "description": "The burn slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "gamma": {
+            "description": "The part converted into other subnets' gamma. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "miners": {
+            "description": "The miners' slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "owner": {
+            "description": "The owner's slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "recycled": {
+            "description": "The recycle slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "valid_from": {
+            "description": "The first block the split held from.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "validators": {
+            "description": "The validators' slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "valid_from",
+          "owner",
+          "validators",
+          "miners",
+          "burned",
+          "recycled",
+          "gamma"
         ],
         "type": "object"
       },
@@ -60500,6 +61350,476 @@
         ],
         "type": "object"
       },
+      "RuntimeChange": {
+        "additionalProperties": false,
+        "description": "One declaration that differs from the previous runtime. `before` and `after` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not.",
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pallet",
+              "call",
+              "event",
+              "error",
+              "storage",
+              "constant"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pallet": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "change",
+          "pallet",
+          "name",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "RuntimeChangeCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "changed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "RuntimeCommit": {
+        "additionalProperties": false,
+        "properties": {
+          "committed_at": {
+            "type": "string"
+          },
+          "on_main": {
+            "description": "False when only a development branch ever declared this spec version, which does not prove that this commit is what ran.",
+            "type": "boolean"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "title",
+          "url",
+          "committed_at",
+          "on_main"
+        ],
+        "type": "object"
+      },
+      "RuntimeComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/RuntimeChange" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compared_with": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The spec version that ran immediately before this one."
+          },
+          "counts": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeChangeCounts" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pallets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "description": "`compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it.",
+            "enum": [
+              "first",
+              "compared",
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "compared_with",
+          "counts",
+          "pallets",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "RuntimeNote": {
+        "additionalProperties": false,
+        "properties": {
+          "audiences": {
+            "items": {
+              "enum": [
+                "users",
+                "miners",
+                "validators",
+                "subnet_owners",
+                "integrators"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "audiences",
+          "text"
+        ],
+        "type": "object"
+      },
+      "RuntimeReference": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "type": "object"
+      },
+      "RuntimeSkippedVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "spec_version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spec_version",
+          "tag",
+          "url"
+        ],
+        "type": "object"
+      },
+      "RuntimeStoredMetadata": {
+        "additionalProperties": false,
+        "description": "The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash.",
+        "properties": {
+          "bytes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "RuntimeVersionArtifact": {
+        "additionalProperties": false,
+        "description": "One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}.",
+        "properties": {
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "spec_version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeVersionDetail" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when this spec version never ran on Finney, or the timeline could not be read."
+          }
+        },
+        "required": [
+          "schema_version",
+          "spec_version",
+          "version"
+        ],
+        "type": "object"
+      },
+      "RuntimeVersionDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "active_blocks": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blocks this version ran for; null while it still runs."
+          },
+          "block_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "commit": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeCommit" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparison": { "$ref": "#/components/schemas/RuntimeComparison" },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_current": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RuntimeStoredMetadata" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_spec_version": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "items": { "$ref": "#/components/schemas/RuntimeNote" },
+            "type": "array"
+          },
+          "notes_status": {
+            "description": "`reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet.",
+            "enum": [
+              "reviewed",
+              "not_described",
+              "not_found",
+              "pending"
+            ],
+            "type": "string"
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous_spec_version": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "references": {
+            "items": { "$ref": "#/components/schemas/RuntimeReference" },
+            "type": "array"
+          },
+          "releases": {
+            "description": "Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "prerelease": {
+                  "type": "boolean"
+                },
+                "published_at": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tag",
+                "name",
+                "published_at",
+                "url",
+                "prerelease"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "skipped_versions": {
+            "items": { "$ref": "#/components/schemas/RuntimeSkippedVersion" },
+            "type": "array"
+          },
+          "spec_version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spec_version",
+          "block_number",
+          "block_hash",
+          "observed_at",
+          "ended_block",
+          "ended_at",
+          "active_blocks",
+          "is_current",
+          "previous_spec_version",
+          "next_spec_version",
+          "notes_status",
+          "notes",
+          "releases",
+          "commit",
+          "skipped_versions",
+          "references",
+          "comparison",
+          "metadata"
+        ],
+        "type": "object"
+      },
       "RuntimeVersionsArtifact": {
         "additionalProperties": false,
         "description": "Site-wide runtime spec-version transition timeline. Mirrors GET /api/v1/runtime.",
@@ -60753,7 +62073,82 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "change_counts": {
+                  "anyOf": [
+                    { "$ref": "#/components/schemas/RuntimeChangeCounts" },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many declarations differ from the previous version. Null until the comparison exists, never 0."
+                },
+                "changed_pallets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Every pallet with a difference, by name. Null as above."
+                },
+                "comparison_status": {
+                  "description": "`compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it.",
+                  "enum": [
+                    "first",
+                    "compared",
+                    "pending"
+                  ],
+                  "type": "string"
+                },
+                "ended_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ended_block": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The block the next version went live at; null for the version running now."
+                },
+                "headline": {
+                  "description": "The first reviewed note, or null when there is none.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notes_status": {
+                  "description": "`reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet.",
+                  "enum": [
+                    "reviewed",
+                    "not_described",
+                    "not_found",
+                    "pending"
+                  ],
+                  "type": "string"
+                },
                 "observed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "release_tag": {
+                  "description": "The newest upstream release of this spec version, or null.",
                   "type": [
                     "string",
                     "null"
@@ -60768,7 +62163,15 @@
               "required": [
                 "spec_version",
                 "block_number",
-                "observed_at"
+                "observed_at",
+                "ended_block",
+                "ended_at",
+                "headline",
+                "release_tag",
+                "notes_status",
+                "comparison_status",
+                "change_counts",
+                "changed_pallets"
               ],
               "type": "object"
             },
@@ -61377,6 +62780,531 @@
           }
         ],
         "description": "Distribution summary of a 0–1 per-UID score across neurons: count, mean, min, max, and the p10/p25/p50/p75/p90 nearest-rank percentiles. Null when no neuron carries a finite score (a cold store or an empty network)."
+      },
+      "ScreenComparison": {
+        "additionalProperties": false,
+        "description": "One subnet's price and delegation returns over one window, as fractions. Null when the window is not covered.",
+        "properties": {
+          "delegation_alpha_return": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "delegation_tao_return": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "price_return_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "window": {
+            "enum": [
+              "1d",
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "window",
+          "price_return_tao",
+          "delegation_alpha_return",
+          "delegation_tao_return"
+        ],
+        "type": "object"
+      },
+      "ScreenedSubnet": {
+        "additionalProperties": false,
+        "description": "One active registration's figures. A null has its reason in missing and is never a zero.",
+        "properties": {
+          "alpha_burned": {
+            "description": "Alpha burned over the window, the change in AlphaBurned.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "alpha_price_tao": {
+            "description": "Alpha spot price in TAO at the newest sample.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "alpha_recycled": {
+            "description": "Alpha recycled over the window, the change in AlphaRecycled.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "alpha_supply_growth": {
+            "description": "Growth of the subnet's alpha supply, in and out of the pool, over the window, net of burns and recycling, a fraction. A trade moves alpha between the two and does not change it.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "commits_13w": {
+            "description": "Default-branch commits in the last 13 weeks GitHub reported.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "comparison": {
+            "items": { "$ref": "#/components/schemas/ScreenComparison" },
+            "type": "array"
+          },
+          "days_since_push": {
+            "description": "Days since the last push to the subnet's source repository on GitHub.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "delegation_alpha_return": {
+            "description": "Mean change in alpha per share of the measured validators, weighted by each pool's alpha at the start, after validator take, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "delegation_coverage": {
+            "description": "Alpha now in the measured validators' pools over the alpha of every permitted validator, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "delegation_from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Epoch the delegation returns start at."
+          },
+          "delegation_tao_return": {
+            "description": "delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "delegation_to_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Epoch the delegation returns end at."
+          },
+          "delegation_usd_return": {
+            "description": "delegation_tao_return compounded with USD per TAO, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "deregistration_rank": {
+            "description": "Position in the chain's own pruning order, 1 being the next subnet to go. An immune subnet has none.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "downside_deviation": {
+            "description": "Root mean square of the negative daily alpha price changes in TAO, not annualized, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "endpoints_checked_at": {
+            "description": "When the subnet's endpoints were probed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoints_ok_share": {
+            "description": "Endpoints the last probe found working over those it probed, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "endpoints_probed": {
+            "description": "Registered operational endpoints in the last probe.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exit_cost": {
+            "description": "exit_price_impact with the swap fee, a fraction of the spot value.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exit_price_impact": {
+            "description": "Estimated price impact of selling alpha worth exit_tao at spot, from the sampled reserves and pool weights, before the swap fee, a fraction. The runtime quote at the current block is /subnets/{netuid}/swap-quote.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "flow_acceleration_tao": {
+            "description": "net_flow_tao less the net flow of the equal period before it, in TAO.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "immunity_days_left": {
+            "description": "Days of 7,200 blocks until an immune subnet can be deregistered.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "last_push_at": {
+            "description": "Last push to the source repository, from GitHub.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_drawdown": {
+            "description": "Largest fall of the daily alpha price in TAO from an earlier peak in the window, a nonpositive fraction. Needs every daily mark.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "metagraph_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Metagraph behind owner_emission_share: the last block it changed at."
+          },
+          "miner_burned_fraction": {
+            "description": "Share of the miners' emission the subnet burned at the newest sample (MinerBurned), a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "missing": {
+            "items": { "$ref": "#/components/schemas/ScreenMissing" },
+            "type": "array"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "net_flow_tao": {
+            "description": "TAO staked into the subnet less TAO unstaked from it over the window's whole hours. Stake moved between keys within the subnet cancels out.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "owner_changes": {
+            "description": "Times the owner account changed within this registration during the window, or since the registration if that is later.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "owner_coldkey": {
+            "type": "string"
+          },
+          "owner_cut_alpha": {
+            "description": "Alpha accrued to the subnet owner's cut over the window, the change in SubnetOwnerCutAccrued.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "owner_emission_share": {
+            "description": "Emission of UIDs registered to the owner account over every UID's in the newest metagraph, a fraction. It does not say what the owner keeps.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pool_tao": {
+            "description": "TAO in the pool at the newest sample.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "price_return_tao": {
+            "description": "Change in the alpha spot price in TAO over the window, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "price_return_usd": {
+            "description": "price_return_tao compounded with the change in USD per TAO, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "registered_at_block": {
+            "description": "Block of the netuid's current registration. A netuid can be reused, and figures never cross into an earlier one.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "registration_age_days": {
+            "description": "Blocks since this netuid's current registration over 7,200.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sampled_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sampled_from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pool sample the window's market figures start at."
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tao_emission_per_day": {
+            "description": "The subnet's TAO emission a block at the newest sample, times 7,200 blocks.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tao_emission_share": {
+            "description": "The subnet's TAO emission at the newest sample, pool injection and chain buys together, over every listed subnet's, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "top_validator_share": {
+            "description": "Largest permitted validator's share of the permitted voting weight, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "turnover": {
+            "description": "volume_tao over the TAO in the pool now, a ratio.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validator_hhi": {
+            "description": "Herfindahl index of the permitted validators' voting weight, 1 for a single holder.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validator_hhi_change": {
+            "description": "validator_hhi less its value at the start of the window, each over the validators permitted then.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validators": {
+            "description": "UIDs with a validator permit in the newest metagraph epoch.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "volatility": {
+            "description": "Population standard deviation of daily alpha price changes in TAO, not annualized, a fraction.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "volume_tao": {
+            "description": "TAO swapped through the pool over the window, the change in the chain's SubnetVolume. The chain's own buys are in it. Stake moved within the subnet is not.",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "netuid",
+          "name",
+          "symbol",
+          "registered_at_block",
+          "owner_coldkey",
+          "sampled_from_block",
+          "sampled_from",
+          "delegation_from_block",
+          "delegation_to_block",
+          "metagraph_block",
+          "last_push_at",
+          "endpoints_checked_at",
+          "alpha_price_tao",
+          "price_return_tao",
+          "price_return_usd",
+          "max_drawdown",
+          "volatility",
+          "downside_deviation",
+          "delegation_alpha_return",
+          "delegation_tao_return",
+          "delegation_usd_return",
+          "delegation_coverage",
+          "net_flow_tao",
+          "flow_acceleration_tao",
+          "volume_tao",
+          "turnover",
+          "pool_tao",
+          "exit_price_impact",
+          "exit_cost",
+          "tao_emission_share",
+          "tao_emission_per_day",
+          "alpha_supply_growth",
+          "alpha_burned",
+          "alpha_recycled",
+          "miner_burned_fraction",
+          "owner_cut_alpha",
+          "owner_emission_share",
+          "validators",
+          "validator_hhi",
+          "validator_hhi_change",
+          "top_validator_share",
+          "registration_age_days",
+          "owner_changes",
+          "deregistration_rank",
+          "immunity_days_left",
+          "days_since_push",
+          "commits_13w",
+          "endpoints_probed",
+          "endpoints_ok_share",
+          "comparison",
+          "missing"
+        ],
+        "type": "object"
+      },
+      "ScreenFilter": {
+        "additionalProperties": false,
+        "description": "One applied filter and what it alone matches.",
+        "properties": {
+          "matched": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "gt",
+              "gte",
+              "lt",
+              "lte"
+            ],
+            "type": "string"
+          },
+          "unmeasured": {
+            "description": "Subnets this filter excludes because the metric is null.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "op",
+          "value",
+          "matched",
+          "unmeasured"
+        ],
+        "type": "object"
+      },
+      "ScreenMissing": {
+        "additionalProperties": false,
+        "description": "Why a subnet's metrics are null, one entry per reason.",
+        "properties": {
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "metrics"
+        ],
+        "type": "object"
       },
       "SearchArtifact": {
         "additionalProperties": false,
@@ -66992,6 +68920,175 @@
         ],
         "type": "object"
       },
+      "SubnetEmissionRecipientsArtifact": {
+        "additionalProperties": false,
+        "description": "Where one subnet's emission goes over a window: the split's slots, and the parts of the miner and validator slots by who was paid. Every UID's pay is counted once.",
+        "properties": {
+          "accounts": {
+            "description": "The accounts under each named part, best paid first, at most 20 a part.",
+            "items": { "$ref": "#/components/schemas/RecipientAccount" },
+            "type": "array"
+          },
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "epochs": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RecipientEpochs" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "miners_paid": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accounts paid miner incentive, the owner's excluded."
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block the newest epoch was read at. Null when no epoch could be read."
+          },
+          "owner_coldkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_links_read": {
+            "description": "False when the owner's links could not be read, so `same_owner` and `paid_by_owner` miners are among the others.",
+            "type": "boolean"
+          },
+          "owner_validator_split": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/OwnerValidatorSplit" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the owner's keys hold no paid validator, or when one's take or stake is not recorded."
+          },
+          "paid_beside_many": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Miners the owner's account paid directly in a period of 30 days in which it paid 25 accounts or more. Such a transfer says nothing about one of them, so they are counted among the other miners."
+          },
+          "parts": {
+            "items": { "$ref": "#/components/schemas/RecipientShare" },
+            "type": "array"
+          },
+          "points": {
+            "description": "Newest day first.",
+            "items": { "$ref": "#/components/schemas/RecipientPoint" },
+            "type": "array"
+          },
+          "price": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RecipientPrice" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "splits": {
+            "description": "The splits in force during the epochs read, newest first. The first is in force now.",
+            "items": { "$ref": "#/components/schemas/RecipientSplit" },
+            "type": "array"
+          },
+          "treasury_label": {
+            "description": "The word the subnet's own source uses for the recipient its published policy names, or `treasury` where the reviewed record holds none. Null without a reviewed record for this registration, even while no miner pay reaches it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window": {
+            "enum": [
+              "1d",
+              "7d",
+              "30d"
+            ],
+            "type": "string"
+          },
+          "window_days": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "window",
+          "window_days",
+          "observed_block",
+          "captured_at",
+          "epochs",
+          "owner_coldkey",
+          "treasury_label",
+          "owner_links_read",
+          "miners_paid",
+          "paid_beside_many",
+          "alpha_day",
+          "price",
+          "splits",
+          "parts",
+          "accounts",
+          "owner_validator_split",
+          "points"
+        ],
+        "type": "object"
+      },
       "SubnetEmissionSplitArtifact": {
         "additionalProperties": false,
         "description": "One subnet's emission split and lifecycle state from chain storage (runtime spec 497). Mirrors GET /api/v1/subnets/{netuid}/emission-split.",
@@ -67338,6 +69435,7 @@
                   ]
                 },
                 "miner_count": {
+                  "description": "Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -67364,6 +69462,7 @@
                   ]
                 },
                 "neuron_count": {
+                  "description": "UIDs in `validator_count` or `miner_count`, each once: a UID paid for both is in both of those counts.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -67473,6 +69572,7 @@
                   ]
                 },
                 "validator_count": {
+                  "description": "Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -76727,6 +78827,226 @@
         ],
         "type": "object"
       },
+      "SubnetScreenerArtifact": {
+        "additionalProperties": false,
+        "description": "Active Finney subnets matching the filters. A null metric matches no filter and sorts last in both directions. Ties are in netuid order.",
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subnets on this page."
+          },
+          "deregistration_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block the deregistration order and immunity were read at."
+          },
+          "exit_tao": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "filters": {
+            "items": { "$ref": "#/components/schemas/ScreenFilter" },
+            "type": "array"
+          },
+          "flow_from": {
+            "description": "Start of the whole hours net_flow_tao sums.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flow_until": {
+            "description": "End of the whole hours net_flow_tao sums.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "health_observed_at": {
+            "description": "When the last endpoint probe finished.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "network_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every active non-root registration, before any filter."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest pool sample. Null when the read is unavailable."
+          },
+          "order": {
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "type": "string"
+          },
+          "registry_generated_at": {
+            "description": "When the registry rows behind names and repository activity were built.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "sort": {
+            "enum": [
+              "netuid",
+              "alpha_price_tao",
+              "price_return_tao",
+              "price_return_usd",
+              "max_drawdown",
+              "volatility",
+              "downside_deviation",
+              "delegation_alpha_return",
+              "delegation_tao_return",
+              "delegation_usd_return",
+              "delegation_coverage",
+              "net_flow_tao",
+              "flow_acceleration_tao",
+              "volume_tao",
+              "turnover",
+              "pool_tao",
+              "exit_price_impact",
+              "exit_cost",
+              "tao_emission_share",
+              "tao_emission_per_day",
+              "alpha_supply_growth",
+              "alpha_burned",
+              "alpha_recycled",
+              "miner_burned_fraction",
+              "owner_cut_alpha",
+              "owner_emission_share",
+              "validators",
+              "validator_hhi",
+              "validator_hhi_change",
+              "top_validator_share",
+              "registration_age_days",
+              "owner_changes",
+              "deregistration_rank",
+              "immunity_days_left",
+              "days_since_push",
+              "commits_13w",
+              "endpoints_probed",
+              "endpoints_ok_share"
+            ],
+            "type": "string"
+          },
+          "subnets": {
+            "items": { "$ref": "#/components/schemas/ScreenedSubnet" },
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subnets matching every filter, across all pages."
+          },
+          "window": {
+            "enum": [
+              "1d",
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          },
+          "window_days": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "window",
+          "window_days",
+          "exit_tao",
+          "observed_block",
+          "captured_at",
+          "flow_from",
+          "flow_until",
+          "deregistration_block",
+          "registry_generated_at",
+          "health_observed_at",
+          "sort",
+          "order",
+          "limit",
+          "filters",
+          "network_count",
+          "total",
+          "count",
+          "next_cursor",
+          "subnets"
+        ],
+        "type": "object"
+      },
       "SubnetService": {
         "additionalProperties": false,
         "description": "One on-chain service binding: the hotkey, the URL it published, and the capture stamp.",
@@ -77663,7 +79983,7 @@
             "type": "boolean"
           },
           "block_number": {
-            "description": "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+            "description": "The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -77790,7 +80110,7 @@
                 "type": "null"
               }
             ],
-            "description": "The registration the entry belongs to; null for an identity change while the netuid was not registered."
+            "description": "The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration."
           },
           "token_symbol": {
             "type": [
@@ -102596,6 +104916,246 @@
         ]
       }
     },
+    "/api/v1/chain/subnet-screener": {
+      "get": {
+        "description": "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score.",
+        "operationId": "chainSubnetScreener",
+        "parameters": [
+          {
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "7d",
+              "enum": [
+                "1d",
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Size of the exit that exit_price_impact and exit_cost price, in TAO at spot. Defaults to 100.",
+            "in": "query",
+            "name": "exit_tao",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000000,
+              "minimum": 0.001,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+            "in": "query",
+            "name": "netuids",
+            "required": false,
+            "schema": {
+              "maxLength": 6143,
+              "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Up to 12 comma-separated conditions, all of which must hold, each metric:op:value with op one of gt, gte, lt or lte. The metrics are the sort columns other than netuid. Fractions are fractions, 0.05 for 5%.",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "maxLength": 1000,
+              "pattern": "^[a-z0-9_]{1,40}:(?:gt|gte|lt|lte):-?\\d{1,15}(?:\\.\\d{1,18})?(?:,[a-z0-9_]{1,40}:(?:gt|gte|lt|lte):-?\\d{1,15}(?:\\.\\d{1,18})?){0,11}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Column to rank the result by; pair with `order` for direction. Options are per-tool; see this parameter's enum. Defaults to tao_emission_share.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "tao_emission_share",
+              "enum": [
+                "netuid",
+                "alpha_price_tao",
+                "price_return_tao",
+                "price_return_usd",
+                "max_drawdown",
+                "volatility",
+                "downside_deviation",
+                "delegation_alpha_return",
+                "delegation_tao_return",
+                "delegation_usd_return",
+                "delegation_coverage",
+                "net_flow_tao",
+                "flow_acceleration_tao",
+                "volume_tao",
+                "turnover",
+                "pool_tao",
+                "exit_price_impact",
+                "exit_cost",
+                "tao_emission_share",
+                "tao_emission_per_day",
+                "alpha_supply_growth",
+                "alpha_burned",
+                "alpha_recycled",
+                "miner_burned_fraction",
+                "owner_cut_alpha",
+                "owner_emission_share",
+                "validators",
+                "validator_hhi",
+                "validator_hhi_change",
+                "top_validator_share",
+                "registration_age_days",
+                "owner_changes",
+                "deregistration_rank",
+                "immunity_days_left",
+                "days_since_push",
+                "commits_13w",
+                "endpoints_probed",
+                "endpoints_ok_share"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort direction for the chosen sort key: `asc` smallest-first, `desc` largest-first. Defaults to desc.",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 256). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 256,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          },
+          {
+            "description": "Pass next_cursor verbatim with the same window, filters, sort and order.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^(?:-|-?\\d{1,22}(?:\\.\\d{1,25})?(?:e[+-]\\d{1,3})?):\\d{1,5}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Response format override. Use `csv` to download the route rows as text/csv; `json` keeps the default response envelope.",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetScreenerArtifactResponse": { "$ref": "#/components/examples/SubnetScreenerArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/SubnetScreenerArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              },
+              "text/csv": {
+                "examples": {
+                  "ChainSubnetScreenerCsv": { "$ref": "#/components/examples/ChainSubnetScreenerCsv" }
+                },
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope, or route rows as text/csv when CSV is requested.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List active subnets that pass market and risk filters",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/chain/tokenomics": {
       "get": {
         "description": "Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled TAO leaves the issuance, so the halving comes no earlier and usually later. tao_removal reports the current mode and cumulative amounts burned and recycled since runtime 508. It also reports exact previous-block burn and recycling amounts and the signed issuance difference frozen at migration, in rao. Earlier burns stay counted in issuance after a switch to recycle mode. holdings reports subnet and root reserves and the remaining issuance. outside_reserves_tao includes counted burns and any opening ledger gap, so it cannot establish account balances. holdings is null when the reserve split is unavailable. Returns 503 when the capture carries no block or total issuance.",
@@ -115789,7 +118349,7 @@
     },
     "/api/v1/runtime": {
       "get": {
-        "description": "Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields \"unknown\". Pass ?format=csv for the transition rows.",
+        "description": "Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields \"unknown\". Each transition also carries the block it ended at, a one-line headline from the reviewed notes, its upstream release tag, and how many declarations changed in which pallets; the full notes and difference are at /api/v1/runtime/{spec_version}. Pass ?format=csv for the transition rows.",
         "operationId": "runtimeVersions",
         "parameters": [
           {
@@ -115879,6 +118439,98 @@
           }
         },
         "summary": "Fetch the runtime spec-version timeline",
+        "tags": [
+          "blocks",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/runtime/{spec_version}": {
+      "get": {
+        "description": "Fetch one runtime spec version: the block and time it went live, how long it ran, reviewed notes on what changed and for whom, the upstream release or commit whose own source declares that spec version, and every pallet, call, event, error, storage item and constant that differs from the version that ran immediately before it. comparison.status is `pending`, with null counts, until both versions' metadata are stored. 200 with version:null for a spec version that never ran on Finney.",
+        "operationId": "runtimeVersion",
+        "parameters": [
+          {
+            "description": "A runtime spec version that ran on Finney.",
+            "example": 602,
+            "in": "path",
+            "name": "spec_version",
+            "required": true,
+            "schema": {
+              "maximum": 999999999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "RuntimeVersionArtifactResponse": { "$ref": "#/components/examples/RuntimeVersionArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/RuntimeVersionArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one runtime version's notes and changes",
         "tags": [
           "blocks",
           "analytics"
@@ -119647,6 +122299,164 @@
         "summary": "Fetch one subnet's emission-pipeline series",
         "tags": [
           "subnets"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/emission-recipients": {
+      "get": {
+        "description": "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices.",
+        "operationId": "subnetEmissionRecipients",
+        "parameters": [
+          {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "7d",
+              "enum": [
+                "1d",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetEmissionRecipientsArtifactResponse": { "$ref": "#/components/examples/SubnetEmissionRecipientsArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/SubnetEmissionRecipientsArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "payment-response": { "$ref": "#/components/headers/X402PaymentResponse" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/X402PaymentRequired" }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": { "$ref": "#/components/headers/X402PaymentRequired" }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": { "$ref": "#/components/headers/X402RetryAfter" }
+            }
+          }
+        },
+        "summary": "Fetch where one subnet's emission goes",
+        "tags": [
+          "subnets",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

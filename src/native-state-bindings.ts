@@ -34,7 +34,9 @@ import { createPgAccountIdentityStateStore } from "./pg-account-identity.ts";
 import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import { createStateWeightVectorsStore } from "./db/state-weight-vectors.ts";
 import { createStateAlphaPoolsStore } from "./db/state-alpha-pools.ts";
+import { createSubnetScreenStore } from "./db/subnet-screen.ts";
 import { createStateOwnerLinksStore } from "./db/state-owner-links.ts";
+import { createStateEmissionRecipientsStore } from "./db/state-emission-recipients.ts";
 import { createStateInsiderSignalsStore } from "./db/state-insider-signals.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
 import { createStateAccountPerformance } from "./db/state-account-performance.ts";
@@ -98,6 +100,8 @@ import { createPgSelfHealthStore } from "./pg-self-health.ts";
 import { createPgChainConcentrationStore } from "./pg-chain-concentration.ts";
 import { createPgChainCore } from "./chain-core-pg.ts";
 import { createPgRawCapture } from "./pg-raw-capture.ts";
+import { createPgRuntimeMetadataStore } from "./chain-core-runtime-metadata.ts";
+import { runtimeMetadataReceiver } from "./runtime-metadata-sync.ts";
 import { createPgRetentionStore } from "./pg-retention.ts";
 import { createPgArchiveCatalog } from "./archive-catalog-pg.ts";
 import { createPgWebhookStore } from "./webhook-store-pg.ts";
@@ -235,6 +239,8 @@ export function createNativeStateBindings(
     SLOT_HOLDER_STORE: createStateSlotHoldersStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
     ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read, market.read),
+    // Every active subnet's measured figures (src/db/subnet-screen.ts).
+    SUBNET_SCREEN_STORE: createSubnetScreenStore(state.read, market.read),
     // A subnet owner's keys and the accounts one on-chain step from the
     // owner coldkey (src/db/state-owner-links.ts).
     OWNER_LINKS_STORE: createStateOwnerLinksStore(
@@ -249,6 +255,11 @@ export function createNativeStateBindings(
       state.read,
       stateViews.read,
       chain.read,
+    ),
+    // Who each epoch's emission was paid to (src/db/state-emission-recipients.ts).
+    EMISSION_RECIPIENTS_STORE: createStateEmissionRecipientsStore(
+      state.read,
+      market.read,
     ),
     // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).
     UID_HOTKEYS_STORE: createStateUidHotkeysStore(state.read),
@@ -320,6 +331,10 @@ export function createNativeStateBindings(
     ),
     AXON_TRANSITION_STORE: createPgAxonTransition(app),
     CHAIN_CORE_STORE: createPgChainCore(chain),
+    // Each runtime's stored metadata and its comparison (migration 0149).
+    RUNTIME_METADATA_STORE: createPgRuntimeMetadataStore(chain),
+    // What decodes and compares a posted runtime, for the data role's route.
+    RUNTIME_METADATA_RECEIVER: runtimeMetadataReceiver,
     NATIVE_CHAIN_READ_STORE: Object.freeze({
       tables: chainViews.relations,
       store: chainViews.read,

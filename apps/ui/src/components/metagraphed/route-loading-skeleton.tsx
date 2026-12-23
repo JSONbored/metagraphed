@@ -55,6 +55,7 @@ export function routeLoadingArchetype(pathname: string): RouteLoadingArchetype {
 
   if (path === "/") return "landing";
   if (/^\/blocks\/[^/]+$/.test(path)) return "block";
+  if (path === "/subnets/screener") return "directory";
   if (
     /^\/(subnets|validators|accounts|providers|extrinsics)\/[^/]+$/.test(path) ||
     /^\/events\/[^/]+\/[^/]+$/.test(path)
@@ -69,7 +70,7 @@ export function routeLoadingArchetype(pathname: string): RouteLoadingArchetype {
     path === "/health" ||
     path === "/status" ||
     path === "/explorer" ||
-    /^\/chain\/(analytics|economics|emissions|governance|runtime)$/.test(path) ||
+    /^\/chain\/(analytics|economics|emissions|governance|runtime(?:\/[^/]+)?)$/.test(path) ||
     /^\/(admin-changes|runtime|sudo)$/.test(path)
   ) {
     return "operational";

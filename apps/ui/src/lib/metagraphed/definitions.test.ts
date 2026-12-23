@@ -6,11 +6,11 @@ import { DEFINITIONS } from "./definitions";
 // Every `<Definition term="…">` in the tree must have a sentence; a term that
 // is not in the glossary renders nothing, silently.
 
-function walk(dir: string, out: string[] = []): string[] {
+function walk(dir: string, out: string[] = [], wanted = /\.tsx$/): string[] {
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (full.endsWith(".tsx")) out.push(full);
+    if (statSync(full).isDirectory()) walk(full, out, wanted);
+    else if (wanted.test(full)) out.push(full);
   }
   return out;
 }
@@ -41,6 +41,20 @@ describe("definitions glossary", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  // Every page loads the glossary with the shell, so a term whose card is gone
+  // costs each of them and explains nothing.
+  it("holds no term the site has stopped writing", () => {
+    const written = ROOTS.flatMap((root) => walk(root, [], /\.tsx?$/))
+      .filter((file) => !/\.test\.tsx?$|\/definitions\.ts$/.test(file))
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+    const unused = Object.keys(DEFINITIONS).filter((term) => {
+      const text = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return !new RegExp(`["'\`>]\\s*${text}\\s*["'\`<]`).test(written);
+    });
+    expect(unused).toEqual([]);
   });
 
   it("every sentence is one plain sentence ending with a full stop", () => {

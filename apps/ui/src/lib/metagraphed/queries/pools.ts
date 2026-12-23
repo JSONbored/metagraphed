@@ -14,9 +14,14 @@ import {
 
 // Performance is optional. Pin it to the observation the reader opened and
 // keep ordinary history navigation independent of the market queries.
-export const poolPerformanceQuery = (netuid: number, hotkey: string, block: number | null) =>
+export const poolPerformanceQuery = (
+  netuid: number,
+  hotkey: string,
+  block: number | null,
+  registration: number | null = null,
+) =>
   queryOptions({
-    queryKey: k("pool-performance", netuid, hotkey, block),
+    queryKey: k("pool-performance", netuid, hotkey, block, registration),
     queryFn: async ({ signal }) => {
       const key = ss58PathSegment(hotkey);
       const res = await apiFetch<ApiSchema<"AlphaPoolHistoryArtifact">>(
@@ -27,6 +32,7 @@ export const poolPerformanceQuery = (netuid: number, hotkey: string, block: numb
             limit: 1,
             include_performance: "true",
             ...(block === null ? {} : { before: block + 1 }),
+            ...(registration === null ? {} : { registration }),
           },
         },
       );

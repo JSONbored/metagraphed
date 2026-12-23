@@ -122,6 +122,7 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^subnets\/(?:\d+|\{netuid\})\/lifecycle\.json$/,
   // The network-wide counterpart, same table, same reasoning.
   /^chain\/delegation-returns\.json$/,
+  /^chain\/subnet-screener\.json$/,
   /^chain\/subnet-changes\.json$/,
   /^chain\/watchlist-changes\.json$/,
   /^chain\/subnet-lifecycle\.json$/,
@@ -262,6 +263,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // A subnet's insider signals, computed live from the state schema and the
   // chain core.
   /^subnets\/(?:\d+|\{netuid\})\/insider-signals\.json$/,
+  // Who a subnet's emission was paid to, over live epochs and links.
+  /^subnets\/(?:\d+|\{netuid\})\/emission-recipients\.json$/,
   // #13165: one subnet's balancer Swap state and AlphaAssets accounting,
   // computed live from their stores -- a baked copy would freeze a state the
   // engine has yet to fill.
@@ -462,6 +465,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // Spec-version transition timeline (#4316/3.1), computed live from the blocks
   // store tier at /api/v1/runtime — never a file.
   /^runtime\.json$/,
+  // One runtime version, computed live at /api/v1/runtime/{spec_version} from
+  // the same store -- never a file.
+  /^runtime\/(?:\d+|\{spec_version\})\.json$/,
   /^blocks\/(?:\d+|0x[0-9a-fA-F]{64}|\{ref\})\.json$/,
   // Per-block extrinsics sub-resource (#1845): computed live from the extrinsics
   // store tier at /api/v1/blocks/{ref}/extrinsics — never written as a file.

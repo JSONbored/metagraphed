@@ -353,6 +353,7 @@ import {
 import { loadAccountPositionsFromStore } from "./nominator-positions-hot-tier.ts";
 import { loadAccountEventsColdTier } from "./events-cold-tier.ts";
 import { answerSubnetEvents } from "./subnet-events-answer.ts";
+import { eventKindRefusal } from "./unindexed-event-kinds.ts";
 import { mcpBatchCostUnits } from "./mcp-tool-cost.ts";
 import {
   answerChainIdentityHistory,
@@ -725,6 +726,15 @@ import {
   GetDelegationReturnsOutputSchema,
 } from "../schemas-src/mcp-tools/get-delegation-returns.ts";
 import {
+  GetSubnetEmissionRecipientsInputSchema,
+  GetSubnetEmissionRecipientsOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-emission-recipients.ts";
+import { emissionRecipients } from "./emission-recipients.ts";
+import {
+  DEFAULT_RECIPIENT_WINDOW,
+  RECIPIENT_WINDOW_DAYS,
+} from "./emission-recipients-store.ts";
+import {
   DEFAULT_RETURN_WINDOW,
   delegationReturns,
   RETURN_WINDOW_DAYS,
@@ -735,6 +745,16 @@ import {
 } from "../schemas-src/mcp-tools/get-watchlist-changes.ts";
 import { watchlistChanges } from "./watch-changes.ts";
 import { WATCH_CHANGE_LIMIT, WATCH_CHANGE_MAX } from "./watch-change-limits.ts";
+import {
+  ScreenSubnetsInputSchema,
+  ScreenSubnetsOutputSchema,
+} from "../schemas-src/mcp-tools/screen-subnets.ts";
+import {
+  DEFAULT_SCREEN_WINDOW,
+  SCREEN_LIMIT,
+  SCREEN_MAX,
+} from "./subnet-screen-limits.ts";
+import { screenSubnets } from "./subnet-screen.ts";
 import {
   GetChainSubnetLifecycleInputSchema,
   GetChainSubnetLifecycleOutputSchema,
@@ -1010,6 +1030,8 @@ import {
   GetNetworksOutputSchema,
   GetRuntimeInputSchema,
   GetRuntimeOutputSchema,
+  GetRuntimeUpgradeInputSchema,
+  GetRuntimeUpgradeOutputSchema,
 } from "../schemas-src/mcp-tools/runtime.ts";
 import {
   GetBlockChainEventsInputSchema,
@@ -1840,7 +1862,6 @@ import {
 } from "./account-relations.ts";
 import { RELATION_FAMILIES } from "./relations-store.ts";
 import {
-  INGESTED_EVENT_KINDS,
   buildAccountSummary,
   buildAccountEvents,
   buildAccountSubnets,
@@ -2252,9 +2273,8 @@ import {
   entityLabelsIndex,
   labelsForSs58,
 } from "./entity-labels.ts";
-import { buildRuntimeVersionHistory } from "./runtime-versions.ts";
 import { loadSubnetEventSummaryColdTier } from "./subnet-event-summary-cold-tier.ts";
-import { loadRuntimeVersionHistoryColdTier } from "./runtime-versions-cold-tier.ts";
+import { loadRuntimeTimeline, loadRuntimeVersion } from "./runtime-timeline.ts";
 import {
   buildValidatorNominators,
   NOMINATOR_WINDOWS,
@@ -5365,16 +5385,11 @@ function optionalDayArg(args: Row, key: string) {
   return value;
 }
 
-// Reject unknown event-kind filters before D1, parity with the REST event feeds
+// Reject an event-kind filter the feeds cannot answer for, parity with the REST event feeds
 // (handleSubnetEvents / handleAccountEvents) so a typo cannot force a scan.
 function requireKnownEventKind(kind: unknown) {
-  if (kind == null) return;
-  if (!INGESTED_EVENT_KINDS.includes(kind as string)) {
-    throw toolError(
-      "invalid_params",
-      `"${kind}" is not a supported event kind. Supported: ${INGESTED_EVENT_KINDS.join(", ")}.`,
-    );
-  }
+  const refusal = eventKindRefusal(kind);
+  if (refusal) throw toolError("invalid_params", refusal);
 }
 
 // Require a bare SS58 address (hotkey or coldkey) — the same verdict the REST
@@ -11998,7 +12013,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the paginated first-party chain-event stream for one subnet by its " +
       "netuid, newest first: each event's kind, block, UID, hot/cold keys, " +
       "amount, and timestamp. Optionally filter by event kind (e.g. StakeAdded, " +
-      "NeuronRegistered, AxonServed, WeightsSet) and page with limit (1-1000, " +
+      "NeuronRegistered, AxonServed, StakeMoved) and page with limit (1-1000, " +
       "default 100) / offset, or follow next_cursor for stable keyset pagination. " +
       "Optionally constrain block height with block_start/block_end (inclusive). " +
       "Use it to watch what is happening on one subnet right now. Events are " +
@@ -12127,6 +12142,63 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         offset,
       });
       return buildSubnetLifecycle(rows, netuid, { limit, offset });
+    },
+  },
+  {
+    name: "screen_subnets",
+    title: "Screen and compare active subnets",
+    description:
+      "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Pass filter as metric:op:value conditions, such as delegation_tao_return:gt:0,exit_price_impact:lte:0.02. Pass next_cursor to continue. Mirrors GET /api/v1/chain/subnet-screener.",
+    inputSchema: inputJsonSchema(ScreenSubnetsInputSchema),
+    async handler(args: z.infer<typeof ScreenSubnetsInputSchema>, ctx: McpCtx) {
+      const input = parseToolInput(ScreenSubnetsInputSchema, {
+        ...args,
+        window: requireWindowArgument(
+          args,
+          RETURN_WINDOW_DAYS,
+          DEFAULT_SCREEN_WINDOW,
+        ),
+        limit: clampToolLimit(args.limit, SCREEN_LIMIT, SCREEN_MAX),
+      });
+      await requireDataTierRateLimit(ctx);
+      const result = await screenSubnets(
+        ctx.env,
+        {
+          economics: () =>
+            resolveEmissionPipelineEconomics({
+              env: ctx.env,
+              readHealthKv: ctx.readHealthKv,
+              contractVersion: mcpContractVersion(ctx),
+              readArtifact: () =>
+                loadOptionalArtifact(ctx, "/metagraph/economics.json"),
+            }),
+          subnets: () => loadOptionalArtifact(ctx, "/metagraph/subnets.json"),
+          health: () => mcpLiveHealth(ctx),
+        },
+        input,
+      );
+      if (result.error) throw toolError("invalid_params", result.error.message);
+      return result.data;
+    },
+  },
+  {
+    name: "get_subnet_emission_recipients",
+    title: "Get where a subnet's emission goes",
+    description:
+      "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients.",
+    inputSchema: inputJsonSchema(GetSubnetEmissionRecipientsInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetEmissionRecipientsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      const window = requireWindowArgument(
+        args,
+        RECIPIENT_WINDOW_DAYS,
+        DEFAULT_RECIPIENT_WINDOW,
+      );
+      await requireDataTierRateLimit(ctx);
+      return (await emissionRecipients(ctx.env, netuid, window)).data;
     },
   },
   {
@@ -13663,7 +13735,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the paginated first-party chain-event history for one account by its " +
       "SS58 address (hotkey OR coldkey), newest first: each event's kind, block, " +
       "Subnet, UID, amount, and timestamp. Optionally filter by event kind (e.g. " +
-      "StakeAdded, StakeRemoved, NeuronRegistered, AxonServed, WeightsSet) or scope " +
+      "StakeAdded, StakeRemoved, NeuronRegistered, AxonServed, StakeMoved) or scope " +
       "to one subnet with netuid. Optionally constrain block height with " +
       "block_start/block_end (inclusive). Page with limit (1-1000, default 100) / " +
       "offset, or follow next_cursor for stable keyset pagination. Mirrors " +
@@ -15023,7 +15095,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "number. A single aggregate over the whole retained window — nothing to " +
       "filter or paginate. coverage_complete means the certified block range " +
       "starts at genesis. Skipped spec numbers and long stretches on the same " +
-      "version can occur in a complete timeline. Mirrors GET /api/v1/runtime.",
+      "version can occur in a complete timeline. Each transition carries a " +
+      "headline, its upstream release tag and how much changed; use " +
+      "get_runtime_upgrade for the notes and the full difference. Mirrors GET " +
+      "/api/v1/runtime.",
     inputSchema: inputJsonSchema(GetRuntimeInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {
       // #4909 D1 retirement: blocks' D1 write path is retired (#4772) and the
@@ -15041,10 +15116,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // #9265: the lakehouse carries the same spec_version column, so an agent
         // gets the real timeline instead of an empty one beside a `current` that
         // reports a live spec version.
-        ...((await loadRuntimeVersionHistoryColdTier(ctx.env)) ??
-          buildRuntimeVersionHistory([])),
+        ...(await loadRuntimeTimeline(ctx.env)),
         current,
       };
+    },
+  },
+  {
+    name: "get_runtime_upgrade",
+    title: "Get one runtime upgrade in full",
+    description:
+      "Fetch one runtime spec version on Finney: the block and time it went " +
+      "live, how long it ran, reviewed notes on what changed for users, " +
+      "miners, validators, subnet owners and integrators with their upstream " +
+      "sources, and every pallet, call, event, error, storage item and " +
+      "constant that differs from the version that ran before it. " +
+      "comparison.status is `pending` until both versions' metadata are " +
+      "stored: that means nothing is known yet, not that nothing changed. " +
+      "version is null for a spec version that never ran on Finney. Mirrors " +
+      "GET /api/v1/runtime/{spec_version}.",
+    inputSchema: inputJsonSchema(GetRuntimeUpgradeInputSchema),
+    async handler(
+      args: z.infer<typeof GetRuntimeUpgradeInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return loadRuntimeVersion(
+        ctx.env,
+        requireNonNegativeInt(args, "spec_version"),
+      );
     },
   },
   {
@@ -17769,6 +17867,9 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_subnet_hyperparams: () =>
     outputJsonSchema(GetSubnetHyperparamsOutputSchema),
   get_subnet_lifecycle: () => outputJsonSchema(GetSubnetLifecycleOutputSchema),
+  screen_subnets: () => outputJsonSchema(ScreenSubnetsOutputSchema),
+  get_subnet_emission_recipients: () =>
+    outputJsonSchema(GetSubnetEmissionRecipientsOutputSchema),
   get_delegation_returns: () =>
     outputJsonSchema(GetDelegationReturnsOutputSchema),
   get_chain_subnet_changes: () =>
@@ -17958,6 +18059,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetGovernanceConfigChangesOutputSchema),
   get_networks: () => outputJsonSchema(GetNetworksOutputSchema),
   get_runtime: () => outputJsonSchema(GetRuntimeOutputSchema),
+  get_runtime_upgrade: () => outputJsonSchema(GetRuntimeUpgradeOutputSchema),
   list_accounts: () => outputJsonSchema(ListAccountsOutputSchema),
   get_top_holders: () => outputJsonSchema(GetTopHoldersOutputSchema),
   get_block_chain_events: () =>

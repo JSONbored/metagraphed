@@ -5,6 +5,7 @@ import {
   deliverAlertMatch,
   type AlerterHubEnv,
 } from "../workers/alerter-hub.ts";
+import { AlertNotSentError } from "./alert-delivery.ts";
 import { createNativeWorkGroup } from "./native-work-group.ts";
 import { bufferNativeRequest } from "./native-request.ts";
 import { bufferNativeResponse } from "./native-buffered-response.ts";
@@ -55,6 +56,10 @@ export interface NativeAlerterOptions {
   renewIntervalMillis: number;
   executionTimeoutMillis: number;
   drainTimeoutMillis: number;
+  /** How long one name's lookup is waited for. */
+  lookupTimeoutMillis?: number;
+  /** Deliveries the data tier has not recorded, kept across a lost lease. */
+  unrecorded?: string[];
   onBackgroundError(error: unknown): void;
 }
 interface EvaluationContext {
@@ -62,6 +67,7 @@ interface EvaluationContext {
   addresses: Map<string, Promise<ResolvedAddress[]>>;
 }
 
+const LOOKUP_TIMEOUT_MILLIS = 3000;
 /** The longest wait between two tries when the fault is not a held lease. */
 const FAULT_RETRY_MAX_MILLIS = 30_000;
 
@@ -232,126 +238,162 @@ export async function createNativeAlerter(
     await renew();
     active();
   };
-  const addresses = (hostname: string) => {
-    const current = active(),
+  /** The evaluation this is part of, or a refusal: one that has ended begins
+   * nothing more. */
+  const evaluation = () => {
+    try {
+      return active();
+    } catch (error) {
+      throw new AlertNotSentError(error);
+    }
+  };
+  /** One of a kind of work's places, waited for while the evaluation lasts.
+   * What stops it before `left` says that something reached the outside is
+   * told apart from a failure where the evaluation ended, or its lease did. */
+  const inTurn = async <T>(
+    key: string,
+    places: number,
+    current: EvaluationContext,
+    operation: (signal: AbortSignal) => Promise<T>,
+    left = () => false,
+  ): Promise<T> => {
+    const waited = AbortSignal.any([current.signal, ownerAbort.signal]);
+    try {
+      return await work.runInTurn(key, places, waited, (scope) =>
+        scope.invoke((execution) =>
+          operation(AbortSignal.any([execution, waited])),
+        ),
+      );
+    } catch (error) {
+      const ended = waited.aborted || state !== "ready";
+      throw ended && !left() && !(error instanceof AlertNotSentError)
+        ? new AlertNotSentError(error)
+        : error;
+    }
+  };
+  const lookUp = async (hostname: string, current: EvaluationContext) => {
+    let late!: (reason: Error) => void;
+    const deadline = new Promise<never>((_resolve, reject) => {
+      late = reject;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A lookup cannot be stopped. One that hangs keeps its place, but whoever
+    // asked is told in time that the name does not answer.
+    const records = inTurn(
+      "dns",
+      options.maxConcurrentOutbound,
+      current,
+      async (signal) => {
+        await beforeEffect();
+        timer = setTimeout(
+          () => late(new Error("Native alerter lookup deadline exceeded")),
+          options.lookupTimeoutMillis ?? LOOKUP_TIMEOUT_MILLIS,
+        );
+        const rows = await options.outbound.resolve(hostname, signal);
+        if (
+          !Array.isArray(rows) ||
+          rows.length > 64 ||
+          rows.some(
+            (row) =>
+              !row ||
+              ![4, 6].includes(row.family) ||
+              isIP(row.address) !== row.family,
+          )
+        )
+          throw new Error("Invalid native alerter DNS result");
+        return rows.map((row) =>
+          Object.freeze({ address: row.address, family: row.family }),
+        );
+      },
+    );
+    try {
+      return await Promise.race([records, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const addresses = async (hostname: string) => {
+    const current = evaluation(),
       key = hostname.toLowerCase();
     let pending = current.addresses.get(key);
     if (!pending) {
-      pending = work.run(
-        "dns",
-        options.maxConcurrentOutbound,
-        () => {
-          throw new Error("Native alerter DNS capacity exceeded");
-        },
-        (scope) =>
-          scope.invoke(async (signal) => {
-            const combined = AbortSignal.any([
-              signal,
-              current.signal,
-              ownerAbort.signal,
-            ]);
-            await beforeEffect();
-            const records = await options.outbound.resolve(hostname, combined);
-            active();
-            if (
-              !Array.isArray(records) ||
-              records.length > 64 ||
-              records.some(
-                (row) =>
-                  !row ||
-                  ![4, 6].includes(row.family) ||
-                  isIP(row.address) !== row.family,
-              )
-            )
-              throw new Error("Invalid native alerter DNS result");
-            return records.map((row) =>
-              Object.freeze({ address: row.address, family: row.family }),
-            );
-          }),
-      );
+      pending = lookUp(hostname, current);
       current.addresses.set(key, pending);
     }
     return pending;
   };
-  const internal = async (input: string | Request, init?: RequestInit) =>
-    work.run(
+  const internal = async (input: string | Request, init?: RequestInit) => {
+    const current = evaluation(),
+      request = new Request(input, init);
+    return inTurn(
       "internal",
       options.maxConcurrentInternal,
-      () => {
-        throw new Error("Native alerter data capacity exceeded");
+      current,
+      async (execution) => {
+        const signal = AbortSignal.any([execution, request.signal]);
+        const bounded = await bufferNativeRequest(
+          request,
+          signal,
+          options.maxOutboundRequestBytes,
+        );
+        await beforeEffect();
+        const response = await options.dataApi.fetch(bounded);
+        const result = await bufferNativeResponse(
+          response,
+          signal,
+          options.maxInternalResponseBytes,
+        );
+        active();
+        return result;
       },
-      (scope) =>
-        scope.invoke(async (signal) => {
-          const current = active(),
-            request = new Request(input, init);
-          const combined = AbortSignal.any([
-            signal,
-            current.signal,
-            ownerAbort.signal,
-            request.signal,
-          ]);
-          const bounded = await bufferNativeRequest(
-            request,
-            combined,
-            options.maxOutboundRequestBytes,
-          );
-          await beforeEffect();
-          const response = await options.dataApi.fetch(bounded);
-          const result = await bufferNativeResponse(
-            response,
-            combined,
-            options.maxInternalResponseBytes,
-          );
-          active();
-          return result;
-        }),
     );
-  const outbound: typeof fetch = async (input, init) =>
-    work.run(
+  };
+  const outbound: typeof fetch = async (input, init) => {
+    const current = evaluation(),
+      request = new Request(input, init);
+    let left = false;
+    return inTurn(
       "outbound",
       options.maxConcurrentOutbound,
-      () => {
-        throw new Error("Native alerter delivery capacity exceeded");
+      current,
+      async (execution) => {
+        const signal = AbortSignal.any([execution, request.signal]);
+        const bounded = await bufferNativeRequest(
+          request,
+          signal,
+          options.maxOutboundRequestBytes,
+        );
+        let refused: AlertNotSentError | undefined;
+        const resolution = await resolveUrlSafety(bounded.url, (host) =>
+          addresses(host).catch((error: unknown) => {
+            if (error instanceof AlertNotSentError) refused = error;
+            throw error;
+          }),
+        );
+        if (refused) throw refused;
+        if (resolution.failure !== null)
+          throw new Error("Native alerter destination is unavailable");
+        await beforeEffect();
+        const response = await options.outbound.send(
+          bounded,
+          resolution.addresses,
+          () => {
+            active();
+            signal.throwIfAborted();
+            left = true;
+          },
+        );
+        // The receiver has it: an evaluation that ended since does not make
+        // that a failure.
+        return bufferNativeResponse(
+          response,
+          new AbortController().signal,
+          options.maxOutboundResponseBytes,
+        );
       },
-      (scope) =>
-        scope.invoke(async (signal) => {
-          const current = active(),
-            request = new Request(input, init);
-          const combined = AbortSignal.any([
-            signal,
-            current.signal,
-            ownerAbort.signal,
-            request.signal,
-          ]);
-          const bounded = await bufferNativeRequest(
-            request,
-            combined,
-            options.maxOutboundRequestBytes,
-          );
-          const resolution = await resolveUrlSafety(bounded.url, (host) =>
-            addresses(host),
-          );
-          active();
-          if (resolution.failure !== null)
-            throw new Error("Native alerter destination is unavailable");
-          await beforeEffect();
-          const response = await options.outbound.send(
-            bounded,
-            resolution.addresses,
-            () => {
-              active();
-              combined.throwIfAborted();
-            },
-          );
-          const result = await bufferNativeResponse(
-            response,
-            combined,
-            options.maxOutboundResponseBytes,
-          );
-          active();
-          return result;
-        }),
+      () => left,
     );
+  };
   const hub = new AlerterHub(
     {
       waitUntil(promise) {
@@ -362,9 +404,14 @@ export async function createNativeAlerter(
     },
     { ...options.secrets, DATA_API: { fetch: internal } },
     {
+      concurrency: options.maxConcurrentOutbound,
+      unrecorded: options.unrecorded,
       deliver: (trigger, payload, env, _fetch, extra) =>
         deliverAlertMatch(trigger, payload, env, outbound, {
           ...extra,
+          // The transport has its own, from when the request leaves: one
+          // started here would run out while it waits for a place.
+          timeoutMillis: null,
           resolveHostnames: (host) =>
             addresses(host).then((rows) => rows.map((row) => row.address)),
         }),
@@ -467,8 +514,11 @@ export async function createNativeAlerterOwner(
   let stopped = false,
     timer: ReturnType<typeof setTimeout> | undefined,
     wake: (() => void) | undefined;
+  // Of the process, not of one evaluator: the one that replaces another after a
+  // lost lease must not send again what that one sent.
+  const unrecorded: string[] = [];
   const start = () =>
-    createNativeAlerter(runtime, options, () => {
+    createNativeAlerter(runtime, { ...options, unrecorded }, () => {
       console.log(JSON.stringify({ event: "native-alerter-retired" }));
       taking = takeOver("native-alerter-replaced");
     });

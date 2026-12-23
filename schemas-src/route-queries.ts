@@ -67,6 +67,10 @@ import {
   DEFAULT_RETURN_WINDOW,
   RETURN_WINDOWS,
 } from "../src/delegation-returns.ts";
+import {
+  DEFAULT_RECIPIENT_WINDOW,
+  RECIPIENT_WINDOWS,
+} from "../src/emission-recipients-store.ts";
 import { CHANGE_LIMIT, CHANGE_MAX } from "../src/subnet-changes.ts";
 import {
   DEFAULT_MIN_CHANGE_PCT,
@@ -79,6 +83,18 @@ import {
 } from "../src/watch-change-limits.ts";
 import { NETUID_LIST_PATTERN } from "../src/route-limits.ts";
 import { WATCH_CHANGE_KINDS } from "./routes/watchlist-changes.ts";
+import {
+  DEFAULT_SCREEN_SORT,
+  DEFAULT_SCREEN_WINDOW,
+  SCREEN_CURSOR_PATTERN,
+  SCREEN_EXIT_MAX,
+  SCREEN_EXIT_TAO,
+  SCREEN_FILTER_MAX,
+  SCREEN_FILTER_PATTERN,
+  SCREEN_LIMIT,
+  SCREEN_MAX,
+  SCREEN_SORTS,
+} from "../src/subnet-screen-limits.ts";
 import { TIMELINE_KINDS } from "../src/subnet-timeline.ts";
 import { z } from "zod";
 
@@ -553,6 +569,8 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   "/api/v1/blocks/summary",
   "/api/v1/blocks/{ref}",
   "/api/v1/blocks/{ref}/chain-events",
+  // One runtime version in full: its whole difference is one stored row.
+  "/api/v1/runtime/{spec_version}",
   "/api/v1/extrinsics/{hash}",
   "/api/v1/networks",
   "/api/v1/chain/concentration",
@@ -1345,6 +1363,13 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
       ).optional(),
     }),
+  "/api/v1/subnets/{netuid}/emission-recipients": () =>
+    z.object({
+      window: windowSchema(
+        RECIPIENT_WINDOWS,
+        DEFAULT_RECIPIENT_WINDOW,
+      ).optional(),
+    }),
   "/api/v1/subnets/{netuid}/owner-capture": () =>
     z.object({
       window: windowSchema(
@@ -2119,6 +2144,46 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         })
         .optional(),
       window: windowSchema(RETURN_WINDOWS, DEFAULT_RETURN_WINDOW).optional(),
+    }),
+  "/api/v1/chain/subnet-screener": () =>
+    z.object({
+      window: windowSchema(RETURN_WINDOWS, DEFAULT_SCREEN_WINDOW).optional(),
+      exit_tao: z
+        .number()
+        .min(0.001)
+        .max(SCREEN_EXIT_MAX)
+        .describe(
+          `Size of the exit that exit_price_impact and exit_cost price, in TAO at spot. Defaults to ${SCREEN_EXIT_TAO}.`,
+        )
+        .meta({ default: SCREEN_EXIT_TAO, examples: [SCREEN_EXIT_TAO, 2500] })
+        .optional(),
+      netuids: netuidListSchema().optional(),
+      filter: z
+        .string()
+        .max(1000)
+        .regex(SCREEN_FILTER_PATTERN)
+        .describe(
+          `Up to ${SCREEN_FILTER_MAX} comma-separated conditions, all of which must hold, each metric:op:value with op one of gt, gte, lt or lte. The metrics are the sort columns other than netuid. Fractions are fractions, 0.05 for 5%.`,
+        )
+        .meta({
+          examples: [
+            "delegation_tao_return:gt:0,exit_price_impact:lte:0.02,max_drawdown:gte:-0.2",
+          ],
+        })
+        .optional(),
+      sort: sortSchema(SCREEN_SORTS, DEFAULT_SCREEN_SORT).optional(),
+      order: orderSchema("desc").optional(),
+      limit: limitSchema(SCREEN_MAX, SCREEN_LIMIT).optional(),
+      cursor: z
+        .string()
+        .max(64)
+        .regex(SCREEN_CURSOR_PATTERN)
+        .describe(
+          "Pass next_cursor verbatim with the same window, filters, sort and order.",
+        )
+        .meta({ examples: ["0.0123:64"] })
+        .optional(),
+      format: formatSchema().optional(),
     }),
   "/api/v1/chain/subnet-changes": () =>
     z.object({

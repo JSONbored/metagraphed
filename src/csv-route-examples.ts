@@ -1,3 +1,5 @@
+import { SCREEN_CSV_COLUMNS } from "./subnet-screen-limits.ts";
+
 // Supplemental OpenAPI CSV examples for routes whose handlers live outside
 // workers/request-handlers/analytics-routes.ts. Kept in a dedicated module so parallel CSV PRs can add
 // examples without contending on the csvExampleForRoute if-chain in contracts.ts.
@@ -14,7 +16,23 @@ const EVENTS_CSV_EXAMPLE = [
   "8454388,3,StakeAdded,5Hotkey_sample,5Coldkey_sample,7,3,12.5,440,2026-07-03T00:00:00.000Z,2,0.028409091,trade_exact",
 ].join("\r\n");
 
+/** A young subnet: no window has a start, so those cells are blank and
+ * `missing` says why. */
+const SCREENER_SAMPLE: Record<string, string> = {
+  netuid: "7",
+  name: "Sample",
+  registered_at_block: "9500000",
+  owner_coldkey: "5Coldkey_sample",
+  alpha_price_tao: "0.0125",
+  pool_tao: "3120.5",
+  missing: `"[{""reason"":""registered_after_window_start"",""metrics"":[""price_return_tao""]}]"`,
+};
+
 export const ROUTE_CSV_EXAMPLES: Record<string, string> = {
+  "chain-subnet-screener": [
+    SCREEN_CSV_COLUMNS.join(","),
+    SCREEN_CSV_COLUMNS.map((column) => SCREENER_SAMPLE[column] ?? "").join(","),
+  ].join("\r\n"),
   "subnet-concentration-history": [
     "snapshot_date,neuron_count,stake_gini,stake_nakamoto_coefficient,stake_top_10pct_share,emission_gini,emission_nakamoto_coefficient,emission_top_10pct_share",
     "2026-06-27,2,0.490099,1,0.990099,0.409091,1,0.909091",

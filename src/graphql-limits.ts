@@ -209,8 +209,12 @@ export const FIELD_COMPLEXITY = {
   subnet_alpha_pools: RELATIONSHIP_FIELD_COMPLEXITY,
   subnet_timeline: RELATIONSHIP_FIELD_COMPLEXITY,
   subnet_owner_links: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One subnet's epochs of at most 30 days, and its owner links.
+  subnet_emission_recipients: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_holders: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_history: RELATIONSHIP_FIELD_COMPLEXITY,
+  // Reads every active subnet once, shared by a window's filters and pages.
+  subnet_screener: RELATIONSHIP_FIELD_COMPLEXITY,
   // One epoch row a subnet a day: one subnet's window, or two for each.
   delegation_returns: RELATIONSHIP_FIELD_COMPLEXITY,
   // One account's state.storage_values entries (one per subnet and map) and
@@ -274,6 +278,8 @@ export const FIELD_COMPLEXITY = {
   global_incidents: RELATIONSHIP_FIELD_COMPLEXITY,
   blocks_summary: RELATIONSHIP_FIELD_COMPLEXITY,
   runtime: RELATIONSHIP_FIELD_COMPLEXITY,
+  // Reads the same whole timeline `runtime` does, then one version's rows.
+  runtime_version: RELATIONSHIP_FIELD_COMPLEXITY,
   block: RELATIONSHIP_FIELD_COMPLEXITY,
   economics_trends: RELATIONSHIP_FIELD_COMPLEXITY,
   emission_pipeline: RELATIONSHIP_FIELD_COMPLEXITY,

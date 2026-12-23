@@ -1631,19 +1631,15 @@ await writeJson(artifactFile("coverage.json"), coverage);
 const economicsByNetuid = new Map(
   chainSubnets.map((subnet) => [subnet.netuid, subnet.economics || null]),
 );
-// #7227: optional alpha-price history for inline %-change fields, read from
-// D1 (null when the Cloudflare credentials are unset, e.g. a local or PR
-// build that has no business querying production).
-const { loadAlphaPriceHistoryByNetuid } =
-  await import("./lib/load-alpha-price-history.ts");
-const priceHistoryByNetuid = await loadAlphaPriceHistoryByNetuid();
+// No price history is read here, so the baked alpha_price_change_* fields are
+// null: the scheduled live refresh (src/live-economics-refresh.ts) computes
+// them, and /api/v1/economics serves its answer ahead of this artifact.
 const economics = buildEconomicsArtifact({
   subnets: mergedSubnets,
   economicsByNetuid,
   generatedAt,
   network: nativeSnapshot.network,
   capturedAt: nativeSnapshot.captured_at,
-  priceHistoryByNetuid,
   // #8744: the height the v440 pipeline reads were pinned to. Produced by
   // fetch-native-subnets.py since #8743 and, until now, dropped here -- the
   // decomposition is only defensible against the block it was read at.

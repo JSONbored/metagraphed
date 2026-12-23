@@ -11,9 +11,9 @@ import {
   buildInsiderScoreHistory,
   declineInsiderScoreHistory,
   INSIDER_DAILY_COVERAGE_FLOOR,
-  INSIDER_DAILY_READ_CONCURRENCY,
   INSIDER_DAILY_RETRY_WAITS_MS,
   insiderDailyBinds,
+  insiderDailyFillDue,
   insiderDailyRow,
   insiderDailyUpsertSql,
   loadInsiderScoreHistory,
@@ -36,7 +36,8 @@ import type { OwnerLinksRead } from "../src/owner-links-store.ts";
 import { SubnetInsiderScoreHistoryArtifactSchema } from "../schemas-src/routes/subnet-insider-score-history.ts";
 import { ChainInsiderScoresArtifactSchema } from "../schemas-src/routes/chain-insider-scores.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
-import { handleRequest } from "../workers/api.ts";
+import { handleRequest, handleScheduled } from "../workers/api.ts";
+import { CHAIN_CONCENTRATION_ROLLUP_CRON } from "../workers/config.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -181,6 +182,12 @@ const dayRow = (
   captured_at: Date.parse(`${day}T05:17:00Z`),
 });
 
+/** A state store whose current subnets are root and 7. */
+const STATE_STORE = new Proxy(
+  {},
+  { get: () => async () => [{ netuid: 0 }, { netuid: 7 }] },
+);
+
 let db: PGlite;
 
 async function insert(rows: ReturnType<typeof dayRow>[]) {
@@ -324,7 +331,7 @@ describe("the lane", () => {
     assert.equal(point.values.C1, 1);
   });
 
-  test("a short pass writes nothing and says why", async () => {
+  test("a short pass keeps what it read and says the day is short", async () => {
     const out = await runSubnetInsiderDailyLane(
       {},
       {
@@ -339,9 +346,155 @@ describe("the lane", () => {
     assert.equal(out.ok, false);
     assert.equal(out.reason, "partial_coverage");
     assert.equal(out.captured, INSIDER_DAILY_COVERAGE_FLOOR - 1);
-    assert.equal(await count(), 0);
+    assert.equal(await count(), INSIDER_DAILY_COVERAGE_FLOOR - 1);
     assert.equal(records[0]!.verdict, "stale");
-    assert.match(String(records[0]!.detail), /under the 100 floor/);
+    assert.match(
+      String(records[0]!.detail),
+      /99 of 100 subnet\(s\) written .* next hourly tick reads the rest/,
+    );
+  });
+
+  test("a stopped pass keeps its rows, and the day's next tick reads only the rest", async () => {
+    const stop = new AbortController();
+    const reads: number[] = [];
+    const deps = {
+      netuids: netuids(INSIDER_DAILY_COVERAGE_FLOOR + 20),
+      read: async (netuid: number) => {
+        reads.push(netuid);
+        // The deadline passes while a subnet past the floor is being read.
+        if (netuid === 110) stop.abort(new Error("deadline"));
+        return READS;
+      },
+      sql,
+      laneHealthDb,
+      now: () => T,
+      sleep: async () => assert.fail("a stopped pass waits for nothing"),
+    };
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      { ...deps, signal: stop.signal },
+    );
+    // The subnet it was on is written, and nothing after it is read.
+    assert.equal(reads.at(-1), 110);
+    assert.equal(await count(), 110);
+    // Past the floor and still stale: a stopped day is not a finished one.
+    assert.equal(out.reason, "stopped");
+    assert.equal(records[0]!.verdict, "stale");
+    assert.match(String(records[0]!.detail), /^stopped: 110 of 120/);
+
+    reads.length = 0;
+    const filled = await runSubnetInsiderDailyLane({}, { ...deps, fill: true });
+    assert.deepEqual(
+      reads,
+      Array.from({ length: 10 }, (_, i) => 111 + i),
+    );
+    assert.equal(filled.ok, true);
+    assert.equal(filled.captured, 120);
+    assert.equal(await count(), 120);
+    assert.equal(records[1]!.verdict, "ok");
+
+    // A whole day costs its later ticks no read and no verdict.
+    reads.length = 0;
+    const whole = await runSubnetInsiderDailyLane({}, { ...deps, fill: true });
+    assert.equal(whole.reason, "day_complete");
+    assert.equal(reads.length, 0);
+    assert.equal(records.length, 2);
+  });
+
+  test("a pass stopped while it waits to read again stops there", async () => {
+    const stop = new AbortController();
+    let readsOfOne = 0;
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      {
+        netuids: netuids(3),
+        read: async (netuid) => {
+          if (netuid !== 1) return READS;
+          readsOfOne += 1;
+          return null;
+        },
+        sql,
+        laneHealthDb,
+        now: () => T,
+        // The pause itself never ends: only the signal can end the wait.
+        sleep: () => {
+          queueMicrotask(() => stop.abort(new Error("shutdown")));
+          return new Promise<void>(() => {});
+        },
+        signal: stop.signal,
+      },
+    );
+    assert.equal(out.reason, "stopped");
+    assert.equal(readsOfOne, 1);
+    assert.equal(await count(), 2);
+  });
+
+  test("a fill tick asks once a subnet, and only after the day's own pass", async () => {
+    let asked = 0;
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      {
+        netuids: netuids(1),
+        read: async () => {
+          asked += 1;
+          return null;
+        },
+        sql,
+        laneHealthDb,
+        now: () => T,
+        fill: true,
+      },
+    );
+    assert.equal(asked, 1);
+    assert.equal(out.reason, "partial_coverage");
+    // The hourly ticks before the 05:17 pass would start its day early.
+    const due = (time: string) =>
+      insiderDailyFillDue(Date.parse(`${DAY}T${time}:00Z`));
+    assert.deepEqual(["00:18", "05:18", "06:18", "23:18"].map(due), [
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  test("a fill that cannot list the subnets leaves the day's verdict alone", async () => {
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      { netuids: async () => null, sql, laneHealthDb, fill: true },
+    );
+    assert.equal(out.reason, "subnets_unavailable");
+    assert.equal(records.length, 0);
+  });
+
+  test("the hourly tick finishes the day, and the one before the daily pass does not", async () => {
+    let looked = 0;
+    const env = {
+      NATIVE_WRITE_RUNNERS: {
+        [SUBNET_INSIDER_DAILY_LANE]: {
+          unsafe: async () => {
+            looked += 1;
+            return [{ netuid: 7 }];
+          },
+        },
+      },
+      SUBNET_STATE_STORE: STATE_STORE,
+    };
+    const tick = (time: string) =>
+      handleScheduled(
+        {
+          cron: CHAIN_CONCENTRATION_ROLLUP_CRON,
+          scheduledTime: Date.parse(`${DAY}T${time}:00Z`),
+        },
+        env as unknown as Env,
+        { waitUntil() {} },
+      );
+    // The rollup's own answer is the tick's, whatever the fill did.
+    const own = { rolled: false, reason: "unavailable" };
+    assert.deepEqual(await tick("05:18"), own);
+    assert.equal(looked, 0);
+    assert.deepEqual(await tick("06:18"), own);
+    assert.equal(looked, 1);
   });
 
   test("a subnet the pool refused is read again after a pause, and only those", async () => {
@@ -402,7 +555,6 @@ describe("the lane", () => {
       },
     );
     assert.equal(out.ok, true);
-    assert.equal(INSIDER_DAILY_READ_CONCURRENCY, 1);
     assert.equal(most, 1);
   });
 
@@ -429,10 +581,10 @@ describe("the lane", () => {
     assert.equal(out.reason, "partial_coverage");
     assert.deepEqual(waits, [...INSIDER_DAILY_RETRY_WAITS_MS]);
     assert.equal(readsOfOne, 1 + INSIDER_DAILY_RETRY_WAITS_MS.length);
-    assert.equal(await count(), 0);
+    assert.equal(await count(), INSIDER_DAILY_COVERAGE_FLOOR - 1);
   });
 
-  test("a failed read writes nothing, reports, and does not throw", async () => {
+  test("a failed read costs its own subnet alone, and is named", async () => {
     const out = await runSubnetInsiderDailyLane(
       {},
       {
@@ -444,12 +596,39 @@ describe("the lane", () => {
         sql,
         laneHealthDb,
         now: () => T,
+        retryWaitsMs: [],
       },
     );
-    assert.equal(out.ok, false);
+    assert.equal(out.reason, "partial_coverage");
+    assert.equal(await count(), INSIDER_DAILY_COVERAGE_FLOOR - 1);
+    assert.match(String(records[0]!.detail), /subnet 50: pool exhausted/);
+  });
+
+  test("a failed write ends the pass, keeps the rows before it, and does not throw", async () => {
+    let reads = 0;
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      {
+        netuids: netuids(INSIDER_DAILY_COVERAGE_FLOOR),
+        read: async () => {
+          reads += 1;
+          return READS;
+        },
+        sql: {
+          unsafe: async (text: string, values?: unknown[]) => {
+            // A driver can reject with something that is no Error.
+            if (values?.[0] === 5) throw "disk full";
+            return sql.unsafe(text, values);
+          },
+        },
+        laneHealthDb,
+        now: () => T,
+      },
+    );
     assert.equal(out.reason, "pass_failed");
-    assert.equal(await count(), 0);
-    assert.match(String(records[0]!.detail), /pool exhausted/);
+    assert.equal(reads, 5);
+    assert.equal(await count(), 4);
+    assert.match(String(records[0]!.detail), /pass failed: disk full/);
   });
 
   test("no subnets read and no store bound each report stale", async () => {
@@ -647,6 +826,49 @@ describe("the loaders over the table", () => {
         [8, DAY],
       ],
     );
+  });
+});
+
+describe("the day the network ranking serves", () => {
+  const day = (n: number, count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      dayRow(i + 1, `2025-12-${String(n).padStart(2, "0")}`, 9_000_000 + n),
+    );
+  const served = async () => {
+    const rows = await loadInsiderScoresLatest(
+      readStoreEnv().NATIVE_READ_STORE.store,
+    );
+    return [rows![0]?.snapshot_date, rows!.length];
+  };
+
+  test("stays on the day before while a day is being written", async () => {
+    await insert(day(1, 142));
+    assert.deepEqual(await served(), ["2025-12-01", 142]);
+    await insert(day(2, 1));
+    assert.deepEqual(await served(), ["2025-12-01", 142]);
+    await insert(day(2, 134));
+    assert.deepEqual(await served(), ["2025-12-01", 142]);
+    // All but a few: the rest could have dissolved since.
+    await insert(day(2, 135));
+    assert.deepEqual(await served(), ["2025-12-02", 135]);
+  });
+
+  test("measures a day against the fullest before it, not a short one", async () => {
+    await insert([...day(1, 142), ...day(2, 20), ...day(3, 30)]);
+    assert.deepEqual(await served(), ["2025-12-01", 142]);
+    await insert(day(3, 142));
+    assert.deepEqual(await served(), ["2025-12-03", 142]);
+  });
+
+  test("an empty table serves no rows, and a failed read is the decline", async () => {
+    assert.deepEqual(await served(), [undefined, 0]);
+    const failing = {
+      query: async () => {
+        throw new Error("down");
+      },
+    };
+    assert.equal(await loadInsiderScoresLatest(failing), null);
+    assert.equal(await loadInsiderScoresLatest(null), null);
   });
 });
 

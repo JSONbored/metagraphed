@@ -923,6 +923,19 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-history.ts", symbol: "INSERT INTO block_roots" },
     ],
   },
+  // Each runtime's metadata, posted by the producer, and its comparison with
+  // the version before it, on the upgrade timeline.
+  "0149_chain_runtime_metadata.sql": {
+    tables: ["chain.runtime_metadata", "chain.runtime_releases"],
+    anchors: [
+      { file: "src/runtime-metadata-sync.ts", symbol: "metadata_sha256" },
+      { file: "src/upgrade-radar.ts", symbol: "recordReleases" },
+      {
+        file: "schemas-src/routes/runtime-versions.ts",
+        symbol: "RuntimeVersionArtifactSchema",
+      },
+    ],
+  },
   "0081_market_registration_cost.sql": {
     tables: [],
     anchors: [
@@ -1334,7 +1347,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0121_subnet_insider_daily.sql": {
     tables: ["app.subnet_insider_daily"],
     anchors: [
-      { file: "workers/api.ts", symbol: "runSubnetInsiderDailyLane(env)" },
+      { file: "workers/api.ts", symbol: "runSubnetInsiderDailyLane(env, {" },
       {
         file: "src/insider-daily.ts",
         symbol: "ON CONFLICT (netuid, snapshot_date) DO UPDATE SET",
@@ -1427,6 +1440,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "schemas-src/state-sync.ts", symbol: "SubnetHistorySyncSchema" },
       { file: "src/db/subnet-history-state.ts", symbol: "FROM block_times" },
       { file: "src/db/subnet-state.ts", symbol: "FROM block_times" },
+    ],
+  },
+  // The chain's own registration block where a runtime upgrade rewrote it: a
+  // column of state.subnets, which the writer settles against the chain's
+  // events and the deregistration ranking reads.
+  "0148_state_registration_rewrites.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/db/state-registrations.ts", symbol: "settleRegistrations" },
+      { file: "src/db/state-sync.ts", symbol: "chain_registered_at" },
+      {
+        file: "src/db/subnet-history-state.ts",
+        symbol: "COALESCE(s.chain_registered_at, s.registered_at_block)",
+      },
     ],
   },
   // An index on the closed stake share rows: no table, read by the stake

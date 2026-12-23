@@ -38,17 +38,16 @@ curl -s https://api.metagraph.sh/api/v1/blocks/5000000
 
 ## Extrinsics & events in one block
 
-| Path                                    | Returns                                                                                                   | Params                                    |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `GET /api/v1/blocks/{ref}/extrinsics`   | The extrinsics in this block, index-ascending.                                                            | `limit` (≤100), `offset`, `format=csv`    |
-| `GET /api/v1/blocks/{ref}/events`       | Curated, account-attributed events (a fixed allowlist of "interesting" kinds).                            | `limit` (≤1000), `offset`, `format=csv`   |
-| `GET /api/v1/blocks/{ref}/chain-events` | **Every** raw `pallet.method` event in this block, unfiltered — no limit/offset, returns the whole block. | numeric `block_number` only, no hash form |
+| Path                                    | Returns                                                                                                   | Params                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `GET /api/v1/blocks/{ref}/extrinsics`   | The extrinsics in this block, index-ascending.                                                            | `limit` (≤100), `offset`, `format=csv`  |
+| `GET /api/v1/blocks/{ref}/events`       | Curated, account-attributed events (a fixed allowlist of "interesting" kinds).                            | `limit` (≤1000), `offset`, `format=csv` |
+| `GET /api/v1/blocks/{ref}/chain-events` | **Every** raw `pallet.method` event in this block, unfiltered — no limit/offset, returns the whole block. | block number or `0x` hash               |
 
-<Callout title="chain-events is a proxy with its own rate limit">
-  `/blocks/{ref}/chain-events` forwards to a separate deep-history Worker over a service binding,
-  the same tier documented in full on the [chain events reference](/docs/chain-events) — including
-  its own 60 req/60s rate limiter and the 503 you'll get if that binding isn't wired into a
-  deployment. See that page rather than duplicating it here.
+<Callout title="chain-events has its own rate limit">
+  `/blocks/{ref}/chain-events` belongs to the feed documented in full on the [chain events
+  reference](/docs/chain-events), including its 60 req/60s rate limit and the 503 for a block
+  outside the indexed range.
 </Callout>
 
 ## Block-production analytics & runtime versions

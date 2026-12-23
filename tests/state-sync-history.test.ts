@@ -21,6 +21,7 @@ import type {
   StateSyncQuery,
   StateSyncStore,
 } from "../src/state-sync-store.ts";
+import { withRegistrations } from "./helpers/registration-events.ts";
 
 const k = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 const HASH = `0x${"ab".repeat(32)}`;
@@ -122,7 +123,7 @@ describe("the subnet-history writer (PGlite)", () => {
     (runner: PGlite | { query: PGlite["query"] }) =>
     async <T>(text: string, values: unknown[] = []) =>
       (await runner.query(toPositionalPlaceholders(text), values)).rows as T[];
-  const chain: StateSyncQuery = { query: async <T>() => [] as T[] };
+  const empty: StateSyncQuery = { query: async <T>() => [] as T[] };
   const sql = <T = Record<string, unknown>>(text: string) => run(db)<T>(text);
   const migration = (name: string) =>
     readFileSync(
@@ -152,6 +153,7 @@ describe("the subnet-history writer (PGlite)", () => {
       "0073_state_chain_census.sql",
       "0089_state_param_scopes.sql",
       "0128_state_subnet_history.sql",
+      "0148_state_registration_rewrites.sql",
     ])
       await db.exec(migration(name));
     await db.exec("SET search_path TO state");
@@ -163,7 +165,8 @@ describe("the subnet-history writer (PGlite)", () => {
             callback({ query: run(tx as unknown as PGlite) }),
           ),
       },
-      chain,
+      // The walk's second registration of netuid 1 was announced.
+      withRegistrations(empty, [[1, 500]]),
     );
     // The forward lanes: netuid 1 from block 1000, its owner moving at 2000;
     // netuid 2 from 1000; netuid 1's identity from 1000.

@@ -5952,9 +5952,14 @@
 .mg-live-meta-refresh,
 .mg-rails-more,
 .mg-definition-button,
-.mg-definition-trigger,
-button[aria-label="Back to top"] {
+.mg-definition-trigger {
   position: relative;
+}
+/* "Back to top" shares the hit area below, not this position: it is fixed,
+   which already holds the ::after, and this selector would outrank that. It
+   floats over the page, so it is opaque. */
+button[aria-label="Back to top"] {
+  background: var(--canvas);
 }
 /* The shared controls that are always too small on a phone, given the same
    expansion (#11683). Measured on a Pixel 5: /validators renders 25

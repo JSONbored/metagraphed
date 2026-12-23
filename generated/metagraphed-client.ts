@@ -1025,6 +1025,14 @@ export const QUERY_ENUM_CHAIN_SUBNET_CHANGES__KIND = ["registered","deregistered
 export const QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT = ["json","csv"] as const;
 /** /api/v1/chain/subnet-lifecycle `window`. */
 export const QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW = ["7d","30d","90d","1y","all"] as const;
+/** /api/v1/chain/subnet-screener `format`. */
+export const QUERY_ENUM_CHAIN_SUBNET_SCREENER__FORMAT = ["json","csv"] as const;
+/** /api/v1/chain/subnet-screener `order`. */
+export const QUERY_ENUM_CHAIN_SUBNET_SCREENER__ORDER = ["asc","desc"] as const;
+/** /api/v1/chain/subnet-screener `sort`. */
+export const QUERY_ENUM_CHAIN_SUBNET_SCREENER__SORT = ["netuid","alpha_price_tao","price_return_tao","price_return_usd","max_drawdown","volatility","downside_deviation","delegation_alpha_return","delegation_tao_return","delegation_usd_return","delegation_coverage","net_flow_tao","flow_acceleration_tao","volume_tao","turnover","pool_tao","exit_price_impact","exit_cost","tao_emission_share","tao_emission_per_day","alpha_supply_growth","alpha_burned","alpha_recycled","miner_burned_fraction","owner_cut_alpha","owner_emission_share","validators","validator_hhi","validator_hhi_change","top_validator_share","registration_age_days","owner_changes","deregistration_rank","immunity_days_left","days_since_push","commits_13w","endpoints_probed","endpoints_ok_share"] as const;
+/** /api/v1/chain/subnet-screener `window`. */
+export const QUERY_ENUM_CHAIN_SUBNET_SCREENER__WINDOW = ["1d","7d","30d","90d"] as const;
 /** /api/v1/chain/transfer-pairs `format`. */
 export const QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT = ["json","csv"] as const;
 /** /api/v1/chain/transfer-pairs `sort`. */
@@ -1411,6 +1419,8 @@ export const QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATION_RANKING_HISTORY__WINDOW
 export const QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATIONS__WINDOW = ["7d","30d"] as const;
 /** /api/v1/subnets/{netuid}/emission-pipeline/history `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_PIPELINE_HISTORY__WINDOW = ["7d","30d","90d","180d"] as const;
+/** /api/v1/subnets/{netuid}/emission-recipients `window`. */
+export const QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_RECIPIENTS__WINDOW = ["1d","7d","30d"] as const;
 /** /api/v1/subnets/{netuid}/emission-split/history `format`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__FORMAT = ["json","csv"] as const;
 /** /api/v1/subnets/{netuid}/emission-split/history `window`. */
@@ -1940,6 +1950,12 @@ export const QUERY_PARAMETER_ENUMS = {
     "format": QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT,
     "window": QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW,
   },
+  "/api/v1/chain/subnet-screener": {
+    "format": QUERY_ENUM_CHAIN_SUBNET_SCREENER__FORMAT,
+    "order": QUERY_ENUM_CHAIN_SUBNET_SCREENER__ORDER,
+    "sort": QUERY_ENUM_CHAIN_SUBNET_SCREENER__SORT,
+    "window": QUERY_ENUM_CHAIN_SUBNET_SCREENER__WINDOW,
+  },
   "/api/v1/chain/transfer-pairs": {
     "format": QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT,
     "sort": QUERY_ENUM_CHAIN_TRANSFER_PAIRS__SORT,
@@ -2236,6 +2252,9 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/subnets/{netuid}/emission-pipeline/history": {
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_PIPELINE_HISTORY__WINDOW,
+  },
+  "/api/v1/subnets/{netuid}/emission-recipients": {
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_RECIPIENTS__WINDOW,
   },
   "/api/v1/subnets/{netuid}/emission-split/history": {
     "format": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__FORMAT,

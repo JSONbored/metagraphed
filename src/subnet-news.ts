@@ -49,6 +49,7 @@
 //   alone (it reports the event, not decoded lease terms) so nothing here
 //   depends on a payload we have never seen.
 
+import type { GithubRelease } from "../schemas-src/shared.ts";
 import { SITE_ORIGIN as SITE_URL } from "./contracts.ts";
 import { integerOrNull } from "./read-store.ts";
 
@@ -407,13 +408,7 @@ export function leaseEventItems(
 // ── releases ────────────────────────────────────────────────────────────────
 
 /** One captured release, as stored by scripts/github-signals.ts (#8704). */
-export interface SubnetRelease {
-  tag: string;
-  name: string | null;
-  published_at: string;
-  url: string;
-  prerelease: boolean;
-}
+export type SubnetRelease = GithubRelease;
 
 /**
  * Feed items for a subnet repo's GitHub releases.

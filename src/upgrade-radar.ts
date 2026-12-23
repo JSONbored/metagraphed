@@ -26,6 +26,7 @@
 // costume of a fact. The radar reports observed states only.
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
+import { selectedRuntimeMetadataStore } from "./chain-core-runtime-metadata.ts";
 
 /**
  * The upgrade lifecycle state, derived from the three spec-version readings.
@@ -83,6 +84,45 @@ function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
+/** One entry of a GitHub releases listing, or null when it is a draft or its
+ * tag names no spec version. */
+function releaseRecord(entry: unknown): ReleaseRecord | null {
+  if (!entry || typeof entry !== "object") return null;
+  const record = entry as Record<string, unknown>;
+  if (record.draft === true) return null;
+  const tag = asString(record.tag_name);
+  const specVersion = specVersionFromTag(tag);
+  if (!tag || specVersion == null) return null;
+  return {
+    tag,
+    spec_version: specVersion,
+    published_at: asString(record.published_at),
+    url: asString(record.html_url),
+    name: asString(record.name),
+    prerelease: record.prerelease === true,
+  };
+}
+
+/**
+ * The releases the upgrade timeline can link: each one's own tag names its
+ * spec version, it is dated, and its page is on github.com. Release bodies are
+ * someone else's text and are never kept.
+ */
+export function linkableReleases(releases: readonly unknown[]) {
+  return releases.map(releaseRecord).flatMap((release) =>
+    release?.published_at && release.url?.startsWith("https://github.com/")
+      ? [
+          {
+            ...release,
+            name: release.name?.slice(0, 300) ?? null,
+            published_at: release.published_at,
+            url: release.url,
+          },
+        ]
+      : [],
+  );
+}
+
 /**
  * Pick the highest-spec release from a GitHub releases listing.
  *
@@ -111,22 +151,10 @@ export function selectLatestRelease(
   if (!Array.isArray(releases)) return null;
   let best: ReleaseRecord | null = null;
   for (const entry of releases) {
-    if (!entry || typeof entry !== "object") continue;
-    const record = entry as Record<string, unknown>;
-    if (record.draft === true) continue;
-    const tag = asString(record.tag_name);
-    if (!tag) continue;
-    const specVersion = specVersionFromTag(tag);
-    if (specVersion == null) continue;
-    if (best && specVersion <= best.spec_version) continue;
-    best = {
-      tag,
-      spec_version: specVersion,
-      published_at: asString(record.published_at),
-      url: asString(record.html_url),
-      name: asString(record.name),
-      prerelease: record.prerelease === true,
-    };
+    const release = releaseRecord(entry);
+    if (!release || (best && release.spec_version <= best.spec_version))
+      continue;
+    best = release;
   }
   return best;
 }
@@ -405,7 +433,10 @@ export function transitionFeedItems(
     const label = network === "mainnet" ? "Mainnet" : "Testnet";
     items.push({
       id: `upgrade:${network}:spec:${transition.spec_version}`,
-      url: `${options.siteUrl}/runtime`,
+      // A mainnet version has its own page; testnet's versions have none.
+      url:
+        `${options.siteUrl}/chain/runtime` +
+        (network === "mainnet" ? `/${transition.spec_version}` : ""),
       title: `${label} now on runtime ${transition.spec_version}`,
       summary:
         `${label} was first observed running spec version ` +
@@ -851,7 +882,12 @@ export async function evaluateUpgradeRadarScan(env: Env): Promise<{
   testnetSpec: number | null;
   alert: boolean;
 }> {
-  await refreshUpgradeRadarSources(env);
+  const captured = await refreshUpgradeRadarSources(env);
+  // Keep every release link the timeline may need once the version is live:
+  // the snapshot holds only the newest hundred, and only for a day.
+  await selectedRuntimeMetadataStore(env)
+    ?.recordReleases(linkableReleases(captured?.releases ?? []))
+    .catch(() => 0);
   const [mainnetSpec, testnetSpec, sources] = await Promise.all([
     fetchSpecVersion(MAINNET_RPC_URL),
     fetchSpecVersion(TESTNET_RPC_URL),

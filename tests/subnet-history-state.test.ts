@@ -29,6 +29,7 @@ import {
   loadSubnetLifecycle,
 } from "../src/subnet-lifecycle-read.ts";
 import type { SubnetStateStore } from "../src/subnet-state-store.ts";
+import { withRegistrations } from "./helpers/registration-events.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 
 const T0 = Date.UTC(2026, 11, 1, 0, 0, 0);
@@ -55,6 +56,15 @@ const header = (block: number) =>
     [block, hash(block).slice(2), at(block)],
   );
 
+/** The registrations of these tests' reused netuids, as the chain announces
+ * them. */
+const ANNOUNCED: [number, number][] = [
+  [1, 170],
+  [2, 280],
+  [1, 7280],
+  [1, 14400],
+];
+
 async function write(body: Record<string, unknown>) {
   const block = body.block_number as number;
   await header(block);
@@ -66,7 +76,7 @@ async function write(body: Record<string, unknown>) {
           callback({ query: run(tx as unknown as PGlite) }),
         ),
     },
-    { query: run(db) },
+    withRegistrations({ query: run(db) }, ANNOUNCED),
   ).write(
     StateSyncSchema.parse({
       block_hash: hash(block),
@@ -139,6 +149,7 @@ beforeEach(async () => {
     "0122_metagraph_day_passes.sql",
     "0128_state_subnet_history.sql",
     "0145_state_history.sql",
+    "0148_state_registration_rewrites.sql",
   ])
     await db.exec(migration(name));
   const poolDays = migration("0080_market_pool_days.sql").match(

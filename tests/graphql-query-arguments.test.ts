@@ -138,7 +138,10 @@ describe("checkQueryArguments", () => {
     // subnet_lending and account_lending take their one path argument.
     // watchlist_changes takes its REST route's query.
     // #14194 adds seventeen the same way, two arguments of the feed declared.
-    assert.equal(report.exact, 276);
+    // subnet_screener takes its route's filters, order and page.
+    // subnet_emission_recipients takes netuid and window.
+    // runtime_version takes the spec_version path argument.
+    assert.equal(report.exact, 279);
     assert.equal(report.skipped, 0);
   });
 

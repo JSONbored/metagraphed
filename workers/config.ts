@@ -767,6 +767,9 @@ export const ACCOUNT_GAMMA_PATH_PATTERN =
 // services store.
 export const SUBNET_SERVICES_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/services$/;
+// Where one subnet's emission goes, over its live epochs, no static file.
+export const SUBNET_EMISSION_RECIPIENTS_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/emission-recipients$/;
 // One subnet's emission split and lifecycle state (MET-7365), live from the
 // state store.
 export const SUBNET_EMISSION_SPLIT_PATH_PATTERN =
@@ -1167,6 +1170,8 @@ export const GOVERNANCE_CONFIG_CHANGES_PATH_PATTERN =
 // block at each distinct spec_version seen on the blocks store tier. Same D1
 // tier as BLOCKS_FEED_PATH_PATTERN, a site-wide aggregate, not per-block.
 export const RUNTIME_VERSIONS_PATH_PATTERN = /^\/api\/v1\/runtime$/;
+// One runtime version, by spec version: nine digits always fit its int4.
+export const RUNTIME_VERSION_PATH_PATTERN = /^\/api\/v1\/runtime\/(\d{1,9})$/;
 // Per-extrinsic detail (#1345/#1848): ref is a 0x extrinsic_hash OR the canonical
 // composite id "<block_number>-<extrinsic_index>" (the guaranteed-present id, since
 // the hash is best-effort/nullable). Single capture group; the handler branches.

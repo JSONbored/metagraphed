@@ -327,7 +327,6 @@ import {
   dailyHistoryWindowCoverage,
 } from "../../src/neuron-history.ts";
 import {
-  INGESTED_EVENT_KINDS,
   DEFAULT_SUBNET_EVENT_SUMMARY_WINDOW,
   SUBNET_EVENT_SUMMARY_RECENT_LIMIT_DEFAULT,
   SUBNET_EVENT_SUMMARY_WINDOWS,
@@ -453,8 +452,10 @@ import {
   loadCrowdloans,
 } from "../../src/crowdloans.ts";
 import { computeStakeQuote } from "../../src/stake-quote.ts";
-import { buildRuntimeVersionHistory } from "../../src/runtime-versions.ts";
-import { loadRuntimeVersionHistoryColdTier } from "../../src/runtime-versions-cold-tier.ts";
+import {
+  loadRuntimeTimeline,
+  loadRuntimeVersion,
+} from "../../src/runtime-timeline.ts";
 import { loadUpgradeRadar } from "../../src/upgrade-radar.ts";
 import { answerBlock, answerBlockFeed } from "../../src/blocks-answer.ts";
 import {
@@ -464,6 +465,7 @@ import {
 import { loadSudoFeed } from "../../src/root-calls.ts";
 import { loadAccountEventsColdTier } from "../../src/events-cold-tier.ts";
 import { answerSubnetEvents } from "../../src/subnet-events-answer.ts";
+import { eventKindRefusal } from "../../src/unindexed-event-kinds.ts";
 import {
   answerChainIdentityHistory,
   answerSubnetIdentityHistory,
@@ -6515,17 +6517,14 @@ export async function handleAccountEvents(
   // idx_account_events_coldkey (each leads block_number), so a bounded range
   // seeks rather than scans this public, ~60s-cached route.
   const kind = routeText(url, "kind");
-  // Reject an unknown ?kind= up front, validated against the FULL ingested set
-  // (not just INDEXED_EVENT_KINDS, which would wrongly reject Transfer/NetworkAdded
-  // etc.). A typo/nonexistent kind otherwise matches nothing and forces a full
+  // Reject up front a ?kind= this feed cannot answer for: an unknown one, or one
+  // whose events it does not index (src/unindexed-event-kinds.ts), which would
+  // read as an empty history. A typo/nonexistent kind otherwise matches nothing and forces a full
   // index walk on this public, ~60s-cached route — parity with handleSubnetEvents
   // (#2081).
-  if (kind != null && !INGESTED_EVENT_KINDS.includes(kind)) {
-    return analyticsQueryError({
-      parameter: "kind",
-      message: `"${kind}" is not a supported event kind. Supported: ${INGESTED_EVENT_KINDS.join(", ")}.`,
-    });
-  }
+  const refusal = eventKindRefusal(kind);
+  if (refusal)
+    return analyticsQueryError({ parameter: "kind", message: refusal });
   // #4909 D1 retirement: account_events' D1 write path is retired (#4772) and
   // the table is dropped in production, so a store query here would always miss.
   const page = resolvePage(url);
@@ -7272,16 +7271,13 @@ export async function handleSubnetEvents(
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
   const kind = routeText(url, "kind");
-  // Reject an unknown ?kind= up front, validated against the FULL ingested set
-  // (not just INDEXED_EVENT_KINDS, which would wrongly reject Transfer/NetworkAdded
-  // etc.). A typo/nonexistent kind otherwise matches nothing and forces a full
+  // Reject up front a ?kind= this feed cannot answer for: an unknown one, or one
+  // whose events it does not index (src/unindexed-event-kinds.ts), which would
+  // read as an empty history. A typo/nonexistent kind otherwise matches nothing and forces a full
   // index walk on this public, ~60s-cached route (#2081).
-  if (kind != null && !INGESTED_EVENT_KINDS.includes(kind)) {
-    return analyticsQueryError({
-      parameter: "kind",
-      message: `"${kind}" is not a supported event kind. Supported: ${INGESTED_EVENT_KINDS.join(", ")}.`,
-    });
-  }
+  const refusal = eventKindRefusal(kind);
+  if (refusal)
+    return analyticsQueryError({ parameter: "kind", message: refusal });
   // Optional block-height range filter, parity with the extrinsics, chain-events
   // and account-events feeds. A bounded range stays index-satisfiable, so it
   // seeks rather than scans this public, ~60s-cached route.
@@ -8993,38 +8989,22 @@ export async function handleGovernanceConfigChanges(
   );
 }
 
-// The three columns the /runtime page's table renders (Spec Version | Block |
-// Observed), in that order, so the download matches what the reader sees.
+// The three columns that identify a transition. What the timeline adds to
+// each (its headline, release and change counts) stays JSON-only.
 const RUNTIME_VERSIONS_CSV_COLUMNS = [
   "spec_version",
   "block_number",
   "observed_at",
 ];
 
-// GET /api/v1/runtime (#4316/3.1): the spec-version transition timeline — the
-// earliest known block at each distinct spec_version, ascending by
-// block_number. A single-row aggregate over the whole retained window, nothing
-// to filter or paginate (?format=csv is the one accepted param, #6392).
-//
-// The coverage caveat in src/runtime-versions.ts is about the RETIRED D1 tier,
-// where spec_version arrived via a never-back-filled nullable ALTER. The
-// lakehouse tier this now reads (#9265) carries a reading on every block from
-// genesis to head, so coverage_from_block/coverage_gaps describe a complete
-// timeline rather than bounding a partial one.
+// GET /api/v1/runtime (#4316/3.1): the spec-version transition timeline, each
+// transition with what the timeline page shows for it
+// (src/runtime-timeline.ts). Nothing to filter or paginate (?format=csv is the
+// one accepted param, #6392).
 export async function handleRuntime(request: Request, env: Env, url: URL) {
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
-  // #4909 D1 retirement: blocks' D1 write path is retired (#4772) and the
-  // table is dropped in production, so a store query here would always miss.
-  const history =
-    // NO TIER READ (#10190): METAGRAPH_BLOCKS_SOURCE is retired in every deployed
-    // config and absent from FORWARDABLE_TIER_FLAGS, so this arm resolved to null
-    // on every request.
-    // The same spec_version column, from the tier that actually has it
-    // (#9265). Through the shared reader so MCP and GraphQL get the timeline
-    // too rather than being wired one surface at a time.
-    (await loadRuntimeVersionHistoryColdTier(env)) ??
-    buildRuntimeVersionHistory([]);
+  const history = await loadRuntimeTimeline(env);
   // #8702: the forward-looking half of the same question. `transitions` is
   // where the runtime has BEEN (first-party block observations); `current` is
   // where it IS and what is queued behind it (live chain reads + the captured
@@ -9034,15 +9014,13 @@ export async function handleRuntime(request: Request, env: Env, url: URL) {
   // so a dead testnet RPC degrades `current.pending_upgrade` to "unknown"
   // without touching the historical timeline at all.
   const data = { ...history, current: await loadUpgradeRadar(env) };
-  // CSV exports the row-shaped transition timeline -- the same three columns
-  // the /runtime page's table renders (#6392). The rollup fields
-  // (current_spec_version, coverage_from_block/at) describe the series rather
-  // than belonging to any row, so they stay JSON-only, mirroring how
-  // chain-signers/chain-fees export their leaderboard and keep their totals out
-  // of the CSV. A cold store yields transitions: [] -> a header-only CSV.
+  // The rollup fields (current_spec_version, coverage_from_block/at) describe
+  // the series rather than belonging to any row, so they stay JSON-only,
+  // mirroring how chain-signers/chain-fees export their leaderboard and keep
+  // their totals out of the CSV. A cold store yields a header-only CSV.
   if (csvRequested(url, request)) {
     return csvResponse(
-      data.transitions as unknown[],
+      data.transitions,
       "runtime-versions",
       "short",
       request,
@@ -9056,9 +9034,30 @@ export async function handleRuntime(request: Request, env: Env, url: URL) {
       meta: await accountMeta(
         env,
         "/metagraph/runtime.json",
-        recordsOrEmpty(data.transitions)[
-          recordsOrEmpty(data.transitions).length - 1
-        ]?.observed_at ?? null,
+        data.transitions.at(-1)?.observed_at ?? null,
+      ),
+    },
+    "short",
+  );
+}
+
+// GET /api/v1/runtime/{spec_version}: one version in full. `version` is null
+// for a spec version that never ran on Finney, and when the timeline could
+// not be read, which the chain-core reader already marks as degraded.
+export async function handleRuntimeVersion(
+  request: Request,
+  env: Env,
+  specVersion: number,
+) {
+  const data = await loadRuntimeVersion(env, specVersion);
+  return envelopeResponse(
+    request,
+    {
+      data,
+      meta: await accountMeta(
+        env,
+        `/metagraph/runtime/${specVersion}.json`,
+        data.version?.observed_at ?? null,
       ),
     },
     "short",

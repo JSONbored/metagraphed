@@ -123,8 +123,9 @@ const SITEMAP_STATIC_PATHS = [
   "/chain/blocks",
   "/chain/extrinsics",
   "/chain/events",
-  // #11619 dropped /chain/governance and /chain/runtime: both are sections of
-  // /chain now and answer 301. A sitemap must only ask a crawler to index a URL
+  "/chain/runtime",
+  // #11619 dropped /chain/governance: it is a section of /chain now and
+  // answers 301. A sitemap must only ask a crawler to index a URL
   // that answers 200 — listing a redirect refills the "Page with redirect"
   // bucket #11204 emptied and spends the budget getting there.
   "/health",
@@ -422,6 +423,23 @@ async function buildSitemap(): Promise<Response> {
   } catch {
     // Network hiccup — subnets are omitted; the sitemap stays valid XML.
   }
+  try {
+    // One page for each runtime Finney has run: its notes, sources and changes.
+    const res = await fetch(`${API_DATA_ORIGIN}/api/v1/runtime`, {
+      headers: { accept: "application/json" },
+    });
+    if (res.ok) {
+      const payload = (await res.json()) as {
+        data?: { transitions?: Array<{ spec_version?: unknown }> };
+      };
+      for (const { spec_version } of payload.data?.transitions ?? []) {
+        if (Number.isInteger(spec_version))
+          entries.push({ loc: `${SITE_ORIGIN}/chain/runtime/${String(spec_version)}` });
+      }
+    }
+  } catch {
+    // Same tolerance: the timeline page itself is listed above.
+  }
   // Validators. All 1029 are active on at least one subnet and 999 hold over 1000 TAO, so these
   // are substantive pages rather than the thin ones a large auto-generated set usually implies —
   // they were simply never listed. No <lastmod>: the only timestamp the list carries is
@@ -659,6 +677,11 @@ export const OG_SECTIONS: Record<string, OgCopy> = {
     subtitle: "Every Bittensor subnet, its surfaces, health and economics",
     eyebrow: "Registry",
   },
+  "/subnets/screener": {
+    title: "Subnet screener",
+    subtitle: "Filter active subnets by returns, flows, exit liquidity and risk",
+    eyebrow: "Registry",
+  },
   "/validators": {
     title: "Validators",
     subtitle: "Validator hotkeys, declared identities, observed take and subnet memberships",
@@ -763,9 +786,9 @@ export const OG_SECTIONS: Record<string, OgCopy> = {
     subtitle: "First-party decoded events from the Bittensor chain",
     eyebrow: "Explorer",
   },
-  "/runtime": {
-    title: "Runtime",
-    subtitle: "Spec versions and runtime upgrade history",
+  "/chain/runtime": {
+    title: "Runtime upgrades",
+    subtitle: "Every Finney spec version, when it went live and what changed",
     eyebrow: "Explorer",
   },
   "/explorer": {

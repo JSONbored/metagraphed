@@ -38,9 +38,18 @@ export const SPLIT_SOURCE_VALUES = [
 const SubnetEmissionSplitPointSchema = z
   .object({
     snapshot_date: z.string(),
-    neuron_count: z.int().min(0).optional(),
-    validator_count: z.int().min(0).optional(),
-    miner_count: z.int().min(0).optional(),
+    neuron_count: z.int().min(0).optional().meta({
+      description:
+        "UIDs in `validator_count` or `miner_count`, each once: a UID paid for both is in both of those counts.",
+    }),
+    validator_count: z.int().min(0).optional().meta({
+      description:
+        "Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit.",
+    }),
+    miner_count: z.int().min(0).optional().meta({
+      description:
+        "Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive.",
+    }),
     earning_validator_count: z.int().min(0).optional().meta({
       description: "UIDs that were paid dividends on this day.",
     }),

@@ -2755,53 +2755,9 @@ export interface SubnetYieldHistory {
 }
 
 /**
- * One day of the emission split by recipient class.
- *
- * The `_share_of_uid` pair is MEASURED — a ratio of observed per-UID sums. The
- * owner leg and every absolute figure are RECONSTRUCTED, because the owner's
- * cut is paid outside the UID set and `SubnetOwnerCut` is unset on chain. The
- * render must not present the two the same way.
- */
-export interface EmissionSplitPoint {
-  snapshot_date: string;
-  validator_count?: number;
-  miner_count?: number;
-  earning_validator_count?: number;
-  earning_miner_count?: number;
-  validator_share_of_uid?: number | null;
-  miner_share_of_uid?: number | null;
-  owner_share?: number | null;
-  validator_share?: number | null;
-  miner_share?: number | null;
-  burned_share_of_uid?: number | null;
-  /** The day's alpha: `alpha_out_emission` x blocks per day. */
-  total_alpha?: number | null;
-  /** The owner's cut of the day, and the declared burn/recycle and gamma legs. */
-  owner_alpha?: number | null;
-  removed_alpha?: number | null;
-  gamma_alpha?: number | null;
-  /**
-   * What the UID set was paid, summed from each UID's chain `Emission`: ONE
-   * TEMPO's payout, not a day's. Their ratios are the `*_share_of_uid` above;
-   * a day's UID legs are those shares of the day's distributable alpha
-   * (emissionColumns), never these sums.
-   */
-  validator_alpha?: number | null;
-  miner_alpha?: number | null;
-  burned_alpha?: number | null;
-}
-
-export interface SubnetEmissionSplitHistory {
-  netuid: number;
-  window?: string;
-  point_count?: number;
-  points: EmissionSplitPoint[];
-}
-
-/**
  * A subnet's emission split as the chain DECLARES it (MET-7365, runtime spec
  * 497): the five fixed slots and the gamma shares, as fractions of the
- * subnet's emission. The history above is what was measured paid; this is
+ * subnet's emission. What was measured paid is /emission-recipients; this is
  * what the runtime is set to pay, owner cut included -- per subnet since
  * v497, never an assumed 18%.
  */
@@ -4930,6 +4886,8 @@ export interface SubnetAlphaPools {
   /** Null until the stake families are observed: then there are no rows. */
   pool_count: number | null;
   subnet_alpha: string | null;
+  /** The first block the subnet was seen gone at. Null while it is active. */
+  registration_ended_at_block: number | null;
   rows: AlphaPoolRow[];
 }
 
@@ -4945,7 +4903,14 @@ export interface AlphaPoolDetail {
   holders: AlphaPoolHolderRow[];
 }
 
+/** One subnet that has used a netuid. */
+export type SubnetRegistration = ApiSchema<"SubnetRegistration">;
+
 export interface AlphaPoolHistory {
+  /** The registration these epochs belong to. Null when none is recorded. */
+  registered_at_block: number | null;
+  /** Every registration of the netuid, newest first. */
+  registrations: SubnetRegistration[];
   epoch_count: number | null;
   oldest_block: number | null;
   newest_block: number | null;

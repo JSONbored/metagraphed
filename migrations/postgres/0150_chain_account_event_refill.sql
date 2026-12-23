@@ -31,6 +31,10 @@
 --   with a NULL netuid. The row takes its subnet; no column keeps the
 --   mechanism, which is index / 4096 in the args of the raw event at the same
 --   block and event index.
+-- - 43 more SubtensorModule kinds name an account and were in no decoder: the
+--   burns, the swaps of a key, a subnet's changes of owner, the reveals and
+--   commits of weights, gamma. The producer reads them from the release this
+--   is to run after, so their rows are missing from genesis to its first block.
 --
 -- Here:
 --   account_event_refill_kinds  the kinds the refill derives, the blocks it
@@ -43,9 +47,11 @@
 --                               while one differs.
 --   account_event_refill        its cursor. The range is set by its first run,
 --                               which is the operator's to schedule once the
---                               producer reads a mechanism's subnet itself:
---                               from the newest block held then, to genesis. A
---                               no-subnet row written later is above it.
+--                               producer reads a mechanism's subnet and every
+--                               kind below itself: from the newest block held
+--                               then, to genesis. What it writes later is above
+--                               it. Taking the job off the schedule stops the
+--                               refill after a slice; put back, it goes on.
 --   fill_account_event_refill   one slice of 250 blocks: it adds the rows the
 --                               index lacks and never changes one it has, but
 --                               for the netuid of a second mechanism's row.
@@ -320,12 +326,15 @@ CREATE TABLE chain.account_event_refill_kinds (
   pallet text COLLATE "C" NOT NULL,
   name text COLLATE "C" NOT NULL,
   first_block bigint NOT NULL CHECK (first_block >= 0),
-  last_block bigint NOT NULL CHECK (last_block >= first_block),
+  -- NULL: to the newest block the refill reads.
+  last_block bigint CHECK (last_block >= first_block),
   coldkey_arg text,
   hotkey_arg text,
   netuid_arg text,
   amount_arg text,
   alpha_arg text,
+  -- The netuid argument is a NetUidStorageIndex.
+  netuid_is_index boolean NOT NULL DEFAULT false,
   PRIMARY KEY (pallet, name),
   CHECK (coldkey_arg IS NOT NULL OR hotkey_arg IS NOT NULL)
 );
@@ -345,6 +354,71 @@ INSERT INTO chain.account_event_refill_kinds
   ('LimitOrders', 'OrderCancelled', 0, 9686000, 'signer|1', NULL, NULL, NULL, NULL),
   ('LimitOrders', 'LinkedOutputRecorded', 0, 9686000, 'signer|1', NULL, NULL, NULL, NULL),
   ('LimitOrders', 'OrderApproved', 0, 9686000, 'signer|1', NULL, NULL, NULL, NULL);
+
+-- The 43 kinds no decoder read before, in the roles of the pallet's Event enum
+-- and its emit sites in every tagged release from spec 121 to 602. Field names
+-- never changed within a kind; GammaSpent changed its fields at spec 493, from
+-- (netuid, coldkey, hotkey, spender, amount, reference) to (netuid, hotkey,
+-- service, amount), and is stored by name, so its names alone are asked for.
+--
+-- Two columns hold two accounts. Where both are coldkeys, the new one takes the
+-- hotkey's, as ColdkeySwapped's does. Of a move between two hotkeys the one the
+-- position is with afterwards is kept. Any further account is in the raw event
+-- alone: the destination of StakeAndHotkeyTransferred, the origin hotkey of
+-- GammaMoved, the old hotkey of HotkeySwappedOnSubnet, the new one of
+-- HotkeySwapStakeRetained, SetChildren's children, SenateAdjusted's old member,
+-- MechWeightDelegateSet's delegate, and gamma's spenders and services.
+-- An amount is kept where it is TAO or alpha the event moved. A cost, a cap, an
+-- escrow, gamma, and GammaEmissionMinted's four legs are not.
+INSERT INTO chain.account_event_refill_kinds
+  (pallet, name, first_block, coldkey_arg, hotkey_arg, netuid_arg, amount_arg, alpha_arg, netuid_is_index)
+SELECT 'SubtensorModule', v.name, 0, v.coldkey, v.hotkey, v.netuid, v.amount, v.alpha, v.is_index
+FROM (VALUES
+  ('AddStakeBurn', NULL, 'hotkey|1', 'netuid|0', 'amount|2', 'alpha|3', false),
+  ('AllBalanceUnstakedAndTransferredToNewColdkey', 'current_coldkey|0', 'new_coldkey|1', NULL, 'total_balance|2', NULL,
+    false),
+  ('AlphaBurned', '0', '1', '3', NULL, '2', false),
+  ('AlphaRecycled', '0', '1', '3', NULL, '2', false),
+  ('AutoParentDelegationEnabledSet', NULL, 'hotkey|0', NULL, NULL, NULL, false),
+  ('AutoStakeDestinationSet', 'coldkey|0', 'hotkey|2', 'netuid|1', NULL, NULL, false),
+  ('BasketRedeemed', 'coldkey|1', 'hotkey|0', NULL, 'tao|3', NULL, false),
+  ('BatchWeightsCompleted', NULL, '1', NULL, NULL, NULL, false),
+  ('ColdkeySwapAnnounced', 'who|0', NULL, NULL, NULL, NULL, false),
+  ('ColdkeySwapCleared', 'who|0', NULL, NULL, NULL, NULL, false),
+  ('ColdkeySwapDisputed', 'coldkey|0', NULL, NULL, NULL, NULL, false),
+  ('ColdkeySwapReset', 'who|0', NULL, NULL, NULL, NULL, false),
+  ('ColdkeySwapScheduled', 'old_coldkey|0', 'new_coldkey|1', NULL, NULL, NULL, false),
+  ('DissolveNetworkScheduled', 'account|0', NULL, 'netuid|1', NULL, NULL, false),
+  ('EpochTriggered', 'by|1', NULL, 'netuid|0', NULL, NULL, false),
+  ('EvmKeyAssociated', NULL, 'hotkey|1', 'netuid|0', NULL, NULL, false),
+  ('Faucet', '0', NULL, NULL, '1', NULL, false),
+  ('GammaDepositClosed', 'coldkey|1', 'hotkey|2', 'netuid|0', NULL, NULL, false),
+  ('GammaDepositDailySpendCapSet', 'coldkey|1', 'hotkey|2', 'netuid|0', NULL, NULL, false),
+  ('GammaDepositSpenderSet', 'coldkey|1', 'hotkey|2', 'netuid|0', NULL, NULL, false),
+  ('GammaEmissionMinted', 'coldkey|2', 'hotkey|3', 'netuid|0', NULL, NULL, false),
+  ('GammaMoved', 'coldkey|1', 'destination_hotkey|3', 'netuid|0', NULL, NULL, false),
+  ('GammaSpendSkipped', NULL, 'hotkey|1', 'netuid|0', NULL, NULL, false),
+  ('GammaSpent', 'coldkey', 'hotkey', 'netuid', NULL, NULL, false),
+  ('HotkeySwapStakeRetained', 'coldkey|0', 'old_hotkey|1', 'netuid|3', NULL, NULL, false),
+  ('HotkeySwappedOnSubnet', 'coldkey|0', 'new_hotkey|2', 'netuid|3', NULL, NULL, false),
+  ('LendingBuyLongLockReduced', 'coldkey|0', 'hotkey|1', 'netuid|2', NULL, 'amount|3', false),
+  ('MechWeightDelegateSet', NULL, 'hotkey|2', 'netuid|0', NULL, NULL, false),
+  ('NetworkRegistrationCancelled', 'coldkey|0', 'hotkey|1', NULL, NULL, NULL, false),
+  ('NetworkRegistrationQueued', 'coldkey|0', 'hotkey|1', NULL, NULL, NULL, false),
+  ('RejectLockedAlphaUpdated', 'coldkey|0', NULL, NULL, NULL, NULL, false),
+  ('RejectStakingHotkeyGrowthUpdated', 'coldkey|0', NULL, NULL, NULL, NULL, false),
+  ('RootClaimTypeSet', 'coldkey|0', NULL, NULL, NULL, NULL, false),
+  ('SenateAdjusted', NULL, 'new_member|1', NULL, NULL, NULL, false),
+  ('SetChildren', NULL, '0', '1', NULL, NULL, false),
+  ('StakeAndHotkeyTransferred', 'origin_coldkey|0', 'origin_hotkey|2', 'origin_netuid|4', 'amount|6', NULL, false),
+  ('SubnetOwnerChanged', 'old_coldkey|1', 'new_coldkey|2', 'netuid|0', NULL, NULL, false),
+  ('SubnetOwnerHotkeySet', NULL, '1', '0', NULL, NULL, false),
+  ('SubnetOwnerRemark', 'owner|1', NULL, 'netuid|0', NULL, NULL, false),
+  ('TransactionFeePaidWithAlpha', 'who|0', NULL, 'netuid|1', 'tao_amount|3', 'alpha_fee|2', false),
+  ('WeightsBatchRevealed', NULL, '0', '1', NULL, NULL, true),
+  ('WeightsCommitted', NULL, '0', '1', NULL, NULL, true),
+  ('WeightsRevealed', NULL, '0', '1', NULL, NULL, true)
+) AS v (name, coldkey, hotkey, netuid, amount, alpha, is_index);
 
 CREATE TABLE chain.account_event_refill (
   network_id text PRIMARY KEY REFERENCES chain.networks,
@@ -434,7 +508,7 @@ BEGIN
 
   wanted := ARRAY(SELECT k.kind FROM chain.event_kinds k
     JOIN chain.account_event_refill_kinds r ON r.pallet = k.pallet AND r.name = k.name
-    WHERE r.first_block <= high AND r.last_block >= low);
+    WHERE r.first_block <= high AND COALESCE(r.last_block, high) >= low);
   stakes := ARRAY(SELECT k.kind FROM chain.event_kinds k
     WHERE k.pallet = 'SubtensorModule' AND k.name IN ('StakeAdded', 'StakeRemoved'));
   weights := ARRAY(SELECT k.kind FROM chain.event_kinds k
@@ -445,7 +519,8 @@ BEGIN
   missed := ARRAY(
     SELECT ROW(e.block_number, e.event_index, e.extrinsic_index, e.kind,
       COALESCE(state.scale_account(state.scale_arg(e.args, r.coldkey_arg)), signer.public_key),
-      hot.key, state.scale_netuid(state.scale_arg(e.args, r.netuid_arg)),
+      hot.key, CASE WHEN r.netuid_is_index THEN chain.storage_index_netuid(state.scale_int(state.scale_arg(e.args,
+        r.netuid_arg))) ELSE state.scale_netuid(state.scale_arg(e.args, r.netuid_arg)) END,
       state.scale_int(state.scale_arg(e.args, r.amount_arg)),
       state.scale_int(state.scale_arg(e.args, r.alpha_arg)))::chain.account_event_refill_row
     FROM chain.events e
@@ -465,7 +540,7 @@ BEGIN
         AND state.scale_account(state.call_fields(x.args) -> 'hotkey') = hot.key
     ) signer ON true
     WHERE e.network_id = f.network_id AND e.block_number BETWEEN low AND high AND e.kind = ANY(wanted)
-      AND e.block_number BETWEEN r.first_block AND r.last_block
+      AND e.block_number BETWEEN r.first_block AND COALESCE(r.last_block, high)
       AND NOT EXISTS (SELECT FROM chain.account_events h
         WHERE h.network_id = e.network_id AND h.block_number = e.block_number AND h.event_index = e.event_index
           AND h.block_number BETWEEN low AND high)
