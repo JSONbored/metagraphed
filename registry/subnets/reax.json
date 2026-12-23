@@ -1,0 +1,50 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "REAX",
+  "netuid": 92,
+  "registered_at_block": 9247819,
+  "schema_version": 1,
+  "slug": "sn-92",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-92-reax-subnet-api",
+      "kind": "subnet-api",
+      "name": "Decision Models network status",
+      "notes": "Live SN92 routing status: eligible providers and routed answers. REAX names Decision Models as its customer-facing API.",
+      "provider": "reax",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://reax.co/llms.txt",
+        "https://decisionmodels.io/openapi.json"
+      ],
+      "url": "https://api.decisionmodels.io/v1/network/status"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-92-reax-data-artifact",
+      "kind": "data-artifact",
+      "name": "REAX miner leaderboard data",
+      "notes": "Live scores, correctness, availability and latency per miner, listed by REAX as live data (JSON).",
+      "provider": "reax",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": ["https://reax.co/llms.txt"],
+      "url": "https://reax.co/data/miners/latest.json"
+    }
+  ]
+}
