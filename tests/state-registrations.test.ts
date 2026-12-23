@@ -395,6 +395,23 @@ describe("the history walk", () => {
     assert.deepEqual(await rows(), settled);
   });
 
+  test("a subnet that left and came back under no value has two registrations", async () => {
+    // Subnet 11's own blocks, before the chain kept a registration block.
+    await covered(0, 3_000_000);
+    await subnets(1_900_000, subnet(11, 1_404_224));
+    await walk(2_000_000, [
+      { ...subnet(11, 0), ...span(518_104, 518_144) },
+      { ...subnet(11, 0), ...span(518_355, 1_404_225) },
+      { ...subnet(11, 1_404_224), ...span(1_404_225, null) },
+    ]);
+    assert.deepEqual(await rows(), [
+      [11, 518_104, 518_144, 518_104, 0],
+      [11, 518_355, 1_404_225, 518_355, 0],
+      [11, 1_404_225, 1_900_000, 518_355, 1_404_224],
+      [11, 1_900_000, null, 518_355, 1_404_224],
+    ]);
+  });
+
   test("a subnet held from the walk's first block keeps the value it had", async () => {
     await subnets(1000, subnet(1, 50));
     await walk(
@@ -435,18 +452,20 @@ describe("migration 0148", () => {
   const FORWARD = 9_000_000;
   /** The rows as they were stored: [netuid, from, to, registered, owner]. */
   const STORED: [number, number, number | null, number, number][] = [
-    [0, 900, FORWARD, 0, 1],
+    [0, 1_404_225, FORWARD, 0, 1],
     [0, FORWARD, null, 0, 1],
-    [1, 1000, 1_404_225, 0, 1],
+    [1, 172_898, 1_404_225, 0, 1],
     [1, 1_404_225, 2_000_000, 1_404_225, 2],
     [1, 2_000_000, FORWARD, 1_497_824, 3],
     [1, FORWARD, null, 1_497_824, 4],
     [3, 0, 1_455_499, 0, 1],
     [3, 1_455_663, null, 1_455_663, 5],
-    [11, 1000, 1_404_225, 0, 1],
+    // Removed at 518,144 and added again 211 blocks later.
+    [11, 518_104, 518_144, 0, 1],
+    [11, 518_355, 1_404_225, 0, 1],
     [11, 1_404_225, 2_138_768, 1_404_224, 2],
     [11, 2_138_768, null, 2_138_768, 6],
-    [21, 1000, 1_404_225, 0, 1],
+    [21, 806_187, 1_404_225, 0, 1],
     [21, 1_647_799, null, 1_647_799, 7],
     // Not one of the five: its rows never change.
     [64, 0, 3_000_000, 0, 8],
@@ -472,11 +491,16 @@ describe("migration 0148", () => {
         ],
       );
     for (const [netuid, block] of [
+      [1, 172_898],
+      [11, 518_104],
+      [11, 518_355],
+      [21, 806_187],
       [3, 1_455_663],
       [11, 2_138_768],
       [21, 1_647_799],
     ])
       await event(block!, "NetworkAdded", [[netuid], 1]);
+    await event(518_144, "NetworkRemoved", [11]);
     await event(3_000_000, "NetworkRemoved", [[64]]);
     await covered(0, FORWARD);
     await db.query(
@@ -496,6 +520,24 @@ describe("migration 0148", () => {
       ),
     );
 
+  const corrected = [
+    [0, 1_404_225, FORWARD, 1_404_225, 0],
+    [0, FORWARD, null, 1_404_225, 0],
+    [1, 172_898, 1_404_225, 172_898, 0],
+    [1, 1_404_225, 2_000_000, 172_898, 1_404_225],
+    [1, 2_000_000, FORWARD, 172_898, 1_497_824],
+    [1, FORWARD, null, 172_898, 1_497_824],
+    [3, 0, 1_455_499, 0, null],
+    [3, 1_455_663, null, 1_455_663, null],
+    [11, 518_104, 518_144, 518_104, 0],
+    [11, 518_355, 1_404_225, 518_355, 0],
+    [11, 1_404_225, 2_138_768, 518_355, 1_404_224],
+    [11, 2_138_768, null, 2_138_768, null],
+    [21, 806_187, 1_404_225, 806_187, 0],
+    [21, 1_647_799, null, 1_647_799, null],
+    [64, 0, 3_000_000, 0, null],
+  ];
+
   test("corrects the five netuids once, and names what it leaves alone", async () => {
     await seed();
     const before = await all();
@@ -503,22 +545,6 @@ describe("migration 0148", () => {
     await apply((message) => void notices.push(message));
     // Owners, tokens and ranges are as they were.
     assert.deepEqual(await all(), before);
-    const corrected = [
-      [0, 900, FORWARD, 900, 0],
-      [0, FORWARD, null, 900, 0],
-      [1, 1000, 1_404_225, 1000, 0],
-      [1, 1_404_225, 2_000_000, 1000, 1_404_225],
-      [1, 2_000_000, FORWARD, 1000, 1_497_824],
-      [1, FORWARD, null, 1000, 1_497_824],
-      [3, 0, 1_455_499, 0, null],
-      [3, 1_455_663, null, 1_455_663, null],
-      [11, 1000, 1_404_225, 1000, 0],
-      [11, 1_404_225, 2_138_768, 1000, 1_404_224],
-      [11, 2_138_768, null, 2_138_768, null],
-      [21, 1000, 1_404_225, 1000, 0],
-      [21, 1_647_799, null, 1_647_799, null],
-      [64, 0, 3_000_000, 0, null],
-    ];
     assert.deepEqual(await rows(), corrected);
     assert.deepEqual(notices, [
       "subnet 21: no NetworkRemoved event at block 1404225; left as it is",
@@ -529,14 +555,55 @@ describe("migration 0148", () => {
       new URL(`../migrations/postgres/${REWRITES}`, import.meta.url),
       "utf8",
     );
-    await db.exec(sql.slice(sql.indexOf("UPDATE state.subnets")));
+    await db.exec(sql.slice(sql.indexOf("INSERT INTO state.subnets")));
     assert.deepEqual(await rows(), corrected);
-    assert.deepEqual(await lifecycle(1), [["registered", 1000]]);
+    assert.deepEqual(await lifecycle(1), [["registered", 172_898]]);
     assert.deepEqual(await lifecycle(11), [
-      ["registered", 1000],
+      ["registered", 518_104],
+      ["deregistered", 518_144],
+      ["registered", 518_355],
       ["deregistered", 2_138_768],
       ["registered", 2_138_768],
     ]);
+  });
+
+  test("a row of subnet 11 across the blocks it was gone becomes two", async () => {
+    await seed();
+    const before = await all();
+    await db.exec(
+      "DELETE FROM state.subnets WHERE netuid = 11 AND valid_from = 518355; " +
+        "UPDATE state.subnets SET valid_to = 1404225 WHERE netuid = 11 AND valid_from = 518104",
+    );
+    await apply();
+    assert.deepEqual(await rows(), corrected);
+    assert.deepEqual(await all(), before);
+  });
+
+  test("changes nothing where the first registrations are not where the events put them", async () => {
+    await seed();
+    await db.exec(
+      "UPDATE state.subnets SET valid_from = 172900 WHERE netuid = 1 AND valid_from = 172898",
+    );
+    await assert.rejects(
+      apply(),
+      /first held at \{1404225,172900,0,518104,806187\}, not where they began; nothing is changed/,
+    );
+    await db.exec(
+      "UPDATE state.subnets SET valid_from = 172898 WHERE netuid = 1 AND valid_from = 172900; " +
+        "UPDATE state.subnets SET valid_from = 518300 WHERE netuid = 11 AND valid_from = 518355",
+    );
+    await assert.rejects(
+      apply(),
+      /subnet 11 fit neither one registration nor two around block 518144; nothing is changed/,
+    );
+    await db.exec(
+      "UPDATE state.subnets SET valid_from = 518355 WHERE netuid = 11 AND valid_from = 518300; " +
+        "DELETE FROM chain.events WHERE block_number = 518144",
+    );
+    await assert.rejects(
+      apply(),
+      /subnet 11 has no NetworkRemoved event at block 518144; nothing is changed/,
+    );
   });
 
   test("changes nothing where the rows or the events are not whole, or name a rewrite", async () => {
