@@ -12,7 +12,15 @@ import {
 
 type Sample = ApiSchema<"PoolPerformanceSample">;
 type Performance = ApiSchema<"PoolPerformance">;
-type Subject = { hotkey: string; netuid: number; block: number | null };
+type Subject = {
+  hotkey: string;
+  netuid: number;
+  block: number | null;
+  /** An earlier registration of the netuid. Null reads the newest. */
+  registration?: number | null;
+  /** The subnet no longer exists, so nothing can be sold on it. */
+  gone?: boolean;
+};
 const control =
   "mg-focus-ring min-h-11 rounded border border-rule-strong px-3 text-13 hover:bg-layer";
 export const reasons: Record<string, string> = {
@@ -218,8 +226,8 @@ function CurrentExit({ netuid }: { netuid: number }) {
   );
 }
 
-function Returns({ netuid, hotkey, block }: Subject) {
-  const result = useQuery(poolPerformanceQuery(netuid, hotkey, block));
+function Returns({ netuid, hotkey, block, registration = null, gone = false }: Subject) {
+  const result = useQuery(poolPerformanceQuery(netuid, hotkey, block, registration));
   return (
     <section
       aria-label={`SN${netuid} delegation returns`}
@@ -243,7 +251,7 @@ function Returns({ netuid, hotkey, block }: Subject) {
       ) : (
         <Breakdown data={result.data} />
       )}
-      <CurrentExit netuid={netuid} />
+      {gone ? null : <CurrentExit netuid={netuid} />}
     </section>
   );
 }

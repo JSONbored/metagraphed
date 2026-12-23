@@ -23,6 +23,7 @@ import type {
   SubnetServices,
   SubnetSwapState,
   SubnetPoolSample,
+  SubnetRegistration,
   SubnetWeightDelegates,
   SubnetWeightSimilarity,
   SwapQuote,
@@ -38,6 +39,42 @@ import {
   formatSignedAmount,
 } from "@/lib/metagraphed/format";
 import { parseUnsignedDecimal, u64f64ToNumber, UNITS_PER_WHOLE } from "@/lib/metagraphed/units";
+
+/** A registration in the netuid's list of them. */
+export function registrationLabel({ registered_at_block, ended_at_block }: SubnetRegistration) {
+  const from = formatNumber(registered_at_block);
+  return ended_at_block === null
+    ? `From block ${from} · current`
+    : `Blocks ${from} to ${formatNumber(ended_at_block)} · gone`;
+}
+
+/** What to say of a registration that ended. Null while the subnet exists. */
+export function goneNote(
+  netuid: number,
+  { registered_at_block, ended_at_block }: SubnetRegistration,
+  newest: SubnetRegistration,
+): string | null {
+  if (ended_at_block === null) return null;
+  const gone = `gone by block ${formatNumber(ended_at_block)}`;
+  return registered_at_block === newest.registered_at_block
+    ? `SN${netuid} no longer exists. It was ${gone}. This is what was recorded of it.`
+    : `This is an earlier subnet that used netuid ${netuid}. It was registered at block ${formatNumber(registered_at_block)} and ${gone}. The subnet registered at block ${formatNumber(newest.registered_at_block)} is a different one.`;
+}
+
+/** Epochs can be a day apart and are read hourly, so a new subnet's first one
+ * can be this far behind its registration. */
+const FIRST_EPOCH_BLOCKS = 7_500;
+
+/** What a pool history's first record is: where the registration starts, or
+ * only where the record does. Both blocks are given, so a reader can judge. */
+export function historyStart(registered: number | null, oldest: number): string {
+  const first = `first recorded epoch, at block ${formatNumber(oldest)}`;
+  if (registered === null) return `Start of what is recorded: the ${first}.`;
+  const after = `${formatNumber(oldest - registered)} blocks after it was registered at block ${formatNumber(registered)}`;
+  return oldest - registered <= FIRST_EPOCH_BLOCKS
+    ? `Start of this registration: its ${first}, is ${after}.`
+    : `Start of what is recorded, not of this registration: the ${first}, is ${after}.`;
+}
 
 export type Window = "7d" | "30d" | "90d";
 

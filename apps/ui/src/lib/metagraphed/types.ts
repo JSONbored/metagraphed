@@ -4930,6 +4930,8 @@ export interface SubnetAlphaPools {
   /** Null until the stake families are observed: then there are no rows. */
   pool_count: number | null;
   subnet_alpha: string | null;
+  /** The first block the subnet was seen gone at. Null while it is active. */
+  registration_ended_at_block: number | null;
   rows: AlphaPoolRow[];
 }
 
@@ -4945,7 +4947,14 @@ export interface AlphaPoolDetail {
   holders: AlphaPoolHolderRow[];
 }
 
+/** One subnet that has used a netuid. */
+export type SubnetRegistration = ApiSchema<"SubnetRegistration">;
+
 export interface AlphaPoolHistory {
+  /** The registration these epochs belong to. Null when none is recorded. */
+  registered_at_block: number | null;
+  /** Every registration of the netuid, newest first. */
+  registrations: SubnetRegistration[];
   epoch_count: number | null;
   oldest_block: number | null;
   newest_block: number | null;

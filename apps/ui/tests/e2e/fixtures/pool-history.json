@@ -1,0 +1,170 @@
+{
+  "7": {
+    "hotkey": "5D9jTyxtJNjKyNFfgaS5BRqQ4medQHA2F77merBjq82xX3Az",
+    "oldest_block": 9620100,
+    "newest_block": 9785090,
+    "registrations": [
+      { "registered_at_block": 9568319, "ended_at_block": null },
+      { "registered_at_block": 2627691, "ended_at_block": 9568298 },
+      { "registered_at_block": 1470064, "ended_at_block": 2627691 }
+    ],
+    "latest": [
+      {
+        "block_number": 9785090,
+        "epoch_block": 9785032,
+        "captured_at": "2026-12-23T11:32:12.000Z",
+        "alpha": "46329542974299",
+        "shares": "43764706065691.1949505",
+        "alpha_per_share": 1.0586051441716062
+      },
+      {
+        "block_number": 9784790,
+        "epoch_block": 9784672,
+        "captured_at": "2026-12-23T10:32:12.000Z",
+        "alpha": "46220495720227",
+        "shares": "43662505063810.0268701",
+        "alpha_per_share": 1.058585522124272
+      },
+      {
+        "block_number": 9784407,
+        "epoch_block": 9784312,
+        "captured_at": "2026-12-23T09:15:36.001Z",
+        "alpha": "46111463389457",
+        "shares": "43560304727624.3279408",
+        "alpha_per_share": 1.0585661344149142
+      },
+      {
+        "block_number": 9784230,
+        "epoch_block": 9783952,
+        "captured_at": "2026-12-23T08:40:12.000Z",
+        "alpha": "46002445248022",
+        "shares": "43458104953751.2809727",
+        "alpha_per_share": 1.0585469683268158
+      },
+      {
+        "block_number": 9783627,
+        "epoch_block": 9783592,
+        "captured_at": "2026-12-23T06:39:36.000Z",
+        "alpha": "45893443760968",
+        "shares": "43355906187363.9428126",
+        "alpha_per_share": 1.058528071415184
+      },
+      {
+        "block_number": 9783325,
+        "epoch_block": 9783232,
+        "captured_at": "2026-12-23T05:39:12.001Z",
+        "alpha": "45784459016190",
+        "shares": "43253708469716.489652",
+        "alpha_per_share": 1.0585094466118525
+      },
+      {
+        "block_number": 9783023,
+        "epoch_block": 9782872,
+        "captured_at": "2026-12-23T04:38:48.000Z",
+        "alpha": "45675489103975",
+        "shares": "43151511499002.0410253",
+        "alpha_per_share": 1.0584910589987406
+      },
+      {
+        "block_number": 9782721,
+        "epoch_block": 9782512,
+        "captured_at": "2026-12-23T03:38:24.000Z",
+        "alpha": "45566517548927",
+        "shares": "43049312466352.0471919",
+        "alpha_per_share": 1.0584725966191082
+      }
+    ],
+    "first": [
+      {
+        "block_number": 9620100,
+        "epoch_block": 9619792,
+        "captured_at": "2026-11-30T13:27:48.000Z",
+        "alpha": "5653027717350",
+        "shares": "5612903843439.84317721",
+        "alpha_per_share": 1.0071485054847416
+      }
+    ]
+  },
+  "141": {
+    "hotkey": "5EWw6X77PsZHgio1VJT8PNjkuDMCn1Z4DZ2SXiABctMuKaqH",
+    "oldest_block": 9758857,
+    "newest_block": 9785090,
+    "registrations": [{ "registered_at_block": 9758504, "ended_at_block": null }],
+    "latest": [
+      {
+        "block_number": 9785090,
+        "epoch_block": 9785003,
+        "captured_at": "2026-12-23T11:32:12.000Z",
+        "alpha": "31004461397798",
+        "shares": "30573882404168.9416306",
+        "alpha_per_share": 1.0140832292064532
+      },
+      {
+        "block_number": 9784790,
+        "epoch_block": 9784643,
+        "captured_at": "2026-12-23T10:32:12.000Z",
+        "alpha": "30932620790980",
+        "shares": "30508721842447.2158646",
+        "alpha_per_share": 1.0138943529237927
+      },
+      {
+        "block_number": 9784490,
+        "epoch_block": 9784283,
+        "captured_at": "2026-12-23T09:32:12.000Z",
+        "alpha": "30860796970262",
+        "shares": "30443552123479.3805245",
+        "alpha_per_share": 1.0137055244108923
+      },
+      {
+        "block_number": 9784192,
+        "epoch_block": 9783923,
+        "captured_at": "2026-12-23T08:32:36.000Z",
+        "alpha": "30788990029534",
+        "shares": "30378373263772.0616489",
+        "alpha_per_share": 1.0135167463444008
+      },
+      {
+        "block_number": 9783895,
+        "epoch_block": 9783563,
+        "captured_at": "2026-12-23T07:33:12.000Z",
+        "alpha": "30657424177556",
+        "shares": "30254185005727.0068144",
+        "alpha_per_share": 1.013328376611456
+      },
+      {
+        "block_number": 9783499,
+        "epoch_block": 9783203,
+        "captured_at": "2026-12-23T06:14:00.000Z",
+        "alpha": "30504905935696",
+        "shares": "30109297164936.9204518",
+        "alpha_per_share": 1.0131390901817454
+      },
+      {
+        "block_number": 9783202,
+        "epoch_block": 9782843,
+        "captured_at": "2026-12-23T05:14:36.000Z",
+        "alpha": "30410037541931",
+        "shares": "30021256768458.7591715",
+        "alpha_per_share": 1.0129501831475858
+      },
+      {
+        "block_number": 9782806,
+        "epoch_block": 9782483,
+        "captured_at": "2026-12-23T03:55:24.000Z",
+        "alpha": "30297873870552",
+        "shares": "29916092241116.1164714",
+        "alpha_per_share": 1.0127617479702502
+      }
+    ],
+    "first": [
+      {
+        "block_number": 9758857,
+        "epoch_block": 9758723,
+        "captured_at": "2026-12-19T20:05:36.000Z",
+        "alpha": "23742059719252",
+        "shares": "23740538953189",
+        "alpha_per_share": 1.0000640577733302
+      }
+    ]
+  }
+}

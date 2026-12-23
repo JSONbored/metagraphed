@@ -8,6 +8,9 @@ import type {
   SwapQuote,
 } from "@/lib/metagraphed/types";
 import {
+  goneNote,
+  historyStart,
+  registrationLabel,
   emissionSplitEmptyReason,
   sectionEmpty,
   openingLabel,
@@ -908,5 +911,37 @@ describe("emissionSplitEmptyReason (#12026)", () => {
 
   it("reports an empty window for any other subnet", () => {
     expect(emissionSplitEmptyReason(19)).toBe("No emission recorded in this window.");
+  });
+});
+
+describe("a reused netuid's pool history (#14493)", () => {
+  const current = { registered_at_block: 9_568_319, ended_at_block: null };
+  const earlier = { registered_at_block: 2_627_691, ended_at_block: 9_568_298 };
+
+  it("names each registration by its blocks and whether it still exists", () => {
+    expect(registrationLabel(current)).toBe("From block 9,568,319 · current");
+    expect(registrationLabel(earlier)).toBe("Blocks 2,627,691 to 9,568,298 · gone");
+  });
+
+  it("says a subnet is gone, and that an earlier one is not the current one", () => {
+    expect(goneNote(7, current, current)).toBeNull();
+    expect(goneNote(7, earlier, earlier)).toBe(
+      "SN7 no longer exists. It was gone by block 9,568,298. This is what was recorded of it.",
+    );
+    expect(goneNote(7, earlier, current)).toBe(
+      "This is an earlier subnet that used netuid 7. It was registered at block 2,627,691 and gone by block 9,568,298. The subnet registered at block 9,568,319 is a different one.",
+    );
+  });
+
+  it("calls the first record the registration's start only when it is near it", () => {
+    expect(historyStart(9_728_335, 9_733_659)).toBe(
+      "Start of this registration: its first recorded epoch, at block 9,733,659, is 5,324 blocks after it was registered at block 9,728,335.",
+    );
+    expect(historyStart(9_568_319, 9_620_100)).toBe(
+      "Start of what is recorded, not of this registration: the first recorded epoch, at block 9,620,100, is 51,781 blocks after it was registered at block 9,568,319.",
+    );
+    expect(historyStart(null, 9_620_100)).toBe(
+      "Start of what is recorded: the first recorded epoch, at block 9,620,100.",
+    );
   });
 });
