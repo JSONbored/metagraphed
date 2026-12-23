@@ -247,17 +247,18 @@ describe("native HTTP boundary", () => {
     // A proxy's one pooled connection, never idle for long.
     const agent = new Agent({ keepAlive: true, maxSockets: 1 });
     const get = (path: string) =>
-      new Promise<{ reused: boolean; connection: string | undefined }>(
+      new Promise<{ port: number; connection: string | undefined }>(
         (resolve, reject) => {
-          const request = httpRequest(`${url}${path}`, { agent }, (response) =>
-            response.resume().once("end", () =>
-              resolve({
-                reused: request.reusedSocket,
-                connection: response.headers.connection,
-              }),
-            ),
-          );
-          request.once("error", reject).end();
+          httpRequest(`${url}${path}`, { agent }, (response) => {
+            const port = response.socket.localPort!;
+            response
+              .resume()
+              .once("end", () =>
+                resolve({ port, connection: response.headers.connection }),
+              );
+          })
+            .once("error", reject)
+            .end();
         },
       );
     try {
@@ -266,8 +267,9 @@ describe("native HTTP boundary", () => {
       const closing = server.close();
       const next = get("/next");
       release();
-      assert.equal((await slow).connection, "keep-alive");
-      assert.deepEqual(await next, { reused: true, connection: "close" });
+      const { port, connection } = await slow;
+      assert.equal(connection, "keep-alive");
+      assert.deepEqual(await next, { port, connection: "close" });
       await closing;
       await assert.rejects(get("/refused"), /ECONNREFUSED/);
     } finally {
