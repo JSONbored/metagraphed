@@ -34,8 +34,11 @@ export async function createStrictGzipNativeFixture() {
   try {
     // Load installed packages only after host-side refusal is installed.
     const { build } = await import("esbuild");
-    const { Miniflare, Response: MiniflareResponse } =
-      await import("miniflare");
+    const {
+      convertV4MiniflareOptions,
+      Miniflare,
+      Response: MiniflareResponse,
+    } = await import("miniflare");
     const require = createRequire(import.meta.url);
     const requireMiniflare = createRequire(
       require.resolve("miniflare/package.json"),
@@ -46,8 +49,8 @@ export async function createStrictGzipNativeFixture() {
       esbuild: require("esbuild/package.json").version,
     };
     assert.deepEqual(versions, {
-      miniflare: "5.20260730.0-alpha",
-      workerd: "1.20260730.1",
+      miniflare: "5.20261216.0",
+      workerd: "1.20261216.1",
       esbuild: "0.28.2",
     });
     const sourcePath = fileURLToPath(
@@ -114,19 +117,21 @@ export async function createStrictGzipNativeFixture() {
       versions,
       inputs,
     };
-    runtime = new Miniflare({
-      modules: true,
-      script: bundle.outputFiles[0]!.text,
-      compatibilityDate: proof.compatibility_date,
-      compatibilityFlags: proof.compatibility_flags,
-      host: "127.0.0.1",
-      port: 0,
-      cf: false,
-      outboundService(request: { url: string }) {
-        outbound.push(request.url);
-        return new MiniflareResponse(null, { status: 502 });
-      },
-    });
+    runtime = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: bundle.outputFiles[0]!.text,
+        compatibilityDate: proof.compatibility_date,
+        compatibilityFlags: proof.compatibility_flags,
+        host: "127.0.0.1",
+        port: 0,
+        cf: false,
+        outboundService(request: { url: string }) {
+          outbound.push(request.url);
+          return new MiniflareResponse(null, { status: 502 });
+        },
+      }),
+    );
     await runtime.ready;
     assert.deepEqual(guard.denied, []);
     return {

@@ -7,6 +7,7 @@ import path from "node:path";
 export default defineConfig({
   test: {
     environment: "node",
+    clearMocks: false,
     // .test.tsx alongside .test.ts -- a handful of tests render pure
     // JSX (context/wrapper components) via react-dom/server's
     // renderToStaticMarkup, which needs no DOM. Still no jsdom/testing-

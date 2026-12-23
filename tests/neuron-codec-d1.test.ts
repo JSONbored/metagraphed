@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { afterAll, beforeAll, test } from "vitest";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
+const runtime = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    script: "export default {fetch(){return new Response('fixture')}}",
+    compatibilityDate: "2026-06-06",
+    d1Databases: ["DB"],
+  }),
+);
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 1024 });
 let db: D1Database;
 beforeAll(async () => {

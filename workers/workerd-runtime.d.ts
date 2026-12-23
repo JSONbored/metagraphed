@@ -3,6 +3,10 @@
 // date 2026-06-06 with global_fetch_strictly_public and nodejs_compat), as
 // `wrangler types` emitted them. The application's Env is hand-owned in
 // workers/native-env.d.ts; nothing regenerates this file.
+// One hand edit: URLSearchParams returns IteratorObject, as Node's does. A
+// dependency's types load lib.esnext.disposable, which makes every built-in
+// iterator disposable, and Node's fs and url functions then refuse a URL whose
+// search parameters return a plain IterableIterator.
 /*! *****************************************************************************
 Copyright (c) Cloudflare. All rights reserved.
 Copyright (c) Microsoft Corporation. All rights reserved.
@@ -3030,19 +3034,19 @@ declare class URLSearchParams {
      * [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/sort)
      */
     sort(): void;
-    entries(): IterableIterator<[
+    entries(): IteratorObject<[
         key: string,
         value: string
-    ]>;
-    keys(): IterableIterator<string>;
-    values(): IterableIterator<string>;
+    ], BuiltinIteratorReturn>;
+    keys(): IteratorObject<string, BuiltinIteratorReturn>;
+    values(): IteratorObject<string, BuiltinIteratorReturn>;
     forEach<This = unknown>(callback: (this: This, value: string, key: string, parent: URLSearchParams) => void, thisArg?: This): void;
     /*function toString() { [native code] }*/
     toString(): string;
-    [Symbol.iterator](): IterableIterator<[
+    [Symbol.iterator](): IteratorObject<[
         key: string,
         value: string
-    ]>;
+    ], BuiltinIteratorReturn>;
 }
 /**
  * The **`URLPattern`** interface of the URL Pattern API matches URLs or parts of URLs against a pattern. The pattern can contain capturing groups that extract parts of the matched URL.

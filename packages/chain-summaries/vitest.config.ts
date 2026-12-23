@@ -6,6 +6,7 @@ import path from "node:path";
 export default defineConfig({
   test: {
     environment: "node",
+    clearMocks: false,
     include: ["src/**/*.test.ts"],
   },
   resolve: {

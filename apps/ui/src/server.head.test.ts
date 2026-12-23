@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { appendHtmlHead, MAX_HTML_HEAD_BYTES } from "./lib/html-head";
 import server from "./server";
 
@@ -11,24 +11,26 @@ vi.mock("@tanstack/react-start/server", () => ({
 
 let cloudflare: Miniflare;
 beforeAll(() => {
-  cloudflare = new Miniflare({
-    modules: true,
-    compatibilityDate: "2026-07-30",
-    cf: false,
-    script: `export default {
-      async fetch(request) {
-        const { html, additions } = await request.json();
-        return new HTMLRewriter().on("head", {
-          element(element) {
-            for (const content of additions) element.append(content, { html: true });
-          }
-        }).transform(new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } }));
-      }
-    };`,
-    outboundService() {
-      throw new Error("Fixture attempted an origin request");
-    },
-  });
+  cloudflare = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      compatibilityDate: "2026-07-30",
+      cf: false,
+      script: `export default {
+        async fetch(request) {
+          const { html, additions } = await request.json();
+          return new HTMLRewriter().on("head", {
+            element(element) {
+              for (const content of additions) element.append(content, { html: true });
+            }
+          }).transform(new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } }));
+        }
+      };`,
+      outboundService() {
+        throw new Error("Fixture attempted an origin request");
+      },
+    }),
+  );
 });
 afterAll(async () => cloudflare.dispose());
 afterEach(() => vi.unstubAllGlobals());

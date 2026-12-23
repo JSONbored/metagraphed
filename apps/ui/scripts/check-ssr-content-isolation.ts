@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { init, parse } from "es-module-lexer";
+import { init, parse } from "es-module-lexer/minimal";
 
 interface ModuleImport {
   dynamic: boolean;
@@ -13,7 +13,6 @@ const uiRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // The native node-server build (`build:native`, and the stubbed rebuild the
 // e2e job serves): the same bundle the application image ships.
 const serverRoot = resolve(uiRoot, "dist/native/server");
-const ssrEntry = resolve(serverRoot, "_ssr/index.mjs");
 
 function fail(message: string): never {
   console.error(`::error::${message}`);
@@ -78,6 +77,13 @@ function gzipKilobytes(file: string): number {
 
 await init;
 
+// The bundler names the SSR service's chunk (`index` before Rollup 4.71, `ssr`
+// since), so follow the server's own import of it.
+const ssrEntry = dynamicImport(
+  resolve(serverRoot, "index.mjs"),
+  /^\.\/_ssr\/(?:index|ssr)\.mjs$/,
+  "SSR service",
+);
 const serverEntry = dynamicImport(ssrEntry, /^\.\/server-.*\.mjs$/, "server entry");
 const router = dynamicImport(serverEntry, /^\.\/router-.*\.mjs$/, "router");
 const routerGraph = staticGraph(router);
