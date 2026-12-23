@@ -212,10 +212,14 @@ const confirm = async (source: typeof chain) => {
 const open = (source: typeof chain) =>
   readSubnetOpenings(source, 7, read(registrations()));
 const evidence = (source: typeof chain) =>
-  registrationEvidence(source as never, source as never, {
-    family: "subnet-history",
-    subnets: registrations().map((one) => ({ ...one, netuid: 7 })),
-  } as never);
+  registrationEvidence(
+    source as never,
+    source as never,
+    {
+      family: "subnet-history",
+      subnets: registrations().map((one) => ({ ...one, netuid: 7 })),
+    } as never,
+  );
 
 type PlanNode = { "Relation Name"?: string; Plans?: PlanNode[] };
 /** The partitions of the events a statement's plan holds, by number. */
