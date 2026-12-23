@@ -1,0 +1,51 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Carbon",
+  "netuid": 116,
+  "registered_at_block": 9210632,
+  "schema_version": 1,
+  "slug": "sn-116",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-116-carbon-subnet-api",
+      "kind": "subnet-api",
+      "name": "Carbon coldplate challenge intake",
+      "notes": "Public intake state of the CoWoS coldplate challenge 1.1. Each challenge version has its own host, listed in the starter kits.",
+      "provider": "carbon",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/carbonphysicsai/Carbon/blob/d4a353fcbde3d786117dbd24f9e44ef28510aa48/kits/README.md"
+      ],
+      "url": "https://cowos-1-1.carbonphysics.ai/carbon/v1/construction/intake"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-116-carbon-data-artifact",
+      "kind": "data-artifact",
+      "name": "Carbon leaderboard index",
+      "notes": "Index of the live boards, one entry per challenge version and device class.",
+      "provider": "carbon",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/carbonphysicsai/Carbon/blob/d4a353fcbde3d786117dbd24f9e44ef28510aa48/carbon/dashboard/README.md"
+      ],
+      "url": "https://dashboard.carbonphysics.ai/data/index.json"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/carbonphysicsai",
+  "id": "carbon",
+  "kind": "subnet-team",
+  "name": "Carbon",
+  "public_notes": "Team behind SN116 Carbon, physics AI for engineering simulation.",
+  "schema_version": 1,
+  "website_url": "https://carbonphysics.ai/"
+}
