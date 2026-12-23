@@ -64,6 +64,12 @@ test("artifact build is deterministic (byte-identical across rebuilds)", () => {
       stdio: "pipe",
     });
   try {
+    // The build reconciles public/metagraph/schemas/index.json in place, and a
+    // PR that adds an openapi surface must not commit that file. Its seed is
+    // then one surface behind, so the first build's changelog lists it as
+    // modified and the next build's does not. Settle the seed once, then
+    // compare two builds that start from the same public tree.
+    runBuild();
     runBuild();
     const firstDigest = digestArtifactTree(harness.r2StagingRoot);
 
