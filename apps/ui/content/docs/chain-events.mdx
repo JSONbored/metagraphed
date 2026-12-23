@@ -1,34 +1,26 @@
 ---
 title: Chain events reference
-description: How GET /api/v1/chain-events, /chain-events/stats, and /blocks/{n}/chain-events serve the lakehouse deep-history all-events tier — params, response shapes, curl examples, how they differ from the curated event feeds, and what a cold tier returns.
+description: How GET /api/v1/chain-events, /chain-events/stats, and /blocks/{n}/chain-events serve every event the chain has emitted, from genesis to the head — params, response shapes, curl examples, how they differ from the curated event feeds, and what you get when a route can't answer.
 ---
 
-The deep-history all-events tier — every raw `pallet.method` event on the chain, read from the `chain.chain_events` lakehouse table over R2 SQL. This page covers the three `/chain-events` routes, how they differ from the other two "events" surfaces, and what you get back when the tier can't answer.
+Every raw `pallet.method` event on the chain, from genesis to the newest indexed block. This page covers the three `/chain-events` routes, how they differ from the other two "events" surfaces, and what you get back when they can't answer.
 
 ## Three "events" surfaces — pick the right one
 
-Metagraphed exposes three unrelated things named "events." They don't share a store, a shape, or a purpose.
+Metagraphed exposes three unrelated things named "events." They don't share a shape or a purpose.
 
-| Route                                                                 | Store                              | Real-time?                                                       | What it returns                                                                                                                                                                                                                                     |
-| --------------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/events`                                                  | R2 artifact + KV pointer           | SSE, poll-on-reconnect                                           | Not chain data. A thin change feed over the _registry's own publish snapshot_ (build pointer + changelog) — one `snapshot` SSE event per (re)connect, 5-minute suggested retry. Answers "did the site's content change," not "did the chain move."  |
-| `GET /api/v1/subnets/{netuid}/events`                                 | Lakehouse — `chain.account_events` | Near-real-time (cache: short)                                    | Curated, decoded events for one subnet: a fixed allowlist of "interesting" kinds (Transfer, NetworkAdded, StakeAdded/Removed, …), attributed to the account(s) involved. Originated on D1, spent a period on Postgres, and now reads the lakehouse. |
-| `GET /api/v1/chain-events` (+ `/stats`, + `/blocks/{n}/chain-events`) | Lakehouse — `chain.chain_events`   | Near-real-time (cache: short), degraded empty if it can't answer | The raw deep-history all-events tier documented on this page: every `pallet.method` event, no kind filtering, no account attribution. Never had a D1-era equivalent.                                                                                |
+| Route                                                                 | Source                                | Real-time?                    | What it returns                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------------- | ------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/events`                                                  | The registry's published snapshot     | SSE, poll-on-reconnect        | Not chain data. A thin change feed over the _registry's own publish snapshot_ (build pointer + changelog) — one `snapshot` SSE event per (re)connect, 5-minute suggested retry. Answers "did the site's content change," not "did the chain move." |
+| `GET /api/v1/subnets/{netuid}/events`                                 | Our index of chain events, by account | Near-real-time (cache: short) | Curated, decoded events for one subnet: a fixed allowlist of "interesting" kinds (Transfer, NetworkAdded, StakeAdded/Removed, …), attributed to the account(s) involved.                                                                           |
+| `GET /api/v1/chain-events` (+ `/stats`, + `/blocks/{n}/chain-events`) | Our index of chain events, complete   | Near-real-time (cache: short) | The feed documented on this page: every `pallet.method` event, no kind filtering, no account attribution.                                                                                                                                          |
 
-## One store, two tables
+## One database, two tables
 
-The curated explorer views and the deep-history feed both read the lakehouse now. What separates them is not the store — it's the _table_:
+Both feeds are read from the same database, filled by the same indexer. What separates them is the table:
 
-- The curated explorer surfaces (`/blocks/{ref}/events`, `/accounts/{ss58}/events`, `/subnets/{netuid}/events`) read `chain.account_events` — decoded and filtered down to a fixed allowlist of "interesting" kinds (Transfer, NetworkAdded, NeuronDeregistered, StakeAdded/Removed, and roughly thirty more), attributed to the account(s) involved.
-- The deep-history tier (`/chain-events*`) reads `chain.chain_events` — literally every `pallet.method` event the indexer decodes, no kind filtering, no account attribution.
-
-### How it got here
-
-Worth knowing if you're reading older ADRs or the `METAGRAPH_*_SOURCE` flags and expecting them to still mean what they say.
-
-[ADR 0013](https://github.com/JSONbored/metagraphed/blob/main/docs/adr/0013-hybrid-deployment-topology.md) proposed D1 as a near-real-time explorer cache (blocks/extrinsics/account_events, pruned after a few days) with Postgres as the durable, unbounded sink feeding a genuinely new tier: `chain_events`, the raw all-events firehose. [ADR 0014](https://github.com/JSONbored/metagraphed/blob/main/docs/adr/0014-chain-data-infrastructure-and-postgres-cutover.md) (accepted 2026-07-10, supersedes 0013) recorded the cutover onto Postgres.
-
-Both are history. The indexer box that ran Postgres was decommissioned, the `postgres.js` driver and the read dispatcher behind it were deleted, and `HYPERDRIVE` is unbound — so nothing can serve from Postgres regardless of configuration. The serving flags (`METAGRAPH_BLOCKS_SOURCE`, `METAGRAPH_EXTRINSICS_SOURCE`, `METAGRAPH_ACCOUNT_EVENTS_SOURCE`) read `"retired"` in production today, and each family is served by its own lakehouse reader.
+- The curated explorer surfaces (`/blocks/{ref}/events`, `/accounts/{ss58}/events`, `/subnets/{netuid}/events`) read decoded events filtered down to a fixed allowlist of "interesting" kinds (Transfer, NetworkAdded, NeuronDeregistered, StakeAdded/Removed, and roughly thirty more), attributed to the account(s) involved.
+- The `/chain-events*` routes read literally every `pallet.method` event the indexer decodes, with no kind filtering and no account attribution.
 
 ## Why the same block can show two different event counts
 
@@ -38,11 +30,9 @@ Not a bug: two different tables, two different filters, populated by the same in
 
 Don't treat a mismatch between the two as a sync bug or evidence of ingestion drift — cross-checking them for parity is comparing two different, intentionally-scoped views of the same block, not two copies of the same data.
 
-## What a cold tier returns
+## When a route can't answer
 
-These routes are first-party handlers in the main API Worker. They used to be forwarded to a separate data Worker over a `DATA_API` service binding, but that upstream's store is gone, so the forward was a subrequest that could only fail — it was removed, and the lakehouse reader that was the fallback is now the primary path.
-
-**A tier that can't answer does not error.** You get the same schema-stable empty every other tier in this API degrades to — `200` with zero rows — marked so you can tell it from a genuinely empty query, and barred from the edge cache so a cold answer is never served to anyone else.
+**The feed and the stats do not error.** You get a schema-stable empty — `200` with zero rows — marked so you can tell it from a genuinely empty query, and kept out of the edge cache so it is never served to anyone else.
 
 The marker is a response header, `x-metagraph-degraded: tier_unavailable`, paired with `meta.source: "data-worker-unavailable"` in the body. Check one of those rather than inferring from `count: 0` — an empty page is a legitimate answer for a narrow `?pallet`/`?block` filter:
 
@@ -59,7 +49,9 @@ The marker is a response header, `x-metagraph-degraded: tier_unavailable`, paire
 }
 ```
 
-A measured answer reports `meta.source: "lakehouse-cold-tier"` instead, and carries no degraded header.
+A measured answer reports `meta.source: "chain-detail-hot-tier"` instead, and carries no degraded header.
+
+**One block's events do error**, because an empty block and an unread block must not look alike: a block outside the indexed range answers `503 block_detail_unavailable`, with the range in the message.
 
 All three routes only accept `GET` (and `HEAD`, normalized to a `GET` internally).
 
@@ -80,7 +72,7 @@ The recent all-events feed, newest first. Optionally scoped to one pallet/method
 | `before`    | query | integer           | —       | Legacy `block_number`-only cursor, kept for existing callers. Prefer `cursor` — it can skip same-block events at a page boundary.                                                                                             |
 | `format`    | query | `"json" \| "csv"` | `json`  | `csv` (or an `Accept: text/csv` header) downloads the page's rows as text/csv — block_number, event_index, pallet, method, phase, extrinsic_index, observed_at. The nested `args` object has no flat CSV form and is omitted. |
 
-**Response** — `{ count, next_before, next_cursor, events: ChainEvent[] }`. `next_cursor` is `null` once a page comes back shorter than `limit` (no more rows). Each `ChainEvent` is `{ block_number, event_index, pallet, method, args, phase, extrinsic_index, observed_at }`; `args` is decoded server-side (account fields render as SS58, other 32/20-byte values as 0x-hex) rather than the raw SCALE dump; `observed_at` is epoch milliseconds.
+**Response** — `{ count, next_before, next_cursor, events: ChainEvent[] }`. One page reads at most 5,000 blocks, so with a narrow filter it can come back short, or empty, while older events remain: keep going with `next_cursor`, or with `next_before` when `next_cursor` is `null`. The feed has ended when both are `null`. Each `ChainEvent` is `{ block_number, event_index, pallet, method, args, phase, extrinsic_index, observed_at }`; `args` is decoded server-side (account fields render as SS58, other 32/20-byte values as 0x-hex) rather than the raw SCALE dump; `observed_at` is epoch milliseconds.
 
 ```bash
 curl -s 'https://api.metagraph.sh/api/v1/chain-events?pallet=SubtensorModule&method=NeuronRegistered&limit=5'
@@ -94,7 +86,7 @@ The pallet.method event-count distribution over a recent block window — an agg
 | -------- | ----- | ------- | ------- | ---------------------------------------------------------------------- |
 | `blocks` | query | integer | `1000`  | 1–5000, the trailing-block window measured from the current chain tip. |
 
-**Response** — `{ window_blocks, groups, activity: [{ pallet, method, count }] }`. `activity` is ordered by `count` descending (ties broken by pallet/method for a stable order under Hyperdrive's pooled connections), capped at the top 100 groups.
+**Response** — `{ window_blocks, groups, activity: [{ pallet, method, count }] }`. `activity` is ordered by `count` descending (ties broken by pallet/method), capped at the top 100 groups.
 
 ```bash
 curl -s 'https://api.metagraph.sh/api/v1/chain-events/stats?blocks=500'
@@ -106,9 +98,9 @@ curl -s 'https://api.metagraph.sh/api/v1/chain-events/stats?blocks=500'
 
 Every raw event in exactly one block, in natural order. The block-level companion to `/api/v1/chain-events?block=`.
 
-| Param          | Where | Type    | Default | Notes                                                                                                                                                                              |
-| -------------- | ----- | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `block_number` | path  | integer | —       | Required, digits only (no `0x` block-hash form here, unlike `/blocks/{ref}`). An unknown or not-yet-backfilled block still returns 200 with an empty `events` array — never a 404. |
+| Param          | Where | Type            | Default | Notes                                                                                                                                                                             |
+| -------------- | ----- | --------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `block_number` | path  | integer or hash | —       | Required. A block number, or its `0x` block hash. A block outside the indexed range answers `503 block_detail_unavailable`; an empty `events` array means the block emitted none. |
 
 **Response** — `{ block_number, count, events: ChainEvent[] }`, `events` ordered by `event_index` ascending.
 
@@ -118,6 +110,6 @@ curl -s https://api.metagraph.sh/api/v1/blocks/5000000/chain-events
 
 ## Also reachable via MCP
 
-Four MCP tools mirror these routes for AI agents: `list_chain_events` (`GET /api/v1/chain-events`), `get_extrinsic_chain_events` (the same route scoped by `block` + `extrinsic`), `get_chain_activity` (`GET /api/v1/chain-events/stats`), and `get_block_chain_events` (`GET /api/v1/blocks/{n}/chain-events`). The MCP tools call the `DATA_API` Worker directly and return its bare JSON body; the REST routes above wrap the identical data in the standard `{ ok, data, meta }` envelope. Both hit the same 503 when the data tier isn't bound.
+Four MCP tools mirror these routes for AI agents: `list_chain_events` (`GET /api/v1/chain-events`), `get_extrinsic_chain_events` (the same route scoped by `block` + `extrinsic`), `get_chain_activity` (`GET /api/v1/chain-events/stats`), and `get_block_chain_events` (`GET /api/v1/blocks/{n}/chain-events`). The MCP tools return the bare JSON body; the REST routes above wrap the identical data in the standard `{ ok, data, meta }` envelope.
 
 <ApiSources paths={["/api/v1/chain-events", "/api/v1/chain-events/stats"]} />

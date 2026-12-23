@@ -39,7 +39,7 @@ Static registry projections and live proxy telemetry. Live explorer UI for pools
 | Method | Path                    | Summary                               | Notes                                                                                                                            |
 | ------ | ----------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | POST   | `/rpc/v1/{network}`     | Read-only JSON-RPC reverse proxy      | Network segment is `finney` (mainnet) or `test` (testnet). Single JSON-RPC object only — no batches, no HTTP WebSocket upgrade.  |
-| GET    | `/api/v1/rpc/pools`     | Proxy pool roster + live eligibility  | Serves `rpc/pools.json` with probe-derived health overlaid from KV so dead upstreams show as ineligible.                         |
+| GET    | `/api/v1/rpc/pools`     | Proxy pool roster + live eligibility  | Serves `rpc/pools.json` with the latest probe health laid over it, so dead upstreams show as ineligible.                         |
 | GET    | `/api/v1/rpc/endpoints` | Base-layer Subtensor RPC/WSS registry | Filterable catalog (kind, layer, status, provider, pool_eligible, latency). Pair with the live table on [Endpoints](/endpoints). |
 | GET    | `/api/v1/rpc/usage`     | Proxy usage analytics                 | Request volume, latency p50/p95, failover/error/cache rates, per-endpoint and per-network distribution. `?window=7d\|30d`.       |
 

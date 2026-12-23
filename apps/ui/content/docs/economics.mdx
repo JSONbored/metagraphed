@@ -62,7 +62,7 @@ data = requests.get(
 ).json()["data"]
 ```
 
-Both routes are cached 60s. `/economics` prefers a live KV snapshot (falling back to the last published R2 artifact, so it never 404s); `/economics/trends` is edge-cached and busts on the same publish stamp as the sibling history/trajectory routes.
+Both routes are cached 60s. `/economics` serves the latest scheduled refresh (falling back to the last published registry snapshot when that refresh is stale); `/economics/trends` is edge-cached and busts on the same publish stamp as the sibling history/trajectory routes.
 
 ## Who receives it
 
