@@ -4,8 +4,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeAll, describe, test } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import {
+  CHAIN_EVENT_COLUMNS,
   chainBlockHeightByHash,
   chainEventsCoverage,
+  loadChainEventsHeadHotTier,
 } from "../src/chain-core-detail.ts";
 import {
   CHAIN_EVENTS_BLOCK_WINDOW,
@@ -219,6 +221,138 @@ describe("the feed walks every window from the head to genesis", () => {
   });
 });
 
+describe("a page filtered by pallet or method", () => {
+  /** The page as the view answers it: the kind found by joining its name. */
+  const viewPage = async (
+    filter: { pallet?: string; method?: string },
+    ceiling: number,
+    floor: number,
+    cursor: number | null,
+    limit: number,
+  ) => {
+    const names = Object.entries(filter);
+    const { rows } = await db.query<Record<string, unknown>>(
+      toPositionalPlaceholders(
+        `SELECT ${CHAIN_EVENT_COLUMNS} FROM chain.chain_event_rows WHERE network_id = 'finney' ` +
+          "AND block_number <= ? AND block_number >= ? " +
+          (cursor === null ? "" : "AND (block_number < ? OR event_index < ?) ") +
+          names.map(([column]) => `AND ${column} = ? `).join("") +
+          "ORDER BY block_number DESC, event_index DESC LIMIT ?",
+      ),
+      [
+        ceiling,
+        floor,
+        ...(cursor === null ? [] : [ceiling, cursor]),
+        ...names.map(([, value]) => value),
+        limit,
+      ],
+    );
+    return rows;
+  };
+
+  test("is the view's own page, whichever names it is filtered by", async () => {
+    let matched = 0;
+    for (const filter of [
+      ADDED_ONLY,
+      { pallet: "System" },
+      { method: "NetworkAdded" },
+      { pallet: "System", method: "NetworkAdded" },
+      { pallet: "Unseen" },
+    ])
+      for (const [ceiling, floor, cursor, limit] of [
+        [HEAD, 0, null, 10],
+        [HEAD, 0, null, 1],
+        [12_000, 6_000, 1, 10],
+        [9_000, 7_000, null, 10],
+      ] as const) {
+        const page = await loadChainEventsHeadHotTier(env, {
+          ...filter,
+          ceiling,
+          floor,
+          cursorEventIndex: cursor,
+          limit,
+        });
+        const rows = await viewPage(filter, ceiling, floor, cursor, limit);
+        assert.deepEqual(
+          page,
+          rows.map((row) => ({ ...row })),
+        );
+        matched += rows.length;
+      }
+    assert.ok(matched > 10, `${matched} rows compared`);
+  });
+
+  test("over several kinds holds each of them, newest first", async () => {
+    // A second kind of one pallet, in a block that already holds the first.
+    await db.exec(`
+      INSERT INTO chain.event_kinds (pallet, name) VALUES ('SubtensorModule', 'NetworkRemoved');
+      INSERT INTO chain.events (network_id, block_number, event_index, kind, phase, args)
+      SELECT 'finney', 6010, 1, kind, 2, '[7]' FROM chain.event_kinds WHERE name = 'NetworkRemoved';`);
+    try {
+      const filter = { pallet: "SubtensorModule" };
+      const page = await loadChainEventsHeadHotTier(env, {
+        ...filter,
+        ceiling: HEAD,
+        floor: 0,
+        limit: 10,
+      });
+      assert.deepEqual(
+        page?.map((row) => [Number(row.block_number), row.method]),
+        [
+          [12_000, "NetworkAdded"],
+          [6_010, "NetworkRemoved"],
+          [10, "NetworkAdded"],
+        ],
+      );
+      const rows = await viewPage(filter, HEAD, 0, null, 10);
+      assert.deepEqual(
+        page,
+        rows.map((row) => ({ ...row })),
+      );
+    } finally {
+      await db.exec(`
+        DELETE FROM chain.events WHERE block_number = 6010 AND event_index = 1;
+        DELETE FROM chain.event_kinds WHERE name = 'NetworkRemoved';`);
+    }
+  });
+
+  test("is read by the kind's own index, and an unseen name reads no event", async () => {
+    const seen: { text: string; values: unknown[] }[] = [];
+    const watched = storeOver(async (text, values) => {
+      seen.push({ text, values });
+      return live(text, values);
+    });
+    const page = { ceiling: HEAD, floor: 0, limit: 10 };
+    await loadChainEventsHeadHotTier(watched, { ...page, ...ADDED_ONLY });
+    const read = seen.at(-1)!;
+    assert.match(read.text, /FROM chain\.events/);
+    // Beside enough events of another kind for an index to pay.
+    await db.exec(`
+      BEGIN;
+      INSERT INTO chain.events (network_id, block_number, event_index, kind, phase)
+      SELECT 'finney', ${HEAD}, 100 + i, kind, 2 FROM chain.event_kinds, generate_series(1, 5000) i
+      WHERE name = 'ExtrinsicSuccess';
+      ANALYZE chain.events;`);
+    try {
+      const { rows } = await db.query<{ "QUERY PLAN": string }>(
+        `EXPLAIN ${toPositionalPlaceholders(read.text)}`,
+        read.values,
+      );
+      const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+      assert.match(plan, /Index Cond: \(\(?kind = /);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+
+    seen.length = 0;
+    assert.deepEqual(
+      await loadChainEventsHeadHotTier(watched, { ...page, pallet: "Unseen" }),
+      [],
+    );
+    assert.equal(seen.length, 1);
+  });
+});
+
 describe("an empty answer is never a read that could not look", () => {
   test("no events coverage, a block past the head, or a failed read declines", async () => {
     const uncovered = storeOver(async (text, values) => {
@@ -235,7 +369,7 @@ describe("an empty answer is never a read that could not look", () => {
       null,
     );
     const failing = storeOver(async (text, values) => {
-      if (text.includes("chain_event_rows")) throw new Error("timeout");
+      if (text.includes("FROM chain.events")) throw new Error("timeout");
       return live(text, values);
     });
     assert.equal(

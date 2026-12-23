@@ -159,6 +159,9 @@ interface Fake {
   coverage?: Row;
 }
 
+/** The id the fake core holds Ethereum.Executed under. */
+const EXECUTED_KIND = 77;
+
 /** A chain core that answers each statement by what it reads. */
 function chainCore(fake: Fake) {
   const seen: { text: string; values: unknown[] }[] = [];
@@ -171,8 +174,10 @@ function chainCore(fake: Fake) {
       }
       if (text.includes("chain.coverage"))
         return fake.coverage ? [fake.coverage] : [];
+      if (text.startsWith("SELECT kind FROM chain.event_kinds"))
+        return [{ kind: EXECUTED_KIND }];
+      if (text.includes("FROM chain.events")) return fake.feed ?? [];
       if (text.includes("FROM chain.chain_event_rows")) {
-        if (text.includes("ORDER BY block_number DESC")) return fake.feed ?? [];
         if (fake.events === "fail") throw new Error("statement timeout");
         return fake.events ?? [];
       }
@@ -413,8 +418,10 @@ describe("loadEvmTransactionFeed", () => {
     assert.equal(full!.count, 1);
     assert.equal(full!.next_cursor, `${BLOCK}.168`);
     assert.equal(full!.transactions[0]!.hash, HASH);
-    const feed = seen.find((s) => s.text.includes("chain_event_rows"))!;
-    assert.deepEqual(feed.values, ["finney", "Ethereum", "Executed", 1]);
+    const [kinds, feed] = seen;
+    assert.deepEqual(kinds!.values, ["Ethereum", "Executed"]);
+    assert.match(feed!.text, /FROM chain\.events/);
+    assert.deepEqual(feed!.values, ["finney", EXECUTED_KIND, 1]);
 
     const short = await loadEvmTransactionFeed(env, { limit: 5, cursor: null });
     assert.equal(short!.next_cursor, null);
@@ -423,14 +430,13 @@ describe("loadEvmTransactionFeed", () => {
   test("a cursor seeks below its row; a malformed one or an unbound core is null", async () => {
     const { env, seen } = chainCore({ feed: [] });
     await loadEvmTransactionFeed(env, { limit: 5, cursor: `${BLOCK}.168` });
-    const feed = seen.find((s) => s.text.includes("chain_event_rows"))!;
+    const feed = seen.find((s) => s.text.includes("FROM chain.events"))!;
     assert.deepEqual(feed.values, [
       "finney",
+      EXECUTED_KIND,
       BLOCK,
       BLOCK,
       168,
-      "Ethereum",
-      "Executed",
       5,
     ]);
     assert.equal(
@@ -608,7 +614,7 @@ describe("the REST, GraphQL and MCP surfaces", () => {
       { ...createLocalArtifactEnv(), ...core.env } as unknown as Env,
     );
     const body = (await res.json()) as Row;
-    const reads = core.seen.filter((s) => s.text.includes("chain_event_rows"));
+    const reads = core.seen.filter((s) => s.text.includes("FROM chain.events"));
     // Refused at dispatch, or read with the clamped limit: never 100000.
     assert.ok(body.errors !== undefined || reads.length > 0);
     for (const read of reads) {
@@ -852,7 +858,7 @@ describe("decoding edges and refusals on every surface", () => {
     );
     const body = (await res.json()) as Row;
     assert.equal(body.errors, undefined);
-    const reads = core.seen.filter((s) => s.text.includes("chain_event_rows"));
+    const reads = core.seen.filter((s) => s.text.includes("FROM chain.events"));
     assert.equal(reads.length, 1);
     assert.equal(
       Number(reads[0]!.values.at(-1)),
