@@ -1,0 +1,565 @@
+// Migration 0150 on Postgres itself: the account events an older decoder
+// passed by, derived from the raw events the chain core holds.
+//
+// Each case writes the same blocks to two chain cores through the real writer
+// (src/chain-core-pg.ts): one as the older decoder posted them, then refilled,
+// and one as today's decoder posts them. The account index and every rollup
+// its triggers keep must come out the same.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { describe, test } from "vitest";
+import {
+  createPgChainCore,
+  type ChainCoreRows,
+  type ChainCoreStore,
+} from "../src/chain-core-pg.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
+
+const MIGRATIONS = [
+  "0057_chain_core.sql",
+  "0058_chain_core_reads.sql",
+  "0059_chain_core_block_time.sql",
+  "0060_subnet_emission_state.sql",
+  "0061_subnet_commitments.sql",
+  "0064_chain_core_extrinsic_keys.sql",
+  "0067_chain_core_block_headers.sql",
+  "0068_chain_core_account_keys.sql",
+  "0092_chain_core_weight_spans.sql",
+  "0093_chain_core_account_rollups.sql",
+  "0095_state_relations.sql",
+  "0100_chain_core_owner_changes.sql",
+  "0105_chain_core_transfer_pairs.sql",
+  "0109_chain_core_subnet_event_spans.sql",
+  "0110_chain_core_stake_nominator_spans.sql",
+  "0118_chain_core_evm_transactions.sql",
+  "0150_chain_account_event_refill.sql",
+].map((name) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  ),
+);
+
+const T0 = Date.parse("2026-10-30T00:00:00Z");
+const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+const key = (n: number) =>
+  Uint8Array.from({ length: 32 }, (_, i) => (n * 31 + i * 7) & 255);
+/** An AccountId32 as the decoder stores it in an event's fields. */
+const raw = (n: number) => [Array.from(key(n))];
+const ss58 = (n: number) => encodeAccountId32(key(n))!;
+
+interface Event {
+  pallet?: string;
+  method: string;
+  args: unknown;
+  /** The account row today's decoder posts, and whether the older one did. */
+  row?: Record<string, unknown>;
+  posted?: Record<string, unknown> | false;
+}
+interface Block {
+  signer?: number;
+  call?: string;
+  callArgs?: unknown;
+  success?: boolean;
+  events: Event[];
+}
+
+function rows(base: number, blocks: Block[], decoder: "older" | "today") {
+  const out: ChainCoreRows = {
+    blockRows: [],
+    extrinsicRows: [],
+    chainEventRows: [],
+    accountEventRows: [],
+  };
+  blocks.forEach((block, i) => {
+    const n = base + i;
+    const at = T0 + i * 12_000;
+    const accountRows = block.events.flatMap((event, index) => {
+      const row =
+        decoder === "today" || event.posted === undefined
+          ? event.row
+          : event.posted;
+      return row
+        ? [
+            {
+              block_number: n,
+              event_index: index,
+              extrinsic_index: 1,
+              event_kind: event.method,
+              hotkey: null,
+              coldkey: null,
+              netuid: null,
+              uid: null,
+              amount_tao: null,
+              alpha_amount: null,
+              observed_at: at,
+              ...row,
+            },
+          ]
+        : [];
+    });
+    out.blockRows.push({
+      block_number: n,
+      block_hash: hash(n),
+      spec_version: 219,
+      observed_at: at,
+      account_event_count: accountRows.length,
+      native_transfer_tao: "0",
+      stake_flow_tao: "0",
+      issuance_tao: "0",
+      subnet_ids: JSON.stringify(
+        [
+          ...new Set([
+            7,
+            ...accountRows.flatMap((row) =>
+              typeof row.netuid === "number" ? [row.netuid] : [],
+            ),
+          ]),
+        ].sort((a, b) => a - b),
+      ),
+      economics_complete: 1,
+    });
+    out.extrinsicRows.push(
+      {
+        block_number: n,
+        extrinsic_index: 0,
+        extrinsic_hash: hash(n * 10),
+        signer: null,
+        call_module: "Timestamp",
+        call_function: "set",
+        success: 1,
+        fee_tao: "0",
+        tip_tao: "0",
+        call_args: JSON.stringify([{ name: "now", value: at }]),
+        observed_at: at,
+      },
+      {
+        block_number: n,
+        extrinsic_index: 1,
+        extrinsic_hash: hash(n * 10 + 1),
+        signer: ss58(block.signer ?? 90),
+        call_module: "SubtensorModule",
+        call_function: block.call ?? "set_weights",
+        success: (block.success ?? true) ? 1 : 0,
+        fee_tao: "0",
+        tip_tao: "0",
+        call_args: JSON.stringify(block.callArgs ?? []),
+        observed_at: at,
+      },
+    );
+    block.events.forEach((event, index) =>
+      out.chainEventRows.push({
+        block_number: n,
+        event_index: index,
+        pallet: event.pallet ?? "SubtensorModule",
+        method: event.method,
+        args: JSON.stringify(event.args),
+        phase: "ApplyExtrinsic",
+        extrinsic_index: 1,
+        observed_at: at,
+      }),
+    );
+    out.accountEventRows.push(...accountRows);
+  });
+  return out;
+}
+
+async function world(): Promise<{ db: PGlite; core: ChainCoreStore }> {
+  const db = new PGlite();
+  for (const sql of MIGRATIONS) await db.exec(sql);
+  const core = createPgChainCore(
+    {
+      transaction: (callback) =>
+        db.transaction((tx) =>
+          callback({
+            query: async (text, values = []) =>
+              (await tx.query(toPositionalPlaceholders(text), values))
+                .rows as never,
+          }),
+        ),
+    },
+    () => undefined,
+  );
+  return { db, core };
+}
+
+const step = async (db: PGlite, blocks = 250) =>
+  (
+    await db.query<{ advanced: boolean }>(
+      "SELECT chain.fill_account_event_refill($1) AS advanced",
+      [blocks],
+    )
+  ).rows[0]!.advanced;
+
+const progress = async (db: PGlite) =>
+  (
+    await db.query(
+      `SELECT last_block::int, pending_through::int, added::int, attributed::int, unread::int
+       FROM chain.account_event_refill`,
+    )
+  ).rows[0];
+
+/** Everything the refill touches, accounts and kinds by name. */
+async function held(db: PGlite) {
+  const read = async (sql: string) => (await db.query(sql)).rows;
+  const name = (column: string) =>
+    `(SELECT a.ss58 FROM chain.accounts a WHERE a.account = ${column})`;
+  const kind = "(SELECT k.name FROM chain.event_kinds k WHERE k.kind = t.kind)";
+  return {
+    rows: await read(
+      `SELECT block_number::int, event_index, extrinsic_index, event_kind, hotkey, coldkey, netuid, uid,
+         amount_tao, alpha_amount FROM chain.account_event_rows ORDER BY 1, 2`,
+    ),
+    spans: await read(
+      `SELECT ${name("t.account")} AS account, side, span FROM chain.account_event_spans t ORDER BY 1, 2, 3`,
+    ),
+    days: await read(
+      `SELECT ${name("t.hotkey")} AS hotkey, day::text, netuid, events, first_block::int, last_block::int,
+         ARRAY(SELECT k.name FROM chain.event_kinds k WHERE k.kind = ANY(t.kinds) ORDER BY 1) AS kinds
+       FROM chain.account_event_days t ORDER BY 1, 2, 3`,
+    ),
+    rollups: await read(
+      `SELECT ${name("t.account")} AS account, side, day::text, ${kind} AS kind, netuid, events,
+         amount_rao::text, alpha_rao::text FROM chain.account_event_rollups t ORDER BY 1, 2, 3, 4, 5`,
+    ),
+    subnets: await read(
+      `SELECT netuid, span, ${kind} AS kind, events, amount_rao::text, alpha_rao::text
+       FROM chain.subnet_event_spans t ORDER BY 1, 2, 3`,
+    ),
+    actors: await read(
+      `SELECT netuid, ${kind} AS kind, role, CASE WHEN role = 2 THEN actor::text ELSE ${name("t.actor")} END AS actor,
+         last_block::int FROM chain.subnet_event_actors t ORDER BY 1, 2, 3, 4`,
+    ),
+    nominators: await read(
+      `SELECT ${name("t.hotkey")} AS hotkey, span, ${name("t.coldkey")} AS coldkey, ${kind} AS kind, events,
+         amount_rao::text FROM chain.stake_nominator_spans t ORDER BY 1, 2, 3, 4`,
+    ),
+    blocks: await read(
+      "SELECT block_number::int, account_event_count, subnet_ids FROM chain.blocks ORDER BY 1",
+    ),
+  };
+}
+
+/** The older decoder's blocks refilled, against today's decoder's. */
+async function refilled(base: number, blocks: Block[], slice = 250) {
+  const [older, today] = [await world(), await world()];
+  await older.core.write("finney", rows(base, blocks, "older"));
+  await today.core.write("finney", rows(base, blocks, "today"));
+  await older.db.query(
+    "UPDATE chain.account_event_refill SET first_block = $1",
+    [base],
+  );
+  while (await step(older.db, slice));
+  assert.deepEqual(await held(older.db), await held(today.db));
+  return older;
+}
+
+describe("the account events an older decoder passed by", () => {
+  const early = (
+    method: "StakeAdded" | "StakeRemoved",
+    hotkey: number,
+    rao: number,
+    row: Record<string, unknown>,
+  ): Event => ({
+    method,
+    args: [raw(hotkey), rao],
+    row: { hotkey: ss58(hotkey), ...row },
+    posted: false,
+  });
+  const BASE = 4_920_346;
+  const stakes: Block[] = [
+    // The call's own hotkey: its signer is the coldkey.
+    {
+      signer: 1,
+      call: "add_stake",
+      callArgs: [
+        { name: "hotkey", type: "AccountId32", value: raw(2) },
+        { name: "amount_staked", type: "u64", value: 5_000_000_001 },
+      ],
+      events: [
+        early("StakeAdded", 2, 5_000_000_000, {
+          coldkey: ss58(1),
+          amount_tao: "5",
+        }),
+      ],
+    },
+    {
+      signer: 1,
+      call: "remove_stake",
+      callArgs: { hotkey: raw(2), amount_unstaked: 9 },
+      events: [
+        early("StakeRemoved", 2, 9_007_199_254_740_991, {
+          coldkey: ss58(1),
+          amount_tao: "9007199.254740991",
+        }),
+      ],
+    },
+    // A batch, another hotkey, or a call that failed proves no coldkey.
+    {
+      signer: 1,
+      call: "batch_all",
+      events: [early("StakeAdded", 3, 7, { amount_tao: "0.000000007" })],
+    },
+    {
+      signer: 1,
+      call: "add_stake",
+      callArgs: { hotkey: raw(4) },
+      events: [early("StakeAdded", 3, 8, { amount_tao: "0.000000008" })],
+    },
+    {
+      signer: 1,
+      call: "add_stake",
+      callArgs: { hotkey: raw(3) },
+      success: false,
+      events: [early("StakeAdded", 3, 9, { amount_tao: "0.000000009" })],
+    },
+    // 4,920,351 on: five fields, which every decoder read.
+    {
+      events: [
+        {
+          method: "StakeAdded",
+          args: [raw(1), raw(2), 10, 11, [74]],
+          row: {
+            coldkey: ss58(1),
+            hotkey: ss58(2),
+            netuid: 74,
+            amount_tao: "0.00000001",
+            alpha_amount: "0.000000011",
+          },
+        },
+      ],
+    },
+  ];
+
+  test("early stake events name their hotkey, and a coldkey only where the call proves it", async () => {
+    const { db } = await refilled(BASE, stakes, 2);
+    assert.deepEqual(await progress(db), {
+      last_block: BASE + 5,
+      pending_through: BASE - 1,
+      added: 5,
+      attributed: 0,
+      unread: 0,
+    });
+  });
+
+  test("locks, identities and orders name their accounts, subnets and alpha", async () => {
+    const event = (
+      method: string,
+      args: unknown,
+      row: Record<string, unknown>,
+      pallet = "SubtensorModule",
+    ): Event => ({ pallet, method, args, row, posted: false });
+    const signer = { signer: raw(5), order_id: [Array(32).fill(9)] };
+    const { db } = await refilled(9_100_000, [
+      {
+        events: [
+          event(
+            "StakeLocked",
+            { coldkey: raw(1), hotkey: raw(2), netuid: [90], amount: [64_798] },
+            {
+              coldkey: ss58(1),
+              hotkey: ss58(2),
+              netuid: 90,
+              alpha_amount: "0.000064798",
+            },
+          ),
+          event(
+            "StakeUnlocked",
+            { coldkey: raw(1), hotkey: raw(2), netuid: 122, amount: 3 },
+            {
+              coldkey: ss58(1),
+              hotkey: ss58(2),
+              netuid: 122,
+              alpha_amount: "0.000000003",
+            },
+          ),
+          event(
+            "LockMoved",
+            {
+              coldkey: raw(1),
+              origin_hotkey: raw(2),
+              destination_hotkey: raw(3),
+              netuid: [90],
+            },
+            { coldkey: ss58(1), hotkey: ss58(3), netuid: 90 },
+          ),
+          event(
+            "PerpetualLockUpdated",
+            { coldkey: raw(1), netuid: [17], enabled: true },
+            { coldkey: ss58(1), netuid: 17 },
+          ),
+        ],
+      },
+      {
+        events: [
+          event("ChainIdentitySet", [raw(4)], { coldkey: ss58(4) }),
+          event(
+            "ArbitrationPeriodExtended",
+            { coldkey: raw(4) },
+            { coldkey: ss58(4) },
+          ),
+          event(
+            "OrderExecuted",
+            { ...signer, netuid: [103], amount_in: 7, amount_out: 8 },
+            { coldkey: ss58(5), netuid: 103 },
+            "LimitOrders",
+          ),
+          event("OrderCancelled", signer, { coldkey: ss58(5) }, "LimitOrders"),
+          event(
+            "LinkedOutputRecorded",
+            { ...signer, total: 7 },
+            { coldkey: ss58(5) },
+            "LimitOrders",
+          ),
+          event(
+            "OrderApproved",
+            { ...signer, nonce: 1 },
+            { coldkey: ss58(5) },
+            "LimitOrders",
+          ),
+        ],
+      },
+    ]);
+    assert.deepEqual(await progress(db), {
+      last_block: 9_100_001,
+      pending_through: 9_099_999,
+      added: 10,
+      attributed: 0,
+      unread: 0,
+    });
+  });
+
+  test("a second mechanism's weights take their subnet, in the rows and every rollup", async () => {
+    const weights = (
+      method: string,
+      index: number,
+      hotkey: number,
+      netuid: number | null,
+    ): Event => ({
+      method,
+      args: method.endsWith("Committed")
+        ? [raw(hotkey), [index], [Array(32).fill(1)]]
+        : [[index], raw(hotkey)],
+      row: { hotkey: ss58(hotkey), netuid },
+      ...(index >= 1024
+        ? { posted: { hotkey: ss58(hotkey), netuid: null } }
+        : {}),
+    });
+    const { db } = await refilled(
+      9_200_000,
+      [
+        {
+          events: [
+            weights("TimelockedWeightsRevealed", 74, 2, 74),
+            weights("TimelockedWeightsRevealed", 4096 + 74, 2, 74),
+            weights("TimelockedWeightsCommitted", 4096 + 113, 2, 113),
+          ],
+        },
+        {
+          events: [
+            weights("CRV3WeightsCommitted", 2 * 4096 + 87, 3, 87),
+            weights("CRV3WeightsRevealed", 4096 + 87, 3, 87),
+            // The day's no-subnet total keeps what no subnet can be read for.
+            weights("TimelockedWeightsRevealed", 4096 + 2000, 2, null),
+            weights("TimelockedWeightsRevealed", 4096 + 75, 2, 75),
+          ],
+        },
+      ],
+      1,
+    );
+    assert.deepEqual(await progress(db), {
+      last_block: 9_200_001,
+      pending_through: 9_199_999,
+      added: 0,
+      attributed: 5,
+      unread: 0,
+    });
+  });
+
+  test("a rerun over the same blocks changes nothing", async () => {
+    const { db } = await refilled(BASE, stakes);
+    const before = await held(db);
+    await db.exec(
+      "UPDATE chain.account_event_refill SET pending_through = last_block",
+    );
+    assert.equal(await step(db), true);
+    assert.equal(await step(db), false);
+    assert.deepEqual(await held(db), before);
+  });
+
+  test("an event that names no account stays raw, and is counted", async () => {
+    const { db, core } = await world();
+    await core.write(
+      "finney",
+      rows(
+        BASE,
+        [{ events: [{ method: "StakeAdded", args: [null, 5] }] }],
+        "older",
+      ),
+    );
+    await db.query("UPDATE chain.account_event_refill SET first_block = $1", [
+      BASE,
+    ]);
+    assert.equal(await step(db), true);
+    assert.deepEqual(await progress(db), {
+      last_block: BASE,
+      pending_through: BASE - 1,
+      added: 0,
+      attributed: 0,
+      unread: 1,
+    });
+    assert.deepEqual((await held(db)).rows, []);
+  });
+
+  test("it waits for whole coverage and for the rollups' own fill", async () => {
+    const { db, core } = await world();
+    // Nothing held yet: no range to set.
+    assert.equal(await step(db), false);
+    await core.write("finney", rows(BASE, stakes, "older"));
+    // Its floor is genesis, which this core does not hold.
+    assert.equal(await step(db), false);
+    await db.query("UPDATE chain.account_event_refill SET first_block = $1", [
+      BASE,
+    ]);
+    await db.query(
+      `INSERT INTO chain.account_event_rollup_fill (network_id, first_block, last_block, pending_through)
+       VALUES ('finney', $1, $1, $1)`,
+      [BASE],
+    );
+    assert.equal(await step(db), false);
+    await db.exec(
+      "UPDATE chain.account_event_rollup_fill SET pending_through = first_block - 1",
+    );
+    assert.equal(await step(db), true);
+  });
+});
+
+test("an address made in SQL is the one the API makes", async () => {
+  const { db } = await world();
+  const keys = [
+    new Uint8Array(32),
+    new Uint8Array(32).fill(255),
+    ...Array.from({ length: 60 }, (_, n) => key(n)),
+    ...Array.from({ length: 60 }, (_, n) =>
+      Uint8Array.from(
+        { length: 32 },
+        (_, i) => (n * n * 17 + i * i * 13) & 255,
+      ),
+    ),
+  ];
+  const { rows: made } = await db.query<{ address: string }>(
+    `SELECT chain.ss58_address(decode(h, 'hex')) AS address
+     FROM unnest($1::text[]) WITH ORDINALITY AS t(h, o) ORDER BY o`,
+    [keys.map((bytes) => Buffer.from(bytes).toString("hex"))],
+  );
+  assert.deepEqual(
+    made.map((row) => row.address),
+    keys.map((bytes) => encodeAccountId32(bytes)),
+  );
+  const { rows: short } = await db.query(
+    "SELECT chain.ss58_address('\\x01') AS address",
+  );
+  assert.deepEqual(short, [{ address: null }]);
+});

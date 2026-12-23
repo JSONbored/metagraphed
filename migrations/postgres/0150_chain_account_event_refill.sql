@@ -1,0 +1,402 @@
+-- Account events a later decoder would have indexed, derived from the raw
+-- events the chain core already holds, and the index the EVM receipt repair
+-- walks. Nothing here reads a chain node.
+--
+-- chain.events holds every event of every block from genesis. The account
+-- index beside it (chain.account_events) holds what the producer's decoder
+-- knew when each block was written, and most of the chain was written by the
+-- 2026-12-01 backfill, whose decoder knew less than today's:
+--
+-- - StakeAdded and StakeRemoved name one account and an amount in every
+--   runtime below block 4,920,351. The decoder asked for three fields or
+--   more and passed all of them by, so no account's stake history begins
+--   before February 2025. The account is the hotkey: each runtime of that
+--   era emits Event::StakeAdded(hotkey, amount) and
+--   Event::StakeRemoved(hotkey, amount) and nothing else (opentensor/
+--   subtensor pallets/subtensor/src/staking.rs at v0.0.1 and v1.0.0,
+--   staking/add_stake.rs and remove_stake.rs at v1.1.11 and v1.2.5). The
+--   coldkey is the call's signer where a successful add_stake or
+--   remove_stake of that hotkey emitted the event, and NULL otherwise: the
+--   event does not name it, and no other call proves it.
+-- - The lock, identity, arbitration and limit-order kinds were decoded from
+--   2026-12-04. The backfill had passed about block 4,840,000 by then, and
+--   the re-posts since covered only blocks 9,427,464 (locks) or 9,484,619
+--   (every kind) and above.
+-- - TimelockedWeightsCommitted, TimelockedWeightsRevealed,
+--   CRV3WeightsCommitted and CRV3WeightsRevealed name a NetUidStorageIndex,
+--   netuid + mechanism * 4096, as WeightsSet does (0113). The decoder read an
+--   index past 1024 as no subnet, so each row of a second mechanism was kept
+--   with a NULL netuid.
+--
+-- Here:
+--   account_event_refill_kinds  the kinds the refill derives, the blocks it
+--                               derives them for, and the event argument each
+--                               column is read from (state.scale_arg's form).
+--   account_event_refill        its cursor. The range is set by its first run,
+--                               which is the operator's to schedule: from the
+--                               newest block held then, down to genesis.
+--   fill_account_event_refill   one slice of 250 blocks: it adds the rows the
+--                               index lacks and never changes one it has, but
+--                               for the netuid of a second mechanism's row.
+--   run_account_event_refill    the job: slices, each its own transaction,
+--                               for a bounded time; then the chunks its
+--                               passed rows left partly compressed.
+--
+-- A row is added by INSERT, so the statement triggers of 0068, 0093, 0105,
+-- 0109 and 0110 fold it into every rollup as they do a live one. A second
+-- mechanism's row is deleted and inserted again with its subnet for the same
+-- reason, and taken out of 0093's no-subnet total by hand, since nothing
+-- folds a delete.
+SET LOCAL lock_timeout = '10s';
+
+-- The held EVM transactions whose receipt is unread, newest first: what
+-- GET /internal/chain-detail-sync/evm-receipts pages through. It empties as
+-- the producer fills them.
+CREATE INDEX evm_transactions_unread ON chain.evm_transactions (network_id, block_number DESC)
+  WHERE gas_used IS NULL;
+
+-- An account's SS58 address (prefix 42), for an account no row has named
+-- before. The checksum is the first two bytes of blake2b-512 over "SS58PRE",
+-- the prefix and the key: one 40-byte block, of whose digest only the first
+-- word is needed. bigint holds a 64-bit word as its two's complement, so each
+-- sum is made in 32-bit halves and each right shift is masked.
+CREATE FUNCTION chain.ss58_address(public_key bytea) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  low32 CONSTANT bigint := 4294967295;
+  iv CONSTANT bigint[] := ARRAY[
+    x'6a09e667f3bcc908'::bigint, x'bb67ae8584caa73b'::bigint, x'3c6ef372fe94f82b'::bigint, x'a54ff53a5f1d36f1'::bigint,
+    x'510e527fade682d1'::bigint, x'9b05688c2b3e6c1f'::bigint, x'1f83d9abfb41bd6b'::bigint, x'5be0cd19137e2179'::bigint];
+  sigma CONSTANT integer[] := ARRAY[
+    [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], [14,10,4,8,9,15,13,6,1,12,0,2,11,7,5,3],
+    [11,8,12,0,5,2,15,13,10,14,3,6,7,1,9,4], [7,9,3,1,13,12,11,14,2,6,5,10,4,0,15,8],
+    [9,0,5,7,2,4,10,15,14,1,11,12,6,8,3,13], [2,12,6,10,0,11,8,3,4,13,7,5,15,14,1,9],
+    [12,5,1,15,14,13,4,10,0,7,6,3,9,2,8,11], [13,11,7,14,12,1,3,9,5,0,15,4,8,6,2,10],
+    [6,15,14,9,11,3,0,8,12,2,13,7,1,4,10,5], [10,2,8,4,7,6,1,5,15,11,9,14,3,12,13,0],
+    [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], [14,10,4,8,9,15,13,6,1,12,0,2,11,7,5,3]];
+  mix CONSTANT integer[] := ARRAY[
+    [1,5,9,13], [2,6,10,14], [3,7,11,15], [4,8,12,16], [1,6,11,16], [2,7,12,13], [3,8,9,14], [4,5,10,15]];
+  payload bytea := '\x2a'::bytea || public_key;
+  block bytea := convert_to('SS58PRE', 'UTF8') || payload;
+  m bigint[] := array_fill(0::bigint, ARRAY[16]);
+  v bigint[];
+  a bigint; b bigint; c bigint; d bigint; w bigint; lo bigint;
+  digest bigint;
+  num numeric := 0;
+  address text := '';
+BEGIN
+  IF octet_length(public_key) <> 32 THEN
+    RETURN NULL;
+  END IF;
+  FOR i IN 0..39 LOOP
+    m[i / 8 + 1] := m[i / 8 + 1] | (get_byte(block, i)::bigint << (8 * (i % 8)));
+  END LOOP;
+  v := iv || iv;
+  v[1] := v[1] # x'0000000001010040'::bigint; -- no key, a 64-byte digest
+  digest := v[1];
+  v[13] := v[13] # 40; -- the bytes hashed
+  v[15] := ~v[15]; -- the last block
+  FOR r IN 1..12 LOOP
+    FOR g IN 1..8 LOOP
+      a := v[mix[g][1]]; b := v[mix[g][2]]; c := v[mix[g][3]]; d := v[mix[g][4]];
+      FOR half IN 0..1 LOOP
+        w := m[sigma[r][2 * g - 1 + half] + 1];
+        lo := (a & low32) + (b & low32) + (w & low32);
+        a := ((((a >> 32) & low32) + ((b >> 32) & low32) + ((w >> 32) & low32) + (lo >> 32)) << 32) | (lo & low32);
+        d := d # a;
+        d := CASE half WHEN 0 THEN ((d >> 32) & low32) | (d << 32)
+          ELSE ((d >> 16) & 281474976710655) | (d << 48) END;
+        lo := (c & low32) + (d & low32);
+        c := ((((c >> 32) & low32) + ((d >> 32) & low32) + (lo >> 32)) << 32) | (lo & low32);
+        b := b # c;
+        b := CASE half WHEN 0 THEN ((b >> 24) & 1099511627775) | (b << 40)
+          ELSE ((b >> 63) & 1) | (b << 1) END;
+      END LOOP;
+      v[mix[g][1]] := a; v[mix[g][2]] := b; v[mix[g][3]] := c; v[mix[g][4]] := d;
+    END LOOP;
+  END LOOP;
+  digest := digest # v[1] # v[9];
+  payload := payload || set_byte(set_byte('\x0000'::bytea, 0, (digest & 255)::integer), 1, ((digest >> 8) & 255)::integer);
+  FOR i IN 0..34 LOOP
+    num := num * 256 + get_byte(payload, i);
+  END LOOP;
+  WHILE num > 0 LOOP
+    address := substr('123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', (num % 58)::integer + 1, 1) || address;
+    num := div(num, 58);
+  END LOOP;
+  RETURN address;
+END $$;
+
+-- The subnet of a NetUidStorageIndex, as 0113's chain.weight_set_netuid reads
+-- one: no subnet at or past 1024.
+CREATE FUNCTION chain.storage_index_netuid(index numeric) RETURNS integer
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+SET search_path = pg_catalog
+RETURN CASE WHEN index BETWEEN 0 AND 65535 AND index % 4096 < 1024 THEN (index % 4096)::integer END;
+
+CREATE TABLE chain.account_event_refill_kinds (
+  pallet text COLLATE "C" NOT NULL,
+  name text COLLATE "C" NOT NULL,
+  first_block bigint NOT NULL CHECK (first_block >= 0),
+  last_block bigint NOT NULL CHECK (last_block >= first_block),
+  coldkey_arg text,
+  hotkey_arg text,
+  netuid_arg text,
+  amount_arg text,
+  alpha_arg text,
+  PRIMARY KEY (pallet, name),
+  CHECK (coldkey_arg IS NOT NULL OR hotkey_arg IS NOT NULL)
+);
+-- As the producer's decoder reads each. An order's amounts are TAO or alpha by
+-- its side, and an identity has none, so neither fills a column.
+INSERT INTO chain.account_event_refill_kinds
+  (pallet, name, first_block, last_block, coldkey_arg, hotkey_arg, netuid_arg, amount_arg, alpha_arg) VALUES
+  ('SubtensorModule', 'StakeAdded', 0, 4920350, NULL, '0', NULL, '1', NULL),
+  ('SubtensorModule', 'StakeRemoved', 0, 4920350, NULL, '0', NULL, '1', NULL),
+  ('SubtensorModule', 'StakeLocked', 0, 9686000, 'coldkey|0', 'hotkey|1', 'netuid|2', NULL, 'amount|3'),
+  ('SubtensorModule', 'StakeUnlocked', 0, 9686000, 'coldkey|0', 'hotkey|1', 'netuid|2', NULL, 'amount|3'),
+  ('SubtensorModule', 'LockMoved', 0, 9686000, 'coldkey|0', 'destination_hotkey|2', 'netuid|3', NULL, NULL),
+  ('SubtensorModule', 'PerpetualLockUpdated', 0, 9686000, 'coldkey|0', NULL, 'netuid|1', NULL, NULL),
+  ('SubtensorModule', 'ChainIdentitySet', 0, 9686000, 'who|coldkey|0', NULL, NULL, NULL, NULL),
+  ('SubtensorModule', 'ArbitrationPeriodExtended', 0, 9686000, 'coldkey|0', NULL, NULL, NULL, NULL),
+  ('LimitOrders', 'OrderExecuted', 0, 9686000, 'signer|1', NULL, 'netuid|2', NULL, NULL),
+  ('LimitOrders', 'OrderCancelled', 0, 9686000, 'signer|1', NULL, NULL, NULL, NULL),
+  ('LimitOrders', 'LinkedOutputRecorded', 0, 9686000, 'signer|1', NULL, NULL, NULL, NULL),
+  ('LimitOrders', 'OrderApproved', 0, 9686000, 'signer|1', NULL, NULL, NULL, NULL);
+
+CREATE TABLE chain.account_event_refill (
+  network_id text PRIMARY KEY REFERENCES chain.networks,
+  first_block bigint NOT NULL DEFAULT 0 CHECK (first_block >= 0),
+  -- NULL until the first run sets the range.
+  last_block bigint,
+  -- The refill has read (pending_through, last_block]; it is done once this
+  -- is below first_block.
+  pending_through bigint CHECK (pending_through BETWEEN first_block - 1 AND last_block),
+  -- Rows added, rows of a second mechanism given their subnet, and events of
+  -- a refilled kind that name no account this reads, which stay raw alone.
+  added bigint NOT NULL DEFAULT 0,
+  attributed bigint NOT NULL DEFAULT 0,
+  unread bigint NOT NULL DEFAULT 0,
+  CHECK ((last_block IS NULL) = (pending_through IS NULL))
+);
+INSERT INTO chain.account_event_refill (network_id)
+SELECT network_id FROM chain.networks WHERE network_id = 'finney';
+
+-- A row on its way into the index.
+CREATE TYPE chain.account_event_refill_row AS (
+  block_number bigint, event_index integer, extrinsic_index integer, kind smallint,
+  coldkey bytea, hotkey bytea, netuid integer, amount_rao numeric, alpha_rao numeric
+);
+
+-- One slice, newest first. False when there is nothing it may read now.
+CREATE FUNCTION chain.fill_account_event_refill(blocks integer DEFAULT 250) RETURNS boolean
+LANGUAGE plpgsql
+SET search_path = pg_catalog, chain, state
+SET plan_cache_mode = force_custom_plan
+SET lock_timeout = '2s'
+AS $$
+DECLARE
+  f chain.account_event_refill;
+  low bigint;
+  high bigint;
+  wanted smallint[];
+  stakes smallint[];
+  weights smallint[];
+  found chain.account_event_refill_row[];
+  moved chain.account_events[];
+  n_added bigint := 0;
+  n_unread bigint;
+BEGIN
+  SELECT * INTO f FROM chain.account_event_refill r
+  WHERE r.pending_through IS NULL OR r.pending_through >= r.first_block
+  ORDER BY r.network_id LIMIT 1
+  FOR UPDATE SKIP LOCKED;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  IF f.last_block IS NULL THEN
+    SELECT min(c.complete_through) INTO high FROM chain.coverage c
+    WHERE c.network_id = f.network_id AND c.family IN ('blocks', 'extrinsics', 'events', 'account_events')
+    HAVING count(*) = 4;
+    IF high IS NULL OR high < f.first_block THEN
+      RETURN false;
+    END IF;
+    UPDATE chain.account_event_refill SET last_block = high, pending_through = high
+    WHERE network_id = f.network_id RETURNING * INTO f;
+  END IF;
+  high := f.pending_through;
+  low := greatest(f.first_block, high - blocks + 1);
+  -- Only over blocks every family holds whole, and only once 0093's own fill
+  -- is done: until then a row's no-subnet total may not have been folded yet.
+  IF (SELECT count(*) FROM chain.coverage c
+      WHERE c.network_id = f.network_id AND c.family IN ('blocks', 'extrinsics', 'events', 'account_events')
+        AND c.complete_from <= low AND c.complete_through >= high) <> 4
+    OR EXISTS (SELECT FROM chain.account_event_rollup_fill p
+      WHERE p.network_id = f.network_id AND p.pending_through >= p.first_block)
+  THEN
+    RETURN false;
+  END IF;
+
+  wanted := ARRAY(SELECT k.kind FROM chain.event_kinds k
+    JOIN chain.account_event_refill_kinds r ON r.pallet = k.pallet AND r.name = k.name
+    WHERE r.first_block <= high AND r.last_block >= low);
+  stakes := ARRAY(SELECT k.kind FROM chain.event_kinds k
+    WHERE k.pallet = 'SubtensorModule' AND k.name IN ('StakeAdded', 'StakeRemoved'));
+  weights := ARRAY(SELECT k.kind FROM chain.event_kinds k
+    WHERE k.pallet = 'SubtensorModule' AND k.name IN ('TimelockedWeightsCommitted', 'TimelockedWeightsRevealed',
+      'CRV3WeightsCommitted', 'CRV3WeightsRevealed'));
+
+  -- The events of a refilled kind the index has no row for.
+  found := ARRAY(
+    SELECT ROW(e.block_number, e.event_index, e.extrinsic_index, e.kind,
+      COALESCE(state.scale_account(state.scale_arg(e.args, r.coldkey_arg)), signer.public_key),
+      hot.key, state.scale_netuid(state.scale_arg(e.args, r.netuid_arg)),
+      state.scale_int(state.scale_arg(e.args, r.amount_arg)),
+      state.scale_int(state.scale_arg(e.args, r.alpha_arg)))::chain.account_event_refill_row
+    FROM chain.events e
+    JOIN chain.event_kinds k ON k.kind = e.kind
+    JOIN chain.account_event_refill_kinds r ON r.pallet = k.pallet AND r.name = k.name
+    CROSS JOIN LATERAL (SELECT state.scale_account(state.scale_arg(e.args, r.hotkey_arg)) AS key) hot
+    -- An early stake event's coldkey: the signer of the call that staked it.
+    LEFT JOIN LATERAL (
+      SELECT a.public_key
+      FROM chain.extrinsics x
+      JOIN chain.calls c ON c.call = x.call AND c.pallet = 'SubtensorModule'
+        AND c.name = CASE k.name WHEN 'StakeAdded' THEN 'add_stake' ELSE 'remove_stake' END
+      JOIN chain.accounts a ON a.account = x.signer
+      WHERE e.kind = ANY(stakes) AND x.network_id = e.network_id AND x.block_number = e.block_number
+        AND x.block_number BETWEEN low AND high AND x.extrinsic_index = e.extrinsic_index AND x.success
+        AND state.scale_account(state.call_fields(x.args) -> 'hotkey') = hot.key
+    ) signer ON true
+    WHERE e.network_id = f.network_id AND e.block_number BETWEEN low AND high AND e.kind = ANY(wanted)
+      AND e.block_number BETWEEN r.first_block AND r.last_block
+      AND NOT EXISTS (SELECT FROM chain.account_events h
+        WHERE h.network_id = e.network_id AND h.block_number = e.block_number AND h.event_index = e.event_index
+          AND h.block_number BETWEEN low AND high)
+    ORDER BY e.block_number, e.event_index);
+  SELECT count(*) INTO n_unread FROM unnest(found) t WHERE t.coldkey IS NULL AND t.hotkey IS NULL;
+
+  -- An account no row has named before, in the writer's own order.
+  INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
+  SELECT t.key, chain.ss58_address(t.key), f.network_id, min(t.block_number)
+  FROM (SELECT coldkey AS key, block_number FROM unnest(found)
+    UNION ALL SELECT hotkey, block_number FROM unnest(found)) t
+  WHERE t.key IS NOT NULL AND NOT EXISTS (SELECT FROM chain.accounts a WHERE a.public_key = t.key)
+  GROUP BY t.key
+  ORDER BY t.key
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index, kind,
+    coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
+  SELECT f.network_id, t.block_number, t.event_index, t.extrinsic_index, t.kind,
+    c.account, h.account, t.netuid, NULL, t.amount_rao::bigint, t.alpha_rao::bigint
+  FROM unnest(found) t
+  LEFT JOIN chain.accounts c ON c.public_key = t.coldkey
+  LEFT JOIN chain.accounts h ON h.public_key = t.hotkey
+  WHERE t.coldkey IS NOT NULL OR t.hotkey IS NOT NULL
+  ORDER BY t.block_number, t.event_index
+  ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS n_added = ROW_COUNT;
+
+  -- The rows of a second mechanism, each with the subnet its event names.
+  moved := ARRAY(
+    SELECT ROW(a.network_id, a.block_number, a.event_index, a.extrinsic_index, a.kind, a.coldkey, a.hotkey,
+      s.netuid, a.uid, a.amount_rao, a.alpha_rao)::chain.account_events
+    FROM chain.account_events a
+    JOIN chain.event_kinds k ON k.kind = a.kind
+    JOIN chain.events e ON e.network_id = a.network_id AND e.block_number = a.block_number
+      AND e.event_index = a.event_index AND e.block_number BETWEEN low AND high
+    CROSS JOIN LATERAL (SELECT chain.storage_index_netuid(state.scale_int(state.scale_arg(e.args,
+      CASE WHEN k.name LIKE '%Committed' THEN 'netuid|1' ELSE 'netuid|0' END))) AS netuid) s
+    WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high AND a.kind = ANY(weights)
+      AND a.netuid IS NULL AND s.netuid IS NOT NULL
+    ORDER BY a.block_number, a.event_index);
+  IF cardinality(moved) > 0 THEN
+    DELETE FROM chain.account_events a USING unnest(moved) m
+    WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high
+      AND a.block_number = m.block_number AND a.event_index = m.event_index;
+    WITH gone AS (
+      SELECT p.account, p.side, (COALESCE(b.produced_at, b.observed_at) AT TIME ZONE 'UTC')::date AS day, m.kind,
+        count(*)::integer AS n
+      FROM unnest(moved) m
+      JOIN chain.blocks b ON b.network_id = m.network_id AND b.block_number = m.block_number
+      CROSS JOIN LATERAL (VALUES
+        (m.coldkey, CASE WHEN m.hotkey = m.coldkey THEN 3 ELSE 1 END),
+        (CASE WHEN m.hotkey IS DISTINCT FROM m.coldkey THEN m.hotkey END, 2)) AS p(account, side)
+      WHERE p.account IS NOT NULL
+      GROUP BY 1, 2, 3, 4
+    ), emptied AS (
+      DELETE FROM chain.account_event_rollups r USING gone g
+      WHERE r.network_id = f.network_id AND r.account = g.account AND r.side = g.side AND r.day = g.day
+        AND r.kind = g.kind AND r.netuid = -1 AND r.events <= g.n
+    )
+    -- Its block bounds stay: the day's other rows may be anywhere in them.
+    UPDATE chain.account_event_rollups r SET events = r.events - g.n FROM gone g
+    WHERE r.network_id = f.network_id AND r.account = g.account AND r.side = g.side AND r.day = g.day
+      AND r.kind = g.kind AND r.netuid = -1 AND r.events > g.n;
+    INSERT INTO chain.account_events SELECT m.* FROM unnest(moved) m ORDER BY m.block_number, m.event_index;
+  END IF;
+
+  -- The subnets and account-event count each block's row was summarised with,
+  -- which came from the rows its decoder named.
+  UPDATE chain.blocks b SET
+    account_event_count = b.account_event_count + t.n,
+    subnet_ids = CASE WHEN b.subnet_ids IS NOT NULL THEN ARRAY(
+      SELECT DISTINCT s FROM unnest(b.subnet_ids || t.netuids) s ORDER BY s) END
+  FROM (SELECT u.block_number, sum(u.n)::integer AS n,
+      COALESCE(array_agg(DISTINCT u.netuid) FILTER (WHERE u.netuid IS NOT NULL), '{}') AS netuids
+    FROM (SELECT block_number, netuid, 1 AS n FROM unnest(found) WHERE coldkey IS NOT NULL OR hotkey IS NOT NULL
+      UNION ALL SELECT block_number, netuid, 0 FROM unnest(moved)) u
+    GROUP BY u.block_number) t
+  WHERE b.network_id = f.network_id AND b.block_number BETWEEN low AND high AND b.block_number = t.block_number;
+
+  UPDATE chain.account_event_refill SET pending_through = low - 1, added = added + n_added,
+    attributed = attributed + cardinality(moved), unread = unread + n_unread
+  WHERE network_id = f.network_id;
+  RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION chain.fill_account_event_refill(integer) FROM PUBLIC;
+
+-- The job: slices for at most config's `budget` (15 seconds by default), each
+-- its own transaction, so a cancelled run keeps every slice it finished. A
+-- procedure that commits takes no SET clause, so every name is qualified.
+--
+-- An insert into a compressed chunk leaves its rows, and the batches its key
+-- check opened, outside the columnstore, and 0063's job takes only chunks not
+-- compressed at all. So a run first puts back the account_events chunks the
+-- refill has wholly passed, one a transaction, skipping a chunk whose locks
+-- are held.
+CREATE PROCEDURE chain.run_account_event_refill(job_id integer, config jsonb)
+LANGUAGE plpgsql AS $$
+DECLARE
+  deadline timestamptz := pg_catalog.clock_timestamp()
+    + COALESCE((config ->> 'budget')::interval, interval '15 seconds');
+  target regclass;
+BEGIN
+  FOR target IN
+    SELECT pg_catalog.format('%I.%I', c.chunk_schema, c.chunk_name)::regclass
+    FROM timescaledb_information.chunks c
+    JOIN chain.account_event_refill r ON r.network_id = 'finney'
+    WHERE c.hypertable_schema = 'chain' AND c.hypertable_name = 'account_events' AND c.is_compressed
+      AND c.range_start_integer > r.pending_through AND c.range_start_integer <= r.last_block
+      AND 'PARTIAL' = ANY(_timescaledb_functions.chunk_status_text(
+        pg_catalog.format('%I.%I', c.chunk_schema, c.chunk_name)::regclass))
+    ORDER BY c.range_start_integer DESC
+  LOOP
+    PERFORM pg_catalog.set_config('lock_timeout', '2s', true);
+    BEGIN
+      PERFORM public.compress_chunk(target, true);
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      RAISE LOG 'chain.run_account_event_refill: % skipped, its locks are held (%)', target, SQLERRM;
+    END;
+    COMMIT;
+    EXIT WHEN pg_catalog.clock_timestamp() >= deadline;
+  END LOOP;
+  WHILE pg_catalog.clock_timestamp() < deadline LOOP
+    EXIT WHEN NOT chain.fill_account_event_refill();
+    COMMIT;
+  END LOOP;
+END $$;
+REVOKE ALL ON PROCEDURE chain.run_account_event_refill(integer, jsonb) FROM PUBLIC;

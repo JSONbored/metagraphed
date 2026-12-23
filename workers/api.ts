@@ -5084,9 +5084,10 @@ async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
 
 // Proxies GET and POST /api/v1/internal/chain-detail-sync/headers -- the
 // chain core's header repair (migration 0067), the producer posting the parent
-// hash and author of blocks stored before the core kept them. Same binding
-// and token as the sync itself.
-async function handleChainDetailHeadersProxy(request: Request, env: Env) {
+// hash and author of blocks stored before the core kept them -- and
+// /api/v1/internal/chain-detail-sync/evm-receipts, its EVM receipt repair
+// (migration 0150). Same binding and token as the sync itself.
+async function handleChainDetailRepairProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
     notBoundMessage:
@@ -6379,7 +6380,11 @@ async function dispatchRequest(
   // The chain core's header repair (migration 0067): a GET page of blocks
   // without an author and the POST that fills them, under the same token.
   if (url.pathname === "/api/v1/internal/chain-detail-sync/headers") {
-    return handleChainDetailHeadersProxy(request, env);
+    return handleChainDetailRepairProxy(request, env);
+  }
+  // The chain core's EVM receipt repair (migration 0150), on the same terms.
+  if (url.pathname === "/api/v1/internal/chain-detail-sync/evm-receipts") {
+    return handleChainDetailRepairProxy(request, env);
   }
   // The write path into subnet_hyperparams/subnet_hyperparams_history
   // (#4832 gap-closure) -- refresh-subnet-hyperparams.yml's sign-and-stage
