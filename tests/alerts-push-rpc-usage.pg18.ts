@@ -16,6 +16,7 @@ import { after, before, describe, it } from "node:test";
 import { Client } from "pg";
 import worker from "../workers/data-api.ts";
 import { scopedSource } from "../src/native-api-process.ts";
+import { unansweredAlertTriggers } from "../src/alert-state-pg.ts";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 import { createPgProducerBindings } from "../src/pg-producer-store.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
@@ -962,6 +963,27 @@ describe(
         },
       });
       assert.deepEqual(logged, { status: 200, body: { inserted: 25 } });
+      // Only the newest delivery says whether the receiver answers: an error
+      // status is an answer, no status is none.
+      const silent = async () =>
+        (
+          await unansweredAlertTriggers({
+            unsafe: (text: string) => rows(text),
+          } as unknown as Parameters<typeof unansweredAlertTriggers>[0])
+        ).has(String(id));
+      const deliver = (second: number, status: number | null) =>
+        rows(
+          `INSERT INTO app.alert_deliveries (trigger_id, delivered_at, success, status_code)
+           VALUES ($1, to_timestamp(1785000200 + $2::int), false, $3)`,
+          [id, second, status],
+        );
+      assert.equal(await silent(), false);
+      await rows("BEGIN");
+      await deliver(1, null);
+      assert.equal(await silent(), true);
+      await deliver(2, 500);
+      assert.equal(await silent(), false);
+      await rows("ROLLBACK");
       const deliveries = await call(`watch/triggers/${id}/deliveries`, {
         headers: watch,
       });

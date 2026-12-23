@@ -46,5 +46,10 @@ export type DueAccountEvents = z.infer<typeof DueAccountEventsSchema>;
 
 /** `POST /api/v1/internal/alert-triggers/events`: the claim. */
 export const AlertEventsDueResponseSchema = z.object({
-  due: z.array(DueAccountEventsSchema),
+  due: z.array(
+    DueAccountEventsSchema.extend({
+      /** Its last delivery got no answer: it is sent after the others. */
+      unanswered: z.boolean(),
+    }),
+  ),
 });

@@ -692,6 +692,7 @@ test("an account-event alert is sent once, and none after the sweeps are told to
     count_exact: true,
     events: [event],
     last_today: false,
+    unanswered: false,
   };
   /** How often one alert is sent over three sweeps. */
   const sends = async (fails: boolean, ended: boolean) => {

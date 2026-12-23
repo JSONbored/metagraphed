@@ -7,17 +7,22 @@ import { test, vi } from "vitest";
 import {
   ALERTER_HUB_TRIGGER_CACHE_TTL_MS,
   AlerterHub,
+  createAccountEventQueue,
   SUBNET_CHANGE_DELIVERY_BUDGET_MS,
   SUBNET_CHANGE_LOOKUPS_MAX,
   SUBNET_CHANGE_SWEEP_INTERVAL_MS,
   ACCOUNT_EVENT_ATTEMPTS,
   ACCOUNT_EVENT_DELIVERY_BUDGET_MS,
   ACCOUNT_EVENT_OWED_MAX,
+  ACCOUNT_EVENT_RECORD_INTERVAL_MS,
   ACCOUNT_EVENT_SILENT_WAITS_MS,
   ACCOUNT_EVENT_SWEEP_INTERVAL_MS,
   deliverAlertMatch,
 } from "../workers/alerter-hub.ts";
-import { AlertNotSentError } from "../src/alert-delivery.ts";
+import {
+  AlertNotSentError,
+  AlertUnresolvedError,
+} from "../src/alert-delivery.ts";
 import { mockEnv, type AnyFn, type Row } from "./row-type.ts";
 
 const INTERNAL_TOKEN = "test-internal-token";
@@ -2988,8 +2993,9 @@ test("subnet changes: nothing is read without a block, a watch or the data tier"
 
 // --- account-event alerts ----------------------------------------------------
 
-const eventsOwed = (id: string) => ({
-  trigger: triggerRow({ id }),
+const eventsOwed = (id: string, unanswered = false) => ({
+  trigger: triggerRow({ id, destination: `${id}@b.com` }),
+  unanswered,
   from_block: 8,
   to_block: 9,
   event_count: 1,
@@ -3029,7 +3035,7 @@ function eventHub(deliver: AnyFn, ...claims: unknown[][]) {
       }),
       ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
     }),
-    { deliver: deliver as typeof deliverAlertMatch, concurrency: 2 },
+    { deliver: deliver as typeof deliverAlertMatch, concurrency: 3 },
   );
   hub.triggers = [triggerRow()] as typeof hub.triggers;
   hub.triggersLoadedAt = Date.now();
@@ -3106,7 +3112,7 @@ test("account events: claimed and sent once, and claimed again a minute later", 
 
 test("account events: only what cannot have arrived is sent again", async () => {
   const tries = async (
-    ...answers: (number | "unsent" | "unresolved" | null)[]
+    ...answers: (number | "unsent" | "unresolved" | "nameless" | null)[]
   ) => {
     const deliver = vi.fn(
       async (
@@ -3119,6 +3125,7 @@ test("account events: only what cannot have arrived is sent again", async () => 
         const answer = answers.shift() ?? null;
         if (answer === null) throw new Error("no answer");
         if (answer === "unsent") throw new AlertNotSentError("capacity");
+        if (answer === "nameless") throw new AlertUnresolvedError();
         const success = answer === 200;
         opts.onOutcome({
           success,
@@ -3133,12 +3140,15 @@ test("account events: only what cannot have arrived is sent again", async () => 
     for (let sweep = 0; sweep < 5; sweep += 1) await hub.sweepAccountEvents();
     // One match, however often it was tried.
     assert.equal(calls.filter(({ path }) => path === "matched").length, 1);
-    assert.deepEqual(hub.owedEvents, []);
+    assert.deepEqual(hub.accountEvents.owed, []);
     return deliver.mock.calls.length;
   };
   assert.equal(await tries(429, 200), 2);
   assert.equal(await tries("unsent", 200), 2);
   assert.equal(await tries("unresolved", 200), 2);
+  assert.equal(await tries("nameless", 200), 2);
+  // What this process did not let begin is no attempt.
+  assert.equal(await tries("unsent", "unsent", "unsent", "unsent", 200), 5);
   assert.equal(await tries(429, 429, 429, 200), ACCOUNT_EVENT_ATTEMPTS);
   // It may have arrived: a gateway answers 502 or 504 for a receiver that took
   // it, and no answer says nothing.
@@ -3202,9 +3212,12 @@ test("account events: slow receivers leave the rest for the next sweep, which cl
       return confirmed(...args);
     });
     const ids = ["1", "2", "3"];
-    const { hub, claimed } = eventHub(deliver, ids.map(eventsOwed));
+    const { hub, claimed } = eventHub(
+      deliver,
+      ids.map((id) => eventsOwed(id)),
+    );
     await hub.sweepAccountEvents();
-    assert.equal(hub.owedEvents.length, 1);
+    assert.equal(hub.accountEvents.owed.length, 1);
     vi.setSystemTime(Date.now() + ACCOUNT_EVENT_SWEEP_INTERVAL_MS);
     await hub.sweepAccountEvents();
     assert.equal(claimed(), 2);
@@ -3220,20 +3233,33 @@ test("account events: slow receivers leave the rest for the next sweep, which cl
 test("account events: nothing more is claimed while too many alerts wait", async () => {
   const { hub, claimed } = eventHub(confirmed);
   const owed = eventsOwed("1");
-  hub.owedEvents = Array.from({ length: ACCOUNT_EVENT_OWED_MAX }, () => ({
-    trigger: owed.trigger as unknown as (typeof hub.triggers)[number],
-    payload: {},
-    attempts: 0,
-  }));
+  hub.accountEvents.owed = Array.from(
+    { length: ACCOUNT_EVENT_OWED_MAX },
+    () => ({
+      trigger: owed.trigger as unknown as (typeof hub.triggers)[number],
+      payload: {},
+      attempts: 0,
+    }),
+  );
   await hub.sweepAccountEvents();
   assert.equal(claimed(), 0);
-  assert.equal(hub.owedEvents.length, 0);
+  assert.equal(hub.accountEvents.owed.length, 0);
   await hub.sweepAccountEvents();
   assert.equal(claimed(), 1);
 });
 
+const owedTo = (id: string, destination: string, attempts = 0) => ({
+  trigger: triggerRow({
+    id,
+    destination,
+  }) as unknown as AlerterHub["triggers"][number],
+  payload: {},
+  attempts,
+});
+
 test("account events: a receiver that does not answer is tried less and less, and after those that do", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
     let dead = true;
     const sent: string[] = [];
@@ -3245,20 +3271,17 @@ test("account events: a receiver that does not answer is tried less and less, an
     });
     const { hub, calls } = eventHub(deliver);
     const owe = () => {
-      hub.owedEvents = ["dead", "alive"].map((id) => ({
-        trigger: triggerRow({ id }) as unknown as (typeof hub.triggers)[number],
-        payload: {},
-        attempts: 0,
-      }));
+      hub.accountEvents.owed = ["dead", "alive"].map((id) => owedTo(id, id));
     };
     const sweepAfter = async (wait: number) => {
       vi.setSystemTime(Date.now() + wait);
       hub.triggersLoadedAt = Date.now();
       sent.length = 0;
       calls.length = 0;
+      warned.mockClear();
       owe();
       await hub.sweepAccountEvents();
-      assert.deepEqual(hub.owedEvents, []);
+      assert.deepEqual(hub.accountEvents.owed, []);
       return [...sent];
     };
     assert.deepEqual(await sweepAfter(0), ["dead", "alive"]);
@@ -3267,10 +3290,15 @@ test("account events: a receiver that does not answer is tried less and less, an
       assert.deepEqual(await sweepAfter(wait - 1), ["alive"]);
       const log = calls.find(({ path }) => path === "deliveries")!.body!
         .records as Row[];
-      assert.equal(log.length, 2);
-      const skipped = log.find((record) => record.trigger_id === "dead")!;
-      assert.equal(skipped.success, false);
-      assert.match(String(skipped.response_snippet), /not sent/);
+      // No record: it would push the failure out of the few that are kept.
+      assert.deepEqual(
+        log.map((record) => record.trigger_id),
+        ["alive"],
+      );
+      assert.deepEqual(JSON.parse(String(warned.mock.calls[0]![0])), {
+        event: "account-event-alerts-skipped",
+        alerts: 1,
+      });
       // It matched all the same.
       const matched = calls.find(({ path }) => path === "matched")!.body!;
       assert.deepEqual((matched.trigger_ids as string[]).toSorted(), [
@@ -3282,9 +3310,131 @@ test("account events: a receiver that does not answer is tried less and less, an
     // Any answer ends it.
     dead = false;
     assert.deepEqual(await sweepAfter(waits.at(-1)!), ["alive", "dead"]);
-    assert.equal(hub.silent.size, 0);
+    assert.equal(hub.accountEvents.silent.size, 0);
     assert.deepEqual(await sweepAfter(1), ["dead", "alive"]);
   } finally {
+    warned.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+test("account events: the alerts of one silent receiver cost one try, and another receiver starts anew", async () => {
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const sent: string[] = [];
+    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+      const { id, destination } = args[0] as Row;
+      sent.push(id as string);
+      if (destination === "dead") throw new Error("no answer");
+      return confirmed(...args);
+    });
+    const { hub, calls } = eventHub(deliver);
+    hub.accountEvents.silent.set("email dead", { times: 1, until: 0 });
+    hub.accountEvents.owed = [
+      owedTo("1", "dead"),
+      owedTo("2", "dead"),
+      owedTo("3", "dead", 1),
+      // The first alert, since its owner gave it a receiver that answers.
+      owedTo("1", "alive"),
+    ];
+    await hub.sweepAccountEvents();
+    assert.deepEqual(sent, ["1", "1"]);
+    assert.deepEqual(
+      deliver.mock.calls.map(([trigger]) => (trigger as Row).destination),
+      ["alive", "dead"],
+    );
+    assert.equal(hub.accountEvents.silent.get("email dead")!.times, 2);
+    // The third had been counted when it was first tried.
+    assert.deepEqual(
+      (
+        calls.find(({ path }) => path === "matched")!.body!
+          .trigger_ids as string[]
+      ).toSorted(),
+      ["1", "1", "2"],
+    );
+  } finally {
+    warned.mockRestore();
+  }
+});
+
+test("account events: a receiver the data tier knows as silent goes last from the start", async () => {
+  const sent: string[] = [];
+  const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+    sent.push((args[0] as Row).id as string);
+    throw new Error("no answer");
+  });
+  const { hub } = eventHub(
+    deliver,
+    [eventsOwed("1", true), eventsOwed("2")],
+    [eventsOwed("1", true)],
+  );
+  await hub.sweepAccountEvents();
+  assert.deepEqual(sent, ["2", "1"]);
+  const held = { ...hub.accountEvents.silent.get("email 1@b.com")! };
+  assert.equal(held.times, 2);
+  // What this process knows itself is newer.
+  hub.eventsReadAt = 0;
+  await hub.sweepAccountEvents();
+  assert.deepEqual(hub.accountEvents.silent.get("email 1@b.com"), held);
+  // A receiver no alert has is forgotten when the alerts are read again.
+  hub.env.DATA_API = fakeDataApi(async () =>
+    Response.json({ triggers: [triggerRow({ destination: "2@b.com" })] }),
+  );
+  hub.triggersLoadedAt = 0;
+  await hub.ensureTriggersLoaded();
+  assert.deepEqual([...hub.accountEvents.silent.keys()], ["email 2@b.com"]);
+});
+
+test("account events: what this process does not let begin ends the sweep, and the next evaluator sends it", async () => {
+  const queue = createAccountEventQueue();
+  queue.owed.push(owedTo("1", "a"), owedTo("2", "b"));
+  const evaluator = (deliver: AnyFn) =>
+    new AlerterHub(STATE, mockEnv(), {
+      deliver: deliver as typeof deliverAlertMatch,
+      concurrency: 2,
+      accountEvents: queue,
+    });
+  const lost = vi.fn(async () => {
+    throw new AlertNotSentError("the lease was lost");
+  });
+  await evaluator(lost).sweepAccountEvents();
+  assert.equal(lost.mock.calls.length, 1);
+  assert.deepEqual(
+    queue.owed.map(({ trigger, attempts }) => [trigger.id, attempts]),
+    [
+      ["2", 0],
+      ["1", 0],
+    ],
+  );
+  const next = vi.fn(confirmed);
+  await evaluator(next).sweepAccountEvents();
+  assert.equal(next.mock.calls.length, 2);
+  assert.deepEqual(queue.owed, []);
+});
+
+test("account events: a sweep records while it sends, and a record that fails is logged", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+      vi.setSystemTime(Date.now() + ACCOUNT_EVENT_RECORD_INTERVAL_MS);
+      return confirmed(...args);
+    });
+    const { hub } = eventHub(deliver);
+    hub.accountEvents.owed = ["1", "2", "3"].map((id) => owedTo(id, id));
+    const written: number[] = [];
+    hub.env.DATA_API = fakeDataApi(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/deliveries")) return Response.json({ due: [] });
+      written.push(
+        (JSON.parse(init!.body as string).records as unknown[]).length,
+      );
+      throw new Error("unreachable");
+    });
+    await hub.sweepAccountEvents();
+    assert.deepEqual(written, [2, 1]);
+    assert.match(String(logged.mock.calls[0]![0]), /delivery-log/);
+  } finally {
+    logged.mockRestore();
     vi.useRealTimers();
   }
 });
@@ -3309,11 +3459,11 @@ test("account events: a name that never resolves is a receiver that does not ans
   );
   const { hub } = eventHub(deliver, [eventsOwed("1")]);
   for (let sweep = 0; sweep < ACCOUNT_EVENT_ATTEMPTS; sweep += 1) {
-    assert.equal(hub.silent.size, 0);
+    assert.equal(hub.accountEvents.silent.size, 0);
     await hub.sweepAccountEvents();
   }
   assert.equal(deliver.mock.calls.length, ACCOUNT_EVENT_ATTEMPTS);
-  assert.equal(hub.silent.get("1")!.times, 1);
+  assert.equal(hub.accountEvents.silent.get("email 1@b.com")!.times, 1);
 });
 
 test("account events: a stopping process finishes what it began, records it, and begins no more", async () => {
@@ -3329,7 +3479,7 @@ test("account events: a stopping process finishes what it began, records it, and
     });
     const { hub, calls, claimed } = eventHub(
       deliver,
-      ["1", "2", "3"].map(eventsOwed),
+      ["1", "2", "3"].map((id) => eventsOwed(id)),
     );
     const sweep = hub.sweepAccountEvents();
     await vi.waitFor(() => assert.equal(deliver.mock.calls.length, 2));
@@ -3356,7 +3506,7 @@ test("account events: a stopping process finishes what it began, records it, and
 
     // Between two sweeps, and while the alerts are still being loaded.
     const idle = eventHub(confirmed, [eventsOwed("1")]);
-    idle.hub.owedEvents = [
+    idle.hub.accountEvents.owed = [
       {
         trigger: triggerRow() as unknown as (typeof hub.triggers)[number],
         payload: {},
@@ -3364,7 +3514,7 @@ test("account events: a stopping process finishes what it began, records it, and
       },
     ];
     idle.hub.endSweep();
-    assert.deepEqual(idle.hub.owedEvents, []);
+    assert.deepEqual(idle.hub.accountEvents.owed, []);
     const loading = eventHub(confirmed, [eventsOwed("1")]);
     const loaded = loading.hub.sweepAccountEvents();
     loading.hub.endSweep();

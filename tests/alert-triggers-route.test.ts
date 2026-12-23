@@ -1457,19 +1457,21 @@ test("account events: off until the daily limit is set, then claimed with the in
   assert.deepEqual(await (await post(off)).json(), { due: [] });
   assert.deepEqual([reached, sqlCalls.length, held.size], [[], 0, 0]);
 
-  mockQueue.current.push([row()], [row()]);
+  // Each claim reads the alerts, then which of them last got no answer.
+  mockQueue.current.push([row()], [], [row()], [{ id: 1 }]);
   assert.deepEqual(await (await post(on)).json(), { due: [] });
   head = 11;
   const { due } = (await (await post(on)).json()) as {
-    due: { trigger: Row; event_count: number }[];
+    due: { trigger: Row; event_count: number; unanswered: boolean }[];
   };
   assert.deepEqual(
-    due.map(({ trigger, event_count }) => [
+    due.map(({ trigger, event_count, unanswered }) => [
       trigger.id,
       trigger.destination,
       event_count,
+      unanswered,
     ]),
-    [["1", "a@b.com", 1]],
+    [["1", "a@b.com", 1, true]],
   );
 });
 

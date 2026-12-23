@@ -60,6 +60,7 @@ import {
   buildTelegramDeliveryRequest,
   buildWebhookDeliveryRequest,
   AlertNotSentError,
+  AlertUnresolvedError,
   isDeliveryRateLimited,
   type AlertTrigger,
 } from "../src/alert-delivery.ts";
@@ -184,18 +185,43 @@ export const ACCOUNT_EVENT_READ_TIMEOUT_MS = 12_000;
 export const ACCOUNT_EVENT_ATTEMPTS = 3;
 /** The most alerts owed before a sweep claims no more until some are gone. */
 export const ACCOUNT_EVENT_OWED_MAX = 1000;
-/** How long an alert is not tried after its receiver did not answer, by how
- * many times in a row that was; the last from then on. Each try holds one of
- * the evaluator's few places until it times out. */
+/** How long a receiver that did not answer is not tried, by how many times in a
+ * row that was; the last from then on. Each try holds one of the evaluator's
+ * few places until it times out. */
 export const ACCOUNT_EVENT_SILENT_WAITS_MS = [
   60_000,
   5 * 60_000,
-  20 * 60_000,
-  60 * 60_000,
+  15 * 60_000,
 ] as const;
-/** When a sweep stops starting deliveries. The last one begun has
- * ALERT_DELIVERY_TIMEOUT_MS, and the sweep ACCOUNT_EVENT_SWEEP_TIMEOUT_MS. */
-export const ACCOUNT_EVENT_DELIVERY_BUDGET_MS = 12_000;
+
+/** What the account-event sweeps carry from one to the next. The process owns
+ * it, not one evaluator: a claim is final, so what the evaluator before a lost
+ * lease had claimed is sent by the one after it. */
+export interface AccountEventQueue {
+  owed: {
+    trigger: Trigger;
+    payload: Record<string, unknown>;
+    attempts: number;
+  }[];
+  /** The receivers that did not answer: how many times in a row, and when each
+   * is next tried. */
+  silent: Map<string, { times: number; until: number }>;
+}
+export const createAccountEventQueue = (): AccountEventQueue => ({
+  owed: [],
+  silent: new Map(),
+});
+/** Where an alert goes: several may share a receiver, and one may be given
+ * another. */
+const receiverOf = ({ channel, destination }: Trigger) =>
+  `${String(channel)} ${String(destination)}`;
+/** When a sweep stops starting deliveries. The last one begun may take 3 s to
+ * look its name up, ALERT_DELIVERY_TIMEOUT_MS to send and
+ * ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS to record, and the sweep has
+ * ACCOUNT_EVENT_SWEEP_TIMEOUT_MS. */
+export const ACCOUNT_EVENT_DELIVERY_BUDGET_MS = 10_000;
+/** How long a sweep sends before it records what it has sent so far. */
+export const ACCOUNT_EVENT_RECORD_INTERVAL_MS = 2_000;
 /** When a sweep is abandoned: under the native evaluator's own limit of 30 s
  * (executionTimeoutMillis). */
 export const ACCOUNT_EVENT_SWEEP_TIMEOUT_MS = 25_000;
@@ -583,14 +609,7 @@ export class AlerterHub implements DurableObject {
   eventsReadAt: number;
   sweepingEvents: boolean;
   endingSweep: boolean;
-  owedEvents: {
-    trigger: Trigger;
-    payload: Record<string, unknown>;
-    attempts: number;
-  }[];
-  /** The alerts whose receivers did not answer: how many times in a row, and
-   * when each is next tried. */
-  silent: Map<string, { times: number; until: number }>;
+  accountEvents: AccountEventQueue;
 
   constructor(
     state: AlerterHubState,
@@ -599,10 +618,12 @@ export class AlerterHub implements DurableObject {
       deliver = deliverAlertMatch,
       concurrency = ALERT_DELIVERY_CONCURRENCY,
       unrecorded = [],
+      accountEvents = createAccountEventQueue(),
     }: {
       deliver?: typeof deliverAlertMatch;
       concurrency?: number;
       unrecorded?: string[];
+      accountEvents?: AccountEventQueue;
     } = {},
   ) {
     this.state = state;
@@ -637,8 +658,7 @@ export class AlerterHub implements DurableObject {
     this.eventsReadAt = 0;
     this.sweepingEvents = false;
     this.endingSweep = false;
-    this.owedEvents = [];
-    this.silent = new Map();
+    this.accountEvents = accountEvents;
   }
 
   isTriggerCacheStale(): boolean {
@@ -719,6 +739,10 @@ export class AlerterHub implements DurableObject {
             this.lastDeliveredAt.delete(triggerId);
           }
         }
+        const receivers = new Set(this.triggers.map(receiverOf));
+        for (const receiver of this.accountEvents.silent.keys())
+          if (!receivers.has(receiver))
+            this.accountEvents.silent.delete(receiver);
       }
     } catch {
       // Best-effort refresh -- keep serving the stale cache rather than
@@ -965,8 +989,9 @@ export class AlerterHub implements DurableObject {
           `alert delivery-log write-back failed: HTTP ${response.status}`,
         );
       }
-    } catch {
+    } catch (error) {
       // Best-effort -- see writeBackDeliveryLog's header comment.
+      console.error("alert delivery-log write-back failed:", error);
     }
   }
 
@@ -1201,11 +1226,11 @@ export class AlerterHub implements DurableObject {
     this.sweepingEvents = true;
     try {
       const startedAt = Date.now();
+      const { owed } = this.accountEvents;
       await this.ensureTriggersLoaded();
-      if (!this.endingSweep && this.owedEvents.length < ACCOUNT_EVENT_OWED_MAX)
+      if (!this.endingSweep && owed.length < ACCOUNT_EVENT_OWED_MAX)
         await this.claimAccountEvents();
-      if (this.owedEvents.length > 0)
-        await this.deliverAccountEvents(startedAt);
+      if (owed.length > 0) await this.deliverAccountEvents(startedAt);
     } finally {
       this.sweepingEvents = false;
       if (this.endingSweep) this.dropOwedEvents();
@@ -1220,7 +1245,7 @@ export class AlerterHub implements DurableObject {
   }
 
   private dropOwedEvents(): void {
-    const alerts = this.owedEvents.splice(0).length;
+    const alerts = this.accountEvents.owed.splice(0).length;
     if (alerts > 0)
       console.warn(
         JSON.stringify({ event: "account-event-alerts-dropped", alerts }),
@@ -1259,13 +1284,18 @@ export class AlerterHub implements DurableObject {
       );
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const { due } = AlertEventsDueResponseSchema.parse(await response.json());
-      this.owedEvents.push(
-        ...due.map((owed) => ({
-          trigger: owed.trigger,
-          payload: accountEventsPayload(owed),
+      const { owed, silent } = this.accountEvents;
+      for (const one of due) {
+        const receiver = receiverOf(one.trigger);
+        // Known to the data tier from before this process: tried, but last.
+        if (one.unanswered && !silent.has(receiver))
+          silent.set(receiver, { times: 1, until: 0 });
+        owed.push({
+          trigger: one.trigger,
+          payload: accountEventsPayload(one),
           attempts: 0,
-        })),
-      );
+        });
+      }
     } catch (error) {
       console.error("account-event alerts read failed:", error);
       this.emitTelemetry({
@@ -1277,87 +1307,118 @@ export class AlerterHub implements DurableObject {
   }
 
   private async deliverAccountEvents(startedAt: number): Promise<void> {
-    const again: AlerterHub["owedEvents"] = [];
+    const { owed, silent } = this.accountEvents;
+    const again: AccountEventQueue["owed"] = [];
     const records: ({
       triggerId: string;
       deliveredAt: number;
     } & AlertDeliveryOutcome)[] = [];
     const matched: string[] = [];
-    // Receivers that answer go first. Of the others, those not to be tried yet
-    // cost nothing, and the rest take what time is left.
-    const last = ({ trigger }: { trigger: Trigger }) => {
-      const silent = this.silent.get(trigger.id);
-      return silent ? (startedAt < silent.until ? 1 : 2) : 0;
-    };
-    this.owedEvents.sort((a, b) => last(a) - last(b));
+    // A receiver that did not answer is sent one alert when it is next tried,
+    // after every receiver that does. The rest of its alerts are given up.
+    const trying = new Set<string>();
+    const before = owed.length;
+    const sent = owed.splice(0).filter(({ trigger, attempts }) => {
+      const receiver = receiverOf(trigger);
+      const held = silent.get(receiver);
+      if (!held) return true;
+      if (startedAt >= held.until && !trying.has(receiver)) {
+        trying.add(receiver);
+        return true;
+      }
+      if (attempts === 0) matched.push(trigger.id);
+      return false;
+    });
+    owed.push(
+      ...sent.filter(({ trigger }) => !silent.has(receiverOf(trigger))),
+      ...sent.filter(({ trigger }) => silent.has(receiverOf(trigger))),
+    );
+    if (owed.length < before)
+      console.warn(
+        JSON.stringify({
+          event: "account-event-alerts-skipped",
+          alerts: before - owed.length,
+        }),
+      );
+    // One place stays free for the alerts of the blocks, where there are two.
+    const places = Math.max(1, this.concurrency - 1);
+    const record = () =>
+      Promise.all([
+        this.writeBackDeliveryLog(records.splice(0)),
+        this.writeBackMatchCounts(matched.splice(0)),
+      ]);
+    let recordedAt = startedAt;
+    // What this process itself did not let begin would not begin next either.
+    let refused = false;
     while (
-      this.owedEvents.length > 0 &&
+      owed.length > 0 &&
+      !refused &&
       !this.endingSweep &&
       Date.now() - startedAt < ACCOUNT_EVENT_DELIVERY_BUDGET_MS
     ) {
-      const batch = this.owedEvents.splice(0, this.concurrency);
-      await mapBounded(batch, this.concurrency, async (owed) => {
-        const silent = this.silent.get(owed.trigger.id);
-        if (silent && Date.now() < silent.until) {
-          if (owed.attempts === 0) matched.push(owed.trigger.id);
-          records.push({
-            triggerId: owed.trigger.id,
-            deliveredAt: Date.now(),
-            success: false,
-            statusCode: null,
-            responseSnippet: "not sent: the receiver has not been answering",
-          });
-          return;
-        }
+      const batch = owed.splice(0, places);
+      await mapBounded(batch, places, async (one) => {
+        const { trigger, payload } = one;
         let outcome: AlertDeliveryOutcome = {
           success: false,
           statusCode: null,
           responseSnippet: null,
         };
-        let unsent = false;
         let silence = false;
         try {
-          await this.deliver(owed.trigger, owed.payload, this.env, undefined, {
+          await this.deliver(trigger, payload, this.env, undefined, {
             onOutcome: (result) => {
               outcome = result;
             },
           });
         } catch (error) {
-          unsent = error instanceof AlertNotSentError;
-          silence = !unsent;
+          if (error instanceof AlertNotSentError) {
+            // No attempt: it stays owed as it was.
+            refused = true;
+            again.push(one);
+            return;
+          }
+          if (error instanceof AlertUnresolvedError)
+            outcome = { ...outcome, unresolved: true };
+          else silence = true;
         }
-        const attempts = owed.attempts + 1;
-        // Only what cannot have arrived is sent again: a refusal (429), or a
-        // request that never left. A 5xx may come from in front of a receiver
+        const attempts = one.attempts + 1;
+        // Only what cannot have arrived is sent again: a refusal (429), or what
+        // could not be looked up. A 5xx may come from in front of a receiver
         // that took it, and no answer says nothing.
+        const receiver = receiverOf(trigger);
         if (
-          (unsent ||
-            outcome.unread ||
+          (outcome.unread ||
             outcome.unresolved ||
             outcome.statusCode === 429) &&
           attempts < ACCOUNT_EVENT_ATTEMPTS
         )
-          again.push({ ...owed, attempts });
-        else if (silence || outcome.unresolved)
-          this.silent.set(owed.trigger.id, {
-            times: (silent?.times ?? 0) + 1,
+          again.push({ ...one, attempts });
+        else if (silence || outcome.unresolved) {
+          const times = silent.get(receiver)?.times ?? 0;
+          silent.set(receiver, {
+            times: times + 1,
             until:
               Date.now() +
-              (ACCOUNT_EVENT_SILENT_WAITS_MS[silent?.times ?? 0] ??
+              (ACCOUNT_EVENT_SILENT_WAITS_MS[times] ??
                 ACCOUNT_EVENT_SILENT_WAITS_MS.at(-1)!),
           });
-        if (outcome.statusCode !== null) this.silent.delete(owed.trigger.id);
-        if (owed.attempts === 0) matched.push(owed.trigger.id);
+        }
+        if (outcome.statusCode !== null) silent.delete(receiver);
+        if (one.attempts === 0) matched.push(trigger.id);
         records.push({
-          triggerId: owed.trigger.id,
+          triggerId: trigger.id,
           deliveredAt: Date.now(),
           ...outcome,
         });
       });
+      if (Date.now() - recordedAt >= ACCOUNT_EVENT_RECORD_INTERVAL_MS) {
+        await record();
+        recordedAt = Date.now();
+      }
     }
-    this.owedEvents.push(...again);
-    await this.writeBackDeliveryLog(records);
-    await this.writeBackMatchCounts(matched);
+    owed.push(...again);
+    await record();
   }
 
   /** Record what is not recorded yet, then send what is owed, in turn and no

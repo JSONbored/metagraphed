@@ -507,6 +507,7 @@ import {
 } from "../src/alert-triggers.ts";
 import {
   activeAlertTriggers,
+  unansweredAlertTriggers,
   alertTriggerDeliveries,
   appendAlertDeliveries,
   countActiveAlertTriggers,
@@ -3337,18 +3338,25 @@ async function handleAlertTriggerEvents(
   );
   if (dailyLimit === null) return writeJson({ due: [] });
   const store = kv as AppKv;
-  return withAlertTriggersSql(env, ctx, async (sql) =>
-    writeJson({
-      due: await claimAccountEvents(
-        env,
-        store,
-        await activeAlertTriggers(sql),
-        dailyLimit,
-        Date.now,
-        arrivedAt,
-      ),
-    }),
-  );
+  return withAlertTriggersSql(env, ctx, async (sql) => {
+    const triggers = await activeAlertTriggers(sql);
+    // Before the claim: nothing may fail between it and its answer.
+    const unanswered = await unansweredAlertTriggers(sql);
+    const due = await claimAccountEvents(
+      env,
+      store,
+      triggers,
+      dailyLimit,
+      Date.now,
+      arrivedAt,
+    );
+    return writeJson({
+      due: due.map((one) => ({
+        ...one,
+        unanswered: unanswered.has(one.trigger.id),
+      })),
+    });
+  });
 }
 
 // Internal-only: the #8375 evaluator write-back for the Alert Center's
@@ -3359,8 +3367,9 @@ async function handleAlertTriggerEvents(
 // active-list/matched-writeback/dereg-risk routes above (same
 // ALERT_TRIGGERS_INTERNAL_TOKEN secret).
 //
-// One record is one attempt: delivery is never retried (src/alert-delivery.ts),
-// so the log has no retry count and every record reads back with 0. Each
+// One record is one attempt. Only an account-event alert that cannot have
+// arrived is tried again, and each of its tries is a record of its own, so the
+// log has no retry count and every record reads back with 0. Each
 // trigger keeps its newest ALERT_DELIVERY_LOG_RETAIN records -- #8375's "last
 // 20 deliveries" -- pruned after the batch lands, so a request never leaves a
 // trigger's history over the bound.

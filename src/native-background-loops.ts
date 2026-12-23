@@ -107,7 +107,7 @@ export const NATIVE_LOOP_ROUTE_PREFIX = "native-loop:";
  * bounded, and a no-op entirely when no PostHog token is configured.
  */
 export const TELEMETRY_FLAG_MEMO_MS = 300_000;
-/** Claims are a minute apart whatever this is (workers/alerter-hub.ts); the
+/** Claims are at least a minute apart (workers/alerter-hub.ts); the
  * turns between send what is left and what was refused. */
 export const ACCOUNT_EVENT_LOOP_INTERVAL_MS = 10_000;
 type TelemetryFlagsAccessor =
