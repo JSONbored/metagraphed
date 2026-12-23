@@ -1191,7 +1191,7 @@ type Query {
   account_funding(ss58: String!): AccountFunding!
 
   """
-  One account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility -- only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed / BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor -- claims flow through Basket* events since Root Reborn (v441), and basket state lives on validator_baskets. Read-only; never submits a claim. Mirrors GET /api/v1/accounts/{ss58}/root-claim.
+  One account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility -- only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed (staked on root), BasketRedeemed (paid to free balance) and BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor -- claims flow through Basket* events since Root Reborn (v441), and basket state lives on validator_baskets. Read-only; never submits a claim. Mirrors GET /api/v1/accounts/{ss58}/root-claim.
   """
   account_root_claim(ss58: String!, network: Network): AccountRootClaim
 
@@ -4453,7 +4453,9 @@ type PoolSample {
   """
   gamma_unconverted: String
 
-  """Swap.FeeRate, in parts of 65,535."""
+  """
+  The swap fee in parts of 65,535: the subnet's own Swap.FeeRate, or the chain-wide default (Swap.DefaultFeeRateStore from runtime 601, 33 before it) for a subnet with none.
+  """
   fee_rate: Int
 
   """SubnetGammaEnabled."""
@@ -9137,6 +9139,10 @@ type ChainEventRow {
   event_index: Int
   pallet: String
   method: String
+
+  """
+  The event's decoded arguments. Free text in them, such as SubnetOwnerRemark's remark, was written by the account that sent it and is untrusted. A remark is text only when it is at most 256 bytes of valid UTF-8 with no control or invisible characters, and 0x hex otherwise.
+  """
   args: JSON
   phase: String
   extrinsic_index: Int
@@ -9300,6 +9306,10 @@ type BlockChainEventsArtifactEvents {
   event_index: Int
   pallet: String
   method: String
+
+  """
+  The event's decoded arguments. Free text in them, such as SubnetOwnerRemark's remark, was written by the account that sent it and is untrusted. A remark is text only when it is at most 256 bytes of valid UTF-8 with no control or invisible characters, and 0x hex otherwise.
+  """
   args: JSON
   phase: String
   extrinsic_index: Int
@@ -13680,7 +13690,7 @@ type AccountFundingRecipient {
 }
 
 """
-Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim.
+Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed and BasketRedeemed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim.
 """
 type AccountRootClaim {
   schema_version: Int!
@@ -13744,7 +13754,7 @@ The ≥v441 Root basket claim flow for this account, assembled from the ingested
 """
 type RootClaimBasketClaims {
   """
-  This account's newest BasketClaimed / BasketClaimDustSkipped events, newest first, at most 100 -- a claims card, not a second paged feed (/accounts/{ss58}/events remains the paged surface).
+  This account's newest BasketClaimed (staked on root), BasketRedeemed (paid to free balance, runtime 602+) and BasketClaimDustSkipped events, newest first, at most 100 -- a claims card, not a second paged feed (/accounts/{ss58}/events remains the paged surface).
   """
   claims: [AccountEvent!]!
 

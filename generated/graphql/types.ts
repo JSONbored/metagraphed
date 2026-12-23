@@ -1042,7 +1042,7 @@ export type AccountRelations = {
   schema_version: Scalars['Int']['output'];
 };
 
-/** Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
+/** Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed and BasketRedeemed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
 export type AccountRootClaim = {
   __typename?: 'AccountRootClaim';
   basket_claims?: Maybe<RootClaimBasketClaims>;
@@ -1576,6 +1576,7 @@ export type BlockChainEvents = {
 
 export type BlockChainEventsArtifactEvents = {
   __typename?: 'BlockChainEventsArtifactEvents';
+  /** The event's decoded arguments. Free text in them, such as SubnetOwnerRemark's remark, was written by the account that sent it and is untrusted. A remark is text only when it is at most 256 bytes of valid UTF-8 with no control or invisible characters, and 0x hex otherwise. */
   args?: Maybe<Scalars['JSON']['output']>;
   block_number?: Maybe<Scalars['Int']['output']>;
   event_index?: Maybe<Scalars['Int']['output']>;
@@ -2189,6 +2190,7 @@ export type ChainEvent = {
 
 export type ChainEventRow = {
   __typename?: 'ChainEventRow';
+  /** The event's decoded arguments. Free text in them, such as SubnetOwnerRemark's remark, was written by the account that sent it and is untrusted. A remark is text only when it is at most 256 bytes of valid UTF-8 with no control or invisible characters, and 0x hex otherwise. */
   args?: Maybe<Scalars['JSON']['output']>;
   block_number?: Maybe<Scalars['Int']['output']>;
   event_index?: Maybe<Scalars['Int']['output']>;
@@ -5641,7 +5643,7 @@ export type PoolSample = {
   excess_tao?: Maybe<Scalars['String']['output']>;
   /** SubnetFastMovingPrice (U64F64), exact. Null where the runtime holds none. */
   fast_moving_price?: Maybe<Scalars['String']['output']>;
-  /** Swap.FeeRate, in parts of 65,535. */
+  /** The swap fee in parts of 65,535: the subnet's own Swap.FeeRate, or the chain-wide default (Swap.DefaultFeeRateStore from runtime 601, 33 before it) for a subnet with none. */
   fee_rate?: Maybe<Scalars['Int']['output']>;
   /** SubnetGammaEnabled. */
   gamma_enabled?: Maybe<Scalars['Boolean']['output']>;
@@ -5793,7 +5795,7 @@ export type Query = {
   account_registrations: AccountRegistrations;
   /** One account's relations over time: each chain event that set an identity, added or removed a proxy, ran a multisig operation, swapped a key, associated an EVM key, moved a liquidity position or limit order, leased a subnet, contributed to a crowdloan or deposited gamma, naming the account as its account or its counterparty, with its decoded arguments. Newest first; family narrows to one family, and limit with cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows. Mirrors GET /api/v1/accounts/{ss58}/relations. */
   account_relations: AccountRelations;
-  /** One account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility -- only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed / BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor -- claims flow through Basket* events since Root Reborn (v441), and basket state lives on validator_baskets. Read-only; never submits a claim. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
+  /** One account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility -- only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed (staked on root), BasketRedeemed (paid to free balance) and BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor -- claims flow through Basket* events since Root Reborn (v441), and basket state lives on validator_baskets. Read-only; never submits a claim. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
   account_root_claim?: Maybe<AccountRootClaim>;
   /** One account's per-subnet axon-serving footprint over a 7d/30d/90d window (default 30d): AxonServed announcement count and first/last timestamps per subnet, an HHI concentration of where its serving activity is focused, and the dominant subnet; an address with no announcements in the window resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/accounts/{ss58}/serving. */
   account_serving: AccountServing;
@@ -8382,7 +8384,7 @@ export type RootClaimBasketClaims = {
   __typename?: 'RootClaimBasketClaims';
   /** `claims.length` -- the returned page, capped at 100, not a lifetime total. */
   claim_count: Scalars['Int']['output'];
-  /** This account's newest BasketClaimed / BasketClaimDustSkipped events, newest first, at most 100 -- a claims card, not a second paged feed (/accounts/{ss58}/events remains the paged surface). */
+  /** This account's newest BasketClaimed (staked on root), BasketRedeemed (paid to free balance, runtime 602+) and BasketClaimDustSkipped events, newest first, at most 100 -- a claims card, not a second paged feed (/accounts/{ss58}/events remains the paged surface). */
   claims: Array<AccountEvent>;
   /** The event store's own coverage floor: claims before this instant are not visible to this card. Null when the floor could not be read. */
   covered_since?: Maybe<Scalars['String']['output']>;

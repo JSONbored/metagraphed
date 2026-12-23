@@ -17,7 +17,8 @@ _openapi:
           unsupported, other runtimes or failed reads unavailable, with
           claim_type/hotkeys null; runtime and legacy storage are pinned to a
           finalized block, checked before the 120s KV cache. The current era
-          (#13163): basket_claims carries the newest BasketClaimed /
+          (#13163): basket_claims carries the newest BasketClaimed (staked on
+          root), BasketRedeemed (paid to free balance) and
           BasketClaimDustSkipped events from the ingested event stream with the
           store's coverage floor — claims flow through Basket* events since Root
           Reborn (v441), and basket STATE (shares, NAV, holdings) lives on the

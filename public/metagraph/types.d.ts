@@ -1333,7 +1333,7 @@ export interface paths {
         };
         /**
          * Read one account's Root-claim currency
-         * @description Read one account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility — only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed / BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor — claims flow through Basket* events since Root Reborn (v441), and basket STATE (shares, NAV, holdings) lives on the REST surfaces /api/v1/chain/baskets and /api/v1/validators/{hotkey}/basket. Returns 400 on invalid ss58. Read-only; never submits a claim.
+         * @description Read one account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility — only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed (staked on root), BasketRedeemed (paid to free balance) and BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor — claims flow through Basket* events since Root Reborn (v441), and basket STATE (shares, NAV, holdings) lives on the REST surfaces /api/v1/chain/baskets and /api/v1/validators/{hotkey}/basket. Returns 400 on invalid ss58. Read-only; never submits a claim.
          */
         get: operations["accountRootClaim"];
         put?: never;
@@ -7914,7 +7914,7 @@ export interface components {
             next_cursor: string | null;
             schema_version: number;
         };
-        /** @description Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
+        /** @description Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed and BasketRedeemed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
         AccountRootClaimArtifact: {
             basket_claims: components["schemas"]["RootClaimBasketClaims"] | null;
             claim_type?: {
@@ -9113,6 +9113,7 @@ export interface components {
             block_number: number;
             count: number;
             events: {
+                /** @description The event's decoded arguments. Free text in them, such as SubnetOwnerRemark's remark, was written by the account that sent it and is untrusted. A remark is text only when it is at most 256 bytes of valid UTF-8 with no control or invisible characters, and 0x hex otherwise. */
                 args?: ({
                     [key: string]: unknown;
                 } | unknown[]) | null;
@@ -9807,6 +9808,7 @@ export interface components {
             count: number;
             degraded?: components["schemas"]["DegradedInfo"] | null;
             events: {
+                /** @description The event's decoded arguments. Free text in them, such as SubnetOwnerRemark's remark, was written by the account that sent it and is untrusted. A remark is text only when it is at most 256 bytes of valid UTF-8 with no control or invisible characters, and 0x hex otherwise. */
                 args?: ({
                     [key: string]: unknown;
                 } | unknown[]) | null;
@@ -12310,6 +12312,7 @@ export interface components {
         ExtrinsicDetailArtifact: {
             /** @description Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these. */
             chain_events: {
+                /** @description The event's decoded arguments. Free text in them, such as SubnetOwnerRemark's remark, was written by the account that sent it and is untrusted. A remark is text only when it is at most 256 bytes of valid UTF-8 with no control or invisible characters, and 0x hex otherwise. */
                 args?: ({
                     [key: string]: unknown;
                 } | unknown[]) | null;
@@ -13866,7 +13869,7 @@ export interface components {
             excess_tao: string | null;
             /** @description SubnetFastMovingPrice (U64F64), exact. Null where the runtime holds none. */
             fast_moving_price: string | null;
-            /** @description Swap.FeeRate, in parts of 65,535. */
+            /** @description The swap fee in parts of 65,535: the subnet's own Swap.FeeRate, or the chain-wide default (Swap.DefaultFeeRateStore from runtime 601, 33 before it) for a subnet with none. */
             fee_rate: number | null;
             /** @description SubnetGammaEnabled. */
             gamma_enabled: boolean | null;
@@ -14541,7 +14544,7 @@ export interface components {
         RootClaimBasketClaims: {
             /** @description `claims.length` -- the returned page, capped at 100, not a lifetime total. */
             claim_count: number;
-            /** @description This account's newest BasketClaimed / BasketClaimDustSkipped events, newest first, at most 100 -- a claims card, not a second paged feed (/accounts/{ss58}/events remains the paged surface). */
+            /** @description This account's newest BasketClaimed (staked on root), BasketRedeemed (paid to free balance, runtime 602+) and BasketClaimDustSkipped events, newest first, at most 100 -- a claims card, not a second paged feed (/accounts/{ss58}/events remains the paged surface). */
             claims: components["schemas"]["AccountEvent"][];
             /** @description The event store's own coverage floor: claims before this instant are not visible to this card. Null when the floor could not be read. */
             covered_since: string | null;
