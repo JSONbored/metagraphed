@@ -244,6 +244,38 @@ describe("the pool reads' edges", () => {
     assert.equal(miss.undecoded, 1);
   });
 
+  test("a subnet with no swap fee of its own takes the chain's stored default", async () => {
+    const { loadPoolSamples } = await import("../src/market-capture.ts");
+    const own = twox64ConcatU16StorageKey("Swap", "FeeRate", 1).toLowerCase();
+    const shared = bytesToHex(
+      storageMapPrefix("Swap", "DefaultFeeRateStore"),
+    ).toLowerCase();
+    const fees = async (stored: string | null) => {
+      const miss = { undecoded: 0 };
+      const samples = await loadPoolSamples(
+        async (method) =>
+          method === "state_queryStorageAt"
+            ? [
+                {
+                  changes: [
+                    [own, "0x0a00"],
+                    ...(stored ? [[shared, stored]] : []),
+                  ],
+                },
+              ]
+            : "0x00",
+        "0xh",
+        [1, 2],
+        miss,
+      );
+      return [...samples.map((s) => s.fee_rate), miss.undecoded];
+    };
+    assert.deepEqual(await fees(null), [10, 33, 0]);
+    assert.deepEqual(await fees("0x4200"), [10, 66, 0]);
+    // A default that does not decode leaves the fee unknown, never 33.
+    assert.deepEqual(await fees("0x42"), [10, null, 1]);
+  });
+
   test("with no archive configured, the anchor reads mainnet's own endpoint", async () => {
     const { rpcUrlForNetwork } = await import("../src/chain-network.ts");
     const urls: string[] = [];

@@ -9,7 +9,9 @@
 //   SubtensorModule.SubnetAlphaIn    Identity(NetUid) -> AlphaBalance (u64)
 //   SubtensorModule.SubnetAlphaOut   Identity(NetUid) -> AlphaBalance (u64)
 //   SubtensorModule.SubnetMovingPrice Identity(NetUid) -> I96F32 (i128 bits)
-//   Swap.FeeRate                     Twox64Concat(NetUid) -> u16, default 33
+//   Swap.FeeRate                     Twox64Concat(NetUid) -> u16, default
+//                                      Swap.DefaultFeeRateStore, itself 33
+//                                      until the chain sets it (spec 601)
 //   Swap.BalancerTaoReservoir        Twox64Concat(NetUid) -> TaoBalance
 //   Swap.BalancerAlphaReservoir      Twox64Concat(NetUid) -> AlphaBalance
 //   AlphaAssets.TotalAlphaIssuance,  Twox64Concat(NetUid) -> AlphaBalance
@@ -248,7 +250,9 @@ const POOL_ITEMS: readonly PoolItem[] = Object.freeze([
   subtensor("fast_moving_price", "SubnetFastMovingPrice", decodeU64F64, null),
   subtensor("locked", "SubnetLocked"),
   subtensor("recycled_for_registration", "RAORecycledForRegistration"),
-  // Swap's DefaultFeeRate is 33 (about 0.05%), its default balancer an even
+  // A subnet with no rate of its own pays the chain-wide default, read beside
+  // the samples; this 33 (about 0.05%) is what that default is until the
+  // chain stores one. Its default balancer is an even
   // quote weight (Perquintill 1/2).
   twox("fee_rate", "Swap", "FeeRate", u16, 33),
   twox("balancer_tao", "Swap", "BalancerTaoReservoir"),
@@ -283,6 +287,11 @@ const EMA = Object.freeze([
   ["ema_protocol_flow", "SubnetEmaProtocolFlow"],
 ] as const);
 const PRICE_API = "SwapRuntimeApi_current_alpha_price_all";
+/** The swap fee of every subnet with no FeeRate of its own (spec 601): the
+ * runtime's `effective_fee_rate`. */
+const DEFAULT_FEE_KEY = bytesToHex(
+  storageMapPrefix("Swap", "DefaultFeeRateStore"),
+);
 
 function itemKey(item: PoolItem | { item: string }, netuid: number): string {
   if ("hasher" in item && item.hasher === "twox")
@@ -311,6 +320,7 @@ export async function loadPoolSamples(
   const keys = [
     ...POOL_ITEMS.flatMap((item) => netuids.map((n) => itemKey(item, n))),
     ...EMA.flatMap(([, item]) => netuids.map((n) => itemKey({ item }, n))),
+    DEFAULT_FEE_KEY,
   ];
   const values = await storageAt(rpc, keys, at);
   const priceHex = await rpc("state_call", [PRICE_API, "0x", at]);
@@ -319,6 +329,9 @@ export async function loadPoolSamples(
       ? decoded(priceHex, decodeSubnetPrices, miss)
       : null;
   if (typeof priceHex !== "string") miss.undecoded += 1;
+  const defaultFeeHex = values.get(DEFAULT_FEE_KEY.toLowerCase());
+  const defaultFee =
+    defaultFeeHex === undefined ? undefined : decoded(defaultFeeHex, u16, miss);
 
   return netuids.map((netuid) => {
     // A subnet the runtime does not price (none it lists) is unknown, not 0.
@@ -330,8 +343,12 @@ export async function loadPoolSamples(
     const absent: string[] = [];
     for (const item of POOL_ITEMS) {
       const value = values.get(itemKey(item, netuid).toLowerCase());
+      const fallback =
+        item.column === "fee_rate" && defaultFee !== undefined
+          ? defaultFee
+          : item.fallback;
       items[item.column] =
-        value === undefined ? item.fallback : decoded(value, item.read, miss);
+        value === undefined ? fallback : decoded(value, item.read, miss);
       if (value === undefined && ABSENCE_KEPT.has(item.column))
         absent.push(item.column);
     }

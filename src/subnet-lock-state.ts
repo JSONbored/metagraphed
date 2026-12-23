@@ -211,11 +211,13 @@ function rateOrDefault(raw: unknown): number | null {
   return Number(readUIntLE(bytes, 0, 8));
 }
 
-// Runtimes whose ownership rule and storage were reviewed. 508, 509 and 600
-// leave the items read below and the lock age and threshold rule unchanged;
+// Runtimes whose ownership rule and storage were reviewed. 508 to 602
+// leave the items read below and the lock age and threshold rule unchanged
+// (601 settles an individual lock lazily after its hotkey stops being the
+// owner's; the aggregates read here still roll at that change);
 // any other runtime gets no assessment rather than one computed on trust.
 const OWNERSHIP_REVIEWED_SPECS: ReadonlySet<number> = new Set([
-  502, 506, 507, 508, 509, 600,
+  502, 506, 507, 508, 509, 600, 601, 602,
 ]);
 
 /**

@@ -39,13 +39,16 @@ test("matches each reviewed post-state to its own finalized runtime", async () =
     [9_750_433, 509],
     [9_751_810, 509],
     [9_751_811, 600],
-    [9_762_370, 600],
+    [9_773_891, 600],
+    [9_773_892, 601],
+    [9_781_143, 601],
+    [9_781_144, 602],
   ] as const) {
     const storage = fixture(new Map(), spec);
     const result = await readFinneyMarkets(storage, height, hash, [7]);
     assert.equal(result?.lending.terms.short_apr_bps, 1_800);
     assert.equal(result?.rows.get(7)?.short_outstanding_alpha_rao, "0");
-    for (const other of [spec === 506 ? 507 : 506, 601]) {
+    for (const other of [spec === 506 ? 507 : 506, 603]) {
       const wrong = fixture(new Map(), other);
       assert.equal(await readFinneyMarkets(wrong, height, hash, [7]), null);
       assert.deepEqual(wrong.batches, []);

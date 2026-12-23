@@ -180,11 +180,11 @@ const PENDING = bytesToHex(
   storageMapPrefix("SubtensorModule", "PendingChildKeys"),
 );
 
-// Runtimes whose PendingChildKeys layout was reviewed. 508, 509 and 600 keep
+// Runtimes whose PendingChildKeys layout was reviewed. 508 to 602 keep
 // the map's keys and its (children, cool-down block) value unchanged. Under
 // any other runtime the pending updates are withheld, not guessed.
 const PENDING_REVIEWED_SPECS: ReadonlySet<number> = new Set([
-  506, 507, 508, 509, 600,
+  506, 507, 508, 509, 600, 601, 602,
 ]);
 
 // One finalized observation per network and transport, shared even across
