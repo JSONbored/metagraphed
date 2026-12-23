@@ -10,7 +10,7 @@ import {
   type NativeSubnetStatusOptions,
 } from "./pg-subnet-status-hub.ts";
 import {
-  createNativeAlerter,
+  createNativeAlerterOwner,
   type NativeAlerterOptions,
 } from "./native-alerter.ts";
 import {
@@ -119,7 +119,7 @@ export async function createNativeActorBindings(
     },
   });
   onStartupCleanup(() => status.close());
-  const alerter = await createNativeAlerter(realtime, {
+  const alerter = await createNativeAlerterOwner(realtime, {
     ...limits.alerter,
     dataApi: data,
     outbound: createNativeAlertOutbound(limits.outbound),

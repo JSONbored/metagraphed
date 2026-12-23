@@ -23,6 +23,10 @@ import {
 import type { ChainHeadProvider } from "./native-chain-head.ts";
 import { ChainFirehoseUnavailableError } from "./chain-firehose-service.ts";
 import { PgRuntimeAtCapacityError } from "./pg-admission.ts";
+import {
+  NativeLeaseHeldError,
+  STANDBY_RETRY_MAX_MILLIS,
+} from "./native-lease-held.ts";
 
 export interface NativeChainSocket {
   readonly bufferedBytes: number;
@@ -152,7 +156,8 @@ export async function createNativeChainFirehose(
   const started = performance.now();
   const lease = await store.acquire();
   const acquired = performance.now();
-  if (!lease) throw new Error("Native chain is owned by another process");
+  if (!lease)
+    throw new NativeLeaseHeldError("Native chain is owned by another process");
   let record = parseChainState(lease.state),
     deadline = 0;
   let status: "ready" | "closing" | "closed" = "ready";
@@ -692,6 +697,28 @@ export async function createNativeChainFirehose(
 
 type NativeChainOwner = Awaited<ReturnType<typeof createNativeChainFirehose>>;
 
+/** What serves while another process holds the lease: it owns nothing, so it
+ * refuses chain calls as a closing owner does and runs no alarm. */
+function standbyOwner(maxMessageBytes: number): NativeChainOwner {
+  let state: NativeChainOwner["state"] = "closing";
+  const refuse = async (): Promise<never> => {
+    throw new ChainFirehoseUnavailableError("Native chain is standing by");
+  };
+  return {
+    get state() {
+      return state;
+    },
+    activeGraphqlSubscriptions: 0,
+    maxMessageBytes,
+    fetch: refuse,
+    runDueAlarm: async () => "skipped" as const,
+    openSocket: refuse,
+    async close() {
+      state = "closed";
+    },
+  };
+}
+
 /** How often the kept owner re-asks its hub to arm the head poll: the
  * fifteen-minute self-healing bootstrap the API cron gave the hosted hub. */
 export const HEAD_POLL_BOOTSTRAP_MILLIS = 15 * 60 * 1000;
@@ -707,6 +734,11 @@ export const HEAD_POLL_BOOTSTRAP_MILLIS = 15 * 60 * 1000;
  * waits twice as long as the last, up to the ceiling. Only the current owner
  * can retire, and its replacement is assigned before any of its own timers or
  * calls can run, so one replacement runs at a time.
+ *
+ * A process that starts while another still holds the lease stands by: it
+ * comes up, serves everything the chain owner is not needed for, and asks for
+ * the lease at least every STANDBY_RETRY_MAX_MILLIS. So a new process can be
+ * ready before the old one stops, and the lease still has one holder.
  */
 export async function createNativeChainOwner(
   runtime: Pick<PgStoreRuntime, "transaction">,
@@ -726,11 +758,11 @@ export async function createNativeChainOwner(
       /* Reporters do not own custody. */
     }
   };
-  const replace = async () => {
+  const replace = async (maxMillis = backoff.maxMillis, standby = false) => {
     for (
-      let wait = backoff.minMillis, attempts = 1;
+      let wait = Math.min(backoff.minMillis, maxMillis), attempts = 1;
       ;
-      wait = Math.min(wait * 2, backoff.maxMillis), attempts++
+      wait = Math.min(wait * 2, maxMillis), attempts++
     ) {
       await new Promise<void>((resolve) => {
         wake = resolve;
@@ -741,11 +773,17 @@ export async function createNativeChainOwner(
       try {
         current = await start();
         console.log(
-          JSON.stringify({ event: "native-chain-replaced", attempts }),
+          JSON.stringify({
+            event: standby
+              ? "native-chain-taken-over"
+              : "native-chain-replaced",
+            attempts,
+          }),
         );
         return;
       } catch (error) {
-        report(error);
+        // Standing by, a held lease is the expected answer, not a fault.
+        if (!standby || !(error instanceof NativeLeaseHeldError)) report(error);
       }
     }
   };
@@ -753,7 +791,18 @@ export async function createNativeChainOwner(
     createNativeChainFirehose(runtime, options, () => {
       replacing = replace();
     });
-  let current: NativeChainOwner = await start();
+  let current: NativeChainOwner;
+  try {
+    current = await start();
+  } catch (error) {
+    if (!(error instanceof NativeLeaseHeldError)) throw error;
+    current = standbyOwner(options.maxSocketMessageBytes);
+    console.log(JSON.stringify({ event: "native-chain-standby" }));
+    replacing = replace(
+      Math.min(backoff.maxMillis, STANDBY_RETRY_MAX_MILLIS),
+      true,
+    );
+  }
   // THE HEAD POLL IS ARMED WHERE THE OWNER LIVES. The hub's poll alarm was
   // armed by the API's health cron (`/poll-start`), but crons run in the
   // producer, where no chain owner is composed, so every call was refused and
