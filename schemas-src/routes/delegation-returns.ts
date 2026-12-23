@@ -17,7 +17,7 @@ const sharesText = (what: string) =>
     `${what}, an exact decimal.`,
   );
 const change = (what: string) =>
-  z.number().nullable().describe(`${what} as a fraction (0.01 means 1%).`);
+  z.number().nullable().describe(`${what} A fraction, 0.01 meaning 1%.`);
 
 export const DelegationMarkSchema = PoolPerformanceSampleSchema.omit({
   alpha: true,
@@ -43,13 +43,13 @@ export const SubnetDelegationReturnSchema = z
         "Alpha now in the measured validators' pools over the alpha in every permitted validator's pool.",
       ),
     alpha_return: change(
-      "Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window,",
+      "Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window.",
     ),
     median_alpha_return: change(
-      "Median alpha return of the measured validators",
+      "Median alpha return of the measured validators.",
     ),
-    tao_return: change("alpha_return compounded with alpha_price_return"),
-    usd_return: change("tao_return compounded with tao_usd_return"),
+    tao_return: change("alpha_return compounded with alpha_price_return."),
+    usd_return: change("tao_return compounded with tao_usd_return."),
   })
   .strict()
   .describe(
@@ -68,8 +68,8 @@ export const DelegationSubnetSchema = z
       .int()
       .min(1)
       .describe("Subnet epochs read for this window."),
-    alpha_price_return: change("Change in the alpha spot price in TAO"),
-    tao_usd_return: change("Change in USD per TAO"),
+    alpha_price_return: change("Change in the alpha spot price in TAO."),
+    tao_usd_return: change("Change in USD per TAO."),
     validators: SubnetDelegationReturnSchema.nullable().describe(
       "Null when one hotkey was asked for.",
     ),
@@ -92,13 +92,13 @@ export const DelegationReturnSchema = z
     end_alpha: alphaText("Pool alpha at the end"),
     end_shares: sharesText("Pool shares at the end"),
     alpha_return: change(
-      "Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it,",
+      "Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it.",
     ),
     tao_return: change(
-      "alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO,",
+      "alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO.",
     ),
-    usd_return: change("tao_return compounded with USD per TAO"),
-    excess_usd_return: change("usd_return less the USD return of holding TAO,"),
+    usd_return: change("tao_return compounded with USD per TAO."),
+    excess_usd_return: change("usd_return less the USD return of holding TAO."),
     daily_tao_risk: PoolDailyRiskSchema.nullable(),
     samples_observed: z
       .int()
