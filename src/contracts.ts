@@ -7742,7 +7742,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
     "Fetch one subnet's hyperparameter-change timeline",
   "subnet-lifecycle":
     "Fetch one subnet's registration and deregistration events",
-  "chain-delegation-returns": "Compare delegation returns",
+  "chain-delegation-returns":
+    "Fetch delegation returns by validator or by subnet",
   "chain-subnet-changes": "List subnet changes across Finney",
   "chain-subnet-lifecycle": "List every subnet registration and deregistration",
   "subnet-validators": "List one subnet's validators ranked by stake",

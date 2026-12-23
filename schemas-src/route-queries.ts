@@ -2073,7 +2073,14 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/chain/delegation-returns": () =>
     z.object({
       netuid: netuidSchema().optional(),
-      hotkey: accountKeySchema("hotkey").optional(),
+      hotkey: accountKeySchema("hotkey")
+        .describe(
+          "One validator's SS58 hotkey. Without netuid, every subnet where it holds a pool.",
+        )
+        .meta({
+          examples: ["5CS3g6nVJM6ouns8n9buN9CzFf2C1YDHVcVGRcxoirKs2xbV"],
+        })
+        .optional(),
       window: windowSchema(RETURN_WINDOWS, DEFAULT_RETURN_WINDOW).optional(),
     }),
   "/api/v1/chain/subnet-changes": () =>
