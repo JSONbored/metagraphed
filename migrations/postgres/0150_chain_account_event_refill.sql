@@ -33,8 +33,10 @@
 --                               derives them for, and the event argument each
 --                               column is read from (state.scale_arg's form).
 --   account_event_refill        its cursor. The range is set by its first run,
---                               which is the operator's to schedule: from the
---                               newest block held then, down to genesis.
+--                               which is the operator's to schedule once the
+--                               producer reads a mechanism's subnet itself:
+--                               from the newest block held then, to genesis. A
+--                               no-subnet row written later is above it.
 --   fill_account_event_refill   one slice of 250 blocks: it adds the rows the
 --                               index lacks and never changes one it has, but
 --                               for the netuid of a second mechanism's row.
@@ -174,9 +176,11 @@ CREATE TABLE chain.account_event_refill (
   -- The refill has read (pending_through, last_block]; it is done once this
   -- is below first_block.
   pending_through bigint CHECK (pending_through BETWEEN first_block - 1 AND last_block),
-  -- Rows added, rows of a second mechanism given their subnet, and events of
-  -- a refilled kind that name no account this reads, which stay raw alone.
+  -- Rows added, those of them that are early stakes with no coldkey proved,
+  -- rows of a second mechanism given their subnet, and events of a refilled
+  -- kind that name no account this reads, which stay raw alone.
   added bigint NOT NULL DEFAULT 0,
+  no_coldkey bigint NOT NULL DEFAULT 0,
   attributed bigint NOT NULL DEFAULT 0,
   unread bigint NOT NULL DEFAULT 0,
   CHECK ((last_block IS NULL) = (pending_through IS NULL))
@@ -205,8 +209,9 @@ DECLARE
   stakes smallint[];
   weights smallint[];
   missed chain.account_event_refill_row[];
-  moved chain.account_events[];
-  n_added bigint := 0;
+  moved chain.account_events[] := '{}';
+  n_added bigint;
+  n_no_coldkey bigint;
   n_unread bigint;
 BEGIN
   SELECT * INTO f FROM chain.account_event_refill r
@@ -276,7 +281,9 @@ BEGIN
         WHERE h.network_id = e.network_id AND h.block_number = e.block_number AND h.event_index = e.event_index
           AND h.block_number BETWEEN low AND high)
     ORDER BY e.block_number, e.event_index);
-  SELECT count(*) INTO n_unread FROM unnest(missed) t WHERE t.coldkey IS NULL AND t.hotkey IS NULL;
+  SELECT count(*) FILTER (WHERE t.coldkey IS NULL AND t.hotkey IS NULL),
+    count(*) FILTER (WHERE t.coldkey IS NULL AND t.hotkey IS NOT NULL AND t.kind = ANY(stakes))
+  INTO n_unread, n_no_coldkey FROM unnest(missed) t;
 
   -- An account no row has named before, in the writer's own order.
   INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
@@ -288,6 +295,35 @@ BEGIN
   ORDER BY t.key
   ON CONFLICT DO NOTHING;
 
+  -- The rows of a second mechanism, each with the subnet its event names. The
+  -- events are read only for a slice that holds a row with none.
+  IF EXISTS (SELECT FROM chain.account_events a
+    WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high AND a.kind = ANY(weights)
+      AND a.netuid IS NULL)
+  THEN
+    moved := ARRAY(
+      SELECT ROW(a.network_id, a.block_number, a.event_index, a.extrinsic_index, a.kind, a.coldkey, a.hotkey,
+        s.netuid, a.uid, a.amount_rao, a.alpha_rao)::chain.account_events
+      FROM chain.account_events a
+      JOIN chain.event_kinds k ON k.kind = a.kind
+      JOIN chain.events e ON e.network_id = a.network_id AND e.block_number = a.block_number
+        AND e.event_index = a.event_index AND e.block_number BETWEEN low AND high
+      CROSS JOIN LATERAL (SELECT chain.storage_index_netuid(state.scale_int(state.scale_arg(e.args,
+        CASE WHEN k.name LIKE '%Committed' THEN 'netuid|1' ELSE 'netuid|0' END))) AS netuid) s
+      WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high AND a.kind = ANY(weights)
+        AND a.netuid IS NULL AND s.netuid IS NOT NULL
+      ORDER BY a.block_number, a.event_index);
+  END IF;
+  IF cardinality(moved) > 0 THEN
+    DELETE FROM chain.account_events a USING unnest(moved) m
+    WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high
+      AND a.block_number = m.block_number AND a.event_index = m.event_index;
+  END IF;
+
+  -- One insert for both. Its triggers upsert rows the live writer upserts too
+  -- (0109's participants are not kept by day), each table in its key's order:
+  -- two inserts in this transaction would take that order twice, and could
+  -- hold a row of the first while waiting for one of the second.
   INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index, kind,
     coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
   SELECT f.network_id, t.block_number, t.event_index, t.extrinsic_index, t.kind,
@@ -296,27 +332,17 @@ BEGIN
   LEFT JOIN chain.accounts c ON c.public_key = t.coldkey
   LEFT JOIN chain.accounts h ON h.public_key = t.hotkey
   WHERE t.coldkey IS NOT NULL OR t.hotkey IS NOT NULL
-  ORDER BY t.block_number, t.event_index
-  ON CONFLICT DO NOTHING;
+  UNION ALL
+  SELECT m.network_id, m.block_number, m.event_index, m.extrinsic_index, m.kind,
+    m.coldkey, m.hotkey, m.netuid, m.uid, m.amount_rao, m.alpha_rao
+  FROM unnest(moved) m
+  ORDER BY 2, 3;
   GET DIAGNOSTICS n_added = ROW_COUNT;
+  n_added := n_added - cardinality(moved);
 
-  -- The rows of a second mechanism, each with the subnet its event names.
-  moved := ARRAY(
-    SELECT ROW(a.network_id, a.block_number, a.event_index, a.extrinsic_index, a.kind, a.coldkey, a.hotkey,
-      s.netuid, a.uid, a.amount_rao, a.alpha_rao)::chain.account_events
-    FROM chain.account_events a
-    JOIN chain.event_kinds k ON k.kind = a.kind
-    JOIN chain.events e ON e.network_id = a.network_id AND e.block_number = a.block_number
-      AND e.event_index = a.event_index AND e.block_number BETWEEN low AND high
-    CROSS JOIN LATERAL (SELECT chain.storage_index_netuid(state.scale_int(state.scale_arg(e.args,
-      CASE WHEN k.name LIKE '%Committed' THEN 'netuid|1' ELSE 'netuid|0' END))) AS netuid) s
-    WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high AND a.kind = ANY(weights)
-      AND a.netuid IS NULL AND s.netuid IS NOT NULL
-    ORDER BY a.block_number, a.event_index);
+  -- The moved rows leave 0093's no-subnet totals: after the insert, since its
+  -- triggers take the rollups last.
   IF cardinality(moved) > 0 THEN
-    DELETE FROM chain.account_events a USING unnest(moved) m
-    WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high
-      AND a.block_number = m.block_number AND a.event_index = m.event_index;
     WITH gone AS (
       SELECT p.account, p.side, (COALESCE(b.produced_at, b.observed_at) AT TIME ZONE 'UTC')::date AS day, m.kind,
         count(*)::integer AS n
@@ -336,7 +362,6 @@ BEGIN
     UPDATE chain.account_event_rollups r SET events = r.events - g.n FROM gone g
     WHERE r.network_id = f.network_id AND r.account = g.account AND r.side = g.side AND r.day = g.day
       AND r.kind = g.kind AND r.netuid = -1 AND r.events > g.n;
-    INSERT INTO chain.account_events SELECT m.* FROM unnest(moved) m ORDER BY m.block_number, m.event_index;
   END IF;
 
   -- The subnets and account-event count each block's row was summarised with,
@@ -353,7 +378,7 @@ BEGIN
   WHERE b.network_id = f.network_id AND b.block_number BETWEEN low AND high AND b.block_number = t.block_number;
 
   UPDATE chain.account_event_refill SET pending_through = low - 1, added = added + n_added,
-    attributed = attributed + cardinality(moved), unread = unread + n_unread
+    no_coldkey = no_coldkey + n_no_coldkey, attributed = attributed + cardinality(moved), unread = unread + n_unread
   WHERE network_id = f.network_id;
   RETURN true;
 END $$;

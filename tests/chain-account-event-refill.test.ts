@@ -196,7 +196,7 @@ const step = async (db: PGlite, blocks = 250) =>
 const progress = async (db: PGlite) =>
   (
     await db.query(
-      `SELECT last_block::int, pending_through::int, added::int, attributed::int, unread::int
+      `SELECT last_block::int, pending_through::int, added::int, no_coldkey::int, attributed::int, unread::int
        FROM chain.account_event_refill`,
     )
   ).rows[0];
@@ -356,6 +356,7 @@ describe("the account events an older decoder passed by", () => {
       last_block: BASE + 6,
       pending_through: BASE - 1,
       added: 6,
+      no_coldkey: 4,
       attributed: 0,
       unread: 0,
     });
@@ -443,6 +444,7 @@ describe("the account events an older decoder passed by", () => {
       last_block: 9_100_001,
       pending_through: 9_099_999,
       added: 10,
+      no_coldkey: 0,
       attributed: 0,
       unread: 0,
     });
@@ -490,7 +492,42 @@ describe("the account events an older decoder passed by", () => {
       last_block: 9_200_001,
       pending_through: 9_199_999,
       added: 0,
+      no_coldkey: 0,
       attributed: 5,
+      unread: 0,
+    });
+  });
+
+  test("one slice adds a row and gives another its subnet", async () => {
+    const { db } = await refilled(9_300_000, [
+      {
+        events: [
+          {
+            method: "TimelockedWeightsRevealed",
+            args: [[4096 + 90], raw(2)],
+            row: { hotkey: ss58(2), netuid: 90 },
+            posted: { hotkey: ss58(2), netuid: null },
+          },
+          {
+            method: "StakeLocked",
+            args: { coldkey: raw(1), hotkey: raw(2), netuid: 90, amount: 4 },
+            row: {
+              coldkey: ss58(1),
+              hotkey: ss58(2),
+              netuid: 90,
+              alpha_amount: "0.000000004",
+            },
+            posted: false,
+          },
+        ],
+      },
+    ]);
+    assert.deepEqual(await progress(db), {
+      last_block: 9_300_000,
+      pending_through: 9_299_999,
+      added: 1,
+      no_coldkey: 0,
+      attributed: 1,
       unread: 0,
     });
   });
@@ -524,6 +561,7 @@ describe("the account events an older decoder passed by", () => {
       last_block: BASE,
       pending_through: BASE - 1,
       added: 0,
+      no_coldkey: 0,
       attributed: 0,
       unread: 1,
     });

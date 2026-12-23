@@ -819,6 +819,7 @@
   {"schema":"chain","table":"account_event_refill","column":"first_block","udt":"int8","nullable":false},
   {"schema":"chain","table":"account_event_refill","column":"last_block","udt":"int8","nullable":true},
   {"schema":"chain","table":"account_event_refill","column":"network_id","udt":"text","nullable":false},
+  {"schema":"chain","table":"account_event_refill","column":"no_coldkey","udt":"int8","nullable":false},
   {"schema":"chain","table":"account_event_refill","column":"pending_through","udt":"int8","nullable":true},
   {"schema":"chain","table":"account_event_refill","column":"unread","udt":"int8","nullable":false},
   {"schema":"chain","table":"account_event_refill_kinds","column":"alpha_arg","udt":"text","nullable":true},
