@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/robotensor",
+  "id": "robotensor",
+  "kind": "subnet-team",
+  "name": "Robotensor",
+  "public_notes": "Team behind SN58 Attune, an open network for robot learning.",
+  "schema_version": 1,
+  "website_url": "https://www.robotensor.ai/"
+}
