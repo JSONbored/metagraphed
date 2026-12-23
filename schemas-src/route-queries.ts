@@ -126,6 +126,8 @@ import {
   PIPELINE_HISTORY_WINDOWS,
   INSIDER_SCORE_HISTORY_WINDOWS,
   BALANCE_HISTORY_WINDOWS,
+  DEFAULT_PERFORMANCE_WINDOW,
+  PERFORMANCE_WINDOWS,
   SEMANTIC_LIMIT_DEFAULT,
   SEMANTIC_LIMIT_MAX,
   SEMANTIC_QUERY_MAX_LENGTH,
@@ -1685,6 +1687,17 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         "90d",
       )
         .describe("UTC lookback from the page end. Defaults to 90d.")
+        .optional(),
+    }),
+  "/api/v1/accounts/{ss58}/performance": () =>
+    z.object({
+      window: windowSchema(
+        PERFORMANCE_WINDOWS as [string, ...string[]],
+        DEFAULT_PERFORMANCE_WINDOW,
+      )
+        .describe(
+          "UTC days before today to measure from, through the newest indexed block. Defaults to 30d.",
+        )
         .optional(),
     }),
   "/api/v1/blocks": () =>

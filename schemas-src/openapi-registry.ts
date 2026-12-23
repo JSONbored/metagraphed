@@ -501,6 +501,20 @@ import {
   AccountBalanceHistoryPointSchema,
 } from "./routes/account-balance-history.ts";
 import {
+  AccountPerformanceArtifactSchema,
+  AccountPerformanceBenchmarkSchema,
+  AccountPerformanceCoverageSchema,
+  AccountPerformanceDelegatedSchema,
+  AccountPerformanceExitSchema,
+  AccountPerformanceGainSchema,
+  AccountPerformanceGainsSchema,
+  AccountPerformancePointSchema,
+  AccountPerformancePositionSchema,
+  AccountPerformanceReconciliationSchema,
+  AccountPerformanceRewardSchema,
+  AccountPerformanceTransactionSchema,
+} from "./routes/account-performance.ts";
+import {
   AccountAutostakeArtifactSchema,
   AutostakeDestinationSchema,
   AutostakeHistorySchema,
@@ -1263,6 +1277,21 @@ register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
 register(AccountBalanceHistoryPointSchema, "AccountBalanceHistoryPoint");
 register(AccountBalanceHistoryArtifactSchema, "AccountBalanceHistoryArtifact");
+register(AccountPerformanceCoverageSchema, "AccountPerformanceCoverage");
+register(AccountPerformancePointSchema, "AccountPerformancePoint");
+register(
+  AccountPerformanceReconciliationSchema,
+  "AccountPerformanceReconciliation",
+);
+register(AccountPerformanceBenchmarkSchema, "AccountPerformanceBenchmark");
+register(AccountPerformancePositionSchema, "AccountPerformancePosition");
+register(AccountPerformanceTransactionSchema, "AccountPerformanceTransaction");
+register(AccountPerformanceRewardSchema, "AccountPerformanceReward");
+register(AccountPerformanceGainSchema, "AccountPerformanceGain");
+register(AccountPerformanceGainsSchema, "AccountPerformanceGains");
+register(AccountPerformanceExitSchema, "AccountPerformanceExit");
+register(AccountPerformanceDelegatedSchema, "AccountPerformanceDelegated");
+register(AccountPerformanceArtifactSchema, "AccountPerformanceArtifact");
 register(AutostakeDestinationSchema, "AutostakeDestination");
 register(AutostakeIncomingSchema, "AutostakeIncoming");
 register(AutostakeHistorySchema, "AutostakeHistory");

@@ -134,7 +134,8 @@ describe("checkQueryArguments", () => {
     // account_funding takes the Finney address.
     // subnet_owner_cut takes the netuid path argument.
     // delegation_returns takes the netuid, hotkey and window its route does.
-    assert.equal(report.exact, 255);
+    // account_performance takes ss58 and window.
+    assert.equal(report.exact, 256);
     assert.equal(report.skipped, 0);
   });
 

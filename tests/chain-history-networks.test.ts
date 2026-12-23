@@ -576,6 +576,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // spans (migration 0105), their fill's edge and its rows, each filtered by
   // network_id.
   "src/chain-core-account-funding.ts",
+  // An account's value over a window: block times, stake fees and the other
+  // half of a stake transfer, each filtered by network_id.
+  "src/account-performance-load.ts",
   // Transfers per UTC day from the same transfer spans (migration 0105),
   // their fill's edge and the account index's blocks at each midnight, each
   // filtered by network_id.

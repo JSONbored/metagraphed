@@ -30,6 +30,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["get_account_locks", "accounts"],
   ["get_account_multisigs", "accounts"],
   ["get_account_parents", "accounts"],
+  ["get_account_performance", "accounts"],
   ["get_account_portfolio", "accounts"],
   ["get_account_position_history", "accounts"],
   ["get_account_positions", "accounts"],

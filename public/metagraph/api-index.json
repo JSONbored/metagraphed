@@ -1616,6 +1616,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "account-performance",
+      "path": "/metagraph/accounts/{ss58}/performance.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountPerformanceArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "account-locks",
       "path": "/metagraph/accounts/{ss58}/locks.json",
       "retirement": null,
@@ -11897,6 +11906,35 @@
               "90d",
               "180d",
               "365d"
+            ],
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/accounts/{ss58}/performance.json",
+      "cache": "short",
+      "description": "How and why one account's value changed over a window, from public chain records. Values the TAO balance and the account's own stake at the pool's spot price at each UTC day close and the newest block, then reconciles beginning to ending value with deposits, withdrawals, stake transfers, rewards, price change and fees. residual_tao is what the records do not explain. Includes a holding-TAO comparison, concentration over time, first-in first-out gains where the cost is known, an estimated value if sold now, and movements and rewards for export. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Served live (no static file). Mainnet only. Choose a window of 7d, 30d (default) or 90d.",
+      "id": "account-performance",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/accounts/{ss58}/performance",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "name": "window",
+          "schema": {
+            "default": "30d",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
             ],
             "type": "string"
           }

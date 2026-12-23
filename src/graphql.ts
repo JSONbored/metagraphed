@@ -602,6 +602,7 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "./account-balance-history.ts";
+import { loadAccountPerformance } from "./account-performance-load.ts";
 import { loadAccountRootClaim } from "./account-root-claim.ts";
 // #6976: GraphQL parity for the children/parents/weight-setters/entities account
 // relationship routes, reusing the same loaders/builders REST + MCP already call.
@@ -10123,6 +10124,15 @@ const rootValue = {
     return read === null
       ? declineAccountBalanceHistory(ss58, { window })
       : buildAccountBalanceHistory(read, ss58, { window });
+  },
+
+  async account_performance(
+    { ss58, window }: { ss58: string; window: string },
+    context: GqlContext,
+  ) {
+    // parseArgumentsAtDispatch supplies the published window default.
+    assertBalanceAccount(ss58);
+    return loadAccountPerformance(context.env, ss58, { window });
   },
 
   async account_funding({ ss58 }: { ss58: string }, context: GqlContext) {
