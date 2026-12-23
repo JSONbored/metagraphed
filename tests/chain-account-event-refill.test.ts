@@ -466,6 +466,34 @@ describe("the account events an older decoder passed by", () => {
         { calls: [inner("System", "remark", { remark: [[1]] })] },
         [added(2, null)],
       ),
+      // The staking precompile runs as an account of the EVM caller's, and its
+      // input is bytes: neither the events of a batch that holds one, nor the
+      // one event left when the call beside it failed, is the signer's.
+      wrapped(
+        "Utility",
+        "batch",
+        { calls: [inner("EVM", "call", { input: [[1]] }), stake(2)] },
+        [added(2, null), added(2, null)],
+      ),
+      wrapped(
+        "Utility",
+        "force_batch",
+        { calls: [inner("EVM", "call", { input: [[1]] }), stake(2)] },
+        [added(2, null)],
+      ),
+      // Calls known to dispatch nothing are passed over.
+      wrapped(
+        "Utility",
+        "batch_all",
+        {
+          calls: [
+            inner("System", "remark_with_event", { remark: [[1]] }),
+            stake(2),
+            inner("Proxy", "add_proxy", { delegate: id(3) }),
+          ],
+        },
+        [added(2, 1)],
+      ),
     ]);
     assert.deepEqual(
       (
@@ -495,23 +523,23 @@ describe("the account events an older decoder passed by", () => {
         },
         {
           call: "Utility.batch",
-          events: 2,
+          events: 4,
           sample_block: 4_300_008,
           sample_event: 0,
         },
         {
           call: "Utility.force_batch",
-          events: 1,
+          events: 2,
           sample_block: 4_300_004,
           sample_event: 0,
         },
       ],
     );
     assert.deepEqual(await progress(db), {
-      last_block: 4_300_010,
+      last_block: 4_300_013,
       pending_through: 4_299_999,
-      added: 15,
-      no_coldkey: 6,
+      added: 19,
+      no_coldkey: 9,
       attributed: 0,
       unread: 0,
     });
@@ -684,7 +712,7 @@ describe("the account events an older decoder passed by", () => {
         ),
       );
       const examples = await db.query(
-        "SELECT block_number::int, event_index, made_by, expected, found FROM chain.early_stake_examples()",
+        "SELECT block_number::int, event_index, made_by, expected, read_as FROM chain.early_stake_examples()",
       );
       return { db, examples: examples.rows };
     };
@@ -700,7 +728,7 @@ describe("the account events an older decoder passed by", () => {
         values: [{ name: "remove_stake", values: { hotkey: bytes } }],
       },
     ]);
-    assert.deepEqual(stored.examples, [{ ...example, found: signer }]);
+    assert.deepEqual(stored.examples, [{ ...example, read_as: signer }]);
     // The same call in the form the API renders it, which the core never holds.
     const rendered = await hold([
       {
@@ -709,7 +737,7 @@ describe("the account events an older decoder passed by", () => {
         call_args: { hotkey },
       },
     ]);
-    assert.deepEqual(rendered.examples, [{ ...example, found: null }]);
+    assert.deepEqual(rendered.examples, [{ ...example, read_as: null }]);
     await assert.rejects(
       rendered.db.exec("CALL chain.run_account_event_refill(0, NULL)"),
       /batch_all at 1035674-3 reads nothing, not 5Gdq5dufH9/,

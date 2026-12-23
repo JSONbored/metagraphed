@@ -219,6 +219,28 @@ describe("the account event refill's job on TimescaleDB", () => {
     await client.end();
   });
 
+  it("the check of known stakes locks only the chunks of their own blocks", async () => {
+    await client.query("BEGIN");
+    try {
+      assert.deepEqual(
+        await read("SELECT * FROM chain.early_stake_examples()"),
+        [],
+      );
+      // None of the known stakes is in this range: no chunk of it is opened.
+      assert.deepEqual(
+        await read(`
+          SELECT DISTINCT c.chunk_name FROM pg_locks l
+          JOIN timescaledb_information.chunks c
+            ON l.relation = format('%I.%I', c.chunk_schema, c.chunk_name)::regclass
+          WHERE l.pid = pg_backend_pid() AND c.hypertable_schema = 'chain'
+            AND c.hypertable_name IN ('events', 'extrinsics')`),
+        [],
+      );
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
   it("adds and attributes rows in compressed chunks, folded into the rollups", async () => {
     assert.deepEqual(
       await chunks(),
