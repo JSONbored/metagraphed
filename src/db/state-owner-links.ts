@@ -43,6 +43,7 @@ import {
   type OwnerLinkedAccount,
   type OwnerLinksStore,
 } from "../owner-links-store.ts";
+import { FUNDING_WINDOW_BLOCKS } from "../chain-core-account-funding.ts";
 import { ss58FromKeyHex } from "../state-account-keys.ts";
 import { heldSince } from "./history-served.ts";
 
@@ -444,6 +445,27 @@ export function createStateOwnerLinksStore(
           transfers: Number(row.transfers),
         });
 
+      // Every account the owner sent TAO or stake to, participant or not, and
+      // the blocks its transfers span.
+      const sent = [...recipients, ...staked].map((row) => ({
+        other: "other" in row ? row.other : row.recipient!,
+        first: Number(row.first_block),
+        last: Number(row.last_block),
+      }));
+      const payeesUpTo = (events: OwnerLinkEvent[]) => {
+        const paths = events.filter((event) => event.transfers !== null);
+        if (paths.length === 0) return null;
+        const end = Math.max(...paths.map((event) => event.last_block!));
+        return new Set(
+          sent
+            .filter(
+              (path) =>
+                path.first <= end && path.last > end - FUNDING_WINDOW_BLOCKS,
+            )
+            .map((path) => path.other),
+        ).size;
+      };
+
       const newest = (events: OwnerLinkEvent[]) =>
         Math.max(...events.map((e) => e.last_block ?? e.block_number));
       // The newest link first; a tie in key order, which is address order.
@@ -460,6 +482,7 @@ export function createStateOwnerLinksStore(
             hotkeys,
             holds_uid: hotkeys.length > 0,
             holds_stake: stakers.has(hex),
+            payees: payeesUpTo(events),
             links: events.sort(
               (a, b) =>
                 (b.last_block ?? b.block_number) -

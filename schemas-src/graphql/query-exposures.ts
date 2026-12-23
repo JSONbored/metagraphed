@@ -193,6 +193,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Mirrors GET /api/v1/chain/subnet-screener.",
   },
   {
+    field: "subnet_emission_recipients",
+    operation: "subnet-emission-recipients",
+    returns: "SubnetEmissionRecipients!",
+    description:
+      "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients.",
+  },
+  {
     field: "delegation_returns",
     operation: "chain-delegation-returns",
     returns: "DelegationReturns!",

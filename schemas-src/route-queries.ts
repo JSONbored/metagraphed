@@ -67,6 +67,10 @@ import {
   DEFAULT_RETURN_WINDOW,
   RETURN_WINDOWS,
 } from "../src/delegation-returns.ts";
+import {
+  DEFAULT_RECIPIENT_WINDOW,
+  RECIPIENT_WINDOWS,
+} from "../src/emission-recipients-store.ts";
 import { CHANGE_LIMIT, CHANGE_MAX } from "../src/subnet-changes.ts";
 import {
   DEFAULT_MIN_CHANGE_PCT,
@@ -1355,6 +1359,13 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       window: windowSchema(
         SUBNET_EMISSION_SPLIT_HISTORY_WINDOWS as [string, ...string[]],
         DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
+      ).optional(),
+    }),
+  "/api/v1/subnets/{netuid}/emission-recipients": () =>
+    z.object({
+      window: windowSchema(
+        RECIPIENT_WINDOWS,
+        DEFAULT_RECIPIENT_WINDOW,
       ).optional(),
     }),
   "/api/v1/subnets/{netuid}/owner-capture": () =>

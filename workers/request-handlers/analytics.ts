@@ -115,6 +115,8 @@ import { loadAxonRemovals } from "../../src/axon-removals-loader.ts";
 import { buildChainRegistrations } from "../../src/chain-registrations.ts";
 import { buildChainDeregistrations } from "../../src/chain-deregistrations.ts";
 import { delegationReturns } from "../../src/delegation-returns.ts";
+import { emissionRecipients } from "../../src/emission-recipients.ts";
+import type { RecipientWindow } from "../../src/emission-recipients-store.ts";
 import { subnetChanges } from "../../src/subnet-changes.ts";
 import { watchlistChanges } from "../../src/watch-changes.ts";
 import {
@@ -2192,6 +2194,48 @@ export async function handleWatchlistChanges(
         },
         "short",
       );
+    },
+  );
+}
+
+// GET /api/v1/subnets/{netuid}/emission-recipients: where the subnet's
+// emission goes, from the shared read in src/emission-recipients.ts. No store
+// or a failed read answers no part at all, marked so it is not cached.
+export async function handleSubnetEmissionRecipients(
+  request: Request,
+  env: Env,
+  netuid: number,
+  url: URL,
+  ctx: EdgeCacheCtx = {},
+): Promise<Response> {
+  const cacheRequest =
+    request.method === "HEAD"
+      ? new Request(request, { method: "GET" })
+      : request;
+  return withEdgeCache(
+    cacheRequest,
+    ctx,
+    env,
+    edgeCacheScope("subnet-emission-recipients", DEFAULT_CHAIN_NETWORK),
+    async () => {
+      const { data, available } = await emissionRecipients(
+        env,
+        netuid,
+        routeQuery(url).window as RecipientWindow | undefined,
+      );
+      const response = await envelopeResponse(
+        cacheRequest,
+        {
+          data,
+          meta: await analyticsMeta(
+            env,
+            `/metagraph/subnets/${netuid}/emission-recipients.json`,
+            data.captured_at,
+          ),
+        },
+        "short",
+      );
+      return available ? response : markDataApiTierFallbackResponse(response);
     },
   );
 }

@@ -75,6 +75,12 @@ export interface OwnerLinkedAccount {
   holds_stake: boolean;
   /** Its links, newest first. */
   links: OwnerLinkEvent[];
+  /** How many accounts the owner coldkey sent TAO or stake to in the 30 days
+   * up to its newest transfer to this one, this one included. A path counts
+   * when its first and newest transfers span any of those days, so this can
+   * overstate the number and never understates it from the transfers read.
+   * Null for an account linked by key swaps alone. */
+  payees: number | null;
 }
 
 /** A child key of an owner hotkey on the subnet: stake the owner delegated
