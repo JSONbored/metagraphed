@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
   mcpStatus: 200,
   background: vi.fn(),
   warmAccounts: vi.fn(),
+  alerterRequests: [] as string[],
   scheduled: vi.fn(),
   queued: vi.fn(),
   applicationOptions: undefined as NativeApplicationOptions | undefined,
@@ -175,7 +176,13 @@ vi.mock("../src/pg-subnet-status-hub.ts", () => ({
 }));
 vi.mock("../src/native-alerter.ts", () => ({
   createNativeAlerterOwner: async () => ({
-    fetch: async () => new Response("alerter"),
+    fetch: async (request: Request) => {
+      state.alerterRequests.push(`${request.method} ${request.url}`);
+      return new Response("alerter");
+    },
+    endSweep: () => {
+      state.alerterRequests.push("end");
+    },
     close: close("alerter"),
   }),
 }));
@@ -256,6 +263,7 @@ beforeEach(() => {
   state.scheduled.mockReset();
   state.queued.mockReset();
   state.warmAccounts.mockReset().mockResolvedValue(undefined);
+  state.alerterRequests.length = 0;
 });
 afterEach(async () => {
   state.failClose = "";
@@ -296,7 +304,16 @@ test("constructs a fixed complete environment and keeps internal owners guarded 
   assert.equal(state.queued.mock.calls.length, 2);
   await state.loops!.mcp!.runDueAlarms(3);
   await state.loops!.chain!.runDueAlarm();
-  assert.deepEqual(state.background.mock.calls, [["api"], ["api"]]);
+  // The alerts' sweep is a job of its own, so its invocation lasts as long as
+  // it does: under the chain alarm's it lost the data tier when that ended.
+  const swept = await state.loops!.alerts!.sweepAccountEvents();
+  assert.equal(await (swept as Response).text(), "alerter");
+  assert.deepEqual(state.background.mock.calls, [["api"], ["api"], ["api"]]);
+  state.loops!.alerts!.endSweep();
+  assert.deepEqual(state.alerterRequests, [
+    "POST https://alerter-hub.internal/account-events",
+    "end",
+  ]);
   // The writer watchdog judges this process's own store, on the api owner:
   // nothing served yet, so a healthy idle tick.
   assert.deepEqual(await state.loops!.rpc.watch(), {

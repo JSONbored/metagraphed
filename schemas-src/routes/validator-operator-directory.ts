@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   STAKE_CAPITAL_PROVENANCE,
   VALIDATOR_APY_DESCRIPTION,
+  YIELD_EVIDENCE,
   VALIDATOR_DOMINANCE_DESCRIPTION,
   VALIDATOR_TOTAL_STAKE_DESCRIPTION,
 } from "../stake-capital.ts";
@@ -69,6 +70,7 @@ export const ValidatorOperatorDirectoryEntrySchema = z
         "The operator's hotkeys' apy_estimate weighted by their total_stake_tao. " +
           VALIDATOR_APY_DESCRIPTION,
       ),
+    ...YIELD_EVIDENCE,
     stake_dominance: z
       .number()
       .min(0)

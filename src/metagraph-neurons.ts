@@ -12,7 +12,7 @@ import {
   oldestPriceStamp,
   STAKE_POOLS_CAPITAL_SOURCE,
   totalTao,
-  weightedYield,
+  meanYield,
   YIELD_WINDOW_DAYS,
   type CapitalRow,
   type StakeCapitalRead,
@@ -764,13 +764,15 @@ function poolsByHotkey(pools: ValidatorPools | null | undefined) {
  * newest price, root's in TAO. A total holding an unpriced subnet is null
  * rather than the priced part. Dominance is the total over every pool's on
  * the same basis; apy_estimate the TAO-weighted mean of its pools' own
- * value-per-share growth over the yield window, annualized.
+ * value-per-share growth over the yield window, annualized, with that growth
+ * and how much of the pools the estimate covers beside it.
  */
 export function validatorCapital(
   rows: readonly CapitalRow[],
   networkTao: number,
 ): Row {
   const total = totalTao(rows);
+  const mean = meanYield(rows);
   const alpha = totalTao(rows.filter((row) => row.netuid !== 0));
   const root = rows
     .filter((row) => row.netuid === 0)
@@ -779,7 +781,8 @@ export function validatorCapital(
     total_stake_tao: total === null ? null : round9NonNegative(total),
     root_stake_tao: round9NonNegative(root),
     alpha_stake_tao: alpha === null ? null : round9NonNegative(alpha),
-    apy_estimate: weightedYield(rows),
+    apy_estimate: mean.yield,
+    ...mean.evidence,
     apy_estimate_eligible_subnet_count: rows.filter(
       (row) => row.yield !== null && row.tao !== null && row.tao > 0,
     ).length,
@@ -1416,6 +1419,13 @@ const VALIDATOR_COMPARISON_FIELDS = [
   "subnet_count",
 ];
 
+/** Carried only beside an estimate the stake pools produced. */
+const YIELD_EVIDENCE_FIELDS = [
+  "pool_growth_7d",
+  "yield_coverage",
+  "yield_unavailable_reason",
+] as const;
+
 // Place several validators side by side for a stake/delegate decision (#6035):
 // project each buildValidatorDetail-shaped `detail` down to the decision-
 // relevant fields above (take rate, estimated APY, nominator count, on-chain
@@ -1443,7 +1453,9 @@ export function composeValidatorComparison(
       projected.total_stake_tao = null;
       projected.apy_estimate = null;
       projected.apy_estimate_eligible_subnet_count = 0;
-    }
+    } else
+      for (const field of YIELD_EVIDENCE_FIELDS)
+        projected[field] = detail[field] ?? null;
     projected.subnet_context =
       netuid == null
         ? null

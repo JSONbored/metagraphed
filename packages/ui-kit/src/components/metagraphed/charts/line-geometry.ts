@@ -165,14 +165,18 @@ export function windowDelta(
       state: end > 0 ? "positive" : "flat",
     };
   const ratio = (end - start) / Math.abs(start);
-  const pct = Math.round(ratio * 100);
-  const label = pct === 0 ? "0%" : pct > 0 ? `+${pct}%` : `−${Math.abs(pct)}%`;
+  // A change too small for a whole percent is still a change: it keeps its
+  // sign and direction, and only an unchanged value reads 0%.
+  const size = Math.abs(Math.round(ratio * 100)) || Math.abs(ratio * 100);
+  const amount =
+    size >= 1 ? `${size}%` : size < 0.005 ? "<0.01%" : `${size.toFixed(2)}%`;
+  const label = ratio === 0 ? "0%" : ratio > 0 ? `+${amount}` : `−${amount}`;
   return {
     start,
     end,
     ratio,
     label,
-    state: pct > 0 ? "positive" : pct < 0 ? "negative" : "flat",
+    state: ratio > 0 ? "positive" : ratio < 0 ? "negative" : "flat",
   };
 }
 

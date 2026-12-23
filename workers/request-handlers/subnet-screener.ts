@@ -1,5 +1,6 @@
 // Kept out of analytics-routes.ts, which metagraphed-data-api bundles for one
 // of its composers: the screen and its reads are the API Worker's alone.
+import { SOURCES } from "../../src/field-provenance.ts";
 import { DEFAULT_CHAIN_NETWORK } from "../../src/chain-network.ts";
 import { resolveEmissionPipelineEconomics } from "../../src/emission-pipeline-surface.ts";
 import { resolveLiveHealth } from "../../src/health-serving.ts";
@@ -75,6 +76,12 @@ export async function handleSubnetScreener(
             env,
             "/metagraph/chain/subnet-screener.json",
             result.data.captured_at,
+            SOURCES.state,
+            SOURCES.events,
+            SOURCES.taoUsd,
+            SOURCES.registry,
+            SOURCES.economics,
+            SOURCES.prober,
           ),
         },
         "short",

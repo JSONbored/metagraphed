@@ -24,7 +24,7 @@ export const DelegationMarkSchema = PoolPerformanceSampleSchema.omit({
   shares: true,
   generation: true,
 }).describe(
-  "One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price.",
+  "One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target, or less than a day where the subnet's epochs are that far apart, and each price at most two hours older. An index reading without quorum has no USD price.",
 );
 
 export const SubnetDelegationReturnSchema = z
@@ -63,7 +63,16 @@ export const DelegationSubnetSchema = z
     start: DelegationMarkSchema.nullable().describe(
       "The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid.",
     ),
-    end: DelegationMarkSchema,
+    start_early_hours: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        "How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start.",
+      ),
+    end: DelegationMarkSchema.describe(
+      "The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet.",
+    ),
     samples_observed: z
       .int()
       .min(1)

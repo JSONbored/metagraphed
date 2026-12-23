@@ -17,6 +17,12 @@
 // together, so only emission moves it. Compounded to a year. A pool absent
 // from the earlier epoch, or a subnet whose epochs do not yet reach back a
 // whole window, has no yield (null), never a guess from a shorter span.
+//
+// NOT EVERY WEEK MAKES A YEAR. Compounding supposes that every week repeats on
+// the larger pool the last one left. A small pool that takes in a steady amount
+// grows by a large part of itself, then by ever less. Past the point where the
+// compounding is more than half of the yearly figure there is no yearly figure:
+// the week's growth is published and the yield is null, with the reason.
 
 export const YIELD_WINDOW_DAYS = 7;
 
@@ -37,7 +43,11 @@ export interface CapitalRow {
   tao: number | null;
   /** The price's own stamp (epoch ms), or null on root and without one. */
   priced_at: number | null;
-  /** The pool's annualized value-per-share growth, or null. */
+  /** The pool's value-per-share growth over the window, a fraction, or null
+   * when it was not measured. */
+  growth: number | null;
+  /** That growth compounded to a year. Null without a growth, or where
+   * a year of it would be mostly compounding. */
   yield: number | null;
 }
 
@@ -109,19 +119,32 @@ export function selectedStakeCapitalStore(
   return store as StakeCapitalStore;
 }
 
-/** A value-per-share ratio over `seconds`, compounded to a year; null for an
- * unusable ratio or a span shorter than the window. */
-export function annualizedYield(
+/** A value-per-share ratio over `seconds` as its growth and that growth
+ * compounded to a year. No growth for an unusable ratio or a span shorter than
+ * the window, and no year where compounding would be more than half of it:
+ * twice the growth simply repeated, which is about 2.5% a week. */
+export function poolYield(
   ratio: unknown,
   seconds: unknown,
-): number | null {
+): Pick<CapitalRow, "growth" | "yield"> {
   const r = Number(ratio);
   const s = Number(seconds);
-  if (ratio == null || seconds == null) return null;
-  if (!Number.isFinite(r) || r <= 0) return null;
-  if (!Number.isFinite(s) || s < YIELD_WINDOW_DAYS * 86_400) return null;
-  const annual = Math.pow(r, YEAR_SECONDS / s) - 1;
-  return Number.isFinite(annual) ? annual : null;
+  if (
+    ratio == null ||
+    seconds == null ||
+    !Number.isFinite(r) ||
+    r <= 0 ||
+    !Number.isFinite(s) ||
+    s < YIELD_WINDOW_DAYS * 86_400
+  )
+    return { growth: null, yield: null };
+  const growth = r - 1;
+  const windows = YEAR_SECONDS / s;
+  const annual = Math.pow(r, windows) - 1;
+  return {
+    growth,
+    yield: growth > 0 && annual > 2 * growth * windows ? null : annual,
+  };
 }
 
 /** Sum of the rows' TAO values, or null when any row's value is unknown, so a
@@ -135,17 +158,51 @@ export function totalTao(rows: readonly CapitalRow[]): number | null {
   return total;
 }
 
-/** The TAO-weighted mean yield of the rows that carry both, or null. */
-export function weightedYield(rows: readonly CapitalRow[]): number | null {
-  let weight = 0;
-  let sum = 0;
-  for (const row of rows) {
-    if (row.tao === null || row.yield === null || row.tao <= 0) continue;
-    weight += row.tao;
-    sum += row.tao * row.yield;
-  }
-  return weight > 0 ? sum / weight : null;
+export const YIELD_UNAVAILABLE_REASONS = [
+  "growth_not_measured",
+  "growth_too_fast_to_annualize",
+] as const;
+
+interface Yielding extends Pick<CapitalRow, "tao" | "growth" | "yield"> {
+  /** The part of `tao` its yield covers, when it is itself a mean. */
+  coverage?: number;
 }
+
+/**
+ * The TAO-weighted mean growth of the rows whose growth was measured, and the
+ * mean yield of those that have one. A yield that leaves rows out says how
+ * much of the measured value it covers, and is null below half of it.
+ */
+export function meanYield(rows: readonly Yielding[]) {
+  let measured = 0;
+  let growth = 0;
+  let yearly = 0;
+  let sum = 0;
+  let covered = 0;
+  for (const row of rows) {
+    if (row.tao === null || row.tao <= 0 || row.growth === null) continue;
+    measured += row.tao;
+    growth += row.tao * row.growth;
+    if (row.yield === null) continue;
+    yearly += row.tao;
+    sum += row.tao * row.yield;
+    covered += row.tao * (row.coverage ?? 1);
+  }
+  const coverage = measured > 0 ? covered / measured : null;
+  const annual = coverage !== null && coverage >= 0.5 ? sum / yearly : null;
+  return {
+    yield: annual,
+    evidence: {
+      pool_growth_7d: measured > 0 ? growth / measured : null,
+      yield_coverage: coverage,
+      yield_unavailable_reason:
+        annual !== null
+          ? null
+          : YIELD_UNAVAILABLE_REASONS[measured > 0 ? 1 : 0],
+    },
+  };
+}
+export type YieldEvidence = ReturnType<typeof meanYield>["evidence"];
 
 /** The oldest price a set of values rests on (ISO), as its one honest stamp;
  * null when none was priced (root alone is TAO and carries none). */

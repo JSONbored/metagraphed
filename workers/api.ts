@@ -1132,7 +1132,7 @@ import {
 } from "../src/wallet-feed.ts";
 import type { WalletFlowRow } from "../src/wallet-activity.ts";
 import { ENTITY_LABELS_ARTIFACT } from "../src/entity-labels.ts";
-import { LIVE_CRON_PROBER } from "../src/field-provenance.ts";
+import { LIVE_CRON_PROBER, SOURCES } from "../src/field-provenance.ts";
 import { readStore, recordOrNull } from "../src/read-store.ts";
 
 export { DATA_TIERED_RATE_LIMIT } from "../src/api-tiers.ts";
@@ -1579,6 +1579,10 @@ const LIVE_OVERLAY_ROUTE_IDS = new Set([
   // whose price and registration cost move fastest.
   "subnet-detail",
 ]);
+
+/** The overlaid routes whose whole answer is the probes'. Every other one is a
+ * registry record with their readings on it, and names both. */
+const PROBE_ROUTE_IDS = new Set(["health", "subnet-health", "freshness"]);
 
 function isStaticEdgeCacheEligible(
   matched: MatchedRoute,
@@ -11190,6 +11194,7 @@ async function handleApiRequest(
   // spreads it or reads a field off it, which is what `Row` says and
   // `unknown` does not.
   let baseData: Row | null = live ? rowOf(live.data) : storedData;
+  let economicsOverlaid = false;
   // Spot on every economics row (#9408 completion): the detail card and the
   // leaderboards already derive spot_price_tao at serve time; the full blob was
   // the one surface still without it. Both tiers pass through this point.
@@ -11232,6 +11237,7 @@ async function handleApiRequest(
           Number(matched.params.netuid),
         ),
       ) ?? baseData;
+    economicsOverlaid = overlaid !== baseData;
     const nested = rowOf(overlaid.subnet);
     const aliasTarget = nested ?? overlaid;
     const aliasNames = loadPreviouslyKnownAsTiered(
@@ -11291,7 +11297,13 @@ async function handleApiRequest(
   const baseSource = !artifact.ok
     ? liveSource
     : live
-      ? liveSource
+      ? liveSource !== LIVE_CRON_PROBER || PROBE_ROUTE_IDS.has(matched.id)
+        ? liveSource
+        : [
+            SOURCES.registry,
+            ...(economicsOverlaid ? [SOURCES.economics] : []),
+            liveSource,
+          ].join("+")
       : matched.id === "economics"
         ? "r2-fallback"
         : artifact.source;

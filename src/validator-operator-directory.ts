@@ -6,8 +6,10 @@
 // voting weight) leaves every capital key null.
 
 import {
+  meanYield,
   STAKE_POOLS_CAPITAL_SOURCE,
   YIELD_WINDOW_DAYS,
+  type YieldEvidence,
 } from "./stake-capital-store.ts";
 
 type Row = Record<string, unknown>;
@@ -18,7 +20,7 @@ export interface ValidatorOperatorKey {
   take: number | null;
 }
 
-export interface ValidatorOperatorEntry {
+export interface ValidatorOperatorEntry extends Partial<YieldEvidence> {
   /** Stable within the response network; independent of name or primary hotkey. */
   operator_id?: string;
   /** Observed ownership agreement, never verification of a brand or organization. */
@@ -202,7 +204,8 @@ export function buildValidatorOperatorDirectory(
       ),
       take_min: takes.length > 0 ? Math.min(...takes) : null,
       take_max: takes.length > 0 ? Math.max(...takes) : null,
-      apy_estimate: capital?.apy ?? null,
+      apy_estimate: capital?.mean.yield ?? null,
+      ...capital?.mean.evidence,
       stake_dominance: capital?.dominance ?? null,
     });
   }
@@ -229,22 +232,22 @@ export function buildValidatorOperatorDirectory(
 function operatorCapital(keys: readonly Row[]) {
   let total: number | null = 0;
   let dominance: number | null = 0;
-  let weighted = 0;
-  let weight = 0;
   for (const validator of keys) {
     const stake = finite(validator.total_stake_tao);
     const share = finite(validator.stake_dominance);
-    const apy = finite(validator.apy_estimate);
     total = total === null || stake === null ? null : total + stake;
     dominance = dominance === null || share === null ? null : dominance + share;
-    if (stake !== null && stake > 0 && apy !== null) {
-      weighted += stake * apy;
-      weight += stake;
-    }
   }
   return {
     total,
     dominance,
-    apy: weight > 0 ? weighted / weight : null,
+    mean: meanYield(
+      keys.map((validator) => ({
+        tao: finite(validator.total_stake_tao),
+        growth: finite(validator.pool_growth_7d),
+        yield: finite(validator.apy_estimate),
+        coverage: finite(validator.yield_coverage) ?? undefined,
+      })),
+    ),
   };
 }

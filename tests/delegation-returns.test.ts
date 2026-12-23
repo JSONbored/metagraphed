@@ -12,6 +12,8 @@ import {
   type DelegationEpoch,
   type DelegationQuery,
 } from "../src/delegation-returns.ts";
+import { poolPerformance } from "../src/alpha-pool-performance.ts";
+import { readPoolPerformance } from "../src/db/alpha-pool-performance.ts";
 import { createStateAlphaPoolsStore } from "../src/db/state-alpha-pools.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
@@ -529,6 +531,166 @@ test("the store reads whole epochs behind every pass, by registration and permit
       [],
     );
     assert.equal(createStateAlphaPoolsStore(reader).returns, undefined);
+  } finally {
+    await db.close();
+  }
+});
+
+test("a census read at another block still settles a pool's resets", async () => {
+  const db = new PGlite();
+  try {
+    for (const migration of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0073_state_chain_census.sql",
+      "0074_market.sql",
+      "0089_state_param_scopes.sql",
+    ])
+      await db.exec(
+        readFileSync(
+          new URL(`../migrations/postgres/${migration}`, import.meta.url),
+          "utf8",
+        ),
+      );
+    // Two lanes keep an epoch at the block each first read it at. The pools'
+    // blocks are 200, 300 and 400. The census has 190, 210, 300 and 390.
+    await db.exec(`SET search_path TO state, market;
+      INSERT INTO observations VALUES ('hotkey_alpha', 400, now()),
+        ('account_subnets', 400, now()), ('subnets', 400, now());
+      INSERT INTO subnets (netuid, valid_from, registered_at_block, owner_hotkey, owner_coldkey)
+        VALUES (7, 10, 10, decode('${A}', 'hex'), decode('${B}', 'hex'));
+      INSERT INTO hyperparams VALUES (1, 'alpha_share_pool_epoch', 'u64', 'storage');
+      INSERT INTO hotkey_alpha_epochs
+        SELECT 7, b, timestamptz '2026-10-01 00:00Z' + d * interval '1 day', b - 8,
+          ARRAY[decode('${A}', 'hex')], ARRAY[1000 + b], ARRAY[1000]
+        FROM (VALUES (200, 0), (300, 1), (400, 1.04)) v(b, d);
+      INSERT INTO subnet_account_epochs
+        SELECT 7, 1, b, now(), b - 5, ARRAY[decode('${A}', 'hex')], ARRAY[g]
+        FROM (VALUES (190, 2), (210, 2), (300, 2), (390, 2)) v(b, g);`);
+    const reader = {
+      query: async <T>(text: string, values: unknown[] = []) =>
+        (await db.query(toPositionalPlaceholders(text), values)).rows as T[],
+    };
+    const read = async () =>
+      (
+        await createStateAlphaPoolsStore(reader, reader).returns!({
+          netuid: 7,
+          hotkey: ss58(1),
+          days: [0, 1],
+        })
+      ).epochs.map((row) => [row.block_number, row.pools![0]![3]]);
+
+    // Epoch 392 has no census at or after block 400 yet, so the read ends at
+    // the epoch before it. Block 200 lies between two that agree.
+    assert.deepEqual(await read(), [
+      [300, "2"],
+      [200, "2"],
+    ]);
+    // The pool history is asked for one block, and says when it cannot tell.
+    const generationAt = async (block: number) =>
+      (await readPoolPerformance(reader, reader, 7, A, block))!.samples[0]!
+        .generation;
+    assert.equal(await generationAt(400), null);
+    assert.equal(await generationAt(200), "2");
+
+    // The next census agrees, so the newest epoch is settled too.
+    const census = (block: number, resets: number) =>
+      db.exec(`INSERT INTO subnet_account_epochs VALUES (7, 1, ${block}, now(), ${block - 5},
+        ARRAY[decode('${A}', 'hex')], ARRAY[${resets}])`);
+    await db.exec("UPDATE observations SET block_number = 500");
+    await census(420, 2);
+    assert.deepEqual((await read())[0], [400, "2"]);
+    assert.equal(await generationAt(400), "2");
+
+    // One that differs leaves the reset on either side of the reading.
+    await db.exec("DELETE FROM subnet_account_epochs WHERE block_number = 420");
+    await census(430, 3);
+    assert.deepEqual((await read())[0], [400, null]);
+
+    // A census of the netuid's earlier subnet settles nothing of this one.
+    await db.exec("UPDATE subnets SET registered_at_block = 195");
+    assert.deepEqual((await read())[1], [200, null]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("a subnet with day-long epochs starts at the nearest one, and says how early", async () => {
+  const db = new PGlite();
+  try {
+    for (const migration of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0073_state_chain_census.sql",
+      "0074_market.sql",
+      "0089_state_param_scopes.sql",
+    ])
+      await db.exec(
+        readFileSync(
+          new URL(`../migrations/postgres/${migration}`, import.meta.url),
+          "utf8",
+        ),
+      );
+    // Both subnets were read at the same times. The epochs of 19 are 7,200
+    // blocks apart and its last one was read eleven hours late. Those of 20
+    // are 360 apart, so a reading eleven hours off is a missing one.
+    await db.exec(`SET search_path TO state, market;
+      INSERT INTO observations VALUES ('hotkey_alpha', 90000, now()),
+        ('account_subnets', 90000, now()), ('subnets', 90000, now());
+      INSERT INTO subnets (netuid, valid_from, registered_at_block, owner_hotkey, owner_coldkey)
+        SELECT n, 10, 10, decode('${A}', 'hex'), decode('${B}', 'hex')
+        FROM (VALUES (19), (20)) v(n);
+      INSERT INTO hyperparams VALUES (1, 'alpha_share_pool_epoch', 'u64', 'storage');
+      INSERT INTO hotkey_alpha_epochs
+        SELECT n, b, t::timestamptz, b - 100,
+          ARRAY[decode('${A}', 'hex')], ARRAY[1000 + b], ARRAY[1000]
+        FROM (VALUES (19, 67600, '2026-10-01 22:30Z'), (19, 74800, '2026-10-02 22:30Z'),
+          (19, 82000, '2026-10-04 09:30Z'),
+          (20, 74800, '2026-10-02 22:30Z'), (20, 81640, '2026-10-04 08:20Z'),
+          (20, 82000, '2026-10-04 09:30Z')) v(n, b, t);
+      INSERT INTO subnet_account_epochs
+        SELECT netuid, 1, block_number, block_time, epoch_block, ARRAY[decode('${A}', 'hex')], ARRAY[1]
+        FROM hotkey_alpha_epochs;`);
+    const reader = {
+      query: async <T>(text: string, values: unknown[] = []) =>
+        (await db.query(toPositionalPlaceholders(text), values)).rows as T[],
+    };
+    const store = createStateAlphaPoolsStore(reader, reader);
+    const ask = (netuid: number) =>
+      delegationReturns(
+        { ALPHA_POOLS_STORE: store },
+        { netuid, hotkey: ss58(1), window: "1d" },
+      );
+    const nineteen = (await ask(19)).data!;
+    assert.equal(nineteen.subnets[0]!.start!.block_number, 74800);
+    assert.equal(nineteen.subnets[0]!.start_early_hours, 11);
+    close(nineteen.returns[0]!.alpha_return, 83000 / 75800 - 1);
+    const twenty = (await ask(20)).data!;
+    assert.equal(twenty.subnets[0]!.start, null);
+    assert.equal(twenty.subnets[0]!.start_early_hours, null);
+    // Each day has its own epoch or none: 74800 does not stand for two.
+    const days = await store.returns!({
+      netuid: 19,
+      hotkey: ss58(1),
+      days: [0, 1, 2, 3],
+    });
+    assert.deepEqual(
+      days.epochs.map((row) => [row.days_ago, row.block_number]),
+      [
+        [0, 82000],
+        [1, 74800],
+        [2, 67600],
+      ],
+    );
+    // The pool history measures the same start.
+    const { windows } = poolPerformance(
+      (await readPoolPerformance(reader, reader, 19, A, 82000))!,
+      [1],
+    );
+    assert.equal(windows[0]!.start_block, 74800);
+    assert.equal(windows[0]!.start_early_hours, 11);
   } finally {
     await db.close();
   }

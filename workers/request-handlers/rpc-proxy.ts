@@ -26,6 +26,7 @@
 // Everything else is a direct leaf import. api.ts imports the handlers back and
 // dispatches them, and re-exports the test-facing helpers from itself.
 
+import { SOURCES } from "../../src/field-provenance.ts";
 import { apiHeaders, errorResponse } from "../http.ts";
 import { registerModuleStateReset } from "../../src/module-state-registry.ts";
 import {
@@ -217,7 +218,12 @@ export async function handleRpcUsage(
     request,
     {
       data,
-      meta: await analyticsMeta(env, "/metagraph/rpc/usage.json", null),
+      meta: await analyticsMeta(
+        env,
+        "/metagraph/rpc/usage.json",
+        null,
+        SOURCES.rpcProxy,
+      ),
     },
     "short",
   );

@@ -146,7 +146,11 @@ import { loadChainStakeTransfersFromArtifact } from "../../src/chain-stake-trans
 import { loadChainTransferPairsFromArtifact } from "../../src/chain-transfer-pairs-artifact.ts";
 import { loadChainStakeMovesFromArtifact } from "../../src/chain-stake-moves-artifact.ts";
 import { buildChainAlphaVolume } from "../../src/chain-alpha-volume.ts";
-import { LIVE_CRON_PROBER } from "../../src/field-provenance.ts";
+import {
+  LIVE_CRON_PROBER,
+  SOURCES,
+  type AnalyticsSource,
+} from "../../src/field-provenance.ts";
 import { recordsOrEmpty } from "../../src/read-store.ts";
 
 // The shape of the api.ts-local in-isolate memoized KV read (see
@@ -270,6 +274,9 @@ async function analyticsMeta(
   env: Env,
   artifactPath: string,
   observedAt: unknown,
+  // Required, so that a route says where its figures come from and never
+  // inherits another's answer.
+  ...from: [AnalyticsSource, ...AnalyticsSource[]]
 ) {
   return {
     artifact_path: artifactPath,
@@ -279,7 +286,7 @@ async function analyticsMeta(
     // Canonical human-facing freshness, consistent with the artifact routes and
     // handleHealthTrends (generated_at is a deterministic build marker per #349).
     published_at: await publishedAt(env),
-    source: LIVE_CRON_PROBER,
+    source: from.join("+"),
   };
 }
 
@@ -477,6 +484,7 @@ export async function handleHealthPercentiles(
             env,
             `/metagraph/health/percentiles/${netuid}.json`,
             data.observed_at,
+            SOURCES.prober,
           ),
         },
         "short",
@@ -531,6 +539,7 @@ export async function handleHealthIncidents(
             env,
             `/metagraph/health/incidents/${netuid}.json`,
             data.observed_at,
+            SOURCES.prober,
           ),
         },
         "short",
@@ -698,6 +707,7 @@ export async function handleGlobalIncidents(
           env,
           "/metagraph/incidents.json",
           data.observed_at,
+          SOURCES.prober,
         )),
         ...transformed.meta,
       },
@@ -968,6 +978,7 @@ export async function handleChainActivity(
             env,
             "/metagraph/chain/activity.json",
             data.observed_at,
+            SOURCES.extrinsics,
           ),
         },
         "short",
@@ -1054,6 +1065,7 @@ export async function handleChainCalls(
             env,
             "/metagraph/chain/calls.json",
             data.observed_at,
+            SOURCES.extrinsics,
           ),
         },
         "short",
@@ -1137,6 +1149,7 @@ export async function handleChainSigners(
             env,
             "/metagraph/chain/signers.json",
             data.observed_at,
+            SOURCES.extrinsics,
           ),
         },
         "short",
@@ -1236,6 +1249,7 @@ export async function handleChainTransfers(
             env,
             "/metagraph/chain/transfers.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -1325,6 +1339,7 @@ export async function handleChainTransferPairs(
             env,
             "/metagraph/chain/transfer-pairs.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -1407,6 +1422,7 @@ export async function handleChainStakeFlow(
             env,
             "/metagraph/chain/stake-flow.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -1520,6 +1536,8 @@ export async function handleChainAlphaVolume(
             env,
             "/metagraph/chain/alpha-volume.json",
             data.observed_at,
+            SOURCES.events,
+            SOURCES.taoUsd,
           ),
         },
         "short",
@@ -1608,6 +1626,7 @@ export async function handleChainWeights(
             env,
             "/metagraph/chain/weights.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -1690,6 +1709,7 @@ export async function handleChainWeightSetters(
             env,
             "/metagraph/chain/weights/setters.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -1787,6 +1807,7 @@ export async function handleChainServing(
             env,
             "/metagraph/chain/serving.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -1881,6 +1902,7 @@ export async function handleChainPrometheus(
             env,
             "/metagraph/chain/prometheus.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -1975,6 +1997,7 @@ export async function handleChainAxonRemovals(
             env,
             "/metagraph/chain/axon-removals.json",
             data.observed_at,
+            SOURCES.state,
           ),
         },
         "short",
@@ -2065,6 +2088,7 @@ export async function handleChainRegistrations(
             env,
             "/metagraph/chain/registrations.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -2109,6 +2133,7 @@ export async function handleChainSubnetChanges(
             env,
             "/metagraph/chain/subnet-changes.json",
             result.data.captured_at,
+            SOURCES.state,
           ),
         },
         "short",
@@ -2146,6 +2171,8 @@ export async function handleDelegationReturns(
             env,
             "/metagraph/chain/delegation-returns.json",
             result.data.captured_at,
+            SOURCES.state,
+            SOURCES.taoUsd,
           ),
         },
         "short",
@@ -2188,6 +2215,8 @@ export async function handleWatchlistChanges(
             env,
             "/metagraph/chain/watchlist-changes.json",
             result.data.until,
+            SOURCES.state,
+            SOURCES.events,
           ),
         },
         "short",
@@ -2259,6 +2288,7 @@ export async function handleChainSubnetLifecycle(
             env,
             "/metagraph/chain/subnet-lifecycle.json",
             recordsOrEmpty(data.entries)[0]?.observed_at ?? null,
+            SOURCES.state,
           ),
         },
         "short",
@@ -2345,6 +2375,7 @@ export async function handleChainDeregistrations(
             env,
             "/metagraph/chain/deregistrations.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -2429,6 +2460,7 @@ export async function handleChainStakeMoves(
             env,
             "/metagraph/chain/stake-moves.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -2513,6 +2545,7 @@ export async function handleChainStakeTransfers(
             env,
             "/metagraph/chain/stake-transfers.json",
             data.observed_at,
+            SOURCES.events,
           ),
         },
         "short",
@@ -2606,6 +2639,7 @@ export async function handleChainFees(
             env,
             "/metagraph/chain/fees.json",
             data.observed_at,
+            SOURCES.extrinsics,
           ),
         },
         "short",

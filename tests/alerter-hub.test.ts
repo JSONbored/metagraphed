@@ -7,12 +7,24 @@ import { test, vi } from "vitest";
 import {
   ALERTER_HUB_TRIGGER_CACHE_TTL_MS,
   AlerterHub,
+  createAccountEventQueue,
   SUBNET_CHANGE_DELIVERY_BUDGET_MS,
   SUBNET_CHANGE_LOOKUPS_MAX,
   SUBNET_CHANGE_SWEEP_INTERVAL_MS,
+  ACCOUNT_EVENT_ATTEMPTS,
+  ACCOUNT_EVENT_DELIVERY_BUDGET_MS,
+  ACCOUNT_EVENT_OWED_MAX,
+  ACCOUNT_EVENT_OWED_MAX_AGE_MS,
+  ACCOUNT_EVENT_RECORD_INTERVAL_MS,
+  ACCOUNT_EVENT_SILENT_OWED_MAX,
+  ACCOUNT_EVENT_SILENT_WAITS_MS,
+  ACCOUNT_EVENT_SWEEP_INTERVAL_MS,
   deliverAlertMatch,
 } from "../workers/alerter-hub.ts";
-import { AlertNotSentError } from "../src/alert-delivery.ts";
+import {
+  AlertNotSentError,
+  AlertUnresolvedError,
+} from "../src/alert-delivery.ts";
 import { mockEnv, type AnyFn, type Row } from "./row-type.ts";
 
 const INTERNAL_TOKEN = "test-internal-token";
@@ -2979,6 +2991,687 @@ test("subnet changes: nothing is read without a block, a watch or the data tier"
     mockEnv({ DATA_API: fakeDataApi(async () => assert.fail("read")) }),
   ])
     await new AlerterHub(STATE, env).sweepSubnetChanges(block);
+});
+
+// --- account-event alerts ----------------------------------------------------
+
+const eventsOwed = (id: string, unanswered = false) => ({
+  trigger: triggerRow({ id, destination: `${id}@b.com` }),
+  unanswered,
+  from_block: 8,
+  to_block: 9,
+  event_count: 1,
+  count_exact: true,
+  events: [
+    {
+      block_number: 9,
+      event_index: 1,
+      extrinsic_index: 2,
+      observed_at: "2026-12-23T12:00:00.000Z",
+      pallet: "SubtensorModule",
+      event_kind: "StakeAdded",
+      hotkey: null,
+      coldkey: "COLD",
+      netuid: 7,
+      amount_tao: 1,
+      alpha_amount: null,
+    },
+  ],
+  last_today: false,
+});
+
+const owedTo = (
+  id: string,
+  destination: string,
+  attempts = 0,
+  claimedAt = Date.now(),
+) => ({
+  trigger: triggerRow({
+    id,
+    destination,
+  }) as unknown as AlerterHub["triggers"][number],
+  payload: {},
+  attempts,
+  claimedAt,
+});
+
+/** A hub with one account-event alert, whose claims answer in turn and then
+ * owe nothing. */
+function eventHub(deliver: AnyFn, ...claims: unknown[][]) {
+  const calls: { path: string; body: Row | null }[] = [];
+  const hub = new AlerterHub(
+    STATE,
+    mockEnv({
+      DATA_API: fakeDataApi(async (url: string, init?: RequestInit) => {
+        const path = new URL(url).pathname.split("/").at(-1)!;
+        calls.push({
+          path,
+          body: init?.body ? JSON.parse(init.body as string) : null,
+        });
+        return Response.json({
+          due: (path === "events" && claims.shift()) || [],
+        });
+      }),
+      ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
+    }),
+    { deliver: deliver as typeof deliverAlertMatch, concurrency: 3 },
+  );
+  hub.triggers = [triggerRow()] as typeof hub.triggers;
+  hub.triggersLoadedAt = Date.now();
+  const claimed = () => calls.filter(({ path }) => path === "events").length;
+  return { hub, calls, claimed };
+}
+/** A receiver answering each try with the next status, or not at all. */
+const answering = (...statuses: (number | null)[]) =>
+  vi.fn(
+    async (
+      _trigger: unknown,
+      _payload: unknown,
+      _env: unknown,
+      _fetch: unknown,
+      opts: { onOutcome: AnyFn },
+    ) => {
+      const statusCode = statuses.shift() ?? null;
+      if (statusCode === null) throw new Error("no answer");
+      const success = statusCode < 300;
+      opts.onOutcome({ success, statusCode, responseSnippet: null });
+      return success;
+    },
+  );
+
+const sweepRequest = () =>
+  new Request("https://alerter-hub.internal/account-events", {
+    method: "POST",
+  });
+
+test("account events: claimed and sent once, and claimed again a minute later", async () => {
+  const deliver = answering(200);
+  // The second alert is one this hub's own list does not hold yet.
+  const { hub, calls, claimed } = eventHub(deliver, [
+    eventsOwed("1"),
+    eventsOwed("2"),
+  ]);
+  assert.equal((await hub.fetch(sweepRequest())).status, 204);
+  assert.equal(claimed(), 1);
+  assert.deepEqual(
+    deliver.mock.calls.map(([trigger]) => (trigger as Row).id),
+    ["1", "2"],
+  );
+  const payload = deliver.mock.calls[0]![1] as Row;
+  assert.equal(payload.table, "account_events");
+  assert.equal(payload.event_kind, "StakeAdded");
+  assert.deepEqual(
+    calls.find(({ path }) => path === "matched")!.body!.trigger_ids,
+    ["1", "2"],
+  );
+  const log = calls.find(({ path }) => path === "deliveries")!.body!
+    .records as Row[];
+  assert.deepEqual(
+    log.map((record) => [record.trigger_id, record.success]),
+    [
+      ["1", true],
+      ["2", false],
+    ],
+  );
+  await hub.sweepAccountEvents();
+  assert.equal(claimed(), 1);
+  assert.equal(deliver.mock.calls.length, 2);
+  hub.eventsReadAt -= ACCOUNT_EVENT_SWEEP_INTERVAL_MS;
+  await hub.sweepAccountEvents();
+  assert.equal(claimed(), 2);
+  assert.equal(
+    (
+      await hub.fetch(
+        new Request("https://alerter-hub.internal/account-events"),
+      )
+    ).status,
+    404,
+  );
+});
+
+test("account events: only what cannot have arrived is sent again", async () => {
+  const tries = async (
+    ...answers: (number | "unsent" | "unresolved" | "nameless" | null)[]
+  ) => {
+    const deliver = vi.fn(
+      async (
+        _trigger: unknown,
+        _payload: unknown,
+        _env: unknown,
+        _fetch: unknown,
+        opts: { onOutcome: AnyFn },
+      ) => {
+        const answer = answers.shift() ?? null;
+        if (answer === null) throw new Error("no answer");
+        if (answer === "unsent") throw new AlertNotSentError("capacity");
+        if (answer === "nameless") throw new AlertUnresolvedError();
+        const success = answer === 200;
+        opts.onOutcome({
+          success,
+          statusCode: answer === "unresolved" ? null : answer,
+          responseSnippet: null,
+          ...(answer === "unresolved" ? { unresolved: true } : {}),
+        });
+        return success;
+      },
+    );
+    const { hub, calls } = eventHub(deliver, [eventsOwed("1")]);
+    for (let sweep = 0; sweep < 5; sweep += 1) await hub.sweepAccountEvents();
+    // One match, however often it was tried.
+    assert.equal(calls.filter(({ path }) => path === "matched").length, 1);
+    assert.deepEqual(hub.accountEvents.owed, []);
+    return deliver.mock.calls.length;
+  };
+  assert.equal(await tries(429, 200), 2);
+  assert.equal(await tries("unsent", 200), 2);
+  assert.equal(await tries("unresolved", 200), 2);
+  assert.equal(await tries("nameless", 200), 2);
+  // What this process did not let begin is no attempt.
+  assert.equal(await tries("unsent", "unsent", "unsent", "unsent", 200), 5);
+  assert.equal(await tries(429, 429, 429, 200), ACCOUNT_EVENT_ATTEMPTS);
+  // It may have arrived: a gateway answers 502 or 504 for a receiver that took
+  // it, and no answer says nothing.
+  for (const answer of [null, 500, 502, 503, 504])
+    assert.equal(await tries(answer, 200), 1, String(answer));
+  // It never will.
+  assert.equal(await tries(404, 200), 1);
+});
+
+test("deliverAlertMatch: a name that cannot be resolved now was never sent; an unsafe one never will be", async () => {
+  const outcome = async (resolveHostnames: () => Promise<string[]>) => {
+    let reported: unknown;
+    await deliverAlertMatch(
+      {
+        ...triggerRow({
+          channel: "webhook",
+          destination: "https://example.com/hook",
+        }),
+      } as Parameters<typeof deliverAlertMatch>[0],
+      {},
+      mockEnv(),
+      async () => assert.fail("sent"),
+      { resolveHostnames, onOutcome: (result) => (reported = result) },
+    );
+    return reported;
+  };
+  const failed = { success: false, statusCode: null, responseSnippet: null };
+  assert.deepEqual(
+    await outcome(async () => {
+      throw new Error("SERVFAIL");
+    }),
+    { ...failed, unresolved: true },
+  );
+  assert.deepEqual(await outcome(async () => ["10.0.0.1"]), failed);
+});
+
+test("account events: never more at once than the evaluator may send", async () => {
+  let sending = 0;
+  let most = 0;
+  const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+    sending += 1;
+    most = Math.max(most, sending);
+    await Promise.resolve();
+    sending -= 1;
+    return confirmed(...args);
+  });
+  const { hub } = eventHub(
+    deliver,
+    Array.from({ length: 9 }, (_, i) => eventsOwed(String(i))),
+  );
+  await hub.sweepAccountEvents();
+  assert.equal(deliver.mock.calls.length, 9);
+  assert.equal(most, 2);
+});
+
+test("account events: slow receivers leave the rest for the next sweep, which claims all the same", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+      vi.setSystemTime(Date.now() + ACCOUNT_EVENT_DELIVERY_BUDGET_MS);
+      return confirmed(...args);
+    });
+    const ids = ["1", "2", "3"];
+    const { hub, claimed } = eventHub(
+      deliver,
+      ids.map((id) => eventsOwed(id)),
+    );
+    await hub.sweepAccountEvents();
+    assert.equal(hub.accountEvents.owed.length, 1);
+    vi.setSystemTime(Date.now() + ACCOUNT_EVENT_SWEEP_INTERVAL_MS);
+    await hub.sweepAccountEvents();
+    assert.equal(claimed(), 2);
+    assert.deepEqual(
+      deliver.mock.calls.map(([trigger]) => (trigger as Row).id),
+      ids,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("account events: nothing more is claimed while too many alerts wait", async () => {
+  const { hub, claimed } = eventHub(confirmed);
+  hub.accountEvents.owed = Array.from({ length: ACCOUNT_EVENT_OWED_MAX }, () =>
+    owedTo("1", "a"),
+  );
+  await hub.sweepAccountEvents();
+  assert.equal(claimed(), 0);
+  assert.equal(hub.accountEvents.owed.length, 0);
+  await hub.sweepAccountEvents();
+  assert.equal(claimed(), 1);
+});
+
+test("account events: a receiver that does not answer is tried less and less, and after those that do", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    let dead = true;
+    const sent: string[] = [];
+    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+      const { id } = args[0] as Row;
+      sent.push(id as string);
+      if (dead && id === "dead") throw new Error("no answer");
+      return confirmed(...args);
+    });
+    const { hub, calls } = eventHub(deliver);
+    const owe = () => {
+      hub.accountEvents.owed = ["dead", "alive"].map((id) => owedTo(id, id));
+    };
+    const sweepAfter = async (wait: number) => {
+      vi.setSystemTime(Date.now() + wait);
+      hub.triggersLoadedAt = Date.now();
+      sent.length = 0;
+      calls.length = 0;
+      warned.mockClear();
+      owe();
+      await hub.sweepAccountEvents();
+      assert.deepEqual(hub.accountEvents.owed, []);
+      return [...sent];
+    };
+    assert.deepEqual(await sweepAfter(0), ["dead", "alive"]);
+    const waits = [...ACCOUNT_EVENT_SILENT_WAITS_MS];
+    for (const wait of [...waits, waits.at(-1)!]) {
+      assert.deepEqual(await sweepAfter(wait - 1), ["alive"]);
+      const log = calls.find(({ path }) => path === "deliveries")!.body!
+        .records as Row[];
+      // No record: it would push the failure out of the few that are kept.
+      assert.deepEqual(
+        log.map((record) => record.trigger_id),
+        ["alive"],
+      );
+      assert.deepEqual(JSON.parse(String(warned.mock.calls[0]![0])), {
+        event: "account-event-alerts-skipped",
+        alerts: 1,
+      });
+      // It matched all the same.
+      const matched = calls.find(({ path }) => path === "matched")!.body!;
+      assert.deepEqual((matched.trigger_ids as string[]).toSorted(), [
+        "alive",
+        "dead",
+      ]);
+      assert.deepEqual(await sweepAfter(1), ["alive", "dead"]);
+    }
+    // Any answer ends it.
+    dead = false;
+    assert.deepEqual(await sweepAfter(waits.at(-1)!), ["alive", "dead"]);
+    assert.equal(hub.accountEvents.silent.size, 0);
+    assert.deepEqual(await sweepAfter(1), ["dead", "alive"]);
+  } finally {
+    warned.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+test("account events: a silent receiver's alerts wait for its one try, and go or are given up with it", async () => {
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const run = async (answers: boolean) => {
+      warned.mockClear();
+      const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+        if (!answers && (args[0] as Row).destination === "a")
+          throw new Error("no answer");
+        return confirmed(...args);
+      });
+      const { hub, calls } = eventHub(deliver);
+      // One place, as in production.
+      hub.concurrency = 2;
+      hub.accountEvents.silent.set("email a", { times: 1, until: 0 });
+      hub.accountEvents.owed = [
+        // Tried before, and older than the newest the receiver keeps.
+        owedTo("0", "a", 1),
+        ...["1", "2", "3"].map((id) => owedTo(id, "a")),
+        // The first alert, since its owner gave it another receiver.
+        owedTo("1", "b"),
+        owedTo("9", "b", 0, Date.now() - ACCOUNT_EVENT_OWED_MAX_AGE_MS - 1000),
+      ];
+      await hub.sweepAccountEvents();
+      assert.deepEqual(hub.accountEvents.owed, []);
+      const matched = calls.find(({ path }) => path === "matched")!.body!;
+      assert.deepEqual((matched.trigger_ids as string[]).toSorted(), [
+        "1",
+        "1",
+        "2",
+        "3",
+        "9",
+      ]);
+      return {
+        sent: deliver.mock.calls.map(([trigger]) => {
+          const { id, destination } = trigger as Row;
+          return `${String(id)}${String(destination)}`;
+        }),
+        skipped: JSON.parse(String(warned.mock.calls[0]![0])).alerts,
+        silent: hub.accountEvents.silent.get("email a")?.times,
+      };
+    };
+    assert.equal(ACCOUNT_EVENT_SILENT_OWED_MAX, 3);
+    assert.deepEqual(await run(true), {
+      sent: ["1b", "1a", "2a", "3a"],
+      skipped: 2,
+      silent: undefined,
+    });
+    assert.deepEqual(await run(false), {
+      sent: ["1b", "1a"],
+      skipped: 4,
+      silent: 2,
+    });
+  } finally {
+    warned.mockRestore();
+  }
+});
+
+test("account events: a receiver the data tier knows as silent goes last from the start", async () => {
+  const sent: string[] = [];
+  const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+    sent.push((args[0] as Row).id as string);
+    throw new Error("no answer");
+  });
+  const { hub } = eventHub(
+    deliver,
+    [eventsOwed("1", true), eventsOwed("2")],
+    [eventsOwed("1", true)],
+  );
+  await hub.sweepAccountEvents();
+  assert.deepEqual(sent, ["2", "1"]);
+  const held = { ...hub.accountEvents.silent.get("email 1@b.com")! };
+  assert.equal(held.times, 2);
+  // What this process knows itself is newer.
+  hub.eventsReadAt = 0;
+  await hub.sweepAccountEvents();
+  assert.deepEqual(hub.accountEvents.silent.get("email 1@b.com"), held);
+  assert.deepEqual(sent, ["2", "1"]);
+  // A receiver no alert has is forgotten when the alerts are read again.
+  hub.env.DATA_API = fakeDataApi(async () =>
+    Response.json({ triggers: [triggerRow({ destination: "2@b.com" })] }),
+  );
+  hub.triggersLoadedAt = 0;
+  await hub.ensureTriggersLoaded();
+  assert.deepEqual([...hub.accountEvents.silent.keys()], ["email 2@b.com"]);
+});
+
+test("account events: what this process does not let begin ends the sweep, and the next evaluator sends it", async () => {
+  const queue = createAccountEventQueue();
+  queue.owed.push(owedTo("1", "a"), owedTo("2", "b"));
+  const evaluator = (deliver: AnyFn) =>
+    new AlerterHub(STATE, mockEnv(), {
+      deliver: deliver as typeof deliverAlertMatch,
+      concurrency: 2,
+      accountEvents: queue,
+    });
+  const lost = vi.fn(async () => {
+    throw new AlertNotSentError("the lease was lost");
+  });
+  await evaluator(lost).sweepAccountEvents();
+  assert.equal(lost.mock.calls.length, 1);
+  assert.deepEqual(
+    queue.owed.map(({ trigger, attempts }) => [trigger.id, attempts]),
+    [
+      ["2", 0],
+      ["1", 0],
+    ],
+  );
+  const next = vi.fn(confirmed);
+  await evaluator(next).sweepAccountEvents();
+  assert.equal(next.mock.calls.length, 2);
+  assert.deepEqual(queue.owed, []);
+});
+
+test("account events: a sweep records while it sends, and a record that fails is logged", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+      vi.setSystemTime(Date.now() + ACCOUNT_EVENT_RECORD_INTERVAL_MS);
+      return confirmed(...args);
+    });
+    const { hub } = eventHub(deliver);
+    hub.accountEvents.owed = ["1", "2", "3"].map((id) => owedTo(id, id));
+    const written: number[] = [];
+    hub.env.DATA_API = fakeDataApi(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith("/deliveries")) return Response.json({ due: [] });
+      written.push(
+        (JSON.parse(init!.body as string).records as unknown[]).length,
+      );
+      throw new Error("unreachable");
+    });
+    await hub.sweepAccountEvents();
+    assert.deepEqual(written, [2, 1]);
+    assert.match(String(logged.mock.calls[0]![0]), /delivery-log/);
+  } finally {
+    logged.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+test("account events: a name that never resolves is a receiver that does not answer", async () => {
+  const deliver = vi.fn(
+    async (
+      _trigger: unknown,
+      _payload: unknown,
+      _env: unknown,
+      _fetch: unknown,
+      opts: { onOutcome: AnyFn },
+    ) => {
+      opts.onOutcome({
+        success: false,
+        statusCode: null,
+        responseSnippet: null,
+        unresolved: true,
+      });
+      return false;
+    },
+  );
+  const { hub } = eventHub(deliver, [eventsOwed("1")]);
+  for (let sweep = 0; sweep < ACCOUNT_EVENT_ATTEMPTS; sweep += 1) {
+    assert.equal(hub.accountEvents.silent.size, 0);
+    await hub.sweepAccountEvents();
+  }
+  assert.equal(deliver.mock.calls.length, ACCOUNT_EVENT_ATTEMPTS);
+  assert.equal(hub.accountEvents.silent.get("email 1@b.com")!.times, 1);
+});
+
+test("account events: a stopping process finishes what it began, records it, and begins no more", async () => {
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+      await held;
+      return confirmed(...args);
+    });
+    const { hub, calls, claimed } = eventHub(
+      deliver,
+      ["1", "2", "3"].map((id) => eventsOwed(id)),
+    );
+    const sweep = hub.sweepAccountEvents();
+    await vi.waitFor(() => assert.equal(deliver.mock.calls.length, 2));
+    hub.endSweep();
+    release();
+    await sweep;
+    assert.equal(deliver.mock.calls.length, 2);
+    const log = calls.find(({ path }) => path === "deliveries")!.body!
+      .records as Row[];
+    assert.deepEqual(
+      log.map((record) => [record.trigger_id, record.success]),
+      [
+        ["1", true],
+        ["2", true],
+      ],
+    );
+    assert.deepEqual(
+      warned.mock.calls.map(([line]) => JSON.parse(String(line))),
+      [{ event: "account-event-alerts-dropped", alerts: 1 }],
+    );
+    hub.eventsReadAt = 0;
+    await hub.sweepAccountEvents();
+    assert.equal(claimed(), 1);
+
+    // Between two sweeps, and while the alerts are still being loaded.
+    const idle = eventHub(confirmed, [eventsOwed("1")]);
+    idle.hub.accountEvents.owed = [owedTo("1", "a", 1)];
+    idle.hub.endSweep();
+    assert.deepEqual(idle.hub.accountEvents.owed, []);
+    const loading = eventHub(confirmed, [eventsOwed("1")]);
+    const loaded = loading.hub.sweepAccountEvents();
+    loading.hub.endSweep();
+    await loaded;
+    assert.equal(loading.claimed(), 0);
+  } finally {
+    warned.mockRestore();
+  }
+});
+
+test("account events: no block waits for a sweep, and two never overlap", async () => {
+  let answer!: (response: Response) => void;
+  const { hub } = eventHub(confirmed);
+  const reads: string[] = [];
+  hub.env.DATA_API = {
+    fetch: async (input) => {
+      reads.push(new URL(String(input)).pathname.split("/").at(-1)!);
+      return new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+    },
+  };
+  const sweep = hub.fetch(sweepRequest());
+  await vi.waitFor(() => assert.deepEqual(reads, ["events"]));
+  const evaluated = await hub.fetch(
+    new Request("https://alerter-hub.internal/evaluate", {
+      method: "POST",
+      body: JSON.stringify(block),
+    }),
+  );
+  assert.equal(evaluated.status, 200);
+  assert.equal((await hub.fetch(sweepRequest())).status, 204);
+  assert.deepEqual(reads, ["events"]);
+  answer(Response.json({ due: [] }));
+  assert.equal((await sweep).status, 204);
+});
+
+test("account events and subnet changes never send at the same time", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const sent: string[] = [];
+  const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+    sent.push(String((args[1] as Row).table));
+    await held;
+    return confirmed(...args);
+  });
+  const change = {
+    trigger: triggerRow({ id: "7" }),
+    payload: { table: "subnet_changes" },
+  } as unknown as AlerterHub["owedChanges"][number];
+  const { hub } = eventHub(deliver, [eventsOwed("1")]);
+  hub.owedChanges = [change];
+
+  const sweep = hub.sweepAccountEvents();
+  await vi.waitFor(() => assert.deepEqual(sent, ["account_events"]));
+  await hub.sweepSubnetChanges(block);
+  assert.equal(hub.owedChanges.length, 1);
+  assert.deepEqual(sent, ["account_events"]);
+  release();
+  await sweep;
+
+  const changes = hub.sweepSubnetChanges(block);
+  hub.eventsReadAt = 0;
+  await hub.sweepAccountEvents();
+  assert.equal(hub.eventsReadAt, 0);
+  await changes;
+  assert.deepEqual(sent, ["account_events", "subnet_changes"]);
+});
+
+test("account events: a sweep loads the alerts itself when no block has", async () => {
+  const read: string[] = [];
+  const hub = new AlerterHub(
+    STATE,
+    mockEnv({
+      DATA_API: fakeDataApi(async (url: string) => {
+        const path = new URL(url).pathname.split("/").at(-1)!;
+        read.push(path);
+        return Response.json(
+          path === "events" ? { due: [] } : { triggers: [triggerRow()] },
+        );
+      }),
+      ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
+    }),
+  );
+  await hub.sweepAccountEvents();
+  assert.deepEqual(read, ["alert-triggers-active", "events"]);
+});
+
+test("account events: a failed claim is logged and waits its minute", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const { hub } = eventHub(confirmed);
+    const read = vi.fn(async () => new Response(null, { status: 503 }));
+    hub.env.DATA_API = { fetch: read };
+    await hub.sweepAccountEvents();
+    await hub.sweepAccountEvents();
+    assert.equal(read.mock.calls.length, 1);
+    assert.match(String(logged.mock.calls[0]![0]), /account-event alerts/);
+  } finally {
+    logged.mockRestore();
+  }
+});
+
+test("account events: nothing is claimed without such an alert or the data tier", async () => {
+  const { hub, calls } = eventHub(confirmed);
+  hub.triggers = [
+    triggerRow({ tableFilter: ["blocks"] }),
+    triggerRow({ netuid: undefined, condition: undefined }),
+    triggerRow({ condition: { metric: "subnet_change", netuids: [7] } }),
+  ] as typeof hub.triggers;
+  await hub.sweepAccountEvents();
+  assert.deepEqual(calls, []);
+  for (const env of [
+    mockEnv(),
+    mockEnv({ DATA_API: fakeDataApi(async () => assert.fail("read")) }),
+  ])
+    await new AlerterHub(STATE, env).sweepAccountEvents();
+});
+
+test("the delivery log is written in bodies the data tier accepts", async () => {
+  const { hub, calls } = eventHub(confirmed);
+  const records = Array.from({ length: 40 }, (_, i) => ({
+    triggerId: String(i),
+    deliveredAt: 1,
+    success: false,
+    statusCode: 500,
+    responseSnippet: "é".repeat(500),
+  }));
+  await hub.writeBackDeliveryLog(records);
+  assert.ok(calls.length > 1);
+  for (const { body } of calls)
+    assert.ok(new TextEncoder().encode(JSON.stringify(body)).length <= 8_192);
+  assert.deepEqual(
+    calls.flatMap(({ body }) =>
+      (body!.records as Row[]).map((record) => record.trigger_id),
+    ),
+    records.map(({ triggerId }) => triggerId),
+  );
 });
 
 test("refreshTriggers: a subnet_change condition needs no metric snapshot", async () => {

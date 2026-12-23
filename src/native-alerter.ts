@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { isIP } from "node:net";
 import {
   AlerterHub,
+  createAccountEventQueue,
   deliverAlertMatch,
+  type AccountEventQueue,
   type AlerterHubEnv,
 } from "../workers/alerter-hub.ts";
-import { AlertNotSentError } from "./alert-delivery.ts";
+import { AlertNotSentError, AlertUnresolvedError } from "./alert-delivery.ts";
 import { createNativeWorkGroup } from "./native-work-group.ts";
 import { bufferNativeRequest } from "./native-request.ts";
 import { bufferNativeResponse } from "./native-buffered-response.ts";
@@ -60,6 +62,8 @@ export interface NativeAlerterOptions {
   lookupTimeoutMillis?: number;
   /** Deliveries the data tier has not recorded, kept across a lost lease. */
   unrecorded?: string[];
+  /** The account-event alerts claimed and not yet sent, kept the same way. */
+  accountEvents?: AccountEventQueue;
   onBackgroundError(error: unknown): void;
 }
 interface EvaluationContext {
@@ -371,8 +375,9 @@ export async function createNativeAlerter(
           }),
         );
         if (refused) throw refused;
-        if (resolution.failure !== null)
+        if (resolution.failure === "unsafe")
           throw new Error("Native alerter destination is unavailable");
+        if (resolution.failure !== null) throw new AlertUnresolvedError();
         await beforeEffect();
         const response = await options.outbound.send(
           bounded,
@@ -406,6 +411,7 @@ export async function createNativeAlerter(
     {
       concurrency: options.maxConcurrentOutbound,
       unrecorded: options.unrecorded,
+      accountEvents: options.accountEvents,
       deliver: (trigger, payload, env, _fetch, extra) =>
         deliverAlertMatch(trigger, payload, env, outbound, {
           ...extra,
@@ -477,6 +483,9 @@ export async function createNativeAlerter(
         return unavailable();
       }
     },
+    /** Let a sweep of the account events under way finish what it has begun,
+     * and nothing more: said before this is closed. */
+    endSweep: () => hub.endSweep(),
     close(): Promise<void> {
       closing ??= (async () => {
         retire(new Error("Native alerter is closing"), true);
@@ -517,11 +526,16 @@ export async function createNativeAlerterOwner(
   // Of the process, not of one evaluator: the one that replaces another after a
   // lost lease must not send again what that one sent.
   const unrecorded: string[] = [];
+  const accountEvents = createAccountEventQueue();
   const start = () =>
-    createNativeAlerter(runtime, { ...options, unrecorded }, () => {
-      console.log(JSON.stringify({ event: "native-alerter-retired" }));
-      taking = takeOver("native-alerter-replaced");
-    });
+    createNativeAlerter(
+      runtime,
+      { ...options, unrecorded, accountEvents },
+      () => {
+        console.log(JSON.stringify({ event: "native-alerter-retired" }));
+        taking = takeOver("native-alerter-replaced");
+      },
+    );
   const takeOver = async (event: string) => {
     for (let wait = retryMillis; ;) {
       await new Promise<void>((resolve) => {
@@ -567,6 +581,7 @@ export async function createNativeAlerterOwner(
     },
     fetch: async (request: Request): Promise<Response> =>
       current ? current.fetch(request) : unavailable(),
+    endSweep: () => current?.endSweep(),
     close(): Promise<void> {
       stopped = true;
       clearTimeout(timer);

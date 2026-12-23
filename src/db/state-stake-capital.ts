@@ -19,7 +19,7 @@ import { encodeAccountId32 } from "../ss58.ts";
 import { activeAt, registrationFloor } from "./registrations.ts";
 import { memo } from "./state-stake-reads.ts";
 import {
-  annualizedYield,
+  poolYield,
   YIELD_WINDOW_DAYS,
   type CapitalRow,
   type StakeCapitalStore,
@@ -249,7 +249,7 @@ export function createStateStakeCapital(
         alpha,
         tao: netuid === 0 ? alpha : price ? alpha * price.price : null,
         priced_at: price?.ms ?? null,
-        yield: annualizedYield(row.ratio, row.seconds),
+        ...poolYield(row.ratio, row.seconds),
       };
     });
   /** The accounts list ranks the same registered population on every

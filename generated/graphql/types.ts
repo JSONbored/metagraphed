@@ -1042,8 +1042,10 @@ export type AccountPortfolio = {
   capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   miner_count: Scalars['Int']['output'];
-  /** The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+  /** The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
   overall_yield?: Maybe<Scalars['Float']['output']>;
+  /** The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+  pool_growth_7d?: Maybe<Scalars['Float']['output']>;
   position_count: Scalars['Int']['output'];
   positions: Array<AccountPortfolioPosition>;
   schema_version: Scalars['Int']['output'];
@@ -1062,6 +1064,10 @@ export type AccountPortfolio = {
   /** This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   validator_count: Scalars['Int']['output'];
+  /** The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+  yield_coverage?: Maybe<Scalars['Float']['output']>;
+  /** Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+  yield_unavailable_reason?: Maybe<Scalars['String']['output']>;
   /** The window a yield's value-per-share growth is measured over, in days. */
   yield_window_days: Scalars['Int']['output'];
 };
@@ -1075,14 +1081,18 @@ export type AccountPortfolioPosition = {
   emission_alpha: Scalars['Float']['output'];
   incentive?: Maybe<Scalars['Float']['output']>;
   netuid: Scalars['Int']['output'];
+  /** The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+  pool_growth_7d?: Maybe<Scalars['Float']['output']>;
   rank?: Maybe<Scalars['Float']['output']>;
   role: Scalars['String']['output'];
   /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   trust?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
-  /** This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+  /** This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
   yield?: Maybe<Scalars['Float']['output']>;
+  /** Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+  yield_unavailable_reason?: Maybe<Scalars['String']['output']>;
 };
 
 /** One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
@@ -1414,9 +1424,13 @@ export type AccountSubnet = {
   /** This row's emission in the subnet named by the sibling `netuid`, alpha-denominated outside root. netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. Renamed from `emission_tao` in #10514 -- see that sibling for why this one payload could not keep the on-chain name. */
   emission_alpha: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
+  /** The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+  pool_growth_7d?: Maybe<Scalars['Float']['output']>;
   /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
+  /** Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+  yield_unavailable_reason?: Maybe<Scalars['String']['output']>;
 };
 
 /** One account's live cross-subnet registration footprint (the neurons snapshot), backing account_subnets. The lightweight sibling of AccountPortfolio -- registration facts only, no economics rollup. */
@@ -4172,7 +4186,7 @@ export type CompareValidatorsArtifactValidatorsSubnetContext = {
 
 export type ComparedValidator = {
   __typename?: 'ComparedValidator';
-  /** The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+  /** The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
   apy_estimate?: Maybe<Scalars['Float']['output']>;
   /** The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
   apy_estimate_eligible_subnet_count: Scalars['Int']['output'];
@@ -4183,6 +4197,8 @@ export type ComparedValidator = {
   hotkey: Scalars['String']['output'];
   max_validator_trust?: Maybe<Scalars['Float']['output']>;
   nominator_count?: Maybe<Scalars['Int']['output']>;
+  /** The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+  pool_growth_7d?: Maybe<Scalars['Float']['output']>;
   /** This validator's membership row in the requested netuid; null when netuid was omitted or it has no permit there. Opaque JSON, matching the REST/MCP shape. */
   subnet_context?: Maybe<CompareValidatorsArtifactValidatorsSubnetContext>;
   subnet_count: Scalars['Int']['output'];
@@ -4190,6 +4206,10 @@ export type ComparedValidator = {
   total_emission_tao: Scalars['Float']['output'];
   /** TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
+  /** The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+  yield_coverage?: Maybe<Scalars['Float']['output']>;
+  /** Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+  yield_unavailable_reason?: Maybe<Scalars['String']['output']>;
 };
 
 /** Concentration metrics over a value distribution -- Gini, HHI (raw + holder-count-normalized), Nakamoto coefficient, top-percentile shares, and Shannon entropy. */
@@ -4436,7 +4456,7 @@ export type DegradedInfo = {
   reason: Scalars['String']['output'];
 };
 
-/** One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price. */
+/** One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target, or less than a day where the subnet's epochs are that far apart, and each price at most two hours older. An index reading without quorum has no USD price. */
 export type DelegationMark = {
   __typename?: 'DelegationMark';
   block_number: Scalars['Int']['output'];
@@ -4505,6 +4525,7 @@ export type DelegationSubnet = {
   __typename?: 'DelegationSubnet';
   /** Change in the alpha spot price in TAO. A fraction, 0.01 meaning 1%. */
   alpha_price_return?: Maybe<Scalars['Float']['output']>;
+  /** The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet. */
   end: DelegationMark;
   netuid: Scalars['Int']['output'];
   registered_at_block: Scalars['Int']['output'];
@@ -4512,6 +4533,8 @@ export type DelegationSubnet = {
   samples_observed: Scalars['Int']['output'];
   /** The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid. */
   start?: Maybe<DelegationMark>;
+  /** How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start. */
+  start_early_hours?: Maybe<Scalars['Float']['output']>;
   /** Change in USD per TAO. A fraction, 0.01 meaning 1%. */
   tao_usd_return?: Maybe<Scalars['Float']['output']>;
   /** Null when one hotkey was asked for. */
@@ -6630,7 +6653,7 @@ export type PoolPerformance = {
   windows: Array<PoolReturnWindow>;
 };
 
-/** Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
+/** Finalized observation at or up to eight hours before a daily target, or less than a day where the subnet's epochs are that far apart. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
 export type PoolPerformanceSample = {
   __typename?: 'PoolPerformanceSample';
   alpha?: Maybe<Scalars['String']['output']>;
@@ -6639,7 +6662,7 @@ export type PoolPerformanceSample = {
   days_ago: Scalars['Int']['output'];
   epoch_block: Scalars['Int']['output'];
   eth_block?: Maybe<Scalars['Int']['output']>;
-  /** AlphaSharePoolEpoch at this block. Null without census evidence. */
+  /** AlphaSharePoolEpoch at this block, the pool's count of resets, from the census there or from an equal one before and after it. Null without that evidence. */
   generation?: Maybe<Scalars['String']['output']>;
   rao_per_alpha?: Maybe<Scalars['String']['output']>;
   shares?: Maybe<Scalars['String']['output']>;
@@ -6662,6 +6685,8 @@ export type PoolReturnWindow = {
   reasons: Array<Scalars['String']['output']>;
   samples_observed: Scalars['Int']['output'];
   start_block?: Maybe<Scalars['Int']['output']>;
+  /** How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start. */
+  start_early_hours?: Maybe<Scalars['Float']['output']>;
   tao_return?: Maybe<Scalars['Float']['output']>;
   tao_usd_return?: Maybe<Scalars['Float']['output']>;
   usd_return?: Maybe<Scalars['Float']['output']>;
@@ -10196,6 +10221,8 @@ export type ScreenedSubnet = {
   delegation_coverage?: Maybe<Scalars['Float']['output']>;
   /** Epoch the delegation returns start at. */
   delegation_from_block?: Maybe<Scalars['Int']['output']>;
+  /** How many hours before the asked start the delegation returns begin. Under 8, or under 24 for a subnet whose epochs are up to a day apart. */
+  delegation_start_early_hours?: Maybe<Scalars['Float']['output']>;
   /** delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction. */
   delegation_tao_return?: Maybe<Scalars['Float']['output']>;
   /** Epoch the delegation returns end at. */
@@ -13939,7 +13966,7 @@ export type Validator = {
   __typename?: 'Validator';
   /** The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null. */
   alpha_stake_tao?: Maybe<Scalars['Float']['output']>;
-  /** The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+  /** The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
   apy_estimate?: Maybe<Scalars['Float']['output']>;
   /** The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
   apy_estimate_eligible_subnet_count: Scalars['Int']['output'];
@@ -13956,6 +13983,8 @@ export type Validator = {
   max_validator_trust?: Maybe<Scalars['Float']['output']>;
   /** Distinct coldkeys with stake delegated to this validator's hotkey, from the poller's exhaustive SubtensorModule::Alpha scan (24h cadence). A validator absent from a FRESH scan reads as 0 rather than null: the pass covers the whole keyspace, so absence is a confirmed zero rather than a gap (#9314). null means the scan itself is stale or unavailable -- the count is unknown, not zero. */
   nominator_count?: Maybe<Scalars['Int']['output']>;
+  /** The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+  pool_growth_7d?: Maybe<Scalars['Float']['output']>;
   /** Deprecated compatibility field; always null since #12015. Changes in delegated stake include deposits, withdrawals and price moves, so the former balance-change calculation did not measure investment return. Flow-neutral performance is unavailable; do not treat null as zero. */
   realized_return_1d?: Maybe<Scalars['Float']['output']>;
   /** Deprecated compatibility field; always null with realized_return_1d. No investment-return measurement window is available. */
@@ -13986,6 +14015,10 @@ export type Validator = {
   /** TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   uid_count?: Maybe<Scalars['Int']['output']>;
+  /** The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+  yield_coverage?: Maybe<Scalars['Float']['output']>;
+  /** Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+  yield_unavailable_reason?: Maybe<Scalars['String']['output']>;
   /** The window a yield's value-per-share growth is measured over, in days. */
   yield_window_days?: Maybe<Scalars['Int']['output']>;
 };
@@ -16873,6 +16906,7 @@ export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType exten
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   miner_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   overall_yield?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  pool_growth_7d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   position_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   positions?: Resolver<Array<ResolversTypes['AccountPortfolioPosition']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -16885,6 +16919,8 @@ export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType exten
   total_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   validator_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  yield_coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  yield_unavailable_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   yield_window_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -16894,12 +16930,14 @@ export type AccountPortfolioPositionResolvers<ContextType = GqlContext, ParentTy
   emission_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   incentive?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  pool_growth_7d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   rank?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   role?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   stake_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   yield?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  yield_unavailable_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type AccountPositionHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPositionHistory'] = ResolversParentTypes['AccountPositionHistory']> = ResolversObject<{
@@ -17151,8 +17189,10 @@ export type AccountStakeSubnetResolvers<ContextType = GqlContext, ParentType ext
 export type AccountSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountSubnet'] = ResolversParentTypes['AccountSubnet']> = ResolversObject<{
   emission_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  pool_growth_7d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   stake_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  yield_unavailable_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type AccountSubnetsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountSubnets'] = ResolversParentTypes['AccountSubnets']> = ResolversObject<{
@@ -19115,11 +19155,14 @@ export type ComparedValidatorResolvers<ContextType = GqlContext, ParentType exte
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   max_validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   nominator_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pool_growth_7d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   subnet_context?: Resolver<Maybe<ResolversTypes['CompareValidatorsArtifactValidatorsSubnetContext']>, ParentType, ContextType>;
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   take?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   total_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  yield_coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  yield_unavailable_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type ConcentrationMetricsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ConcentrationMetrics'] = ResolversParentTypes['ConcentrationMetrics']> = ResolversObject<{
@@ -19380,6 +19423,7 @@ export type DelegationSubnetResolvers<ContextType = GqlContext, ParentType exten
   registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   samples_observed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   start?: Resolver<Maybe<ResolversTypes['DelegationMark']>, ParentType, ContextType>;
+  start_early_hours?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   validators?: Resolver<Maybe<ResolversTypes['SubnetDelegationReturn']>, ParentType, ContextType>;
 }>;
@@ -20893,6 +20937,7 @@ export type PoolReturnWindowResolvers<ContextType = GqlContext, ParentType exten
   reasons?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   samples_observed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   start_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  start_early_hours?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -21986,6 +22031,7 @@ export type ScreenedSubnetResolvers<ContextType = GqlContext, ParentType extends
   delegation_alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  delegation_start_early_hours?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   delegation_to_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   delegation_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -24620,6 +24666,7 @@ export type ValidatorResolvers<ContextType = GqlContext, ParentType extends Reso
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   max_validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   nominator_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pool_growth_7d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   realized_return_1d?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   realized_return_1d_as_of?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   realized_return_1m?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -24637,6 +24684,8 @@ export type ValidatorResolvers<ContextType = GqlContext, ParentType extends Reso
   total_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   uid_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  yield_coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  yield_unavailable_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   yield_window_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 

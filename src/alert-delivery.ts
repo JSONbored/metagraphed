@@ -50,6 +50,15 @@ export class AlertNotSentError extends Error {
   }
 }
 
+/** The receiver's name could not be resolved just now: nothing was sent, and
+ * unlike the above it says something about the receiver. */
+export class AlertUnresolvedError extends Error {
+  constructor() {
+    super("the alert's receiver could not be resolved");
+    this.name = "AlertUnresolvedError";
+  }
+}
+
 const DISCORD_CONTENT_MAX_LENGTH = 2000; // Discord's own message-content cap
 const TELEGRAM_TEXT_MAX_LENGTH = 4096; // and Telegram's
 

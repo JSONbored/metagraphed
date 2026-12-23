@@ -60,6 +60,12 @@ export const CHAIN_FIREHOSE_TABLES: ReadonlySet<string> = new Set(
  * needs runtime metadata, which is the Containers indexer's job (#209), and a
  * Worker faking them from undecoded bytes would serve wrong data.
  *
+ * Alerts on account events do not change this: the evaluator reads them from
+ * the database once a minute (src/alert-events.ts), so nothing is published to
+ * a subscriber. PUBLISHING `account_events` HERE is a second decision: every
+ * writer of the index would then need the new-block rules that file keeps, or
+ * a refill would send old events to everyone listening.
+ *
  * A topic filter is still ACCEPTED for all four, so a producer arriving later
  * does not require a client change. But a subscriber asking only for
  * unpublished topics gets a well-formed stream that never emits, which is

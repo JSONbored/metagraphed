@@ -446,6 +446,7 @@ test("the published account directory ranks holders by their pool-backed stake",
     alpha: tao,
     tao,
     priced_at: null,
+    growth: null,
     yield: null,
   });
   const store = {

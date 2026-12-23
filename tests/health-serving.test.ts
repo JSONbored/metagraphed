@@ -11,6 +11,7 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { HealthSubnetSurfaceSchema } from "../schemas-src/routes/health-surfaces.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
 import { loadReliabilityAggregate } from "../src/reliability-badge.ts";
 import {
   OPERATIONAL_KINDS,
@@ -1914,7 +1915,7 @@ describe("worker live health serving", () => {
       res,
       successEnvelopeSchema(RpcPoolsArtifactSchema),
     );
-    assert.equal(body.meta.source, "live-cron-prober");
+    assert.equal(body.meta.source, "registry+live-cron-prober");
     assert.equal(body.meta.operational_observed_at, FRESH_RUN);
     const endpoints = body.data.pools[0].endpoints;
     const live = endpoints.find((endpoint) => endpoint.id === "live");
@@ -2756,7 +2757,7 @@ describe("worker live health overlay on composed routes", () => {
     );
     assert.ok(body.data.health);
     assert.equal(body.data.health.status, "failed");
-    assert.equal(body.meta.source, "live-cron-prober");
+    assert.equal(body.meta.source, "registry+live-cron-prober");
     assert.equal(body.meta.operational_observed_at, FRESH_RUN);
   });
 
@@ -2781,7 +2782,7 @@ describe("worker live health overlay on composed routes", () => {
       res,
       successEnvelopeSchema(AgentCatalogSubnetArtifactSchema),
     );
-    assert.equal(body.meta.source, "live-cron-prober");
+    assert.equal(body.meta.source, "registry+live-cron-prober");
     assert.equal(body.meta.operational_observed_at, FRESH_RUN);
   });
 
@@ -2805,7 +2806,7 @@ describe("worker live health overlay on composed routes", () => {
       res,
       successEnvelopeSchema(AgentCatalogArtifactSchema),
     );
-    assert.equal(body.meta.source, "live-cron-prober");
+    assert.equal(body.meta.source, "registry+live-cron-prober");
   });
 
   test("live overlays preserve missing composed artifact 404s", async () => {
@@ -2978,7 +2979,65 @@ describe("worker live health overlay on composed routes", () => {
       res,
       successEnvelopeSchema(SubnetDetailArtifactSchema),
     );
-    assert.equal(body.meta.source, "live-cron-prober");
+    assert.equal(body.meta.source, "registry+live-cron-prober");
+  });
+
+  test("/api/v1/subnets/7 names the economics capture only when it has the subnet", async () => {
+    for (const [netuid, source] of [
+      [7, "registry+economics+live-cron-prober"],
+      [3, "registry+live-cron-prober"],
+    ] as const) {
+      resetModuleState();
+      const res = await handleRequest(
+        req("/api/v1/subnets/7"),
+        createLocalArtifactEnv({
+          METAGRAPH_CONTROL: kvWith({
+            "health:current": {
+              last_run_at: FRESH_RUN,
+              health_source: "live-cron-prober",
+              surfaces: [
+                {
+                  surface_id: "s1",
+                  netuid: 7,
+                  status: "ok",
+                  classification: "live",
+                  last_checked: FRESH_RUN,
+                },
+              ],
+            },
+            "economics:current": {
+              captured_at: new Date().toISOString(),
+              subnets: [{ netuid, emission_share: 1 }],
+            },
+          }),
+          METAGRAPH_ARCHIVE: seedDetailArchive(
+            detailFixture([
+              {
+                ...detailEndpointDefaults,
+                id: "endpoint-s1",
+                surface_id: "s1",
+                netuid: 7,
+                kind: "subnet-api",
+                url: "https://s1",
+                provider: "p",
+                status: "ok",
+                classification: "live",
+                health_source: "probe-derived",
+                health_stale: false,
+                observed_at: FRESH_RUN,
+                last_checked: FRESH_RUN,
+                latency_ms: 900,
+                pool_eligible: true,
+              },
+            ]),
+          ),
+        }) as unknown as Env,
+        {},
+      );
+      assert.equal(res.status, 200);
+      const { meta } = (await res.json()) as { meta: { source: string } };
+      assert.equal(meta.source, source);
+    }
   });
 
   test("/api/v1/subnets/7 endpoints read `unknown` when the live store is cold", async () => {

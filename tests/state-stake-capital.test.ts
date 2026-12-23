@@ -24,7 +24,7 @@ import { validatorCapital } from "../src/metagraph-neurons.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import {
-  annualizedYield,
+  poolYield,
   totalTao,
   YIELD_WINDOW_DAYS,
 } from "../src/stake-capital-store.ts";
@@ -185,7 +185,7 @@ describe("stake capital from the state tables", () => {
     }))!;
     const currentHoldings = many.byColdkey
       .get(ss58(C))!
-      .map((row) => ({ ...row, yield: null }));
+      .map((row) => ({ ...row, growth: null, yield: null }));
     assert.deepEqual(current, {
       ...many,
       byColdkey: new Map([[ss58(C), currentHoldings]]),
@@ -250,7 +250,11 @@ describe("stake capital from the state tables", () => {
       (row) => row.netuid === 5,
     )!;
     assert.equal(sub5.yield, null);
-    assert.equal(annualizedYield(1.01, YIELD_WINDOW_DAYS * 86_400 - 1), null);
+    assert.equal(sub5.growth, null);
+    assert.deepEqual(poolYield(1.01, YIELD_WINDOW_DAYS * 86_400 - 1), {
+      growth: null,
+      yield: null,
+    });
   });
 
   test("nothing before the producer has observed both families", async () => {

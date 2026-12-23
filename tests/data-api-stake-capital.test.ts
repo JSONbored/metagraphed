@@ -34,6 +34,7 @@ const held = (hotkey: string, netuid: number, tao: number) => ({
   alpha: tao,
   tao,
   priced_at: null,
+  growth: null,
   yield: null,
 });
 const TOTALS = new Map<string, number | null>([

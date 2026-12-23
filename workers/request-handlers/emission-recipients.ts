@@ -1,5 +1,6 @@
 // The emission recipients route, apart from analytics.ts: data-api bundles that
 // module, and has no use for this read's builder or the owner links behind it.
+import { SOURCES } from "../../src/field-provenance.ts";
 import { DEFAULT_CHAIN_NETWORK } from "../../src/chain-network.ts";
 import type { RecipientWindow } from "../../src/emission-recipients-store.ts";
 import { emissionRecipients } from "../../src/emission-recipients.ts";
@@ -45,6 +46,8 @@ export async function handleSubnetEmissionRecipients(
             env,
             `/metagraph/subnets/${netuid}/emission-recipients.json`,
             data.captured_at,
+            SOURCES.state,
+            SOURCES.taoUsd,
           ),
         },
         "short",

@@ -694,7 +694,7 @@ test("GET /api/v1/chain/transfers never queries the store even when mocked with 
   assert.equal(body.data.total_volume_tao, 0);
   assert.deepEqual(body.data.top_senders, []);
   assert.deepEqual(body.data.top_receivers, []);
-  assert.equal(body.meta.source, "live-cron-prober");
+  assert.equal(body.meta.source, "chain-events");
   assert.equal(d1Called, false);
 });
 
@@ -1094,7 +1094,7 @@ test("GET /api/v1/chain/transfer-pairs never queries the store even when mocked 
   assert.equal(body.data.unique_pairs, 0);
   assert.equal(body.data.pair_count, 0);
   assert.deepEqual(body.data.pairs, []);
-  assert.equal(body.meta.source, "live-cron-prober");
+  assert.equal(body.meta.source, "chain-events");
   assert.equal(d1Called, false);
 });
 

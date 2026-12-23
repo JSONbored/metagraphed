@@ -552,6 +552,25 @@ export interface EvaluatorAlertTrigger {
   destination: unknown;
 }
 
+/** Whether an alert is about account events (src/alert-events.ts): it filters
+ * on something only they carry, and does not name other tables alone. An alert
+ * with a metric condition is not: its metrics are read by the evaluator. */
+export function takesAccountEvents(
+  trigger: Pick<
+    EvaluatorAlertTrigger,
+    "tableFilter" | "netuid" | "eventKind" | "account" | "minAmountTao"
+  > & { condition: unknown },
+): boolean {
+  return (
+    !trigger.condition &&
+    (!trigger.tableFilter || trigger.tableFilter.includes("account_events")) &&
+    (trigger.netuid !== null ||
+      Boolean(trigger.eventKind) ||
+      Boolean(trigger.account) ||
+      trigger.minAmountTao !== null)
+  );
+}
+
 // Evaluate one active trigger against a firehose broadcast payload (the SAME
 // shape ChainFirehoseHub.broadcast() fans out to SSE/WS/GraphQL/MCP -- see
 // workers/chain-firehose-hub.ts). Pure, no I/O: the caller owns persistence

@@ -26,7 +26,6 @@ import {
   formatPct,
   formatSignedPct,
   formatTao,
-  formatTaoPerAlpha,
   formatUsd,
 } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -34,7 +33,9 @@ import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import { ErrorState } from "@/components/metagraphed/states";
 import { Account, Block } from "../subnet-change";
 import {
+  minersPaidNote,
   openingSlot,
+  priceNote,
   recipientColumns,
   recipientRows,
   recipientSentence,
@@ -70,12 +71,6 @@ class RecipientPalette extends SeriesPaletteRegistry {
   }
 }
 
-/** The bars' row is half a gap wider than the plot on each side. The scroller
- * holds both halves, or a chart whose days all fit still scrolls by them: its
- * first column is cut, under a cue for days that are not there. */
-const DAILY_CLASS =
-  "[&_.mg-stack-scroll]:[margin-inline:calc(var(--mg-stack-gap)/-2)] [&_.mg-stack-scroll]:[padding-inline:calc(var(--mg-stack-gap)/2)]";
-
 /** A segment this wide holds its label on a phone. */
 const LABELLED = 0.15;
 
@@ -91,7 +86,7 @@ function Labels({ rows }: { rows: RecipientRow[] }) {
         .map((row) => (
           <span
             key={row.key}
-            className="min-w-0 flex-[var(--weight)_1_0%] truncate pr-1"
+            className="min-w-0 flex-[var(--weight)_1_0%] truncate"
             style={{ "--weight": String(row.share / whole) } as CSSProperties}
           >
             {row.share / whole >= LABELLED
@@ -314,8 +309,7 @@ function Evidence({ row, data }: { row: RecipientRow; data: EmissionRecipients }
         <>
           <p>
             The miner slot of the subnet&apos;s split, divided by each UID&apos;s incentive over
-            every mechanism. {formatNumber(data.miners_paid)} accounts besides the owner&apos;s hold
-            incentive.
+            every mechanism. {minersPaidNote(data)}
             {split && split.miners === 0 ? (
               <>
                 {" The split has paid miners nothing since "}
@@ -333,7 +327,7 @@ function Evidence({ row, data }: { row: RecipientRow; data: EmissionRecipients }
             {row.share > 0
               ? `Received ${formatPct(row.share)} of the emission in this period.`
               : "Receives nothing in this period, because the split pays miners nothing or no incentive reached it."}{" "}
-            The name is the project&apos;s own, from a reviewed record of its published policy.
+            This recipient is in a reviewed record of the subnet&apos;s published policy.
           </p>
           <Accounts accounts={listed} />
           <TreasuryPolicy netuid={data.netuid} />
@@ -497,15 +491,7 @@ function Basis({ data }: { data: EmissionRecipients }) {
             : ""}
         </p>
       ) : null}
-      {price ? (
-        <p>
-          TAO and USD are at the prices of {formatAbsoluteTime(price.observed_at)}:{" "}
-          {formatTaoPerAlpha(price.alpha_price_tao)} an alpha
-          {price.tao_usd === null
-            ? ". No current USD price is held."
-            : ` and ${formatUsd(price.tao_usd)} a TAO.`}
-        </p>
-      ) : null}
+      {price ? <p>{priceNote(price)}</p> : null}
     </div>
   );
 }
@@ -518,7 +504,6 @@ function Daily({ data }: { data: EmissionRecipients }) {
   return (
     <StackedColumns
       id={`sn-${data.netuid}-recipients-daily`}
-      className={DAILY_CLASS}
       columns={columns}
       seriesOrder={SERIES_KEYS}
       registry={registry}
@@ -551,7 +536,6 @@ function Pending({ netuid, window }: { netuid: number; window: RecipientWindow }
       <Skeleton className="h-60 w-full lg:h-40" />
       <StackedColumns
         id={`sn-${netuid}-recipients-daily`}
-        className={DAILY_CLASS}
         columns={[]}
         seriesOrder={SERIES_KEYS}
         ariaLabel={`Subnet ${netuid} emission by recipient and day`}

@@ -209,6 +209,27 @@ export function activeAlertTriggers(sql: PgSql): Promise<AlertTriggerRow[]> {
   );
 }
 
+/** The active triggers whose receiver gave no answer to the newest recorded
+ * delivery it was sent, whichever trigger that was for. */
+export async function unansweredAlertTriggers(
+  sql: PgSql,
+): Promise<Set<string>> {
+  const rows = await sql.unsafe<{ id: Int8 }>(
+    `WITH receivers AS (
+       SELECT DISTINCT ON (t.channel, t.destination) t.channel, t.destination,
+         NOT last.success AND last.status_code IS NULL AS silent
+       FROM app.alert_triggers t CROSS JOIN LATERAL (
+         SELECT d.id, d.delivered_at, d.success, d.status_code
+         FROM app.alert_deliveries d WHERE d.trigger_id = t.id
+         ORDER BY d.delivered_at DESC, d.id DESC LIMIT 1) last
+       ORDER BY t.channel, t.destination, last.delivered_at DESC, last.id DESC)
+     SELECT t.id FROM app.alert_triggers t
+     JOIN receivers r USING (channel, destination)
+     WHERE t.active AND r.silent`,
+  );
+  return new Set(rows.map(({ id }) => String(id)));
+}
+
 export function ownerAlertTriggers(
   sql: PgSql,
   ownerSs58: string,
