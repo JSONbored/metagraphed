@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Soren",
+  "netuid": 84,
+  "registered_at_block": 9546723,
+  "schema_version": 1,
+  "slug": "sn-84",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-84-soren-data-artifact",
+      "kind": "data-artifact",
+      "name": "Soren model catalog",
+      "notes": "Public model catalog with prices. The subnet validator reads it to choose the models it checks.",
+      "provider": "soren",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/sorenlabsio/soren/blob/5ec01824280cdbed4b19325649b8a0a4929ea7c6/src/soren_subnet/checks.py"
+      ],
+      "url": "https://sorenlabs.io/api/catalog"
+    }
+  ]
+}
