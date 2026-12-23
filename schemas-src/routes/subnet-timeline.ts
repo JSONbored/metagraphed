@@ -43,7 +43,7 @@ export const SubnetTimelineEntrySchema = z
         "The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic.",
       ),
     block_number: block.describe(
-      "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+      "The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.",
     ),
     observed_at: z.iso
       .datetime()
@@ -62,7 +62,7 @@ export const SubnetTimelineEntrySchema = z
     registered_at_block: block
       .nullable()
       .describe(
-        "The registration the entry belongs to; null for an identity change while the netuid was not registered.",
+        "The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration.",
       ),
     cause: z
       .enum(TIMELINE_CAUSES)

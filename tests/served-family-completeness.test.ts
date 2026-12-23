@@ -1429,6 +1429,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/subnet-state.ts", symbol: "FROM block_times" },
     ],
   },
+  // The chain's own registration block where a runtime upgrade rewrote it: a
+  // column of state.subnets, which the writer settles against the chain's
+  // events and the deregistration ranking reads.
+  "0148_state_registration_rewrites.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/db/state-registrations.ts", symbol: "settleRegistrations" },
+      { file: "src/db/state-sync.ts", symbol: "chain_registered_at" },
+      {
+        file: "src/db/subnet-history-state.ts",
+        symbol: "COALESCE(s.chain_registered_at, s.registered_at_block)",
+      },
+    ],
+  },
   // An index on the closed stake share rows: no table, read by the stake
   // routes' arm that reads the shares closed after a subnet's epoch.
   "0129_stake_shares_closed.sql": {

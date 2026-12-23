@@ -1983,7 +1983,7 @@ type SubnetTimelineEntry {
   extrinsic_index: Int
 
   """
-  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
 
@@ -2001,7 +2001,7 @@ type SubnetTimelineEntry {
   predates_capture: Boolean!
 
   """
-  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration.
   """
   registered_at_block: Int
 
@@ -2246,7 +2246,7 @@ type ChainSubnetChange {
   extrinsic_index: Int
 
   """
-  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
 
@@ -2264,7 +2264,7 @@ type ChainSubnetChange {
   predates_capture: Boolean!
 
   """
-  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration.
   """
   registered_at_block: Int
 
