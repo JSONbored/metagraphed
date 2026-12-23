@@ -10765,7 +10765,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/emission-split/history.json",
       "cache": "short",
-      "description": "Fetch the per-day split of one subnet's emission by recipient class over a 7d/30d/90d window: how much went to the owner, to validators, and to miners, one point per day (computed live from the neuron_daily rollup). The validator/miner split is measured from the per-UID rows and is exact; the owner leg and every absolute alpha/TAO figure are reconstructed, because the owner's cut is paid OUTSIDE the UID set -- summing the rows alone yields 82% of the emission, not all of it. Each point also reports how many validator and miner UIDs actually earned anything. Pass ?format=csv to download the per-day series as CSV.",
+      "description": "Fetch the per-day split of one subnet's emission by recipient class over a 7d/30d/90d window: how much went to the owner, to validators, and to miners, one point per day (computed live from the neuron_daily rollup). Each side's share is the subnet's own split that day. Which UIDs were paid as miners and which as validators is read from their incentive and dividends, never from the validator permit, and incentive the runtime withholds from the owner's UIDs is its own leg. The owner's cut is paid OUTSIDE the UID set, so the per-UID rows alone are not all of the emission. Each point also reports how many validator and miner UIDs actually earned anything. Pass ?format=csv to download the per-day series as CSV.",
       "id": "subnet-emission-split-history",
       "mainnet_only": true,
       "method": "GET",

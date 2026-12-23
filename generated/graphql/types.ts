@@ -6406,7 +6406,7 @@ export type Query = {
   subnet_emission_pipeline_history: SubnetPipelineHistory;
   /** One subnet's emission split as the chain declares it (MET-7365, runtime spec 497): the five fixed slots SubtensorModule.SubnetEmissionWeights holds -- burn, recycle, owner, validator, miner -- and the gamma shares SubnetGammaEmission routes to other subnets' gamma, as fractions and exact u64 parts, with its lifecycle stage, epoch consensus and lease origin and the validity-range history of both. The owner's cut is per subnet since v497: never assume 18%. With no capture observed, observed_block is null and there is no split. Mirrors GET /api/v1/subnets/{netuid}/emission-split. */
   subnet_emission_split: SubnetEmissionSplit;
-  /** Per-subnet per-day emission split by recipient class from the neuron_daily rollup over a 7d/30d/90d window (default 30d): the owner, validator and miner legs, the exact measured validator/miner ratio, and how many UIDs of each class actually earned, newest first; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. The owner leg and every absolute figure are reconstructed — the owner cut is paid outside the UID set. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
+  /** Per-subnet per-day emission split by recipient class from the neuron_daily rollup over a 7d/30d/90d window (default 30d): the owner, validator and miner legs, and how many UIDs of each class actually earned, newest first; each side's share is the subnet's own split, and which UIDs were paid as miners is read from their incentive, never from the validator permit; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. The owner leg and every absolute figure are reconstructed — the owner cut is paid outside the UID set. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
   subnet_emission_split_history: SubnetEmissionSplitHistory;
   /** One subnet's endpoint/resource registry as a filtered/sorted/paged list — the baked per-subnet /metagraph/endpoints/{netuid}.json artifact the REST route and list_subnet_endpoints MCP tool read. Filter with kind, layer, provider, publication_state, status, known_status, and pool_eligible; threshold with min_/max_latency_ms and min_/max_score; project with fields; sort with sort + order; and page with limit (1-100) / cursor, exactly as REST does — an unsupported filter/sort value is a GraphQL error, not a silently substituted default. The envelope carries the same pagination meta REST returns (total, returned, limit, cursor, next_cursor, sort, order) alongside the endpoints rows. Null when no endpoint artifact has been baked for the netuid (rather than a GraphQL error). Distinct from endpoints(...) (the filterable network-wide endpoint registry). Mirrors GET /api/v1/subnets/{netuid}/endpoints. */
   subnet_endpoints?: Maybe<Scalars['JSON']['output']>;
@@ -6462,7 +6462,7 @@ export type Query = {
   subnet_ohlc: SubnetOhlc;
   /** One subnet's composed overview card: the baked static subnet record overlaid with live probe-derived health, exactly as the REST route composes it. Null when no overview has been baked for that netuid (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_subnet MCP/REST shape. Mirrors GET /api/v1/subnets/{netuid}/overview. */
   subnet_overview?: Maybe<Scalars['JSON']['output']>;
-  /** How much of one subnet's emission reaches its owner, per day over a 7d/30d/90d window (default 30d), from the neuron_daily rollup joined to the declared `owner_coldkey`. Two CHAIN-VISIBLE layers only: the protocol owner cut (L1, 18% and identical everywhere) and emission landing on owner-held UIDs (L2, which varies enormously). Also lists those UIDs, each validator's take, and the measured fraction of stake behind them that is not the owner's. It is NOT what the owner keeps — the identity of those nominators (L3) and any treasury cut in the subnet's own code (L4) are not observable here, and `blind_spots` states that in the response. Every other stakeholder address reports `unresolved`, which is the honest default and never a finding against them. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/owner-capture. */
+  /** How much of one subnet's emission reaches its owner, per day over a 7d/30d/90d window (default 30d), from the neuron_daily rollup joined to the declared `owner_coldkey`. Two CHAIN-VISIBLE layers only: the protocol owner cut (L1, the owner slot of the subnet's own split) and dividends paid to owner-held UIDs (L2, which varies enormously). Miner incentive on those UIDs is burned or recycled by the runtime and is reported apart. Also lists those UIDs, each validator's take, and the measured fraction of stake behind them that is not the owner's. It is NOT what the owner keeps — the identity of those nominators (L3) and any treasury cut in the subnet's own code (L4) are not observable here, and `blind_spots` states that in the response. Every other stakeholder address reports `unresolved`, which is the honest default and never a finding against them. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/owner-capture. */
   subnet_owner_capture: SubnetOwnerCapture;
   /** Estimate the current owner share over a nominal block count. Observed stake movements can include principal. Historical credits and profit remain unknown. The two hyphenated disposition buckets use underscores here. Mirrors GET /api/v1/subnets/{netuid}/owner-cut. */
   subnet_owner_cut: SubnetOwnerCut;
@@ -9853,7 +9853,7 @@ export type SubnetEmissionSplit = {
   split?: Maybe<EmissionSplit>;
 };
 
-/** Per-day split of one subnet's emission by recipient class — owner, validators, miners — over a 7d/30d/90d window, newest first. The validator/miner split is MEASURED from the per-UID neuron_daily rollup; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and `SubnetOwnerCut` is unset on chain. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
+/** Per-day split of one subnet's emission by recipient class — owner, validators, miners — over a 7d/30d/90d window, newest first. Each side's share is the subnet's own split; which UIDs were paid as miners and which as validators is MEASURED from their incentive and dividends in the per-UID neuron_daily rollup, never from the validator permit. The owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
 export type SubnetEmissionSplitHistory = {
   __typename?: 'SubnetEmissionSplitHistory';
   /** Earliest UTC day represented by the returned observations. */
@@ -9861,7 +9861,7 @@ export type SubnetEmissionSplitHistory = {
   days_covered?: Maybe<Scalars['Int']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources?: Maybe<Scalars['JSON']['output']>;
-  /** THE MINER INCOME DISTRIBUTION (#11096): what a miner here actually makes, per day, at p50/p75/p90 and the top earner, in alpha and USD -- shares measured from the window's per-UID emission (burn sink excluded), priced through the newest point's own legs. Null when the window holds no miner UIDs. */
+  /** THE MINER INCOME DISTRIBUTION (#11096): what a miner here actually makes, per day, at p50/p75/p90 and the top earner, in alpha and USD -- shares measured from the window's per-UID miner pay, priced through the newest point's own legs. Null when the window holds no miner UIDs. */
   miner_earnings?: Maybe<SubnetEmissionSplitMinerEarnings>;
   netuid: Scalars['Int']['output'];
   newest_day?: Maybe<Scalars['String']['output']>;
@@ -9879,15 +9879,17 @@ export type SubnetEmissionSplitHistoryPoint = {
   __typename?: 'SubnetEmissionSplitHistoryPoint';
   /** The day's alpha price in TAO: the pool's spot (`tao_in_pool / alpha_in_pool`) from the same daily snapshot, 1 on root. Not `SubnetMovingPrice`, the chain's lagging emission-weighting average, which a young subnet trails by an order of magnitude. Null when the pool cannot support a price. */
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
-  /** Emission landing on the subnet's burn sink over ONE TEMPO -- the UID holding `SubtensorModule.SubnetOwnerHotkey` while `SubtensorModule.MinerBurned` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing. */
+  /** Miner incentive of UIDs the subnet owner's keys hold, over ONE TEMPO. The runtime burns or recycles it instead of paying it. An owner validator's dividends are paid and are in `validator_alpha`. 0 on a subnet whose owner UIDs earn no incentive. */
   burned_alpha?: Maybe<Scalars['Float']['output']>;
-  /** burned_alpha / uid_alpha. With `validator_share_of_uid` and `miner_share_of_uid` this sums to 1 over the UID set; null when the day emitted nothing. */
+  /** Share of the whole day withheld from the UIDs the subnet owner's keys hold and burned or recycled. Reconstructed. */
+  burned_share?: Maybe<Scalars['Float']['output']>;
+  /** The withheld part of what the UID set was paid. With `validator_share_of_uid` and `miner_share_of_uid` this sums to 1, less a slot that paid nobody; null as they are. */
   burned_share_of_uid?: Maybe<Scalars['Float']['output']>;
-  /** The burn sink's leg, priced the same way. What the subnet recycles per day in USD terms. */
+  /** The withheld leg, priced the same way: miner incentive the runtime burned or recycled instead of paying the owner's UIDs. */
   burned_usd_day?: Maybe<Scalars['Float']['output']>;
-  /** Non-validator UIDs that recorded emission above zero on this day. Against `miner_count` this is how many registered miners earned anything at all — the median subnet has almost none, and a miner count read alone overstates participation. */
+  /** UIDs that were paid miner incentive on this day, whether or not they hold a validator permit. 0 on a day whose split gives miners nothing. Against `miner_count` this is how many registered miners earned anything at all — the median subnet has almost none, and a miner count read alone overstates participation. */
   earning_miner_count?: Maybe<Scalars['Int']['output']>;
-  /** Validator-permit UIDs that recorded emission above zero on this day. */
+  /** UIDs that were paid dividends on this day. */
   earning_validator_count?: Maybe<Scalars['Int']['output']>;
   /** `total_alpha x gamma_share`. Reconstructed. */
   gamma_alpha?: Maybe<Scalars['Float']['output']>;
@@ -9895,21 +9897,21 @@ export type SubnetEmissionSplitHistoryPoint = {
   gamma_share?: Maybe<Scalars['Float']['output']>;
   /** gamma_alpha, priced the same way; null as above. */
   gamma_usd_day?: Maybe<Scalars['Float']['output']>;
-  /** Emission to non-validator UIDs over ONE TEMPO, as `validator_alpha` is, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own `burned_alpha` leg, so this is what miners actually receive. A day's miner leg is `miner_share` x `total_alpha`. */
+  /** Alpha paid as miner incentive over ONE TEMPO, as `validator_alpha` is, without what the runtime withholds from the subnet owner's own UIDs (`burned_alpha`), so this is what miners actually receive. A UID with a validator permit that earns incentive is counted here. A day's miner leg is `miner_share` x `total_alpha`. */
   miner_alpha?: Maybe<Scalars['Float']['output']>;
   miner_count?: Maybe<Scalars['Int']['output']>;
-  /** Miner share of the whole day. Reconstructed. */
+  /** Miner share of the whole day: the day's miner slot, less what the runtime withheld from the owner's UIDs (`burned_share`). 0 when the split gives miners nothing. Reconstructed. */
   miner_share?: Maybe<Scalars['Float']['output']>;
-  /** Miner share of the observed per-UID emission. Measured. */
+  /** Miners' part of what the UID set was paid: the split's miner slot over its validator and miner slots, times the part of that day's incentive that went to UIDs the owner's keys do not hold. */
   miner_share_of_uid?: Maybe<Scalars['Float']['output']>;
-  /** What the subnet's miners collectively received that day in USD: the distributable day total x the MEASURED miner_share_of_uid (burn sink excluded), priced through the day's alpha price and TAO/USD rate. THE figure a revenue screen wants, derived from measured shares rather than an assumed constant. */
+  /** What the subnet's miners collectively received that day in USD: the distributable day total x miner_share_of_uid (the owner UIDs' withheld incentive excluded), priced through the day's alpha price and TAO/USD rate. THE figure a revenue screen wants, derived from the subnet's own split rather than an assumed constant. */
   miner_usd_day?: Maybe<Scalars['Float']['output']>;
   neuron_count?: Maybe<Scalars['Int']['output']>;
   /** The owner leg, `total_alpha x owner_cut`. RECONSTRUCTED. It is NOT summed from the rows — the owner cut is paid outside the UID set, so no per-UID row carries it. */
   owner_alpha?: Maybe<Scalars['Float']['output']>;
   /** The owner share applied to this day (MET-7385). Before runtime 497 (2026-11-26 on) every subnet's was the runtime default `SubnetOwnerCut`, 11796/65535 — 18%, not 1/6; since, it is the subnet's own SubnetEmissionWeights owner slot, from 0% to 33%. `split_source` says which. Null when the day's split is unobserved. */
   owner_cut?: Maybe<Scalars['Float']['output']>;
-  /** Owner share of the whole day. Reconstructed. `owner_share + removed_share + gamma_share + validator_share + miner_share` sums to 1 within rao precision. */
+  /** Owner share of the whole day. Reconstructed. `owner_share + removed_share + gamma_share + validator_share + miner_share + burned_share` sums to 1 within rao precision, less a slot that paid nobody. */
   owner_share?: Maybe<Scalars['Float']['output']>;
   /** owner_alpha x alpha_price_tao x tao_usd; null as above. */
   owner_usd_day?: Maybe<Scalars['Float']['output']>;
@@ -9920,11 +9922,11 @@ export type SubnetEmissionSplitHistoryPoint = {
   /** removed_alpha, priced the same way; null as above. */
   removed_usd_day?: Maybe<Scalars['Float']['output']>;
   snapshot_date: Scalars['String']['output'];
-  /** Which split reconstructed this day: `runtime_default` (a day before runtime 497, paid under the global owner cut), `declared` (the subnet's SubnetEmissionWeights and SubnetGammaEmission in force at the day's end, from the state capture), `first_observed` (a day between the upgrade and the capture's first observation, carried back from the first observed split only where it cannot have differed: it is the default, or the day's UID emission per unit of alpha out matches it) or `unobserved` (no split is known, so every owner, removed, gamma and validator/miner share of the day is null; the measured `*_share_of_uid` ratios are still published). */
+  /** Which split reconstructed this day: `runtime_default` (a day before runtime 497, paid under the global owner cut), `declared` (the subnet's SubnetEmissionWeights and SubnetGammaEmission in force at the day's end, from the state capture), `first_observed` (a day between the upgrade and the capture's first observation, carried back from the first observed split only where it cannot have differed: it is the default, or the day's UID emission per unit of alpha out matches it) or `unobserved` (no split is known, so every share of the day is null; the counts and `uid_alpha` are still published). */
   split_source?: Maybe<Scalars['String']['output']>;
   /** The day's last PRICED usd_per_tao observation from the TAO/USD index (#9609) -- the rate every *_usd_day leg below used. Null before the series began (2026-08-02) or on an unpriceable day; the legs are null with it. */
   tao_usd?: Maybe<Scalars['Float']['output']>;
-  /** The whole day's alpha emission: `alpha_out_emission x 7200 blocks`. RECONSTRUCTED. Null when the day's snapshot carries no `alpha_out_emission` — the measured legs are still published beside it, because a validator/miner split is a real answer even when the day's total is not known. */
+  /** The whole day's alpha emission: `alpha_out_emission x 7200 blocks`. RECONSTRUCTED. Null when the day's snapshot carries no `alpha_out_emission` — the `*_of_uid` shares are still published beside it, because how the UID set was paid is a real answer even when the day's total is not known. */
   total_alpha?: Maybe<Scalars['Float']['output']>;
   /** `total_alpha` priced through `alpha_price_tao`. Reconstructed, and null whenever either input is. */
   total_tao?: Maybe<Scalars['Float']['output']>;
@@ -9932,14 +9934,14 @@ export type SubnetEmissionSplitHistoryPoint = {
   total_usd_day?: Maybe<Scalars['Float']['output']>;
   /** Emission across the whole UID set over ONE TEMPO. This is NOT the day's total emission on two counts: it is one tempo of the day, and the subnet owner's cut is paid outside the UID set, so it is a tempo of the distributable remainder — see `total_alpha`. */
   uid_alpha?: Maybe<Scalars['Float']['output']>;
-  /** Emission to validator-permit UIDs, summed from each UID's chain `Emission`: ONE TEMPO's payout (the subnet's `tempo` hyperparameter, +1 blocks), not the day's. A day's validator leg is `validator_share` x `total_alpha`. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
+  /** Alpha paid as dividends over ONE TEMPO (the subnet's `tempo` hyperparameter, +1 blocks), not the day's: `uid_alpha` x `validator_share_of_uid`. A day's validator leg is `validator_share` x `total_alpha`. Null when the day's split is unobserved. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
   validator_alpha?: Maybe<Scalars['Float']['output']>;
   validator_count?: Maybe<Scalars['Int']['output']>;
-  /** Validator share of the WHOLE day: the day's validator and miner slots together times the MEASURED `validator_share_of_uid` — so it is strictly below that ratio, which is a share of the UID set's emission only. Reconstructed. */
+  /** Validator share of the WHOLE day: the day's validator slot, 0 where no UID earned dividends. Validators' stakers receive most of it. Reconstructed. */
   validator_share?: Maybe<Scalars['Float']['output']>;
-  /** Validator share of the observed per-UID emission. MEASURED and parameter-free — a ratio of two sums this response also publishes. Null when the day emitted nothing, never 0, which would read as 'validators received none of it'. */
+  /** Validators' part of what the UID set was paid: the split's validator slot over its validator and miner slots, 0 where no UID earned dividends. Null when the day emitted nothing or its split is unobserved. */
   validator_share_of_uid?: Maybe<Scalars['Float']['output']>;
-  /** The distributable day total x the MEASURED validator_share_of_uid, priced. Null when any input is. */
+  /** The distributable day total x validator_share_of_uid, priced. Null when any input is. */
   validator_usd_day?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -9947,11 +9949,11 @@ export type SubnetEmissionSplitMinerEarnings = {
   __typename?: 'SubnetEmissionSplitMinerEarnings';
   /** The point whose per-day legs priced these figures -- the newest in the window. */
   basis_date?: Maybe<Scalars['String']['output']>;
-  /** Miner UIDs that recorded emission on ANY day of the window. A WINDOW count, deliberately not a live one: /chain/concentration/subnets publishes an `earning_miner_count` of its own read off the current snapshot, so the two differ by the miners that earned earlier in the window and do not right now -- and the smaller live number is the one that describes today. */
+  /** Miner UIDs that were paid incentive on ANY day of the window. A WINDOW count, deliberately not a live one: /chain/concentration/subnets publishes an `earning_miner_count` of its own read off the current snapshot, so the two differ by the miners that earned earlier in the window and do not right now -- and the smaller live number is the one that describes today. */
   earning_miner_count: Scalars['Int']['output'];
-  /** The MEDIAN earning miner's alpha per day: their share of the window's summed miner emission (validators and the burn sink excluded) x the basis point's miner_alpha_day. Nearest-rank, so it is a real miner's figure and not an interpolation. */
+  /** The MEDIAN earning miner's alpha per day: their share of the window's summed miner pay (dividends and the owner UIDs' withheld incentive excluded) x the basis point's miner_alpha_day. Nearest-rank, so it is a real miner's figure and not an interpolation. */
   p50_alpha_day?: Maybe<Scalars['Float']['output']>;
-  /** What the MEDIAN earning miner makes per day in USD -- each UID's share of the window's summed miner emission (validators and the burn sink excluded) x the newest point's miner_usd_day. Null when that point's USD chain is (no priced tao-usd day, unknown alpha price). */
+  /** What the MEDIAN earning miner makes per day in USD -- each UID's share of the window's summed miner pay (dividends and the owner UIDs' withheld incentive excluded) x the newest point's miner_usd_day. Null when that point's USD chain is (no priced tao-usd day, unknown alpha price). */
   p50_usd_day?: Maybe<Scalars['Float']['output']>;
   /** The 75th-percentile earning miner's alpha per day, same derivation as p50. */
   p75_alpha_day?: Maybe<Scalars['Float']['output']>;
@@ -9965,7 +9967,7 @@ export type SubnetEmissionSplitMinerEarnings = {
   top_alpha_day?: Maybe<Scalars['Float']['output']>;
   /** The single largest earning miner's USD per day. A ceiling, never a typical figure. */
   top_usd_day?: Maybe<Scalars['Float']['output']>;
-  /** Miner UIDs seen in the window that never recorded emission -- published beside the percentiles because on the median subnet this is most of them, and a distribution over earners alone reads as universal income. */
+  /** Miner UIDs seen in the window that were never paid -- published beside the percentiles because on the median subnet this is most of them, and a distribution over earners alone reads as universal income. */
   zero_miner_count: Scalars['Int']['output'];
 };
 
@@ -10444,7 +10446,7 @@ export type SubnetMinerFairness = {
   field_sources?: Maybe<Scalars['JSON']['output']>;
   /** THE CAPTURE TRIPWIRE: the same two lenses over the CURRENT metagraph, beside the windowed ones -- because a window aggregate smooths away a mid-window capture event. SN75 reported a 30d uid gini of 0.77 while one UID held incentive 0.9908 live; when these lenses diverge violently from `concentration`, trust these. Null when the current-metagraph store has no rows for this subnet. */
   live?: Maybe<SubnetMinerFairnessLive>;
-  /** Distinct non-validator UIDs seen anywhere in the window — the denominator for the persistence block. */
+  /** Distinct miner UIDs, as `miner_count` counts them, seen anywhere in the window — the denominator for the persistence block. */
   miner_uid_count: Scalars['Int']['output'];
   netuid: Scalars['Int']['output'];
   persistence?: Maybe<SubnetMinerFairnessPersistence>;
@@ -10459,7 +10461,7 @@ export type SubnetMinerFairness = {
 
 export type SubnetMinerFairnessConcentration = {
   __typename?: 'SubnetMinerFairnessConcentration';
-  /** THE HEADLINE LENS: emission concentration across controlling entities (coldkeys), with each entity's UIDs summed. A subnet with three operators behind 256 UIDs is not diverse, and the per-UID lens alone hides exactly that. The distribution is each entity's miner emission summed across the window's `days_covered` days, where each day contributes that day's captured PER-TEMPO alpha rate (the `emission_tao` convention) -- so `total` is a within-subnet ranking mass, not a window payout total, and never TAO. */
+  /** THE HEADLINE LENS: emission concentration across controlling entities (coldkeys), with each entity's UIDs summed. A subnet with three operators behind 256 UIDs is not diverse, and the per-UID lens alone hides exactly that. The distribution is each entity's miner pay summed across the window's `days_covered` days, where each day contributes that day's captured PER-TEMPO alpha rate (the `emission_tao` convention) -- so `total` is a within-subnet ranking mass, not a window payout total, and never TAO. */
   entity?: Maybe<ConcentrationMetrics>;
   /** The same measures per UID, published beside the entity lens rather than instead of it. Where the two diverge, several UIDs share an operator. Same distribution and unit as the entity lens: window-summed daily per-tempo alpha samples. */
   uid?: Maybe<ConcentrationMetrics>;
@@ -10533,9 +10535,9 @@ export type SubnetMinerFairnessPersistence = {
 
 export type SubnetMinerFairnessPoint = {
   __typename?: 'SubnetMinerFairnessPoint';
-  /** How many of them recorded emission above zero. Against `miner_count` this is the fact a miner count alone hides — on the median subnet almost none of the registered miners earn on a given day. */
+  /** How many of them were paid miner incentive; 0 on a day whose split gives miners nothing. Against `miner_count` this is the fact a miner count alone hides — on the median subnet almost none of the registered miners earn on a given day. */
   earning_miner_count: Scalars['Int']['output'];
-  /** Non-validator UIDs registered on this day. This is the number every leaderboard publishes as 'miners'. */
+  /** Miner UIDs registered on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. This is close to the number every leaderboard publishes as 'miners'. */
   miner_count: Scalars['Int']['output'];
   snapshot_date: Scalars['String']['output'];
   /** Fraction of this day's miner UIDs that earned nothing. Null — never 0 — on a day with no miner UIDs at all, because 0% over an empty population reads as 'everybody earned'. A SINGLE DAY OVERSTATES this: emission is a per-tempo rate and a UID paid on a different tempo reads as a zero here. Use the persistence block for the durable version. */
@@ -10690,9 +10692,9 @@ export type SubnetOwnerCaptureBlindSpot = {
 export type SubnetOwnerCapturePoint = {
   __typename?: 'SubnetOwnerCapturePoint';
   neuron_count?: Maybe<Scalars['Int']['output']>;
-  /** L2 as a share of the WHOLE day: `owner_attributed_share_of_uid` times what of the day the UID set was paid (its split's validator and miner slots). RECONSTRUCTED, because that factor is. Not `owner_uid_alpha / total_alpha`: the rows sum one tempo's emission and `total_alpha` is the whole day's, which understated this share by the tempos in a day until MET-7385. ATTRIBUTED, NOT CAPTURED: this is emission that landed on owner-held UIDs, not what the owner ultimately keeps — the stake behind those UIDs (L3) and any application-layer treasury cut (L4) are outside what the chain shows. See `blind_spots`. */
+  /** L2 as a share of the WHOLE day: the day's validator slot times the owner UIDs' part of its dividends. RECONSTRUCTED, because the slot is. ATTRIBUTED, NOT CAPTURED: these are dividends paid to owner-held validators, most of which go to the stake behind them (L3), and any application-layer treasury cut (L4) is outside what the chain shows. See `blind_spots`. */
   owner_attributed_share?: Maybe<Scalars['Float']['output']>;
-  /** `owner_uid_alpha / uid_alpha`. MEASURED and parameter-free — a ratio of two observed sums this response also publishes, carrying no owner-cut assumption. Null when the day emitted nothing to any UID, never 0. */
+  /** The owner UIDs' part of the day's dividends times the validators' part of what the UID set was paid. Who earned the dividends is measured; the validators' part is the day's split. Null when the day emitted nothing to any UID or its split is unobserved, never 0. */
   owner_attributed_share_of_uid?: Maybe<Scalars['Float']['output']>;
   /** `owner_cut_share + owner_attributed_share` — the two chain-visible layers over one denominator. Named for the arithmetic it is. It is NOT 'what the owner takes', and a caller reporting it as such is asserting L3 and L4 this surface explicitly does not measure. */
   owner_combined_share?: Maybe<Scalars['Float']['output']>;
@@ -10700,10 +10702,12 @@ export type SubnetOwnerCapturePoint = {
   owner_cut_alpha?: Maybe<Scalars['Float']['output']>;
   /** L1 — the owner's slot of this day's split. Before runtime 497 every subnet paid the runtime default `SubnetOwnerCut`, 11796/65535 (18%, not 1/6); since, each subnet chooses its own, from 0% to 33% (MET-7385). Null when the day's split is unobserved. */
   owner_cut_share?: Maybe<Scalars['Float']['output']>;
-  /** L2 — emission that landed on UIDs held by the `owner_coldkey`. MEASURED from neuron_daily. Alpha-denominated: comparable within one subnet, never across subnets without the price join. */
+  /** L2 — dividends paid to UIDs held by the `owner_coldkey` over ONE TEMPO: `uid_alpha x owner_attributed_share_of_uid`. They reach those validators and their stakers. The UIDs' miner incentive is not in it, because the runtime burns or recycles it (`owner_withheld_share`). Null when the owner or the day's split is unknown, or the day emitted nothing. Alpha-denominated: comparable within one subnet, never across subnets without the price join. */
   owner_uid_alpha?: Maybe<Scalars['Float']['output']>;
   /** How many UIDs on this day were held by the declared `owner_coldkey`. NULL when the `owner_coldkey` is unknown — which is a different fact from 0, and 0 is the one that reads as 'the owner runs nothing here'. */
   owner_uid_count?: Maybe<Scalars['Int']['output']>;
+  /** Share of the WHOLE day that was miner incentive on UIDs held by the `owner_coldkey`. The runtime burns or recycles it instead of paying it, so it reaches nobody and is in no other owner figure here. */
+  owner_withheld_share?: Maybe<Scalars['Float']['output']>;
   snapshot_date: Scalars['String']['output'];
   /** Which split reconstructed this day, exactly as /emission-split/history names it (MET-7385): the runtime default before runtime 497 (2026-11-26 on), the subnet's declared SubnetEmissionWeights since, the first observed split carried back over the days between, or `unobserved` — every reconstructed share of the day null. */
   split_source?: Maybe<Scalars['String']['output']>;
@@ -19770,6 +19774,7 @@ export type SubnetEmissionSplitHistoryResolvers<ContextType = GqlContext, Parent
 export type SubnetEmissionSplitHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionSplitHistoryPoint'] = ResolversParentTypes['SubnetEmissionSplitHistoryPoint']> = ResolversObject<{
   alpha_price_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   burned_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  burned_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   burned_share_of_uid?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   burned_usd_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   earning_miner_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -20349,6 +20354,7 @@ export type SubnetOwnerCapturePointResolvers<ContextType = GqlContext, ParentTyp
   owner_cut_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   owner_uid_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   owner_uid_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  owner_withheld_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   snapshot_date?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   split_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
