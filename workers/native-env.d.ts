@@ -45,6 +45,9 @@ interface RuntimeSecretEnv {
   API_KEY_BLOCK_INTERNAL_TOKEN?: string;
   ALERT_TRIGGER_CREATE_TOKEN?: string;
   ALERT_TRIGGERS_INTERNAL_TOKEN?: string;
+  /** The most messages one account-event alert sends a UTC day. Absent, the
+   * alerts are off (src/alert-events.ts). */
+  ALERT_ACCOUNT_EVENTS_DAILY_LIMIT?: string;
   API_KEY_LOOKUP_INTERNAL_TOKEN?: string;
   /**
    * infra#629: where x402 payments settle. A PUBLIC value kept in the native

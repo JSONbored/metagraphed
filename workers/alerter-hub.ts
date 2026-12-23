@@ -23,10 +23,12 @@
 import {
   ALERT_DELIVERY_RESPONSE_SNIPPET_MAX_BYTES,
   isSubnetChangeCondition,
+  takesAccountEvents,
   triggerMatchesEvent,
   type AlertConditionInput,
 } from "../src/alert-triggers.ts";
 import { subnetChangePayload } from "../src/alert-change-payload.ts";
+import { accountEventsPayload } from "../src/alert-event-payload.ts";
 import {
   recordExceptionEvent,
   recordUsageEvent,
@@ -45,6 +47,7 @@ import {
 } from "../src/web-push.ts";
 import { buildPushNotificationPayload } from "../src/web-push-payload.ts";
 import { AlertChangesDueResponseSchema } from "../schemas-src/alert-change-wire.ts";
+import { AlertEventsDueResponseSchema } from "../schemas-src/alert-event-wire.ts";
 import {
   AlertTriggerRowSchema,
   AlertTriggersActiveResponseSchema,
@@ -158,6 +161,16 @@ export const ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS = 3000;
 // is never recorded would be sent twice.
 export const SUBNET_CHANGE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 export const SUBNET_CHANGE_READ_TIMEOUT_MS = 12_000;
+
+// Account-event alerts (src/alert-events.ts): claimed once a minute, which is
+// also the most often one alert sends, and delivered on the pings between.
+export const ACCOUNT_EVENT_SWEEP_INTERVAL_MS = 60 * 1000;
+export const ACCOUNT_EVENT_READ_TIMEOUT_MS = 12_000;
+/** The most tries at a receiver that answers with an error. */
+export const ACCOUNT_EVENT_ATTEMPTS = 3;
+/** When one ping stops starting deliveries: the last ones begun still have
+ * ALERT_DELIVERY_TIMEOUT_MS before the ping is abandoned. */
+export const ACCOUNT_EVENT_DELIVERY_BUDGET_MS = 4000;
 
 // The I/O shell around src/alert-delivery.ts's pure request builders --
 // constructor-injectable (see AlerterHub below) rather than a hardcoded
@@ -496,6 +509,12 @@ export class AlerterHub implements DurableObject {
   lastDeliveredAt: Map<string, number>;
   changesReadAt: number;
   owedChanges: { trigger: Trigger; payload: Record<string, unknown> }[];
+  eventsReadAt: number;
+  owedEvents: {
+    trigger: Trigger;
+    payload: Record<string, unknown>;
+    attempts: number;
+  }[];
 
   constructor(
     state: AlerterHubState,
@@ -530,6 +549,8 @@ export class AlerterHub implements DurableObject {
     this.lastDeliveredAt = new Map();
     this.changesReadAt = 0;
     this.owedChanges = [];
+    this.eventsReadAt = 0;
+    this.owedEvents = [];
   }
 
   isTriggerCacheStale(): boolean {
@@ -1000,20 +1021,20 @@ export class AlerterHub implements DurableObject {
   // One step of the subnet-change watch, driven by the block pings: read what
   // is owed, then on the next ping send it. What was sent is remembered by the
   // data tier (src/alert-changes.ts), never here, so a restart between the two
-  // steps only reads again.
-  async sweepSubnetChanges(payload: unknown): Promise<void> {
+  // steps only reads again. Whether it used this ping.
+  async sweepSubnetChanges(payload: unknown): Promise<boolean> {
     const table = (payload as { table?: unknown } | null)?.table;
     if (
       table !== "blocks" ||
       !this.env.DATA_API ||
       !this.env.ALERT_TRIGGERS_INTERNAL_TOKEN
     )
-      return;
+      return false;
     if (this.owedChanges.length > 0) {
       const owed = this.owedChanges;
       this.owedChanges = [];
       await this.deliverSubnetChanges(owed);
-      return;
+      return true;
     }
     if (
       Date.now() - this.changesReadAt < SUBNET_CHANGE_SWEEP_INTERVAL_MS ||
@@ -1021,7 +1042,7 @@ export class AlerterHub implements DurableObject {
         isSubnetChangeCondition(trigger.condition),
       )
     )
-      return;
+      return false;
     this.changesReadAt = Date.now();
     try {
       const response = await this.env.DATA_API.fetch(
@@ -1051,6 +1072,121 @@ export class AlerterHub implements DurableObject {
         durationMs: Date.now() - this.changesReadAt,
       });
     }
+    return true;
+  }
+
+  // One step of the account-event alerts: claim what is owed, then on the
+  // pings after it send it. The claim is final (src/alert-events.ts): what
+  // this process still holds when it stops is lost, and never sent twice.
+  async sweepAccountEvents(payload: unknown): Promise<void> {
+    const table = (payload as { table?: unknown } | null)?.table;
+    if (
+      table !== "blocks" ||
+      !this.env.DATA_API ||
+      !this.env.ALERT_TRIGGERS_INTERNAL_TOKEN
+    )
+      return;
+    if (this.owedEvents.length > 0) {
+      await this.deliverAccountEvents();
+      return;
+    }
+    if (
+      Date.now() - this.eventsReadAt < ACCOUNT_EVENT_SWEEP_INTERVAL_MS ||
+      !this.triggers.some((trigger) =>
+        takesAccountEvents({
+          condition: trigger.condition,
+          tableFilter: trigger.tableFilter ?? null,
+          netuid: trigger.netuid ?? null,
+          eventKind: trigger.eventKind ?? null,
+          account: trigger.account ?? null,
+          minAmountTao: trigger.minAmountTao ?? null,
+        }),
+      )
+    )
+      return;
+    this.eventsReadAt = Date.now();
+    try {
+      const response = await this.env.DATA_API.fetch(
+        "https://data-api.internal/api/v1/internal/alert-triggers/events",
+        {
+          method: "POST",
+          headers: {
+            "x-alert-triggers-internal-token":
+              this.env.ALERT_TRIGGERS_INTERNAL_TOKEN,
+          },
+          signal: AbortSignal.timeout(ACCOUNT_EVENT_READ_TIMEOUT_MS),
+        },
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { due } = AlertEventsDueResponseSchema.parse(await response.json());
+      this.owedEvents.push(
+        ...due.map((owed) => ({
+          trigger: owed.trigger,
+          payload: accountEventsPayload(owed),
+          attempts: 0,
+        })),
+      );
+    } catch (error) {
+      console.error("account-event alerts read failed:", error);
+      this.emitTelemetry({
+        route: "alerter-hub:account-events",
+        ok: false,
+        durationMs: Date.now() - this.eventsReadAt,
+      });
+    }
+  }
+
+  private async deliverAccountEvents(): Promise<void> {
+    const startedAt = Date.now();
+    const again: AlerterHub["owedEvents"] = [];
+    const records: ({
+      triggerId: string;
+      deliveredAt: number;
+    } & AlertDeliveryOutcome)[] = [];
+    const matched: string[] = [];
+    while (
+      this.owedEvents.length > 0 &&
+      Date.now() - startedAt < ACCOUNT_EVENT_DELIVERY_BUDGET_MS
+    ) {
+      // Taken before it is sent: a ping that overlaps this one never finds it.
+      const batch = this.owedEvents.splice(0, ALERT_DELIVERY_CONCURRENCY);
+      await mapBounded(batch, ALERT_DELIVERY_CONCURRENCY, async (owed) => {
+        let outcome: AlertDeliveryOutcome = {
+          success: false,
+          statusCode: null,
+          responseSnippet: null,
+        };
+        try {
+          await this.deliver(owed.trigger, owed.payload, this.env, undefined, {
+            onOutcome: (result) => {
+              outcome = result;
+            },
+          });
+        } catch {
+          // No answer: it may have arrived, so it is not sent again.
+        }
+        const { success, statusCode } = outcome;
+        const attempts = owed.attempts + 1;
+        if (
+          !success &&
+          statusCode !== null &&
+          (statusCode === 429 || statusCode >= 500) &&
+          attempts < ACCOUNT_EVENT_ATTEMPTS
+        )
+          again.push({ ...owed, attempts });
+        if (owed.attempts === 0) matched.push(owed.trigger.id);
+        records.push({
+          triggerId: owed.trigger.id,
+          deliveredAt: startedAt,
+          ...outcome,
+        });
+      });
+    }
+    this.owedEvents.push(...again);
+    await Promise.all([
+      this.writeBackDeliveryLog(records),
+      this.writeBackMatchCounts(matched),
+    ]);
   }
 
   private async deliverSubnetChanges(
@@ -1156,7 +1292,9 @@ export class AlerterHub implements DurableObject {
       // what the firehose does about it, which must not change.
       try {
         const result = await this.evaluate(payload);
-        await this.sweepSubnetChanges(payload);
+        // One of the two a ping: each may take most of the time it has.
+        if (!(await this.sweepSubnetChanges(payload)))
+          await this.sweepAccountEvents(payload);
         return new Response(JSON.stringify(result), {
           status: 200,
           headers: { "content-type": "application/json" },

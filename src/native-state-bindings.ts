@@ -41,6 +41,7 @@ import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
 import { createStateAccountPerformance } from "./db/state-account-performance.ts";
 import { createStateStakeCapital } from "./db/state-stake-capital.ts";
 import { createStateWatchChanges } from "./db/state-watch-changes.ts";
+import { createStateAlertEvents } from "./db/state-alert-events.ts";
 import {
   createStateStakeReads,
   withStateNominatorCounts,
@@ -269,6 +270,9 @@ export function createNativeStateBindings(
       market.read,
       chain.read,
     ),
+    // The new account events the active alerts ask for
+    // (src/db/state-alert-events.ts).
+    ALERT_EVENT_STORE: createStateAlertEvents(chain.read),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore({
       state,
       views: stateViews,
