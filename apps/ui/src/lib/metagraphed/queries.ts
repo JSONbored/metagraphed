@@ -10858,6 +10858,25 @@ export const subnetSwapQuoteQuery = (
     staleTime: STALE_SHORT,
   });
 
+export type PerformancePeriod = "7d" | "30d" | "90d";
+
+/** How and why an account's value changed. A decline carries its reason, so it
+ * is an answer to show and never a failed request. */
+export const accountPerformanceQuery = (ss58: string, window: PerformancePeriod) =>
+  queryOptions({
+    queryKey: k("account-performance", ss58, window),
+    queryFn: ({ signal }) =>
+      apiFetch<ApiSchema<"AccountPerformanceArtifact">>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/performance`,
+        {
+          signal,
+          params: { window: window === "30d" ? undefined : window },
+          acceptPartial: (card) => card?.status === "unavailable",
+        },
+      ),
+    staleTime: STALE_MED,
+  });
+
 export const accountLocksQuery = (ss58: string) =>
   queryOptions({
     queryKey: k("account-locks", ss58),

@@ -37,6 +37,7 @@ import { createStateAlphaPoolsStore } from "./db/state-alpha-pools.ts";
 import { createStateOwnerLinksStore } from "./db/state-owner-links.ts";
 import { createStateInsiderSignalsStore } from "./db/state-insider-signals.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
+import { createStateAccountPerformance } from "./db/state-account-performance.ts";
 import { createStateStakeCapital } from "./db/state-stake-capital.ts";
 import {
   createStateStakeReads,
@@ -251,6 +252,12 @@ export function createNativeStateBindings(
     // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).
     UID_HOTKEYS_STORE: createStateUidHotkeysStore(state.read),
     STAKE_CAPITAL_STORE: createStateStakeCapital(state.read, market.read),
+    // One account's stake, balance and prices at a list of blocks
+    // (src/db/state-account-performance.ts).
+    ACCOUNT_PERFORMANCE_STORE: createStateAccountPerformance(
+      state.read,
+      market.read,
+    ),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore({
       state,
       views: stateViews,

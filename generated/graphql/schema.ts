@@ -1191,6 +1191,11 @@ type Query {
   account_balance_history(ss58: String!, before: String, window: String): AccountBalanceHistory!
 
   """
+  How and why one account's value changed over 7d, 30d (default) or 90d, reconciled from beginning to ending value with the unexplained residual shown. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Mirrors GET /api/v1/accounts/{ss58}/performance.
+  """
+  account_performance(ss58: String!, window: String): AccountPerformance!
+
+  """
   Earliest indexed Finney evidence, first native TAO funders and recent recipients. Amounts are decimal rao strings. Coverage marks incomplete history. Account links do not establish identity. Mirrors GET /api/v1/accounts/{ss58}/funding.
   """
   account_funding(ss58: String!): AccountFunding!
@@ -13775,6 +13780,329 @@ type AccountBalanceHistoryPoint {
   True only on the first point when it is the newest row from before the window, placed at the window's first day; every other point is false.
   """
   carried: Boolean!
+}
+
+"""
+How and why one account's value changed, reconciled from beginning to ending value with the unexplained residual shown.
+"""
+type AccountPerformance {
+  schema_version: Int!
+  ss58: String!
+  window: String!
+  status: String!
+
+  """Why nothing could be measured; null when measured."""
+  reason: String
+  coverage: AccountPerformanceCoverage
+  begin: AccountPerformancePoint
+  end: AccountPerformancePoint
+  reconciliation: AccountPerformanceReconciliation
+  benchmark: AccountPerformanceBenchmark
+  gains: AccountPerformanceGains
+  exit_estimate: AccountPerformanceExit
+  delegated_by_others: AccountPerformanceDelegated
+
+  """Marks at UTC day closes and the newest block, oldest first."""
+  points: [AccountPerformancePoint!]!
+  position_count: Int
+  positions: [AccountPerformancePosition!]!
+
+  """Every movement in the measured range, listed or not."""
+  transaction_count: Int
+
+  """Newest first, at most 1,000."""
+  transactions: [AccountPerformanceTransaction!]!
+  reward_count: Int
+
+  """Newest first, at most 1,000."""
+  rewards: [AccountPerformanceReward!]!
+}
+
+"""The measured range and what it rests on."""
+type AccountPerformanceCoverage {
+  """Where the requested window starts."""
+  requested_from: String!
+  from_block: Int!
+  from: String!
+  to_block: Int!
+  to: String!
+
+  """
+  True when the measured range starts after the requested one, because an earlier mark is not held or could not be valued.
+  """
+  truncated: Boolean!
+
+  """First block whose stake shares are held. No earlier mark is measured."""
+  stake_history_from_block: Int
+
+  """The account's events are complete through this block."""
+  events_through_block: Int!
+
+  """
+  The oldest stake-pool observation the ending value rests on. Null when the account holds no stake.
+  """
+  oldest_pool_block: Int
+
+  """Account events read."""
+  event_count: Int!
+}
+
+"""The account's value and exposure at one historical block."""
+type AccountPerformancePoint {
+  block: Int!
+  at: String!
+
+  """
+  Free and reserved TAO plus the account's own stake at the pool's spot price in this block.
+  """
+  value_tao: Float
+
+  """
+  The TAO/USD index at or up to two hours before this block; null without one.
+  """
+  tao_usd: Float
+  value_usd: Float
+  balance_tao: Float
+  root_tao: Float
+  alpha_tao: Float
+  subnet_count: Int
+
+  """The subnet holding the most value, root excluded."""
+  largest_netuid: Int
+  largest_share: Float
+
+  """
+  Herfindahl index of the value across the TAO balance, root and each subnet: 1 is a single holding.
+  """
+  hhi: Float
+
+  """What kept this mark from being valued."""
+  unavailable: String
+}
+
+"""
+Beginning value plus every signed component, residual included, equals ending value.
+"""
+type AccountPerformanceReconciliation {
+  begin_tao: Float!
+
+  """TAO received from other accounts."""
+  deposits_tao: Float!
+
+  """TAO sent to other accounts, negative."""
+  withdrawals_tao: Float!
+
+  """
+  Stake another account transferred in, at the TAO value the chain recorded.
+  """
+  stake_received_tao: Float!
+
+  """
+  Stake transferred to another account, negative, at the chain's recorded value.
+  """
+  stake_sent_tao: Float!
+
+  """
+  Rewards from staking: growth in alpha per share of the pools the account held.
+  """
+  pool_growth_tao: Float!
+
+  """Root rewards claimed into root stake."""
+  root_claims_tao: Float!
+
+  """
+  Alpha credited to hotkeys this account owns beyond pool growth and recorded stake events: miner incentive, validator take or owner cut. Measured by difference, since the chain credits it without a stake event.
+  """
+  own_hotkey_tao: Float!
+
+  """
+  Miner emission staked to other hotkeys, bounded by the AutoStakeAdded events.
+  """
+  auto_staked_tao: Float!
+
+  """
+  Price change on stake held, and on stake traded from its execution price.
+  """
+  market_tao: Float!
+
+  """Pool fees paid on swaps, negative."""
+  swap_fees_tao: Float!
+
+  """
+  Withdrawn less returned TAO in the account's transactions, negative. Transaction fees, and any charge the chain takes the same way.
+  """
+  transaction_fees_tao: Float!
+
+  """
+  TAO credited without a transfer, such as the fees a block author collects.
+  """
+  other_credits_tao: Float!
+
+  """
+  TAO exchanged with subnet accounts without a stake event, such as a registration or a removed subnet's refund.
+  """
+  protocol_payments_tao: Float!
+
+  """
+  Stake lost with a subnet that was deregistered between two marks, negative, at its last mark.
+  """
+  removed_subnets_tao: Float!
+
+  """Ending value less everything above: what the records do not explain."""
+  residual_tao: Float!
+  end_tao: Float!
+
+  """
+  Absolute residual over the larger of the beginning and ending value; null when both are 0.
+  """
+  residual_share: Float
+}
+
+"""The account against holding TAO over the same range."""
+type AccountPerformanceBenchmark {
+  """
+  Beginning value held as TAO, plus the same external TAO and stake flows.
+  """
+  held_tao: Float!
+
+  """Ending value less held_tao."""
+  difference_tao: Float!
+  held_usd: Float
+  difference_usd: Float
+
+  """
+  TAO return chained across marks with external flows removed at each mark. Null when a mark held nothing.
+  """
+  time_weighted_return: Float
+}
+
+type AccountPerformanceGains {
+  """
+  Sales consume purchased lots oldest first, across the account's hotkeys on a subnet. A move within a subnet is not a sale. Alpha sold past the last lot is outside the gain.
+  """
+  lot_method: String!
+
+  """Sum over the subnets, null when any of them is unknown."""
+  realized_tao: Float
+  unrealized_tao: Float
+  subnets: [AccountPerformanceGain!]!
+}
+
+"""Gains on one subnet's purchased alpha, first in, first out."""
+type AccountPerformanceGain {
+  netuid: Int!
+
+  """Proceeds less cost of purchased alpha sold in the measured range."""
+  realized_tao: Float
+
+  """Ending value less cost of the purchased alpha still held."""
+  unrealized_tao: Float
+
+  """TAO paid for the purchased alpha still held."""
+  cost_tao: Float
+  purchased_alpha: Float
+
+  """
+  Alpha held beyond the purchased lots, such as rewards. It has no cost here and is left out of both gains.
+  """
+  unpurchased_alpha: Float
+  unavailable: String
+}
+
+"""What selling now might return, apart from the historical marks."""
+type AccountPerformanceExit {
+  """
+  TAO balance, root stake and every alpha holding sold into its pool now. Null when a pool cannot fill its sale.
+  """
+  value_tao: Float
+  value_usd: Float
+
+  """value_tao less the ending value at historical marks."""
+  price_impact_tao: Float
+
+  """The oldest pool reading used; null without alpha."""
+  pools_observed_at: String
+
+  """
+  One sale a subnet against the pool's newest reserves, after its fee. An estimate, not a quote.
+  """
+  basis: String!
+}
+
+"""
+Stake delegated by others. It is not the account's and is in no other figure here.
+"""
+type AccountPerformanceDelegated {
+  """Hotkeys counted: this address and those it owns."""
+  hotkey_count: Int!
+
+  """
+  Stake other accounts hold with those hotkeys, at the daily pool price. Null when a pool has no price.
+  """
+  delegated_tao: Float
+  captured_at: String
+}
+
+"""
+The account's own stake with one validator on one subnet. Stake others delegated to that validator is never included.
+"""
+type AccountPerformancePosition {
+  netuid: Int!
+  hotkey: String!
+
+  """Whether this account owns the hotkey now."""
+  own_hotkey: Boolean!
+  begin_alpha: Float!
+  begin_tao: Float!
+  end_alpha: Float!
+  end_tao: Float!
+
+  """Stake added less removed, moves included, at execution value."""
+  net_flow_tao: Float!
+  rewards_alpha: Float!
+  rewards_tao: Float!
+  market_tao: Float!
+  swap_fees_tao: Float!
+
+  """
+  Change no pool growth, claim or stake event explains, including emission auto-staked to this hotkey.
+  """
+  unattributed_tao: Float!
+}
+
+"""One recorded movement of the account's TAO or stake."""
+type AccountPerformanceTransaction {
+  block: Int!
+  event_index: Int!
+  extrinsic_index: Int
+  at: String!
+  kind: String!
+  netuid: Int
+  hotkey: String
+  counterparty: String
+
+  """
+  Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer.
+  """
+  tao: Float!
+
+  """Signed change in stake, in alpha."""
+  alpha: Float
+  source_url: String!
+}
+
+"""One reward measured between two consecutive marks."""
+type AccountPerformanceReward {
+  from_block: Int!
+  to_block: Int!
+  to: String!
+  kind: String!
+  netuid: Int!
+  hotkey: String!
+  alpha: Float!
+
+  """At the spot price in to_block."""
+  tao: Float!
 }
 
 """

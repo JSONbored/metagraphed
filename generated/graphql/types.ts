@@ -787,6 +787,235 @@ export type AccountPendingChildUpdate = {
   netuid: Scalars['Int']['output'];
 };
 
+/** How and why one account's value changed, reconciled from beginning to ending value with the unexplained residual shown. */
+export type AccountPerformance = {
+  __typename?: 'AccountPerformance';
+  begin?: Maybe<AccountPerformancePoint>;
+  benchmark?: Maybe<AccountPerformanceBenchmark>;
+  coverage?: Maybe<AccountPerformanceCoverage>;
+  delegated_by_others?: Maybe<AccountPerformanceDelegated>;
+  end?: Maybe<AccountPerformancePoint>;
+  exit_estimate?: Maybe<AccountPerformanceExit>;
+  gains?: Maybe<AccountPerformanceGains>;
+  /** Marks at UTC day closes and the newest block, oldest first. */
+  points: Array<AccountPerformancePoint>;
+  position_count?: Maybe<Scalars['Int']['output']>;
+  positions: Array<AccountPerformancePosition>;
+  /** Why nothing could be measured; null when measured. */
+  reason?: Maybe<Scalars['String']['output']>;
+  reconciliation?: Maybe<AccountPerformanceReconciliation>;
+  reward_count?: Maybe<Scalars['Int']['output']>;
+  /** Newest first, at most 1,000. */
+  rewards: Array<AccountPerformanceReward>;
+  schema_version: Scalars['Int']['output'];
+  ss58: Scalars['String']['output'];
+  status: Scalars['String']['output'];
+  /** Every movement in the measured range, listed or not. */
+  transaction_count?: Maybe<Scalars['Int']['output']>;
+  /** Newest first, at most 1,000. */
+  transactions: Array<AccountPerformanceTransaction>;
+  window: Scalars['String']['output'];
+};
+
+/** The account against holding TAO over the same range. */
+export type AccountPerformanceBenchmark = {
+  __typename?: 'AccountPerformanceBenchmark';
+  /** Ending value less held_tao. */
+  difference_tao: Scalars['Float']['output'];
+  difference_usd?: Maybe<Scalars['Float']['output']>;
+  /** Beginning value held as TAO, plus the same external TAO and stake flows. */
+  held_tao: Scalars['Float']['output'];
+  held_usd?: Maybe<Scalars['Float']['output']>;
+  /** TAO return chained across marks with external flows removed at each mark. Null when a mark held nothing. */
+  time_weighted_return?: Maybe<Scalars['Float']['output']>;
+};
+
+/** The measured range and what it rests on. */
+export type AccountPerformanceCoverage = {
+  __typename?: 'AccountPerformanceCoverage';
+  /** Account events read. */
+  event_count: Scalars['Int']['output'];
+  /** The account's events are complete through this block. */
+  events_through_block: Scalars['Int']['output'];
+  from: Scalars['String']['output'];
+  from_block: Scalars['Int']['output'];
+  /** The oldest stake-pool observation the ending value rests on. Null when the account holds no stake. */
+  oldest_pool_block?: Maybe<Scalars['Int']['output']>;
+  /** Where the requested window starts. */
+  requested_from: Scalars['String']['output'];
+  /** First block whose stake shares are held. No earlier mark is measured. */
+  stake_history_from_block?: Maybe<Scalars['Int']['output']>;
+  to: Scalars['String']['output'];
+  to_block: Scalars['Int']['output'];
+  /** True when the measured range starts after the requested one, because an earlier mark is not held or could not be valued. */
+  truncated: Scalars['Boolean']['output'];
+};
+
+/** Stake delegated by others. It is not the account's and is in no other figure here. */
+export type AccountPerformanceDelegated = {
+  __typename?: 'AccountPerformanceDelegated';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** Stake other accounts hold with those hotkeys, at the daily pool price. Null when a pool has no price. */
+  delegated_tao?: Maybe<Scalars['Float']['output']>;
+  /** Hotkeys counted: this address and those it owns. */
+  hotkey_count: Scalars['Int']['output'];
+};
+
+/** What selling now might return, apart from the historical marks. */
+export type AccountPerformanceExit = {
+  __typename?: 'AccountPerformanceExit';
+  /** One sale a subnet against the pool's newest reserves, after its fee. An estimate, not a quote. */
+  basis: Scalars['String']['output'];
+  /** The oldest pool reading used; null without alpha. */
+  pools_observed_at?: Maybe<Scalars['String']['output']>;
+  /** value_tao less the ending value at historical marks. */
+  price_impact_tao?: Maybe<Scalars['Float']['output']>;
+  /** TAO balance, root stake and every alpha holding sold into its pool now. Null when a pool cannot fill its sale. */
+  value_tao?: Maybe<Scalars['Float']['output']>;
+  value_usd?: Maybe<Scalars['Float']['output']>;
+};
+
+/** Gains on one subnet's purchased alpha, first in, first out. */
+export type AccountPerformanceGain = {
+  __typename?: 'AccountPerformanceGain';
+  /** TAO paid for the purchased alpha still held. */
+  cost_tao?: Maybe<Scalars['Float']['output']>;
+  netuid: Scalars['Int']['output'];
+  purchased_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Proceeds less cost of purchased alpha sold in the measured range. */
+  realized_tao?: Maybe<Scalars['Float']['output']>;
+  unavailable?: Maybe<Scalars['String']['output']>;
+  /** Alpha held beyond the purchased lots, such as rewards. It has no cost here and is left out of both gains. */
+  unpurchased_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Ending value less cost of the purchased alpha still held. */
+  unrealized_tao?: Maybe<Scalars['Float']['output']>;
+};
+
+export type AccountPerformanceGains = {
+  __typename?: 'AccountPerformanceGains';
+  /** Sales consume purchased lots oldest first, across the account's hotkeys on a subnet. A move within a subnet is not a sale. Alpha sold past the last lot is outside the gain. */
+  lot_method: Scalars['String']['output'];
+  /** Sum over the subnets, null when any of them is unknown. */
+  realized_tao?: Maybe<Scalars['Float']['output']>;
+  subnets: Array<AccountPerformanceGain>;
+  unrealized_tao?: Maybe<Scalars['Float']['output']>;
+};
+
+/** The account's value and exposure at one historical block. */
+export type AccountPerformancePoint = {
+  __typename?: 'AccountPerformancePoint';
+  alpha_tao?: Maybe<Scalars['Float']['output']>;
+  at: Scalars['String']['output'];
+  balance_tao?: Maybe<Scalars['Float']['output']>;
+  block: Scalars['Int']['output'];
+  /** Herfindahl index of the value across the TAO balance, root and each subnet: 1 is a single holding. */
+  hhi?: Maybe<Scalars['Float']['output']>;
+  /** The subnet holding the most value, root excluded. */
+  largest_netuid?: Maybe<Scalars['Int']['output']>;
+  largest_share?: Maybe<Scalars['Float']['output']>;
+  root_tao?: Maybe<Scalars['Float']['output']>;
+  subnet_count?: Maybe<Scalars['Int']['output']>;
+  /** The TAO/USD index at or up to two hours before this block; null without one. */
+  tao_usd?: Maybe<Scalars['Float']['output']>;
+  /** What kept this mark from being valued. */
+  unavailable?: Maybe<Scalars['String']['output']>;
+  /** Free and reserved TAO plus the account's own stake at the pool's spot price in this block. */
+  value_tao?: Maybe<Scalars['Float']['output']>;
+  value_usd?: Maybe<Scalars['Float']['output']>;
+};
+
+/** The account's own stake with one validator on one subnet. Stake others delegated to that validator is never included. */
+export type AccountPerformancePosition = {
+  __typename?: 'AccountPerformancePosition';
+  begin_alpha: Scalars['Float']['output'];
+  begin_tao: Scalars['Float']['output'];
+  end_alpha: Scalars['Float']['output'];
+  end_tao: Scalars['Float']['output'];
+  hotkey: Scalars['String']['output'];
+  market_tao: Scalars['Float']['output'];
+  /** Stake added less removed, moves included, at execution value. */
+  net_flow_tao: Scalars['Float']['output'];
+  netuid: Scalars['Int']['output'];
+  /** Whether this account owns the hotkey now. */
+  own_hotkey: Scalars['Boolean']['output'];
+  rewards_alpha: Scalars['Float']['output'];
+  rewards_tao: Scalars['Float']['output'];
+  swap_fees_tao: Scalars['Float']['output'];
+  /** Change no pool growth, claim or stake event explains, including emission auto-staked to this hotkey. */
+  unattributed_tao: Scalars['Float']['output'];
+};
+
+/** Beginning value plus every signed component, residual included, equals ending value. */
+export type AccountPerformanceReconciliation = {
+  __typename?: 'AccountPerformanceReconciliation';
+  /** Miner emission staked to other hotkeys, bounded by the AutoStakeAdded events. */
+  auto_staked_tao: Scalars['Float']['output'];
+  begin_tao: Scalars['Float']['output'];
+  /** TAO received from other accounts. */
+  deposits_tao: Scalars['Float']['output'];
+  end_tao: Scalars['Float']['output'];
+  /** Price change on stake held, and on stake traded from its execution price. */
+  market_tao: Scalars['Float']['output'];
+  /** TAO credited without a transfer, such as the fees a block author collects. */
+  other_credits_tao: Scalars['Float']['output'];
+  /** Alpha credited to hotkeys this account owns beyond pool growth and recorded stake events: miner incentive, validator take or owner cut. Measured by difference, since the chain credits it without a stake event. */
+  own_hotkey_tao: Scalars['Float']['output'];
+  /** Rewards from staking: growth in alpha per share of the pools the account held. */
+  pool_growth_tao: Scalars['Float']['output'];
+  /** TAO exchanged with subnet accounts without a stake event, such as a registration or a removed subnet's refund. */
+  protocol_payments_tao: Scalars['Float']['output'];
+  /** Stake lost with a subnet that was deregistered between two marks, negative, at its last mark. */
+  removed_subnets_tao: Scalars['Float']['output'];
+  /** Absolute residual over the larger of the beginning and ending value; null when both are 0. */
+  residual_share?: Maybe<Scalars['Float']['output']>;
+  /** Ending value less everything above: what the records do not explain. */
+  residual_tao: Scalars['Float']['output'];
+  /** Root rewards claimed into root stake. */
+  root_claims_tao: Scalars['Float']['output'];
+  /** Stake another account transferred in, at the TAO value the chain recorded. */
+  stake_received_tao: Scalars['Float']['output'];
+  /** Stake transferred to another account, negative, at the chain's recorded value. */
+  stake_sent_tao: Scalars['Float']['output'];
+  /** Pool fees paid on swaps, negative. */
+  swap_fees_tao: Scalars['Float']['output'];
+  /** Withdrawn less returned TAO in the account's transactions, negative. Transaction fees, and any charge the chain takes the same way. */
+  transaction_fees_tao: Scalars['Float']['output'];
+  /** TAO sent to other accounts, negative. */
+  withdrawals_tao: Scalars['Float']['output'];
+};
+
+/** One reward measured between two consecutive marks. */
+export type AccountPerformanceReward = {
+  __typename?: 'AccountPerformanceReward';
+  alpha: Scalars['Float']['output'];
+  from_block: Scalars['Int']['output'];
+  hotkey: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** At the spot price in to_block. */
+  tao: Scalars['Float']['output'];
+  to: Scalars['String']['output'];
+  to_block: Scalars['Int']['output'];
+};
+
+/** One recorded movement of the account's TAO or stake. */
+export type AccountPerformanceTransaction = {
+  __typename?: 'AccountPerformanceTransaction';
+  /** Signed change in stake, in alpha. */
+  alpha?: Maybe<Scalars['Float']['output']>;
+  at: Scalars['String']['output'];
+  block: Scalars['Int']['output'];
+  counterparty?: Maybe<Scalars['String']['output']>;
+  event_index: Scalars['Int']['output'];
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  hotkey?: Maybe<Scalars['String']['output']>;
+  kind: Scalars['String']['output'];
+  netuid?: Maybe<Scalars['Int']['output']>;
+  source_url: Scalars['String']['output'];
+  /** Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer. */
+  tao: Scalars['Float']['output'];
+};
+
 /** One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
 export type AccountPortfolio = {
   __typename?: 'AccountPortfolio';
@@ -5871,6 +6100,8 @@ export type Query = {
   account_multisigs: AccountMultisigs;
   /** Live parent-hotkey delegation graph (#6723) for one Finney ss58 account -- every hotkey currently delegating stake-weight to it, per subnet -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no parents on any subnet). Companion to account_children. Mirrors GET /api/v1/accounts/{ss58}/parents. */
   account_parents?: Maybe<AccountParents>;
+  /** How and why one account's value changed over 7d, 30d (default) or 90d, reconciled from beginning to ending value with the unexplained residual shown. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Mirrors GET /api/v1/accounts/{ss58}/performance. */
+  account_performance: AccountPerformance;
   /** An address's pool-backed holdings, with Root principal and subnet alpha grouped across hotkeys, and its registered neuron memberships in netuid/uid order. The holdings carry their own capture time and subnet price coverage. An address can hold stake without any registered memberships. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
   account_portfolio: AccountPortfolio;
   /** One account's per-subnet position (uid/role/active plus stake/emission/rank/trust/incentive/dividends/yield) day-by-day over a 7d/30d/90d/1y/all window (default 30d), newest first, one point per neuron_daily snapshot. An account with no rows for the subnet in the window resolves to a schema-stable empty-points card, never null. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
@@ -6468,6 +6699,12 @@ export type QueryAccount_MultisigsArgs = {
 export type QueryAccount_ParentsArgs = {
   network?: InputMaybe<Network>;
   ss58: Scalars['String']['input'];
+};
+
+
+export type QueryAccount_PerformanceArgs = {
+  ss58: Scalars['String']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -12492,6 +12729,18 @@ export type ResolversTypes = ResolversObject<{
   AccountParentSubnet: ResolverTypeWrapper<AccountParentSubnet>;
   AccountParents: ResolverTypeWrapper<AccountParents>;
   AccountPendingChildUpdate: ResolverTypeWrapper<AccountPendingChildUpdate>;
+  AccountPerformance: ResolverTypeWrapper<AccountPerformance>;
+  AccountPerformanceBenchmark: ResolverTypeWrapper<AccountPerformanceBenchmark>;
+  AccountPerformanceCoverage: ResolverTypeWrapper<AccountPerformanceCoverage>;
+  AccountPerformanceDelegated: ResolverTypeWrapper<AccountPerformanceDelegated>;
+  AccountPerformanceExit: ResolverTypeWrapper<AccountPerformanceExit>;
+  AccountPerformanceGain: ResolverTypeWrapper<AccountPerformanceGain>;
+  AccountPerformanceGains: ResolverTypeWrapper<AccountPerformanceGains>;
+  AccountPerformancePoint: ResolverTypeWrapper<AccountPerformancePoint>;
+  AccountPerformancePosition: ResolverTypeWrapper<AccountPerformancePosition>;
+  AccountPerformanceReconciliation: ResolverTypeWrapper<AccountPerformanceReconciliation>;
+  AccountPerformanceReward: ResolverTypeWrapper<AccountPerformanceReward>;
+  AccountPerformanceTransaction: ResolverTypeWrapper<AccountPerformanceTransaction>;
   AccountPortfolio: ResolverTypeWrapper<AccountPortfolio>;
   AccountPortfolioPosition: ResolverTypeWrapper<AccountPortfolioPosition>;
   AccountPositionHistory: ResolverTypeWrapper<AccountPositionHistory>;
@@ -13160,6 +13409,18 @@ export type ResolversParentTypes = ResolversObject<{
   AccountParentSubnet: AccountParentSubnet;
   AccountParents: AccountParents;
   AccountPendingChildUpdate: AccountPendingChildUpdate;
+  AccountPerformance: AccountPerformance;
+  AccountPerformanceBenchmark: AccountPerformanceBenchmark;
+  AccountPerformanceCoverage: AccountPerformanceCoverage;
+  AccountPerformanceDelegated: AccountPerformanceDelegated;
+  AccountPerformanceExit: AccountPerformanceExit;
+  AccountPerformanceGain: AccountPerformanceGain;
+  AccountPerformanceGains: AccountPerformanceGains;
+  AccountPerformancePoint: AccountPerformancePoint;
+  AccountPerformancePosition: AccountPerformancePosition;
+  AccountPerformanceReconciliation: AccountPerformanceReconciliation;
+  AccountPerformanceReward: AccountPerformanceReward;
+  AccountPerformanceTransaction: AccountPerformanceTransaction;
   AccountPortfolio: AccountPortfolio;
   AccountPortfolioPosition: AccountPortfolioPosition;
   AccountPositionHistory: AccountPositionHistory;
@@ -14319,6 +14580,159 @@ export type AccountPendingChildUpdateResolvers<ContextType = GqlContext, ParentT
   entries?: Resolver<Array<ResolversTypes['AccountChildEntry']>, ParentType, ContextType>;
   kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformance'] = ResolversParentTypes['AccountPerformance']> = ResolversObject<{
+  begin?: Resolver<Maybe<ResolversTypes['AccountPerformancePoint']>, ParentType, ContextType>;
+  benchmark?: Resolver<Maybe<ResolversTypes['AccountPerformanceBenchmark']>, ParentType, ContextType>;
+  coverage?: Resolver<Maybe<ResolversTypes['AccountPerformanceCoverage']>, ParentType, ContextType>;
+  delegated_by_others?: Resolver<Maybe<ResolversTypes['AccountPerformanceDelegated']>, ParentType, ContextType>;
+  end?: Resolver<Maybe<ResolversTypes['AccountPerformancePoint']>, ParentType, ContextType>;
+  exit_estimate?: Resolver<Maybe<ResolversTypes['AccountPerformanceExit']>, ParentType, ContextType>;
+  gains?: Resolver<Maybe<ResolversTypes['AccountPerformanceGains']>, ParentType, ContextType>;
+  points?: Resolver<Array<ResolversTypes['AccountPerformancePoint']>, ParentType, ContextType>;
+  position_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  positions?: Resolver<Array<ResolversTypes['AccountPerformancePosition']>, ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  reconciliation?: Resolver<Maybe<ResolversTypes['AccountPerformanceReconciliation']>, ParentType, ContextType>;
+  reward_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  rewards?: Resolver<Array<ResolversTypes['AccountPerformanceReward']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transaction_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  transactions?: Resolver<Array<ResolversTypes['AccountPerformanceTransaction']>, ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceBenchmarkResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceBenchmark'] = ResolversParentTypes['AccountPerformanceBenchmark']> = ResolversObject<{
+  difference_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  difference_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  held_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  held_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  time_weighted_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceCoverage'] = ResolversParentTypes['AccountPerformanceCoverage']> = ResolversObject<{
+  event_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  events_through_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  from_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  oldest_pool_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  requested_from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_history_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  to?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  to_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceDelegatedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceDelegated'] = ResolversParentTypes['AccountPerformanceDelegated']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  delegated_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  hotkey_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceExitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceExit'] = ResolversParentTypes['AccountPerformanceExit']> = ResolversObject<{
+  basis?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pools_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  price_impact_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  value_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  value_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceGainResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceGain'] = ResolversParentTypes['AccountPerformanceGain']> = ResolversObject<{
+  cost_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  purchased_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  realized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  unpurchased_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  unrealized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceGainsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceGains'] = ResolversParentTypes['AccountPerformanceGains']> = ResolversObject<{
+  lot_method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  realized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  subnets?: Resolver<Array<ResolversTypes['AccountPerformanceGain']>, ParentType, ContextType>;
+  unrealized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformancePointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformancePoint'] = ResolversParentTypes['AccountPerformancePoint']> = ResolversObject<{
+  alpha_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  balance_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hhi?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  largest_netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  largest_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  root_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  subnet_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  tao_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  value_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  value_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformancePositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformancePosition'] = ResolversParentTypes['AccountPerformancePosition']> = ResolversObject<{
+  begin_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  begin_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  end_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  end_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  market_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  net_flow_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  own_hotkey?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  rewards_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  rewards_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  swap_fees_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  unattributed_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceReconciliationResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceReconciliation'] = ResolversParentTypes['AccountPerformanceReconciliation']> = ResolversObject<{
+  auto_staked_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  begin_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  deposits_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  end_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  market_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  other_credits_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  own_hotkey_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  pool_growth_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  protocol_payments_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  removed_subnets_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  residual_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  residual_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  root_claims_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stake_received_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stake_sent_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  swap_fees_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  transaction_fees_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  withdrawals_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceRewardResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceReward'] = ResolversParentTypes['AccountPerformanceReward']> = ResolversObject<{
+  alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  from_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  to?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  to_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceTransactionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceTransaction'] = ResolversParentTypes['AccountPerformanceTransaction']> = ResolversObject<{
+  alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  counterparty?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPortfolio'] = ResolversParentTypes['AccountPortfolio']> = ResolversObject<{
@@ -17948,6 +18362,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   account_locks?: Resolver<ResolversTypes['AccountLocks'], ParentType, ContextType, RequireFields<QueryAccount_LocksArgs, 'ss58'>>;
   account_multisigs?: Resolver<ResolversTypes['AccountMultisigs'], ParentType, ContextType, RequireFields<QueryAccount_MultisigsArgs, 'ss58'>>;
   account_parents?: Resolver<Maybe<ResolversTypes['AccountParents']>, ParentType, ContextType, RequireFields<QueryAccount_ParentsArgs, 'ss58'>>;
+  account_performance?: Resolver<ResolversTypes['AccountPerformance'], ParentType, ContextType, RequireFields<QueryAccount_PerformanceArgs, 'ss58'>>;
   account_portfolio?: Resolver<ResolversTypes['AccountPortfolio'], ParentType, ContextType, RequireFields<QueryAccount_PortfolioArgs, 'ss58'>>;
   account_position_history?: Resolver<ResolversTypes['AccountPositionHistory'], ParentType, ContextType, RequireFields<QueryAccount_Position_HistoryArgs, 'netuid' | 'ss58'>>;
   account_positions?: Resolver<ResolversTypes['AccountPositions'], ParentType, ContextType, RequireFields<QueryAccount_PositionsArgs, 'ss58'>>;
@@ -21326,6 +21741,18 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountParentSubnet?: AccountParentSubnetResolvers<ContextType>;
   AccountParents?: AccountParentsResolvers<ContextType>;
   AccountPendingChildUpdate?: AccountPendingChildUpdateResolvers<ContextType>;
+  AccountPerformance?: AccountPerformanceResolvers<ContextType>;
+  AccountPerformanceBenchmark?: AccountPerformanceBenchmarkResolvers<ContextType>;
+  AccountPerformanceCoverage?: AccountPerformanceCoverageResolvers<ContextType>;
+  AccountPerformanceDelegated?: AccountPerformanceDelegatedResolvers<ContextType>;
+  AccountPerformanceExit?: AccountPerformanceExitResolvers<ContextType>;
+  AccountPerformanceGain?: AccountPerformanceGainResolvers<ContextType>;
+  AccountPerformanceGains?: AccountPerformanceGainsResolvers<ContextType>;
+  AccountPerformancePoint?: AccountPerformancePointResolvers<ContextType>;
+  AccountPerformancePosition?: AccountPerformancePositionResolvers<ContextType>;
+  AccountPerformanceReconciliation?: AccountPerformanceReconciliationResolvers<ContextType>;
+  AccountPerformanceReward?: AccountPerformanceRewardResolvers<ContextType>;
+  AccountPerformanceTransaction?: AccountPerformanceTransactionResolvers<ContextType>;
   AccountPortfolio?: AccountPortfolioResolvers<ContextType>;
   AccountPortfolioPosition?: AccountPortfolioPositionResolvers<ContextType>;
   AccountPositionHistory?: AccountPositionHistoryResolvers<ContextType>;

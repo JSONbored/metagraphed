@@ -2623,6 +2623,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_account_autostake", HARNESS_SERVES_NO_ROWS],
   // The harness binds no balance history store, so it sees the decline.
   ["get_account_balance_history", HARNESS_SERVES_NO_ROWS],
+  // Nor a performance store.
+  ["get_account_performance", HARNESS_SERVES_NO_ROWS],
   // #9391: the harness binds no weight-vector store, so it sees the decline.
   ["get_subnet_weight_similarity", HARNESS_SERVES_NO_ROWS],
   // The harness binds no weight-vector store, so it sees the decline.

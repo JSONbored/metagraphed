@@ -2157,6 +2157,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "account-performance",
+    "/metagraph/accounts/{ss58}/performance.json",
+    "How and why one account's value changed over a window, from public chain records. Values the TAO balance and the account's own stake at the pool's spot price at each UTC day close and the newest block, then reconciles beginning to ending value with deposits, withdrawals, stake transfers, rewards, price change and fees. residual_tao is what the records do not explain. Includes a holding-TAO comparison, concentration over time, first-in first-out gains where the cost is known, an estimated value if sold now, and movements and rewards for export. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Served live (no static file). Mainnet only.",
+    "AccountPerformanceArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "account-locks",
     "/metagraph/accounts/{ss58}/locks.json",
     "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
@@ -4862,6 +4869,17 @@ export const API_ROUTES = [
     [{ name: "ss58", schema: { type: "string" } }],
   ),
   route(
+    "account-performance",
+    "GET",
+    "/api/v1/accounts/{ss58}/performance",
+    "/metagraph/accounts/{ss58}/performance.json",
+    "How and why one account's value changed over a window, from public chain records. Values the TAO balance and the account's own stake at the pool's spot price at each UTC day close and the newest block, then reconciles beginning to ending value with deposits, withdrawals, stake transfers, rewards, price change and fees. residual_tao is what the records do not explain. Includes a holding-TAO comparison, concentration over time, first-in first-out gains where the cost is known, an estimated value if sold now, and movements and rewards for export. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Served live (no static file). Mainnet only. Choose a window of 7d, 30d (default) or 90d.",
+    "short",
+    ["accounts", "analytics"],
+    [],
+    [{ name: "ss58", schema: { type: "string" } }],
+  ),
+  route(
     "account-root-claim",
     "GET",
     "/api/v1/accounts/{ss58}/root-claim",
@@ -6583,6 +6601,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // state.balance_days carries no network dimension: the balance pass reads
   // finney's System.Account.
   "/api/v1/accounts/{ss58}/balance/history",
+  // state.stake_shares and market.pool_samples hold finney alone.
+  "/api/v1/accounts/{ss58}/performance",
   // state.storage_values and the chain-detail event stream are the finney
   // lane's: no network column.
   "/api/v1/accounts/{ss58}/autostake",
@@ -7613,6 +7633,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "gamma-spends": "Fetch the chain's gamma spend totals",
   "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-balance-history": "Fetch one account's balance by day",
+  "account-performance": "Read how one account's value changed",
   "account-locks": "Fetch account locks, Lending collateral and positions",
   "account-autostake": "Fetch one account's autostake destinations and payouts",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",

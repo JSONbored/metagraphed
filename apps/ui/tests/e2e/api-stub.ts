@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import { buildValidatorOperatorDirectory } from "../../../../src/validator-operator-directory.ts";
 import { HAR_DIR, DATED_ENDPOINT_PATTERNS } from "./har-path.ts";
 import { matchedCatalogFixture } from "./catalog-fixture.ts";
+import { measured } from "./fixtures/account-performance.ts";
 
 const port = Number(process.argv[2] ?? 8081);
 // `--record` fills gaps from live production and writes them to the
@@ -642,6 +643,14 @@ const server = createServer((req, res) => {
   }
   if (!recording && url.pathname === `/api/v1/accounts/${locksAccount}/locks`) {
     serve(accountLocksFixture);
+    return;
+  }
+  if (!recording && url.pathname === `/api/v1/accounts/${measured.ss58}/performance`) {
+    serve({
+      status: 200,
+      contentType: "application/json",
+      body: Buffer.from(JSON.stringify({ ok: true, data: measured })),
+    });
     return;
   }
 

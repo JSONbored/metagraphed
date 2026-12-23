@@ -441,6 +441,7 @@ import {
   handleSubnetWeightMatrix,
   handleAccountLocks,
   handleAccountBalanceHistory,
+  handleAccountPerformance,
   handleAccountAutostake,
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
@@ -938,6 +939,7 @@ import {
   ACCOUNT_LOCKS_PATH_PATTERN,
   ACCOUNT_AUTOSTAKE_PATH_PATTERN,
   ACCOUNT_BALANCE_HISTORY_PATH_PATTERN,
+  ACCOUNT_PERFORMANCE_PATH_PATTERN,
   PENDING_COLDKEY_SWAPS_PATH,
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
   ACCOUNT_PROXIES_PATH_PATTERN,
@@ -8472,6 +8474,18 @@ async function dispatchRequest(
         resolved.url,
       );
     }
+    const accountPerformanceMatch = ACCOUNT_PERFORMANCE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountPerformanceMatch) {
+      // Below the checksum guard and the account gate, as the balance history.
+      return handleAccountPerformance(
+        request,
+        env,
+        accountPerformanceMatch[1],
+        resolved.url,
+      );
+    }
     // Account entity routes (#1347): computed live from the account_events +
     // neurons store tiers. More-specific paths first (each pattern is anchored).
     const accountHistoryMatch = ACCOUNT_HISTORY_PATH_PATTERN.exec(
@@ -9081,6 +9095,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ACCOUNT_AUTOSTAKE_PATH_PATTERN.test(pathname) ||
     // state.balance_days carries no network dimension.
     ACCOUNT_BALANCE_HISTORY_PATH_PATTERN.test(pathname) ||
+    // state.stake_shares carries no network dimension either.
+    ACCOUNT_PERFORMANCE_PATH_PATTERN.test(pathname) ||
     // The chain core holds finney's chain alone.
     pathname === EVM_TRANSACTIONS_PATH ||
     EVM_TRANSACTION_PATH_PATTERN.test(pathname) ||

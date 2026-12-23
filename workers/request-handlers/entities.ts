@@ -159,6 +159,7 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "../../src/account-balance-history.ts";
+import { loadAccountPerformance } from "../../src/chain-core-account-performance.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -3462,6 +3463,35 @@ export async function handleAccountBalanceHistory(
     "short",
   );
   return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/accounts/{ss58}/performance: how and why one account's value
+// changed over the window. An answer that could not be measured carries its
+// reason and is marked as a tier fallback.
+export async function handleAccountPerformance(
+  request: Request,
+  env: Env,
+  ss58: string,
+  url: URL,
+) {
+  const data = await loadAccountPerformance(env, ss58, {
+    window: routeValue<string>(url, "window"),
+  });
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/performance.json`,
+        data.end?.at ?? null,
+      ),
+    },
+    "short",
+  );
+  return data.status === "measured"
+    ? response
+    : markDataApiTierFallbackResponse(response);
 }
 
 // GET /api/v1/accounts/pending-coldkey-swaps (#13166): every in-flight v2

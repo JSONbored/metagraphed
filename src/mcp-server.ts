@@ -1538,6 +1538,10 @@ import {
   GetAccountBalanceHistoryOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-balance-history.ts";
 import {
+  GetAccountPerformanceInputSchema,
+  GetAccountPerformanceOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-performance.ts";
+import {
   GetPendingColdkeySwapsInputSchema,
   GetPendingColdkeySwapsOutputSchema,
 } from "../schemas-src/mcp-tools/get-pending-coldkey-swaps.ts";
@@ -1768,6 +1772,7 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "./account-balance-history.ts";
+import { loadAccountPerformance } from "./chain-core-account-performance.ts";
 import {
   buildAlphaPoolHistory,
   buildAlphaPoolHolders,
@@ -2103,6 +2108,8 @@ import {
 } from "./route-limits.ts";
 import {
   BALANCE_HISTORY_WINDOWS,
+  DEFAULT_PERFORMANCE_WINDOW,
+  PERFORMANCE_WINDOWS,
   DEFAULT_BALANCE_HISTORY_WINDOW,
 } from "./route-limits.ts";
 import {
@@ -10182,6 +10189,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_account_performance",
+    title: "Explain how an account's value changed",
+    description:
+      "Reconcile one account's beginning and ending value over 7d, 30d " +
+      "(default) or 90d with deposits, withdrawals, stake transfers, " +
+      "rewards, price change and fees. residual_tao is what the records do " +
+      "not explain. Also returns a holding-TAO comparison, concentration " +
+      "over time, first-in first-out gains where the cost is known, an " +
+      "estimated value if sold now, positions by validator and subnet, " +
+      "movements and rewards. Stake others delegated is reported apart. " +
+      "coverage gives the measured blocks. A figure without enough evidence " +
+      "is null with a reason. Mainnet only. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/performance.",
+    inputSchema: inputJsonSchema(GetAccountPerformanceInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountPerformanceInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const ss58 = requireSs58(args);
+      return loadAccountPerformance(ctx.env, ss58, {
+        window:
+          optionalEnum(args, "window", [...PERFORMANCE_WINDOWS]) ??
+          DEFAULT_PERFORMANCE_WINDOW,
+      });
+    },
+  },
+  {
     name: "get_pending_coldkey_swaps",
     title: "List every in-flight coldkey-swap announcement",
     description:
@@ -17695,6 +17729,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAccountAutostakeOutputSchema),
   get_account_balance_history: () =>
     outputJsonSchema(GetAccountBalanceHistoryOutputSchema),
+  get_account_performance: () =>
+    outputJsonSchema(GetAccountPerformanceOutputSchema),
   list_evm_transactions: () =>
     outputJsonSchema(ListEvmTransactionsOutputSchema),
   get_evm_transaction: () => outputJsonSchema(GetEvmTransactionOutputSchema),

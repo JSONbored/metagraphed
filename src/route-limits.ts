@@ -413,6 +413,24 @@ export const BALANCE_HISTORY_WINDOWS = Object.keys(BALANCE_HISTORY_WINDOW_DAYS);
 export const DEFAULT_BALANCE_HISTORY_WINDOW = "90d";
 
 /**
+ * `/api/v1/accounts/{ss58}/performance` -- one account valued at UTC day
+ * closes. A mark costs one probe a position and one epoch row a subnet, so the
+ * longest window steps three days: every window reads at most 32 marks.
+ */
+export const PERFORMANCE_WINDOW_DAYS: Record<string, number> = {
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
+};
+export const PERFORMANCE_STEP_DAYS: Record<string, number> = {
+  "7d": 1,
+  "30d": 1,
+  "90d": 3,
+};
+export const PERFORMANCE_WINDOWS = Object.keys(PERFORMANCE_WINDOW_DAYS);
+export const DEFAULT_PERFORMANCE_WINDOW = "30d";
+
+/**
  * `list_candidates` (MCP) -- the network-wide candidate-surface catalog.
  *
  * The DEFAULT that used to live here is MCP_LIST_LIMIT_DEFAULT below now: the

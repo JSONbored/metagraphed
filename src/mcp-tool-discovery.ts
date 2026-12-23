@@ -229,6 +229,10 @@ const TASK_VOCABULARY = new Map([
     "wallet open short long buy lending positions root collateral",
   ],
   ["get_account_funding", "wallet funded origin source"],
+  [
+    "get_account_performance",
+    "wallet portfolio performance profit loss gains cash flows returns explain",
+  ],
   ["get_runtime", "runtime version block chain"],
   ["get_extrinsic", "transaction receipt hash status"],
   ["get_account_balance_history", "wallet balance changes history"],

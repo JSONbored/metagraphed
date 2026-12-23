@@ -1767,6 +1767,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Recorded UTC balance changes in TAO and exact rao. Pass next_before as before for earlier observations. A carried value retains its original source_day and block. The table start does not certify continuous coverage. Mirrors GET /api/v1/accounts/{ss58}/balance/history.",
   },
   {
+    field: "account_performance",
+    operation: "account-performance",
+    returns: "AccountPerformance!",
+    description:
+      "How and why one account's value changed over 7d, 30d (default) or 90d, reconciled from beginning to ending value with the unexplained residual shown. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Mirrors GET /api/v1/accounts/{ss58}/performance.",
+  },
+  {
     field: "account_funding",
     operation: "account-funding",
     returns: "AccountFunding!",
