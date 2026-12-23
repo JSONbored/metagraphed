@@ -59,7 +59,7 @@ export const ALLOWED_PHRASES: string[] = [
   // no store: the published method numbers its signals C1-C3 and D1-D4.
   "D1 miner incentive with burn UIDs excluded",
   // The insider score's weight for that same signal id.
-  "self-dealing 30 (D1 12",
+  "self-dealing 40 (D1 11",
 ];
 
 /** The artifacts whose every string is consumer-facing text. */

@@ -335,7 +335,7 @@ describe("the REST handler and router", () => {
     );
     assert.equal(res.status, 200);
     const data = ((await res.json()) as Row).data as Row;
-    assert.equal((data.factors as Row[]).length, 13);
+    assert.equal((data.factors as Row[]).length, 14);
   });
 
   test("a spent data budget is a 429 before any read", async () => {
@@ -412,6 +412,6 @@ describe("the MCP mirror", () => {
     const body = (await res.json()) as Row;
     const data = (body.result as Row).structuredContent as Row;
     assert.equal(data.method, "insider-v2");
-    assert.equal(data.coverage, 0.34);
+    assert.equal(data.coverage, 0.31);
   });
 });

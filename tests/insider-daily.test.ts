@@ -319,7 +319,7 @@ describe("the lane", () => {
     ).rows;
     assert.equal(Number(row!.subnet_age_days), 138);
     const point = buildInsiderScoreHistory([row!], 1).points[0]!;
-    assert.equal(point.coverage, 0.34);
+    assert.equal(point.coverage, 0.31);
     assert.equal(point.score, null);
     assert.equal(point.values.C1, 1);
   });

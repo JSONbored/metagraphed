@@ -30,7 +30,11 @@ import { encodeAccountId32 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
 
 const key = (n: number) =>
-  encodeAccountId32(Array<number>(30).fill(0).concat(n >> 8, n & 255))!;
+  encodeAccountId32(
+    Array<number>(30)
+      .fill(0)
+      .concat(n >> 8, n & 255),
+  )!;
 const OWNER = 1;
 const OWNER_HOTKEY = 2;
 const FUNDER = 3;
@@ -241,9 +245,11 @@ describe("subnets that share a step and not the whole", () => {
     }));
     const inputs = read(
       head,
-      crowd.slice(0, 56).map((entrant, i) =>
-        miner(entrant.uid, entrant.account, i === 0 ? 27 : 1, true),
-      ),
+      crowd
+        .slice(0, 56)
+        .map((entrant, i) =>
+          miner(entrant.uid, entrant.account, i === 0 ? 27 : 1, true),
+        ),
       crowd,
       (account) => 200 + (account - 100),
     );
@@ -410,7 +416,12 @@ test("many changes and many groups read each registrant and neuron once", () => 
   // Every registrant, every paid neuron of each day, then the newest day's.
   assert.equal(grouped, 900 + 30 * 1_000 + 1_000);
   assert.equal(
-    preparedEntry(inputs, [minBurn(9_000_000)], () => null, () => 1),
+    preparedEntry(
+      inputs,
+      [minBurn(9_000_000)],
+      () => null,
+      () => 1,
+    ),
     null,
   );
 });
