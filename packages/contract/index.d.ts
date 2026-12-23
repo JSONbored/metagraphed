@@ -11975,6 +11975,7 @@ export interface components {
         DelegationSubnet: {
             /** @description Change in the alpha spot price in TAO. A fraction, 0.01 meaning 1%. */
             alpha_price_return: number | null;
+            /** @description The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet. */
             end: components["schemas"]["DelegationMark"];
             netuid: number;
             registered_at_block: number;
@@ -14395,7 +14396,7 @@ export interface components {
             days_ago: number;
             epoch_block: number;
             eth_block: number | null;
-            /** @description AlphaSharePoolEpoch at this block. Null without census evidence. */
+            /** @description AlphaSharePoolEpoch at this block, the pool's count of resets, from the census there or from an equal one before and after it. Null without that evidence. */
             generation: string | null;
             rao_per_alpha: string | null;
             shares: string | null;
