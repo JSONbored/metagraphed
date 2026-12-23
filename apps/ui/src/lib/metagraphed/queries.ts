@@ -8274,6 +8274,28 @@ export const poolPerformanceQuery = (netuid: number, hotkey: string, block: numb
     retry: 0,
   });
 
+export type ReturnWindow = ApiSchema<"DelegationReturnsArtifact">["window"];
+/** One subnet's validators, or one hotkey's subnets, over the same window. */
+export type ReturnsSubject = { netuid: number } | { hotkey: string };
+
+export const delegationReturnsQuery = (subject: ReturnsSubject, window: ReturnWindow) =>
+  queryOptions({
+    queryKey: k("delegation-returns", subject, window),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<ApiSchema<"DelegationReturnsArtifact">>(
+        "/api/v1/chain/delegation-returns",
+        { signal, params: { ...subject, window } },
+      );
+      const data = res.data;
+      // A null count is the API's unavailable read, not an empty comparison.
+      if (data?.window !== window || typeof data.count !== "number" || !Array.isArray(data.returns))
+        throw new Error("Delegation returns are unavailable");
+      return data;
+    },
+    staleTime: STALE_MED,
+    retry: 0,
+  });
+
 export const alphaPoolHistoryQuery = (netuid: number, hotkey: string, before: number | null) =>
   queryOptions({
     queryKey: k("alpha-pool-history", netuid, hotkey, before),

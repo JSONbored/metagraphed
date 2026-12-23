@@ -24,6 +24,7 @@ import { CopyLinkButton } from "@/components/metagraphed/copy-link-button";
 import { ErrorState } from "@/components/metagraphed/states";
 import { StakeUnstakeLauncher } from "@/components/metagraphed/stake-unstake-launcher";
 import { BasketSection } from "@/components/metagraphed/validator-detail/basket";
+import { DelegationReturns } from "@/components/metagraphed/delegation-returns";
 import { ValidatorPerformance } from "@/components/metagraphed/pool-performance";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -293,6 +294,7 @@ export function ValidatorDetailPage() {
                 hotkey={hotkey}
                 netuids={memberships.map((row) => row.netuid)}
               />
+              <DelegationReturns key={`returns-${hotkey}`} subject={{ hotkey }} />
               <DataTable
                 rows={memberships}
                 columns={membershipColumns}

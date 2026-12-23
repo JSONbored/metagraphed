@@ -114,6 +114,7 @@ import {
 import { loadAxonRemovals } from "../../src/axon-removals-loader.ts";
 import { buildChainRegistrations } from "../../src/chain-registrations.ts";
 import { buildChainDeregistrations } from "../../src/chain-deregistrations.ts";
+import { delegationReturns } from "../../src/delegation-returns.ts";
 import { subnetChanges } from "../../src/subnet-changes.ts";
 import {
   buildChainSubnetLifecycle,
@@ -2111,6 +2112,46 @@ export async function handleChainSubnetChanges(
         },
         "short",
       );
+    },
+  );
+}
+
+// GET /api/v1/chain/delegation-returns: constant-share returns by validator
+// or by subnet, from the shared read in src/delegation-returns.ts. No store or
+// a failed read answers a null count, marked so it is not cached as a reading.
+export async function handleDelegationReturns(
+  request: Request,
+  env: Env,
+  url: URL,
+  ctx: EdgeCacheCtx = {},
+): Promise<Response> {
+  const cacheRequest =
+    request.method === "HEAD"
+      ? new Request(request, { method: "GET" })
+      : request;
+  return withEdgeCache(
+    cacheRequest,
+    ctx,
+    env,
+    edgeCacheScope("delegation-returns", DEFAULT_CHAIN_NETWORK),
+    async () => {
+      const result = await delegationReturns(env, routeQuery(url));
+      if (result.error) return analyticsQueryError(result.error);
+      const response = await envelopeResponse(
+        cacheRequest,
+        {
+          data: result.data,
+          meta: await analyticsMeta(
+            env,
+            "/metagraph/chain/delegation-returns.json",
+            result.data.captured_at,
+          ),
+        },
+        "short",
+      );
+      return result.available
+        ? response
+        : markDataApiTierFallbackResponse(response);
     },
   );
 }

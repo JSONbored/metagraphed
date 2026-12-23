@@ -40,12 +40,12 @@ function growth(start: PoolSample, end: PoolSample) {
   return Number(final - initial) / Number(initial);
 }
 
-function priceChange(first: string | null, last: string | null) {
+export function priceChange(first: string | null, last: string | null) {
   if (Number(first) <= 0 || last === null) return null;
   return (Number(last) - Number(first)) / Number(first);
 }
 
-function compound(left: number | null, right: number | null) {
+export function compound(left: number | null, right: number | null) {
   if (left === null || right === null) return null;
   return left + right + left * right;
 }
@@ -80,9 +80,12 @@ function dailyRisk(series: PoolSample[]) {
   };
 }
 
-export function poolPerformance(read: PerformanceRead) {
+export function poolPerformance(
+  read: PerformanceRead,
+  periods: readonly number[] = [1, 7, 30, 90],
+) {
   const { registered_at_block, samples } = read;
-  const windows = [1, 7, 30, 90].map((days) => {
+  const windows = periods.map((days) => {
     const series = samples.filter((s) => s.days_ago <= days).reverse();
     const start = series[0]!;
     const end = series.at(-1)!;

@@ -102,6 +102,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["get_crowdloan", "governance"],
   ["get_deregistration_ranking", "subnets"],
   ["get_deregistration_ranking_history", "subnets"],
+  ["get_delegation_returns", "economics"],
   ["get_domain_summary", "registry"],
   ["get_economics", "economics"],
   ["get_economics_trends", "economics"],

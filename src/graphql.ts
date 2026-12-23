@@ -337,6 +337,7 @@ import {
 } from "./chain-prometheus.ts";
 import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
+import { delegationReturns } from "./delegation-returns.ts";
 import { subnetChanges } from "./subnet-changes.ts";
 import {
   buildChainSubnetLifecycle,
@@ -1060,6 +1061,7 @@ import type {
   QuerySubnet_HyperparametersArgs,
   QueryAlpha_Pool_HistoryArgs,
   QueryChain_Subnet_ChangesArgs,
+  QueryDelegation_ReturnsArgs,
   QueryChain_Subnet_LifecycleArgs,
   QuerySubnet_LifecycleArgs,
   QuerySubnet_Hyperparameters_HistoryArgs,
@@ -2638,6 +2640,15 @@ const rootValue = {
       await loadSubnetOwnerLinks(context.env, netuid),
       netuid,
     );
+  },
+
+  async delegation_returns(
+    args: QueryDelegation_ReturnsArgs,
+    context: GqlContext,
+  ) {
+    const result = await delegationReturns(context.env, args);
+    if (result.error) throw routeInputError(result.error.message);
+    return result.data;
   },
 
   async chain_subnet_changes(

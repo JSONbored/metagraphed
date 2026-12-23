@@ -13,6 +13,7 @@
 // is never rounded through a float.
 
 import type { PerformanceRead } from "./alpha-pool-performance.ts";
+import type { DelegationQuery, DelegationRead } from "./delegation-returns.ts";
 
 /** One hotkey's pool on a subnet at the newest epoch row. */
 export interface AlphaPoolRow {
@@ -113,6 +114,13 @@ export interface AlphaPoolsStore {
     hotkey: string,
     query?: AlphaPoolHistoryQuery,
   ): Promise<AlphaPoolHistoryRead | null>;
+  /** The epochs a set of days' returns are measured between, for one subnet,
+   * one SS58 hotkey, or every current registration. The echoed hotkey is hex,
+   * as the epochs' pools are. Optional: a store without the market reader has
+   * no prices to value them at. */
+  returns?(
+    query: DelegationQuery,
+  ): Promise<{ hotkey: string | null; epochs: DelegationRead }>;
 }
 
 const METHODS = ["pools", "holders", "history"] as const;

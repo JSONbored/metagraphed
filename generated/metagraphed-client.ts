@@ -961,6 +961,8 @@ export const QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__LENS = ["emission","stake",
 export const QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__ORDER = ["asc","desc"] as const;
 /** /api/v1/chain/concentration/subnets `sort`. */
 export const QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__SORT = ["nakamoto_coefficient","gini","holders","top_1pct_share","total","netuid"] as const;
+/** /api/v1/chain/delegation-returns `window`. */
+export const QUERY_ENUM_CHAIN_DELEGATION_RETURNS__WINDOW = ["1d","7d","30d","90d"] as const;
 /** /api/v1/chain/deregistrations `format`. */
 export const QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT = ["json","csv"] as const;
 /** /api/v1/chain/deregistrations `window`. */
@@ -1865,6 +1867,9 @@ export const QUERY_PARAMETER_ENUMS = {
     "lens": QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__LENS,
     "order": QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__ORDER,
     "sort": QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__SORT,
+  },
+  "/api/v1/chain/delegation-returns": {
+    "window": QUERY_ENUM_CHAIN_DELEGATION_RETURNS__WINDOW,
   },
   "/api/v1/chain/deregistrations": {
     "format": QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT,

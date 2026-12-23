@@ -721,6 +721,15 @@ import {
 } from "../schemas-src/mcp-tools/get-chain-subnet-changes.ts";
 import { CHANGE_LIMIT, CHANGE_MAX, subnetChanges } from "./subnet-changes.ts";
 import {
+  GetDelegationReturnsInputSchema,
+  GetDelegationReturnsOutputSchema,
+} from "../schemas-src/mcp-tools/get-delegation-returns.ts";
+import {
+  DEFAULT_RETURN_WINDOW,
+  delegationReturns,
+  RETURN_WINDOW_DAYS,
+} from "./delegation-returns.ts";
+import {
   GetChainSubnetLifecycleInputSchema,
   GetChainSubnetLifecycleOutputSchema,
   GetSubnetLifecycleInputSchema,
@@ -3275,6 +3284,22 @@ function toolError(code: string, message: string) {
   error.toolError = true;
   error.code = code;
   return error;
+}
+
+/** A tool's arguments through its own published schema, or a tool error naming
+ * the first one refused. An explicit null is an argument left out. */
+function parseToolInput<T extends z.ZodType>(schema: T, args: Row) {
+  const parsed = schema.safeParse(
+    Object.fromEntries(
+      Object.entries(args).filter(([, value]) => value !== null),
+    ),
+  );
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0]!;
+  throw toolError(
+    "invalid_params",
+    `${issue.path.join(".")}: ${issue.message}`,
+  );
 }
 
 /**
@@ -11989,6 +12014,30 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_delegation_returns",
+    title: "Compare delegation returns by validator or subnet",
+    description:
+      "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. For one pool's daily observations use get_alpha_pool_history with include_performance. For a current exit estimate use get_swap_quote. Mirrors GET /api/v1/chain/delegation-returns.",
+    inputSchema: inputJsonSchema(GetDelegationReturnsInputSchema),
+    async handler(
+      args: z.infer<typeof GetDelegationReturnsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const input = parseToolInput(GetDelegationReturnsInputSchema, {
+        ...args,
+        window: requireWindowArgument(
+          args,
+          RETURN_WINDOW_DAYS,
+          DEFAULT_RETURN_WINDOW,
+        ),
+      });
+      await requireDataTierRateLimit(ctx);
+      const result = await delegationReturns(ctx.env, input);
+      if (result.error) throw toolError("invalid_params", result.error.message);
+      return result.data;
+    },
+  },
+  {
     name: "get_chain_subnet_changes",
     title: "Get subnet changes across Finney",
     description:
@@ -11998,18 +12047,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetChainSubnetChangesInputSchema>,
       ctx: McpCtx,
     ) {
-      const parsed = GetChainSubnetChangesInputSchema.safeParse({
-        ...args,
-        limit: clampToolLimit(args.limit, CHANGE_LIMIT, CHANGE_MAX),
-      });
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0]!;
-        throw toolError(
-          "invalid_params",
-          `${issue.path.join(".")}: ${issue.message}`,
-        );
-      }
-      const result = await subnetChanges(ctx.env, parsed.data);
+      const result = await subnetChanges(
+        ctx.env,
+        parseToolInput(GetChainSubnetChangesInputSchema, {
+          ...args,
+          limit: clampToolLimit(args.limit, CHANGE_LIMIT, CHANGE_MAX),
+        }),
+      );
       if (result.error) throw toolError("invalid_params", result.error.message);
       return result.data;
     },
@@ -17605,6 +17649,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_subnet_hyperparams: () =>
     outputJsonSchema(GetSubnetHyperparamsOutputSchema),
   get_subnet_lifecycle: () => outputJsonSchema(GetSubnetLifecycleOutputSchema),
+  get_delegation_returns: () =>
+    outputJsonSchema(GetDelegationReturnsOutputSchema),
   get_chain_subnet_changes: () =>
     outputJsonSchema(GetChainSubnetChangesOutputSchema),
   get_chain_subnet_lifecycle: () =>

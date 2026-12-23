@@ -1256,6 +1256,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "chain-delegation-returns",
+      "path": "/metagraph/chain/delegation-returns.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/DelegationReturnsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-subnet-lifecycle",
       "path": "/metagraph/chain/subnet-lifecycle.json",
       "retirement": null,
@@ -3101,7 +3110,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 239,
+    "mainnet_only_route_count": 240,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -10445,6 +10454,52 @@
             "minimum": 1,
             "type": "integer",
             "x-serving-bound": true
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/chain/delegation-returns.json",
+      "cache": "short",
+      "description": "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
+      "id": "chain-delegation-returns",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/delegation-returns",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "name": "netuid",
+          "schema": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "description": "One validator's SS58 hotkey. Without netuid, every subnet where it holds a pool.",
+          "name": "hotkey",
+          "schema": {
+            "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "window",
+          "schema": {
+            "default": "7d",
+            "enum": [
+              "1d",
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
           }
         }
       ]

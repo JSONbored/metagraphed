@@ -133,7 +133,8 @@ describe("checkQueryArguments", () => {
     // Pruning order, daily rank and issuance mirror their three routes.
     // account_funding takes the Finney address.
     // subnet_owner_cut takes the netuid path argument.
-    assert.equal(report.exact, 254);
+    // delegation_returns takes the netuid, hotkey and window its route does.
+    assert.equal(report.exact, 255);
     assert.equal(report.skipped, 0);
   });
 

@@ -86,6 +86,11 @@ type Query {
   chain_subnet_changes(netuid: Int, kind: String, from_block: Int, to_block: Int, since: String, until: String, cursor: String, limit: Int): ChainSubnetChanges!
 
   """
+  Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns.
+  """
+  delegation_returns(netuid: Int, hotkey: String, window: String): DelegationReturns!
+
+  """
   Every subnet's registrations and deregistrations across the network, newest first. window is 7d|30d|90d|1y|all and defaults to all, because a subnet changes state a handful of times in its lifetime. Mirrors GET /api/v1/chain/subnet-lifecycle.
   """
   chain_subnet_lifecycle(window: String, limit: Int): ChainSubnetLifecycle!
@@ -2134,6 +2139,168 @@ type ChainSubnetChange {
   """
   changes: [SubnetTimelineChange!]!
   netuid: Int!
+}
+
+"""
+Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. With neither, no returns and every subnet's aggregate.
+"""
+type DelegationReturns {
+  schema_version: Int!
+  window: String!
+  window_days: Int!
+  netuid: Int
+  hotkey: String
+
+  """Newest finalized subnet epoch in this response."""
+  observed_block: Int
+  captured_at: String
+
+  """
+  daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for a read across subnets.
+  """
+  sampling: String!
+
+  """
+  Returns in this response. Zero without netuid and hotkey, when subnets carries the comparison. Null when the read is unavailable.
+  """
+  count: Int
+  subnets: [DelegationSubnet!]!
+  returns: [DelegationReturn!]!
+}
+
+"""The bounds and prices every return on one subnet shares."""
+type DelegationSubnet {
+  netuid: Int!
+  registered_at_block: Int!
+
+  """
+  The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid.
+  """
+  start: DelegationMark
+  end: DelegationMark!
+
+  """Subnet epochs read for this window."""
+  samples_observed: Int!
+
+  """Change in the alpha spot price in TAO. A fraction, 0.01 meaning 1%."""
+  alpha_price_return: Float
+
+  """Change in USD per TAO. A fraction, 0.01 meaning 1%."""
+  tao_usd_return: Float
+
+  """Null when one hotkey was asked for."""
+  validators: SubnetDelegationReturn
+}
+
+"""
+One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price.
+"""
+type DelegationMark {
+  days_ago: Int!
+  block_number: Int!
+  epoch_block: Int!
+  captured_at: String!
+  spot_block: Int
+  spot_at: String
+  rao_per_alpha: String
+  eth_block: Int
+  usd_at: String
+  usd_per_tao: String
+}
+
+"""
+How the validators' returns aggregate to their subnet. A validator that lost its permit during the window is not in it.
+"""
+type SubnetDelegationReturn {
+  """Hotkeys holding a validator permit on the subnet now."""
+  validators: Int!
+  validators_measured: Int!
+
+  """
+  Alpha now in the measured validators' pools over the alpha in every permitted validator's pool.
+  """
+  alpha_coverage: Float
+
+  """
+  Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window. A fraction, 0.01 meaning 1%.
+  """
+  alpha_return: Float
+
+  """
+  Median alpha return of the measured validators. A fraction, 0.01 meaning 1%.
+  """
+  median_alpha_return: Float
+
+  """
+  alpha_return compounded with alpha_price_return. A fraction, 0.01 meaning 1%.
+  """
+  tao_return: Float
+
+  """
+  tao_return compounded with tao_usd_return. A fraction, 0.01 meaning 1%.
+  """
+  usd_return: Float
+}
+
+"""
+One pool's constant-share return at spot prices. It excludes exit fees and slippage and is not a wallet's realized gain.
+"""
+type DelegationReturn {
+  netuid: Int!
+  hotkey: String!
+
+  """
+  Whether the hotkey holds a validator permit now. Null when the subnet's permits are not recorded.
+  """
+  validator_permit: Boolean
+
+  """Pool alpha at the start, u64 alpha atomic units as decimal text."""
+  start_alpha: String
+
+  """Pool shares at the start, an exact decimal."""
+  start_shares: String
+
+  """Pool alpha at the end, u64 alpha atomic units as decimal text."""
+  end_alpha: String
+
+  """Pool shares at the end, an exact decimal."""
+  end_shares: String
+
+  """
+  Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it. A fraction, 0.01 meaning 1%.
+  """
+  alpha_return: Float
+
+  """
+  alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO. A fraction, 0.01 meaning 1%.
+  """
+  tao_return: Float
+
+  """tao_return compounded with USD per TAO. A fraction, 0.01 meaning 1%."""
+  usd_return: Float
+
+  """
+  usd_return less the USD return of holding TAO. A fraction, 0.01 meaning 1%.
+  """
+  excess_usd_return: Float
+  daily_tao_risk: PoolDailyRisk
+
+  """Observations in the window that hold this pool."""
+  samples_observed: Int!
+
+  """
+  Why a figure is null: missing_start, registration_unconfirmed, empty_or_absent_pool, generation_unknown, generation_changed, spot_unavailable, usd_unavailable, insufficient_daily_marks or daily_marks_not_read.
+  """
+  reasons: [String!]!
+}
+
+"""
+Sampled constant-share TAO value. Maximum peak-to-trough loss as a nonpositive fraction, population standard deviation of daily simple returns and root mean square of their negative parts. No annualization. Requires all daily marks and at least two returns.
+"""
+type PoolDailyRisk {
+  max_drawdown: Float!
+  volatility: Float!
+  downside_deviation: Float!
 }
 
 type ChainSubnetLifecycle {
@@ -4291,15 +4458,6 @@ type PoolReturnWindow {
   excess_usd_return: Float
   daily_tao_risk: PoolDailyRisk
   reasons: [String!]!
-}
-
-"""
-Sampled constant-share TAO value. Maximum peak-to-trough loss as a nonpositive fraction, population standard deviation of daily simple returns and root mean square of their negative parts. No annualization. Requires all daily marks and at least two returns.
-"""
-type PoolDailyRisk {
-  max_drawdown: Float!
-  volatility: Float!
-  downside_deviation: Float!
 }
 
 """
