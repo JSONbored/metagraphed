@@ -235,7 +235,9 @@ describe("a page filtered by pallet or method", () => {
       toPositionalPlaceholders(
         `SELECT ${CHAIN_EVENT_COLUMNS} FROM chain.chain_event_rows WHERE network_id = 'finney' ` +
           "AND block_number <= ? AND block_number >= ? " +
-          (cursor === null ? "" : "AND (block_number < ? OR event_index < ?) ") +
+          (cursor === null
+            ? ""
+            : "AND (block_number < ? OR event_index < ?) ") +
           names.map(([column]) => `AND ${column} = ? `).join("") +
           "ORDER BY block_number DESC, event_index DESC LIMIT ?",
       ),
