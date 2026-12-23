@@ -146,6 +146,9 @@ describe("data-api's bundle boundary", () => {
     "src/network-parameters.ts",
     "src/chain-rpc.ts",
     "src/chain-rpc-admission.ts",
+    "src/subnet-screen.ts",
+    "src/db/subnet-screen.ts",
+    "workers/request-handlers/subnet-screener.ts",
     "src/graphql.ts",
     "generated/graphql/schema.ts",
     "workers/api.ts",
@@ -611,11 +614,27 @@ describe("data-api's bundle boundary", () => {
     // in src/state-sync-store.ts (+2,068) and 74 fewer in workers/data-api.ts.
     // The writer (src/db/state-history.ts) stays out, behind the store. The
     // ceiling rises by the same 22,096.
+    // A filtered chain-events page resolves its event kinds to ids before it
+    // reads them (#14468): +2,470 source bytes, the two statements in
+    // src/chain-core-read.ts (+1,667) and their caller in
+    // src/chain-core-detail.ts (+803), no new module. The ceiling rises by the
+    // same 2,470.
+    // A moved lending position names its accounts (#14471): +464 source bytes
+    // in src/chain-event-args.ts, no new module. The ceiling rises by the same
+    // 464.
+    // The subnet screener (#14423): its names and bounds in
+    // src/subnet-screen-limits.ts (+2,499, one new module with no imports of
+    // its own) and the route's declarations in src/contracts.ts,
+    // schemas-src/route-queries.ts, src/csv-route-examples.ts and
+    // src/artifact-storage.ts, with the risk helper it shares in
+    // src/alpha-pool-performance.ts (+4,224). The screen, its reads and its
+    // handler stay out, and are named above. The ceiling rises by the same
+    // 6,723.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_292_566,
+      firstParty < 5_302_223,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

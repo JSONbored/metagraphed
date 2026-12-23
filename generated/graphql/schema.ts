@@ -86,6 +86,11 @@ type Query {
   chain_subnet_changes(netuid: Int, kind: String, from_block: Int, to_block: Int, since: String, until: String, cursor: String, limit: Int): ChainSubnetChanges!
 
   """
+  Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Mirrors GET /api/v1/chain/subnet-screener.
+  """
+  subnet_screener(window: String, exit_tao: Float, netuids: String, filter: String, sort: String, order: String, limit: Int, cursor: String): SubnetScreener!
+
+  """
   Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns.
   """
   delegation_returns(netuid: Int, hotkey: String, window: String): DelegationReturns!
@@ -2285,6 +2290,270 @@ type ChainSubnetChange {
   """
   changes: [SubnetTimelineChange!]!
   netuid: Int!
+}
+
+"""
+Active Finney subnets matching the filters. A null metric matches no filter and sorts last in both directions. Ties are in netuid order.
+"""
+type SubnetScreener {
+  schema_version: Int!
+  window: String!
+  window_days: Int!
+  exit_tao: Float!
+
+  """Newest pool sample. Null when the read is unavailable."""
+  observed_block: Int
+  captured_at: String
+
+  """Start of the whole hours net_flow_tao sums."""
+  flow_from: String
+
+  """End of the whole hours net_flow_tao sums."""
+  flow_until: String
+
+  """Block the deregistration order and immunity were read at."""
+  deregistration_block: Int
+
+  """
+  When the registry rows behind names and repository activity were built.
+  """
+  registry_generated_at: String
+
+  """When the last endpoint probe finished."""
+  health_observed_at: String
+  sort: String!
+  order: String!
+  limit: Int!
+  filters: [ScreenFilter!]!
+
+  """Every active non-root registration, before any filter."""
+  network_count: Int
+
+  """Subnets matching every filter, across all pages."""
+  total: Int
+
+  """Subnets on this page."""
+  count: Int
+  next_cursor: String
+  subnets: [ScreenedSubnet!]!
+}
+
+"""One applied filter and what it alone matches."""
+type ScreenFilter {
+  metric: String!
+  op: String!
+  value: Float!
+  matched: Int!
+
+  """Subnets this filter excludes because the metric is null."""
+  unmeasured: Int!
+}
+
+"""
+One active registration's figures. A null has its reason in missing and is never a zero.
+"""
+type ScreenedSubnet {
+  netuid: Int!
+  name: String
+  symbol: String
+
+  """
+  Block of the netuid's current registration. A netuid can be reused, and figures never cross into an earlier one.
+  """
+  registered_at_block: Int!
+  owner_coldkey: String!
+
+  """Pool sample the window's market figures start at."""
+  sampled_from_block: Int
+  sampled_from: String
+
+  """Epoch the delegation returns start at."""
+  delegation_from_block: Int
+
+  """Epoch the delegation returns end at."""
+  delegation_to_block: Int
+
+  """Metagraph behind owner_emission_share: the last block it changed at."""
+  metagraph_block: Int
+
+  """Last push to the source repository, from GitHub."""
+  last_push_at: String
+
+  """When the subnet's endpoints were probed."""
+  endpoints_checked_at: String
+
+  """Alpha spot price in TAO at the newest sample."""
+  alpha_price_tao: Float
+
+  """Change in the alpha spot price in TAO over the window, a fraction."""
+  price_return_tao: Float
+
+  """
+  price_return_tao compounded with the change in USD per TAO, a fraction.
+  """
+  price_return_usd: Float
+
+  """
+  Largest fall of the daily alpha price in TAO from an earlier peak in the window, a nonpositive fraction. Needs every daily mark.
+  """
+  max_drawdown: Float
+
+  """
+  Population standard deviation of daily alpha price changes in TAO, not annualized, a fraction.
+  """
+  volatility: Float
+
+  """
+  Root mean square of the negative daily alpha price changes in TAO, not annualized, a fraction.
+  """
+  downside_deviation: Float
+
+  """
+  Mean change in alpha per share of the measured validators, weighted by each pool's alpha at the start, after validator take, a fraction.
+  """
+  delegation_alpha_return: Float
+
+  """
+  delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction.
+  """
+  delegation_tao_return: Float
+
+  """delegation_tao_return compounded with USD per TAO, a fraction."""
+  delegation_usd_return: Float
+
+  """
+  Alpha now in the measured validators' pools over the alpha of every permitted validator, a fraction.
+  """
+  delegation_coverage: Float
+
+  """
+  TAO staked into the subnet less TAO unstaked from it over the window's whole hours. Stake moved between keys within the subnet cancels out.
+  """
+  net_flow_tao: Float
+
+  """net_flow_tao less the net flow of the equal period before it, in TAO."""
+  flow_acceleration_tao: Float
+
+  """
+  TAO swapped through the pool over the window, the change in the chain's SubnetVolume. The chain's own buys are in it. Stake moved within the subnet is not.
+  """
+  volume_tao: Float
+
+  """volume_tao over the TAO in the pool now, a ratio."""
+  turnover: Float
+
+  """TAO in the pool at the newest sample."""
+  pool_tao: Float
+
+  """
+  Estimated price impact of selling alpha worth exit_tao at spot, from the sampled reserves and pool weights, before the swap fee, a fraction. The runtime quote at the current block is /subnets/{netuid}/swap-quote.
+  """
+  exit_price_impact: Float
+
+  """exit_price_impact with the swap fee, a fraction of the spot value."""
+  exit_cost: Float
+
+  """
+  The subnet's TAO emission at the newest sample, pool injection and chain buys together, over every listed subnet's, a fraction.
+  """
+  tao_emission_share: Float
+
+  """
+  The subnet's TAO emission a block at the newest sample, times 7,200 blocks.
+  """
+  tao_emission_per_day: Float
+
+  """
+  Growth of the subnet's alpha supply, in and out of the pool, over the window, net of burns and recycling, a fraction. A trade moves alpha between the two and does not change it.
+  """
+  alpha_supply_growth: Float
+
+  """Alpha burned over the window, the change in AlphaBurned."""
+  alpha_burned: Float
+
+  """Alpha recycled over the window, the change in AlphaRecycled."""
+  alpha_recycled: Float
+
+  """
+  Share of the miners' emission the subnet burned at the newest sample (MinerBurned), a fraction.
+  """
+  miner_burned_fraction: Float
+
+  """
+  Alpha accrued to the subnet owner's cut over the window, the change in SubnetOwnerCutAccrued.
+  """
+  owner_cut_alpha: Float
+
+  """
+  Emission of UIDs registered to the owner account over every UID's in the newest metagraph, a fraction. It does not say what the owner keeps.
+  """
+  owner_emission_share: Float
+
+  """UIDs with a validator permit in the newest metagraph epoch."""
+  validators: Float
+
+  """
+  Herfindahl index of the permitted validators' voting weight, 1 for a single holder.
+  """
+  validator_hhi: Float
+
+  """
+  validator_hhi less its value at the start of the window, each over the validators permitted then.
+  """
+  validator_hhi_change: Float
+
+  """
+  Largest permitted validator's share of the permitted voting weight, a fraction.
+  """
+  top_validator_share: Float
+
+  """Blocks since this netuid's current registration over 7,200."""
+  registration_age_days: Float
+
+  """
+  Times the owner account changed within this registration during the window, or since the registration if that is later.
+  """
+  owner_changes: Float
+
+  """
+  Position in the chain's own pruning order, 1 being the next subnet to go. An immune subnet has none.
+  """
+  deregistration_rank: Float
+
+  """Days of 7,200 blocks until an immune subnet can be deregistered."""
+  immunity_days_left: Float
+
+  """Days since the last push to the subnet's source repository on GitHub."""
+  days_since_push: Float
+
+  """Default-branch commits in the last 13 weeks GitHub reported."""
+  commits_13w: Float
+
+  """Registered operational endpoints in the last probe."""
+  endpoints_probed: Float
+
+  """
+  Endpoints the last probe found working over those it probed, a fraction.
+  """
+  endpoints_ok_share: Float
+  comparison: [ScreenComparison!]!
+  missing: [ScreenMissing!]!
+}
+
+"""
+One subnet's price and delegation returns over one window, as fractions. Null when the window is not covered.
+"""
+type ScreenComparison {
+  window: String!
+  price_return_tao: Float
+  delegation_alpha_return: Float
+  delegation_tao_return: Float
+}
+
+"""Why a subnet's metrics are null, one entry per reason."""
+type ScreenMissing {
+  reason: String!
+  metrics: [String!]!
 }
 
 """

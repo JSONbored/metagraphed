@@ -211,6 +211,8 @@ export const FIELD_COMPLEXITY = {
   subnet_owner_links: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_holders: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_history: RELATIONSHIP_FIELD_COMPLEXITY,
+  // Reads every active subnet once, shared by a window's filters and pages.
+  subnet_screener: RELATIONSHIP_FIELD_COMPLEXITY,
   // One epoch row a subnet a day: one subnet's window, or two for each.
   delegation_returns: RELATIONSHIP_FIELD_COMPLEXITY,
   // One account's state.storage_values entries (one per subnet and map) and

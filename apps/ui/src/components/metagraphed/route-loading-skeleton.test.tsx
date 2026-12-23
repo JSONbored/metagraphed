@@ -32,6 +32,7 @@ describe("routeLoadingArchetype", () => {
     ["/chain/analytics", "operational"],
     ["/chain/economics", "operational"],
     ["/compare", "compare"],
+    ["/subnets/screener", "directory"],
     ["/settings", "settings"],
     ["/agents", "settings"],
     ["/about", "reading"],

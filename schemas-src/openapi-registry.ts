@@ -317,6 +317,13 @@ import {
 } from "./routes/subnet-hyperparameters.ts";
 import { ChainSubnetChangesArtifactSchema } from "./routes/chain-subnet-changes.ts";
 import {
+  ScreenComparisonSchema,
+  ScreenedSubnetSchema,
+  ScreenFilterSchema,
+  ScreenMissingSchema,
+  SubnetScreenerArtifactSchema,
+} from "./routes/subnet-screener.ts";
+import {
   DelegationMarkSchema,
   DelegationReturnSchema,
   DelegationReturnsArtifactSchema,
@@ -1163,6 +1170,11 @@ register(
 );
 register(SubnetLifecycleArtifactSchema, "SubnetLifecycleArtifact");
 register(ChainSubnetChangesArtifactSchema, "ChainSubnetChangesArtifact");
+register(ScreenComparisonSchema, "ScreenComparison");
+register(ScreenMissingSchema, "ScreenMissing");
+register(ScreenedSubnetSchema, "ScreenedSubnet");
+register(ScreenFilterSchema, "ScreenFilter");
+register(SubnetScreenerArtifactSchema, "SubnetScreenerArtifact");
 register(DelegationMarkSchema, "DelegationMark");
 register(SubnetDelegationReturnSchema, "SubnetDelegationReturn");
 register(DelegationSubnetSchema, "DelegationSubnet");

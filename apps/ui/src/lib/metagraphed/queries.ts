@@ -28,6 +28,7 @@ export * from "./queries/subnet-metagraph";
 export * from "./queries/subnet-overview";
 export * from "./queries/subnet-parameters";
 export * from "./queries/subnet-registrations";
+export * from "./queries/subnet-screener";
 export * from "./queries/subnet-weights";
 export * from "./queries/subnets";
 export * from "./queries/surfaces";

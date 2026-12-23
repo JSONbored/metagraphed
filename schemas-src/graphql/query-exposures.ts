@@ -186,6 +186,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Finney subnet activity, newest first. Filter by subnet, change kind, inclusive block range or timestamps. Mirrors GET /api/v1/chain/subnet-changes.",
   },
   {
+    field: "subnet_screener",
+    operation: "chain-subnet-screener",
+    returns: "SubnetScreener!",
+    description:
+      "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Mirrors GET /api/v1/chain/subnet-screener.",
+  },
+  {
     field: "delegation_returns",
     operation: "chain-delegation-returns",
     returns: "DelegationReturns!",

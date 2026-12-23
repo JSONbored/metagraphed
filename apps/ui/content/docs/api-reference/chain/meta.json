@@ -52,6 +52,7 @@
     "chain-stream",
     "chain-subnet-changes",
     "chain-subnet-lifecycle",
+    "chain-subnet-screener",
     "chain-tokenomics",
     "chain-transfer-pairs",
     "chain-transfer-pairs-by-network",

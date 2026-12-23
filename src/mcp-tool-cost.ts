@@ -65,6 +65,9 @@ export const MCP_TOOL_COST_PATHS: Record<string, string> = {
   get_subnet_stake_flow: "/api/v1/subnets/1/stake-flow",
   get_subnet_lease: "/api/v1/subnets/1/lease",
   get_subnet_ownership_history: "/api/v1/subnets/1/ownership-history",
+  // The epoch and market history of every subnet the caller names.
+  get_delegation_returns: "/api/v1/chain/stake-flow",
+  screen_subnets: "/api/v1/chain/stake-flow",
 };
 
 /** What one `tools/call` of this tool spends. Unknown/absent -> the default. */

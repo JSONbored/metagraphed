@@ -373,6 +373,7 @@ import {
 import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
 import { delegationReturns } from "./delegation-returns.ts";
+import { screenSubnets } from "./subnet-screen.ts";
 import { subnetChanges } from "./subnet-changes.ts";
 import { watchlistChanges } from "./watch-changes.ts";
 import {
@@ -1110,6 +1111,7 @@ import type {
   QueryChain_Subnet_ChangesArgs,
   QueryDelegation_ReturnsArgs,
   QueryWatchlist_ChangesArgs,
+  QuerySubnet_ScreenerArgs,
   QueryChain_Subnet_LifecycleArgs,
   QuerySubnet_LifecycleArgs,
   QuerySubnet_Hyperparameters_HistoryArgs,
@@ -2761,6 +2763,20 @@ const rootValue = {
       await loadSubnetOwnerLinks(context.env, netuid),
       netuid,
     );
+  },
+
+  async subnet_screener(args: QuerySubnet_ScreenerArgs, context: GqlContext) {
+    const result = await screenSubnets(
+      context.env,
+      {
+        economics: async () => loadEconomics(context),
+        subnets: async () => loadArtifact(context, ARTIFACT.subnets),
+        health: async () => loadLiveHealth(context),
+      },
+      args,
+    );
+    if (result.error) throw routeInputError(result.error.message);
+    return result.data;
   },
 
   async delegation_returns(

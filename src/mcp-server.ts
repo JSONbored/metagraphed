@@ -737,6 +737,16 @@ import {
 import { watchlistChanges } from "./watch-changes.ts";
 import { WATCH_CHANGE_LIMIT, WATCH_CHANGE_MAX } from "./watch-change-limits.ts";
 import {
+  ScreenSubnetsInputSchema,
+  ScreenSubnetsOutputSchema,
+} from "../schemas-src/mcp-tools/screen-subnets.ts";
+import {
+  DEFAULT_SCREEN_WINDOW,
+  SCREEN_LIMIT,
+  SCREEN_MAX,
+} from "./subnet-screen-limits.ts";
+import { screenSubnets } from "./subnet-screen.ts";
+import {
   GetChainSubnetLifecycleInputSchema,
   GetChainSubnetLifecycleOutputSchema,
   GetSubnetLifecycleInputSchema,
@@ -12125,6 +12135,43 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "screen_subnets",
+    title: "Screen and compare active subnets",
+    description:
+      "Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score. Pass filter as metric:op:value conditions, such as delegation_tao_return:gt:0,exit_price_impact:lte:0.02. Pass next_cursor to continue. Mirrors GET /api/v1/chain/subnet-screener.",
+    inputSchema: inputJsonSchema(ScreenSubnetsInputSchema),
+    async handler(args: z.infer<typeof ScreenSubnetsInputSchema>, ctx: McpCtx) {
+      const input = parseToolInput(ScreenSubnetsInputSchema, {
+        ...args,
+        window: requireWindowArgument(
+          args,
+          RETURN_WINDOW_DAYS,
+          DEFAULT_SCREEN_WINDOW,
+        ),
+        limit: clampToolLimit(args.limit, SCREEN_LIMIT, SCREEN_MAX),
+      });
+      await requireDataTierRateLimit(ctx);
+      const result = await screenSubnets(
+        ctx.env,
+        {
+          economics: () =>
+            resolveEmissionPipelineEconomics({
+              env: ctx.env,
+              readHealthKv: ctx.readHealthKv,
+              contractVersion: mcpContractVersion(ctx),
+              readArtifact: () =>
+                loadOptionalArtifact(ctx, "/metagraph/economics.json"),
+            }),
+          subnets: () => loadOptionalArtifact(ctx, "/metagraph/subnets.json"),
+          health: () => mcpLiveHealth(ctx),
+        },
+        input,
+      );
+      if (result.error) throw toolError("invalid_params", result.error.message);
+      return result.data;
+    },
+  },
+  {
     name: "get_delegation_returns",
     title: "Compare delegation returns by validator or subnet",
     description:
@@ -17764,6 +17811,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_subnet_hyperparams: () =>
     outputJsonSchema(GetSubnetHyperparamsOutputSchema),
   get_subnet_lifecycle: () => outputJsonSchema(GetSubnetLifecycleOutputSchema),
+  screen_subnets: () => outputJsonSchema(ScreenSubnetsOutputSchema),
   get_delegation_returns: () =>
     outputJsonSchema(GetDelegationReturnsOutputSchema),
   get_chain_subnet_changes: () =>
