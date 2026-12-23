@@ -257,6 +257,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0137_state_balance_day_locks.sql"));
     await db.exec(migration("0138_state_genesis_balances.sql"));
     await db.exec(migration("0145_state_history.sql"));
+    await db.exec(migration("0148_state_registration_rewrites.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     nextBlock = undefined;

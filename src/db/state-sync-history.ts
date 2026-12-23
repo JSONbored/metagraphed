@@ -15,7 +15,8 @@
 //     begin at it;
 //   - the forward lanes only ever write at their own observations, after the
 //     floor, and only touch current rows, so neither writer reaches the
-//     other's rows;
+//     other's rows (but for the registration a live row belongs to, where the
+//     walk saw the chain rewrite its block: src/db/state-registrations.ts);
 //   - a chunk answers for its whole netuid range before the floor: what an
 //     earlier walk wrote there is replaced, so a rerun is idempotent.
 //
@@ -39,6 +40,11 @@ import {
   netuidScope,
   SUBNET_IDENTITY_FIELDS,
 } from "./state-sync-sql.ts";
+import {
+  joinRewritten,
+  type RegistrationEvidence,
+  settleRegistrations,
+} from "./state-registrations.ts";
 
 type SubnetHistory = z.infer<typeof SubnetHistorySyncSchema>;
 
@@ -78,7 +84,7 @@ function ordered(
 }
 
 const SUBNET_RECORD =
-  "netuid integer, valid_from bigint, valid_to bigint, registered_at_block bigint, " +
+  "netuid integer, valid_from bigint, valid_to bigint, registered_at_block bigint, chain_registered_at bigint, " +
   "owner_hotkey text, owner_coldkey text, token_name text, token_symbol text";
 const IDENTITY_RECORD =
   "netuid integer, valid_from bigint, valid_to bigint, " +
@@ -87,12 +93,19 @@ const IDENTITY_RECORD =
 export async function writeSubnetHistory(
   tx: StateSyncQuery,
   body: SubnetHistory,
+  evidence: RegistrationEvidence,
 ): Promise<Applied> {
   ordered("subnets", body.subnets, body.range);
   ordered("identities", body.identities, body.range);
   const times = new Set(body.block_times.map((row) => row.block_number));
   if (times.size !== body.block_times.length)
     fail(STATE_SYNC_INVALID, "block_times names a block twice");
+  const settled = settleRegistrations(
+    body.subnets,
+    new Map(),
+    body.complete_from,
+    evidence,
+  );
   for (const lock of FORWARD_LOCKS)
     await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [lock]);
   const { scopeValues } = netuidScope(body.range);
@@ -178,12 +191,13 @@ export async function writeSubnetHistory(
       SUBNET_RECORD,
       [
         ["registered_at_block", "r.registered_at_block"],
+        ["chain_registered_at", "r.chain_registered_at"],
         ["owner_hotkey", key("owner_hotkey")],
         ["owner_coldkey", key("owner_coldkey")],
         ["token_name", "r.token_name"],
         ["token_symbol", "r.token_symbol"],
       ],
-      body.subnets,
+      body.subnets.map((row, index) => ({ ...row, ...settled[index] })),
     )) +
     (await insert(
       "subnet_identities",
@@ -195,6 +209,9 @@ export async function writeSubnetHistory(
         SUBNET_IDENTITY_FIELDS.some((field) => row[field] !== null),
       ),
     ));
+
+  // The live rows go on holding a value the walk saw rewritten.
+  await joinRewritten(tx, scopeValues);
 
   await tx.query(
     "UPDATE subnet_history SET complete_from = ?, exact_from = ?, block_number = ? " +

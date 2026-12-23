@@ -12,7 +12,11 @@
 // A registration is a run of state.subnets rows holding one
 // `registered_at_block`; it was deregistered where its last row closed, or
 // at the next registration of its netuid where that came first (the runtime
-// prunes a subnet inside the registration that reuses its netuid).
+// prunes a subnet inside the registration that reuses its netuid). A runtime
+// upgrade can rewrite the chain's own value under a living subnet, which
+// starts none (src/db/state-registrations.ts). The deregistration ranking
+// and the registry's comparison read that value: the chain ranks by it, and
+// the registry is built from it.
 //
 // A subnet's timeline reads every state.subnets and state.subnet_identities
 // row of its netuid, oldest first, with the history walk's completeness
@@ -53,6 +57,9 @@ const LATER = { registered: 0, deregistered: 1 } as const;
 
 const ms = (column: string) =>
   `(extract(epoch FROM ${column}) * 1000)::bigint::text`;
+
+/** NetworkRegisteredAt as the chain holds it, of a row `s`. */
+const CHAIN_VALUE = "COALESCE(s.chain_registered_at, s.registered_at_block)";
 
 // A daily capture is already a network-wide snapshot. Where it is absent
 // or incomplete, use the market pass at one block for every subnet. The
@@ -97,7 +104,7 @@ WITH bounds AS (
   ) AND h.valid_from <= m.pin AND (h.valid_to IS NULL OR h.valid_to > m.pin)
     AND m.pin >= greatest(${completeFrom("chain-params")}, ${completeFrom("subnet-values")})
 ), candidates AS MATERIALIZED (
-  SELECT d.*, s.netuid, s.registered_at_block,
+  SELECT d.*, s.netuid, ${CHAIN_VALUE} AS registered_at_block,
     CASE WHEN d.captured THEN a.moving_price ELSE p.alpha_price END AS price,
     CASE WHEN d.captured THEN a.subnet_mechanism ELSE (
       SELECT (x."values"->>'subnet_mechanism')::integer FROM subnet_value_epochs x
@@ -109,7 +116,7 @@ WITH bounds AS (
   FROM sources d JOIN subnets s ON s.netuid <> 0 AND s.valid_from <= d.pin
     AND (s.valid_to IS NULL OR s.valid_to > d.pin)
   LEFT JOIN daily a ON d.captured AND a.snapshot_date = d.day AND a.netuid = s.netuid
-    AND a.registered_at_block = s.registered_at_block
+    AND a.registered_at_block = ${CHAIN_VALUE}
   LEFT JOIN pool p ON NOT d.captured AND p.day = d.day AND p.pin = d.pin
     AND p.netuid = s.netuid
 ), chosen AS (
@@ -292,11 +299,19 @@ export function createSubnetHistoryReads(
     return { observed_block: common.block, observed_ms: common.ms, reads };
   }
 
-  /** Each current registration's block, by netuid. */
+  /** Each current registration by netuid: the block it began at, which is its
+   * NetworkAdded event's, and the chain's own value, which is what the
+   * registry's build reads. A runtime upgrade can part the two. */
   const registrations = () =>
-    state.query<{ netuid: number; registered: string; symbol: string | null }>(
-      "SELECT netuid, registered_at_block::text AS registered, token_symbol AS symbol " +
-        "FROM subnets WHERE valid_to IS NULL ORDER BY netuid",
+    state.query<{
+      netuid: number;
+      registered: string;
+      chain_value: string;
+      symbol: string | null;
+    }>(
+      "SELECT netuid, registered_at_block::text AS registered, " +
+        `(${CHAIN_VALUE})::text AS chain_value, token_symbol AS symbol ` +
+        "FROM subnets s WHERE valid_to IS NULL ORDER BY netuid",
     );
 
   return {
@@ -462,7 +477,7 @@ export function createSubnetHistoryReads(
         identities_block: named?.block ?? null,
         subnets: subnets.map((row) => ({
           netuid: Number(row.netuid),
-          registered_at_block: Number(row.registered),
+          registered_at_block: Number(row.chain_value),
           token_symbol: row.symbol,
         })),
         identities: identities.map((row) => ({
@@ -520,8 +535,8 @@ export function createSubnetHistoryReads(
       );
       if (!pin) throw new Error("Unproved daily block boundary");
       const rows = await state.query<{ id: number; start: number }>(
-        `SELECT netuid::int AS id, registered_at_block::float8 AS start
-         FROM subnets WHERE netuid <> 0 AND valid_from <= ?
+        `SELECT netuid::int AS id, (${CHAIN_VALUE})::float8 AS start
+         FROM subnets s WHERE netuid <> 0 AND valid_from <= ?
            AND (valid_to IS NULL OR valid_to > ?)`,
         [pin.block, pin.block],
       );

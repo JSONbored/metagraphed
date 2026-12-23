@@ -39653,7 +39653,7 @@
                   "type": "boolean"
                 },
                 "block_number": {
-                  "description": "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+                  "description": "The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -39785,7 +39785,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "The registration the entry belongs to; null for an identity change while the netuid was not registered."
+                  "description": "The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration."
                 },
                 "token_symbol": {
                   "type": [
@@ -78543,7 +78543,7 @@
             "type": "boolean"
           },
           "block_number": {
-            "description": "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+            "description": "The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -78670,7 +78670,7 @@
                 "type": "null"
               }
             ],
-            "description": "The registration the entry belongs to; null for an identity change while the netuid was not registered."
+            "description": "The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration."
           },
           "token_symbol": {
             "type": [

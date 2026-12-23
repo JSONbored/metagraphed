@@ -2046,6 +2046,7 @@
   {"schema":"state","table":"subnet_values_current","column":"epoch_block","udt":"int8","nullable":false},
   {"schema":"state","table":"subnet_values_current","column":"netuid","udt":"int4","nullable":false},
   {"schema":"state","table":"subnet_values_current","column":"values","udt":"jsonb","nullable":false},
+  {"schema":"state","table":"subnets","column":"chain_registered_at","udt":"int8","nullable":true},
   {"schema":"state","table":"subnets","column":"netuid","udt":"int4","nullable":false},
   {"schema":"state","table":"subnets","column":"owner_coldkey","udt":"bytea","nullable":false},
   {"schema":"state","table":"subnets","column":"owner_hotkey","udt":"bytea","nullable":true},
