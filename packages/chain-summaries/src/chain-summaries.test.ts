@@ -813,8 +813,8 @@ describe("summarizeEvent", () => {
   it("labels the Lending call separately from the finalized outcome", () => {
     const calls = summarizableCallKeys().filter((key) => key.startsWith("Lending."));
     const events = summarizableEventKeys().filter((key) => key.startsWith("Lending."));
-    expect(calls).toHaveLength(16);
-    expect(events).toHaveLength(35);
+    expect(calls).toHaveLength(18);
+    expect(events).toHaveLength(36);
     const collateral = { who: SIGNER, netuid: [77], hotkey: HOTKEY };
     for (const [event, field] of [
       ["Locked", "locked"],
@@ -834,6 +834,8 @@ describe("summarizeEvent", () => {
         { name: "collateral", type: "u64", value: 2 },
         { name: "min_tao_out", type: "u64", value: 0 },
         { name: "hotkey", type: "AccountId32", value: HOTKEY },
+        { name: "max_tao_in", type: "u64", value: 3 },
+        { name: "limit", type: "u32", value: 32 },
       ];
       expect(summarizeCall("Lending", key.split(".")[1], args)).toMatch(/requested/i);
     }
@@ -848,6 +850,7 @@ describe("summarizeEvent", () => {
         tao_spent: 5,
         tao_to_pool: 2,
         residual_alpha: 8,
+        limit: 32,
       };
       expect(summarizeEvent("Lending", key.split(".")[1], args)).toBeTruthy();
     }
