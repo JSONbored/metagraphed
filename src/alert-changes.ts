@@ -12,6 +12,9 @@
 //   so none is sent twice.
 // - MEASURED changes (net flow, liquidity, emission) are judged once for each
 //   whole UTC day, so a condition that stays true does not repeat.
+// - One read serves every trigger. Where it holds more changes than it returns,
+//   a trigger that would lose some reads its own subnets and thresholds. What
+//   even that read leaves out is stated in `missed`, never passed over.
 // - A delivery that fails is tried again on the next pass, with whatever has
 //   been added. After MAX_ATTEMPTS it is dropped, and the trigger's delivery
 //   log shows each failure.
@@ -37,6 +40,7 @@ import {
   WATCH_RANGE_DAYS_MAX,
 } from "./watch-change-limits.ts";
 import {
+  readTimelines,
   readWatchChanges,
   selectWatchChanges,
   WATCH_MEASURED_KINDS,
@@ -53,6 +57,9 @@ export const ALERT_CHANGE_DAY_DELAY_MS = 2 * HOUR_MS;
 export const ALERT_CHANGE_MAX_ATTEMPTS = 8;
 /** The most changes one delivery lists; `change_count` counts every one. */
 export const ALERT_CHANGE_LIST_MAX = 50;
+/** The most triggers that read on their own in one pass. Another keeps its
+ * place, and by the next pass these have moved on. */
+export const ALERT_CHANGE_OWN_READS = 8;
 /** The most sent ids remembered for one trigger. */
 export const ALERT_CHANGE_SEEN_MAX = 1_000;
 const RECORD_TTL_SECONDS = 90 * 86_400;
@@ -106,6 +113,15 @@ function reached(read: WatchRead, names: readonly string[]): number | null {
     : Math.min(...marks.map((through) => Date.parse(through!)));
 }
 
+/** The instant up to which a read left out changes a condition asks for, or 0. */
+const cutOf = (read: WatchRead, { kinds }: SubnetChangeCondition) =>
+  Math.max(
+    0,
+    ...read.cut
+      .filter(({ kind }) => !kinds || kinds.includes(kind))
+      .map(({ at }) => at),
+  );
+
 /** What every active `subnet_change` trigger is owed now. A trigger owed
  * nothing moves on at once; one owed something waits for settleSubnetChanges. */
 export async function dueSubnetChanges(
@@ -156,40 +172,67 @@ export async function dueSubnetChanges(
       ),
     ),
   });
-  const events = await readWatchChanges(env, {
-    ...range(watches),
-    sinceMs: Math.min(...watches.map((watch) => watch.lower)),
-    untilMs: nowMs,
-    only: "events",
-  });
-  const eventsReached = reached(events, [
-    "registry",
-    "stake_events",
-    "validator_takes",
-  ]);
+  const registry = readTimelines(env);
+  const reads = new Map<string, WatchRead>();
+  /** The events a group needs: one read for each distinct range. */
+  const eventsOf = async (group: typeof watches) => {
+    const asked = {
+      ...range(group),
+      sinceMs: Math.min(...group.map((watch) => watch.lower)),
+      untilMs: nowMs,
+      only: "events" as const,
+    };
+    const key = JSON.stringify(asked);
+    const read =
+      reads.get(key) ?? (await readWatchChanges(env, asked, registry));
+    reads.set(key, read);
+    return read;
+  };
+  const shared = await eventsOf(watches);
   const days = new Map<number, WatchRead>();
   for (const watch of watches)
     if (watch.dayDue && !days.has(watch.day))
       days.set(
         watch.day,
-        await readWatchChanges(env, {
-          ...range(watches.filter((other) => other.day === watch.day)),
-          sinceMs: watch.day,
-          untilMs: watch.day + DAY_MS,
-          only: "measured",
-        }),
+        await readWatchChanges(
+          env,
+          {
+            ...range(watches.filter((other) => other.day === watch.day)),
+            sinceMs: watch.day,
+            untilMs: watch.day + DAY_MS,
+            only: "measured",
+          },
+          registry,
+        ),
       );
 
   const due: DueSubnetChanges[] = [];
   for (const watch of watches) {
     const { id, condition, cursor, record } = watch;
+    let events = shared;
+    // What was cut before its own place, the trigger has already been sent.
+    if (cutOf(events, condition) > cursor.since) {
+      if (reads.size > ALERT_CHANGE_OWN_READS) continue;
+      events = await eventsOf([watch]);
+    }
+    const since = Math.max(
+      cursor.since,
+      reached(events, ["registry", "stake_events", "validator_takes"]) ?? 0,
+    );
+    // Lost only once the trigger's place moves over it: a source that did not
+    // answer holds the place, and the time is read again.
+    const lostTo = Math.min(since, Math.max(cutOf(events, condition), oldest));
+    const missed =
+      lostTo > cursor.since
+        ? { from: iso(cursor.since), to: iso(lostTo) }
+        : null;
     const seen = new Set(cursor.seen);
     const fresh = selectWatchChanges(
       events.entries,
       filterOf(condition, watch.lower, nowMs),
     ).filter((change) => !seen.has(change.id));
     const next: AlertChangeCursor = {
-      since: Math.max(cursor.since, eventsReached ?? 0),
+      since,
       day: cursor.day,
       seen: [...fresh.map((change) => change.id), ...cursor.seen].slice(
         0,
@@ -211,7 +254,7 @@ export async function dueSubnetChanges(
         ).filter((change) => WATCH_MEASURED_KINDS.has(change.kind)),
       );
     }
-    if (changes.length === 0) {
+    if (changes.length === 0 && !missed) {
       await writeRecord(kv, id, { cursor: next, pending: null, attempts: 0 });
       continue;
     }
@@ -226,10 +269,7 @@ export async function dueSubnetChanges(
       until: iso(nowMs),
       change_count: changes.length,
       changes: changes.slice(0, ALERT_CHANGE_LIST_MAX),
-      missed:
-        cursor.since < oldest
-          ? { from: iso(cursor.since), to: iso(oldest) }
-          : null,
+      missed,
     });
   }
   return due;

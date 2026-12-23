@@ -7,13 +7,15 @@ import {
   ALERT_CHANGE_DAY_DELAY_MS,
   ALERT_CHANGE_LIST_MAX,
   ALERT_CHANGE_MAX_ATTEMPTS,
+  ALERT_CHANGE_OWN_READS,
   dueSubnetChanges,
   settleSubnetChanges,
 } from "../src/alert-changes.ts";
 import type { AlertTriggerRow } from "../src/alert-state-pg.ts";
 import type { SubnetChangeCondition } from "../src/alert-triggers.ts";
 import type { AppKv } from "../src/app-kv-types.ts";
-import type { WatchMove } from "../src/watch-change-store.ts";
+import type { WatchMove, WatchRange } from "../src/watch-change-store.ts";
+import { WATCH_MOVE_CAP } from "../src/watch-changes.ts";
 import { at, NOW, timeline, watchEnv } from "./helpers/watch-changes.ts";
 
 const HOUR = 3_600_000;
@@ -53,6 +55,41 @@ const move = (block: number, event = 1): WatchMove => ({
 const moving = (rows: () => WatchMove[]) => ({
   moves: async () => ({ rows: rows(), from: 0, through: NOW }),
 });
+
+/** The movements a range asks for, as the event index answers it. */
+const indexed = (rows: readonly WatchMove[]) => {
+  const asked: WatchRange[] = [];
+  return {
+    asked,
+    moves: async (range: WatchRange, limit: number) => {
+      asked.push(range);
+      return {
+        rows: rows
+          .filter(
+            (row) =>
+              range.netuids.includes(row.netuid) &&
+              row.tao >= range.minMoveTao &&
+              row.ms >= range.sinceMs &&
+              row.ms <= range.untilMs,
+          )
+          .slice(0, limit),
+        from: 0,
+        through: NOW,
+      };
+    },
+  };
+};
+/** More small movements than one read returns, six in a block from 960 down,
+ * and one large movement before all of them. */
+const crowded = [
+  ...Array.from({ length: WATCH_MOVE_CAP + 200 }, (_, i) => ({
+    ...move(960 - Math.floor(i / 6), 6 - (i % 6)),
+    tao: 20,
+  })),
+  move(755),
+];
+/** Row 1,001 of them is in this block, so the read is whole after it. */
+const CUT = 960 - Math.floor(WATCH_MOVE_CAP / 6);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -141,6 +178,105 @@ describe("dueSubnetChanges", () => {
       to: new Date(NOW - 7 * DAY).toISOString(),
     });
     assert.equal(due!.change_count, 2);
+  });
+
+  test("another trigger's small movements never cost one a large movement", async () => {
+    const { kv } = memoryKv();
+    const { asked, moves } = indexed(crowded);
+    const env = watchEnv({ moves });
+    const watch = [
+      trigger(1, { kinds: ["holder_moved"], min_move_tao: 400 }),
+      trigger(2, { kinds: ["holder_moved"], min_move_tao: 10 }),
+      trigger(3, { kinds: ["owner_changed"] }),
+    ];
+    const due = await dueSubnetChanges(env, kv, watch, NOW);
+    assert.deepEqual(
+      due.map((row) => [row.trigger_id, row.change_count, row.missed]),
+      [
+        ["1", 1, null],
+        [
+          "2",
+          (960 - CUT) * 6,
+          {
+            from: new Date(at(750)).toISOString(),
+            to: new Date(at(CUT)).toISOString(),
+          },
+        ],
+        ["3", 1, null],
+      ],
+    );
+    assert.equal(due[0]!.changes[0]!.block, 755);
+    // A push shows the sentence alone.
+    assert.equal(
+      subnetChangePayload(due[1]!).action_sentence,
+      `${(960 - CUT) * 6} changes on SN7; some may be missing`,
+    );
+    // The shared read already was the second trigger's own.
+    assert.deepEqual(
+      asked.map((range) => range.minMoveTao),
+      [10, 400],
+    );
+    for (const id of ["1", "2", "3"]) await settleSubnetChanges(kv, id, true);
+    // Up to date, no trigger loses anything to the same crowd again.
+    assert.deepEqual(await dueSubnetChanges(env, kv, watch, NOW), []);
+    assert.equal(asked.length, 3);
+  });
+
+  test("a trigger past the reads of one pass keeps its place for the next", async () => {
+    const { kv } = memoryKv();
+    const env = watchEnv({ moves: indexed(crowded).moves });
+    const last = ALERT_CHANGE_OWN_READS + 1;
+    const watch = [
+      ...Array.from({ length: last }, (_, i) =>
+        trigger(i + 1, { kinds: ["holder_moved"], min_move_tao: 401 + i }),
+      ),
+      trigger(last + 1, { kinds: ["holder_moved"], min_move_tao: 10 }),
+    ];
+    const ids = async () => {
+      const due = await dueSubnetChanges(env, kv, watch, NOW);
+      for (const row of due)
+        await settleSubnetChanges(kv, row.trigger_id, true);
+      return due.map((row) => Number(row.trigger_id));
+    };
+    assert.deepEqual(
+      await ids(),
+      Array.from({ length: ALERT_CHANGE_OWN_READS }, (_, i) => i + 1),
+    );
+    assert.deepEqual(await ids(), [last, last + 1]);
+    assert.deepEqual(await ids(), []);
+  });
+
+  test("lost time with nothing to list is still stated, once its place moves", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { kv } = memoryKv();
+    // One block with more than a read returns: none of it can be listed.
+    const { moves } = indexed(
+      Array.from({ length: WATCH_MOVE_CAP + 1 }, (_, i) =>
+        move(900, WATCH_MOVE_CAP - i),
+      ),
+    );
+    const watch = [trigger(1, { kinds: ["holder_moved"] })];
+    const takes = async () => {
+      throw new Error("offline");
+    };
+    assert.deepEqual(
+      await dueSubnetChanges(watchEnv({ moves, takes }), kv, watch, NOW),
+      [],
+    );
+    const [due] = await dueSubnetChanges(watchEnv({ moves }), kv, watch, NOW);
+    assert.equal(due!.change_count, 0);
+    const from = new Date(at(750)).toISOString();
+    const to = new Date(at(900)).toISOString();
+    assert.deepEqual(due!.missed, { from, to });
+    assert.deepEqual(subnetChangePayload(due!).lines, [
+      "Some changes could not be read",
+      `Changes from ${from} to ${to} may be missing: too many or too old to read.`,
+    ]);
+    await settleSubnetChanges(kv, "1", true);
+    assert.deepEqual(
+      await dueSubnetChanges(watchEnv({ moves }), kv, watch, NOW),
+      [],
+    );
   });
 
   test("each trigger keeps its own subnets, kinds and progress", async () => {
