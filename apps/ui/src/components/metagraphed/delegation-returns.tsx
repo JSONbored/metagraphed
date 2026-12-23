@@ -7,6 +7,7 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { DEFINITIONS } from "@/lib/metagraphed/definitions";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
+import { earlyStart } from "@/lib/metagraphed/delegation-window";
 import {
   delegationReturnsQuery,
   type ReturnsSubject,
@@ -166,6 +167,7 @@ function Comparison({ subject }: { subject: ReturnsSubject }) {
                 ? `Block ${formatNumber(subnet.start.block_number)}, ${formatAbsoluteTime(subnet.start.captured_at)}, to block `
                 : "No usable observation at the start of this period. Newest block "}
               {formatNumber(subnet.end.block_number)}, {formatAbsoluteTime(subnet.end.captured_at)}.
+              {earlyStart(subnet.start_early_hours, data!.window_days)}
               {held?.tao_return != null
                 ? ` Stake spread as it was at the start changed ${formatSignedPct(held.tao_return, 2)} in TAO and ${formatSignedPct(held.alpha_return, 2)} in alpha, from ${held.validators_measured} of ${held.validators} validators holding ${formatPct(held.alpha_coverage, 1)} of their alpha.`
                 : null}

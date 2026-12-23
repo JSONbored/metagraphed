@@ -203,7 +203,7 @@ export const PoolPerformanceSampleSchema = z
   })
   .strict()
   .describe(
-    "Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price.",
+    "Finalized observation at or up to eight hours before a daily target, or less than a day where the subnet's epochs are that far apart. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price.",
   );
 
 export const PoolDailyRiskSchema = z
@@ -222,6 +222,13 @@ export const PoolReturnWindowSchema = z
     days: z.int().positive(),
     samples_observed: z.int().min(1),
     start_block: z.int().min(0).nullable(),
+    start_early_hours: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        "How many hours before the asked start the first observation lies. A 1-day window that starts 11 hours early measures 35 hours. It is under 8, or under 24 for a subnet whose epochs are up to a day apart. Null without a start.",
+      ),
     end_block: z.int().min(0),
     alpha_return: z.number().nullable(),
     alpha_price_return: z.number().nullable(),

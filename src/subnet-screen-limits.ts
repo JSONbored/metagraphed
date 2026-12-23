@@ -67,6 +67,7 @@ export const SCREEN_CSV_COLUMNS = [
   "sampled_from",
   "delegation_from_block",
   "delegation_to_block",
+  "delegation_start_early_hours",
   "metagraph_block",
   "last_push_at",
   "endpoints_checked_at",

@@ -73,6 +73,18 @@ export function dailyRisk(returns: readonly number[]) {
   };
 }
 
+/** How many hours before the asked start a window's first observation lies. */
+export const startEarlyHours = (
+  start: Pick<PoolSample, "captured_at">,
+  end: Pick<PoolSample, "captured_at">,
+  days: number,
+) =>
+  Math.round(
+    ((Date.parse(end.captured_at) - Date.parse(start.captured_at)) / 3_600_000 -
+      days * 24) *
+      100,
+  ) / 100;
+
 export function poolPerformance(
   read: PerformanceRead,
   periods: readonly number[] = [1, 7, 30, 90],
@@ -120,6 +132,8 @@ export function poolPerformance(
       days,
       samples_observed: series.filter(own).length,
       start_block: start.days_ago === days ? start.block_number : null,
+      start_early_hours:
+        start.days_ago === days ? startEarlyHours(start, end, days) : null,
       end_block: end.block_number,
       alpha_return: alpha,
       alpha_price_return: spot,

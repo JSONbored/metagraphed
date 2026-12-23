@@ -178,7 +178,7 @@ export const ResponseMetaSchema = z
       .string()
       .optional()
       .describe(
-        "Where the figures come from, several joined by +. Among them: chain-state, chain-events, chain-extrinsics, economics (the economics capture), registry, tao-usd (the TAO/USD index), live-cron-prober (endpoint probes) and rpc-proxy.",
+        "Where the figures come from, several joined by +, such as chain-state+chain-events.",
       ),
     stale_contract: z
       .object({
