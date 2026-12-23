@@ -101,6 +101,31 @@ export type FieldSources = Record<string, FieldSource>;
 export const LIVE_CRON_PROBER = "live-cron-prober";
 
 /**
+ * Where a live answer's figures come from, as `meta.source` names it. An
+ * answer read from several names each, joined by "+".
+ */
+export const SOURCES = {
+  /** Decoded events, and the trades and counts summed from them. */
+  events: "chain-events",
+  /** Blocks and extrinsics. */
+  extrinsics: "chain-extrinsics",
+  /** Storage and runtime reads at finalized blocks, and what is derived from
+   * comparing two of them. */
+  state: "chain-state",
+  /** The economics capture: every subnet's figures in one runtime read. */
+  economics: "economics",
+  /** The curated registry. */
+  registry: "registry",
+  /** The TAO/USD index of Ethereum pools. */
+  taoUsd: "tao-usd",
+  /** Our own endpoint probes. */
+  prober: LIVE_CRON_PROBER,
+  /** Our own RPC proxy's request counts. */
+  rpcProxy: "rpc-proxy",
+} as const;
+export type AnalyticsSource = (typeof SOURCES)[keyof typeof SOURCES];
+
+/**
  * A measurement's `storage` must name a qualified chain read: either a storage
  * item (`SubtensorModule.MinerBurned`) or a runtime-API method
  * (`SubnetInfoRuntimeApi.get_all_metagraphs_info`).

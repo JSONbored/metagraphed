@@ -174,7 +174,12 @@ export const ResponseMetaSchema = z
       .describe(
         "How far the tier that answered this request has observed at all. A payload reporting no activity at or before this time is a measured absence; one whose subject is newer is outside coverage, not empty. Null when the horizon is unreadable.",
       ),
-    source: z.string().optional(),
+    source: z
+      .string()
+      .optional()
+      .describe(
+        "Where the figures come from, several joined by +. Among them: chain-state, chain-events, chain-extrinsics, economics (the economics capture), registry, tao-usd (the TAO/USD index), live-cron-prober (endpoint probes) and rpc-proxy.",
+      ),
     stale_contract: z
       .object({
         built_under: z
