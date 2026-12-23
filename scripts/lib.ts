@@ -1397,6 +1397,64 @@ function sanitizeSchemaServer(value: unknown): unknown {
   return sanitizeOpenApiDocument(value);
 }
 
+// Unix seconds or milliseconds, or an ISO instant.
+const captureTimePattern =
+  /^(?:\d{10}(?:\d{3})?|20\d{2}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*)$/;
+
+/**
+ * A schema `default` the upstream evaluates when it starts or answers, such as
+ * a request timestamp header. It states when the spec was rendered, not what
+ * the API accepts, and moves the document hash on every capture (#14196).
+ */
+function isCaptureTimeDefault(value: unknown): boolean {
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  const text = String(value).trim();
+  if (!captureTimePattern.test(text)) return false;
+  if (text.includes("-")) return true;
+  // 2017 to 2036. Specs use 2^31-1 as a plain maximum, just past that range.
+  const seconds = Number(text) / (text.length === 13 ? 1000 : 1);
+  return seconds >= 1_483_228_800 && seconds < 2_100_000_000;
+}
+
+const openApiMethods = [
+  "get",
+  "put",
+  "post",
+  "delete",
+  "options",
+  "head",
+  "patch",
+  "trace",
+];
+
+/**
+ * One handler serving several methods can publish a single generated
+ * operationId for all of them, suffixed with whichever method the framework
+ * happened to pick (`health_get`, then `health_head`). Give each operation its
+ * own method's suffix. That is stable, and unique as OpenAPI requires (#14196).
+ */
+function withStableOperationIds(row: Row): Row {
+  const byId = new Map<string, string[]>();
+  for (const method of openApiMethods) {
+    const id = (row[method] as Row | null | undefined)?.operationId;
+    if (typeof id === "string") {
+      byId.set(id, [...(byId.get(id) ?? []), method]);
+    }
+  }
+  let stable = row;
+  for (const [id, methods] of byId) {
+    const picked = methods.find((method) => id.endsWith(`_${method}`));
+    if (methods.length < 2 || !picked) continue;
+    const stem = id.slice(0, -picked.length);
+    for (const method of methods) {
+      const operation = { ...(row[method] as Row) };
+      operation.operationId = `${stem}${method}`;
+      stable = { ...stable, [method]: operation };
+    }
+  }
+  return stable;
+}
+
 export function sanitizeOpenApiDocument(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value
@@ -1406,10 +1464,11 @@ export function sanitizeOpenApiDocument(value: unknown): unknown {
 
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value)
+      Object.entries(withStableOperationIds(value as Row))
         .flatMap(([key, nested]) => {
           const lowerKey = key.toLowerCase();
           if (
+            (key === "default" && isCaptureTimeDefault(nested)) ||
             schemaGeneratedTimestampKeys.has(lowerKey) ||
             schemaDroppedContentKeys.has(lowerKey) ||
             isSchemaExtensionKey(key)
