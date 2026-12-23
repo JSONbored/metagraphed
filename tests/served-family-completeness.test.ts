@@ -1334,7 +1334,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0121_subnet_insider_daily.sql": {
     tables: ["app.subnet_insider_daily"],
     anchors: [
-      { file: "workers/api.ts", symbol: "runSubnetInsiderDailyLane(env)" },
+      { file: "workers/api.ts", symbol: "runSubnetInsiderDailyLane(env, {" },
       {
         file: "src/insider-daily.ts",
         symbol: "ON CONFLICT (netuid, snapshot_date) DO UPDATE SET",
