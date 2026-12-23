@@ -28,12 +28,19 @@
 --   CRV3WeightsCommitted and CRV3WeightsRevealed name a NetUidStorageIndex,
 --   netuid + mechanism * 4096, as WeightsSet does (0113). The decoder read an
 --   index past 1024 as no subnet, so each row of a second mechanism was kept
---   with a NULL netuid.
+--   with a NULL netuid. The row takes its subnet; no column keeps the
+--   mechanism, which is index / 4096 in the args of the raw event at the same
+--   block and event index.
 --
 -- Here:
 --   account_event_refill_kinds  the kinds the refill derives, the blocks it
 --                               derives them for, and the event argument each
 --                               column is read from (state.scale_arg's form).
+--   account_event_refill_unproved  the early stakes it leaves with no
+--                               coldkey, counted by the call that made them.
+--   early_stake_examples        early stakes whose coldkey is known, against
+--                               what this reads for them: the job adds nothing
+--                               while one differs.
 --   account_event_refill        its cursor. The range is set by its first run,
 --                               which is the operator's to schedule once the
 --                               producer reads a mechanism's subnet itself:
@@ -240,6 +247,34 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION chain.early_stake_coldkey(text, bigint, integer, integer, smallint, text) FROM PUBLIC;
 
+-- Early stakes on finney whose coldkey was worked out by hand from the
+-- extrinsic (2026-12-23), one for each way a call is wrapped, against what
+-- early_stake_coldkey reads from the stored arguments. A shape this misreads
+-- would otherwise only show as rows with no coldkey. The multisig's account is
+-- also the hash of its signatories and threshold. A network that does not hold
+-- an example's event has no row for it.
+CREATE FUNCTION chain.early_stake_examples()
+RETURNS TABLE (block_number bigint, event_index integer, made_by text, expected text, found text)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, chain
+SET plan_cache_mode = force_custom_plan
+AS $$
+  SELECT x.n, x.i, x.made_by, x.coldkey, chain.ss58_address(chain.early_stake_coldkey('finney', x.n,
+    e.extrinsic_index, x.i, e.kind, CASE k.name WHEN 'StakeAdded' THEN 'add_stake' ELSE 'remove_stake' END))
+  FROM (VALUES
+    (4899976::bigint, 21, 'add_stake', '5Gj9t53ymip5mE36DwXqXbMUHRNR316jCXXyC7fa3eE3aDT9'),
+    (1035674, 3, 'batch_all', '5Gdq5dufH9fPx2W3QNRcvQ1534eYsqpHhSsK38xKRC463Ch2'),
+    (3499555, 75, 'proxy', '5HZAAREPzwBc4EPWWeTHA2WRcJoCgy4UBk8mwYFWR5BTCNcT'),
+    (2475257, 107, 'as_multi', '5FVm4Y9GY45BQxGmxS3cwn7vbfi8CDcFVpgskVnxsXt5hvmF'),
+    (4299949, 31, 'batch of proxies', '5DnnNbdLfGn5UWpM5hQoFgwjP3FkgDETzDdew3fcDfGcx6s2'),
+    (4299949, 35, 'batch of proxies', '5DnnNbdLfGn5UWpM5hQoFgwjP3FkgDETzDdew3fcDfGcx6s2'),
+    (4299949, 39, 'batch of proxies', '5DnnNbdLfGn5UWpM5hQoFgwjP3FkgDETzDdew3fcDfGcx6s2')
+  ) AS x (n, i, made_by, coldkey)
+  JOIN chain.events e ON e.network_id = 'finney' AND e.block_number = x.n AND e.event_index = x.i
+  JOIN chain.event_kinds k ON k.kind = e.kind
+$$;
+REVOKE ALL ON FUNCTION chain.early_stake_examples() FROM PUBLIC;
+
 CREATE TABLE chain.account_event_refill_kinds (
   pallet text COLLATE "C" NOT NULL,
   name text COLLATE "C" NOT NULL,
@@ -286,6 +321,16 @@ CREATE TABLE chain.account_event_refill (
   attributed bigint NOT NULL DEFAULT 0,
   unread bigint NOT NULL DEFAULT 0,
   CHECK ((last_block IS NULL) = (pending_through IS NULL))
+);
+-- The early stakes left with no coldkey, by their extrinsic's own call, with
+-- one of each to look at.
+CREATE TABLE chain.account_event_refill_unproved (
+  network_id text NOT NULL REFERENCES chain.networks,
+  call text COLLATE "C" NOT NULL,
+  events bigint NOT NULL CHECK (events > 0),
+  sample_block bigint NOT NULL,
+  sample_event integer NOT NULL,
+  PRIMARY KEY (network_id, call)
 );
 INSERT INTO chain.account_event_refill (network_id)
 SELECT network_id FROM chain.networks WHERE network_id = 'finney';
@@ -390,6 +435,20 @@ BEGIN
   SELECT count(*) FILTER (WHERE t.coldkey IS NULL AND t.hotkey IS NULL),
     count(*) FILTER (WHERE t.coldkey IS NULL AND t.hotkey IS NOT NULL AND t.kind = ANY(stakes))
   INTO n_unread, n_no_coldkey FROM unnest(missed) t;
+
+  IF n_no_coldkey > 0 THEN
+    INSERT INTO chain.account_event_refill_unproved AS u (network_id, call, events, sample_block, sample_event)
+    SELECT f.network_id, COALESCE(c.pallet || '.' || c.name, 'no extrinsic'), count(*),
+      (array_agg(t.block_number ORDER BY t.block_number, t.event_index))[1],
+      (array_agg(t.event_index ORDER BY t.block_number, t.event_index))[1]
+    FROM unnest(missed) t
+    LEFT JOIN chain.extrinsics x ON x.network_id = f.network_id AND x.block_number = t.block_number
+      AND x.block_number BETWEEN low AND high AND x.extrinsic_index = t.extrinsic_index
+    LEFT JOIN chain.calls c ON c.call = x.call
+    WHERE t.coldkey IS NULL AND t.hotkey IS NOT NULL AND t.kind = ANY(stakes)
+    GROUP BY 2
+    ON CONFLICT (network_id, call) DO UPDATE SET events = u.events + excluded.events;
+  END IF;
 
   -- An account no row has named before, in the writer's own order.
   INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
@@ -514,7 +573,18 @@ DECLARE
   deadline timestamptz := pg_catalog.clock_timestamp()
     + COALESCE((config ->> 'budget')::interval, interval '15 seconds');
   target regclass;
+  wrong text;
 BEGIN
+  IF EXISTS (SELECT FROM chain.account_event_refill r
+    WHERE r.pending_through IS NULL OR r.pending_through >= r.first_block)
+  THEN
+    SELECT pg_catalog.string_agg(pg_catalog.format('%s at %s-%s reads %s, not %s', x.made_by, x.block_number,
+      x.event_index, COALESCE(x.found, 'nothing'), x.expected), '; ' ORDER BY x.block_number, x.event_index) INTO wrong
+    FROM chain.early_stake_examples() x WHERE x.found IS DISTINCT FROM x.expected;
+    IF wrong IS NOT NULL THEN
+      RAISE EXCEPTION 'chain.run_account_event_refill: an early stake whose coldkey is known is misread: %', wrong;
+    END IF;
+  END IF;
   FOR target IN
     SELECT pg_catalog.format('%I.%I', c.chunk_schema, c.chunk_name)::regclass
     FROM timescaledb_information.chunks c

@@ -318,6 +318,7 @@ test("source ownership covers runtime DDL with separate read-only views", () => 
     "legacy_stake_fill",
     "account_event_refill",
     "account_event_refill_kinds",
+    "account_event_refill_unproved",
   ])
     assert.equal(declarations.get("chain")?.delete(record), true, record);
   const definitions = nativeSourceDefinitions(owners);

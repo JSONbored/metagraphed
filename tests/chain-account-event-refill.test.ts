@@ -467,6 +467,46 @@ describe("the account events an older decoder passed by", () => {
         [added(2, null)],
       ),
     ]);
+    assert.deepEqual(
+      (
+        await db.query(
+          `SELECT call, events::int, sample_block::int, sample_event
+           FROM chain.account_event_refill_unproved ORDER BY 1`,
+        )
+      ).rows,
+      [
+        {
+          call: "Multisig.as_multi",
+          events: 1,
+          sample_block: 4_300_006,
+          sample_event: 1,
+        },
+        {
+          call: "Proxy.proxy",
+          events: 1,
+          sample_block: 4_300_009,
+          sample_event: 0,
+        },
+        {
+          call: "Utility.as_derivative",
+          events: 1,
+          sample_block: 4_300_007,
+          sample_event: 0,
+        },
+        {
+          call: "Utility.batch",
+          events: 2,
+          sample_block: 4_300_008,
+          sample_event: 0,
+        },
+        {
+          call: "Utility.force_batch",
+          events: 1,
+          sample_block: 4_300_004,
+          sample_event: 0,
+        },
+      ],
+    );
     assert.deepEqual(await progress(db), {
       last_block: 4_300_010,
       pending_through: 4_299_999,
@@ -616,6 +656,68 @@ describe("the account events an older decoder passed by", () => {
         `block ${height}`,
       );
     }
+  });
+
+  test("the job adds nothing while a known early stake is misread", async () => {
+    const signer = "5Gdq5dufH9fPx2W3QNRcvQ1534eYsqpHhSsK38xKRC463Ch2";
+    const hotkey = "5ECvRLMj9jkbdM4sLuH5WvjUe87TcAdjRfUj5onN4iKqYYGm";
+    const bytes = [Array.from(decodeSs58(hotkey)!.publicKey)];
+    const hold = async (calls: unknown) => {
+      const { db, core } = await world();
+      await core.write(
+        "finney",
+        rows(
+          1_035_674,
+          [
+            {
+              signer,
+              pallet: "Utility",
+              call: "batch_all",
+              callArgs: { calls },
+              events: [
+                ...[0, 1, 2].map(() => ({ method: "Other", args: [] })),
+                { method: "StakeRemoved", args: [bytes, 1_001_000_000] },
+              ],
+            },
+          ],
+          "older",
+        ),
+      );
+      const examples = await db.query(
+        "SELECT block_number::int, event_index, made_by, expected, found FROM chain.early_stake_examples()",
+      );
+      return { db, examples: examples.rows };
+    };
+    const example = {
+      block_number: 1_035_674,
+      event_index: 3,
+      made_by: "batch_all",
+      expected: signer,
+    };
+    const stored = await hold([
+      {
+        name: "SubtensorModule",
+        values: [{ name: "remove_stake", values: { hotkey: bytes } }],
+      },
+    ]);
+    assert.deepEqual(stored.examples, [{ ...example, found: signer }]);
+    // The same call in the form the API renders it, which the core never holds.
+    const rendered = await hold([
+      {
+        call_module: "SubtensorModule",
+        call_function: "remove_stake",
+        call_args: { hotkey },
+      },
+    ]);
+    assert.deepEqual(rendered.examples, [{ ...example, found: null }]);
+    await assert.rejects(
+      rendered.db.exec("CALL chain.run_account_event_refill(0, NULL)"),
+      /batch_all at 1035674-3 reads nothing, not 5Gdq5dufH9/,
+    );
+    assert.equal(
+      (await rendered.db.query("SELECT FROM chain.account_events")).rows.length,
+      0,
+    );
   });
 
   test("locks, identities and orders name their accounts, subnets and alpha", async () => {
