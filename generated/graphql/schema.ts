@@ -6243,6 +6243,24 @@ type SubnetTreasuryReading {
   Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
   """
   miner_payouts: TreasuryMinerPayouts
+
+  """
+  What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it.
+  """
+  source_label: String
+  recipients: [TreasuryRecipient!]
+
+  """
+  When or under which conditions the source says the share applies, where it does not always apply.
+  """
+  scope_note: String
+  observed_changes: [TreasuryObservedChange!]
+
+  """
+  For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base.
+  """
+  declared_matches_observed: Boolean
+  unsupported_reason: String
 }
 
 """
@@ -6276,7 +6294,8 @@ type SubnetTreasuryEvidence {
 }
 
 type TreasuryWeightPolicy {
-  recipient_uid: Int!
+  """Absent when the policy names several; see \`recipients\`."""
+  recipient_uid: Int
   fallback_share: Float!
   unallocated_weight_returns_to_treasury: Boolean!
   policy_path: String!
@@ -6287,7 +6306,10 @@ type TreasuryWeightPolicy {
 Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
 """
 type TreasuryMinerPayouts {
-  recipient_uid: Int!
+  """Absent when the policy names several; see \`recipients\`."""
+  recipient_uid: Int
+
+  """Every recipient's, summed."""
   recipient_alpha_raw: String!
   total_miner_alpha_raw: String!
   share: Float!
@@ -6298,6 +6320,26 @@ type TreasuryMinerPayoutEpoch {
   block_number: Int!
   block_hash: String!
   event_index: Int!
+}
+
+"""
+One recipient the source names, matched on chain by hotkey, with its part of the miner incentive in the listed epochs.
+"""
+type TreasuryRecipient {
+  uid: Int!
+  hotkey: String!
+  coldkey: String!
+  uid_registered_at_block: Int!
+  alpha_raw: String!
+  share: Float!
+}
+
+"""
+The first epoch read at a new level of the recipients' share. Found by sampling finalized epochs, so an earlier brief change can be missed.
+"""
+type TreasuryObservedChange {
+  block_number: Int!
+  share: Float!
 }
 
 """

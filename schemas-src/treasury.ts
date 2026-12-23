@@ -48,9 +48,59 @@ export const TREASURY_REVIEW_STATES = [
 ] as const;
 export const TreasuryReviewStateSchema = z.enum(TREASURY_REVIEW_STATES);
 
+/**
+ * Why a source that was read supports no policy. A statement about the source
+ * and the read, never about the subnet: none of these says that a treasury
+ * share exists, or that one does not.
+ */
+export const TREASURY_UNSUPPORTED_REASONS = [
+  "no-fixed-share",
+  "recipient-not-pinned",
+  "earlier-registration",
+  "mutable-condition",
+] as const;
+export const TreasuryUnsupportedReasonSchema = z
+  .enum(TREASURY_UNSUPPORTED_REASONS)
+  .describe(
+    "Why the source that was read cannot support a share, which stays unknown. `no-fixed-share`: it routes only what no work earned, or a remainder, and sets no share of all miner weight. `recipient-not-pinned`: its recipient is named only somewhere that can change without a commit. `earlier-registration`: it describes a previous registration of the netuid. `mutable-condition`: it applies only while a setting outside the repository is on. None of these says whether the subnet has a treasury.",
+  );
+
+const alphaRaw = z.string().regex(/^(0|[1-9][0-9]{0,28})$/);
+
+/** One account a policy pays, bound to its UID's own registration. */
+export const TreasuryRecipientSchema = z
+  .object({
+    uid: z.int().min(0).max(65535),
+    hotkey: z.string().min(1),
+    coldkey: z.string().min(1),
+    uid_registered_at_block: z.int().nonnegative(),
+    alpha_raw: alphaRaw,
+    share: z.number().min(0).max(1),
+  })
+  .strict()
+  .describe(
+    "One recipient the source names, matched on chain by hotkey, with its part of the miner incentive in the listed epochs.",
+  );
+
+/** Where the observed share moved to a new level. */
+export const TreasuryObservedChangeSchema = z
+  .object({
+    block_number: z.int().nonnegative(),
+    share: z.number().min(0).max(1),
+  })
+  .strict()
+  .describe(
+    "The first epoch read at a new level of the recipients' share. Found by sampling finalized epochs, so an earlier brief change can be missed.",
+  );
+
 export const TreasuryWeightPolicySchema = z
   .object({
-    recipient_uid: z.int().min(0).max(65535),
+    recipient_uid: z
+      .int()
+      .min(0)
+      .max(65535)
+      .optional()
+      .describe("Absent when the policy names several; see `recipients`."),
     fallback_share: z.number().min(0).max(1),
     unallocated_weight_returns_to_treasury: z.boolean(),
     policy_path: z.string().min(1),
@@ -58,12 +108,16 @@ export const TreasuryWeightPolicySchema = z
   })
   .strict();
 
-const atomicAlpha = z.string().regex(/^(0|[1-9][0-9]{0,28})$/);
 export const TreasuryMinerPayoutsSchema = z
   .object({
-    recipient_uid: z.int().min(0).max(65535),
-    recipient_alpha_raw: atomicAlpha,
-    total_miner_alpha_raw: atomicAlpha,
+    recipient_uid: z
+      .int()
+      .min(0)
+      .max(65535)
+      .optional()
+      .describe("Absent when the policy names several; see `recipients`."),
+    recipient_alpha_raw: alphaRaw.describe("Every recipient's, summed."),
+    total_miner_alpha_raw: alphaRaw,
     share: z.number().min(0).max(1),
     epochs: z
       .array(

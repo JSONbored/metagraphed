@@ -13,7 +13,12 @@ import {
   TREASURY_MATCH_TOLERANCE,
 } from "../src/treasury-readings.ts";
 import { SubnetTreasuryArtifactSchema } from "../schemas-src/routes/treasury.ts";
-import { parseReviewedTreasurySources } from "../src/treasury-reviewed-sources.ts";
+import {
+  parseReviewedTreasurySources,
+  parseTreasuryCandidates,
+  REVIEWED_TREASURY_SOURCES,
+  TREASURY_CANDIDATES,
+} from "../src/treasury-reviewed-sources.ts";
 
 type Row = Record<string, unknown>;
 
@@ -138,6 +143,226 @@ describe("reviewed source evidence", () => {
     ]) {
       assert.throws(() => parseReviewedTreasurySources([invalid]));
     }
+  });
+});
+
+/** A policy with two recipients, a condition and an observed history. */
+const pair = {
+  ...pilot,
+  treasury_address: null,
+  weight_policy: { ...pilot.weight_policy, recipient_uid: undefined },
+  miner_payouts: { ...pilot.miner_payouts, recipient_uid: undefined },
+  source_label: "reserve",
+  recipients: [
+    {
+      uid: 1,
+      hotkey: "5One",
+      coldkey: "5Cold",
+      uid_registered_at_block: 1,
+      alpha_raw: "2",
+    },
+    {
+      uid: 2,
+      hotkey: "5Two",
+      coldkey: "5Cold",
+      uid_registered_at_block: 1,
+      alpha_raw: "1",
+    },
+  ],
+  scope_note: "At launch.",
+  observed_changes: [
+    { block_number: 1, share: 1 },
+    { block_number: 2, share: 0.75 },
+  ],
+  comparable: true,
+};
+const single = {
+  ...pilot,
+  recipients: [{ ...pair.recipients[0]!, hotkey: "5Example", alpha_raw: "3" }],
+};
+
+describe("a record with several recipients", () => {
+  const card = (record: unknown) =>
+    SubnetTreasuryArtifactSchema.parse(
+      buildSubnetTreasury([], 74, {
+        reviewedSources: parseReviewedTreasurySources([record]),
+        registeredAtBlock: 1,
+      }),
+    );
+
+  test("names each recipient's part, the condition and where the share changed", () => {
+    const [reading] = card(pair).readings;
+    assert.deepEqual(
+      reading!.recipients!.map((r) => [r.uid, r.share]),
+      [
+        [1, 0.5],
+        [2, 0.25],
+      ],
+    );
+    assert.equal(reading!.treasury_address, null);
+    assert.equal(reading!.weight_policy!.recipient_uid, undefined);
+    assert.equal(reading!.miner_payouts!.share, 0.75);
+    assert.equal(reading!.source_label, "reserve");
+    assert.equal(reading!.scope_note, "At launch.");
+    assert.deepEqual(reading!.observed_changes, pair.observed_changes);
+  });
+
+  test("agreement is answered only where a reviewer found the two comparable", () => {
+    const agreement = (record: unknown) =>
+      card(record).readings[0]!.declared_matches_observed;
+    // Declared 0.8 against an observed 0.75.
+    assert.equal(agreement(pair), false);
+    assert.equal(agreement({ ...pair, declared_share: 0.75 }), true);
+    assert.equal(agreement({ ...pair, comparable: false }), null);
+    assert.equal(agreement(pilot), undefined);
+    assert.equal(card(single).readings[0]!.recipients![0]!.share, 0.75);
+  });
+
+  test("a recycled UID, a changed key or parts that do not add up are refused", () => {
+    const [one, two] = pair.recipients;
+    for (const recipients of [
+      // Registered after the first epoch: another account earned that pay.
+      [one, { ...two, uid_registered_at_block: 2 }],
+      [one, { ...two, uid_registered_at_block: 0 }],
+      [one, { ...two, uid: 1 }],
+      [one, { ...two, alpha_raw: "9" }],
+    ])
+      assert.throws(() =>
+        parseReviewedTreasurySources([{ ...pair, recipients }]),
+      );
+    for (const invalid of [
+      // The UID is now held by another hotkey than the source names.
+      {
+        ...single,
+        recipients: [{ ...single.recipients[0], hotkey: "5Other" }],
+      },
+      { ...single, recipients: [{ ...single.recipients[0], uid: 2 }] },
+      { ...pair, treasury_address: "5One" },
+      { ...pilot, treasury_address: null },
+      { ...pair, recipients: undefined },
+      { ...pair, observed_changes: [{ block_number: 0, share: 1 }] },
+      { ...pair, observed_changes: [...pair.observed_changes].reverse() },
+    ])
+      assert.throws(() => parseReviewedTreasurySources([invalid]));
+  });
+});
+
+describe("candidates", () => {
+  const read = {
+    netuid: 74,
+    registered_at_block: 1,
+    source_url: pilot.source_url,
+    read_at_sha: pilot.read_at_sha,
+    observed_at: pilot.observed_at,
+    evidence_path: "allocation.py#L18-L31",
+    note: "Only for the reviewer.",
+  };
+  const shared = new Set([...Object.keys(read), "reviewed_at"]);
+  const finding = Object.fromEntries(
+    Object.entries(pair).filter(([field]) => !shared.has(field)),
+  ) as Omit<typeof pair, keyof typeof read | "reviewed_at">;
+  const awaiting = { ...read, unsupported_reason: null, finding };
+  const unknown = {
+    ...read,
+    unsupported_reason: "no-fixed-share",
+    finding: null,
+  };
+
+  test("a finding waiting for its review never leaves the parser", () => {
+    const candidates = parseTreasuryCandidates([awaiting]);
+    assert.doesNotMatch(
+      JSON.stringify(candidates),
+      /5One|0\.8|reserve|reviewer/,
+    );
+    const out = SubnetTreasuryArtifactSchema.parse(
+      buildSubnetTreasury([], 74, { candidates, registeredAtBlock: 1 }),
+    );
+    assert.equal(out.repos_read, 1);
+    assert.equal(out.reviewed_count, 0);
+    assert.equal(out.pending_review_count, 1);
+    const [reading] = out.readings;
+    assert.equal(reading!.review_state, "candidate");
+    assert.equal(reading!.found, null);
+    assert.equal(reading!.declared_share, null);
+    assert.equal(reading!.recipients, undefined);
+    assert.equal(reading!.unsupported_reason, undefined);
+    assert.equal(reading!.evidence.read_at_sha, pilot.read_at_sha);
+  });
+
+  test("an unsupported source says why, and leaves the share unknown", () => {
+    const candidates = parseTreasuryCandidates([unknown]);
+    const out = SubnetTreasuryArtifactSchema.parse(
+      buildSubnetTreasury([], 74, { candidates, registeredAtBlock: 1 }),
+    );
+    assert.equal(out.readings[0]!.unsupported_reason, "no-fixed-share");
+    assert.equal(out.readings[0]!.found, null);
+    assert.equal(out.declared_matches_observed, null);
+    // Another registration of the netuid is another subnet.
+    for (const registeredAtBlock of [2, null])
+      assert.equal(
+        buildSubnetTreasury([], 74, { candidates, registeredAtBlock })
+          .repos_read,
+        0,
+      );
+  });
+
+  test("a stored decision comes before a reviewed record, and that before a candidate", () => {
+    const reviewedSources = parseReviewedTreasurySources([pilot]);
+    const candidates = parseTreasuryCandidates([unknown]);
+    const states = (rows: Row[], reviewed = reviewedSources) =>
+      (
+        buildSubnetTreasury(rows, 74, {
+          reviewedSources: reviewed,
+          candidates,
+          registeredAtBlock: 1,
+        }).readings as Row[]
+      ).map((reading) => reading.review_state);
+    assert.deepEqual(states([row({ review_state: "rejected" })]), ["rejected"]);
+    assert.deepEqual(states([]), ["reviewed"]);
+    assert.deepEqual(states([], []), ["candidate"]);
+  });
+
+  test("contradictory, duplicate and incoherent candidates are refused", () => {
+    const reviewed = parseReviewedTreasurySources([pilot]);
+    assert.throws(() => parseTreasuryCandidates([unknown], reviewed));
+    for (const rows of [
+      [unknown, unknown],
+      [{ ...unknown, finding }],
+      [{ ...awaiting, finding: null }],
+      [{ ...awaiting, finding: { ...finding, declared_share: 1 }, x: 1 }],
+      [
+        {
+          ...awaiting,
+          finding: {
+            ...finding,
+            weight_policy: { ...finding.weight_policy, fallback_share: 0.1 },
+          },
+        },
+      ],
+    ])
+      assert.throws(() => parseTreasuryCandidates(rows));
+    // The same source under an earlier registration is another record.
+    assert.equal(
+      parseTreasuryCandidates(
+        [{ ...unknown, registered_at_block: 0 }],
+        reviewed,
+      ).length,
+      1,
+    );
+  });
+
+  test("the committed records hold: the pilot reviewed, every other source waiting or unknown", () => {
+    assert.deepEqual(
+      REVIEWED_TREASURY_SOURCES.map((source) => source.netuid),
+      [66],
+    );
+    assert.deepEqual(
+      TREASURY_CANDIDATES.filter((c) => c.unsupported_reason === null).map(
+        (c) => c.netuid,
+      ),
+      [25, 54],
+    );
+    assert.ok(TREASURY_CANDIDATES.length > 2);
   });
 });
 
