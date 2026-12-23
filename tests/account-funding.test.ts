@@ -256,6 +256,48 @@ describe("readAccountFunding", () => {
     ]);
   });
 
+  test("senders that share a block are ordered by their first event before the cap", async () => {
+    const ids = ["11", "12", "13", "14", "15", "16", "17"];
+    const store = chain([
+      [WINDOW, () => [windowRow()]],
+      [
+        FIRST_SPANS,
+        () => [
+          firstSpan("10", hex("1a"), "4000"),
+          ...ids.map((id, i) => firstSpan(id, hex(`2${i}`), "5000")),
+          // A later block is past the cap whatever its events say.
+          firstSpan("18", hex("1b"), "5001"),
+        ],
+      ],
+      [
+        CITES,
+        () => [
+          { sender_id: "10", event_index: 90, produced: null },
+          { sender_id: "11", event_index: null, produced: null },
+          ...ids.slice(1).map((id, i) => ({
+            sender_id: id,
+            event_index: 60 - i,
+            produced: null,
+          })),
+        ],
+      ],
+    ]);
+    const read = (await readAccountFunding(store, ACCOUNT))!;
+    assert.deepEqual(
+      read.first_funders.map((row) => [row.first_block, row.event_index]),
+      [
+        [4000, 90],
+        [5000, 55],
+        [5000, 56],
+        [5000, 57],
+        [5000, 58],
+      ],
+    );
+    // All seven of the shared block were cited, and nothing after it.
+    const cite = store.calls.find((c) => CITES.test(c.text));
+    assert.deepEqual(cite!.values![0], ["10", ...ids]);
+  });
+
   test("an account nobody funded cites nothing; a head inside the first window starts at genesis", async () => {
     const store = chain([[WINDOW, () => [windowRow({ head: "1000" })]]]);
     const read = (await readAccountFunding(store, ACCOUNT))!;
@@ -312,12 +354,13 @@ describe("readFirstFunders", () => {
       JSON.stringify([hex("1a"), hex("1b")]),
       "finney",
       "finney",
+      "finney",
       Math.floor((1_000_000 - FUNDING_WINDOW_BLOCKS) / 1000),
     ]);
     // The first funder is the oldest inbound span's sender, as
     // first_funders[0]; the hub count skips a self-transfer, as the
     // recipients read does, and is bounded by its span cap.
-    assert.match(call!.text, /ORDER BY s\.span, s\.first_block LIMIT 1/);
+    assert.match(call!.text, /ORDER BY s\.span, s\.first_block LIMIT 2\)/);
     assert.match(call!.text, /y\.recipient <> y\.sender AND y\.span >= \?/);
     assert.match(
       call!.text,
@@ -346,7 +389,7 @@ describe("readFirstFunders", () => {
   test("a head inside the first window counts from genesis", async () => {
     const store = chain([]);
     await readFirstFunders(store, [hex("1a")], 1000);
-    assert.equal(store.calls[0]!.values![3], 0);
+    assert.equal(store.calls[0]!.values![4], 0);
   });
 });
 
