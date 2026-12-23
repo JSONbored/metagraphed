@@ -16,7 +16,7 @@ import {
   type ChainCoreStore,
 } from "../src/chain-core-pg.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
-import { encodeAccountId32 } from "../src/ss58.ts";
+import { decodeSs58, encodeAccountId32 } from "../src/ss58.ts";
 
 const MIGRATIONS = [
   "0057_chain_core.sql",
@@ -60,7 +60,8 @@ interface Event {
   posted?: Record<string, unknown> | false;
 }
 interface Block {
-  signer?: number;
+  /** A numbered test key, or an address. */
+  signer?: number | string;
   /** The extrinsic's call, SubtensorModule's when it names no pallet. */
   pallet?: string;
   call?: string;
@@ -142,7 +143,10 @@ function rows(base: number, blocks: Block[], decoder: "older" | "whole") {
         block_number: n,
         extrinsic_index: 1,
         extrinsic_hash: hash(n * 10 + 1),
-        signer: ss58(block.signer ?? 90),
+        signer:
+          typeof block.signer === "string"
+            ? block.signer
+            : ss58(block.signer ?? 90),
         call_module: block.pallet ?? "SubtensorModule",
         call_function: block.call ?? "set_weights",
         success: (block.success ?? true) ? 1 : 0,
@@ -471,6 +475,147 @@ describe("the account events an older decoder passed by", () => {
       attributed: 0,
       unread: 0,
     });
+  });
+
+  test("four stakes finney wrapped are each the account the chain ran them as", async () => {
+    // Read from the public API on 2026-12-23, addresses as it serves them.
+    const signers = {
+      batch: "5Gdq5dufH9fPx2W3QNRcvQ1534eYsqpHhSsK38xKRC463Ch2",
+      proxy: "5Gk6Z5gixx5E1TCzFkuoLGiiJJKcZ9TTCxqpSg2zCJRCbyp7",
+      approver: "5GUFHbKC1GVT7nusP8ARwu3d3C9VS6Mad9RJVmZP2GAr5nTV",
+      batchOfProxies: "5DkgPz2gNhaTLvUzVKyGyv8r6jSE9GuYDsZfcHQyFMqKCnPT",
+    };
+    const bytes = (address: string) => [
+      Array.from(decodeSs58(address)!.publicKey),
+    ];
+    const call = (pallet: string, name: string, values: unknown) => ({
+      name: pallet,
+      values: [{ name, values }],
+    });
+    const stake = (hotkey: string, amount: number) =>
+      call("SubtensorModule", "add_stake", {
+        hotkey: bytes(hotkey),
+        amount_staked: amount,
+      });
+    const id = (address: string) => ({ name: "Id", values: [bytes(address)] });
+    const event = (
+      hotkey: string,
+      amount: number,
+      coldkey: string,
+      method: "StakeAdded" | "StakeRemoved" = "StakeAdded",
+    ): Event => ({
+      method,
+      args: [bytes(hotkey), amount],
+      row: {
+        hotkey,
+        coldkey,
+        amount_tao: String(amount / 1e9),
+      },
+      posted: false,
+    });
+
+    const batched = "5ECvRLMj9jkbdM4sLuH5WvjUe87TcAdjRfUj5onN4iKqYYGm";
+    const proxied = "5EhvL1FVkQPpMjZX4MAADcW42i3xPSF1KiCpuaxTYVr28sux";
+    const byMultisig = "5HbLYXUBy1snPR8nfioQ7GoA9x76EELzEq9j7F32vWUQHm1x";
+    // blake2-256 of the five signatories and the threshold: the event's own
+    // account, and not the approver whose signature ran the call.
+    const multisig = "5FVm4Y9GY45BQxGmxS3cwn7vbfi8CDcFVpgskVnxsXt5hvmF";
+    const real = "5HZAAREPzwBc4EPWWeTHA2WRcJoCgy4UBk8mwYFWR5BTCNcT";
+    const delegator = "5DnnNbdLfGn5UWpM5hQoFgwjP3FkgDETzDdew3fcDfGcx6s2";
+    const spread: [string, number][] = [
+      ["5E4hBXkG9uVc1y9zdNzgCiLHrPbFukChkYeN1LxFnZgg4ASL", 1_568_856_000],
+      ["5D4oo3Z5VFUJtFWcK9wtfPqkGnzVubSFMnWnMKUVkDxsrWSj", 522_952_000],
+      ["5CsvRJXuR955WojnGMdok1hbhffZyB4N5ocrv82f3p5A2zVp", 3_137_712_000],
+    ];
+    const cases: [number, Block, string[]][] = [
+      [
+        1_035_674,
+        {
+          signer: signers.batch,
+          pallet: "Utility",
+          call: "batch_all",
+          callArgs: {
+            calls: [
+              call("SubtensorModule", "remove_stake", {
+                hotkey: bytes(batched),
+                amount_unstaked: 1_001_000_000,
+              }),
+              call("SubtensorModule", "burned_register", {
+                hotkey: bytes(batched),
+                netuid: 11,
+              }),
+            ],
+          },
+          events: [
+            event(batched, 1_001_000_000, signers.batch, "StakeRemoved"),
+          ],
+        },
+        [signers.batch],
+      ],
+      [
+        3_499_555,
+        {
+          signer: signers.proxy,
+          pallet: "Proxy",
+          call: "proxy",
+          callArgs: { real: id(real), call: stake(proxied, 148_750_847) },
+          events: [event(proxied, 148_750_847, real)],
+        },
+        [real],
+      ],
+      [
+        2_475_257,
+        {
+          signer: signers.approver,
+          pallet: "Multisig",
+          call: "as_multi",
+          callArgs: { threshold: 3, call: stake(byMultisig, 334_000_000_000) },
+          events: [
+            event(byMultisig, 334_000_000_000, multisig),
+            {
+              pallet: "Multisig",
+              method: "MultisigExecuted",
+              args: {
+                approving: bytes(signers.approver),
+                multisig: bytes(multisig),
+              },
+            },
+          ],
+        },
+        [multisig],
+      ],
+      [
+        4_299_949,
+        {
+          signer: signers.batchOfProxies,
+          pallet: "Utility",
+          call: "batch",
+          callArgs: {
+            calls: spread.map(([hotkey, amount]) =>
+              call("Proxy", "proxy", {
+                real: id(delegator),
+                call: stake(hotkey, amount),
+              }),
+            ),
+          },
+          events: spread.map(([hotkey, amount]) =>
+            event(hotkey, amount, delegator),
+          ),
+        },
+        [delegator, delegator, delegator],
+      ],
+    ];
+    for (const [height, block, coldkeys] of cases) {
+      const { db } = await refilled(height, [block]);
+      const { rows: written } = await db.query<{ coldkey: string }>(
+        "SELECT coldkey FROM chain.account_event_rows ORDER BY event_index",
+      );
+      assert.deepEqual(
+        written.map((row) => row.coldkey),
+        coldkeys,
+        `block ${height}`,
+      );
+    }
   });
 
   test("locks, identities and orders name their accounts, subnets and alpha", async () => {
