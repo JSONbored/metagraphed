@@ -10,11 +10,10 @@ export const withRegistrations = (
 ): StateSyncQuery => ({
   async query<T>(text: string, values: unknown[] = []) {
     if (text.includes("AS covered")) return [{ covered: 1 }] as T[];
-    if (!text.includes("'NetworkAdded'") || !text.includes("w(block)"))
+    if (!text.startsWith("SELECT block_number::text AS block, args"))
       return chain.query<T>(text, values);
-    const asked = values[0] as string[];
     return added
-      .filter(([, block]) => asked.includes(String(block)))
+      .filter(([, block]) => values.includes(block))
       .map(([netuid, block]) => ({
         block: String(block),
         args: [netuid, 1],
