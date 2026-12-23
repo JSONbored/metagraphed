@@ -69,7 +69,12 @@ import {
   CHAIN_TRANSFER_LIMIT_MAX,
   CHAIN_TRANSFER_WINDOWS,
 } from "./chain-transfers.ts";
-import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "./chain-stake-flow.ts";
+import {
+  STAKE_ADDED_KIND,
+  STAKE_REMOVED_KIND,
+  WITHIN_SUBNET_MOVE_SQL,
+  WITHIN_SUBNET_MOVE_WINDOW_SQL,
+} from "./alpha-volume.ts";
 import { CHAIN_TRANSFERS_PROJECTION_KEY } from "./chain-transfers-artifact.ts";
 import { ANALYTICS_WINDOW_DAYS } from "../workers/config.ts";
 import {
@@ -818,25 +823,38 @@ async function computeChainSigners(
   };
 }
 
-/** GET /api/v1/chain/alpha-volume — data-api's single GROUP BY netuid,
- * event_kind aggregate over the route's fixed rolling 24h window, rows
- * stored verbatim for buildChainAlphaVolume (which owns ranking, the network
- * rollup, the distribution, and the limit slice). */
+/** The chain-alpha-volume lane's statement: one (netuid, event_kind) aggregate
+ * of the stake bought and sold since `cutoff` (epoch ms), leaving out the stake
+ * that only changed hands within a subnet (WITHIN_SUBNET_MOVE_SQL). */
+export function chainAlphaVolumeSql(
+  network: ChainNetworkId,
+  cutoff: number,
+): string {
+  return (
+    `SELECT netuid, event_kind, ` +
+    `COALESCE(SUM(alpha_amount), 0) AS alpha_volume, ` +
+    `COALESCE(SUM(amount_tao), 0) AS tao_volume, ` +
+    `COUNT(*) AS event_count, MAX(observed_at) AS last_observed ` +
+    `FROM (SELECT netuid, event_kind, alpha_amount, amount_tao, observed_at, ` +
+    `${WITHIN_SUBNET_MOVE_SQL} AS moved_within ` +
+    `FROM ${chainTable("account_events", network)} ` +
+    `WHERE event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
+    `AND observed_at >= ${cutoff} WINDOW ${WITHIN_SUBNET_MOVE_WINDOW_SQL}) stake ` +
+    `WHERE moved_within IS NOT TRUE GROUP BY netuid, event_kind`
+  );
+}
+
+/** GET /api/v1/chain/alpha-volume — chainAlphaVolumeSql over the route's fixed
+ * rolling 24h window, rows stored verbatim for buildChainAlphaVolume (which
+ * owns ranking, the network rollup, the distribution, and the limit slice). */
 async function computeChainAlphaVolume(
   env: Env,
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
   const generatedAt = projectionNow(env);
-  const cutoff = generatedAt - DAY_MS;
   const rows = await laneQuery(
     env,
-    `SELECT netuid, event_kind, ` +
-      `COALESCE(SUM(alpha_amount), 0) AS alpha_volume, ` +
-      `COALESCE(SUM(amount_tao), 0) AS tao_volume, ` +
-      `COUNT(*) AS event_count, MAX(observed_at) AS last_observed ` +
-      `FROM ${chainTable("account_events", network)} ` +
-      `WHERE event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
-      `AND observed_at >= ${cutoff} GROUP BY netuid, event_kind`,
+    chainAlphaVolumeSql(network, generatedAt - DAY_MS),
   );
   if (rows === null) return null;
   return {
