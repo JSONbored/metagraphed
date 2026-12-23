@@ -611,11 +611,16 @@ describe("data-api's bundle boundary", () => {
     // in src/state-sync-store.ts (+2,068) and 74 fewer in workers/data-api.ts.
     // The writer (src/db/state-history.ts) stays out, behind the store. The
     // ceiling rises by the same 22,096.
+    // A filtered chain-events page resolves its event kinds to ids before it
+    // reads them (#14468): +2,470 source bytes, the two statements in
+    // src/chain-core-read.ts (+1,667) and their caller in
+    // src/chain-core-detail.ts (+803), no new module. The ceiling rises by the
+    // same 2,470.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_292_566,
+      firstParty < 5_295_036,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
