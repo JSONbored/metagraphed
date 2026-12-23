@@ -204,8 +204,7 @@ describe("REST drill-down above the decode seam", () => {
 
     const tool = MCP_TOOLS.find((t) => t.name === "get_block_chain_events")!;
     await assert.rejects(
-      async () =>
-        tool.handler({ block_number: RECENT + 1 }, { env } as never),
+      async () => tool.handler({ block_number: RECENT + 1 }, { env } as never),
       (error: { code?: string; message?: string }) =>
         error.code === "not_found" &&
         String(error.message).includes(`newest indexed block is ${RECENT}`),

@@ -420,7 +420,10 @@ describe("search-mcp", () => {
     assert.match(MCP_INSTRUCTIONS, /list_search\b/);
     const tool = MCP_TOOLS.find((t: Row) => t.name === "list_search");
     assert.ok(tool);
-    assert.equal(tool.title, "Search subnets, surfaces and providers by keyword");
+    assert.equal(
+      tool.title,
+      "Search subnets, surfaces and providers by keyword",
+    );
   });
 
   // Deliverable: parity test asserting the tool's response matches

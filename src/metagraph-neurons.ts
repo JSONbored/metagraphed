@@ -1330,13 +1330,16 @@ export function buildValidatorDetail(
     // metagraph's voting weight, not an independently measured alpha position.
     const {
       stake_tao: _rowStake,
+      voting_weight: _votingWeight,
       emission_tao: rowEmission,
       ...rest
     } = neuron as Record<string, unknown>;
+    const votingWeight = round9OrNull(nonNegativeCellOrNull(row?.stake_tao));
     subnets.push({
       netuid,
       ...rest,
-      stake_alpha: round9OrNull(nonNegativeCellOrNull(row?.stake_tao)),
+      stake_alpha: votingWeight,
+      voting_weight: votingWeight,
       emission_alpha: rowEmission ?? null,
     });
   }

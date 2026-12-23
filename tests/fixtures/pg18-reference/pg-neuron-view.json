@@ -5,7 +5,7 @@
   },
   {
     "label": "subnets/7/neurons/1",
-    "value": "{\"schema_version\":1,\"netuid\":7,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":null,\"neuron\":{\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"active\":true,\"validator_permit\":true,\"rank\":null,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":0.1,\"emission_tao\":2,\"stake_tao\":5,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":null}}"
+    "value": "{\"schema_version\":1,\"netuid\":7,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":null,\"neuron\":{\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"active\":true,\"validator_permit\":true,\"rank\":null,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":0.1,\"emission_tao\":2,\"stake_tao\":5,\"voting_weight\":5,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":null}}"
   },
   {
     "label": "subnets/7/neurons/999",
@@ -21,7 +21,7 @@
   },
   {
     "label": "subnets/7/validators",
-    "value": "{\"schema_version\":1,\"netuid\":7,\"validator_count\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":null,\"validators\":[{\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"active\":true,\"validator_permit\":true,\"rank\":null,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":0.1,\"emission_tao\":2,\"stake_tao\":5,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":null,\"featured\":false}]}"
+    "value": "{\"schema_version\":1,\"netuid\":7,\"validator_count\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":null,\"validators\":[{\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"active\":true,\"validator_permit\":true,\"rank\":null,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":0.1,\"emission_tao\":2,\"stake_tao\":5,\"voting_weight\":5,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":null,\"featured\":false}]}"
   },
   {
     "label": "subnets/7/concentration",
