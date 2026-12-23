@@ -431,7 +431,7 @@ describe("the stake reads", () => {
     let fail!: (error: Error) => void;
     const reads = createStateStakeReads({
       query: async <T>(text: string) => {
-        if (text.includes("FROM observations"))
+        if (text.startsWith("SELECT family"))
           return [
             { family: "stake_shares", block: String(block), ms: "1" },
             { family: "hotkey_alpha", block: "1", ms: "1" },
@@ -654,7 +654,7 @@ describe("the stake reads", () => {
     }));
     const reads = createStateStakeReads({
       query: async <T>(text: string) =>
-        (text.includes("FROM observations")
+        (text.startsWith("SELECT family")
           ? [{ family: "stake_shares", block: "1", ms: "1" }]
           : many) as T[],
     });
