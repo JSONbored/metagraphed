@@ -2693,6 +2693,7 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // The timeline reads the same unstood state store.
   ["get_delegation_returns", HARNESS_SERVES_NO_ROWS],
   ["get_chain_subnet_changes", HARNESS_SERVES_NO_ROWS],
+  ["get_watchlist_changes", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_timeline", HARNESS_SERVES_NO_ROWS],
   // The insider score rests on the same unstood state store.
   ["get_subnet_insider_score", HARNESS_SERVES_NO_ROWS],

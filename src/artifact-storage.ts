@@ -123,6 +123,7 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // The network-wide counterpart, same table, same reasoning.
   /^chain\/delegation-returns\.json$/,
   /^chain\/subnet-changes\.json$/,
+  /^chain\/watchlist-changes\.json$/,
   /^chain\/subnet-lifecycle\.json$/,
   // One subnet's alpha holder leaderboard (#9557), computed live from the D1
   // positions ledger joined to the proven pool totals. A baked ranking would

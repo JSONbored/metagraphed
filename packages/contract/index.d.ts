@@ -2804,6 +2804,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/watchlist-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what changed across a watchlist
+         * @description What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, removals, owners, names, repositories, validator take, large stake movements, net stake flow, liquidity and emission. Set the thresholds that make a change worth listing. Each entry gives its block, time, before and after values, subnet registration and whether the block is exact, first observed or measured between two readings. sources says how far each source was read, so an empty list is only no change where every source is measured. Stake moved between keys inside one subnet is not a flow.
+         */
+        get: operations["watchlistChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/weights": {
         parameters: {
             query?: never;
@@ -8812,17 +8832,32 @@ export interface components {
             account?: string | null;
             active: boolean;
             channel?: string;
-            created_at?: string | null;
+            condition?: ({
+                kinds?: ("registered" | "reregistered" | "deregistered" | "owner_changed" | "rebranded" | "repository_changed" | "identity_changed" | "take_changed" | "holder_moved" | "net_flow" | "liquidity_changed" | "emission_changed")[] | null;
+                /** @constant */
+                metric: "subnet_change";
+                min_change_pct?: number;
+                min_flow_tao?: number;
+                min_move_tao?: number;
+                netuids: number[];
+            } | {
+                metric: string;
+                operator: string;
+                threshold: number;
+            }) | null;
+            created_at?: number | null;
             destination?: string;
             event_kind?: string | null;
             id: string;
-            last_matched_at?: string | null;
+            last_matched_at?: number | null;
             match_count?: number;
             min_amount_tao?: number | null;
             name?: string | null;
             netuid?: number | null;
-            table_filter?: string | null;
-            updated_at?: string | null;
+            /** @description The wallet address that created it, if one did. */
+            owner_ss58?: string | null;
+            table_filter?: string[] | null;
+            updated_at?: number | null;
         };
         /** @description The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
         AlphaPoolHistoryArtifact: {
@@ -20162,6 +20197,90 @@ export interface components {
             /** Format: uri */
             url: string;
             verified_at: string;
+        };
+        /** @description One change on one watched subnet. */
+        WatchChange: {
+            /** @description The coldkey that moved stake, or the validator's hotkey. */
+            account: string | null;
+            /** @description Signed: positive into the subnet's stake. */
+            amount_tao: number | null;
+            at: string | null;
+            /** @description Where it happened, or the end of a measured period. */
+            block: number;
+            /** @description Percent change of a measured value; null from 0. */
+            change_pct: number | null;
+            changes: components["schemas"]["WatchChangeField"][];
+            /** @description The coldkey that received transferred stake. */
+            counterparty: string | null;
+            /**
+             * @description exact: this block. first_observed: seen changed by this block. measured: the difference between two readings.
+             * @enum {string}
+             */
+            evidence: "exact" | "first_observed" | "measured";
+            first_observed_block: number | null;
+            from_at: string | null;
+            /** @description The earlier reading of a measured change. */
+            from_block: number | null;
+            /** @description Stable for the same change across reads and deliveries. Use it to ignore a repeat. */
+            id: string;
+            /** @enum {string} */
+            kind: "registered" | "reregistered" | "deregistered" | "owner_changed" | "rebranded" | "repository_changed" | "identity_changed" | "take_changed" | "holder_moved" | "net_flow" | "liquidity_changed" | "emission_changed";
+            netuid: number;
+            /** @description The subnet registration the change belongs to. A reused netuid has another. */
+            registered_at_block: number | null;
+            /** @description The explorer page of the evidence. */
+            source_url: string;
+        };
+        /** @description One value before and after. Numbers are decimal text. */
+        WatchChangeField: {
+            /** @description Null when removed. */
+            after: string | null;
+            /** @description Null when unset, or not known, before the change. */
+            before: string | null;
+            /** @description What changed, such as owner_coldkey, take or liquidity_tao. */
+            field: string;
+        };
+        WatchKindCount: {
+            count: number;
+            /** @enum {string} */
+            kind: "registered" | "reregistered" | "deregistered" | "owner_changed" | "rebranded" | "repository_changed" | "identity_changed" | "take_changed" | "holder_moved" | "net_flow" | "liquidity_changed" | "emission_changed";
+        };
+        /** @description What changed on a set of subnets, newest first: registrations, owners, names, repositories, validator take, large stake movements, net flow, liquidity and emission. */
+        WatchlistChangesArtifact: {
+            by_kind: components["schemas"]["WatchKindCount"][];
+            entries: components["schemas"]["WatchChange"][];
+            limit: number;
+            netuids: number[];
+            next_cursor: string | null;
+            schema_version: number;
+            /** Format: date-time */
+            since: string;
+            sources: components["schemas"]["WatchSource"][];
+            thresholds: {
+                min_change_pct: number;
+                min_flow_tao: number;
+                min_move_tao: number;
+            };
+            /** @description Matches in the sources that were read, before pagination. Null when none was. */
+            total: number | null;
+            /**
+             * Format: date-time
+             * @description The resolved end. Repeat it with next_cursor so every page reads one range.
+             */
+            until: string;
+        };
+        WatchSource: {
+            /** @description What a partial read leaves out. */
+            note: string | null;
+            /** @enum {string} */
+            source: "registry" | "stake_events" | "validator_takes" | "stake_flows" | "daily_pools";
+            /**
+             * @description partial: read, but not for every subnet or the whole range. unavailable: not read, so its changes are unknown.
+             * @enum {string}
+             */
+            status: "measured" | "partial" | "unavailable";
+            /** @description The newest instant the source covers; null when unavailable. */
+            through: string | null;
         };
         WebhookSubscriptionArtifact: {
             active: boolean;
@@ -33334,17 +33453,32 @@ export interface operations {
                      *         "account": "example",
                      *         "active": false,
                      *         "channel": "example",
-                     *         "created_at": "2026-06-01T00:00:00.000Z",
+                     *         "condition": {
+                     *           "kinds": [
+                     *             "registered"
+                     *           ],
+                     *           "metric": "subnet_change",
+                     *           "min_change_pct": 0.5,
+                     *           "min_flow_tao": 0.5,
+                     *           "min_move_tao": 0.5,
+                     *           "netuids": [
+                     *             7
+                     *           ]
+                     *         },
+                     *         "created_at": 1,
                      *         "destination": "example",
                      *         "event_kind": "example",
                      *         "id": "example",
-                     *         "last_matched_at": "2026-06-01T00:00:00.000Z",
+                     *         "last_matched_at": 1,
                      *         "match_count": 1,
                      *         "min_amount_tao": 0.5,
                      *         "name": "Example Subnet",
                      *         "netuid": 7,
-                     *         "table_filter": "example",
-                     *         "updated_at": "2026-06-01T00:00:00.000Z"
+                     *         "owner_ss58": "example",
+                     *         "table_filter": [
+                     *           "example"
+                     *         ],
+                     *         "updated_at": 1
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -41845,6 +41979,220 @@ export interface operations {
             /** @description Unexpected backend error. */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    watchlistChanges: {
+        parameters: {
+            query: {
+                /** @description Comma-separated subnet ids to watch, 1 to 64 of them, each 0-65535. */
+                netuids: string;
+                /** @description Comma-separated change kinds. Every kind when omitted: registered, reregistered, deregistered, owner_changed, rebranded, repository_changed, identity_changed, take_changed, holder_moved, net_flow, liquidity_changed, emission_changed. */
+                kinds?: string;
+                /** @description Earliest instant, including the offset. Defaults to 24 hours before until, and spans 7 days at most. Must not be later than the range's upper bound. */
+                since?: string;
+                /** @description Latest instant, including the offset. Defaults to now. Must not be earlier than the range's lower bound. */
+                until?: string;
+                /** @description Smallest net stake flow to list, in TAO either way. Defaults to 100. */
+                min_flow_tao?: number;
+                /** @description Smallest single stake movement to list, in TAO, 10 at least. Defaults to 100. */
+                min_move_tao?: number;
+                /** @description Smallest liquidity or emission change to list, in percent either way. Defaults to 10. */
+                min_change_pct?: number;
+                /** @description Pass next_cursor verbatim, with the same filters and the until the first page returned. */
+                cursor?: string;
+                /** @description Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations. */
+                "payment-signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "by_kind": [
+                     *           {
+                     *             "count": 1,
+                     *             "kind": "registered"
+                     *           }
+                     *         ],
+                     *         "entries": [
+                     *           {
+                     *             "account": "example",
+                     *             "amount_tao": 0.5,
+                     *             "at": "2026-06-01T00:00:00.000Z",
+                     *             "block": 5000000,
+                     *             "change_pct": 0.5,
+                     *             "changes": [
+                     *               {
+                     *                 "after": "example",
+                     *                 "before": "example",
+                     *                 "field": "example"
+                     *               }
+                     *             ],
+                     *             "counterparty": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy",
+                     *             "evidence": "exact",
+                     *             "first_observed_block": 5000000,
+                     *             "from_at": "2026-06-01T00:00:00.000Z",
+                     *             "from_block": 5000000,
+                     *             "id": "example",
+                     *             "kind": "registered",
+                     *             "netuid": 7,
+                     *             "registered_at_block": 5000000,
+                     *             "source_url": "https://api.metagraph.sh/example"
+                     *           }
+                     *         ],
+                     *         "limit": 1,
+                     *         "netuids": [
+                     *           7
+                     *         ],
+                     *         "next_cursor": "example",
+                     *         "schema_version": 1,
+                     *         "since": "2026-06-01T00:00:00.000Z",
+                     *         "sources": [
+                     *           {
+                     *             "note": "example",
+                     *             "source": "registry",
+                     *             "status": "measured",
+                     *             "through": "2026-06-01T00:00:00.000Z"
+                     *           }
+                     *         ],
+                     *         "thresholds": {
+                     *           "min_change_pct": 0.5,
+                     *           "min_flow_tao": 0.5,
+                     *           "min_move_tao": 0.5
+                     *         },
+                     *         "total": 1,
+                     *         "until": "2026-06-01T00:00:00.000Z"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["WatchlistChangesArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters or payment encoding were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead. */
+            402: {
+                headers: {
+                    "payment-required": components["headers"]["X402PaymentRequired"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["X402PaymentRequired"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote. */
+            409: {
+                headers: {
+                    /** @description Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement. */
+            503: {
+                headers: {
+                    /** @description Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    "retry-after": components["headers"]["X402RetryAfter"];
                     [name: string]: unknown;
                 };
                 content: {

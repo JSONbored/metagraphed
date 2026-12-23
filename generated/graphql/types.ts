@@ -6650,6 +6650,8 @@ export type Query = {
   validator_nominators: NominatorList;
   /** Network-wide validator/operator leaderboard, grouped by hotkey across every subnet it operates in. Paginate with limit/cursor like providers. Mirrors GET /api/v1/validators. */
   validators: ValidatorList;
+  /** What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, owners, names, repositories, validator take, large stake movements, net flow, liquidity and emission. sources says how far each was read. Mirrors GET /api/v1/chain/watchlist-changes. */
+  watchlist_changes: WatchlistChanges;
 };
 
 
@@ -8426,6 +8428,19 @@ export type QueryValidatorsArgs = {
   cursor?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   sort?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryWatchlist_ChangesArgs = {
+  cursor?: InputMaybe<Scalars['String']['input']>;
+  kinds?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  min_change_pct?: InputMaybe<Scalars['Float']['input']>;
+  min_flow_tao?: InputMaybe<Scalars['Float']['input']>;
+  min_move_tao?: InputMaybe<Scalars['Float']['input']>;
+  netuids: Scalars['String']['input'];
+  since?: InputMaybe<Scalars['String']['input']>;
+  until?: InputMaybe<Scalars['String']['input']>;
 };
 
 /** Registry leaderboards over the operational + economic-opportunity boards. Mirrors GET /api/v1/registry/leaderboards. */
@@ -12680,6 +12695,90 @@ export type ValidatorTakeDistribution = {
   sample_size: Scalars['Int']['output'];
 };
 
+/** One change on one watched subnet. */
+export type WatchChange = {
+  __typename?: 'WatchChange';
+  /** The coldkey that moved stake, or the validator's hotkey. */
+  account?: Maybe<Scalars['String']['output']>;
+  /** Signed: positive into the subnet's stake. */
+  amount_tao?: Maybe<Scalars['Float']['output']>;
+  at?: Maybe<Scalars['String']['output']>;
+  /** Where it happened, or the end of a measured period. */
+  block: Scalars['Int']['output'];
+  /** Percent change of a measured value; null from 0. */
+  change_pct?: Maybe<Scalars['Float']['output']>;
+  changes: Array<WatchChangeField>;
+  /** The coldkey that received transferred stake. */
+  counterparty?: Maybe<Scalars['String']['output']>;
+  /** exact: this block. first_observed: seen changed by this block. measured: the difference between two readings. */
+  evidence: Scalars['String']['output'];
+  first_observed_block?: Maybe<Scalars['Int']['output']>;
+  from_at?: Maybe<Scalars['String']['output']>;
+  /** The earlier reading of a measured change. */
+  from_block?: Maybe<Scalars['Int']['output']>;
+  /** Stable for the same change across reads and deliveries. Use it to ignore a repeat. */
+  id: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** The subnet registration the change belongs to. A reused netuid has another. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** The explorer page of the evidence. */
+  source_url: Scalars['String']['output'];
+};
+
+/** One value before and after. Numbers are decimal text. */
+export type WatchChangeField = {
+  __typename?: 'WatchChangeField';
+  /** Null when removed. */
+  after?: Maybe<Scalars['String']['output']>;
+  /** Null when unset, or not known, before the change. */
+  before?: Maybe<Scalars['String']['output']>;
+  /** What changed, such as owner_coldkey, take or liquidity_tao. */
+  field: Scalars['String']['output'];
+};
+
+export type WatchKindCount = {
+  __typename?: 'WatchKindCount';
+  count: Scalars['Int']['output'];
+  kind: Scalars['String']['output'];
+};
+
+export type WatchSource = {
+  __typename?: 'WatchSource';
+  /** What a partial read leaves out. */
+  note?: Maybe<Scalars['String']['output']>;
+  source: Scalars['String']['output'];
+  /** partial: read, but not for every subnet or the whole range. unavailable: not read, so its changes are unknown. */
+  status: Scalars['String']['output'];
+  /** The newest instant the source covers; null when unavailable. */
+  through?: Maybe<Scalars['String']['output']>;
+};
+
+export type WatchThresholds = {
+  __typename?: 'WatchThresholds';
+  min_change_pct: Scalars['Float']['output'];
+  min_flow_tao: Scalars['Float']['output'];
+  min_move_tao: Scalars['Float']['output'];
+};
+
+/** What changed on a set of subnets, newest first: registrations, owners, names, repositories, validator take, large stake movements, net flow, liquidity and emission. */
+export type WatchlistChanges = {
+  __typename?: 'WatchlistChanges';
+  by_kind: Array<WatchKindCount>;
+  entries: Array<WatchChange>;
+  limit: Scalars['Int']['output'];
+  netuids: Array<Scalars['Int']['output']>;
+  next_cursor?: Maybe<Scalars['String']['output']>;
+  schema_version: Scalars['Int']['output'];
+  since: Scalars['String']['output'];
+  sources: Array<WatchSource>;
+  thresholds: WatchThresholds;
+  /** Matches in the sources that were read, before pagination. Null when none was. */
+  total?: Maybe<Scalars['Int']['output']>;
+  /** The resolved end. Repeat it with next_cursor so every page reads one range. */
+  until: Scalars['String']['output'];
+};
+
 /** One validator's weight delegate on one mechanism (MechWeightDelegate). */
 export type WeightDelegate = {
   __typename?: 'WeightDelegate';
@@ -13561,6 +13660,12 @@ export type ResolversTypes = ResolversObject<{
   ValidatorSetComposition: ResolverTypeWrapper<ValidatorSetComposition>;
   ValidatorSubnet: ResolverTypeWrapper<ValidatorSubnet>;
   ValidatorTakeDistribution: ResolverTypeWrapper<ValidatorTakeDistribution>;
+  WatchChange: ResolverTypeWrapper<WatchChange>;
+  WatchChangeField: ResolverTypeWrapper<WatchChangeField>;
+  WatchKindCount: ResolverTypeWrapper<WatchKindCount>;
+  WatchSource: ResolverTypeWrapper<WatchSource>;
+  WatchThresholds: ResolverTypeWrapper<WatchThresholds>;
+  WatchlistChanges: ResolverTypeWrapper<WatchlistChanges>;
   WeightDelegate: ResolverTypeWrapper<WeightDelegate>;
   WeightMatrixReceived: ResolverTypeWrapper<WeightMatrixReceived>;
   WeightMatrixSetter: ResolverTypeWrapper<WeightMatrixSetter>;
@@ -14249,6 +14354,12 @@ export type ResolversParentTypes = ResolversObject<{
   ValidatorSetComposition: ValidatorSetComposition;
   ValidatorSubnet: ValidatorSubnet;
   ValidatorTakeDistribution: ValidatorTakeDistribution;
+  WatchChange: WatchChange;
+  WatchChangeField: WatchChangeField;
+  WatchKindCount: WatchKindCount;
+  WatchSource: WatchSource;
+  WatchThresholds: WatchThresholds;
+  WatchlistChanges: WatchlistChanges;
   WeightDelegate: WeightDelegate;
   WeightMatrixReceived: WeightMatrixReceived;
   WeightMatrixSetter: WeightMatrixSetter;
@@ -18876,6 +18987,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   validator_history?: Resolver<ResolversTypes['ValidatorHistory'], ParentType, ContextType, RequireFields<QueryValidator_HistoryArgs, 'hotkey'>>;
   validator_nominators?: Resolver<ResolversTypes['NominatorList'], ParentType, ContextType, RequireFields<QueryValidator_NominatorsArgs, 'hotkey'>>;
   validators?: Resolver<ResolversTypes['ValidatorList'], ParentType, ContextType, Partial<QueryValidatorsArgs>>;
+  watchlist_changes?: Resolver<ResolversTypes['WatchlistChanges'], ParentType, ContextType, RequireFields<QueryWatchlist_ChangesArgs, 'netuids'>>;
 }>;
 
 export type RegistryLeaderboardsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RegistryLeaderboards'] = ResolversParentTypes['RegistryLeaderboards']> = ResolversObject<{
@@ -21956,6 +22068,63 @@ export type ValidatorTakeDistributionResolvers<ContextType = GqlContext, ParentT
   sample_size?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type WatchChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WatchChange'] = ResolversParentTypes['WatchChange']> = ResolversObject<{
+  account?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  amount_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  change_pct?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  changes?: Resolver<Array<ResolversTypes['WatchChangeField']>, ParentType, ContextType>;
+  counterparty?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  evidence?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  first_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  from_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type WatchChangeFieldResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WatchChangeField'] = ResolversParentTypes['WatchChangeField']> = ResolversObject<{
+  after?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  field?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type WatchKindCountResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WatchKindCount'] = ResolversParentTypes['WatchKindCount']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type WatchSourceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WatchSource'] = ResolversParentTypes['WatchSource']> = ResolversObject<{
+  note?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  source?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  through?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type WatchThresholdsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WatchThresholds'] = ResolversParentTypes['WatchThresholds']> = ResolversObject<{
+  min_change_pct?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  min_flow_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  min_move_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type WatchlistChangesResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WatchlistChanges'] = ResolversParentTypes['WatchlistChanges']> = ResolversObject<{
+  by_kind?: Resolver<Array<ResolversTypes['WatchKindCount']>, ParentType, ContextType>;
+  entries?: Resolver<Array<ResolversTypes['WatchChange']>, ParentType, ContextType>;
+  limit?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  netuids?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+  next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  since?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sources?: Resolver<Array<ResolversTypes['WatchSource']>, ParentType, ContextType>;
+  thresholds?: Resolver<ResolversTypes['WatchThresholds'], ParentType, ContextType>;
+  total?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  until?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type WeightDelegateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightDelegate'] = ResolversParentTypes['WeightDelegate']> = ResolversObject<{
   delegate?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -22706,6 +22875,12 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ValidatorSetComposition?: ValidatorSetCompositionResolvers<ContextType>;
   ValidatorSubnet?: ValidatorSubnetResolvers<ContextType>;
   ValidatorTakeDistribution?: ValidatorTakeDistributionResolvers<ContextType>;
+  WatchChange?: WatchChangeResolvers<ContextType>;
+  WatchChangeField?: WatchChangeFieldResolvers<ContextType>;
+  WatchKindCount?: WatchKindCountResolvers<ContextType>;
+  WatchSource?: WatchSourceResolvers<ContextType>;
+  WatchThresholds?: WatchThresholdsResolvers<ContextType>;
+  WatchlistChanges?: WatchlistChangesResolvers<ContextType>;
   WeightDelegate?: WeightDelegateResolvers<ContextType>;
   WeightMatrixReceived?: WeightMatrixReceivedResolvers<ContextType>;
   WeightMatrixSetter?: WeightMatrixSetterResolvers<ContextType>;

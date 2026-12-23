@@ -730,6 +730,12 @@ import {
   RETURN_WINDOW_DAYS,
 } from "./delegation-returns.ts";
 import {
+  GetWatchlistChangesInputSchema,
+  GetWatchlistChangesOutputSchema,
+} from "../schemas-src/mcp-tools/get-watchlist-changes.ts";
+import { watchlistChanges } from "./watch-changes.ts";
+import { WATCH_CHANGE_LIMIT, WATCH_CHANGE_MAX } from "./watch-change-limits.ts";
+import {
   GetChainSubnetLifecycleInputSchema,
   GetChainSubnetLifecycleOutputSchema,
   GetSubnetLifecycleInputSchema,
@@ -12160,6 +12166,40 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_watchlist_changes",
+    title: "Get what changed across a watchlist",
+    description:
+      "Answer what changed on a set of subnets since yesterday, or over any " +
+      "range of up to 7 days. Pass netuids as a comma list of up to 64. " +
+      "Lists registrations, removals, owners, names, repositories, " +
+      "validator take, large stake movements, net stake flow, liquidity and " +
+      "emission, newest first, each with its block, time, before and after " +
+      "values and evidence. Set min_flow_tao, min_move_tao and " +
+      "min_change_pct to choose what is worth listing. sources says how far " +
+      "each source was read: an empty list is no change only where every " +
+      "source is measured. Mirrors GET /api/v1/chain/watchlist-changes.",
+    inputSchema: inputJsonSchema(GetWatchlistChangesInputSchema),
+    async handler(
+      args: z.infer<typeof GetWatchlistChangesInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const parsed = GetWatchlistChangesInputSchema.safeParse({
+        ...args,
+        limit: clampToolLimit(args.limit, WATCH_CHANGE_LIMIT, WATCH_CHANGE_MAX),
+      });
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]!;
+        throw toolError(
+          "invalid_params",
+          `${issue.path.join(".")}: ${issue.message}`,
+        );
+      }
+      const result = await watchlistChanges(ctx.env, parsed.data);
+      if (result.error) throw toolError("invalid_params", result.error.message);
+      return result.data;
+    },
+  },
+  {
     name: "get_chain_subnet_lifecycle",
     title: "Get every subnet's registrations and deregistrations",
     description:
@@ -17754,6 +17794,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetDelegationReturnsOutputSchema),
   get_chain_subnet_changes: () =>
     outputJsonSchema(GetChainSubnetChangesOutputSchema),
+  get_watchlist_changes: () =>
+    outputJsonSchema(GetWatchlistChangesOutputSchema),
   get_chain_subnet_lifecycle: () =>
     outputJsonSchema(GetChainSubnetLifecycleOutputSchema),
   get_subnet_hyperparams_history: () =>

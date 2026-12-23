@@ -39,6 +39,7 @@ import { createStateInsiderSignalsStore } from "./db/state-insider-signals.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
 import { createStateAccountPerformance } from "./db/state-account-performance.ts";
 import { createStateStakeCapital } from "./db/state-stake-capital.ts";
+import { createStateWatchChanges } from "./db/state-watch-changes.ts";
 import {
   createStateStakeReads,
   withStateNominatorCounts,
@@ -257,6 +258,13 @@ export function createNativeStateBindings(
     ACCOUNT_PERFORMANCE_STORE: createStateAccountPerformance(
       state.read,
       market.read,
+    ),
+    // Movements, takes, flows and daily pools of a set of subnets over a range
+    // (src/db/state-watch-changes.ts).
+    WATCH_CHANGE_STORE: createStateWatchChanges(
+      state.read,
+      market.read,
+      chain.read,
     ),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore({
       state,

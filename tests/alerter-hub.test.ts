@@ -7,6 +7,7 @@ import { test, vi } from "vitest";
 import {
   ALERTER_HUB_TRIGGER_CACHE_TTL_MS,
   AlerterHub,
+  SUBNET_CHANGE_SWEEP_INTERVAL_MS,
   deliverAlertMatch,
 } from "../workers/alerter-hub.ts";
 import { mockEnv, type AnyFn, type Row } from "./row-type.ts";
@@ -2558,4 +2559,191 @@ test("refreshTriggers: the schema establishes the evaluator's fields (#11339)", 
   assert.equal(full?.netuid, 64, "and a present filter is kept, typed");
   assert.deepEqual(full?.tableFilter, ["chain_events"]);
   assert.equal(full?.eventKind, "transfer");
+});
+
+// --- the subnet-change watch -------------------------------------------------
+
+const CHANGE = {
+  netuid: 7,
+  kind: "owner_changed",
+  amount_tao: null,
+  change_pct: null,
+  changes: [],
+  source_url: "https://metagraph.sh/blocks/9",
+};
+const owed = (id: string) => ({
+  trigger_id: id,
+  since: "2026-12-21T00:00:00.000Z",
+  until: "2026-12-22T00:00:00.000Z",
+  change_count: 1,
+  changes: [CHANGE],
+  missed: null,
+});
+
+/** A hub holding two watches and one ordinary trigger, its deliveries a spy:
+ * no request leaves. */
+function changeHub(
+  deliver: AnyFn,
+  answer: AnyFn = () => Response.json({ due: [owed("1"), owed("9")] }),
+) {
+  const calls: { path: string; method: string; body: Row | null }[] = [];
+  const hub = new AlerterHub(
+    STATE,
+    mockEnv({
+      DATA_API: fakeDataApi(async (url: string, init?: RequestInit) => {
+        const { pathname } = new URL(url);
+        calls.push({
+          path: pathname.replace("/api/v1/internal/alert-triggers/", ""),
+          method: init?.method ?? "GET",
+          body: init?.body ? JSON.parse(init.body as string) : null,
+        });
+        return answer(pathname, init);
+      }),
+      ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
+    }),
+    { deliver: deliver as typeof deliverAlertMatch },
+  );
+  const condition = { metric: "subnet_change" as const, netuids: [7] };
+  hub.triggers = [
+    triggerRow({ id: "1", netuid: null, condition }),
+    triggerRow({ id: "2", netuid: null, condition }),
+    triggerRow({ id: "3" }),
+  ] as typeof hub.triggers;
+  hub.triggersLoadedAt = Date.now();
+  return { hub, calls };
+}
+const block = { table: "blocks", block_number: 9 };
+const confirmed = async (
+  _trigger: unknown,
+  _payload: unknown,
+  _env: unknown,
+  _fetch: unknown,
+  opts: { onOutcome: AnyFn },
+) => {
+  opts.onOutcome({ success: true, statusCode: 200, responseSnippet: null });
+  return true;
+};
+
+test("subnet changes: read on one block, sent and recorded on the next", async () => {
+  const deliver = vi.fn(confirmed);
+  const { hub, calls } = changeHub(deliver);
+  const ping = () =>
+    hub.fetch(
+      new Request("https://alerter-hub.internal/evaluate", {
+        method: "POST",
+        body: JSON.stringify(block),
+      }),
+    );
+  assert.equal((await ping()).status, 200);
+  assert.deepEqual(calls, [{ path: "changes", method: "GET", body: null }]);
+  assert.equal(deliver.mock.calls.length, 0);
+  await ping();
+  // Trigger 9 was paused after the list was cached, so it is not sent.
+  assert.equal(deliver.mock.calls.length, 1);
+  const [trigger, payload] = deliver.mock.calls[0]! as unknown as [Row, Row];
+  assert.equal(trigger.id, "1");
+  assert.equal(payload.event_kind, "subnet_change");
+  assert.deepEqual(calls[1], {
+    path: "changes",
+    method: "POST",
+    body: { trigger_id: "1", delivered: true },
+  });
+  assert.deepEqual(
+    calls
+      .slice(2)
+      .map((call) => call.path)
+      .sort(),
+    ["deliveries", "matched"],
+  );
+  // Nothing is read again before the interval is over.
+  await ping();
+  assert.equal(calls.length, 4);
+  hub.changesReadAt -= SUBNET_CHANGE_SWEEP_INTERVAL_MS;
+  await ping();
+  assert.equal(calls.length, 5);
+});
+
+test("subnet changes: a failed delivery is recorded as failed, and an unrecorded one is only logged", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const offline = async () => {
+      throw new Error("unreachable");
+    };
+    const failed = changeHub(offline);
+    await failed.hub.sweepSubnetChanges(block);
+    await failed.hub.sweepSubnetChanges(block);
+    assert.deepEqual(failed.calls[1]!.body, {
+      trigger_id: "1",
+      delivered: false,
+    });
+    assert.equal(
+      failed.calls.some((call) => call.path === "matched"),
+      false,
+    );
+
+    const lost = changeHub(confirmed, (path: string, init?: RequestInit) => {
+      if (init?.method === "POST" && path.endsWith("/changes"))
+        throw new Error("gone");
+      return Response.json({ due: [owed("1")] });
+    });
+    await lost.hub.sweepSubnetChanges(block);
+    await lost.hub.sweepSubnetChanges(block);
+    assert.match(String(logged.mock.calls.at(-1)![0]), /not recorded/);
+  } finally {
+    logged.mockRestore();
+  }
+});
+
+test("subnet changes: a refused read owes nothing and waits for the next interval", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const { hub, calls } = changeHub(
+      confirmed,
+      () => new Response(null, { status: 503 }),
+    );
+    await hub.sweepSubnetChanges(block);
+    await hub.sweepSubnetChanges(block);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(hub.owedChanges, []);
+    assert.match(String(logged.mock.calls[0]![0]), /watch read failed/);
+  } finally {
+    logged.mockRestore();
+  }
+});
+
+test("subnet changes: nothing is read without a block, a watch or the data tier", async () => {
+  const { hub, calls } = changeHub(confirmed);
+  await hub.sweepSubnetChanges(null);
+  await hub.sweepSubnetChanges({ table: "account_events" });
+  hub.triggers = hub.triggers.slice(2);
+  await hub.sweepSubnetChanges(block);
+  assert.deepEqual(calls, []);
+  for (const env of [
+    mockEnv(),
+    mockEnv({ DATA_API: fakeDataApi(async () => assert.fail("read")) }),
+  ])
+    await new AlerterHub(STATE, env).sweepSubnetChanges(block);
+});
+
+test("refreshTriggers: a subnet_change condition needs no metric snapshot", async () => {
+  const urls: string[] = [];
+  const hub = new AlerterHub(
+    STATE,
+    mockEnv({
+      DATA_API: fakeDataApi(async (url: string) => {
+        urls.push(url);
+        return Response.json({
+          triggers: [
+            triggerRow({
+              condition: { metric: "subnet_change", netuids: [7] },
+            }),
+          ],
+        });
+      }),
+      ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
+    }),
+  );
+  await hub.refreshTriggers();
+  assert.equal(hub.triggers.length, 1);
+  assert.equal(urls.length, 1);
 });

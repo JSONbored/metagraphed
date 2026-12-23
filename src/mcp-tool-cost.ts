@@ -48,6 +48,7 @@ export const MCP_TOOL_COST_PATHS: Record<string, string> = {
   get_chain_stake_flow: "/api/v1/chain/stake-flow",
   get_chain_activity: "/api/v1/chain-events/stats",
   get_extrinsic_chain_events: "/api/v1/chain-events",
+  get_watchlist_changes: "/api/v1/chain/watchlist-changes",
   list_block_extrinsics: "/api/v1/blocks/{ref}/extrinsics",
   list_blocks: "/api/v1/blocks",
   list_chain_events: "/api/v1/chain-events",

@@ -93,6 +93,14 @@ test("formatAlertMessage: netuid 0 and amount_tao 0 are included, not treated as
   assert.match(message, /amount=0 TAO/);
 });
 
+test("formatAlertMessage: a subnet-change payload adds one line per change", () => {
+  const message = formatAlertMessage(trigger(), {
+    netuid: 7,
+    lines: ["SN7 rebranded", "SN7 owner changed"],
+  });
+  assert.match(message, /netuid=7\nSN7 rebranded\nSN7 owner changed$/);
+});
+
 test("formatAlertMessage: tolerates a null/undefined payload", () => {
   assert.doesNotThrow(() => formatAlertMessage(trigger(), null));
   assert.doesNotThrow(() => formatAlertMessage(trigger(), undefined));

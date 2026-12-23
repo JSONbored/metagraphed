@@ -82,7 +82,9 @@ export function formatAlertMessage(
   if (payload?.block_number !== undefined && payload?.block_number !== null) {
     parts.push(`block=${payload.block_number}`);
   }
-  return parts.join(" ");
+  // A subnet-change delivery names its changes, one a line.
+  const lines = Array.isArray(payload?.lines) ? payload.lines : [];
+  return [parts.join(" "), ...lines].join("\n");
 }
 
 // `trigger.destination` is already validated as a public https:// URL at

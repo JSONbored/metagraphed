@@ -48,6 +48,7 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   subnet_owner_cut: "/api/v1/subnets/1/stake-flow",
   subnet_ownership_history: "/api/v1/subnets/1/ownership-history",
   subnet_stake_flow: "/api/v1/subnets/1/stake-flow",
+  watchlist_changes: "/api/v1/chain/watchlist-changes",
 };
 
 /** What one selection of this field spends. Unknown -> nothing extra. */

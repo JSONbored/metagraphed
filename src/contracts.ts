@@ -1898,6 +1898,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "watchlist-changes",
+    "/metagraph/chain/watchlist-changes.json",
+    "What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, removals, owners, names, repositories, validator take, large stake movements, net stake flow, liquidity and emission. Set the thresholds that make a change worth listing. Each entry gives its block, time, before and after values, subnet registration and whether the block is exact, first observed or measured between two readings. sources says how far each source was read, so an empty list is only no change where every source is measured. Stake moved between keys inside one subnet is not a flow.",
+    "WatchlistChangesArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-subnet-lifecycle",
     "/metagraph/chain/subnet-lifecycle.json",
     "Network-wide registration/deregistration feed across every subnet (#10263), newest first, served live from the subnet_lifecycle Neon table at /api/v1/chain/subnet-lifecycle; pass ?format=csv to download the page as CSV (no static file).",
@@ -4455,6 +4462,17 @@ export const API_ROUTES = [
     [],
   ),
   route(
+    "watchlist-changes",
+    "GET",
+    "/api/v1/chain/watchlist-changes",
+    "/metagraph/chain/watchlist-changes.json",
+    "What changed on up to 64 subnets over a range of up to 7 days, newest first: registrations, removals, owners, names, repositories, validator take, large stake movements, net stake flow, liquidity and emission. Set the thresholds that make a change worth listing. Each entry gives its block, time, before and after values, subnet registration and whether the block is exact, first observed or measured between two readings. sources says how far each source was read, so an empty list is only no change where every source is measured. Stake moved between keys inside one subnet is not a flow.",
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
     "chain-subnet-lifecycle",
     "GET",
     "/api/v1/chain/subnet-lifecycle",
@@ -6922,6 +6940,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/subnets/{netuid}/lifecycle",
   "/api/v1/chain/delegation-returns",
   "/api/v1/chain/subnet-changes",
+  "/api/v1/chain/watchlist-changes",
   "/api/v1/chain/subnet-lifecycle",
   "/api/v1/subnets/{netuid}/event-summary",
   "/api/v1/subnets/{netuid}/ownership-history",
@@ -7806,6 +7825,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "chain-delegation-returns":
     "Fetch delegation returns by validator or by subnet",
   "chain-subnet-changes": "List subnet changes across Finney",
+  "watchlist-changes": "List what changed across a watchlist",
   "chain-subnet-lifecycle": "List every subnet registration and deregistration",
   "subnet-validators": "List one subnet's validators ranked by stake",
   "subnet-yield": "Fetch one subnet's per-UID emission yield",

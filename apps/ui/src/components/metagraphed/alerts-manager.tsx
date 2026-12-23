@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { apiFetch, ApiError } from "@/lib/metagraphed/client";
 import { PushDevicesManager } from "@/components/metagraphed/push-devices-manager";
+import { SubnetChangeAlertForm } from "@/components/metagraphed/subnet-change-alert-form";
 import { classNames } from "@/lib/metagraphed/format";
 import { DataTable, TimeAgo, type DataTableColumn } from "@jsonbored/ui-kit";
 import { ErrorState, Skeleton } from "@/components/metagraphed/states";
@@ -21,8 +22,10 @@ const WATCH_TOKEN_HEADER = "x-watch-trigger-token";
 
 interface AlertConditionView {
   metric: string;
-  operator: string;
-  threshold: number;
+  operator?: string;
+  threshold?: number;
+  /** A `subnet_change` condition names its subnets instead. */
+  netuids?: number[];
 }
 
 // #8375: chain_alert_triggers.created_at/last_matched_at and
@@ -96,7 +99,9 @@ export function summarizeTriggerFilter(trigger: OwnerAlertTriggerView): string {
   if (trigger.event_kind) parts.push(trigger.event_kind);
   if (trigger.account) parts.push(`account ${trigger.account.slice(0, 6)}…`);
   if (trigger.min_amount_tao != null) parts.push(`≥ ${trigger.min_amount_tao} TAO`);
-  if (trigger.condition) {
+  if (trigger.condition?.netuids) {
+    parts.push(`changes on ${trigger.condition.netuids.map((id) => `SN${id}`).join(", ")}`);
+  } else if (trigger.condition) {
     parts.push(
       `${trigger.condition.metric} ${trigger.condition.operator} ${trigger.condition.threshold}`,
     );
@@ -226,7 +231,14 @@ function AlertsPanel({ token, onSignOut }: { token: string; onSignOut: () => voi
       key: "scope",
       label: "Scope",
       render: (t) => <TriggerEntityChip trigger={t} />,
-      value: (t) => (t.netuid != null ? `SN${t.netuid}` : t.account ? "account" : "network-wide"),
+      value: (t) =>
+        t.netuid != null
+          ? `SN${t.netuid}`
+          : t.account
+            ? "account"
+            : t.condition?.netuids
+              ? "watched subnets"
+              : "network-wide",
     },
     { key: "channel", label: "Channel", value: (t) => t.channel },
     {
@@ -269,6 +281,12 @@ function AlertsPanel({ token, onSignOut }: { token: string; onSignOut: () => voi
       {/* #8385: device management for the webpush channel, inside the
           already-verified panel so the T6 token is reused, not re-issued. */}
       <PushDevicesManager token={token} />
+
+      <SubnetChangeAlertForm
+        headers={watchHeaders(token)}
+        listQueryKey={queryKey}
+        describeError={describeApiError}
+      />
 
       <DataTable
         caption="Alert triggers"
@@ -356,7 +374,11 @@ function TriggerEntityChip({ trigger }: { trigger: OwnerAlertTriggerView }) {
       </Link>
     );
   }
-  return <span className="text-13 text-ink-muted">network-wide</span>;
+  return (
+    <span className="text-13 text-ink-muted">
+      {trigger.condition?.netuids ? "watched subnets" : "network-wide"}
+    </span>
+  );
 }
 
 function DeliveryHistory({

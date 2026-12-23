@@ -8,6 +8,7 @@ import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { formatNumber } from "@/lib/metagraphed/format";
 import { subnetChangesQuery } from "@/lib/metagraphed/queries";
 import type { SubnetsSearch } from "@/routes/subnets.index";
+import { WatchlistChanges } from "./watchlist-changes";
 
 export interface ActivityProps {
   search: SubnetsSearch;
@@ -111,6 +112,7 @@ export function NetworkActivity({ search, update }: ActivityProps) {
   const result = query.data?.data;
   return (
     <div className="space-y-4">
+      <WatchlistChanges />
       <ActivityFilters key={`${sn}-${change}-${height}-${day}`} search={search} update={update} />
       {query.isError ? (
         <ErrorState

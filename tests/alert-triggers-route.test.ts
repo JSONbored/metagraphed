@@ -1336,6 +1336,72 @@ test("active list: 200 with every active trigger reshaped for the evaluator, own
   );
 });
 
+// --- /api/v1/internal/alert-triggers/changes (the subnet-change watch) -------
+
+test("subnet changes: read and recorded with the internal token and a control store", async () => {
+  const path = "/api/v1/internal/alert-triggers/changes";
+  const headers = { "x-alert-triggers-internal-token": INTERNAL_TOKEN };
+  const held = new Map<string, string>();
+  const METAGRAPH_CONTROL = {
+    get: async (key: string) => JSON.parse(held.get(key) ?? "null") as unknown,
+    put: async (key: string, value: string) => void held.set(key, value),
+  };
+  const bound = dataApiEnv({ ...env, METAGRAPH_CONTROL });
+  for (const missing of [
+    dataApiEnv({ ...env, METAGRAPH_CONTROL: undefined }),
+    dataApiEnv({ ...env, METAGRAPH_CONTROL: { get: METAGRAPH_CONTROL.get } }),
+    dataApiEnv({
+      ...env,
+      METAGRAPH_CONTROL,
+      ALERT_TRIGGERS_INTERNAL_TOKEN: undefined,
+    }),
+  ])
+    assert.equal((await fetch(req(path, { headers }), missing)).status, 503);
+  assert.equal((await fetch(req(path), bound)).status, 401);
+  assert.equal(
+    (
+      await fetch(
+        req(path, { headers: { "x-alert-triggers-internal-token": "no" } }),
+        bound,
+      )
+    ).status,
+    401,
+  );
+
+  mockQueue.current.push([
+    row({ id: "1" }),
+    row({
+      id: "2",
+      netuid: null,
+      condition: { metric: "subnet_change", netuids: [7] },
+    }),
+  ]);
+  const listed = await fetch(req(path, { headers }), bound);
+  assert.equal(listed.status, 200);
+  assert.deepEqual(await listed.json(), { due: [] });
+  assert.deepEqual([...held.keys()], ["alerts:subnet-changes:2"]);
+
+  const post = (body: unknown) =>
+    fetch(req(path, { method: "POST", headers, body }), bound);
+  assert.equal((await post({ trigger_id: "x" })).status, 400);
+  assert.equal((await post(undefined)).status, 400);
+  assert.equal(
+    (
+      await fetch(
+        new Request(`https://d${path}`, {
+          method: "POST",
+          headers,
+          body: "{not json",
+        }),
+        bound,
+      )
+    ).status,
+    400,
+  );
+  const recorded = await post({ trigger_id: "2", delivered: true });
+  assert.deepEqual(await recorded.json(), { recorded: true });
+});
+
 // --- POST /api/v1/internal/alert-triggers/matched (#5022 write-back) ---------
 
 test("matched writeback: 503 when ALERT_TRIGGERS_INTERNAL_TOKEN is not configured", async () => {

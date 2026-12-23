@@ -136,7 +136,8 @@ describe("checkQueryArguments", () => {
     // delegation_returns takes the netuid, hotkey and window its route does.
     // account_performance takes ss58 and window.
     // subnet_lending and account_lending take their one path argument.
-    assert.equal(report.exact, 258);
+    // watchlist_changes takes its REST route's query.
+    assert.equal(report.exact, 259);
     assert.equal(report.skipped, 0);
   });
 

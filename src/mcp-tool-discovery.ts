@@ -241,6 +241,10 @@ const TASK_VOCABULARY = new Map([
     "get_account_performance",
     "wallet portfolio performance profit loss gains cash flows returns explain",
   ],
+  [
+    "get_watchlist_changes",
+    "what changed across my watchlist watched subnets since yesterday today week",
+  ],
   ["get_runtime", "runtime version block chain"],
   ["get_extrinsic", "transaction receipt hash status"],
   ["get_account_balance_history", "wallet balance changes history"],
