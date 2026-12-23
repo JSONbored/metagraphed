@@ -32866,7 +32866,8 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "The version that executed this block. A block that upgrades the runtime still belongs to the old version; asked for its state at that block, a node already answers with the new one."
                   },
                   "stake_flow_tao": {
                     "anyOf": [
@@ -33443,7 +33444,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "The version that executed this block. A block that upgrades the runtime still belongs to the old version; asked for its state at that block, a node already answers with the new one."
                 },
                 "stake_flow_tao": {
                   "anyOf": [
@@ -62235,6 +62237,7 @@
               "description": "One runtime spec-version's first-seen block in the transition timeline.",
               "properties": {
                 "block_number": {
+                  "description": "The first block this version executed: the one after the block that applied the upgrade, or 0 for the genesis version.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -70415,7 +70418,7 @@
             "type": "array"
           },
           "seed_block": {
-            "description": "The block GammaDeposits was read at to start the series: spec 498's first block, 9,638,795.",
+            "description": "The block GammaDeposits was read at to start the series: the block that applied the upgrade to spec 498, 9,638,795.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"

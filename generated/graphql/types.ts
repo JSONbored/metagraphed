@@ -2238,6 +2238,7 @@ export type Block = {
   native_transfer_tao?: Maybe<Scalars['Float']['output']>;
   observed_at?: Maybe<Scalars['String']['output']>;
   parent_hash?: Maybe<Scalars['String']['output']>;
+  /** The version that executed this block. A block that upgrades the runtime still belongs to the old version; asked for its state at that block, a node already answers with the new one. */
   spec_version?: Maybe<Scalars['Int']['output']>;
   stake_flow_tao?: Maybe<Scalars['Float']['output']>;
   subnet_ids: Array<Scalars['Int']['output']>;
@@ -10089,6 +10090,7 @@ export type RuntimeStoredMetadata = {
 /** One runtime spec-version's first-seen block in the transition timeline. */
 export type RuntimeTransition = {
   __typename?: 'RuntimeTransition';
+  /** The first block this version executed: the one after the block that applied the upgrade, or 0 for the genesis version. */
   block_number: Scalars['Int']['output'];
   /** How many declarations differ from the previous version. Null until the comparison exists, never 0. */
   change_counts?: Maybe<RuntimeChangeCounts>;

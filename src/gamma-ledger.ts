@@ -299,8 +299,8 @@ function depositMoves(
 }
 
 /**
- * One subnet's gamma deposits per UTC day: the seed (GammaDeposits at spec
- * 498's first block) plus every deposit-moving event after it. The first day
+ * One subnet's gamma deposits per UTC day: the seed (GammaDeposits at the
+ * block that applied spec 498) plus every deposit-moving event after it. The first day
  * is the seed's; each later day a deposit moved carries the subnet's total
  * held in deposits and how many coldkeys owned a nonzero deposit, after that
  * day's last movement. A day absent held the previous day's values. Null

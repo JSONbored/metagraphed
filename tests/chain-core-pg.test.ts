@@ -247,22 +247,123 @@ test("the 509 correction changes only the matching Finney header and is idempote
   ]);
 });
 
-test("a fresh import and replay preserve the verified upgrade post-state", async () => {
+test("the ten upgrade blocks are held under the version that executed them, and no other changes", async () => {
+  const read = (name: string) =>
+    readFileSync(
+      new URL(`../migrations/postgres/${name}`, import.meta.url),
+      "utf8",
+    );
+  await db.exec(read("0149_chain_runtime_metadata.sql"));
+  // [the block, held before, the version that executed it]
+  const ten = [
+    [9_638_795, 498, 497],
+    [9_679_903, 499, 498],
+    [9_695_241, 502, 501],
+    [9_729_425, 506, 502],
+    [9_730_747, 507, 506],
+    [9_737_440, 508, 507],
+    [9_750_433, 509, 508],
+    [9_751_811, 600, 509],
+    [9_773_892, 601, 600],
+    [9_781_144, 602, 601],
+  ] as const;
+  const held = async (rows: readonly (readonly [number, number])[]) => {
+    await db.exec("DELETE FROM chain.runtime_metadata");
+    await db.exec("DELETE FROM chain.blocks");
+    for (const [block, version] of rows) {
+      await db.query("SELECT chain.ensure_partitions('finney', $1, $1)", [
+        block,
+      ]);
+      await db.query(
+        `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+           extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+         VALUES ('finney', $1::bigint, sha256($1::text::bytea), $2, 3, 5, 7, 9, 'epoch')`,
+        [block, version],
+      );
+    }
+    await db.exec(`INSERT INTO chain.runtime_metadata (network_id, block_number, block_hash,
+        spec_version, metadata_sha256, metadata_bytes, metadata_gzip)
+      SELECT 'finney', block_number, block_hash, spec_version, sha256('m'), 1, 'm' FROM chain.blocks`);
+  };
+  const state = async () => {
+    const { rows } = await db.query<Record<string, unknown>>(
+      "SELECT block_number::integer AS block, spec_version, to_jsonb(b) - 'spec_version' AS rest FROM chain.blocks b ORDER BY 1",
+    );
+    const metadata = await db.query<{ block: number }>(
+      "SELECT block_number::integer AS block FROM chain.runtime_metadata ORDER BY 1",
+    );
+    return {
+      versions: rows.map((row) => [row.block, row.spec_version]),
+      rest: rows.map((row) => row.rest),
+      metadata: metadata.rows.map((row) => row.block),
+    };
+  };
+  const correct = () =>
+    db.exec(`BEGIN; ${read("0151_chain_upgrade_block_version.sql")} COMMIT;`);
+
+  // Each with the blocks around it, and an upgrade that is not among them.
+  const around = (block: number, version: number, executed: number) =>
+    [
+      [block - 1, executed],
+      [block, version],
+      [block + 1, version],
+    ] as const;
+  const other = around(9_700_000, 505, 502);
+  await held([
+    ...ten.flatMap(([block, before, executed]) =>
+      around(block, before, executed),
+    ),
+    ...other,
+  ]);
+  const before = await state();
+  await correct();
+  const after = await state();
+  const executedAt = new Map<unknown, number>(
+    ten.map(([block, , executed]) => [block, executed]),
+  );
+  assert.deepEqual(
+    after.versions,
+    before.versions.map(([block, version]) => [
+      block,
+      executedAt.get(block) ?? version,
+    ]),
+  );
+  assert.deepEqual(after.rest, before.rest, "no other column changes");
+  assert.deepEqual(
+    after.metadata,
+    before.metadata.filter((block) => !executedAt.has(block)),
+  );
+  await correct();
+  assert.deepEqual(await state(), after);
+
+  // Not where the row or the block before it is held as something else.
+  const unlike = [
+    [9_638_794, 497],
+    [9_638_795, 497],
+    [9_679_902, 497],
+    [9_679_903, 499],
+    [9_695_241, 502],
+  ] as const;
+  await held(unlike);
+  await correct();
+  assert.deepEqual((await state()).versions, unlike);
+  assert.equal((await state()).metadata.length, unlike.length);
+});
+
+test("the writer keeps the version it is given for the 509 upgrade block", async () => {
   const height = 9_750_433;
   const rows = batch([height - 1, height], {
     hash: (n) => (n === height ? upgrade509 : hash(n)),
   });
   for (const row of rows.blockRows) row.spec_version = 508;
   await core.write("finney", rows);
-  await core.write("finney", rows);
-  assert.equal(rows.blockRows[1]!.spec_version, 508);
   assert.deepEqual(
     (
       await db.query(
         "SELECT spec_version FROM chain.blocks ORDER BY block_number",
       )
     ).rows,
-    [{ spec_version: 508 }, { spec_version: 509 }],
+    [{ spec_version: 508 }, { spec_version: 508 }],
   );
 });
 

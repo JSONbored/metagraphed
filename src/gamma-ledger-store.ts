@@ -45,8 +45,8 @@ export interface GammaBalanceHistoryRead {
   events: Row[];
 }
 
-/** One subnet's deposits at the seed block (GammaDeposits read once at spec
- * 498's first block) and every deposit-moving Gamma event after it, oldest
+/** One subnet's deposits at the seed block (GammaDeposits read once at the
+ * block that applied spec 498) and every deposit-moving Gamma event after it, oldest
  * first, through the block the relations are derived whole to. */
 export interface GammaDepositHistoryRead {
   seed_block: number;

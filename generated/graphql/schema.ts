@@ -10534,6 +10534,10 @@ type Block {
   author: String
   extrinsic_count: Int
   event_count: Int
+
+  """
+  The version that executed this block. A block that upgrades the runtime still belongs to the old version; asked for its state at that block, a node already answers with the new one.
+  """
   spec_version: Int
   observed_at: String
   decode_status: String!
@@ -10711,6 +10715,10 @@ One runtime spec-version's first-seen block in the transition timeline.
 """
 type RuntimeTransition {
   spec_version: Int!
+
+  """
+  The first block this version executed: the one after the block that applied the upgrade, or 0 for the genesis version.
+  """
   block_number: Int!
   observed_at: String
 

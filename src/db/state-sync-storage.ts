@@ -124,7 +124,7 @@ export async function writeAccountInfo(
   );
 }
 
-/** GammaDeposits at spec 498's first block, the deposit history's starting
+/** GammaDeposits at the block that applied spec 498, the deposit history's starting
  * state (migration 0116). The schema admits that block alone, and the walk
  * records the pass once, so the rows are inserted and never closed. */
 export async function writeGammaDepositSeed(

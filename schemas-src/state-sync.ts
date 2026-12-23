@@ -37,8 +37,8 @@
 //   it did not read close. Keyed by (item, storage key).
 // - `account-info`: System.Account's nonce, reference counts and flags
 //   (state.account_info). Keyed by account.
-// - `gamma-deposit-seed`: GammaDeposits at GAMMA_DEPOSIT_SEED_BLOCK, spec
-//   498's first block, once (state.gamma_deposit_seed, migration 0116): the
+// - `gamma-deposit-seed`: GammaDeposits at GAMMA_DEPOSIT_SEED_BLOCK, the
+//   block that applied spec 498, once (state.gamma_deposit_seed, migration 0116): the
 //   starting state each subnet's deposit history sums its events onto.
 //   Keyed by (netuid, hotkey); no other block is a seed.
 // - `subnet-history`: a walk of every netuid's registrations, owners, token
@@ -744,7 +744,7 @@ export const AccountInfoSyncSchema = z.strictObject({
   ),
 });
 
-/** Spec 498's first block: GammaDeposits there is the deposit history's
+/** The block that applied spec 498: GammaDeposits there is the deposit history's
  * starting state, and every later change is a Gamma event. */
 export const GAMMA_DEPOSIT_SEED_BLOCK = 9_638_795;
 
@@ -763,7 +763,7 @@ export const GammaDepositSeedSyncSchema = z
   })
   .refine(
     (body) => body.block_number === GAMMA_DEPOSIT_SEED_BLOCK,
-    "the seed is read at spec 498's first block",
+    "the seed is read at the block that applied spec 498",
   );
 
 /** A history row's validity range: from its first block to the first block
