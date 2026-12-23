@@ -30,6 +30,7 @@ import {
   formatUsd,
 } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import { ErrorState } from "@/components/metagraphed/states";
 import { Account, Block } from "../subnet-change";
 import {
@@ -505,6 +506,37 @@ function Daily({ data }: { data: EmissionRecipients }) {
   );
 }
 
+/** The days a period spans: its own, and the one it starts in. */
+const DAYS: Record<RecipientWindow, number> = { "1d": 2, "7d": 8, "30d": 31 };
+
+/** What stands under the bars, at its own size, so that nothing below the
+ * section moves when the read arrives. */
+function Pending({ netuid, window }: { netuid: number; window: RecipientWindow }) {
+  return (
+    <div className="mt-6 grid min-w-0 gap-6">
+      <DataTable
+        rows={[]}
+        columns={COLUMNS}
+        rowKey={(row) => row.key}
+        caption={`SN${netuid} emission by recipient`}
+        source={`sn-${netuid}-recipients`}
+        dense
+        mobile="scroll"
+        loading
+      />
+      <Skeleton className="h-60 w-full lg:h-40" />
+      <StackedColumns
+        id={`sn-${netuid}-recipients-daily`}
+        columns={[]}
+        seriesOrder={SERIES_KEYS}
+        ariaLabel={`Subnet ${netuid} emission by recipient and day`}
+        loading
+        loadingColumns={DAYS[window]}
+      />
+    </div>
+  );
+}
+
 /**
  * Where a subnet's emission goes: one sentence, the whole emission over one
  * slot of it opened, a table that is the legend and the evidence, and the same
@@ -542,7 +574,7 @@ export function EmissionRecipientsSection({
       visual={
         loading ? (
           <div className="grid gap-6" role="status" aria-label="Loading where emission goes">
-            <Skeleton className="h-5 w-4/5" />
+            <Skeleton className="h-36 w-full lg:h-12" />
             <Skeleton className="h-6 w-full" />
             <Skeleton className="h-6 w-full" />
           </div>
@@ -567,6 +599,7 @@ export function EmissionRecipientsSection({
       empty={sectionEmpty(loading, emissionSplitEmptyReason(netuid))}
       after={
         <>
+          {loading && netuid !== ROOT_NETUID ? <Pending netuid={netuid} window={window} /> : null}
           {!loading && data && sentence ? (
             <div className="mt-6 grid min-w-0 gap-6">
               <DataTable
@@ -578,14 +611,15 @@ export function EmissionRecipientsSection({
                 expand={(row) =>
                   // Nothing sets this row apart that would need evidence.
                   row.part === "other_validators" ? null : (
-                    <div className="grid min-w-0 gap-3 whitespace-normal text-13 [overflow-wrap:anywhere]">
+                    // The table scrolls sideways on a phone; its evidence does not.
+                    <div className="sticky left-0 grid min-w-0 max-w-[calc(100vw-4rem)] gap-3 whitespace-normal text-13 [overflow-wrap:anywhere]">
                       <Evidence row={row} data={data} />
                     </div>
                   )
                 }
                 source={`sn-${netuid}-recipients`}
                 dense
-                mobile="cards"
+                mobile="scroll"
               />
               <Basis data={data} />
               <Daily data={data} />

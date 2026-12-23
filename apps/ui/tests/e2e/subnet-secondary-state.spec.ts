@@ -170,7 +170,7 @@ test.describe("Subnet detail secondary query states", () => {
         url.searchParams.get("window") === "30d"
       );
     });
-    await section.getByRole("radio", { name: "30d" }).click();
+    await section.getByLabel("Emission period").getByRole("radio", { name: "30d" }).click();
     await month;
     await expect(whole).toBeVisible();
     await section.getByRole("radio", { name: "Miners" }).click();
@@ -191,6 +191,32 @@ test.describe("Subnet detail secondary query states", () => {
       }
     }
   });
+
+  for (const width of [375, 1280]) {
+    test(`keeps what follows in place when the emission read arrives at ${width}px`, async ({
+      page,
+    }) => {
+      let release: (() => void) | undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/api/v1/subnets/19/emission-recipients*", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.setViewportSize({ width, height: 812 });
+      await gotoThroughRestart(page, "/subnets/19");
+      await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+      const section = page.locator("#emission-split");
+      const height = () => section.evaluate((element) => element.getBoundingClientRect().height);
+      await expect(section.locator(".mg-stack-col--skeleton")).toHaveCount(8);
+      const pending = await height();
+      release?.();
+      await expect(section.getByText(/^Of every 100 alpha this subnet emits/)).toBeVisible();
+      // Less than the margin at which a section below starts its own read.
+      expect(Math.abs((await height()) - pending)).toBeLessThan(480);
+    });
+  }
 
   test("says a period with no epoch is unread instead of drawing it", async ({ page }) => {
     await page.route("**/api/v1/subnets/19/emission-recipients*", (route) =>
