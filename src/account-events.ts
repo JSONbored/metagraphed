@@ -105,10 +105,8 @@ export const INGESTED_EVENT_KINDS = [
   // pallet_subtensor::staking::set_children) -- the lifecycle event log,
   // companion to the live-state routes (#6723) which read current
   // ChildKeys/ParentKeys storage directly rather than deriving from this
-  // history. SetChildren (fired when a scheduled change is actually
-  // APPLIED, vs SetChildrenScheduled's "a change was requested") is
-  // deliberately excluded -- matches indexer-rs's extract() reasoning: it
-  // carries no new information the Scheduled event didn't already record.
+  // history. SetChildren, the change taking effect, joins them once the
+  // refill of migration 0150 has indexed it for all of history.
   "SetChildrenScheduled",
   "ChildKeyTakeSet",
   // Beta-basket and collateral runtimes. Multi-leg amounts, fund shares,

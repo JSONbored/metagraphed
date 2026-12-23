@@ -4,6 +4,13 @@ import {
   CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
   CHAIN_DETAIL_SYNC_MAX_ROWS,
 } from "./sync-batch-limits.ts";
+import {
+  CHAIN_CORE_RECEIPT_BATCH,
+  CHAIN_CORE_RECEIPT_ROWS,
+  type ChainCoreReceipt,
+  type ChainCoreReceiptRepair,
+  type ChainCoreReceiptsPending,
+} from "./chain-core-evm-receipts.ts";
 import { weightSetNetuidSql } from "./weight-set-netuid.ts";
 import type { ChainDetailSyncRows } from "./chain-detail-sync-payload.ts";
 import {
@@ -86,6 +93,18 @@ export interface ChainCoreStore {
     network: string,
     headers: readonly ChainCoreHeader[],
   ): Promise<ChainCoreHeaderRepair>;
+  /** Held blocks with an EVM transaction that lacks its receipt, newest first
+   * (migration 0150). */
+  receiptsPending?(
+    network: string,
+    below: number | null,
+    limit: number,
+  ): Promise<ChainCoreReceiptsPending>;
+  /** Fill held EVM transactions' missing receipts. */
+  repairReceipts?(
+    network: string,
+    receipts: readonly ChainCoreReceipt[],
+  ): Promise<ChainCoreReceiptRepair>;
 }
 
 /** The families a batch writes together; their coverage moves together. */
@@ -1514,6 +1533,139 @@ export async function repairChainCoreHeaders(
 }
 
 /**
+ * A page of held blocks with an EVM transaction whose receipt is unread,
+ * newest first, from blocks below `below` (every held block when null). Each
+ * block names all of its EVM transactions in event order, since its receipts
+ * pair with them by position. `next` continues below this page, and is null
+ * once no older block lacks a receipt. The page reads migration 0150's index
+ * of the unread rows alone, so it stays as short as what is left to fill.
+ */
+export async function chainCoreReceiptsPending(
+  tx: ChainCoreTransaction,
+  network: string,
+  below: number | null,
+  limit: number,
+): Promise<ChainCoreReceiptsPending> {
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > CHAIN_CORE_RECEIPT_BATCH
+  )
+    throw new RangeError("receipt page size out of range");
+  const pending = await tx.query<{ block_number: unknown }>(
+    `SELECT DISTINCT x.block_number FROM chain.evm_transactions x
+     WHERE x.network_id = ? AND x.gas_used IS NULL AND x.block_number < ?
+     ORDER BY x.block_number DESC LIMIT ?`,
+    [network, String(below ?? Number.MAX_SAFE_INTEGER), limit],
+  );
+  if (pending.length === 0) return { blocks: [], next: null };
+  const numbers = pending.map((row) => String(row.block_number));
+  const oldest = numbers.at(-1)!;
+  const newest = numbers[0]!;
+  // A block's transactions are its Executed events: read from the events, by
+  // kind within the page's own range, so one whose hash no index row holds
+  // still counts toward the pairing.
+  const rows = await tx.query<{
+    block_number: unknown;
+    block_hash: string;
+    event_index: unknown;
+    transaction_hash: string | null;
+  }>(
+    `SELECT e.block_number, '0x' || encode(b.block_hash, 'hex') AS block_hash, e.event_index,
+       '0x' || encode(chain.evm_transaction_hash(e.args), 'hex') AS transaction_hash
+     FROM chain.events e
+     JOIN chain.blocks b ON b.network_id = e.network_id AND b.block_number = e.block_number
+     WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ?
+       AND e.block_number = ANY(?::bigint[]) AND e.kind = chain.evm_executed_kind()
+     ORDER BY e.block_number DESC, e.event_index`,
+    [network, oldest, newest, numbers],
+  );
+  const blocks: ChainCoreReceiptsPending["blocks"] = [];
+  const unread = new Set<number>();
+  for (const row of rows) {
+    const block_number = Number(row.block_number);
+    if (blocks.at(-1)?.block_number !== block_number)
+      blocks.push({
+        block_number,
+        block_hash: row.block_hash,
+        transactions: [],
+      });
+    if (row.transaction_hash === null) unread.add(block_number);
+    else
+      blocks.at(-1)!.transactions.push({
+        event_index: Number(row.event_index),
+        transaction_hash: row.transaction_hash,
+      });
+  }
+  return {
+    // A block with a transaction whose hash no decode reads cannot be paired.
+    blocks: blocks.filter((block) => !unread.has(block.block_number)),
+    next: pending.length === limit ? Number(oldest) : null,
+  };
+}
+
+/**
+ * Fill the missing receipts of held EVM transactions, in one transaction. A
+ * receipt already held is never rewritten. The request is refused whole when
+ * a posted block is not held under its hash, when a transaction is not held
+ * at the posted position, or when a held receipt differs from the posted one:
+ * the core holds finalized blocks only, so each is a defect to look at.
+ */
+export async function repairChainCoreReceipts(
+  tx: ChainCoreTransaction,
+  network: string,
+  receipts: readonly ChainCoreReceipt[],
+): Promise<ChainCoreReceiptRepair> {
+  if (receipts.length === 0) return { repaired: 0 };
+  if (receipts.length > CHAIN_CORE_RECEIPT_ROWS)
+    throw new RangeError("too many receipts in one repair");
+  const values = [
+    receipts.map((row) => String(row.block_number)),
+    receipts.map((row) => hexBytes(row.block_hash)),
+    receipts.map((row) => String(row.event_index)),
+    receipts.map((row) => hexBytes(row.transaction_hash)),
+    receipts.map((row) => String(row.gas_used)),
+    receipts.map((row) => row.logs_bloom.slice(2)),
+  ];
+  const posted =
+    "unnest(?::bigint[], ?::text[], ?::integer[], ?::text[], ?::bigint[], ?::text[]) AS t(n, bh, i, h, g, bloom)";
+  const [conflict] = await tx.query<{ block_number: unknown; reason: string }>(
+    `SELECT t.n AS block_number,
+       CASE WHEN b.block_hash IS NULL THEN 'is not held'
+         WHEN b.block_hash <> decode(t.bh, 'hex') THEN 'is held with a different hash'
+         WHEN x.tx_hash IS NULL THEN 'holds no such EVM transaction'
+         WHEN x.block_number <> t.n OR x.event_index <> t.i THEN 'holds the EVM transaction at another position'
+         ELSE 'holds a different receipt' END AS reason
+     FROM ${posted}
+     LEFT JOIN chain.blocks b ON b.network_id = ? AND b.block_number = t.n
+     LEFT JOIN chain.evm_transactions x ON x.network_id = ? AND x.tx_hash = decode(t.h, 'hex')
+     WHERE b.block_hash IS DISTINCT FROM decode(t.bh, 'hex') OR x.tx_hash IS NULL
+       OR x.block_number <> t.n OR x.event_index <> t.i
+       OR x.gas_used <> t.g OR x.logs_bloom <> decode(t.bloom, 'hex')
+     ORDER BY t.n, t.i LIMIT 1`,
+    [...values, network, network],
+  );
+  if (conflict)
+    throw new Error(
+      `block ${String(conflict.block_number)} ${conflict.reason}`,
+    );
+  const repaired = await tx.query<{ event_index: unknown }>(
+    // Locked by hash first, the order writeEvmReceipts takes them in.
+    `UPDATE chain.evm_transactions x SET gas_used = r.g, logs_bloom = decode(r.bloom, 'hex')
+     FROM (SELECT u.tx_hash, t.g, t.bloom
+       FROM ${posted}
+       JOIN chain.evm_transactions u ON u.network_id = ? AND u.tx_hash = decode(t.h, 'hex')
+       WHERE u.gas_used IS NULL OR u.logs_bloom IS NULL
+       ORDER BY u.tx_hash
+       FOR UPDATE OF u) r
+     WHERE x.network_id = ? AND x.tx_hash = r.tx_hash
+     RETURNING x.event_index`,
+    [...values, network, network],
+  );
+  return { repaired: repaired.length };
+}
+
+/**
  * The label a write's statement is timed under: the table an insert or update
  * writes (its statement triggers, and the fill slices they run, included),
  * the function a bare select calls, the first table any other select reads,
@@ -1600,6 +1752,14 @@ export function createPgChainCore(
     repairHeaders: (network: string, headers: readonly ChainCoreHeader[]) =>
       database.transaction((tx) =>
         repairChainCoreHeaders(tx, network, headers),
+      ),
+    receiptsPending: (network: string, below: number | null, limit: number) =>
+      database.transaction((tx) =>
+        chainCoreReceiptsPending(tx, network, below, limit),
+      ),
+    repairReceipts: (network: string, receipts: readonly ChainCoreReceipt[]) =>
+      database.transaction((tx) =>
+        repairChainCoreReceipts(tx, network, receipts),
       ),
   });
 }
