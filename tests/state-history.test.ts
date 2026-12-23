@@ -282,14 +282,16 @@ describe("the state-sync route holds history to them", () => {
 
   test("history past its writers, or behind a live pass, is told to come back", async () => {
     let release = () => {};
-    const store = storeOf(undefined, (body) =>
-      body.family === "takes"
-        ? Promise.resolve(receipt)
-        : new Promise((resolve) => (release = () => resolve(receipt))),
-    );
+    let started = () => {};
+    const writing = new Promise<void>((resolve) => (started = resolve));
+    const store = storeOf(undefined, (body) => {
+      if (body.family === "takes") return Promise.resolve(receipt);
+      started();
+      return new Promise((resolve) => (release = () => resolve(receipt)));
+    });
     const env = { STATE_SYNC_STORE: store, STATE_HISTORY_MAX_WRITERS: "1" };
     const first = send(HISTORY, env);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await writing;
     const second = await answer(await send(HISTORY, env));
     assert.deepEqual(
       [second.status, second.retry, second.body.code],
