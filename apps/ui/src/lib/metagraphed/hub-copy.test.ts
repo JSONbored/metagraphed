@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HUB_COPY, HUB_DESCRIPTION_MAX, HUB_TITLE_MAX, hubMeta, type HubPath } from "./hub-copy";
+import { HUB_PROSE } from "./hub-prose-copy";
 
 const PATHS = Object.keys(HUB_COPY) as HubPath[];
 
@@ -46,7 +47,7 @@ describe("hub copy targets the query, not the brand", () => {
     // the directory renders both.
     const copy = HUB_COPY["/subnets"];
     expect(copy.title).toContain("application subnets + root");
-    for (const text of [copy.title, copy.description, copy.intro.lede.body]) {
+    for (const text of [copy.title, copy.description, HUB_PROSE["/subnets"].lede.body]) {
       expect(text).not.toMatch(/\b1[23]\d\b/);
     }
   });

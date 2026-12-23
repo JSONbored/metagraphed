@@ -78,7 +78,7 @@ test.describe("Chain overview secondary query states", () => {
     const reads: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-      if (path.includes("/gamma")) reads.push(path);
+      if (path.startsWith("/api/") && path.includes("/gamma")) reads.push(path);
     });
     await gotoThroughRestart(page, "/chain/economics");
     await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
