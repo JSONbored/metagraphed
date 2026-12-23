@@ -2911,8 +2911,8 @@
     position: relative;
     display: flex;
     flex: 1 1 0;
-    min-width: calc(var(--mg-stack-bar) + var(--mg-stack-gap));
-    max-width: var(--mg-stack-bar-max, 88px);
+    min-width: var(--mg-stack-bar);
+    max-width: calc(var(--mg-stack-bar-max, 88px) - var(--mg-stack-gap));
     align-items: center;
     justify-content: center;
     height: 40px;
