@@ -162,3 +162,29 @@ export const emissionRecipients = (netuid: number): Answer => ({
   owner_validator_split: { take: 0.0369, own_stake: 0.0681, stakers: 0.1 },
   points: [day("2026-12-23", 0.2), day("2026-12-22", 0.15)],
 });
+
+/** The same subnet when one miner is all that its miner slot pays. */
+export const fewRecipients = (netuid: number): Answer => {
+  const full = emissionRecipients(netuid);
+  const shares: Partial<Record<Part, number>> = {
+    owner: 0.18,
+    validators: 0.41,
+    miners: 0.41,
+    other_validators: 0.41,
+    largest_miners: 0.41,
+  };
+  // By day, the largest miner is among the other miners.
+  const daily: typeof shares = { ...shares, largest_miners: 0, other_miners: 0.41 };
+  return {
+    ...full,
+    treasury_label: null,
+    miners_paid: 1,
+    parts: full.parts.map((row) => part(row.part, row.of, shares[row.part] ?? 0)),
+    accounts: [account("largest_miners", LARGEST[0]!, [2], 0.41)],
+    owner_validator_split: null,
+    points: full.points.map((point) => ({
+      ...point,
+      parts: point.parts.map((row) => ({ ...row, share: daily[row.part] ?? 0 })),
+    })),
+  };
+};

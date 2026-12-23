@@ -70,6 +70,12 @@ class RecipientPalette extends SeriesPaletteRegistry {
   }
 }
 
+/** The bars' row is half a gap wider than the plot on each side. The scroller
+ * holds both halves, or a chart whose days all fit still scrolls by them: its
+ * first column is cut, under a cue for days that are not there. */
+const DAILY_CLASS =
+  "[&_.mg-stack-scroll]:[margin-inline:calc(var(--mg-stack-gap)/-2)] [&_.mg-stack-scroll]:[padding-inline:calc(var(--mg-stack-gap)/2)]";
+
 /** A segment this wide holds its label on a phone. */
 const LABELLED = 0.15;
 
@@ -88,7 +94,9 @@ function Labels({ rows }: { rows: RecipientRow[] }) {
             className="min-w-0 flex-[var(--weight)_1_0%] truncate"
             style={{ "--weight": String(row.share / whole) } as CSSProperties}
           >
-            {row.share / whole >= LABELLED ? `${row.short} ${formatPct(row.share)}` : null}
+            {row.share / whole >= LABELLED
+              ? `${row.short} ${formatPct(row.share).replace(".0%", "%")}`
+              : null}
           </span>
         ))}
     </div>
@@ -280,6 +288,13 @@ function Evidence({ row, data }: { row: RecipientRow; data: EmissionRecipients }
           Most of it goes to the accounts staked behind a validator.
         </p>
       );
+    case "other_validators":
+      return (
+        <p>
+          Every validator the owner&apos;s keys do not hold. Each keeps its take, and the rest goes
+          to the accounts staked behind it.
+        </p>
+      );
     case "owner_validators": {
       const kept = data.owner_validator_split;
       return (
@@ -388,19 +403,21 @@ function Evidence({ row, data }: { row: RecipientRow; data: EmissionRecipients }
   }
 }
 
+/** Each column has a width, or the table gives a name no more room than a number.
+ * The name and the share fit a phone together, and the rest scrolls in. */
 const COLUMNS: DataTableColumn<RecipientRow>[] = [
   {
     key: "recipient",
     label: "Recipient",
     lead: true,
-    wrap: true,
+    width: 230,
     value: (row) => (row.account ? row.account.coldkey : row.label),
     render: (row) => (
       <span
         className={
           row.of
-            ? "inline-flex items-center gap-2 pl-4"
-            : "inline-flex items-center gap-2 font-semibold"
+            ? "inline-flex items-center gap-2 pl-4 text-left text-13 whitespace-normal"
+            : "inline-flex items-center gap-2 text-left text-13 font-semibold whitespace-normal"
         }
       >
         <i className="mg-swatch shrink-0" style={{ "--swatch": row.swatch } as CSSProperties} />
@@ -413,6 +430,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "share",
     label: "Share",
     kind: "number",
+    width: 72,
     value: (row) => row.share,
     format: (_, row) => formatPct(row.share),
   },
@@ -420,6 +438,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "alpha",
     label: "Alpha a day",
     kind: "number",
+    width: 92,
     value: (row) => row.alphaDay,
     format: (_, row) => (row.alphaDay === null ? "—" : formatCompact(row.alphaDay)),
   },
@@ -427,6 +446,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "tao",
     label: "TAO a day",
     kind: "number",
+    width: 84,
     value: (row) => row.taoDay,
     format: (_, row) => formatTao(row.taoDay),
   },
@@ -434,6 +454,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "usd",
     label: "USD a day",
     kind: "number",
+    width: 84,
     value: (row) => row.usdDay,
     format: (_, row) => formatUsd(row.usdDay),
   },
@@ -441,6 +462,7 @@ const COLUMNS: DataTableColumn<RecipientRow>[] = [
     key: "change",
     label: "Change",
     kind: "number",
+    width: 84,
     value: (row) => row.change,
     format: (_, row) => formatSignedPct(row.change).replace("%", " pts"),
   },
@@ -495,6 +517,7 @@ function Daily({ data }: { data: EmissionRecipients }) {
   return (
     <StackedColumns
       id={`sn-${data.netuid}-recipients-daily`}
+      className={DAILY_CLASS}
       columns={columns}
       seriesOrder={SERIES_KEYS}
       registry={registry}
@@ -527,6 +550,7 @@ function Pending({ netuid, window }: { netuid: number; window: RecipientWindow }
       <Skeleton className="h-60 w-full lg:h-40" />
       <StackedColumns
         id={`sn-${netuid}-recipients-daily`}
+        className={DAILY_CLASS}
         columns={[]}
         seriesOrder={SERIES_KEYS}
         ariaLabel={`Subnet ${netuid} emission by recipient and day`}
@@ -608,15 +632,12 @@ export function EmissionRecipientsSection({
                 rowKey={(row) => row.key}
                 caption={`SN${netuid} emission by recipient`}
                 paginate={false}
-                expand={(row) =>
-                  // Nothing sets this row apart that would need evidence.
-                  row.part === "other_validators" ? null : (
-                    // The table scrolls sideways on a phone; its evidence does not.
-                    <div className="sticky left-0 grid min-w-0 max-w-[calc(100vw-4rem)] gap-3 whitespace-normal text-13 [overflow-wrap:anywhere]">
-                      <Evidence row={row} data={data} />
-                    </div>
-                  )
-                }
+                expand={(row) => (
+                  // The table scrolls sideways on a phone; its evidence does not.
+                  <div className="sticky left-0 grid min-w-0 max-w-[calc(100vw-4rem)] gap-3 whitespace-normal text-13 [overflow-wrap:anywhere]">
+                    <Evidence row={row} data={data} />
+                  </div>
+                )}
                 source={`sn-${netuid}-recipients`}
                 dense
                 mobile="scroll"

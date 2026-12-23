@@ -207,7 +207,7 @@ describe("the daily columns", () => {
       "treasury",
       "validators",
       "same_owner",
-      "miners",
+      "largest_miners",
       "paid_by_owner",
       "burned",
       "Other",
@@ -227,6 +227,12 @@ describe("the daily columns", () => {
   it("gives every series its part's colour", () => {
     for (const key of SERIES_KEYS) expect(SWATCH).toHaveProperty(key);
     expect(SERIES_KEYS).not.toContain("Other");
+    // What is burned on the owner's UIDs is burned, and what nobody was seen to
+    // be paid is one thing on both sides. Every other part has its own mark.
+    const { withheld, miners_not_attributed, ...own } = SWATCH;
+    expect(withheld).toBe(SWATCH.burned);
+    expect(miners_not_attributed).toBe(SWATCH.validators_not_attributed);
+    expect(new Set(Object.values(own)).size).toBe(Object.keys(own).length);
   });
 });
 

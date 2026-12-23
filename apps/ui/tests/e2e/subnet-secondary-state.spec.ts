@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { emissionRecipients } from "./fixtures/emission-recipients.ts";
+import { emissionRecipients, fewRecipients } from "./fixtures/emission-recipients.ts";
 import { gotoThroughRestart } from "./server-restart.ts";
 
 const DELAYED_READS = [
@@ -137,6 +137,8 @@ test.describe("Subnet detail secondary query states", () => {
     const row = section.locator('tr.mg-dt-row[data-entity="treasury"]');
     const days = section.locator('.mg-stack-stack i[data-entity="treasury"]');
     await expect(days).toHaveCount(2);
+    // Two days fit, so nothing is cut and no cue says there is more.
+    await expect(section.locator("[data-mg-stack]")).not.toHaveAttribute("data-overflow", "true");
     const swatch = (locator: typeof segment) =>
       locator.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--swatch"));
     const color = await swatch(segment);
@@ -147,6 +149,18 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(row).toHaveAttribute("data-active", "true");
     await expect(section.locator("[data-mg-tooltip]")).toContainText("Treasury");
     await page.mouse.move(0, 0);
+
+    // Every colour drawn is a row's mark.
+    const swatches = (selector: string) =>
+      section
+        .locator(selector)
+        .evaluateAll((elements) => [
+          ...new Set(elements.map((el) => (el as HTMLElement).style.getPropertyValue("--swatch"))),
+        ]);
+    const marks = await swatches("tr.mg-dt-row .mg-swatch");
+    expect(marks).toEqual(
+      expect.arrayContaining(await swatches(".mg-composition-bar i, .mg-stack-stack i")),
+    );
 
     // A row opens what stands behind it, and a transfer claims only itself.
     await row.getByRole("button", { name: "Treasury", exact: true }).click();
@@ -176,17 +190,76 @@ test.describe("Subnet detail secondary query states", () => {
     await section.getByRole("radio", { name: "Miners" }).click();
     await expect(miners).toBeVisible();
 
+    const table = section.getByRole("table", { name: /^SN19 emission by recipient/ });
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       for (const width of [375, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
+        await page.mouse.move(0, 0);
         await expect(whole).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );
+        // The table is the legend: every row shows its mark, its whole name and
+        // its share before anything is scrolled.
+        const rows = await table.locator("tbody tr.mg-dt-row").evaluateAll((elements) =>
+          elements.map((row) => {
+            const name = row.querySelector<HTMLElement>(".mg-dt-rowbutton");
+            return {
+              text: name?.textContent ?? "",
+              cut:
+                !name ||
+                name.scrollWidth > name.clientWidth + 1 ||
+                name.scrollHeight > name.clientHeight + 1,
+              mark: row.querySelector(".mg-swatch")?.getBoundingClientRect().width ?? 0,
+              shareEnds: row.children[1]!.getBoundingClientRect().right,
+            };
+          }),
+        );
+        expect(rows).toHaveLength(14);
+        expect(rows.filter((row) => row.cut || row.mark < 6 || row.shareEnds > width)).toEqual([]);
         // Kept with the run, to look at what the assertions cannot judge.
         await section.screenshot({
           path: testInfo.outputPath(`emission-${colorScheme}-${width}.png`),
+          style: "header, nav { visibility: hidden !important; }",
+        });
+      }
+    }
+    // A row's evidence keeps to the screen while the table scrolls sideways.
+    await page.setViewportSize({ width: 375, height: 900 });
+    await row.getByRole("button", { name: "Treasury", exact: true }).click();
+    const evidence = section.getByText(/Received 20\.0% of the emission in this period/);
+    await expect(evidence).toBeVisible();
+    const box = (await evidence.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  });
+
+  test("draws a subnet that pays few with only the rows it has", async ({ page }, testInfo) => {
+    await page.route("**/api/v1/subnets/19/emission-recipients*", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: { ok: true, data: fewRecipients(19) },
+      }),
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await gotoThroughRestart(page, "/subnets/19");
+    const section = page.locator("#emission-split");
+    await expect(
+      section.getByText(
+        "Of every 100 alpha this subnet emits, 41 go to validators and their stakers, " +
+          "41 to miners and 18 to the owner.",
+      ),
+    ).toBeVisible();
+    await expect(section.locator("tbody tr.mg-dt-row")).toHaveCount(5);
+    await expect(section.getByRole("button", { name: "Treasury", exact: true })).toHaveCount(0);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.mouse.move(0, 0);
+        await section.screenshot({
+          path: testInfo.outputPath(`few-${colorScheme}-${width}.png`),
+          style: "header, nav { visibility: hidden !important; }",
         });
       }
     }

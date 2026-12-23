@@ -66,21 +66,25 @@ const SHORT: Record<Part, string> = {
  * One swatch a part, from the site's own ramp. The slots are chosen, not
  * taken in order: every two parts that can touch in a bar or a day's column
  * stay apart in light and dark, for normal vision and for red-green colour
- * blindness. The parts of validator pay share the validators' hue and the
- * other miners the miners', solid and faint. Burned and recycled share one,
- * solid and faint, because both leave circulation.
+ * blindness, and no two rows of the table that mean different things share a
+ * mark. Miners is the text's ink: it is a total that the second bar opens, and
+ * nobody is paid as it. The parts of validator pay are a deep and a faint step
+ * of the validators' hue, and the miners nothing names a faint one of the
+ * largest miners'. Recycled is a faint step of burned, because both leave
+ * circulation.
  */
 const hue = (slot: number) => `var(--chart-${slot})`;
 const faint = (color: string) => `color-mix(in srgb, ${color} 55%, var(--canvas))`;
+const deep = (color: string) => `color-mix(in srgb, ${color} 50%, var(--ink-strong))`;
 const NOT_ATTRIBUTED = "var(--chart-residual)";
 export const SWATCH: Record<Part, string> = {
   owner: hue(7),
   validators: hue(3),
-  miners: hue(5),
+  miners: "var(--ink-strong)",
   burned: hue(11),
   recycled: faint(hue(11)),
   gamma: hue(8),
-  owner_validators: hue(3),
+  owner_validators: deep(hue(3)),
   other_validators: faint(hue(3)),
   validators_not_attributed: NOT_ATTRIBUTED,
   treasury: hue(10),
@@ -241,7 +245,7 @@ const SERIES: { key: Part | "Other"; parts: Part[]; label?: string }[] = [
   { key: "treasury", parts: ["treasury"] },
   { key: "validators", parts: ["owner_validators", "other_validators"] },
   { key: "same_owner", parts: ["same_owner"] },
-  { key: "miners", parts: ["other_miners"], label: "Other miners, the largest included" },
+  { key: "largest_miners", parts: ["other_miners"], label: "Other miners, the largest included" },
   { key: "paid_by_owner", parts: ["paid_by_owner"] },
   {
     key: "burned",
