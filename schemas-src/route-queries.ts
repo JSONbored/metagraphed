@@ -475,6 +475,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
   "/api/v1/accounts/{ss58}/baskets",
   "/api/v1/validators/{hotkey}/basket/live",
+  // LendingRuntimeApi at the finalized head: one market, and one account's
+  // positions, which the runtime caps at 256.
+  "/api/v1/subnets/{netuid}/lending",
+  "/api/v1/accounts/{ss58}/lending",
   // #10932: per-netuid card. The earnings block it carries is projected from
   // miner-fairness at that route's own default window, so exposing a window
   // here would be a second place to set one.

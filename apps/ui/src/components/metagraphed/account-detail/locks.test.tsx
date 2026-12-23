@@ -8,6 +8,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "@/lib/metagraphed/client";
+import { accountLendingQuery, type AccountLendingRates } from "@/lib/metagraphed/lending-queries";
 import { accountLocksQuery } from "@/lib/metagraphed/queries";
 import type { ApiSchema } from "@/lib/metagraphed/types";
 import { AccountLocks } from "./locks";
@@ -89,11 +90,17 @@ function stub(data: unknown, degraded: boolean) {
   return request;
 }
 
-async function render(data: unknown, degraded = false) {
+async function render(data: unknown, degraded = false, rates?: AccountLendingRates) {
   const request = stub(data, degraded);
   const client = new QueryClient();
   try {
     await client.fetchQuery(accountLocksQuery(ss58));
+    if (rates)
+      client.setQueryData(accountLendingQuery(ss58).queryKey, {
+        data: rates,
+        meta: {},
+        url: "",
+      } as never);
     expect(request).toHaveBeenCalledWith(
       expect.stringContaining(`/api/v1/accounts/${ss58}/locks`),
       expect.objectContaining({ signal: expect.anything() }),
@@ -218,6 +225,39 @@ describe("account lock observations", () => {
     ])
       expect(html).toContain(text);
     expect(html).not.toContain("No open positions recorded");
+  });
+
+  it("shows the live rate of the position it indexed, and none for one opened since", async () => {
+    const [first, second] = positions.shorts;
+    const live = {
+      rate_bps: 7960,
+      subnet_rate_bps: 7960,
+      ends_from_block: 12379174,
+      ends_by_block: 12385799,
+    };
+    const rates: AccountLendingRates = {
+      schema_version: 1,
+      ss58,
+      block_number: 9783100,
+      block_hash: "0x" + "a".repeat(64),
+      queried_at: captured_at,
+      shorts: [
+        { ...first!, ...live, debt_value_tao_rao: "1", interest_due_tao_rao: "0" },
+        {
+          ...second!,
+          ...live,
+          rate_bps: 1111,
+          opened_at_block: 9768078,
+          debt_value_tao_rao: "1",
+          interest_due_tao_rao: "0",
+        },
+      ],
+      longs: [{ ...positions.longs[0]!, ...live, rate_bps: 1800, sale_value_tao_rao: "1" }],
+      buy_longs: [{ ...positions.buy_longs[0]!, ...live, rate_bps: 2750, sale_value_tao_rao: "1" }],
+    };
+    const html = await render({ ...card, lending_positions: positions }, false, rates);
+    for (const text of ["Rate a year", "79.60%", "18.00%", "27.50%"]) expect(html).toContain(text);
+    expect(html).not.toContain("11.11%");
   });
 
   it("only reports no positions on verified empties and keeps valid collateral on partial reads", async () => {

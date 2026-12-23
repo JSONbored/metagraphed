@@ -212,6 +212,10 @@ import {
   loadGammaDeposits,
 } from "../../src/gamma-deposits.ts";
 import {
+  loadAccountLendingRates,
+  loadSubnetLending,
+} from "../../src/lending-rates.ts";
+import {
   loadAccountBaskets,
   loadStakeFee,
   loadSwapQuote,
@@ -9629,7 +9633,8 @@ async function usdPerTaoOrNull(env: Env): Promise<number | null> {
 
 // The runtime's own answers at the finalized head (src/runtime-api-reads.ts):
 // GET /api/v1/subnets/{netuid}/swap-quote, /api/v1/chain/stake-fee,
-// /api/v1/accounts/{ss58}/baskets and /api/v1/validators/{hotkey}/basket/live.
+// /api/v1/accounts/{ss58}/baskets, /api/v1/validators/{hotkey}/basket/live and
+// the two /lending routes (src/lending-rates.ts).
 // Live chain reads with the same per-client limit and short KV cache as the
 // balance and root-claim reads; a failed read is the schema-stable decline
 // (block_number null), marked as a tier fallback.
@@ -9700,6 +9705,39 @@ export async function handleStakeFee(request: Request, env: Env, url: URL) {
   if (limited) return limited;
   return runtimeApiResponse(request, env, async () =>
     loadStakeFee(env, stakeFeeRequest(routeQuery(url))),
+  );
+}
+
+export async function handleSubnetLending(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () => {
+    if (netuid > 65_535)
+      throw new RuntimeApiArgumentError("netuid must be 0-65535.");
+    return loadSubnetLending(env, netuid);
+  });
+}
+
+export async function handleAccountLending(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () =>
+    loadAccountLendingRates(env, ss58),
   );
 }
 

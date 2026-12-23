@@ -469,6 +469,8 @@ import {
   handleSwapQuote,
   handleStakeFee,
   handleAccountBaskets,
+  handleAccountLending,
+  handleSubnetLending,
   handleValidatorBasketLive,
   handleSubnetWeightDelegates,
   handleSubnetCommitments,
@@ -967,6 +969,8 @@ import {
   CHAIN_STAKE_FEE_PATH,
   ACCOUNT_BASKETS_PATH_PATTERN,
   VALIDATOR_BASKET_LIVE_PATH_PATTERN,
+  SUBNET_LENDING_PATH_PATTERN,
+  ACCOUNT_LENDING_PATH_PATTERN,
   SUBNET_WEIGHT_DELEGATES_PATH_PATTERN,
   SUBNET_COMMITMENTS_PATH_PATTERN,
   SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN,
@@ -7758,6 +7762,18 @@ async function dispatchRequest(
     if (accountBasketsMatch) {
       return handleAccountBaskets(request, env, accountBasketsMatch[1]);
     }
+    const subnetLendingMatch = SUBNET_LENDING_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (subnetLendingMatch) {
+      return handleSubnetLending(request, env, Number(subnetLendingMatch[1]));
+    }
+    const accountLendingMatch = ACCOUNT_LENDING_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountLendingMatch) {
+      return handleAccountLending(request, env, accountLendingMatch[1]);
+    }
     const validatorBasketLiveMatch = VALIDATOR_BASKET_LIVE_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -9144,6 +9160,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === CHAIN_STAKE_FEE_PATH ||
     ACCOUNT_BASKETS_PATH_PATTERN.test(pathname) ||
     VALIDATOR_BASKET_LIVE_PATH_PATTERN.test(pathname) ||
+    SUBNET_LENDING_PATH_PATTERN.test(pathname) ||
+    ACCOUNT_LENDING_PATH_PATTERN.test(pathname) ||
     // MET-7365: state.commitments carries no network dimension either.
     SUBNET_COMMITMENTS_PATH_PATTERN.test(pathname) ||
     SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN.test(pathname) ||

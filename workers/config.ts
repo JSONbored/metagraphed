@@ -789,6 +789,11 @@ export const ACCOUNT_BASKETS_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([^/]+)\/baskets$/;
 export const VALIDATOR_BASKET_LIVE_PATH_PATTERN =
   /^\/api\/v1\/validators\/([^/]+)\/basket\/live$/;
+// One subnet's borrowing rates and one account's open positions with theirs.
+export const SUBNET_LENDING_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/lending$/;
+export const ACCOUNT_LENDING_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/lending$/;
 // One subnet's mechanism weight delegates, live from the state store.
 export const SUBNET_WEIGHT_DELEGATES_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/weight-delegates$/;

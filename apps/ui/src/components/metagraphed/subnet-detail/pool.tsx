@@ -19,6 +19,7 @@ import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { PoolTaxEvidence } from "../chain-hub/pool-tax";
 import { verifiedPipeline } from "../chain-hub/chain-hub-logic";
 import { ErrorState } from "@/components/metagraphed/states";
+import { LendingRates } from "./lending-rates";
 import { PoolRuntime } from "./pool-runtime";
 import {
   ONE_WHOLE_RAW,
@@ -60,6 +61,7 @@ export function PoolEvidence({
           `/api/v1/subnets/${netuid}/alpha-assets`,
           `/api/v1/subnets/${netuid}/pool`,
           `/api/v1/subnets/${netuid}/swap-quote`,
+          ...(netuid > 0 ? [`/api/v1/subnets/${netuid}/lending`] : []),
         ]
       : [],
   );
@@ -163,6 +165,7 @@ export function PoolEvidence({
             state={pipeline?.chain_state}
             pendingTax={subnet?.pending_pool_tax}
           />
+          <LendingRates netuid={netuid} />
         </>
       ) : null}
       {nearViewport && assets.isError ? (

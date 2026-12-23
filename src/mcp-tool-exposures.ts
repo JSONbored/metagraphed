@@ -347,6 +347,8 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_validator_basket_live: {
     operation: "validator-basket-live",
   },
+  get_subnet_lending: { operation: "subnet-lending" },
+  get_account_lending: { operation: "account-lending" },
   get_subnet_commitments: {
     operation: "subnet-commitments",
   },

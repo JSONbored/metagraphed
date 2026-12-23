@@ -88,7 +88,7 @@ export interface RuntimeApiRead {
 
 // ── Argument encoding ──────────────────────────────────────────────────────
 
-function le(value: bigint, width: number): string {
+export function le(value: bigint, width: number): string {
   let out = "";
   for (let i = 0; i < width; i += 1)
     out += Number((value >> BigInt(8 * i)) & 0xffn)
@@ -97,7 +97,7 @@ function le(value: bigint, width: number): string {
   return out;
 }
 
-function accountHex(ss58: string): string {
+export function accountHex(ss58: string): string {
   const id = isFinneySs58Address(ss58) ? accountIdFromSs58(ss58) : null;
   if (!id) throw new RangeError("not a finney SS58 address");
   return Array.from(id, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -330,6 +330,39 @@ export function runtimeApiUrl(env: RuntimeApiEnv | undefined): string {
   return env?.CHAIN_HEAD_RPC_URL || rpcUrlForNetwork("mainnet");
 }
 
+/** Every call's raw answer at `hash`, or null when any of them did not
+ * answer. Throws nothing. */
+export async function callAt(
+  url: string,
+  hash: string,
+  calls: readonly RuntimeCall[],
+  fetchImpl?: typeof fetch,
+): Promise<string[] | null> {
+  try {
+    const results = await chainRpcBatch(
+      url,
+      calls.map((call) =>
+        call.storage
+          ? { method: "state_getStorage", params: [call.args, hash] }
+          : { method: "state_call", params: [call.method, call.args, hash] },
+      ),
+      { timeoutMs: RUNTIME_API_TIMEOUT_MS, fetchImpl },
+    );
+    const answers: string[] = [];
+    for (const [index, result] of results.entries()) {
+      if (result.ok && calls[index].storage && result.result == null) {
+        answers.push("0x00");
+        continue;
+      }
+      if (!result.ok || typeof result.result !== "string") return null;
+      answers.push(result.result);
+    }
+    return answers;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Every call's raw answer at one finalized block, or null when any of them
  * did not answer. Throws nothing: the caller serves the decline.
@@ -352,25 +385,8 @@ export async function callAtFinalized(
     const number = chainHeaderNumber(
       await chainRpc(url, "chain_getHeader", [hash], options),
     );
-    const results = await chainRpcBatch(
-      url,
-      calls.map((call) =>
-        call.storage
-          ? { method: "state_getStorage", params: [call.args, hash] }
-          : { method: "state_call", params: [call.method, call.args, hash] },
-      ),
-      options,
-    );
-    const answers: string[] = [];
-    for (const [index, result] of results.entries()) {
-      if (result.ok && calls[index].storage && result.result == null) {
-        answers.push("0x00");
-        continue;
-      }
-      if (!result.ok || typeof result.result !== "string") return null;
-      answers.push(result.result);
-    }
-    return { block_number: number, block_hash: hash, answers };
+    const answers = await callAt(url, hash, calls, fetchImpl);
+    return answers && { block_number: number, block_hash: hash, answers };
   } catch {
     return null;
   }
@@ -381,7 +397,7 @@ export async function callAtFinalized(
  * a decline for a few seconds under its own key. A cache failure is never an
  * answer failure.
  */
-async function cachedAnswer<T extends RuntimeApiRead>(
+export async function cachedAnswer<T extends RuntimeApiRead>(
   env: RuntimeApiEnv | undefined,
   key: string,
   compute: () => Promise<T>,
@@ -417,10 +433,10 @@ async function cachedAnswer<T extends RuntimeApiRead>(
 }
 
 /** The calls' decoded answers with their block, or the decline. */
-async function readDecoded<T>(
+export async function readDecoded<T>(
   env: RuntimeApiEnv | undefined,
   calls: readonly RuntimeCall[],
-  assemble: (answers: string[]) => T,
+  assemble: (answers: string[], block: number) => T,
   fetchImpl?: typeof fetch,
 ): Promise<{ read: RuntimeApiRead; value: T | null }> {
   const queried_at = new Date().toISOString();
@@ -433,7 +449,7 @@ async function readDecoded<T>(
           block_hash: raw.block_hash,
           queried_at,
         },
-        value: assemble(raw.answers),
+        value: assemble(raw.answers, raw.block_number),
       };
     } catch {
       // A shape this runtime does not answer in: the decline.
