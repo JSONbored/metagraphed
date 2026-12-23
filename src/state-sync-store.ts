@@ -6,6 +6,11 @@
 // which the route answers as unprovisioned; a key present with the wrong
 // shape is a configuration error worth throwing on.
 import type { StateSync } from "../schemas-src/state-sync.ts";
+import type { SubnetRegistrations } from "./db/subnet-registrations.ts";
+import type {
+  StateHistoryPost,
+  StateHistorySegment,
+} from "../schemas-src/state-history.ts";
 
 export interface StateSyncQuery {
   query<T = Record<string, unknown>>(
@@ -34,6 +39,47 @@ export interface StateSyncReceipt {
   written: number;
 }
 
+/** What one history post did (src/db/state-history.ts). `applied` is false
+ * where the store already held all of it; `complete` is true once its segment
+ * is whole. */
+export interface StateHistoryReceipt {
+  family: string;
+  segment?: StateHistorySegment;
+  chunk?: number;
+  applied: boolean;
+  complete: boolean;
+  /** Rows inserted, and held rows that grew or were taken into another. */
+  written: number;
+  joined: number;
+}
+
+/** What a family's history holds. */
+export interface StateHistoryCoverage {
+  family: string;
+  /** False while the live lane has observed nothing of the family, so it has
+   * no floor yet: ask again later. */
+  ready: boolean;
+  /** The first live block, which every history row ends at or before; null while
+   * not ready, and for block roots, which have no live lane. */
+  floor: number | null;
+  /** The lowest block whole segments reach from the floor without a gap: how
+   * far back public reads go. */
+  complete_from: number | null;
+  /** Each subnet's own floor, by netuid (or storage index). */
+  subnet_floors: Record<string, number>;
+  /** The blocks whole segments cover, joined where they touch under one
+   * interval. */
+  coverage: { from: number; to: number; interval: number }[];
+  segments: (StateHistorySegment & {
+    chunks: number;
+    received: number;
+    rows: number;
+    whole: boolean;
+  })[];
+  /** The `after` of the next page of segments, or null on the last. */
+  next: number | null;
+}
+
 export interface SubnetBoundaries {
   subnets: number;
   identities: number;
@@ -47,6 +93,16 @@ export interface StateSyncStore {
   /** The size of the database the store writes, which bounds history
    * (src/state-history.ts). */
   databaseBytes?(): Promise<number>;
+  /** One post of a walk of older blocks (schemas-src/state-history.ts). */
+  writeHistory?(body: StateHistoryPost): Promise<StateHistoryReceipt>;
+  /** Which subnet each netuid was, by block. */
+  registrations?(): Promise<SubnetRegistrations>;
+  /** What the walk holds of a family, one page of segments at a time. */
+  history?(
+    family: string,
+    scope: string,
+    after: number,
+  ): Promise<StateHistoryCoverage | null>;
   write(body: StateSync): Promise<StateSyncReceipt>;
 }
 

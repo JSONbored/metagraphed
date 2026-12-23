@@ -256,6 +256,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0136_state_balance_close_parts.sql"));
     await db.exec(migration("0137_state_balance_day_locks.sql"));
     await db.exec(migration("0138_state_genesis_balances.sql"));
+    await db.exec(migration("0145_state_history.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     nextBlock = undefined;
@@ -2195,7 +2196,7 @@ describe("POST /api/v1/internal/state-sync/{family}", () => {
     const get = new Request(URL_BASE + "subnets", {
       headers: request(null).headers,
     });
-    assert.equal((await handleStateSync(get, env(), "takes")).status, 405);
+    assert.equal((await handleStateSync(get, env(), "balances")).status, 405);
     assert.equal((await handleStateSync(get, env(), "subnets")).status, 503);
     assert.equal((await handleStateSync(get, env({}), "subnets")).status, 503);
   });

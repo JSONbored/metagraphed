@@ -25,6 +25,8 @@ import {
   NONE,
 } from "./state-sync-sql.ts";
 
+import { ACCOUNT_INFO, STORAGE_VALUES } from "./state-range-tables.ts";
+
 /** Whether a storage key lies in a chunk's [from, to): lowercase hex orders
  * as the bytes it spells. */
 const storageKeyIn =
@@ -63,24 +65,7 @@ export async function writeStorageValues(
     await applyRanges(
       tx,
       {
-        table: "storage_values",
-        record:
-          "item smallint, key text, netuid integer, accounts jsonb, key_parts jsonb, value jsonb",
-        keys: [
-          ["item", "r.item"],
-          ["key", key("key")],
-        ],
-        values: [["value", "r.value"]],
-        // Derived from the key: written when a row opens, never compared.
-        extra: [
-          ["netuid", "r.netuid"],
-          [
-            "accounts",
-            "ARRAY(SELECT decode(substr(e.v, 3), 'hex') FROM " +
-              "jsonb_array_elements_text(r.accounts) WITH ORDINALITY AS e(v, o) ORDER BY e.o)",
-          ],
-          ["key_parts", "r.key_parts"],
-        ],
+        ...STORAGE_VALUES,
         scope:
           "t.item = ?::smallint " +
           "AND (?::text IS NULL OR t.key >= decode(substr(?::text, 3), 'hex')) " +
@@ -130,18 +115,7 @@ export async function writeAccountInfo(
     await applyRanges(
       tx,
       {
-        table: "account_info",
-        record:
-          "account text, nonce bigint, consumers bigint, providers bigint, " +
-          "sufficients bigint, flags text",
-        keys: [["account", key("account")]],
-        values: [
-          ["nonce", "r.nonce"],
-          ["consumers", "r.consumers"],
-          ["providers", "r.providers"],
-          ["sufficients", "r.sufficients"],
-          ["flags", "r.flags::numeric"],
-        ],
+        ...ACCOUNT_INFO,
         ...keyScope("account", body.range),
       },
       body.rows,

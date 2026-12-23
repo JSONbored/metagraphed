@@ -48,13 +48,13 @@ const text = (name: string) => ({ name, type: "text" as const });
 const bigint = (name: string) => ({ name, type: "bigint" as const });
 const integer = (name: string) => ({ name, type: "integer" as const });
 
-const IDENTITIES: RangeFamily = {
+export const IDENTITIES: RangeFamily = {
   family: "identities",
   table: "identities",
   keys: [bytea("coldkey")],
   values: IDENTITY_FIELDS.map((field) => text(field)),
 };
-const PROXIES: RangeFamily = {
+export const PROXIES: RangeFamily = {
   family: "proxies",
   table: "proxies",
   keys: [
@@ -65,7 +65,7 @@ const PROXIES: RangeFamily = {
   ],
   values: [{ name: "deposit", type: "numeric" }],
 };
-const ANNOUNCEMENTS: RangeFamily = {
+export const ANNOUNCEMENTS: RangeFamily = {
   family: "coldkey_swaps",
   table: "coldkey_swap_announcements",
   keys: [bytea("coldkey")],
@@ -77,25 +77,25 @@ const ANNOUNCEMENTS: RangeFamily = {
     { name: "policy_snapshot", type: "boolean" },
   ],
 };
-const POLICY: RangeFamily = {
+export const POLICY: RangeFamily = {
   family: "coldkey_swaps",
   table: "coldkey_swap_policy",
   keys: [],
   values: [bigint("announcement_delay"), bigint("reannouncement_delay")],
 };
-const COLDKEY_SUCCESSORS: RangeFamily = {
+export const COLDKEY_SUCCESSORS: RangeFamily = {
   family: "coldkey_swaps",
   table: "coldkey_successors",
   keys: [bytea("coldkey")],
   values: [bytea("successor"), bytea("root")],
 };
-const HOTKEY_SUCCESSORS: RangeFamily = {
+export const HOTKEY_SUCCESSORS: RangeFamily = {
   family: "coldkey_swaps",
   table: "hotkey_successors",
   keys: [integer("netuid"), bytea("hotkey")],
   values: [bytea("successor"), bytea("root")],
 };
-const EVM: RangeFamily = {
+export const EVM: RangeFamily = {
   family: "evm_associations",
   table: "evm_associations",
   keys: [integer("netuid"), integer("uid")],

@@ -834,7 +834,7 @@ describe("createStateInsiderSignalsStore", () => {
       families(["subnets", "metagraph", "weights"]),
       [/FROM metagraph_epochs WHERE/, () => [DAY]],
       [
-        /JOIN neuron_registrations r/,
+        /FROM neuron_registrations x/,
         () => [
           {
             block: String(HEAD),

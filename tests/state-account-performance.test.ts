@@ -5,6 +5,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
+import {
+  buildAccountPerformance,
+  type PerformanceEvent,
+} from "../src/account-performance.ts";
 import { selectedAccountPerformanceStore } from "../src/account-performance-store.ts";
 import {
   createStateAccountPerformance,
@@ -57,6 +61,7 @@ beforeAll(async () => {
       table(state, "state.balance_days"),
       table(state, "state.subnets"),
       table("0073_state_chain_census.sql", "state.hotkey_owners"),
+      table("0145_state_history.sql", "state.history_floors"),
       table("0074_market.sql", "market.pool_samples"),
       table("0074_market.sql", "market.tao_usd"),
       "SET search_path TO state, market;",
@@ -178,6 +183,98 @@ test("a subnet registered again has no rate until its own first epoch", async ()
     (await read()).rates.find((row) => row.mark === 2),
     { position: 0, mark: 2, block: 8900, rate: 2 },
   );
+});
+
+test("an account held before and after the first live block reads one unbroken holding", async () => {
+  const HOLDER = 20;
+  const hex = (n: number) => `decode('${key(n)}', 'hex')`;
+  // The live rows begin at 40,000 and the walk is whole down to 20,000. Below
+  // that lies half a segment: a range that ends at 15,000 because the segment
+  // does, and one that runs into the whole part.
+  await db.exec(`
+    INSERT INTO history_floors (family, floor, complete_from)
+      VALUES ('stake-shares', 40000, 20000);
+    INSERT INTO stake_shares (coldkey, hotkey, netuid, valid_from, valid_to, shares) VALUES
+      (${hex(HOLDER)}, ${hex(V)}, 5, 12000, 27200, 1000000000),
+      (${hex(HOLDER)}, ${hex(V)}, 5, 27200, 40000, 3000000000),
+      (${hex(HOLDER)}, ${hex(V)}, 5, 40000, NULL, 3000000000),
+      (${hex(HOLDER)}, ${hex(W)}, 5, 12000, 15000, 7000000000),
+      (${hex(HOLDER)}, ${hex(MINE)}, 5, 100, 200, 7000000000);
+    INSERT INTO hotkey_alpha_epochs
+      (netuid, block_number, block_time, epoch_block, hotkeys, total_alpha, total_shares) VALUES
+      (5, 21990, now(), 21980, ARRAY[${hex(V)}], ARRAY[1000], ARRAY[1000]),
+      (5, 29990, now(), 29980, ARRAY[${hex(V)}], ARRAY[1000], ARRAY[1000]),
+      (5, 41990, now(), 41980, ARRAY[${hex(V)}], ARRAY[1000], ARRAY[1000]);`);
+  try {
+    const marks = [22_000, 30_000, 42_000].map((block, i) => ({
+      block,
+      ms: MARKS[0].ms + i * 86_400_000,
+    }));
+    const state = await createStateAccountPerformance(query, query).read(
+      ss58(HOLDER),
+      marks,
+      [],
+    );
+    // No scan for the oldest row: the floor's record names the block.
+    assert.equal(state.stake_from, 20_000);
+    // The pair that ended before the first event the caller reads is left out.
+    assert.deepEqual(
+      state.positions.map((row) => row.hotkey),
+      [ss58(V), ss58(W)],
+    );
+    const seen = [...state.holdings].sort(
+      (a, b) => a.position - b.position || a.mark - b.mark,
+    );
+    assert.deepEqual(seen, [
+      { position: 0, mark: 0, shares: 1e9, seen: 20_000 },
+      { position: 0, mark: 1, shares: 3e9, seen: 27_200 },
+      { position: 0, mark: 2, shares: 3e9, seen: 40_000 },
+      { position: 1, mark: 0, shares: 0, seen: 20_000 },
+      { position: 1, mark: 1, shares: 0, seen: 20_000 },
+      { position: 1, mark: 2, shares: 0, seen: 20_000 },
+    ]);
+    // Two alpha were added at block 27,000 and first sampled at 27,200, and
+    // another after the last sample before the third mark.
+    const add = (block: number, alpha: number): PerformanceEvent => ({
+      block,
+      event: 0,
+      extrinsic: 0,
+      ms: marks[0].ms + block,
+      kind: "StakeAdded",
+      hotkey: ss58(V),
+      coldkey: ss58(HOLDER),
+      netuid: 5,
+      tao: alpha,
+      alpha,
+      fee: 0,
+    });
+    const answer = (from: number) =>
+      buildAccountPerformance({
+        ss58: ss58(HOLDER),
+        window: "7d",
+        requestedFrom: marks[0].ms,
+        marks,
+        events: [add(27_000, 2), add(41_000, 1)],
+        autoStaked: new Map(),
+        gains: { unavailable: null, events: [] },
+        delegated: null,
+        state: {
+          ...state,
+          stake_from: from,
+          prices: [0, 1, 2].map((mark) => ({ netuid: 5, mark, price: 1 })),
+          tenures: [{ netuid: 5, from: 1, to: null }],
+        },
+      });
+    const position = answer(20_000).positions[0]!;
+    assert.deepEqual([position.begin_tao, position.end_tao], [1, 4]);
+    // With nothing before the floor held whole, only one mark is measurable.
+    assert.equal(answer(40_000).status, "unavailable");
+  } finally {
+    await db.exec(
+      `DELETE FROM history_floors; DELETE FROM stake_shares WHERE coldkey = ${hex(HOLDER)}; ` +
+        "DELETE FROM hotkey_alpha_epochs WHERE block_number > 20000",
+    );
+  }
 });
 
 test("the first held block is read once an hour, and again after a failure", async () => {

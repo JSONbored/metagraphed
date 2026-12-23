@@ -526,6 +526,7 @@ describe("the state store's read (PGlite)", () => {
       "0073_state_chain_census.sql",
       "0089_state_param_scopes.sql",
       "0128_state_subnet_history.sql",
+      "0145_state_history.sql",
     ])
       await db.exec(
         readFileSync(

@@ -47,6 +47,7 @@ import {
 } from "./registrations.ts";
 import type { StakeStateStore } from "../stake-state-store.ts";
 import type { SubnetEnrichmentStore } from "../subnet-enrichment-store.ts";
+import { liveFrom } from "./history-served.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -99,14 +100,16 @@ const byText = (left: string, right: string) =>
  * the primary key, as `b(netuid, block_number, block_time)`. Root is left
  * out, as every holder and position read here leaves it. So is a netuid whose
  * newest row is a dissolved subnet's: its last holders hold nothing now, and a
- * subnet registered again is not priced on the pools before it. */
+ * subnet registered again is not priced on the pools before it. So is one
+ * whose newest row is from before live capture: it was gone by then. */
 const ANSWER_BLOCKS =
   "n AS ((SELECT netuid FROM hotkey_alpha_epochs WHERE netuid > 0 ORDER BY netuid LIMIT 1) " +
   "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
   "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL), " +
   "b AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_number, block_time " +
   "FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid AND x.block_number <= ?::bigint " +
-  `ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeAt("e.netuid", "e.block_number")})`;
+  `AND x.block_number >= ${liveFrom("stake-shares")} ORDER BY x.block_number DESC LIMIT 1) e ` +
+  `WHERE ${activeAt("e.netuid", "e.block_number")})`;
 
 /** The stake_shares rows `where` selects as they stood at `block`: the
  * current rows begun by then and the closed rows still open at it. Each arm
@@ -241,6 +244,7 @@ export function createStateStakeReads(
           `SELECT block_number::text AS block, ${ms("block_time")} AS ms ` +
             "FROM hotkey_alpha_epochs WHERE netuid = ? AND block_number <= ?::bigint " +
             `AND block_number >= ${NEWEST_REGISTRATION} ` +
+            `AND block_number >= ${liveFrom("stake-shares")} ` +
             "ORDER BY block_number DESC LIMIT 1",
           [netuid, seen.shares.block, netuid],
         ),

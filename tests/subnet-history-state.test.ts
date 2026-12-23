@@ -138,6 +138,7 @@ beforeEach(async () => {
     "0117_mechanism_neurons.sql",
     "0122_metagraph_day_passes.sql",
     "0128_state_subnet_history.sql",
+    "0145_state_history.sql",
   ])
     await db.exec(migration(name));
   const poolDays = migration("0080_market_pool_days.sql").match(

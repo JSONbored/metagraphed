@@ -886,6 +886,43 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-market.ts", symbol: "withoutWithinSubnetMoves" },
     ],
   },
+  // State before live capture began: the floors, segments and receipts of a
+  // walk of older blocks, and how far down public reads may use it.
+  "0145_state_history.sql": {
+    tables: [
+      "state.history_floors",
+      "state.history_segments",
+      "state.history_chunks",
+      "state.history_held",
+    ],
+    anchors: [
+      { file: "src/db/state-history.ts", symbol: "INSERT INTO history_floors" },
+      { file: "src/db/history-served.ts", symbol: "FROM history_floors" },
+      { file: "schemas-src/state-history.ts", symbol: "parseStateHistory" },
+    ],
+  },
+  // The metagraph's older epochs: an array a runtime lacked is absent, and
+  // the daily reads begin where the families they join are whole.
+  "0146_state_history_metagraph.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/db/state-insider-signals.ts",
+        symbol: "neuron_history_start",
+      },
+      { file: "src/native-source-manifest.ts", symbol: "neuron_history_start" },
+    ],
+  },
+  // How each older row was read, the stake that came before subnet pools and
+  // each header's roots.
+  "0147_state_history_columns.sql": {
+    tables: ["state.legacy_stake", "state.block_roots"],
+    anchors: [
+      { file: "src/db/state-history.ts", symbol: "sample_interval" },
+      { file: "src/db/state-history.ts", symbol: "legacy_stake" },
+      { file: "src/db/state-history.ts", symbol: "INSERT INTO block_roots" },
+    ],
+  },
   "0081_market_registration_cost.sql": {
     tables: [],
     anchors: [

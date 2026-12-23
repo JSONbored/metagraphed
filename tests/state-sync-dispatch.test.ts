@@ -160,6 +160,10 @@ test("the api takes one per-client total before a chunk is read or forwarded", a
     new Set(['{"key":"state-sync-total:anonymous"}']),
   );
   allow = true;
-  assert.equal((await handleRequest(new Request(ROUTE), env, {})).status, 405);
+  assert.equal(
+    (await handleRequest(new Request(ROUTE, { method: "PUT" }), env, {}))
+      .status,
+    405,
+  );
   assert.equal((await handleRequest(post(), {} as Env, {})).status, 503);
 });

@@ -44,6 +44,7 @@ import {
   type OwnerLinksStore,
 } from "../owner-links-store.ts";
 import { ss58FromKeyHex } from "../state-account-keys.ts";
+import { heldSince } from "./history-served.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -92,8 +93,8 @@ const UIDS_SQL =
 /** (netuid, hotkey hexes as JSON): the owner hotkeys' current child keys. */
 const CHILD_KEYS_SQL =
   "SELECT encode(parent, 'hex') AS parent, encode(child, 'hex') AS child, " +
-  "proportion::text AS proportion, valid_from::text AS since FROM child_keys " +
-  "WHERE netuid = ? AND valid_to IS NULL " +
+  `proportion::text AS proportion, ${heldSince("child_keys", "c", ["parent", "netuid", "child"], "proportion")}::text AS since ` +
+  "FROM child_keys c WHERE netuid = ? AND valid_to IS NULL " +
   "AND parent IN (SELECT decode(value, 'hex') FROM jsonb_array_elements_text(?::jsonb)) " +
   "ORDER BY parent, proportion DESC, child";
 

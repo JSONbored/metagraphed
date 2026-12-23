@@ -21,6 +21,7 @@ import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetAlphaDividendsStore } from "../subnet-alpha-dividends-store.ts";
 import type { SubnetMechanismsStore } from "../subnet-mechanisms-store.ts";
 import { SUBNET_ALPHA_DIVIDENDS_ROW_CAP } from "../pg-subnet-alpha-dividends.ts";
+import { completeFrom, completeFromTime, liveFrom } from "./history-served.ts";
 import { MECHANISM_LIMIT } from "./state-neurons.ts";
 
 interface Query {
@@ -107,7 +108,8 @@ export function createStateSubnetAlphaDividendsStore(
         "SELECT block_number::text AS block FROM observations WHERE family = 'subnet_accounts'",
       );
       if (!observed) return fallback.rows(netuid);
-      // Each item's newest epoch row through the completed pass, unnested.
+      // Each item's newest epoch row through the completed pass, unnested. One
+      // from before live capture is an item the subnet no longer holds.
       const rows = await state.query<{
         item: string;
         account: string;
@@ -118,6 +120,7 @@ export function createStateSubnetAlphaDividendsStore(
           "(max(extract(epoch FROM e.block_time) * 1000) OVER (PARTITION BY u.account))::bigint::text AS ms " +
           "FROM hyperparams h CROSS JOIN LATERAL (SELECT * FROM subnet_account_epochs x " +
           "WHERE x.netuid = ? AND x.item = h.id AND x.block_number <= ? " +
+          `AND x.block_number >= ${liveFrom("subnet-accounts")} ` +
           "ORDER BY x.block_number DESC LIMIT 1) e " +
           'CROSS JOIN LATERAL unnest(e.accounts, e."values") AS u(account, value) ' +
           "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])",
@@ -250,19 +253,28 @@ export function createStateEmissionChangesStore(
       const params =
         kind === undefined || kind === "param"
           ? await state.query<ParamChangeRow>(
-              "WITH readings AS (SELECT h.name, p.valid_from, p.valid_to, p.changed_after, " +
+              // History is read from the block it is whole from; the value
+              // held there is a baseline, whatever it changed from before.
+              `WITH whole AS (SELECT ${completeFrom("chain-params")} AS block), ` +
+                "readings AS (SELECT h.name, greatest(p.valid_from, w.block) AS valid_from, p.valid_to, " +
+                "CASE WHEN p.valid_from >= w.block THEN p.changed_after END AS changed_after, " +
                 "(CASE WHEN h.kind = 'u64f64' THEN p.value / 18446744073709551616 " +
                 "ELSE p.value END)::float8 AS value " +
-                "FROM chain_params p JOIN hyperparams h ON h.id = p.param " +
-                "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])), ranked AS (" +
-                "SELECT d.block, r.name AS key, row_number() OVER (ORDER BY d.block DESC, r.name) AS position, " +
-                "row_number() OVER (PARTITION BY r.name ORDER BY d.block DESC) AS per_key, " +
-                "bool_or(r.changed_after IS NULL AND d.current_value IS NOT NULL) AS predates_capture, " +
+                "FROM chain_params p JOIN hyperparams h ON h.id = p.param CROSS JOIN whole w " +
+                "WHERE h.scope = 'storage' AND h.name = ANY(?::text[]) " +
+                "AND (p.valid_to IS NULL OR p.valid_to > w.block)), boundaries AS (" +
+                "SELECT d.block, r.name AS key, " +
+                "bool_or(r.changed_after IS NULL AND d.current_value IS NOT NULL) " +
+                "AND max(d.previous_value) IS NULL AS predates_capture, " +
                 "max(d.current_value) AS value, max(d.previous_value) AS previous_value " +
                 "FROM readings r CROSS JOIN LATERAL (VALUES (r.valid_from, r.value, NULL::float8), " +
                 "(r.valid_to, NULL::float8, r.value)) d(block, current_value, previous_value) " +
                 "WHERE d.block <= ? " +
-                "GROUP BY d.block, r.name) " +
+                "GROUP BY d.block, r.name), " +
+                // Two ranges that touch under one value are no change.
+                "ranked AS (SELECT *, row_number() OVER (ORDER BY block DESC, key) AS position, " +
+                "row_number() OVER (PARTITION BY key ORDER BY block DESC) AS per_key " +
+                "FROM boundaries WHERE value IS DISTINCT FROM previous_value) " +
                 "SELECT 'param' AS kind, block::text AS block_number, key, value, previous_value, predates_capture " +
                 "FROM ranked WHERE position <= ? OR per_key = 1 ORDER BY position",
               [
@@ -285,7 +297,7 @@ export function createStateEmissionChangesStore(
                 "SELECT netuid, block_number, block_time, " +
                 "coalesce((\"values\"->>'subnet_emission_enabled')::boolean, true) AS enabled " +
                 "FROM subnet_value_epochs e WHERE e.netuid = c.netuid AND e.block_number <= ? " +
-                "AND e.block_time >= now() - ?::interval) x) w " +
+                `AND e.block_time >= greatest(now() - ?::interval, ${completeFromTime("subnet-values")})) x) w ` +
                 "WHERE w.previous_enabled IS NOT NULL AND w.enabled IS DISTINCT FROM w.previous_enabled " +
                 "ORDER BY w.block_number DESC, w.netuid LIMIT ?",
               [observed.get("subnet_values"), SUBNET_CHANGE_WINDOW, limit],

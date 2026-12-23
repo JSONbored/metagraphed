@@ -32,16 +32,20 @@ const KEY_CEILING = `0x${"f".repeat(64)}`;
 /** A 0x-prefixed key as the bytea it names, in SQL over a recordset row. */
 export const key = (column: string) => `decode(substr(r.${column}, 3), 'hex')`;
 
-interface RangeTable {
+/** A column and its expression over the recordset row `r`. */
+export type RangeColumn = readonly [string, string];
+/** A validity-range table and how a posted row reads into it. */
+export interface RangeSource {
   table: string;
   /** The recordset's column definitions. */
   record: string;
-  /** [column, expression over the recordset row `r`]. */
-  keys: readonly (readonly [string, string])[];
-  values: readonly (readonly [string, string])[];
+  keys: readonly RangeColumn[];
+  values: readonly RangeColumn[];
   /** Written when a row opens, never compared; `extraValues` bind its
    * placeholders. */
-  extra?: readonly (readonly [string, string])[];
+  extra?: readonly RangeColumn[];
+}
+interface RangeTable extends RangeSource {
   extraValues?: readonly unknown[];
   /** The chunk's key range, as a predicate over the stored row `t`. */
   scope: string;

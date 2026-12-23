@@ -29,6 +29,7 @@ import {
 } from "../alpha-pools-store.ts";
 import type { DelegationQuery } from "../delegation-returns.ts";
 import { heldRead } from "../held-read.ts";
+import { heldSince } from "./history-served.ts";
 import { NEWEST_REGISTRATION, readRegistrations } from "./registrations.ts";
 
 interface Query {
@@ -103,12 +104,15 @@ const POOL_SQL =
 /** (pool alpha, pool shares, pool shares, hotkey hex, netuid): the pool's
  * current holders, the most shares first, each priced against the pool. */
 const HOLDERS_SQL =
-  "SELECT encode(s.coldkey, 'hex') AS coldkey, s.shares::text AS shares, " +
+  "SELECT encode(h.coldkey, 'hex') AS coldkey, h.shares::text AS shares, h.alpha, h.share_of_pool, " +
+  `${heldSince("stake_shares", "h", ["coldkey", "hotkey", "netuid"], "shares")}::text AS since, h.holder_count FROM (` +
+  "SELECT s.coldkey, s.hotkey, s.netuid, s.shares, " +
   "floor(s.shares * ?::numeric / ?::numeric)::text AS alpha, " +
-  "(s.shares / ?::numeric)::float8 AS share_of_pool, s.valid_from::text AS since, " +
+  "(s.shares / ?::numeric)::float8 AS share_of_pool, s.valid_from, " +
   "count(*) OVER ()::text AS holder_count FROM stake_shares s " +
   "WHERE s.hotkey = decode(?, 'hex') AND s.netuid = ? AND s.valid_to IS NULL " +
-  `ORDER BY s.shares DESC, s.coldkey LIMIT ${ALPHA_POOL_HOLDER_CAP}`;
+  `ORDER BY s.shares DESC, s.coldkey LIMIT ${ALPHA_POOL_HOLDER_CAP}) h ` +
+  "ORDER BY h.shares DESC, h.coldkey";
 
 // (netuid, first block, block past the last, twice): two index seeks,
 // independent of page depth. The last completed pass fences both the stored

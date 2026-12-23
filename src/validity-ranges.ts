@@ -59,12 +59,12 @@ function checked(family: RangeFamily): RangeFamily {
 
 /** How a column reads out of jsonb_to_recordset, and how it is cast to its
  * table type. */
-function recordType(column: RangeColumn): string {
+export function recordType(column: RangeColumn): string {
   return column.type === "integer" || column.type === "boolean"
     ? column.type
     : "text";
 }
-function cast(column: RangeColumn, alias: string): string {
+export function cast(column: RangeColumn, alias: string): string {
   const value = `${alias}.${column.name}`;
   switch (column.type) {
     case "bytea":

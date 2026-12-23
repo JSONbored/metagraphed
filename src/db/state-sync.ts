@@ -31,6 +31,7 @@ import type {
   SubnetsSyncSchema,
   TakesSyncSchema,
 } from "../../schemas-src/state-sync.ts";
+import type { StateHistoryPost } from "../../schemas-src/state-history.ts";
 import type { z } from "zod";
 import {
   add,
@@ -71,8 +72,23 @@ import {
   writeGammaDepositSeed,
   writeStorageValues,
 } from "./state-sync-storage.ts";
+import {
+  AXONS,
+  CHAIN_PARAMS,
+  CHILD_KEYS,
+  CHILDKEY_TAKES,
+  DELEGATE_TAKES,
+  EPOCH_ARRAYS,
+  MECHANISM_ARRAYS,
+  NEURON_REGISTRATIONS,
+  PENDING_CHILD_KEYS,
+  STAKE_SHARES,
+  SUBNET_HYPERPARAMS,
+} from "./state-range-tables.ts";
 import { writeGammaNetworkHistory } from "./state-sync-gamma-history.ts";
 import { writeSubnetHistory } from "./state-sync-history.ts";
+import { readStateHistory, writeStateHistory } from "./state-history.ts";
+import { readSubnetRegistrations } from "./subnet-registrations.ts";
 import {
   STATE_SYNC_BUSY,
   STATE_SYNC_CONFLICT,
@@ -201,13 +217,7 @@ async function writeSubnetHyperparams(
     await applyRanges(
       tx,
       {
-        table: "subnet_hyperparams",
-        record: "netuid integer, param smallint, value numeric",
-        keys: [
-          ["netuid", "r.netuid"],
-          ["param", "r.param"],
-        ],
-        values: [["value", "r.value"]],
+        ...SUBNET_HYPERPARAMS,
         ...changedAfter(previous),
         ...netuidScope(body.range),
       },
@@ -237,10 +247,7 @@ async function writeChainParams(
     await applyRanges(
       tx,
       {
-        table: "chain_params",
-        record: "param smallint, value numeric",
-        keys: [["param", "r.param"]],
-        values: [["value", "r.value"]],
+        ...CHAIN_PARAMS,
         ...changedAfter(previous),
         ...WHOLE,
       },
@@ -249,20 +256,6 @@ async function writeChainParams(
     ),
   );
 }
-
-const EPOCH_ARRAYS = [
-  ["active", "boolean"],
-  ["validator_permit", "boolean"],
-  ["consensus", "integer"],
-  ["incentive", "integer"],
-  ["dividends", "integer"],
-  ["validator_trust", "integer"],
-  ["emission", "bigint"],
-  ["alpha_stake", "bigint"],
-  ["tao_stake", "bigint"],
-  ["total_stake", "bigint"],
-  ["last_update", "bigint"],
-] as const;
 
 async function writeMetagraph(
   tx: StateSyncQuery,
@@ -327,18 +320,7 @@ async function writeMetagraph(
     await applyRanges(
       tx,
       {
-        table: "neuron_registrations",
-        record:
-          "netuid integer, uid integer, hotkey text, coldkey text, registered_at_block bigint",
-        keys: [
-          ["netuid", "r.netuid"],
-          ["uid", "r.uid"],
-        ],
-        values: [
-          ["hotkey", key("hotkey")],
-          ["coldkey", key("coldkey")],
-          ["registered_at_block", "r.registered_at_block"],
-        ],
+        ...NEURON_REGISTRATIONS,
         ...scope,
       },
       registrations,
@@ -350,22 +332,7 @@ async function writeMetagraph(
     await applyRanges(
       tx,
       {
-        table: "axons",
-        record:
-          "netuid integer, hotkey text, ip text, port integer, ip_type smallint, " +
-          "protocol smallint, version bigint, served_block bigint",
-        keys: [
-          ["netuid", "r.netuid"],
-          ["hotkey", key("hotkey")],
-        ],
-        values: [
-          ["ip", "r.ip::inet"],
-          ["port", "r.port"],
-          ["ip_type", "r.ip_type"],
-          ["protocol", "r.protocol"],
-          ["version", "r.version"],
-          ["served_block", "r.served_block"],
-        ],
+        ...AXONS,
         ...scope,
       },
       axons,
@@ -436,11 +403,6 @@ async function writeMetagraph(
     written: countOf(epochs) + countOf(days) + mechanisms,
   });
 }
-
-const MECHANISM_ARRAYS = [
-  ["incentive", "integer"],
-  ["last_update", "bigint"],
-] as const;
 
 /** Each mechanism above 0's Incentive and LastUpdate (migration 0117), in
  * the metagraph's own two shapes: one row per mechanism and epoch, and the
@@ -515,14 +477,7 @@ async function writeStakeShares(
     await applyRanges(
       tx,
       {
-        table: "stake_shares",
-        record: "coldkey text, hotkey text, netuid integer, shares numeric",
-        keys: [
-          ["coldkey", key("coldkey")],
-          ["hotkey", key("hotkey")],
-          ["netuid", "r.netuid"],
-        ],
-        values: [["shares", "r.shares"]],
+        ...STAKE_SHARES,
         ...keyScope("coldkey", body.range),
       },
       body.rows,
@@ -826,18 +781,10 @@ async function writeChildKeys(
     body.pending.map((row) => `${row.parent}:${row.netuid}:${row.child}`),
     every,
   );
-  const keys = [
-    ["parent", key("parent")],
-    ["netuid", "r.netuid"],
-    ["child", key("child")],
-  ] as const;
   const children = await applyRanges(
     tx,
     {
-      table: "child_keys",
-      record: "parent text, netuid integer, child text, proportion numeric",
-      keys,
-      values: [["proportion", "r.proportion"]],
+      ...CHILD_KEYS,
       ...WHOLE,
     },
     body.children,
@@ -846,14 +793,7 @@ async function writeChildKeys(
   const pending = await applyRanges(
     tx,
     {
-      table: "pending_child_keys",
-      record:
-        "parent text, netuid integer, child text, proportion numeric, cool_down_block bigint",
-      keys,
-      values: [
-        ["proportion", "r.proportion"],
-        ["cool_down_block", "r.cool_down_block"],
-      ],
+      ...PENDING_CHILD_KEYS,
       ...WHOLE,
     },
     body.pending,
@@ -880,10 +820,7 @@ async function writeTakes(
   const delegates = await applyRanges(
     tx,
     {
-      table: "delegate_takes",
-      record: "hotkey text, take integer",
-      keys: [["hotkey", key("hotkey")]],
-      values: [["take", "r.take"]],
+      ...DELEGATE_TAKES,
       ...WHOLE,
     },
     body.delegates,
@@ -892,13 +829,7 @@ async function writeTakes(
   const childkeys = await applyRanges(
     tx,
     {
-      table: "childkey_takes",
-      record: "hotkey text, netuid integer, take integer",
-      keys: [
-        ["hotkey", key("hotkey")],
-        ["netuid", "r.netuid"],
-      ],
-      values: [["take", "r.take"]],
+      ...CHILDKEY_TAKES,
       ...WHOLE,
     },
     body.childkeys,
@@ -1210,6 +1141,11 @@ export function createPgStateSyncStore(
 ): StateSyncStore {
   return Object.freeze({
     subnetBoundaries: () => subnetBoundaries(database.read, chain),
+    writeHistory: (body: StateHistoryPost) =>
+      writeStateHistory(database, chain, body),
+    registrations: () => readSubnetRegistrations(database.read),
+    history: (family: string, scope: string, after: number) =>
+      readStateHistory(database, chain, family, scope, after),
     async databaseBytes() {
       const [row] = await database.read.query<{ bytes: string }>(
         "SELECT pg_database_size(current_database())::text AS bytes",
