@@ -15,6 +15,7 @@ import { handleMcpRequest } from "../src/mcp-server.ts";
 import { withRegistryState } from "../src/registry-currency.ts";
 import type { SubnetRegistryRead } from "../src/subnet-state-store.ts";
 import { handleRequest } from "../workers/api.ts";
+import { readArtifact } from "../workers/storage.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
 
@@ -372,7 +373,7 @@ test("REST, GraphQL and MCP name the same birth", async () => {
         }),
       }),
       env as never,
-      { waitUntil() {}, passThroughOnException() {} } as never,
+      { readArtifact, waitUntil() {} } as never,
     );
     const body = (await response.json()) as { result: Row };
     return body.result.structuredContent as Row;
