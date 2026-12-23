@@ -487,7 +487,9 @@ describe("the section vocabulary cannot drift from the document", () => {
       // How old the document is against the chain, on the two that carry it.
       ...[SubnetDetailArtifactSchema, SubnetOverviewArtifactSchema]
         .flatMap((schema) => Object.keys(schema.shape))
-        .filter((key, i, keys) => key === "registry_state" && i !== keys.indexOf(key)),
+        .filter(
+          (key, i, keys) => key === "registry_state" && i !== keys.indexOf(key),
+        ),
     ].sort();
     assert.deepEqual([...ENVELOPE_SECTIONS].sort(), declared);
   });
