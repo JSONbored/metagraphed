@@ -2,6 +2,7 @@ import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import { useHashAnchor } from "@/hooks/use-hash-anchor";
 import {
   AnalyticsPage,
   AnalyticsSection,
@@ -148,6 +149,7 @@ const LENS_COLUMNS: DataTableColumn<ConcentrationLensRow>[] = [
 ];
 
 export function SubnetHoldersPage() {
+  useHashAnchor();
   const { netuid } = Route.useParams();
   const queryClient = useQueryClient();
   const holders = useQuery({ ...subnetHoldersQuery(netuid, HOLDER_LIMIT), retry: 0 });

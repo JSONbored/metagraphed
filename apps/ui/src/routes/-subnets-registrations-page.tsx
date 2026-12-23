@@ -2,6 +2,7 @@ import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import { useHashAnchor } from "@/hooks/use-hash-anchor";
 import {
   AnalyticsPage,
   AnalyticsSection,
@@ -243,6 +244,7 @@ export function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
 }
 
 export function SubnetRegistrationsPage() {
+  useHashAnchor();
   const { netuid } = Route.useParams();
   const { window, prices, before: cursor } = Route.useSearch();
   const before = costCursor.parse(cursor);

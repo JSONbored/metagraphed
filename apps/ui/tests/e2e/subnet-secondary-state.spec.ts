@@ -478,7 +478,10 @@ test.describe("Subnet detail secondary query states", () => {
 
     failReads = false;
     await surfaceError.getByRole("button", { name: "Retry", exact: true }).click();
-    await expect(surfaceError).toHaveCount(0);
+    // The uptime read failed on its own and keeps its own retry.
+    await expect(
+      surfaceError.filter({ hasText: "Couldn't load published subnet surfaces" }),
+    ).toHaveCount(0);
 
     const dimensions = await page.evaluate(() => ({
       document: document.documentElement.scrollWidth,

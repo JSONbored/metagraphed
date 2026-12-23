@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import { useHashAnchor } from "@/hooks/use-hash-anchor";
 import {
   AnalyticsPage,
   AnalyticsSection,
@@ -190,6 +191,7 @@ function columnsFor(netuid: number): DataTableColumn<MetagraphNeuron>[] {
 }
 
 export function SubnetMetagraphPage() {
+  useHashAnchor();
   const { netuid } = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();

@@ -43,6 +43,9 @@ test.describe("Chain overview secondary query states", () => {
     );
     await gotoThroughRestart(page, "/chain/economics");
     await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    // The server already read the supply for the hero; a refresh takes the
+    // response this test supplies.
+    await page.getByRole("button", { name: "refresh" }).click();
     const section = page.locator("#chain-supply");
     await section.scrollIntoViewIfNeeded();
     const values = section.locator(".mg-facts .mg-fact-value");

@@ -22,6 +22,7 @@ import { ChainSupplyEvidence } from "@/components/metagraphed/chain-hub/supply";
 import { ChainNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { ErrorState } from "@/components/metagraphed/states";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import { useHashAnchor } from "@/hooks/use-hash-anchor";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useSubnetNames } from "@/hooks/use-subnet-names";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
@@ -89,6 +90,7 @@ function FinalizedSettings() {
 }
 
 export function ChainEconomicsPage() {
+  useHashAnchor();
   const queryClient = useQueryClient();
   const nameOf = useSubnetNames();
   const tokenomics = useQuery({ ...chainTokenomicsQuery(), retry: 0 });

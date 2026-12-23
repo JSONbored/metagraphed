@@ -2,6 +2,7 @@ import { shortKey } from "@/lib/metagraphed/resolve-address";
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import { useHashAnchor } from "@/hooks/use-hash-anchor";
 import {
   AnalyticsPage,
   AnalyticsSection,
@@ -125,6 +126,7 @@ const COLUMNS: DataTableColumn<SubnetWeightSetter>[] = [
 ];
 
 export function SubnetWeightsPage() {
+  useHashAnchor();
   const { netuid } = Route.useParams();
   const { window } = Route.useSearch();
   const navigate = Route.useNavigate();
