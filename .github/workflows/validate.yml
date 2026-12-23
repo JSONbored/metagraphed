@@ -1340,6 +1340,14 @@ jobs:
         working-directory: apps/ui
         run: |
           node scripts/generate-openapi-docs.ts
+          # git diff does not see a page that was never added, so a new route
+          # was listed in the menu with no page behind it, and this passed.
+          missing=$(git ls-files --others --exclude-standard -- content/docs/api-reference)
+          if [ -n "$missing" ]; then
+            echo "$missing"
+            echo "::error::apps/ui/content/docs/api-reference has generated pages that are not committed (listed above) -- run 'node scripts/generate-openapi-docs.ts' (from apps/ui) and commit them."
+            exit 1
+          fi
           if ! git diff --exit-code -- content/docs/api-reference; then
             echo "::error::apps/ui/content/docs/api-reference is stale -- run 'node scripts/generate-openapi-docs.ts' (from apps/ui) and commit the result."
             exit 1
