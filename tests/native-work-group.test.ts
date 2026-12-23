@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, test, vi } from "vitest";
 import {
   createNativeWorkGroup,
@@ -224,4 +225,94 @@ test("execution deadline without abort observer releases a cooperative consumer"
   await vi.advanceTimersByTimeAsync(20);
   await pending;
   await group.close();
+});
+
+test("runInTurn: waits for a place, first come first served, and never past the limit", async () => {
+  const group = createNativeWorkGroup({
+    ...options,
+    executionTimeoutMillis: 60_000,
+  });
+  const { signal } = new AbortController();
+  const gates = Array.from({ length: 5 }, () => queueDeferred());
+  const begun: number[] = [];
+  let running = 0;
+  let most = 0;
+  const all = Promise.all(
+    gates.map((gate, index) =>
+      group.runInTurn("a", 2, signal, (scope) =>
+        scope.invoke(async () => {
+          begun.push(index);
+          most = Math.max(most, ++running);
+          await gate.promise;
+          running -= 1;
+          return index;
+        }),
+      ),
+    ),
+  );
+  await vi.waitFor(() => assert.deepEqual(begun, [0, 1]));
+  // Another kind of work has places of its own.
+  assert.equal(await group.runInTurn("b", 1, signal, async () => "b"), "b");
+  gates[1]!.resolve();
+  await vi.waitFor(() => assert.deepEqual(begun, [0, 1, 2]));
+  for (const gate of gates) gate.resolve();
+  assert.deepEqual(await all, [0, 1, 2, 3, 4]);
+  assert.deepEqual(begun, [0, 1, 2, 3, 4]);
+  assert.equal(most, 2);
+  await group.close();
+});
+
+test("runInTurn: work begun by another's end keeps its own async context", async () => {
+  const group = createNativeWorkGroup({
+    ...options,
+    executionTimeoutMillis: 60_000,
+  });
+  const context = new AsyncLocalStorage<string>();
+  const gate = queueDeferred();
+  const { signal } = new AbortController();
+  const run = (name: string, before: Promise<unknown>) =>
+    context.run(name, () =>
+      group.runInTurn("a", 1, signal, (scope) =>
+        scope.invoke(async () => {
+          await before;
+          return context.getStore();
+        }),
+      ),
+    );
+  const all = Promise.all([
+    run("first", gate.promise),
+    run("second", Promise.resolve()),
+  ]);
+  gate.resolve();
+  assert.deepEqual(await all, ["first", "second"]);
+  await group.close();
+});
+
+test("runInTurn: one that stops waiting, or outlives the group, never begins", async () => {
+  const group = createNativeWorkGroup({
+    ...options,
+    executionTimeoutMillis: 60_000,
+    drainTimeoutMillis: 60_000,
+  });
+  const held = queueDeferred();
+  const first = group.runInTurn("a", 1, new AbortController().signal, () =>
+    held.promise.then(() => "first"),
+  );
+  let begun = 0;
+  const wait = (signal: AbortSignal) =>
+    group.runInTurn("a", 1, signal, async () => {
+      begun += 1;
+    });
+  const controller = new AbortController();
+  const refused = assert.rejects(wait(controller.signal), /gave up/);
+  const closed = assert.rejects(wait(new AbortController().signal), /closed/);
+  controller.abort(new Error("gave up"));
+  await refused;
+  await assert.rejects(wait(controller.signal), /gave up/);
+  const closing = group.close();
+  await closed;
+  held.resolve();
+  assert.equal(await first, "first");
+  await closing;
+  assert.equal(begun, 0);
 });

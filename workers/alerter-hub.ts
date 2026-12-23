@@ -56,6 +56,7 @@ import {
   buildEmailDeliveryRequest,
   buildTelegramDeliveryRequest,
   buildWebhookDeliveryRequest,
+  AlertNotSentError,
   isDeliveryRateLimited,
   type AlertTrigger,
 } from "../src/alert-delivery.ts";
@@ -126,6 +127,9 @@ const ALERT_TRIGGER_REFRESH_TIMEOUT_MS = 4000;
 // src/webhooks.ts's own fan-out default, which has since been deleted along
 // with that fan-out (metagraphed-infra#354) -- so this is now the only place it
 // is stated, rather than a copy of a live constant.
+//
+// The default: an evaluator that may send fewer at once says so (the native
+// one's maxConcurrentOutbound), and what is past that limit waits there.
 const ALERT_DELIVERY_CONCURRENCY = 8;
 
 // AlerterHub.evaluate() is awaited by ChainFirehoseHub.broadcast() (see that
@@ -158,6 +162,11 @@ export const ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS = 3000;
 // is never recorded would be sent twice.
 export const SUBNET_CHANGE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 export const SUBNET_CHANGE_READ_TIMEOUT_MS = 12_000;
+/** When a ping stops starting deliveries. The last one begun may take
+ * ALERT_DELIVERY_TIMEOUT_MS and its outcome
+ * ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS, all before the ping is abandoned.
+ * The rest go out on the pings after it. */
+export const SUBNET_CHANGE_DELIVERY_BUDGET_MS = 3000;
 
 // The I/O shell around src/alert-delivery.ts's pure request builders --
 // constructor-injectable (see AlerterHub below) rather than a hardcoded
@@ -233,7 +242,8 @@ async function loadPushSubscription(
       await upstream.json(),
     );
     return parsed.success ? (parsed.data.subscription ?? null) : null;
-  } catch {
+  } catch (error) {
+    if (error instanceof AlertNotSentError) throw error;
     return null;
   }
 }
@@ -414,12 +424,19 @@ export async function deliverAlertMatch(
     return false;
   }
   if (trigger.channel === "webhook") {
-    const urlStatus = await resolvedWebhookUrlStatus(
-      request.url,
+    const resolve =
       resolveHostnames ||
-        ((host: string) =>
-          resolveWebhookHostnamesWithDoh(host, { fetchImpl: fetchFn })),
+      ((host: string) =>
+        resolveWebhookHostnamesWithDoh(host, { fetchImpl: fetchFn }));
+    let refused: AlertNotSentError | undefined;
+    const urlStatus = await resolvedWebhookUrlStatus(request.url, (host) =>
+      resolve(host).catch((error: unknown) => {
+        if (error instanceof AlertNotSentError) refused = error;
+        throw error;
+      }),
     );
+    // A lookup this process had no place for says nothing about the name.
+    if (refused) throw refused;
     if (urlStatus !== "ok") {
       onOutcome?.({ success: false, statusCode: null, responseSnippet: null });
       return false;
@@ -496,13 +513,18 @@ export class AlerterHub implements DurableObject {
   lastDeliveredAt: Map<string, number>;
   changesReadAt: number;
   owedChanges: { trigger: Trigger; payload: Record<string, unknown> }[];
+  sendingChanges: boolean;
+  /** Outcomes the data tier has not recorded yet. */
+  unrecorded: { triggerId: string; delivered: boolean }[];
+  concurrency: number;
 
   constructor(
     state: AlerterHubState,
     env: AlerterHubEnv,
     {
       deliver = deliverAlertMatch,
-    }: { deliver?: typeof deliverAlertMatch } = {},
+      concurrency = ALERT_DELIVERY_CONCURRENCY,
+    }: { deliver?: typeof deliverAlertMatch; concurrency?: number } = {},
   ) {
     this.state = state;
     this.env = env;
@@ -530,6 +552,9 @@ export class AlerterHub implements DurableObject {
     this.lastDeliveredAt = new Map();
     this.changesReadAt = 0;
     this.owedChanges = [];
+    this.sendingChanges = false;
+    this.unrecorded = [];
+    this.concurrency = concurrency;
   }
 
   isTriggerCacheStale(): boolean {
@@ -904,7 +929,7 @@ export class AlerterHub implements DurableObject {
     // failures internally), so allSettled is defensive, not load-bearing.
     const deliveryPromise = mapBounded(
       toDeliver,
-      ALERT_DELIVERY_CONCURRENCY,
+      this.concurrency,
       async (trigger: Trigger) => {
         // #5023: capture success/failure instead of relying on the old
         // implicit "resolved == succeeded" convention -- a REJECTED
@@ -1009,10 +1034,16 @@ export class AlerterHub implements DurableObject {
       !this.env.ALERT_TRIGGERS_INTERNAL_TOKEN
     )
       return;
-    if (this.owedChanges.length > 0) {
-      const owed = this.owedChanges;
-      this.owedChanges = [];
-      await this.deliverSubnetChanges(owed);
+    // One ping sends at a time: a read in the middle of it would find the
+    // changes being sent still owed.
+    if (this.sendingChanges) return;
+    if (this.owedChanges.length > 0 || this.unrecorded.length > 0) {
+      this.sendingChanges = true;
+      try {
+        await this.deliverSubnetChanges();
+      } finally {
+        this.sendingChanges = false;
+      }
       return;
     }
     if (
@@ -1053,14 +1084,30 @@ export class AlerterHub implements DurableObject {
     }
   }
 
-  private async deliverSubnetChanges(
-    owed: AlerterHub["owedChanges"],
-  ): Promise<void> {
-    const deliveredAt = Date.now();
-    const records = await mapBounded(
-      owed,
-      ALERT_DELIVERY_CONCURRENCY,
-      async ({ trigger, payload }) => {
+  /** Record what is not recorded yet, then send what is owed, in turn and no
+   * more at once than the evaluator may. What this ping has no time for, and
+   * what this process refused to send, stays owed as it was: only a delivery
+   * that was tried is an attempt. */
+  private async deliverSubnetChanges(): Promise<void> {
+    const startedAt = Date.now();
+    const unrecorded = this.unrecorded.splice(0);
+    await mapBounded(unrecorded, this.concurrency, ({ triggerId, delivered }) =>
+      this.settleSubnetChange(triggerId, delivered),
+    );
+    if (this.unrecorded.length > 0) return;
+    const records: ({
+      triggerId: string;
+      deliveredAt: number;
+    } & AlertDeliveryOutcome)[] = [];
+    const refused: AlerterHub["owedChanges"] = [];
+    while (
+      this.owedChanges.length > 0 &&
+      refused.length === 0 &&
+      Date.now() - startedAt < SUBNET_CHANGE_DELIVERY_BUDGET_MS
+    ) {
+      const batch = this.owedChanges.splice(0, this.concurrency);
+      await mapBounded(batch, this.concurrency, async (owed) => {
+        const { trigger, payload } = owed;
         let outcome: AlertDeliveryOutcome = {
           success: false,
           statusCode: null,
@@ -1072,13 +1119,22 @@ export class AlerterHub implements DurableObject {
               outcome = result;
             },
           });
-        } catch {
+        } catch (error) {
+          if (error instanceof AlertNotSentError) {
+            refused.push(owed);
+            return;
+          }
           // No response arrived: the outcome above, and another attempt later.
         }
         await this.settleSubnetChange(trigger.id, outcome.success);
-        return { triggerId: trigger.id, deliveredAt, ...outcome };
-      },
-    );
+        records.push({
+          triggerId: trigger.id,
+          deliveredAt: startedAt,
+          ...outcome,
+        });
+      });
+    }
+    this.owedChanges.unshift(...refused);
     await Promise.all([
       this.writeBackDeliveryLog(records),
       this.writeBackMatchCounts(
@@ -1087,14 +1143,16 @@ export class AlerterHub implements DurableObject {
     ]);
   }
 
-  /** Tell the data tier what became of one delivery. Unrecorded, it is owed
-   * again: a repeat with the same change ids, never a lost one. */
+  /** Tell the data tier what became of one delivery. Until it is told, the
+   * change is owed there, and would be sent again: an outcome it did not take
+   * is told again before anything else is read or sent. */
   private async settleSubnetChange(
     triggerId: string,
     delivered: boolean,
   ): Promise<void> {
+    let failure: unknown;
     try {
-      await this.env.DATA_API!.fetch(
+      const response = await this.env.DATA_API!.fetch(
         "https://data-api.internal/api/v1/internal/alert-triggers/changes",
         {
           method: "POST",
@@ -1107,9 +1165,13 @@ export class AlerterHub implements DurableObject {
           signal: AbortSignal.timeout(ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS),
         },
       );
+      if (response.ok) return;
+      failure = new Error(`HTTP ${response.status}`);
     } catch (error) {
-      console.error("subnet-change outcome not recorded:", error);
+      failure = error;
     }
+    this.unrecorded.push({ triggerId, delivered });
+    console.error("subnet-change outcome not recorded yet:", failure);
   }
 
   /**

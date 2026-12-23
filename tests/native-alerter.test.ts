@@ -670,12 +670,14 @@ test("unprovisioned optional channels retain attempted counts without ambient te
   assert.equal(ambient.mock.calls.length, 0);
 });
 
-test("DNS and delivery admission limits retain attempted counts without extra effects", async () => {
+test("more alerts than the evaluator may look up or send at once each go out, one at a time", async () => {
   for (const distinctHosts of [true, false]) {
     const entered = queueDeferred(),
       release = queueDeferred();
     let lookups = 0,
-      sends = 0;
+      sends = 0,
+      busy = 0,
+      most = 0;
     const f = fixture({
       maxConcurrentOutbound: 1,
       dataApi: {
@@ -710,10 +712,13 @@ test("DNS and delivery admission limits retain attempted counts without extra ef
         async send(_request, _addresses, beforeSend) {
           beforeSend();
           sends++;
+          most = Math.max(most, ++busy);
           if (!distinctHosts) {
             entered.resolve();
             await release.promise;
           }
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          busy--;
           return new Response("ok");
         },
       },
@@ -728,13 +733,15 @@ test("DNS and delivery admission limits retain attempted counts without extra ef
       delivered: 2,
       rate_limited: 0,
     });
-    assert.equal(sends, 1);
-    assert.equal(lookups, 1);
+    assert.equal(sends, 2);
+    // One name is looked up once an evaluation.
+    assert.equal(lookups, distinctHosts ? 2 : 1);
+    assert.equal(most, 1);
     await service.close();
   }
 });
 
-test("internal admission bounds concurrent best-effort writebacks", async () => {
+test("a writeback waits for an internal place and is not dropped", async () => {
   const entered = queueDeferred(),
     release = queueDeferred(),
     delivered = queueDeferred();
@@ -770,11 +777,94 @@ test("internal admission bounds concurrent best-effort writebacks", async () => 
   await entered.promise;
   await delivered.promise;
   // Delivery completion schedules its log while the match writeback holds
-  // the only internal permit. Let that scheduled work attempt admission.
+  // the only internal permit. Let that scheduled work ask for one.
   await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(deliveryLogs, 0);
   release.resolve();
   assert.equal((await pending).status, 200);
-  assert.equal(deliveryLogs, 0);
+  assert.equal(deliveryLogs, 1);
+});
+
+/** Five subnet-change alerts due at once in an evaluator with two places of
+ * each kind, as production has. */
+function dueChanges(overrides: Partial<NativeAlerterOptions> = {}) {
+  const ids = ["1", "2", "3", "4", "5"];
+  const owed = new Set(ids);
+  const recorded: { trigger_id: string; delivered: boolean }[] = [];
+  const sent: string[] = [];
+  let reads = 0;
+  const most = { internal: 0, outbound: 0 };
+  const busy = { internal: 0, outbound: 0 };
+  const during = async <T>(kind: "internal" | "outbound", value: () => T) => {
+    most[kind] = Math.max(most[kind], ++busy[kind]);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    busy[kind]--;
+    return value();
+  };
+  const triggers = ids.map((id) => ({
+    ...trigger,
+    id,
+    netuid: null,
+    destination: `https://example.com/${id}`,
+    condition: { metric: "subnet_change", netuids: [7] },
+  }));
+  const f = fixture({
+    maxConcurrentInternal: 2,
+    maxConcurrentOutbound: 2,
+    dataApi: {
+      fetch: (input) =>
+        during("internal", async () => {
+          const { pathname } = new URL(input.url);
+          if (pathname.endsWith("alert-triggers-active"))
+            return Response.json({ triggers });
+          if (!pathname.endsWith("/changes")) return Response.json({});
+          if (input.method === "POST") {
+            const outcome = (await input.json()) as (typeof recorded)[number];
+            recorded.push(outcome);
+            owed.delete(outcome.trigger_id);
+            return Response.json({ recorded: true });
+          }
+          reads++;
+          return Response.json({
+            due: [...owed].map((trigger_id) => ({
+              trigger_id,
+              since: "2026-12-21T00:00:00.000Z",
+              until: "2026-12-22T00:00:00.000Z",
+              change_count: 0,
+              changes: [],
+              missed: null,
+            })),
+          });
+        }),
+    },
+    outbound: {
+      resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+      send: (input, _addresses, beforeSend) => {
+        beforeSend();
+        sent.push(new URL(input.url).pathname.slice(1));
+        return during("outbound", () => new Response("ok"));
+      },
+    },
+    ...overrides,
+  });
+  return { ids, f, sent, recorded, most, reads: () => reads };
+}
+const block = () => request({ table: "blocks", block_number: 9 });
+
+test("more subnet-change alerts than places all go out once, in turn, and each is recorded once", async () => {
+  const { ids, f, sent, recorded, most, reads } = dueChanges();
+  const service = await f.start();
+  // One block reads what is owed, the next sends it.
+  assert.equal((await service.fetch(block())).status, 200);
+  assert.equal((await service.fetch(block())).status, 200);
+  assert.deepEqual(sent, ids);
+  assert.deepEqual(
+    recorded.toSorted((a, b) => a.trigger_id.localeCompare(b.trigger_id)),
+    ids.map((trigger_id) => ({ trigger_id, delivered: true })),
+  );
+  assert.deepEqual(most, { internal: 2, outbound: 2 });
+  assert.equal(reads(), 1);
+  assert.deepEqual(f.errors, []);
 });
 
 test("malformed DNS and unsafe channel resolutions never reach delivery", async () => {

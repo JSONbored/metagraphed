@@ -10,6 +10,7 @@ import {
   SUBNET_CHANGE_SWEEP_INTERVAL_MS,
   deliverAlertMatch,
 } from "../workers/alerter-hub.ts";
+import { AlertNotSentError } from "../src/alert-delivery.ts";
 import { mockEnv, type AnyFn, type Row } from "./row-type.ts";
 
 const INTERNAL_TOKEN = "test-internal-token";
@@ -2595,6 +2596,7 @@ const owed = (id: string) => ({
 function changeHub(
   deliver: AnyFn,
   answer: AnyFn = () => Response.json({ due: [owed("1"), owed("9")] }),
+  options: { concurrency?: number } = {},
 ) {
   const calls: { path: string; method: string; body: Row | null }[] = [];
   const hub = new AlerterHub(
@@ -2611,7 +2613,7 @@ function changeHub(
       }),
       ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
     }),
-    { deliver: deliver as typeof deliverAlertMatch },
+    { ...options, deliver: deliver as typeof deliverAlertMatch },
   );
   const condition = { metric: "subnet_change" as const, netuids: [7] };
   hub.triggers = [
@@ -2702,6 +2704,151 @@ test("subnet changes: a failed delivery is recorded as failed, and an unrecorded
   } finally {
     logged.mockRestore();
   }
+});
+
+test("subnet changes: what this process refused to send is no attempt, and goes first on the next block", async () => {
+  const sent: string[] = [];
+  let full = true;
+  const deliver = vi.fn(
+    async (...args: Parameters<typeof confirmed>): Promise<boolean> => {
+      const { id } = args[0] as Row;
+      if (full && id === "2") throw new AlertNotSentError("no place");
+      sent.push(id);
+      return confirmed(...args);
+    },
+  );
+  const { hub, calls } = changeHub(
+    deliver,
+    () => Response.json({ due: ["1", "2", "4", "5"].map(owed) }),
+    { concurrency: 2 },
+  );
+  hub.triggers = ["1", "2", "4", "5"].map((id) =>
+    triggerRow({ id, condition: { metric: "subnet_change", netuids: [7] } }),
+  ) as typeof hub.triggers;
+  const recorded = () =>
+    calls.flatMap(({ path, body }) =>
+      path === "changes" && body ? [body] : [],
+    );
+  await hub.sweepSubnetChanges(block);
+  await hub.sweepSubnetChanges(block);
+  assert.deepEqual(sent, ["1"]);
+  assert.deepEqual(recorded(), [{ trigger_id: "1", delivered: true }]);
+  full = false;
+  await hub.sweepSubnetChanges(block);
+  assert.deepEqual(sent, ["1", "2", "4", "5"]);
+  assert.equal(recorded().length, 4);
+});
+
+test("subnet changes: an outcome that was not recorded is told again before anything is read or sent", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    let refusals = 2;
+    const deliver = vi.fn(confirmed);
+    const { hub, calls } = changeHub(
+      deliver,
+      (path: string, init?: RequestInit) => {
+        if (init?.method === "POST" && path.endsWith("/changes")) {
+          if (refusals-- > 1) throw new AlertNotSentError("no place");
+          if (refusals === 0) return new Response(null, { status: 503 });
+        }
+        return Response.json({ due: [owed("1")] });
+      },
+    );
+    await hub.sweepSubnetChanges(block);
+    await hub.sweepSubnetChanges(block);
+    // The data tier still holds it owed: a read now would send it again.
+    hub.changesReadAt = 0;
+    await hub.sweepSubnetChanges(block);
+    assert.deepEqual(hub.unrecorded, [{ triggerId: "1", delivered: true }]);
+    await hub.sweepSubnetChanges(block);
+    assert.deepEqual(hub.unrecorded, []);
+    assert.equal(deliver.mock.calls.length, 1);
+    const changes = calls.filter(({ path }) => path === "changes");
+    assert.deepEqual(
+      changes.map(({ method }) => method),
+      ["GET", "POST", "POST", "POST"],
+    );
+    await hub.sweepSubnetChanges(block);
+    assert.equal(calls.at(-1)!.method, "GET");
+  } finally {
+    logged.mockRestore();
+  }
+});
+
+test("subnet changes: slow receivers leave the rest for the next block, and no read comes between", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+      vi.setSystemTime(Date.now() + SUBNET_CHANGE_SWEEP_INTERVAL_MS);
+      return confirmed(...args);
+    });
+    const { hub, calls } = changeHub(
+      deliver,
+      () => Response.json({ due: [owed("1"), owed("2")] }),
+      { concurrency: 1 },
+    );
+    const sent = () => deliver.mock.calls.map(([one]) => (one as Row).id);
+    await hub.sweepSubnetChanges(block);
+    await hub.sweepSubnetChanges(block);
+    assert.deepEqual(sent(), ["1"]);
+    await hub.sweepSubnetChanges(block);
+    assert.deepEqual(sent(), ["1", "2"]);
+    assert.equal(calls.filter(({ method }) => method === "GET").length, 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("subnet changes: a block that comes while they are sent reads nothing", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+    await held;
+    return confirmed(...args);
+  });
+  const { hub, calls } = changeHub(deliver);
+  await hub.sweepSubnetChanges(block);
+  const sending = hub.sweepSubnetChanges(block);
+  hub.changesReadAt = 0;
+  await hub.sweepSubnetChanges(block);
+  assert.equal(calls.length, 1);
+  release();
+  await sending;
+  assert.equal(deliver.mock.calls.length, 1);
+});
+
+test("deliverAlertMatch: a lookup this process had no place for is passed on, not taken for a bad name", async () => {
+  const refuse = async (): Promise<never> => {
+    throw new AlertNotSentError("no place");
+  };
+  await assert.rejects(
+    deliverAlertMatch(
+      triggerRow({
+        channel: "webhook",
+        destination: "https://example.com/hook",
+      }) as never,
+      {},
+      mockEnv(),
+      vi.fn() as never,
+      { resolveHostnames: refuse },
+    ),
+    AlertNotSentError,
+  );
+  await assert.rejects(
+    deliverAlertMatch(
+      triggerRow({ channel: "webpush", destination: PUSH_ENDPOINT }) as never,
+      {},
+      mockEnv({
+        ...VAPID_ENV,
+        ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
+        DATA_API: fakeDataApi(refuse),
+      }),
+      vi.fn() as never,
+    ),
+    AlertNotSentError,
+  );
 });
 
 test("subnet changes: a refused read owes nothing and waits for the next interval", async () => {

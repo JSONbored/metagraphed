@@ -40,6 +40,16 @@ export function isDeliveryRateLimited(
   return nowMs - lastDeliveredAtMs < minIntervalMs;
 }
 
+/** An alert, or a call it needs, that this process itself did not let begin:
+ * nothing left it, so the same alert can be sent later and is not a failed
+ * attempt. Any other failure may have reached the receiver. */
+export class AlertNotSentError extends Error {
+  constructor(cause: unknown) {
+    super("the alert was not sent", { cause });
+    this.name = "AlertNotSentError";
+  }
+}
+
 const DISCORD_CONTENT_MAX_LENGTH = 2000; // Discord's own message-content cap
 const TELEGRAM_TEXT_MAX_LENGTH = 4096; // and Telegram's
 

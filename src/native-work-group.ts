@@ -1,3 +1,5 @@
+import { AsyncResource } from "node:async_hooks";
+
 export interface NativeWorkOptions {
   name: string;
   executionTimeoutMillis: number;
@@ -29,6 +31,8 @@ export function createNativeWorkGroup(options: NativeWorkOptions) {
   const consumers = new Set<Promise<void>>();
   const controllers = new Set<AbortController>();
   const counts = new Map<string, number>();
+  // Work waiting for a place, by key, in the order it came.
+  const waiting = new Map<string, (() => void)[]>();
   const track = <T>(operation: () => Promise<T>): Promise<T> => {
     if (!open)
       return Promise.reject(new Error(`${options.name} transport is closed`));
@@ -37,7 +41,7 @@ export function createNativeWorkGroup(options: NativeWorkOptions) {
     void task.finally(() => active.delete(task)).catch(() => {});
     return task;
   };
-  return {
+  const group = {
     track,
     get state(): "ready" | "closing" | "closed" {
       return open ? "ready" : drained ? "closed" : "closing";
@@ -69,6 +73,8 @@ export function createNativeWorkGroup(options: NativeWorkOptions) {
         if (operationDone && !consumerPending && !released) {
           released = true;
           counts.set(key, counts.get(key)! - 1);
+          // Begun here, so nothing that comes later takes the place first.
+          waiting.get(key)?.shift()?.();
         }
       };
       return track(async () => {
@@ -137,9 +143,48 @@ export function createNativeWorkGroup(options: NativeWorkOptions) {
         }
       });
     },
+    /** `run`, but where every place is taken it waits its turn until `signal`
+     * aborts, and is then refused without having begun. */
+    runInTurn<T>(
+      key: string,
+      maxConcurrent: number,
+      signal: AbortSignal,
+      operation: (scope: NativeWorkScope) => Promise<T>,
+    ): Promise<T> {
+      if (signal.aborted) return Promise.reject(signal.reason);
+      const begin = () =>
+        group.run<T>(
+          key,
+          maxConcurrent,
+          () => {
+            throw new Error(`${options.name} place was taken`);
+          },
+          operation,
+        );
+      const queue = waiting.get(key) ?? [];
+      waiting.set(key, queue);
+      if ((counts.get(key) ?? 0) < maxConcurrent) return begin();
+      return new Promise<T>((resolve, reject) => {
+        // The work that gives its place up begins this, so it is bound to its
+        // own async context and not to theirs.
+        const turn = AsyncResource.bind(() => {
+          signal.removeEventListener("abort", refuse);
+          resolve(begin());
+        });
+        const refuse = () => {
+          queue.splice(queue.indexOf(turn), 1);
+          reject(signal.reason);
+        };
+        queue.push(turn);
+        signal.addEventListener("abort", refuse, { once: true });
+      });
+    },
     close(): Promise<void> {
       if (closing) return closing;
       open = false;
+      // Each is refused by `run` as anything that comes after it is.
+      for (const queue of waiting.values())
+        for (const turn of queue.splice(0)) turn();
       draining ??= (async () => {
         while (active.size || consumers.size)
           await Promise.allSettled([...active, ...consumers]);
@@ -164,4 +209,5 @@ export function createNativeWorkGroup(options: NativeWorkOptions) {
       return closing;
     },
   };
+  return group;
 }
