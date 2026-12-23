@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { emissionRecipients, fewRecipients } from "./fixtures/emission-recipients.ts";
+import {
+  burnedEmission,
+  emissionRecipients,
+  fewRecipients,
+  reviewedTreasury,
+} from "./fixtures/emission-recipients.ts";
 import { gotoThroughRestart } from "./server-restart.ts";
 
 const DELAYED_READS = [
@@ -249,6 +254,42 @@ test.describe("Subnet detail secondary query states", () => {
     const box = (await evidence.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(375);
   });
+
+  for (const { shape, label, emission, miners, name } of [
+    {
+      shape: "a subnet that pays miners nothing, with no name in its record",
+      label: undefined,
+      emission: burnedEmission(19),
+      miners: /No account was paid in this period\./,
+      name: /The record holds no name from the source for this recipient/,
+    },
+    {
+      shape: "a subnet that pays the treasury its source names",
+      label: "treasury",
+      emission: emissionRecipients(19),
+      miners: /60 accounts were paid in this period\./,
+      name: /The source calls this recipient “treasury”/,
+    },
+  ]) {
+    test(`claims only what is known of ${shape}`, async ({ page }) => {
+      const headers = { "access-control-allow-origin": "*" };
+      await page.route("**/api/v1/subnets/19/emission-recipients*", (route) =>
+        route.fulfill({ headers, json: { ok: true, data: emission } }),
+      );
+      await page.route("**/api/v1/subnets/19/treasury*", (route) =>
+        route.fulfill({ headers, json: { ok: true, data: reviewedTreasury(19, label) } }),
+      );
+      await gotoThroughRestart(page, "/subnets/19");
+      const section = page.locator("#emission-split");
+      await section.getByRole("button", { name: "Miners", exact: true }).click();
+      await expect(section.getByText(miners)).toBeVisible();
+      await expect(section.getByText(/holds? incentive/)).toHaveCount(0);
+      await section.getByRole("button", { name: "Treasury", exact: true }).click();
+      await expect(section.getByText(name)).toBeVisible();
+      await expect(section.getByText(/project's own/)).toHaveCount(0);
+      await expect(section.getByText(/its pool's price at .* UTC\. A TAO is valued/)).toBeVisible();
+    });
+  }
 
   test("draws a subnet that pays few with only the rows it has", async ({ page }, testInfo) => {
     await page.route("**/api/v1/subnets/19/emission-recipients*", (route) =>
