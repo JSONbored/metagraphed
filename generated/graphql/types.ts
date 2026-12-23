@@ -11468,6 +11468,8 @@ export type SubnetTreasuryReading = {
   __typename?: 'SubnetTreasuryReading';
   /** What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity. */
   applies_to?: Maybe<Scalars['String']['output']>;
+  /** For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base. */
+  declared_matches_observed?: Maybe<Scalars['Boolean']['output']>;
   /** The declared allocation as a FRACTION (0..1), never a percentage. Null when the reading found nothing or has not been reviewed. */
   declared_share?: Maybe<Scalars['Float']['output']>;
   /** The citation. `read_at_sha` is the commit that was HEAD when the repo was read, which is what makes the finding re-derivable by someone who does not trust us. */
@@ -11476,9 +11478,16 @@ export type SubnetTreasuryReading = {
   found?: Maybe<Scalars['Boolean']['output']>;
   /** Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs. */
   miner_payouts?: Maybe<TreasuryMinerPayouts>;
+  observed_changes?: Maybe<Array<TreasuryObservedChange>>;
+  recipients?: Maybe<Array<TreasuryRecipient>>;
   /** How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share. */
   review_state: Scalars['String']['output'];
+  /** When or under which conditions the source says the share applies, where it does not always apply. */
+  scope_note?: Maybe<Scalars['String']['output']>;
+  /** What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it. */
+  source_label?: Maybe<Scalars['String']['output']>;
   treasury_address?: Maybe<Scalars['String']['output']>;
+  unsupported_reason?: Maybe<Scalars['String']['output']>;
   weight_policy?: Maybe<TreasuryWeightPolicy>;
 };
 
@@ -12064,10 +12073,30 @@ export type TreasuryMinerPayoutEpoch = {
 export type TreasuryMinerPayouts = {
   __typename?: 'TreasuryMinerPayouts';
   epochs: Array<TreasuryMinerPayoutEpoch>;
+  /** Every recipient's, summed. */
   recipient_alpha_raw: Scalars['String']['output'];
-  recipient_uid: Scalars['Int']['output'];
+  /** Absent when the policy names several; see `recipients`. */
+  recipient_uid?: Maybe<Scalars['Int']['output']>;
   share: Scalars['Float']['output'];
   total_miner_alpha_raw: Scalars['String']['output'];
+};
+
+/** The first epoch read at a new level of the recipients' share. Found by sampling finalized epochs, so an earlier brief change can be missed. */
+export type TreasuryObservedChange = {
+  __typename?: 'TreasuryObservedChange';
+  block_number: Scalars['Int']['output'];
+  share: Scalars['Float']['output'];
+};
+
+/** One recipient the source names, matched on chain by hotkey, with its part of the miner incentive in the listed epochs. */
+export type TreasuryRecipient = {
+  __typename?: 'TreasuryRecipient';
+  alpha_raw: Scalars['String']['output'];
+  coldkey: Scalars['String']['output'];
+  hotkey: Scalars['String']['output'];
+  share: Scalars['Float']['output'];
+  uid: Scalars['Int']['output'];
+  uid_registered_at_block: Scalars['Int']['output'];
 };
 
 export type TreasuryWeightPolicy = {
@@ -12075,7 +12104,8 @@ export type TreasuryWeightPolicy = {
   fallback_path: Scalars['String']['output'];
   fallback_share: Scalars['Float']['output'];
   policy_path: Scalars['String']['output'];
-  recipient_uid: Scalars['Int']['output'];
+  /** Absent when the policy names several; see `recipients`. */
+  recipient_uid?: Maybe<Scalars['Int']['output']>;
   unallocated_weight_returns_to_treasury: Scalars['Boolean']['output'];
 };
 
@@ -13315,6 +13345,8 @@ export type ResolversTypes = ResolversObject<{
   TokenomicsHoldings: ResolverTypeWrapper<TokenomicsHoldings>;
   TreasuryMinerPayoutEpoch: ResolverTypeWrapper<TreasuryMinerPayoutEpoch>;
   TreasuryMinerPayouts: ResolverTypeWrapper<TreasuryMinerPayouts>;
+  TreasuryObservedChange: ResolverTypeWrapper<TreasuryObservedChange>;
+  TreasuryRecipient: ResolverTypeWrapper<TreasuryRecipient>;
   TreasuryWeightPolicy: ResolverTypeWrapper<TreasuryWeightPolicy>;
   TurnoverUidReassignment: ResolverTypeWrapper<TurnoverUidReassignment>;
   TurnoverValidatorChange: ResolverTypeWrapper<TurnoverValidatorChange>;
@@ -13993,6 +14025,8 @@ export type ResolversParentTypes = ResolversObject<{
   TokenomicsHoldings: TokenomicsHoldings;
   TreasuryMinerPayoutEpoch: TreasuryMinerPayoutEpoch;
   TreasuryMinerPayouts: TreasuryMinerPayouts;
+  TreasuryObservedChange: TreasuryObservedChange;
+  TreasuryRecipient: TreasuryRecipient;
   TreasuryWeightPolicy: TreasuryWeightPolicy;
   TurnoverUidReassignment: TurnoverUidReassignment;
   TurnoverValidatorChange: TurnoverValidatorChange;
@@ -20901,12 +20935,18 @@ export type SubnetTreasuryEvidenceResolvers<ContextType = GqlContext, ParentType
 
 export type SubnetTreasuryReadingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTreasuryReading'] = ResolversParentTypes['SubnetTreasuryReading']> = ResolversObject<{
   applies_to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  declared_matches_observed?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   declared_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   evidence?: Resolver<ResolversTypes['SubnetTreasuryEvidence'], ParentType, ContextType>;
   found?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   miner_payouts?: Resolver<Maybe<ResolversTypes['TreasuryMinerPayouts']>, ParentType, ContextType>;
+  observed_changes?: Resolver<Maybe<Array<ResolversTypes['TreasuryObservedChange']>>, ParentType, ContextType>;
+  recipients?: Resolver<Maybe<Array<ResolversTypes['TreasuryRecipient']>>, ParentType, ContextType>;
   review_state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  scope_note?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  source_label?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   treasury_address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  unsupported_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   weight_policy?: Resolver<Maybe<ResolversTypes['TreasuryWeightPolicy']>, ParentType, ContextType>;
 }>;
 
@@ -21315,16 +21355,30 @@ export type TreasuryMinerPayoutEpochResolvers<ContextType = GqlContext, ParentTy
 export type TreasuryMinerPayoutsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryMinerPayouts'] = ResolversParentTypes['TreasuryMinerPayouts']> = ResolversObject<{
   epochs?: Resolver<Array<ResolversTypes['TreasuryMinerPayoutEpoch']>, ParentType, ContextType>;
   recipient_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  recipient_uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_miner_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type TreasuryObservedChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryObservedChange'] = ResolversParentTypes['TreasuryObservedChange']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type TreasuryRecipientResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryRecipient'] = ResolversParentTypes['TreasuryRecipient']> = ResolversObject<{
+  alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  uid_registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type TreasuryWeightPolicyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryWeightPolicy'] = ResolversParentTypes['TreasuryWeightPolicy']> = ResolversObject<{
   fallback_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   fallback_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   policy_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  recipient_uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   unallocated_weight_returns_to_treasury?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
@@ -22321,6 +22375,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   TokenomicsHoldings?: TokenomicsHoldingsResolvers<ContextType>;
   TreasuryMinerPayoutEpoch?: TreasuryMinerPayoutEpochResolvers<ContextType>;
   TreasuryMinerPayouts?: TreasuryMinerPayoutsResolvers<ContextType>;
+  TreasuryObservedChange?: TreasuryObservedChangeResolvers<ContextType>;
+  TreasuryRecipient?: TreasuryRecipientResolvers<ContextType>;
   TreasuryWeightPolicy?: TreasuryWeightPolicyResolvers<ContextType>;
   TurnoverUidReassignment?: TurnoverUidReassignmentResolvers<ContextType>;
   TurnoverValidatorChange?: TurnoverValidatorChangeResolvers<ContextType>;

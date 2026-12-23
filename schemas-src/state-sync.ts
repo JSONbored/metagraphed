@@ -53,6 +53,25 @@
 //   gamma capture holds, is written, and a walk replaces what an earlier one
 //   wrote there. One chain-wide row at a time.
 //
+// A post marked `historical: true` (hotkey-alpha, balances), or a walk
+// family's, is history: it spends a rate limit of its own, gives way to live
+// passes and stops at a configured database size (src/state-history.ts).
+//
+// The route answers a history post with:
+//
+//   200  the receipt. `applied` is false where the store already held it all.
+//   400  the body is malformed or contradicts itself. Never resend it.
+//   401  the token is missing or wrong.
+//   409  the body disagrees with what the store or the chain core holds.
+//        Never resend it unchanged.
+//   413  the body is past STATE_SYNC_MAX_BYTES (src/state-sync-route.ts).
+//   429  code `state_history_rate_limited`, or `state_history_busy` where a
+//        live pass or the other history writes come first. Resend the same
+//        body after `retry-after` seconds.
+//   503  nothing is known to be written. Resend the same body, backing off.
+//   507  code `state_history_storage_full`: stop posting history of every
+//        family until the operator raises the size or frees space.
+//
 // Keys are the chain's 32-byte public keys as 0x-prefixed lowercase hex.
 // Amounts that can pass 2^53 travel as decimal text.
 import { z } from "zod";

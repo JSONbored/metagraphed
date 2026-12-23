@@ -158,7 +158,10 @@ import {
   OWNER_CAPTURE_HISTORY_ROW_CAP,
 } from "../src/owner-capture.ts";
 import { buildSubnetTreasury } from "../src/treasury-readings.ts";
-import { REVIEWED_TREASURY_SOURCES } from "../src/treasury-reviewed-sources.ts";
+import {
+  REVIEWED_TREASURY_SOURCES,
+  TREASURY_CANDIDATES,
+} from "../src/treasury-reviewed-sources.ts";
 import { buildSubnetCostToParticipate } from "../src/cost-to-participate.ts";
 import {
   buildSubnetMinerFairness,
@@ -7898,9 +7901,10 @@ async function readNativeSubnetEnrichmentRoutes(
     const netuid = Number(match[1]);
     const kind = match[2];
     if (kind === "treasury") {
-      const readRegistration = REVIEWED_TREASURY_SOURCES.some(
-        (source) => source.netuid === netuid,
-      );
+      const readRegistration = [
+        ...REVIEWED_TREASURY_SOURCES,
+        ...TREASURY_CANDIDATES,
+      ].some((source) => source.netuid === netuid);
       const [readings, lifecycle] = await Promise.all([
         store.treasury(netuid),
         readRegistration
@@ -7916,6 +7920,7 @@ async function readNativeSubnetEnrichmentRoutes(
       return json(
         buildSubnetTreasury(readings, netuid, {
           reviewedSources: REVIEWED_TREASURY_SOURCES,
+          candidates: TREASURY_CANDIDATES,
           registeredAtBlock,
         }),
       );

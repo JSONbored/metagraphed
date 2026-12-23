@@ -3988,15 +3988,25 @@ export interface TreasuryReading {
   declared_share?: number | null;
   treasury_address?: string | null;
   applies_to?: string | null;
+  /** What the source itself calls the recipient. */
+  source_label?: string;
+  recipients?: Array<{ uid: number; hotkey: string; share: number }>;
+  scope_note?: string;
+  observed_changes?: Array<{ block_number: number; share: number }>;
+  /** Tri-state, for this reading alone. */
+  declared_matches_observed?: boolean | null;
+  /** Why the source supports no share; the share stays unknown. */
+  unsupported_reason?: string | null;
   weight_policy?: {
-    recipient_uid: number;
+    /** Absent when the policy names several recipients. */
+    recipient_uid?: number;
     fallback_share: number;
     unallocated_weight_returns_to_treasury: boolean;
     policy_path: string;
     fallback_path: string;
   };
   miner_payouts?: {
-    recipient_uid: number;
+    recipient_uid?: number;
     recipient_alpha_raw: string;
     total_miner_alpha_raw: string;
     share: number;
