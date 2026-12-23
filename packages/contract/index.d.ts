@@ -2113,7 +2113,7 @@ export interface paths {
         };
         /**
          * Compare delegation returns
-         * @description Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.
+         * @description Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.
          */
         get: operations["chainDelegationReturns"];
         put?: never;
@@ -11507,14 +11507,14 @@ export interface components {
         };
         /** @description One pool's constant-share return at spot prices. It excludes exit fees and slippage and is not a wallet's realized gain. */
         DelegationReturn: {
-            /** @description Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it, as a fraction (0.01 means 1%). */
+            /** @description Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it. A fraction, 0.01 meaning 1%. */
             alpha_return: number | null;
             daily_tao_risk: components["schemas"]["PoolDailyRisk"] | null;
             /** @description Pool alpha at the end, u64 alpha atomic units as decimal text. */
             end_alpha: string | null;
             /** @description Pool shares at the end, an exact decimal. */
             end_shares: string | null;
-            /** @description usd_return less the USD return of holding TAO, as a fraction (0.01 means 1%). */
+            /** @description usd_return less the USD return of holding TAO. A fraction, 0.01 meaning 1%. */
             excess_usd_return: number | null;
             hotkey: string;
             netuid: number;
@@ -11526,17 +11526,17 @@ export interface components {
             start_alpha: string | null;
             /** @description Pool shares at the start, an exact decimal. */
             start_shares: string | null;
-            /** @description alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO, as a fraction (0.01 means 1%). */
+            /** @description alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO. A fraction, 0.01 meaning 1%. */
             tao_return: number | null;
-            /** @description tao_return compounded with USD per TAO as a fraction (0.01 means 1%). */
+            /** @description tao_return compounded with USD per TAO. A fraction, 0.01 meaning 1%. */
             usd_return: number | null;
             /** @description Whether the hotkey holds a validator permit now. Null when the subnet's permits are not recorded. */
             validator_permit: boolean | null;
         };
-        /** @description Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. */
+        /** @description Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. With neither, no returns and every subnet's aggregate. */
         DelegationReturnsArtifact: {
             captured_at: string | null;
-            /** @description Returns in this response. Null when the read is unavailable. */
+            /** @description Returns in this response. Zero without netuid and hotkey, when subnets carries the comparison. Null when the read is unavailable. */
             count: number | null;
             hotkey: string | null;
             netuid: number | null;
@@ -11544,7 +11544,7 @@ export interface components {
             observed_block: number | null;
             returns: components["schemas"]["DelegationReturn"][];
             /**
-             * @description daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for one hotkey across subnets.
+             * @description daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for a read across subnets.
              * @enum {string}
              */
             sampling: "daily" | "window_ends";
@@ -11556,7 +11556,7 @@ export interface components {
         };
         /** @description The bounds and prices every return on one subnet shares. */
         DelegationSubnet: {
-            /** @description Change in the alpha spot price in TAO as a fraction (0.01 means 1%). */
+            /** @description Change in the alpha spot price in TAO. A fraction, 0.01 meaning 1%. */
             alpha_price_return: number | null;
             end: components["schemas"]["DelegationMark"];
             netuid: number;
@@ -11565,7 +11565,7 @@ export interface components {
             samples_observed: number;
             /** @description The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid. */
             start: components["schemas"]["DelegationMark"] | null;
-            /** @description Change in USD per TAO as a fraction (0.01 means 1%). */
+            /** @description Change in USD per TAO. A fraction, 0.01 meaning 1%. */
             tao_usd_return: number | null;
             /** @description Null when one hotkey was asked for. */
             validators: components["schemas"]["SubnetDelegationReturn"] | null;
@@ -15887,13 +15887,13 @@ export interface components {
         SubnetDelegationReturn: {
             /** @description Alpha now in the measured validators' pools over the alpha in every permitted validator's pool. */
             alpha_coverage: number | null;
-            /** @description Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window, as a fraction (0.01 means 1%). */
+            /** @description Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window. A fraction, 0.01 meaning 1%. */
             alpha_return: number | null;
-            /** @description Median alpha return of the measured validators as a fraction (0.01 means 1%). */
+            /** @description Median alpha return of the measured validators. A fraction, 0.01 meaning 1%. */
             median_alpha_return: number | null;
-            /** @description alpha_return compounded with alpha_price_return as a fraction (0.01 means 1%). */
+            /** @description alpha_return compounded with alpha_price_return. A fraction, 0.01 meaning 1%. */
             tao_return: number | null;
-            /** @description tao_return compounded with tao_usd_return as a fraction (0.01 means 1%). */
+            /** @description tao_return compounded with tao_usd_return. A fraction, 0.01 meaning 1%. */
             usd_return: number | null;
             /** @description Hotkeys holding a validator permit on the subnet now. */
             validators: number;

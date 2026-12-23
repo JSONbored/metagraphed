@@ -86,7 +86,7 @@ type Query {
   chain_subnet_changes(netuid: Int, kind: String, from_block: Int, to_block: Int, since: String, until: String, cursor: String, limit: Int): ChainSubnetChanges!
 
   """
-  Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns.
+  Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns.
   """
   delegation_returns(netuid: Int, hotkey: String, window: String): DelegationReturns!
 
@@ -2142,7 +2142,7 @@ type ChainSubnetChange {
 }
 
 """
-Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool.
+Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. With neither, no returns and every subnet's aggregate.
 """
 type DelegationReturns {
   schema_version: Int!
@@ -2156,11 +2156,13 @@ type DelegationReturns {
   captured_at: String
 
   """
-  daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for one hotkey across subnets.
+  daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for a read across subnets.
   """
   sampling: String!
 
-  """Returns in this response. Null when the read is unavailable."""
+  """
+  Returns in this response. Zero without netuid and hotkey, when subnets carries the comparison. Null when the read is unavailable.
+  """
   count: Int
   subnets: [DelegationSubnet!]!
   returns: [DelegationReturn!]!
@@ -2180,10 +2182,10 @@ type DelegationSubnet {
   """Subnet epochs read for this window."""
   samples_observed: Int!
 
-  """Change in the alpha spot price in TAO as a fraction (0.01 means 1%)."""
+  """Change in the alpha spot price in TAO. A fraction, 0.01 meaning 1%."""
   alpha_price_return: Float
 
-  """Change in USD per TAO as a fraction (0.01 means 1%)."""
+  """Change in USD per TAO. A fraction, 0.01 meaning 1%."""
   tao_usd_return: Float
 
   """Null when one hotkey was asked for."""
@@ -2220,22 +2222,22 @@ type SubnetDelegationReturn {
   alpha_coverage: Float
 
   """
-  Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window, as a fraction (0.01 means 1%).
+  Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window. A fraction, 0.01 meaning 1%.
   """
   alpha_return: Float
 
   """
-  Median alpha return of the measured validators as a fraction (0.01 means 1%).
+  Median alpha return of the measured validators. A fraction, 0.01 meaning 1%.
   """
   median_alpha_return: Float
 
   """
-  alpha_return compounded with alpha_price_return as a fraction (0.01 means 1%).
+  alpha_return compounded with alpha_price_return. A fraction, 0.01 meaning 1%.
   """
   tao_return: Float
 
   """
-  tao_return compounded with tao_usd_return as a fraction (0.01 means 1%).
+  tao_return compounded with tao_usd_return. A fraction, 0.01 meaning 1%.
   """
   usd_return: Float
 }
@@ -2265,20 +2267,20 @@ type DelegationReturn {
   end_shares: String
 
   """
-  Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it, as a fraction (0.01 means 1%).
+  Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it. A fraction, 0.01 meaning 1%.
   """
   alpha_return: Float
 
   """
-  alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO, as a fraction (0.01 means 1%).
+  alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO. A fraction, 0.01 meaning 1%.
   """
   tao_return: Float
 
-  """tao_return compounded with USD per TAO as a fraction (0.01 means 1%)."""
+  """tao_return compounded with USD per TAO. A fraction, 0.01 meaning 1%."""
   usd_return: Float
 
   """
-  usd_return less the USD return of holding TAO, as a fraction (0.01 means 1%).
+  usd_return less the USD return of holding TAO. A fraction, 0.01 meaning 1%.
   """
   excess_usd_return: Float
   daily_tao_risk: PoolDailyRisk

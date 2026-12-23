@@ -3679,14 +3679,14 @@ export type DelegationMark = {
 /** One pool's constant-share return at spot prices. It excludes exit fees and slippage and is not a wallet's realized gain. */
 export type DelegationReturn = {
   __typename?: 'DelegationReturn';
-  /** Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it, as a fraction (0.01 means 1%). */
+  /** Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it. A fraction, 0.01 meaning 1%. */
   alpha_return?: Maybe<Scalars['Float']['output']>;
   daily_tao_risk?: Maybe<PoolDailyRisk>;
   /** Pool alpha at the end, u64 alpha atomic units as decimal text. */
   end_alpha?: Maybe<Scalars['String']['output']>;
   /** Pool shares at the end, an exact decimal. */
   end_shares?: Maybe<Scalars['String']['output']>;
-  /** usd_return less the USD return of holding TAO, as a fraction (0.01 means 1%). */
+  /** usd_return less the USD return of holding TAO. A fraction, 0.01 meaning 1%. */
   excess_usd_return?: Maybe<Scalars['Float']['output']>;
   hotkey: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
@@ -3698,26 +3698,26 @@ export type DelegationReturn = {
   start_alpha?: Maybe<Scalars['String']['output']>;
   /** Pool shares at the start, an exact decimal. */
   start_shares?: Maybe<Scalars['String']['output']>;
-  /** alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO, as a fraction (0.01 means 1%). */
+  /** alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO. A fraction, 0.01 meaning 1%. */
   tao_return?: Maybe<Scalars['Float']['output']>;
-  /** tao_return compounded with USD per TAO as a fraction (0.01 means 1%). */
+  /** tao_return compounded with USD per TAO. A fraction, 0.01 meaning 1%. */
   usd_return?: Maybe<Scalars['Float']['output']>;
   /** Whether the hotkey holds a validator permit now. Null when the subnet's permits are not recorded. */
   validator_permit?: Maybe<Scalars['Boolean']['output']>;
 };
 
-/** Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. */
+/** Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. With neither, no returns and every subnet's aggregate. */
 export type DelegationReturns = {
   __typename?: 'DelegationReturns';
   captured_at?: Maybe<Scalars['String']['output']>;
-  /** Returns in this response. Null when the read is unavailable. */
+  /** Returns in this response. Zero without netuid and hotkey, when subnets carries the comparison. Null when the read is unavailable. */
   count?: Maybe<Scalars['Int']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
   netuid?: Maybe<Scalars['Int']['output']>;
   /** Newest finalized subnet epoch in this response. */
   observed_block?: Maybe<Scalars['Int']['output']>;
   returns: Array<DelegationReturn>;
-  /** daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for one hotkey across subnets. */
+  /** daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for a read across subnets. */
   sampling: Scalars['String']['output'];
   schema_version: Scalars['Int']['output'];
   subnets: Array<DelegationSubnet>;
@@ -3728,7 +3728,7 @@ export type DelegationReturns = {
 /** The bounds and prices every return on one subnet shares. */
 export type DelegationSubnet = {
   __typename?: 'DelegationSubnet';
-  /** Change in the alpha spot price in TAO as a fraction (0.01 means 1%). */
+  /** Change in the alpha spot price in TAO. A fraction, 0.01 meaning 1%. */
   alpha_price_return?: Maybe<Scalars['Float']['output']>;
   end: DelegationMark;
   netuid: Scalars['Int']['output'];
@@ -3737,7 +3737,7 @@ export type DelegationSubnet = {
   samples_observed: Scalars['Int']['output'];
   /** The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid. */
   start?: Maybe<DelegationMark>;
-  /** Change in USD per TAO as a fraction (0.01 means 1%). */
+  /** Change in USD per TAO. A fraction, 0.01 meaning 1%. */
   tao_usd_return?: Maybe<Scalars['Float']['output']>;
   /** Null when one hotkey was asked for. */
   validators?: Maybe<SubnetDelegationReturn>;
@@ -6003,7 +6003,7 @@ export type Query = {
   coverage_depth?: Maybe<Scalars['JSON']['output']>;
   /** Per-subnet curation states with full REST filter parity: each subnet's coverage_level, curation_level, and source counts. Filter by netuid/coverage_level/curation_level, sort with sort/order, and page with limit (1-100)/cursor. The envelope carries the same pagination meta REST returns (total, returned, limit, cursor, next_cursor, sort, order) alongside the curation rows, as opaque JSON. An invalid filter/sort is a GraphQL error, and a cold/absent artifact is a GraphQL error (matching REST/MCP not_found), not a null. Mirrors GET /api/v1/curation. */
   curation: CurationList;
-  /** Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns. */
+  /** Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns. */
   delegation_returns: DelegationReturns;
   /** Pruning order at the captured block. Immune subnets have no rank. The first candidate can change before a registration occurs. Mirrors GET /api/v1/chain/deregistration-ranking. */
   deregistration_ranking: DeregistrationRanking;
@@ -9367,13 +9367,13 @@ export type SubnetDelegationReturn = {
   __typename?: 'SubnetDelegationReturn';
   /** Alpha now in the measured validators' pools over the alpha in every permitted validator's pool. */
   alpha_coverage?: Maybe<Scalars['Float']['output']>;
-  /** Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window, as a fraction (0.01 means 1%). */
+  /** Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window. A fraction, 0.01 meaning 1%. */
   alpha_return?: Maybe<Scalars['Float']['output']>;
-  /** Median alpha return of the measured validators as a fraction (0.01 means 1%). */
+  /** Median alpha return of the measured validators. A fraction, 0.01 meaning 1%. */
   median_alpha_return?: Maybe<Scalars['Float']['output']>;
-  /** alpha_return compounded with alpha_price_return as a fraction (0.01 means 1%). */
+  /** alpha_return compounded with alpha_price_return. A fraction, 0.01 meaning 1%. */
   tao_return?: Maybe<Scalars['Float']['output']>;
-  /** tao_return compounded with tao_usd_return as a fraction (0.01 means 1%). */
+  /** tao_return compounded with tao_usd_return. A fraction, 0.01 meaning 1%. */
   usd_return?: Maybe<Scalars['Float']['output']>;
   /** Hotkeys holding a validator permit on the subnet now. */
   validators: Scalars['Int']['output'];
