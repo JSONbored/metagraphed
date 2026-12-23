@@ -1487,6 +1487,84 @@ describe("the writer lands passes in the state schema", () => {
     assert.equal(done.complete, true);
   });
 
+  test("one historical body holds many subnets, a re-registered one and root's day among them", async () => {
+    const pool = (netuid: number, epoch_block: number, amount: string) => ({
+      netuid,
+      epoch_block,
+      hotkeys: [k(netuid + 1)],
+      total_alpha: [amount],
+      total_shares: ["1.5"],
+    });
+    const pass = (block: number, ...subnets: ReturnType<typeof pool>[]) => ({
+      family: "hotkey-alpha",
+      ...read(block),
+      range: whole,
+      subnets,
+    });
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(T0) }];
+    // Live: root is read once a day at its own block, subnet 5 is held by its
+    // second registration, and subnet 7 has been there all along. Subnet 9 is
+    // vacant, and the live lane said so once.
+    await write(
+      pass(900, pool(0, 900, "90"), pool(5, 880, "50"), pool(7, 870, "70")),
+    );
+    await write({
+      ...pass(1_000),
+      subnets: [
+        {
+          netuid: 9,
+          epoch_block: 1_000,
+          hotkeys: [],
+          total_alpha: [],
+          total_shares: [],
+        },
+      ],
+    });
+    const older = {
+      ...pass(
+        500,
+        pool(0, 500, "9"),
+        pool(5, 480, "5"),
+        pool(7, 470, "7"),
+        pool(9, 460, "3"),
+      ),
+      historical: true,
+    };
+    assert.equal((await write(older)).written, 4);
+    assert.equal((await write(older)).written, 0);
+    // Root's day before, and an older epoch of the vacant subnet.
+    assert.equal(
+      (
+        await write({
+          ...pass(200, pool(0, 200, "2"), pool(9, 190, "1")),
+          historical: true,
+        })
+      ).written,
+      2,
+    );
+    // A subnet with no later row at all would become its own newest reading,
+    // so it refuses the whole body.
+    await assert.rejects(
+      write({
+        ...pass(300, pool(7, 290, "6"), pool(11, 280, "1")),
+        historical: true,
+      }),
+      /unbounded historical epoch for subnet 11/,
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, array_agg(block_number::integer ORDER BY block_number) AS blocks " +
+          "FROM hotkey_alpha_epochs GROUP BY netuid ORDER BY netuid",
+      ),
+      [
+        { netuid: 0, blocks: [200, 500, 900] },
+        { netuid: 5, blocks: [500, 900] },
+        { netuid: 7, blocks: [500, 900] },
+        { netuid: 9, blocks: [200, 500, 1_000] },
+      ],
+    );
+  });
+
   test("balance coverage learns committed history, including retries", async () => {
     const closes: number[] = [];
     let abort = false;

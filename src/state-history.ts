@@ -19,6 +19,7 @@
 // adds nothing past it. Each bound is a setting of
 // the data role, with the default beside it here.
 
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import type { StateSyncStore } from "./state-sync-store.ts";
 
 /** The per-client bucket the live lanes spend, shared with every other
@@ -111,7 +112,16 @@ export function stateHistoryLimits(env: StateHistoryEnv): StateHistoryLimits {
   };
 }
 
-const writing = new WeakMap<StateSyncStore, number>();
+// The history writes each store is running, and its last measured size.
+let writing = new WeakMap<StateSyncStore, number>();
+let measured = new WeakMap<
+  StateSyncStore,
+  { at: number; bytes: Promise<number> }
+>();
+registerModuleStateReset("src/state-history.ts", () => {
+  writing = new WeakMap();
+  measured = new WeakMap();
+});
 
 /** Run one history write, or answer null where `max` are already running. */
 export async function asHistoryWriter<T>(
@@ -133,10 +143,6 @@ export async function asHistoryWriter<T>(
  * file the database has, and at the history limit it grows a few GB at most
  * in this time. */
 export const STATE_HISTORY_MEASURE_MS = 300_000;
-const measured = new WeakMap<
-  StateSyncStore,
-  { at: number; bytes: Promise<number> }
->();
 
 /** The database's size, measured at most once in STATE_HISTORY_MEASURE_MS
  * however many posts ask at once. A failed measurement is not kept. */
