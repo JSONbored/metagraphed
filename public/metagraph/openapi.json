@@ -42,6 +42,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -96,6 +97,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -144,6 +146,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -219,6 +222,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -297,6 +301,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -413,6 +418,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -479,6 +485,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -559,6 +566,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -623,6 +631,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -675,6 +684,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -722,6 +732,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -782,6 +793,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -858,6 +870,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -933,6 +946,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -979,6 +993,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1061,6 +1076,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1108,6 +1124,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1155,6 +1172,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1268,6 +1286,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1319,6 +1338,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1405,6 +1425,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1483,6 +1504,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1545,6 +1567,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1596,6 +1619,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1650,6 +1674,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1698,6 +1723,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1748,6 +1774,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1827,6 +1854,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1908,6 +1936,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -1958,6 +1987,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2027,6 +2057,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2092,6 +2123,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2147,6 +2179,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2194,6 +2227,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2278,6 +2312,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2326,6 +2361,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2379,6 +2415,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2439,6 +2476,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2498,6 +2536,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2578,6 +2617,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2670,6 +2710,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2740,6 +2781,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2789,6 +2831,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2886,6 +2929,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -2941,6 +2985,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3060,6 +3105,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3109,6 +3155,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3166,6 +3213,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3253,6 +3301,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3353,6 +3402,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3397,6 +3447,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3467,6 +3518,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3514,6 +3566,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3571,6 +3624,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3641,6 +3695,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3717,6 +3772,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3834,6 +3890,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3897,6 +3954,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -3952,6 +4010,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4005,6 +4064,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4107,6 +4167,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4189,6 +4250,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4248,6 +4310,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4297,6 +4360,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4411,6 +4475,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4537,6 +4602,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4609,6 +4675,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4688,6 +4755,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4788,6 +4856,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4873,6 +4942,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4923,6 +4993,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -4976,6 +5047,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5036,6 +5108,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5091,6 +5164,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5154,6 +5228,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5199,6 +5274,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5246,6 +5322,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5302,6 +5379,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5404,6 +5482,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5476,6 +5555,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5547,6 +5627,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5638,6 +5719,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5710,6 +5792,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5762,6 +5845,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5837,6 +5921,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5908,6 +5993,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -5979,6 +6065,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6050,6 +6137,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6100,6 +6188,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6178,6 +6267,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6232,6 +6322,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6302,6 +6393,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6357,6 +6449,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6430,6 +6523,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6505,6 +6599,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6573,6 +6668,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6633,6 +6729,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6710,6 +6807,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6762,6 +6860,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6849,6 +6948,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -6944,6 +7044,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7023,6 +7124,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7144,6 +7246,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7204,6 +7307,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7270,6 +7374,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7334,6 +7439,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7404,6 +7510,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7467,6 +7574,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7524,6 +7632,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7664,6 +7773,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7716,6 +7826,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7772,6 +7883,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7914,6 +8026,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -7990,6 +8103,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8088,6 +8202,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8170,6 +8285,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8227,6 +8343,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8283,6 +8400,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8353,6 +8471,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8404,6 +8523,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8470,6 +8590,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8526,6 +8647,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8595,6 +8717,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8689,6 +8812,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8765,6 +8889,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8815,6 +8940,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8864,6 +8990,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8923,6 +9050,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -8985,6 +9113,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9079,6 +9208,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9149,6 +9279,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9209,6 +9340,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9263,6 +9395,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9332,6 +9465,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9388,6 +9522,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9448,6 +9583,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9537,6 +9673,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9594,6 +9731,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9657,6 +9795,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9729,6 +9868,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9784,6 +9924,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9845,6 +9986,7 @@
               "uid": 1,
               "validator_permit": false,
               "validator_trust": 0.5,
+              "voting_weight": 0.5,
               "weight_targets": [
                 1
               ],
@@ -9861,6 +10003,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9916,6 +10059,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -9970,6 +10114,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10027,6 +10172,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10091,6 +10237,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10163,6 +10310,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10250,6 +10398,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10302,6 +10451,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10348,6 +10498,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10396,6 +10547,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10469,6 +10621,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10547,6 +10700,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10629,6 +10783,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10754,6 +10909,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10890,6 +11046,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -10946,6 +11103,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11066,6 +11224,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11130,6 +11289,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11229,6 +11389,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11317,6 +11478,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11396,6 +11558,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11453,6 +11616,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11504,6 +11668,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11552,6 +11717,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11600,6 +11766,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11692,6 +11859,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11745,6 +11913,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11807,6 +11976,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11864,6 +12034,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11915,6 +12086,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -11959,6 +12131,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12006,6 +12179,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12058,6 +12232,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12126,6 +12301,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12172,6 +12348,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12248,6 +12425,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12295,6 +12473,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12351,6 +12530,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12408,6 +12588,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12475,6 +12656,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12586,6 +12768,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12635,6 +12818,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12710,6 +12894,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12840,6 +13025,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -12968,6 +13154,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13031,6 +13218,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13353,6 +13541,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13459,6 +13648,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13527,6 +13717,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13611,6 +13802,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13662,6 +13854,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13740,6 +13933,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13794,6 +13988,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13841,6 +14036,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -13914,6 +14110,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14045,6 +14242,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14094,6 +14292,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14153,6 +14352,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14228,6 +14428,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14278,6 +14479,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14325,6 +14527,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14369,6 +14572,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14430,6 +14634,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14489,6 +14694,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14574,6 +14780,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14643,6 +14850,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14692,6 +14900,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14742,6 +14951,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14792,6 +15002,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14839,6 +15050,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14895,6 +15107,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -14986,6 +15199,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15065,6 +15279,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15136,6 +15351,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15421,6 +15637,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15498,6 +15715,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15577,6 +15795,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15682,6 +15901,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15730,6 +15950,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15832,6 +16053,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -15881,6 +16103,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16019,6 +16242,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16068,6 +16292,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16447,6 +16672,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16626,6 +16852,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16672,6 +16899,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16719,6 +16947,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16765,6 +16994,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16856,6 +17086,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16918,6 +17149,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -16965,6 +17197,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17011,6 +17244,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17054,6 +17288,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17100,6 +17335,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17147,6 +17383,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17193,6 +17430,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17245,6 +17483,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17299,6 +17538,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17344,6 +17584,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17411,6 +17652,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17460,6 +17702,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17522,6 +17765,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17600,6 +17844,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17688,6 +17933,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17766,6 +18012,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17815,6 +18062,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17901,6 +18149,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -17949,6 +18198,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18028,6 +18278,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18075,6 +18326,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18137,6 +18389,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18206,6 +18459,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18276,6 +18530,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18328,6 +18583,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18378,6 +18634,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18429,6 +18686,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18480,6 +18738,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18531,6 +18790,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18607,6 +18867,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18659,6 +18920,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18727,6 +18989,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18814,6 +19077,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -18953,6 +19217,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19029,6 +19294,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19103,6 +19369,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19200,6 +19467,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19303,6 +19571,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19361,6 +19630,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19418,6 +19688,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19487,6 +19758,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -19535,6 +19807,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -25345,6 +25618,13 @@
                 },
                 "validator_permit": {
                   "type": "boolean"
+                },
+                "voting_weight": {
+                  "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -25616,6 +25896,13 @@
                 },
                 "validator_permit": {
                   "type": "boolean"
+                },
+                "voting_weight": {
+                  "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -40463,6 +40750,13 @@
                             "number",
                             "null"
                           ]
+                        },
+                        "voting_weight": {
+                          "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -48167,6 +48461,13 @@
                           "number",
                           "null"
                         ]
+                      },
+                      "voting_weight": {
+                        "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -51541,6 +51842,13 @@
                       "null"
                     ]
                   },
+                  "voting_weight": {
+                    "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
                   "weight_targets": {
                     "anyOf": [
                       {
@@ -51835,6 +52143,13 @@
                   "type": "boolean"
                 },
                 "validator_trust": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "voting_weight": {
+                  "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
                   "type": [
                     "number",
                     "null"
@@ -54736,6 +55051,10 @@
           },
           "contract_version": {
             "type": "string"
+          },
+          "found": {
+            "description": "Whether the block, extrinsic or transaction this path names was found. Present on the lookups that answer 200 with a null record for one that was not; other lookups answer 404. A read that failed also carries the x-metagraph-degraded header.",
+            "type": "boolean"
           },
           "generated_at": {
             "description": "Deterministic build content marker (epoch by default); not a wall clock. Use published_at for human-facing freshness.",
@@ -68547,6 +68866,13 @@
                     "null"
                   ]
                 },
+                "voting_weight": {
+                  "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
                 "weight_targets": {
                   "anyOf": [
                     {
@@ -75351,6 +75677,13 @@
                     "null"
                   ]
                 },
+                "voting_weight": {
+                  "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
                 "weight_targets": {
                   "anyOf": [
                     {
@@ -79434,6 +79767,13 @@
                     "number",
                     "null"
                   ]
+                },
+                "voting_weight": {
+                  "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -79941,6 +80281,13 @@
                 },
                 "validator_trust": {
                   "description": "Per-subnet facts, null unless the query scoped a netuid: a cross-subnet average of these is a number the chain never computes.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "voting_weight": {
+                  "description": "This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.",
                   "type": [
                     "number",
                     "null"

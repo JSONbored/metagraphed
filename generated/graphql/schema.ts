@@ -2693,6 +2693,11 @@ type CompareValidatorsArtifactValidatorsSubnetContext {
   Legacy field name for observed subnet voting weight from metagraph stake_tao: alpha + tao_weight * root for non-root memberships. Root influence can repeat across subnets. This is not independent alpha principal, cannot be valued as holdings, and must not be summed across subnets.
   """
   stake_alpha: Float
+
+  """
+  This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.
+  """
+  voting_weight: Float
   registered_at_block: Int
   is_immunity_period: Boolean!
   axon: String
@@ -3109,6 +3114,11 @@ type NeuronState {
   Observed metagraph voting weight for this membership, retained under the legacy stake_tao name. It combines alpha with a weighted root contribution (alpha + tao_weight * root); the root component can appear in several subnet memberships. This is not independently measured principal, a pure alpha holding, or a TAO valuation. Do not price it as alpha, sum it across subnets, or use it as an investment-yield denominator.
   """
   stake_tao: Float
+
+  """
+  This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.
+  """
+  voting_weight: Float
   registered_at_block: Int
   is_immunity_period: Boolean
 
@@ -7209,6 +7219,11 @@ type NeuronHistoryPoint {
   Observed metagraph voting weight for this membership, retained under the legacy stake_tao name. It combines alpha with a weighted root contribution (alpha + tao_weight * root); the root component can appear in several subnet memberships. This is not independently measured principal, a pure alpha holding, or a TAO valuation. Do not price it as alpha, sum it across subnets, or use it as an investment-yield denominator.
   """
   stake_tao: Float
+
+  """
+  This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.
+  """
+  voting_weight: Float
   registered_at_block: Int
   is_immunity_period: Boolean
 
@@ -9595,6 +9610,11 @@ type ValidatorSubnet {
   Legacy field name for observed subnet voting weight from metagraph stake_tao: alpha + tao_weight * root for non-root memberships. Root influence can repeat across subnets. This is not independent alpha principal, cannot be valued as holdings, and must not be summed across subnets.
   """
   stake_alpha: Float
+
+  """
+  This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.
+  """
+  voting_weight: Float
   registered_at_block: Int
   is_immunity_period: Boolean
   axon: String
@@ -9718,6 +9738,11 @@ type ValidatorHistoryPoint {
   Legacy field name for observed subnet voting weight from metagraph stake_tao: alpha + tao_weight * root for non-root memberships. Root influence can repeat across subnets. This is not independent alpha principal, cannot be valued as holdings, and must not be summed across subnets.
   """
   stake_alpha: Float
+
+  """
+  This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.
+  """
+  voting_weight: Float
   emission_alpha: Float
 
   """
@@ -10091,6 +10116,11 @@ type AccountRegistration {
   Legacy name for this registration's metagraph voting weight. It cannot establish an independent TAO holding.
   """
   stake_tao: Float
+
+  """
+  This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets.
+  """
+  voting_weight: Float
   validator_permit: Boolean!
   active: Boolean!
 }

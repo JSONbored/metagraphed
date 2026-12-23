@@ -8082,6 +8082,8 @@ export interface components {
                 stake_tao: number | null;
                 uid: number | null;
                 validator_permit: boolean;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
             }[];
         };
         AccountSummaryArtifact: {
@@ -8127,6 +8129,8 @@ export interface components {
                 stake_tao: number | null;
                 uid: number | null;
                 validator_permit: boolean;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
             }[];
             schema_version: number;
             ss58: string;
@@ -11101,6 +11105,8 @@ export interface components {
                     uid: number;
                     validator_permit: boolean;
                     validator_trust: number | null;
+                    /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                    voting_weight?: number | null;
                 } | null;
                 subnet_count: number;
                 take: number | null;
@@ -12731,6 +12737,8 @@ export interface components {
                     stake_alpha: number | null;
                     uid: number;
                     validator_trust: number | null;
+                    /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                    voting_weight?: number | null;
                 }[];
                 take: number | null;
                 /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
@@ -13447,6 +13455,8 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
                 /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
                 weight_targets?: number[] | null;
                 /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
@@ -13504,6 +13514,8 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
                 /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
                 weight_targets?: number[] | null;
                 /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
@@ -14157,6 +14169,8 @@ export interface components {
                 reason: "catalog_changed" | "catalog_budget_exceeded" | "catalog_unavailable";
             };
             contract_version: string;
+            /** @description Whether the block, extrinsic or transaction this path names was found. Present on the lookups that answer 200 with a null record for one that was not; other lookups answer 404. A read that failed also carries the x-metagraph-degraded header. */
+            found?: boolean;
             /** @description Deterministic build content marker (epoch by default); not a wall clock. Use published_at for human-facing freshness. */
             generated_at?: string | null;
             /** @description How far the tier that answered this request has observed at all. A payload reporting no activity at or before this time is a measured absence; one whose subject is newer is outside coverage, not empty. Null when the horizon is unreadable. */
@@ -16990,6 +17004,8 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
                 /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
                 weight_targets?: number[] | null;
                 /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
@@ -18397,6 +18413,8 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
                 /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
                 weight_targets?: number[] | null;
                 /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
@@ -19292,6 +19310,8 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust: number | null;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
             }[];
             take: number | null;
             /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
@@ -19396,6 +19416,8 @@ export interface components {
                 validator_permit?: boolean | null;
                 /** @description Per-subnet facts, null unless the query scoped a netuid: a cross-subnet average of these is a number the chain never computes. */
                 validator_trust?: number | null;
+                /** @description This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+                voting_weight?: number | null;
             }[];
             schema_version: number;
             take_change_observable: boolean;
@@ -19854,6 +19876,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -19978,6 +20001,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -20170,6 +20194,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -20332,6 +20357,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -20489,6 +20515,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -20637,6 +20664,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -20796,6 +20824,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -20976,6 +21005,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -21108,6 +21138,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -21238,6 +21269,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -21400,6 +21432,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -21545,6 +21578,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -21700,6 +21734,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -21851,6 +21886,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -22006,6 +22042,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -22142,6 +22179,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -22301,6 +22339,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -22485,6 +22524,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -22636,6 +22676,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -22775,6 +22816,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -22925,6 +22967,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -23080,6 +23123,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -23228,6 +23272,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -23383,6 +23428,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -23520,6 +23566,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -23653,6 +23700,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -23884,6 +23932,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -24018,6 +24067,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -24144,6 +24194,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -24261,6 +24312,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -24404,6 +24456,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -24526,6 +24579,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -24717,6 +24771,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -25123,6 +25178,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -25246,6 +25302,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -25395,6 +25452,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -25551,6 +25609,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -25666,6 +25725,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -25810,6 +25870,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -25973,6 +26034,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -26112,6 +26174,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -26243,6 +26306,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -26365,6 +26429,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -26519,6 +26584,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -26671,6 +26737,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -26861,6 +26928,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -27001,6 +27069,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -27161,6 +27230,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -27304,6 +27374,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -27430,6 +27501,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -27572,6 +27644,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -27754,6 +27827,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -27906,6 +27980,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -28055,6 +28130,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -28194,6 +28270,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -28353,6 +28430,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -28483,6 +28561,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -28672,6 +28751,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -28797,6 +28877,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -28957,6 +29038,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -29109,6 +29191,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -29238,6 +29321,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -29402,6 +29486,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -29524,6 +29609,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -29651,6 +29737,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -29811,6 +29898,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -29966,6 +30054,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -30093,6 +30182,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -30234,6 +30324,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -30366,6 +30457,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -30487,6 +30579,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -30631,6 +30724,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -30772,6 +30866,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -30937,6 +31032,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -31084,6 +31180,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -31209,6 +31306,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -31336,6 +31434,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -31472,6 +31571,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -31606,6 +31706,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -31767,6 +31868,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -31933,6 +32035,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -32071,6 +32174,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -32191,6 +32295,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -32316,6 +32421,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -32513,6 +32619,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -32696,6 +32803,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -32848,6 +32956,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -33010,6 +33119,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -33187,6 +33297,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -33370,6 +33481,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -33588,6 +33700,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -33735,6 +33848,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -33881,6 +33995,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -34044,6 +34159,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -34200,6 +34316,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -34377,6 +34494,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -34536,6 +34654,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -34683,6 +34802,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -34838,6 +34958,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -35015,6 +35136,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -35139,6 +35261,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -35266,6 +35389,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -35450,6 +35574,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -35647,6 +35772,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -35796,6 +35922,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -35992,6 +36119,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -36146,6 +36274,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -36322,6 +36451,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -36543,6 +36673,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -36696,6 +36827,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -36833,6 +36965,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -36958,6 +37091,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -37086,6 +37220,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -37222,6 +37357,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -37338,6 +37474,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -37453,6 +37590,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -37578,6 +37716,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -37702,6 +37841,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -37872,6 +38012,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38019,6 +38160,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38167,6 +38309,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38331,6 +38474,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38478,6 +38622,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38611,6 +38756,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38750,6 +38896,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38901,6 +39048,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -39082,6 +39230,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -39230,6 +39379,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -39420,6 +39570,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -39545,6 +39696,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -39667,6 +39819,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -39813,6 +39966,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -39944,6 +40098,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -40091,6 +40246,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -40222,6 +40378,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -40372,6 +40529,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -40524,6 +40682,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -40669,6 +40828,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -40799,6 +40959,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -40944,6 +41105,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -41069,6 +41231,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -41228,6 +41391,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -41404,6 +41568,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -41551,6 +41716,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -41762,6 +41928,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -41901,6 +42068,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -42032,6 +42200,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -42181,6 +42350,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -42312,6 +42482,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -42440,6 +42611,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -42668,6 +42840,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -42798,6 +42971,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -42968,6 +43142,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -43158,6 +43333,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -43344,6 +43520,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -43489,6 +43666,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -43616,6 +43794,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -43740,6 +43919,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -43881,6 +44061,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -44012,6 +44193,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -44201,6 +44383,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -44380,6 +44563,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -46125,6 +46309,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -46375,6 +46560,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -46493,6 +46679,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -46610,6 +46797,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -46754,6 +46942,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -46900,6 +47089,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47045,6 +47235,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47186,6 +47377,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47341,6 +47533,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47479,6 +47672,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47626,6 +47820,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47757,6 +47952,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47880,6 +48076,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -47994,6 +48191,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -48143,6 +48341,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -48283,6 +48482,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -48405,6 +48605,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -48677,6 +48878,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -48821,6 +49023,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -48969,6 +49172,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -49161,6 +49365,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -49286,6 +49491,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -49427,6 +49633,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -49596,6 +49803,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -49733,6 +49941,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -49904,6 +50113,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -50128,6 +50338,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -50367,6 +50578,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -50512,6 +50724,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -50727,6 +50940,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -50898,6 +51112,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -51089,6 +51304,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -51248,6 +51464,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -51398,6 +51615,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -51528,6 +51746,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -51665,6 +51884,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -51799,6 +52019,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -51918,6 +52139,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -52049,6 +52271,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -52242,6 +52465,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -52372,6 +52596,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -52512,6 +52737,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -52700,6 +52926,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53104,6 +53331,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53222,6 +53450,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53343,6 +53572,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53469,6 +53699,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53603,6 +53834,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53786,6 +54018,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53909,6 +54142,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -54059,6 +54293,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -54180,6 +54415,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -54319,6 +54555,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -54472,6 +54709,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -54623,6 +54861,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -54791,6 +55030,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -54976,6 +55216,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -55104,6 +55345,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -55259,6 +55501,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -55496,6 +55739,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -55645,6 +55889,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -55785,6 +56030,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -55926,6 +56172,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -56106,6 +56353,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -56253,6 +56501,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -56450,6 +56699,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -56612,6 +56862,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -56752,6 +57003,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -56900,6 +57152,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -57021,6 +57274,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -57168,6 +57422,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -57392,6 +57647,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -57558,6 +57814,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -57695,6 +57952,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -57826,6 +58084,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -57960,6 +58219,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -58086,6 +58346,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -58222,6 +58483,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -58371,6 +58633,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -58501,6 +58764,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -58636,6 +58900,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -58756,6 +59021,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -58891,6 +59157,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -59027,6 +59294,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -59186,6 +59454,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -59333,6 +59602,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -59493,6 +59763,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -59657,6 +59928,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -59786,6 +60058,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -59907,6 +60180,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -60045,6 +60319,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -60215,6 +60490,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -60360,6 +60636,7 @@ export interface operations {
                      *           "uid": 1,
                      *           "validator_permit": false,
                      *           "validator_trust": 0.5,
+                     *           "voting_weight": 0.5,
                      *           "weight_targets": [
                      *             1
                      *           ],
@@ -60376,6 +60653,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -60513,6 +60791,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -60663,6 +60942,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -61025,6 +61305,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -61179,6 +61460,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -61332,6 +61614,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -61511,6 +61794,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -61637,6 +61921,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -61846,6 +62131,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -61974,6 +62260,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -62191,6 +62478,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -62647,6 +62935,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -62770,6 +63059,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -62891,6 +63181,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63014,6 +63305,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63182,6 +63474,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63303,6 +63596,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63426,6 +63720,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63552,6 +63847,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63708,6 +64004,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63834,6 +64131,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -63957,6 +64255,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -64086,6 +64385,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -64237,6 +64537,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -64361,6 +64662,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -64491,6 +64793,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -64632,6 +64935,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -64770,6 +65074,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -64908,6 +65213,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -65064,6 +65370,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -65213,6 +65520,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -65377,6 +65685,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -65532,6 +65841,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -65660,6 +65970,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -65807,6 +66118,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -65967,6 +66279,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -66089,6 +66402,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -66245,6 +66559,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -66371,6 +66686,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -66510,6 +66826,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -66653,6 +66970,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -66800,6 +67118,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -66933,6 +67252,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -67094,6 +67414,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -67245,6 +67566,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -67362,6 +67684,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -67506,6 +67829,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -67633,6 +67957,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -67802,6 +68127,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -67978,6 +68304,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -68139,6 +68466,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -68357,6 +68685,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -68507,6 +68836,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -68644,6 +68974,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -68790,6 +69121,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -68977,6 +69309,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -69111,6 +69444,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -69230,6 +69564,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
