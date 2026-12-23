@@ -578,6 +578,10 @@ var QUERY_ENUM_CHAIN_STREAM__TOPICS = ["blocks", "extrinsics", "chain_events", "
 var QUERY_ENUM_CHAIN_SUBNET_CHANGES__KIND = ["registered", "deregistered", "owner_changed", "token_changed", "identity_changed"];
 var QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT = ["json", "csv"];
 var QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_CHAIN_SUBNET_SCREENER__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_SUBNET_SCREENER__ORDER = ["asc", "desc"];
+var QUERY_ENUM_CHAIN_SUBNET_SCREENER__SORT = ["netuid", "alpha_price_tao", "price_return_tao", "price_return_usd", "max_drawdown", "volatility", "downside_deviation", "delegation_alpha_return", "delegation_tao_return", "delegation_usd_return", "delegation_coverage", "net_flow_tao", "flow_acceleration_tao", "volume_tao", "turnover", "pool_tao", "exit_price_impact", "exit_cost", "tao_emission_share", "tao_emission_per_day", "alpha_supply_growth", "alpha_burned", "alpha_recycled", "miner_burned_fraction", "owner_cut_alpha", "owner_emission_share", "validators", "validator_hhi", "validator_hhi_change", "top_validator_share", "registration_age_days", "owner_changes", "deregistration_rank", "immunity_days_left", "days_since_push", "commits_13w", "endpoints_probed", "endpoints_ok_share"];
+var QUERY_ENUM_CHAIN_SUBNET_SCREENER__WINDOW = ["1d", "7d", "30d", "90d"];
 var QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT = ["json", "csv"];
 var QUERY_ENUM_CHAIN_TRANSFER_PAIRS__SORT = ["volume", "count"];
 var QUERY_ENUM_CHAIN_TRANSFER_PAIRS__WINDOW = ["7d", "30d"];
@@ -1126,6 +1130,12 @@ var QUERY_PARAMETER_ENUMS = {
   "/api/v1/chain/subnet-lifecycle": {
     "format": QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT,
     "window": QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW
+  },
+  "/api/v1/chain/subnet-screener": {
+    "format": QUERY_ENUM_CHAIN_SUBNET_SCREENER__FORMAT,
+    "order": QUERY_ENUM_CHAIN_SUBNET_SCREENER__ORDER,
+    "sort": QUERY_ENUM_CHAIN_SUBNET_SCREENER__SORT,
+    "window": QUERY_ENUM_CHAIN_SUBNET_SCREENER__WINDOW
   },
   "/api/v1/chain/transfer-pairs": {
     "format": QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT,
@@ -1929,6 +1939,10 @@ exports.QUERY_ENUM_CHAIN_STREAM__TOPICS = QUERY_ENUM_CHAIN_STREAM__TOPICS;
 exports.QUERY_ENUM_CHAIN_SUBNET_CHANGES__KIND = QUERY_ENUM_CHAIN_SUBNET_CHANGES__KIND;
 exports.QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT = QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT;
 exports.QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW = QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW;
+exports.QUERY_ENUM_CHAIN_SUBNET_SCREENER__FORMAT = QUERY_ENUM_CHAIN_SUBNET_SCREENER__FORMAT;
+exports.QUERY_ENUM_CHAIN_SUBNET_SCREENER__ORDER = QUERY_ENUM_CHAIN_SUBNET_SCREENER__ORDER;
+exports.QUERY_ENUM_CHAIN_SUBNET_SCREENER__SORT = QUERY_ENUM_CHAIN_SUBNET_SCREENER__SORT;
+exports.QUERY_ENUM_CHAIN_SUBNET_SCREENER__WINDOW = QUERY_ENUM_CHAIN_SUBNET_SCREENER__WINDOW;
 exports.QUERY_ENUM_CHAIN_TRANSFERS__FORMAT = QUERY_ENUM_CHAIN_TRANSFERS__FORMAT;
 exports.QUERY_ENUM_CHAIN_TRANSFERS__WINDOW = QUERY_ENUM_CHAIN_TRANSFERS__WINDOW;
 exports.QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT = QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT;

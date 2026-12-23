@@ -18,12 +18,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 
-/** The request path: the router and the three handler modules it dispatches to. */
+/** The request path: the router and the handler modules it dispatches to. */
 const REQUEST_PATH = [
   "workers/api.ts",
   "workers/request-handlers/entities.ts",
   "workers/request-handlers/analytics.ts",
   "workers/request-handlers/analytics-routes.ts",
+  "workers/request-handlers/subnet-screener.ts",
 ];
 
 /**

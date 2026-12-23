@@ -122,6 +122,7 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^subnets\/(?:\d+|\{netuid\})\/lifecycle\.json$/,
   // The network-wide counterpart, same table, same reasoning.
   /^chain\/delegation-returns\.json$/,
+  /^chain\/subnet-screener\.json$/,
   /^chain\/subnet-changes\.json$/,
   /^chain\/watchlist-changes\.json$/,
   /^chain\/subnet-lifecycle\.json$/,

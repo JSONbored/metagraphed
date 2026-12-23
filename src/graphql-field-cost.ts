@@ -40,6 +40,8 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   chain_events: "/api/v1/chain-events",
   chain_events_stats: "/api/v1/chain-events/stats",
   chain_stake_flow: "/api/v1/chain/stake-flow",
+  // Both read every subnet the caller names from the epoch and market history.
+  delegation_returns: "/api/v1/chain/stake-flow",
   extrinsic: "/api/v1/extrinsics",
   extrinsics: "/api/v1/extrinsics",
   // ai (25): one embedding call.
@@ -49,6 +51,7 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   // The uncached owner projection reads the registration's stake flow.
   subnet_owner_cut: "/api/v1/subnets/1/stake-flow",
   subnet_ownership_history: "/api/v1/subnets/1/ownership-history",
+  subnet_screener: "/api/v1/chain/stake-flow",
   subnet_stake_flow: "/api/v1/subnets/1/stake-flow",
   watchlist_changes: "/api/v1/chain/watchlist-changes",
 };

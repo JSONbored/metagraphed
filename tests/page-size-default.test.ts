@@ -260,6 +260,7 @@ describe("no handler keeps a second copy of a page size (#10060)", () => {
   const SOURCES = [
     "workers/request-handlers/analytics.ts",
     "workers/request-handlers/analytics-routes.ts",
+    "workers/request-handlers/subnet-screener.ts",
     "workers/request-handlers/entities.ts",
     "workers/api.ts",
     "workers/data-api.ts",

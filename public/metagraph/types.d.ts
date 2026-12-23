@@ -2704,6 +2704,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/subnet-screener": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active subnets that pass market and risk filters
+         * @description Screen and compare every active non-root Finney subnet over 1, 7, 30 or 90 days in one request. Filter and sort by price and delegation returns, net flows and their acceleration, volume, pool depth, the price impact of an exit of a chosen size, emissions, dilution, burns, owner capture, validator concentration, drawdown, volatility, deregistration exposure, registration age, ownership changes, repository activity and probed endpoint health. Each row states its registration, its sample blocks and the reason for every null. A null matches no filter and sorts last. There is no score.
+         */
+        get: operations["chainSubnetScreener"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/tokenomics": {
         parameters: {
             query?: never;
@@ -15464,6 +15484,127 @@ export interface components {
             p75?: number | null;
             p90?: number | null;
         } | null;
+        /** @description One subnet's price and delegation returns over one window, as fractions. Null when the window is not covered. */
+        ScreenComparison: {
+            delegation_alpha_return: number | null;
+            delegation_tao_return: number | null;
+            price_return_tao: number | null;
+            /** @enum {string} */
+            window: "1d" | "7d" | "30d" | "90d";
+        };
+        /** @description One active registration's figures. A null has its reason in missing and is never a zero. */
+        ScreenedSubnet: {
+            /** @description Alpha burned over the window, the change in AlphaBurned. */
+            alpha_burned: number | null;
+            /** @description Alpha spot price in TAO at the newest sample. */
+            alpha_price_tao: number | null;
+            /** @description Alpha recycled over the window, the change in AlphaRecycled. */
+            alpha_recycled: number | null;
+            /** @description Growth of the subnet's alpha supply, in and out of the pool, over the window, net of burns and recycling, a fraction. A trade moves alpha between the two and does not change it. */
+            alpha_supply_growth: number | null;
+            /** @description Default-branch commits in the last 13 weeks GitHub reported. */
+            commits_13w: number | null;
+            comparison: components["schemas"]["ScreenComparison"][];
+            /** @description Days since the last push to the subnet's source repository on GitHub. */
+            days_since_push: number | null;
+            /** @description Mean change in alpha per share of the measured validators, weighted by each pool's alpha at the start, after validator take, a fraction. */
+            delegation_alpha_return: number | null;
+            /** @description Alpha now in the measured validators' pools over the alpha of every permitted validator, a fraction. */
+            delegation_coverage: number | null;
+            /** @description Epoch the delegation returns start at. */
+            delegation_from_block: number | null;
+            /** @description delegation_alpha_return compounded with the alpha price in TAO at the same epochs, a fraction. */
+            delegation_tao_return: number | null;
+            /** @description Epoch the delegation returns end at. */
+            delegation_to_block: number | null;
+            /** @description delegation_tao_return compounded with USD per TAO, a fraction. */
+            delegation_usd_return: number | null;
+            /** @description Position in the chain's own pruning order, 1 being the next subnet to go. An immune subnet has none. */
+            deregistration_rank: number | null;
+            /** @description Root mean square of the negative daily alpha price changes in TAO, not annualized, a fraction. */
+            downside_deviation: number | null;
+            /** @description When the subnet's endpoints were probed. */
+            endpoints_checked_at: string | null;
+            /** @description Endpoints the last probe found working over those it probed, a fraction. */
+            endpoints_ok_share: number | null;
+            /** @description Registered operational endpoints in the last probe. */
+            endpoints_probed: number | null;
+            /** @description exit_price_impact with the swap fee, a fraction of the spot value. */
+            exit_cost: number | null;
+            /** @description Estimated price impact of selling alpha worth exit_tao at spot, from the sampled reserves and pool weights, before the swap fee, a fraction. The runtime quote at the current block is /subnets/{netuid}/swap-quote. */
+            exit_price_impact: number | null;
+            /** @description net_flow_tao less the net flow of the equal period before it, in TAO. */
+            flow_acceleration_tao: number | null;
+            /** @description Days of 7,200 blocks until an immune subnet can be deregistered. */
+            immunity_days_left: number | null;
+            /** @description Last push to the source repository, from GitHub. */
+            last_push_at: string | null;
+            /** @description Largest fall of the daily alpha price in TAO from an earlier peak in the window, a nonpositive fraction. Needs every daily mark. */
+            max_drawdown: number | null;
+            /** @description Metagraph behind owner_emission_share: the last block it changed at. */
+            metagraph_block: number | null;
+            /** @description Share of the miners' emission the subnet burned at the newest sample (MinerBurned), a fraction. */
+            miner_burned_fraction: number | null;
+            missing: components["schemas"]["ScreenMissing"][];
+            name: string | null;
+            /** @description TAO staked into the subnet less TAO unstaked from it over the window's whole hours. Stake moved between keys within the subnet cancels out. */
+            net_flow_tao: number | null;
+            netuid: number;
+            /** @description Times the owner account changed within this registration during the window, or since the registration if that is later. */
+            owner_changes: number | null;
+            owner_coldkey: string;
+            /** @description Alpha accrued to the subnet owner's cut over the window, the change in SubnetOwnerCutAccrued. */
+            owner_cut_alpha: number | null;
+            /** @description Emission of UIDs registered to the owner account over every UID's in the newest metagraph, a fraction. It does not say what the owner keeps. */
+            owner_emission_share: number | null;
+            /** @description TAO in the pool at the newest sample. */
+            pool_tao: number | null;
+            /** @description Change in the alpha spot price in TAO over the window, a fraction. */
+            price_return_tao: number | null;
+            /** @description price_return_tao compounded with the change in USD per TAO, a fraction. */
+            price_return_usd: number | null;
+            /** @description Block of the netuid's current registration. A netuid can be reused, and figures never cross into an earlier one. */
+            registered_at_block: number;
+            /** @description Blocks since this netuid's current registration over 7,200. */
+            registration_age_days: number | null;
+            sampled_from: string | null;
+            /** @description Pool sample the window's market figures start at. */
+            sampled_from_block: number | null;
+            symbol: string | null;
+            /** @description The subnet's TAO emission a block at the newest sample, times 7,200 blocks. */
+            tao_emission_per_day: number | null;
+            /** @description The subnet's TAO emission at the newest sample, pool injection and chain buys together, over every listed subnet's, a fraction. */
+            tao_emission_share: number | null;
+            /** @description Largest permitted validator's share of the permitted voting weight, a fraction. */
+            top_validator_share: number | null;
+            /** @description volume_tao over the TAO in the pool now, a ratio. */
+            turnover: number | null;
+            /** @description Herfindahl index of the permitted validators' voting weight, 1 for a single holder. */
+            validator_hhi: number | null;
+            /** @description validator_hhi less its value at the start of the window, each over the validators permitted then. */
+            validator_hhi_change: number | null;
+            /** @description UIDs with a validator permit in the newest metagraph epoch. */
+            validators: number | null;
+            /** @description Population standard deviation of daily alpha price changes in TAO, not annualized, a fraction. */
+            volatility: number | null;
+            /** @description TAO swapped through the pool over the window, the change in the chain's SubnetVolume. The chain's own buys are in it. Stake moved within the subnet is not. */
+            volume_tao: number | null;
+        };
+        /** @description One applied filter and what it alone matches. */
+        ScreenFilter: {
+            matched: number;
+            metric: string;
+            /** @enum {string} */
+            op: "gt" | "gte" | "lt" | "lte";
+            /** @description Subnets this filter excludes because the metric is null. */
+            unmeasured: number;
+            value: number;
+        };
+        /** @description Why a subnet's metrics are null, one entry per reason. */
+        ScreenMissing: {
+            metrics: string[];
+            reason: string;
+        };
         SearchArtifact: {
             contract_version?: string;
             document_count: number;
@@ -18622,6 +18763,41 @@ export interface components {
                 version?: string;
             };
             subnets: components["schemas"]["SubnetIndexEntry"][];
+        };
+        /** @description Active Finney subnets matching the filters. A null metric matches no filter and sorts last in both directions. Ties are in netuid order. */
+        SubnetScreenerArtifact: {
+            captured_at: string | null;
+            /** @description Subnets on this page. */
+            count: number | null;
+            /** @description Block the deregistration order and immunity were read at. */
+            deregistration_block: number | null;
+            exit_tao: number;
+            filters: components["schemas"]["ScreenFilter"][];
+            /** @description Start of the whole hours net_flow_tao sums. */
+            flow_from: string | null;
+            /** @description End of the whole hours net_flow_tao sums. */
+            flow_until: string | null;
+            /** @description When the last endpoint probe finished. */
+            health_observed_at: string | null;
+            limit: number;
+            /** @description Every active non-root registration, before any filter. */
+            network_count: number | null;
+            next_cursor: string | null;
+            /** @description Newest pool sample. Null when the read is unavailable. */
+            observed_block: number | null;
+            /** @enum {string} */
+            order: "asc" | "desc";
+            /** @description When the registry rows behind names and repository activity were built. */
+            registry_generated_at: string | null;
+            schema_version: number;
+            /** @enum {string} */
+            sort: "netuid" | "alpha_price_tao" | "price_return_tao" | "price_return_usd" | "max_drawdown" | "volatility" | "downside_deviation" | "delegation_alpha_return" | "delegation_tao_return" | "delegation_usd_return" | "delegation_coverage" | "net_flow_tao" | "flow_acceleration_tao" | "volume_tao" | "turnover" | "pool_tao" | "exit_price_impact" | "exit_cost" | "tao_emission_share" | "tao_emission_per_day" | "alpha_supply_growth" | "alpha_burned" | "alpha_recycled" | "miner_burned_fraction" | "owner_cut_alpha" | "owner_emission_share" | "validators" | "validator_hhi" | "validator_hhi_change" | "top_validator_share" | "registration_age_days" | "owner_changes" | "deregistration_rank" | "immunity_days_left" | "days_since_push" | "commits_13w" | "endpoints_probed" | "endpoints_ok_share";
+            subnets: components["schemas"]["ScreenedSubnet"][];
+            /** @description Subnets matching every filter, across all pages. */
+            total: number | null;
+            /** @enum {string} */
+            window: "1d" | "7d" | "30d" | "90d";
+            window_days: number;
         };
         /** @description One on-chain service binding: the hotkey, the URL it published, and the capture stamp. */
         SubnetService: {
@@ -41362,6 +41538,230 @@ export interface operations {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetPriceShareCompositionArtifact"];
                     };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    chainSubnetScreener: {
+        parameters: {
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "1d" | "7d" | "30d" | "90d";
+                /** @description Size of the exit that exit_price_impact and exit_cost price, in TAO at spot. Defaults to 100. */
+                exit_tao?: number;
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                netuids?: string;
+                /** @description Up to 12 comma-separated conditions, all of which must hold, each metric:op:value with op one of gt, gte, lt or lte. The metrics are the sort columns other than netuid. Fractions are fractions, 0.05 for 5%. */
+                filter?: string;
+                /** @description Column to rank the result by; pair with `order` for direction. Options are per-tool; see this parameter's enum. Defaults to tao_emission_share. */
+                sort?: "netuid" | "alpha_price_tao" | "price_return_tao" | "price_return_usd" | "max_drawdown" | "volatility" | "downside_deviation" | "delegation_alpha_return" | "delegation_tao_return" | "delegation_usd_return" | "delegation_coverage" | "net_flow_tao" | "flow_acceleration_tao" | "volume_tao" | "turnover" | "pool_tao" | "exit_price_impact" | "exit_cost" | "tao_emission_share" | "tao_emission_per_day" | "alpha_supply_growth" | "alpha_burned" | "alpha_recycled" | "miner_burned_fraction" | "owner_cut_alpha" | "owner_emission_share" | "validators" | "validator_hhi" | "validator_hhi_change" | "top_validator_share" | "registration_age_days" | "owner_changes" | "deregistration_rank" | "immunity_days_left" | "days_since_push" | "commits_13w" | "endpoints_probed" | "endpoints_ok_share";
+                /** @description Sort direction for the chosen sort key: `asc` smallest-first, `desc` largest-first. Defaults to desc. */
+                order?: "asc" | "desc";
+                /** @description Maximum number of rows to return in one page (at most 256). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 25. */
+                limit?: number;
+                /** @description Pass next_cursor verbatim with the same window, filters, sort and order. */
+                cursor?: string;
+                /** @description Response format override. Use `csv` to download the route rows as text/csv; `json` keeps the default response envelope. */
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope, or route rows as text/csv when CSV is requested. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "count": 1,
+                     *         "deregistration_block": 5000000,
+                     *         "exit_tao": 0.5,
+                     *         "filters": [
+                     *           {
+                     *             "matched": 1,
+                     *             "metric": "example",
+                     *             "op": "gt",
+                     *             "unmeasured": 1,
+                     *             "value": 0.5
+                     *           }
+                     *         ],
+                     *         "flow_from": "example",
+                     *         "flow_until": "example",
+                     *         "health_observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "limit": 1,
+                     *         "network_count": 1,
+                     *         "next_cursor": "example",
+                     *         "observed_block": 5000000,
+                     *         "order": "asc",
+                     *         "registry_generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "schema_version": 1,
+                     *         "sort": "netuid",
+                     *         "subnets": [
+                     *           {
+                     *             "alpha_burned": 0.5,
+                     *             "alpha_price_tao": 0.5,
+                     *             "alpha_recycled": 0.5,
+                     *             "alpha_supply_growth": 0.5,
+                     *             "commits_13w": 0.5,
+                     *             "comparison": [
+                     *               {
+                     *                 "delegation_alpha_return": 0.5,
+                     *                 "delegation_tao_return": 0.5,
+                     *                 "price_return_tao": 0.5,
+                     *                 "window": "1d"
+                     *               }
+                     *             ],
+                     *             "days_since_push": 0.5,
+                     *             "delegation_alpha_return": 0.5,
+                     *             "delegation_coverage": 0.5,
+                     *             "delegation_from_block": 5000000,
+                     *             "delegation_tao_return": 0.5,
+                     *             "delegation_to_block": 5000000,
+                     *             "delegation_usd_return": 0.5,
+                     *             "deregistration_rank": 0.5,
+                     *             "downside_deviation": 0.5,
+                     *             "endpoints_checked_at": "https://api.metagraph.sh/example",
+                     *             "endpoints_ok_share": 0.5,
+                     *             "endpoints_probed": 0.5,
+                     *             "exit_cost": 0.5,
+                     *             "exit_price_impact": 0.5,
+                     *             "flow_acceleration_tao": 0.5,
+                     *             "immunity_days_left": 0.5,
+                     *             "last_push_at": "2026-06-01T00:00:00.000Z",
+                     *             "max_drawdown": 0.5,
+                     *             "metagraph_block": 5000000,
+                     *             "miner_burned_fraction": 0.5,
+                     *             "missing": [
+                     *               {
+                     *                 "metrics": [
+                     *                   "example"
+                     *                 ],
+                     *                 "reason": "example"
+                     *               }
+                     *             ],
+                     *             "name": "Example Subnet",
+                     *             "net_flow_tao": 0.5,
+                     *             "netuid": 7,
+                     *             "owner_changes": 0.5,
+                     *             "owner_coldkey": "example",
+                     *             "owner_cut_alpha": 0.5,
+                     *             "owner_emission_share": 0.5,
+                     *             "pool_tao": 0.5,
+                     *             "price_return_tao": 0.5,
+                     *             "price_return_usd": 0.5,
+                     *             "registered_at_block": 5000000,
+                     *             "registration_age_days": 0.5,
+                     *             "sampled_from": "example",
+                     *             "sampled_from_block": 5000000,
+                     *             "symbol": "example",
+                     *             "tao_emission_per_day": 0.5,
+                     *             "tao_emission_share": 0.5,
+                     *             "top_validator_share": 0.5,
+                     *             "turnover": 0.5,
+                     *             "validator_hhi": 0.5,
+                     *             "validator_hhi_change": 0.5,
+                     *             "validators": 0.5,
+                     *             "volatility": 0.5,
+                     *             "volume_tao": 0.5
+                     *           }
+                     *         ],
+                     *         "total": 1,
+                     *         "window": "1d",
+                     *         "window_days": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetScreenerArtifact"];
+                    };
+                    /**
+                     * @example netuid,name,symbol,registered_at_block,owner_coldkey,sampled_from_block,sampled_from,delegation_from_block,delegation_to_block,metagraph_block,last_push_at,endpoints_checked_at,alpha_price_tao,price_return_tao,price_return_usd,max_drawdown,volatility,downside_deviation,delegation_alpha_return,delegation_tao_return,delegation_usd_return,delegation_coverage,net_flow_tao,flow_acceleration_tao,volume_tao,turnover,pool_tao,exit_price_impact,exit_cost,tao_emission_share,tao_emission_per_day,alpha_supply_growth,alpha_burned,alpha_recycled,miner_burned_fraction,owner_cut_alpha,owner_emission_share,validators,validator_hhi,validator_hhi_change,top_validator_share,registration_age_days,owner_changes,deregistration_rank,immunity_days_left,days_since_push,commits_13w,endpoints_probed,endpoints_ok_share,missing
+                     *     7,Sample,,9500000,5Coldkey_sample,,,,,,,,0.0125,,,,,,,,,,,,,,3120.5,,,,,,,,,,,,,,,,,,,,,,,"[{""reason"":""registered_after_window_start"",""metrics"":[""price_return_tao""]}]"
+                     */
+                    "text/csv": string;
                 };
             };
             /** @description ETag matched and the cached response is still valid. */

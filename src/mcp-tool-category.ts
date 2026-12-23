@@ -297,6 +297,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["query_graphql", "registry"],
   ["registry_summary", "registry"],
   ["run_saved_query", "registry"],
+  ["screen_subnets", "subnets"],
   ["search_subnets", "subnets"],
   ["search_tools", "discovery"],
   ["semantic_search", "registry"],

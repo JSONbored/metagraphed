@@ -55,6 +55,7 @@ export function routeLoadingArchetype(pathname: string): RouteLoadingArchetype {
 
   if (path === "/") return "landing";
   if (/^\/blocks\/[^/]+$/.test(path)) return "block";
+  if (path === "/subnets/screener") return "directory";
   if (
     /^\/(subnets|validators|accounts|providers|extrinsics)\/[^/]+$/.test(path) ||
     /^\/events\/[^/]+\/[^/]+$/.test(path)

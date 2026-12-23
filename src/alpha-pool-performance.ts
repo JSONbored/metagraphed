@@ -52,14 +52,7 @@ export function compound(left: number | null, right: number | null) {
 
 // Ordered oldest to newest. Require every daily target and at least two
 // returns. No interpolation or annualization. Downside uses a zero hurdle.
-function dailyRisk(series: PoolSample[]) {
-  const returns = series.slice(1).map((end, i) => {
-    const start = series[i]!;
-    return compound(
-      growth(start, end),
-      priceChange(start.rao_per_alpha, end.rao_per_alpha),
-    )!;
-  });
+export function dailyRisk(returns: readonly number[]) {
   let peak = 1;
   let value = 1;
   let drawdown = 0;
@@ -68,7 +61,7 @@ function dailyRisk(series: PoolSample[]) {
     peak = Math.max(peak, value);
     drawdown = Math.min(drawdown, value / peak - 1);
   }
-  const mean = (values: number[]) =>
+  const mean = (values: readonly number[]) =>
     values.reduce((total, x) => total + x, 0) / values.length;
   const average = mean(returns);
   return {
@@ -134,7 +127,17 @@ export function poolPerformance(
       tao_usd_return: start.days_ago === days ? usd : null,
       usd_return: total,
       excess_usd_return: total === null ? null : total - usd!,
-      daily_tao_risk: complete ? dailyRisk(series) : null,
+      daily_tao_risk: complete
+        ? dailyRisk(
+            series.slice(1).map((next, i) => {
+              const last = series[i]!;
+              return compound(
+                growth(last, next),
+                priceChange(last.rao_per_alpha, next.rao_per_alpha),
+              )!;
+            }),
+          )
+        : null,
       reasons,
     };
   });
