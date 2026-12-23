@@ -268,7 +268,7 @@ describe("the account events an older decoder passed by", () => {
     row: { hotkey: ss58(hotkey), ...row },
     posted: false,
   });
-  const BASE = 4_920_346;
+  const BASE = 4_920_345;
   const stakes: Block[] = [
     // The call's own hotkey: its signer is the coldkey.
     {
@@ -315,6 +315,23 @@ describe("the account events an older decoder passed by", () => {
       success: false,
       events: [early("StakeAdded", 3, 9, { amount_tao: "0.000000009" })],
     },
+    // A proxied call: its signer is the delegate, not the staking coldkey.
+    {
+      signer: 6,
+      call: "proxy",
+      callArgs: [
+        { name: "real", type: "AccountId32", value: raw(1) },
+        {
+          name: "call",
+          type: "RuntimeCall",
+          value: {
+            name: "SubtensorModule",
+            values: [{ name: "add_stake", values: { hotkey: raw(3) } }],
+          },
+        },
+      ],
+      events: [early("StakeAdded", 3, 6, { amount_tao: "0.000000006" })],
+    },
     // 4,920,351 on: five fields, which every decoder read.
     {
       events: [
@@ -336,9 +353,9 @@ describe("the account events an older decoder passed by", () => {
   test("early stake events name their hotkey, and a coldkey only where the call proves it", async () => {
     const { db } = await refilled(BASE, stakes, 2);
     assert.deepEqual(await progress(db), {
-      last_block: BASE + 5,
+      last_block: BASE + 6,
       pending_through: BASE - 1,
-      added: 5,
+      added: 6,
       attributed: 0,
       unread: 0,
     });

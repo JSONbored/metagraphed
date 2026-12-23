@@ -188,14 +188,20 @@ async function readGainHistory(
     )
   )
     return { unavailable: "keys_were_swapped" };
-  const stakes = groups.filter((group) =>
-    (STAKE_KINDS as readonly string[]).includes(String(group.event_kind)),
+  const isStake = (group: (typeof groups)[number]) =>
+    (STAKE_KINDS as readonly string[]).includes(String(group.event_kind));
+  // Before subnet pools (block 4,920,351) a stake event names no subnet and
+  // buys no alpha, so it is no part of any gain: it neither counts toward the
+  // bounds nor moves the read's first block.
+  const dated = groups.filter(
+    (group) => !(isStake(group) && group.netuid === null),
   );
+  const stakes = dated.filter(isStake);
   const count = (rows: typeof groups) =>
     rows.reduce((sum, group) => sum + group.event_count, 0);
   if (
     count(stakes) > PERFORMANCE_GAIN_EVENTS ||
-    count(groups) > PERFORMANCE_GAIN_ACCOUNT_EVENTS
+    count(dated) > PERFORMANCE_GAIN_ACCOUNT_EVENTS
   )
     return { unavailable: "too_many_stake_events" };
   if (stakes.length === 0) return { unavailable: null, events: [] };
