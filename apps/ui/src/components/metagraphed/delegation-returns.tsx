@@ -172,20 +172,20 @@ function Comparison({ subject }: { subject: ReturnsSubject }) {
             </p>
           ) : null}
           <DefinitionsProvider definitions={DEFINED}>
-          <DataTable
-            rows={data?.returns ?? []}
-            columns={[byValidator ? VALIDATOR : SUBNET, ...COLUMNS]}
-            rowKey={(row) => `${row.netuid}-${row.hotkey}`}
-            caption={caption}
-            loading={query.isPending}
-            empty="No pool is recorded here."
-            pageSize={25}
-            expand={(row) => <Inputs row={row} />}
-            link={RouterLink}
-            source="delegation-returns"
-            storageKey="delegation-returns-columns"
-            mobile="cards"
-          />
+            <DataTable
+              rows={data?.returns ?? []}
+              columns={[byValidator ? VALIDATOR : SUBNET, ...COLUMNS]}
+              rowKey={(row) => `${row.netuid}-${row.hotkey}`}
+              caption={caption}
+              loading={query.isPending}
+              empty="No pool is recorded here."
+              pageSize={25}
+              expand={(row) => <Inputs row={row} />}
+              link={RouterLink}
+              source="delegation-returns"
+              storageKey="delegation-returns-columns"
+              mobile="cards"
+            />
           </DefinitionsProvider>
           <p className="text-11 text-ink-muted">
             A fixed number of pool shares at spot prices, after validator take. Exit fees, slippage
