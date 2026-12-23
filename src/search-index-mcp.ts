@@ -202,7 +202,7 @@ export const LIST_SEARCH_INDEX_INSTRUCTIONS =
 
 export const LIST_SEARCH_INDEX_MCP_TOOL = {
   name: "list_search_index",
-  title: "List search index documents",
+  title: "List slim search entries (titles and slugs)",
   description:
     "Fetch slim search-index documents from the registry: subnet/provider " +
     "entries with title, slug, kind, and netuid without the heavy per-document " +

@@ -168,6 +168,17 @@ export async function chainDetailHead(env: unknown): Promise<number | null> {
   return (await chainDetailCoverage(env))?.head ?? null;
 }
 
+/** The newest block header the chain core holds, or null when unreadable. */
+export async function newestIndexedHeader(
+  env: unknown,
+): Promise<number | null> {
+  const headers = await read(env, {
+    sql: CHAIN_CORE_DETAIL.head,
+    params: [CORE_NETWORK],
+  });
+  return safeBlockNumber(headers?.[0]?.head);
+}
+
 /** Resolve a block reference separately from its detail coverage. */
 async function resolveHotRef(
   env: unknown,
@@ -186,11 +197,7 @@ async function resolveHotRef(
     // A height beyond the last indexed header is an unknown ref for now.
     // Preserve the gap on either failed read or an empty header store.
     if (rows?.length === 0) {
-      const headers = await read(env, {
-        sql: CHAIN_CORE_DETAIL.head,
-        params: [CORE_NETWORK],
-      });
-      const head = safeBlockNumber(headers?.[0]?.head);
+      const head = await newestIndexedHeader(env);
       if (head !== null && asNumber > head) return null;
     }
     return { height: asNumber, covered: Boolean(rows?.length) };
@@ -1052,6 +1059,14 @@ export async function answerExtrinsicDetail(
   if (network !== DEFAULT_CHAIN_NETWORK) return { kind: "miss" };
   const hot = await loadExtrinsicHotTier(env, ref);
   return hot ? { kind: "answer", data: hot } : { kind: "miss" };
+}
+
+/** For a height above every indexed header: not a gap, no such block yet. */
+export function unknownBlockMessage(block: number, head: number): string {
+  return (
+    `Block ${block} is not indexed. The newest indexed block is ${head}, so ` +
+    "it has not been produced yet or has only just been."
+  );
 }
 
 /** The one message every declining route emits, so a client sees a single

@@ -172,6 +172,7 @@ describe("REST drill-down above the decode seam", () => {
       assert.equal(future.status, 200);
       const body = await json(future);
       assert.equal(body.data.block_number, null);
+      assert.equal(body.meta.found, false);
       assert.deepEqual(body.data[path], []);
       const lagging = await handleRequest(
         req(`/api/v1/blocks/${RECENT}/${path}`),
@@ -180,6 +181,34 @@ describe("REST drill-down above the decode seam", () => {
       );
       assert.equal(lagging.status, 503);
     }
+  });
+
+  test("raw events of a height above every header are a 404, not a gap", async () => {
+    const env = envWith({ covered: [RECENT - 1], headerHead: RECENT });
+    const read = (height: number, target = env) =>
+      handleRequest(
+        req(`/api/v1/blocks/${height}/chain-events`),
+        target,
+        {} as never,
+      );
+    const future = await read(RECENT + 1);
+    assert.equal(future.status, 404);
+    const body = await json(future);
+    assert.equal(body.error.code, "block_not_found");
+    assert.equal(body.meta.newest_block, RECENT);
+    // Its header is indexed, so its missing events are a gap.
+    assert.equal((await read(RECENT)).status, 503);
+    // An unreadable head certifies nothing.
+    const unread = envWith({ covered: [RECENT - 1] });
+    assert.equal((await read(RECENT + 1, unread)).status, 503);
+
+    const tool = MCP_TOOLS.find((t) => t.name === "get_block_chain_events")!;
+    await assert.rejects(
+      async () => tool.handler({ block_number: RECENT + 1 }, { env } as never),
+      (error: { code?: string; message?: string }) =>
+        error.code === "not_found" &&
+        String(error.message).includes(`newest indexed block is ${RECENT}`),
+    );
   });
 
   test("a GAP declines with a typed 503 naming both boundaries", async () => {

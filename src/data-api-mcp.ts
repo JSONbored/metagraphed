@@ -11,7 +11,10 @@
 // What still goes through DATA_API here is everything backed by D1 (user state,
 // the neurons families); that binding is alive, just not for chain events.
 
-import { chainDetailGapMessage } from "./chain-core-detail.ts";
+import {
+  chainDetailGapMessage,
+  unknownBlockMessage,
+} from "./chain-core-detail.ts";
 import { ANONYMOUS_CLIENT_KEY } from "../workers/config.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { hotTierBlockChainEvents } from "./chain-events-degraded.ts";
@@ -193,6 +196,8 @@ export async function loadBlockChainEvents(
   );
   if (answer?.kind === "gap")
     throwToolError("block_detail_unavailable", chainDetailGapMessage(answer));
+  if (answer?.kind === "unknown")
+    throwToolError("not_found", unknownBlockMessage(answer.block, answer.head));
   // A MISS is not an empty block. Neither tier covers this height -- above the
   // chain head, below the decoded floor, or the store is unreachable -- and
   // saying so is what the DATA_API leg's 503 used to say. Returning

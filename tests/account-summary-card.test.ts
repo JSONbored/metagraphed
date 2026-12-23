@@ -236,6 +236,7 @@ describe("answerAccountSummary", () => {
         netuid: 46,
         uid: 232,
         stake_tao: 54085.698671464,
+        voting_weight: 54085.698671464,
         validator_permit: true,
         active: true,
       },

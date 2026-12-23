@@ -543,7 +543,8 @@ describe("chain/axon-removals edge cache", () => {
       0,
     );
     await Promise.all(waits);
-    assert.equal(store.size, 1);
+    // The entry, and the copy kept to be served stale while it is rebuilt.
+    assert.equal(store.size, 2);
     const cached = await call();
     assert.equal(cached.status, 200);
     assert.equal(

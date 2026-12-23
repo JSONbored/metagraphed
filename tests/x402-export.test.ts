@@ -5,7 +5,10 @@ import { createX402Fixture } from "./x402-fixtures.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { handleRequest } from "../workers/api.ts";
 import { x402PriceFor, x402RequiresPayment } from "../src/x402.ts";
-import { routeCost } from "../src/route-cost-weights.ts";
+import {
+  ANONYMOUS_EXPORT_MINUTE_COST,
+  routeCost,
+} from "../src/route-cost-weights.ts";
 import {
   EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
   EXPORT_CHAIN_EVENTS_LIMIT_MAX,
@@ -67,7 +70,9 @@ describe("anonymous export", () => {
       assert.equal(res.headers.get("payment-required"), null);
       assert.equal(res.headers.get("payment-response"), null);
       assert.ok(Array.isArray((await jsonBody(res)).data.events));
-      assert.deepEqual(inputs, [{ key: `data:${CLIENT_IP}`, cost: 60 }]);
+      assert.deepEqual(inputs, [
+        { key: `data:${CLIENT_IP}`, cost: ANONYMOUS_EXPORT_MINUTE_COST },
+      ]);
       expectNoFacilitator();
     },
   );
@@ -87,7 +92,9 @@ describe("anonymous export", () => {
     );
     assert.equal(res.status, 429);
     assert.equal((await jsonBody(res)).error.code, "data_rate_limited");
-    assert.deepEqual(calls, [{ key: `data:${CLIENT_IP}`, cost: 60 }]);
+    assert.deepEqual(calls, [
+      { key: `data:${CLIENT_IP}`, cost: ANONYMOUS_EXPORT_MINUTE_COST },
+    ]);
     expectNoFacilitator();
   });
 

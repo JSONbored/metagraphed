@@ -181,7 +181,7 @@ export const LIST_SEARCH_INSTRUCTIONS =
 
 export const LIST_SEARCH_MCP_TOOL = {
   name: "list_search",
-  title: "List search documents",
+  title: "Search subnets, surfaces and providers by keyword",
   description:
     "Keyword-search the full registry search index: subnet, surface, and " +
     "provider documents with their per-document token blobs, mirroring " +

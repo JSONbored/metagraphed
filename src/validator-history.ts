@@ -169,6 +169,7 @@ function subnetScopedFields(r: Row): Row {
     // Legacy name for the scoped metagraph voting weight. Its independent
     // root/alpha principal legs are not available from this series.
     stake_alpha: stakeAlpha,
+    voting_weight: stakeAlpha,
     emission_alpha: emissionAlpha,
     validator_trust: toRateOrNull(r.validator_trust),
     consensus: toRateOrNull(r.consensus),

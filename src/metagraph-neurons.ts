@@ -490,6 +490,8 @@ export function formatNeuron(
     emission_tao:
       row.emission_tao == null ? null : round9NonNegative(row.emission_tao),
     stake_tao: row.stake_tao == null ? null : round9NonNegative(row.stake_tao),
+    voting_weight:
+      row.stake_tao == null ? null : round9NonNegative(row.stake_tao),
     registered_at_block:
       row.registered_at_block == null
         ? null
@@ -1035,6 +1037,7 @@ export function buildGlobalValidators(
       // Legacy field name: this is the observed subnet voting weight, not
       // independent native-alpha principal and never an investment denominator.
       stake_alpha: round9OrNull(stake),
+      voting_weight: round9OrNull(stake),
       emission_alpha: round9NonNegative(emission),
       validator_trust: round(trust),
     });
@@ -1327,13 +1330,16 @@ export function buildValidatorDetail(
     // metagraph's voting weight, not an independently measured alpha position.
     const {
       stake_tao: _rowStake,
+      voting_weight: _votingWeight,
       emission_tao: rowEmission,
       ...rest
     } = neuron as Record<string, unknown>;
+    const votingWeight = round9OrNull(nonNegativeCellOrNull(row?.stake_tao));
     subnets.push({
       netuid,
       ...rest,
-      stake_alpha: round9OrNull(nonNegativeCellOrNull(row?.stake_tao)),
+      stake_alpha: votingWeight,
+      voting_weight: votingWeight,
       emission_alpha: rowEmission ?? null,
     });
   }

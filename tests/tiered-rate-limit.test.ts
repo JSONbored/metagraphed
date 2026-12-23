@@ -108,6 +108,42 @@ describe("applyTieredRateLimit", () => {
     assert.deepEqual(calls, [{ key: "test:203.0.113.9" }]);
   });
 
+  test("an anonymous debit can differ from a key's (#14231)", async () => {
+    const calls: unknown[] = [];
+    const limiter = {
+      limit: async (args: unknown) => {
+        calls.push(args);
+        return { success: true };
+      },
+    };
+    const env = {
+      ...envWithKeyVerify(),
+      TEST_ANON_LIMITER: limiter,
+      TEST_KEYED_LIMITER: limiter,
+    } as unknown as Env;
+    const url = "https://api.metagraph.sh/api/v1/export/chain-events";
+    const headers = { "cf-connecting-ip": "203.0.113.9" };
+    const keyed = { ...headers, authorization: `Bearer ${VALID_KEY}` };
+    const debits = { minuteCostUnits: 60, anonymousMinuteCostUnits: 40 };
+    await applyTieredRateLimit(new Request(url, { headers }), env, CONFIG, {
+      ...debits,
+    });
+    await applyTieredRateLimit(
+      new Request(url, { headers: keyed }),
+      env,
+      CONFIG,
+      debits,
+    );
+    await applyTieredRateLimit(new Request(url, { headers }), env, CONFIG, {
+      minuteCostUnits: 60,
+    });
+    assert.deepEqual(calls, [
+      { key: "test:203.0.113.9", cost: 40 },
+      { key: "test:free:42", cost: 60 },
+      { key: "test:203.0.113.9", cost: 60 },
+    ]);
+  });
+
   test("a valid Authorization key -> keyed tier, keyed by accountId not IP", async () => {
     const calls: unknown[] = [];
     const env = {

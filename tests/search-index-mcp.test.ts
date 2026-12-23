@@ -384,6 +384,6 @@ describe("search-index-mcp", () => {
     assert.match(MCP_INSTRUCTIONS, /list_search_index/);
     const tool = MCP_TOOLS.find((t: Row) => t.name === "list_search_index");
     assert.ok(tool);
-    assert.equal(tool.title, "List search index documents");
+    assert.equal(tool.title, "List slim search entries (titles and slugs)");
   });
 });

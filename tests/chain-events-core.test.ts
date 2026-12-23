@@ -261,7 +261,7 @@ describe("stats and the block route read the same records", () => {
     });
   });
 
-  test("a block answers by height and by hash, and past the head is a gap", async () => {
+  test("a block answers by height and by hash, and past the head is no block", async () => {
     const route = (ref: string | number) =>
       hotTierBlockChainEvents(
         env as never,
@@ -271,7 +271,7 @@ describe("stats and the block route read the same records", () => {
     assert.equal(byHeight?.kind, "answer");
     assert.equal(byHeight?.kind === "answer" ? byHeight.data.count : null, 2);
     assert.deepEqual(await route(hash(10)), byHeight);
-    assert.equal((await route(HEAD + 1))?.kind, "gap");
+    assert.equal((await route(HEAD + 1))?.kind, "unknown");
   });
 });
 

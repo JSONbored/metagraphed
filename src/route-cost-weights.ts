@@ -80,6 +80,16 @@ export const ROUTE_COST_WEIGHTS: RouteCostFamily[] = [
   },
 ];
 
+/**
+ * What one export debits from an ANONYMOUS client's minute of data requests.
+ *
+ * The family's weight is that whole minute (60 of 60), so a client that had
+ * made any other data request in the last minute could never export. This still
+ * admits one export a minute, never two, and leaves room for ordinary reads
+ * beside it (#14231). Keys keep paying the full weight, on both budgets.
+ */
+export const ANONYMOUS_EXPORT_MINUTE_COST = 40;
+
 /** The cost family a pathname belongs to, and what one call against it spends. */
 export function routeCost(pathname: string): {
   family: string;

@@ -78,7 +78,7 @@ const NULL_BODY_STATUSES = new Set([204, 205, 304]);
  */
 export function withCacheStatus(
   response: Response,
-  status: "hit" | "miss",
+  status: "hit" | "miss" | "stale",
 ): Response {
   const headers = new Headers(response.headers);
   headers.set(X_METAGRAPH_CACHE_HEADER, status);

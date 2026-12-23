@@ -1411,6 +1411,8 @@ export async function handleChainStakeFlow(
       );
     },
     `${canonicalAnalyticsCacheRoute(url, { window: label, limit })}${csv ? "&format=csv" : ""}`,
+    null,
+    true,
   );
   return request.method === "HEAD"
     ? new Response(null, { status: response.status, headers: response.headers })
@@ -1977,6 +1979,8 @@ export async function handleChainAxonRemovals(
       );
     },
     `${canonicalAnalyticsCacheRoute(url, { window: label, limit })}${csv ? "&format=csv" : ""}`,
+    null,
+    true,
   );
   return request.method === "HEAD"
     ? new Response(null, { status: response.status, headers: response.headers })
@@ -2553,6 +2557,7 @@ export async function withEdgeCache(
   buildResponse: (cacheRequest: Request) => Response | Promise<Response>,
   cachePathAndSearch: string | null = null,
   resolveCacheStamp: ((env: Env) => Promise<string | null>) | null = null,
+  serveStale = false,
 ): Promise<Response> {
   return withStampedEdgeCache(
     request,
@@ -2563,5 +2568,6 @@ export async function withEdgeCache(
     cachePathAndSearch,
     resolveCacheStamp ??
       (async (source) => (await readHealthMetaKv(source))?.last_run_at ?? null),
+    serveStale,
   );
 }

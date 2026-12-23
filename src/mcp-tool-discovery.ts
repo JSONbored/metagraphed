@@ -118,27 +118,15 @@ export function searchToolsPageSizeForUrl(url: URL): SearchToolsPageSize {
 // Words that carry no capability. A question such as "what is the price of a
 // subnet" has two terms an agent means and five it does not; counting the five
 // made every natural-language query fail the all-terms test and return nothing.
-const FILLER_TERMS = new Set([
-  "a",
-  "an",
-  "and",
-  "are",
-  "for",
-  "how",
-  "in",
-  "is",
-  "me",
-  "my",
-  "of",
-  "on",
-  "or",
-  "the",
-  "to",
-  "what",
-  "which",
-  "who",
-  "with",
-]);
+const FILLER_TERMS = new Set(
+  (
+    "a about an and any are at be been being by can could did do does for from " +
+    "get getting give has have how i if in into is it its latest me much my " +
+    "need now of on or our please recent right s should show tell that the " +
+    "their there these this those to today us want was we were what when where " +
+    "which who whose why will with would you your"
+  ).split(" "),
+);
 
 // The catalog's own word for something callers name differently. Kept to the
 // cases where the caller's word appears in almost no tool at all.
@@ -151,8 +139,42 @@ const TERM_ALIASES: Readonly<Record<string, readonly string[]>> = {
   transactions: ["extrinsics"],
   funded: ["funding"],
   delegators: ["nominators"],
+  delegator: ["nominator"],
   version: ["runtime"],
+  mine: ["miner", "opportunities"],
+  mining: ["miner", "opportunities"],
+  validating: ["validator"],
+  staking: ["stake"],
+  staked: ["stake"],
+  staker: ["nominator"],
+  hold: ["balance", "portfolio", "holdings"],
+  holds: ["balance", "portfolio", "holdings"],
+  own: ["owner", "portfolio"],
+  owns: ["owner", "ownership"],
+  owned: ["owner", "ownership"],
+  earn: ["emission", "yield"],
+  earning: ["emission", "yield"],
+  earns: ["emission", "yield"],
+  register: ["registration", "registrations"],
+  registered: ["registration", "registrations"],
+  deregistered: ["deregistration", "deregistrations"],
+  api: ["surface", "surfaces", "apis"],
+  biggest: ["top"],
+  largest: ["top"],
+  best: ["top", "leaderboards"],
+  sent: ["transfer", "transfers"],
+  send: ["transfer", "transfers"],
+  changed: ["changelog", "changes"],
+  new: ["changelog", "changes"],
+  working: ["health"],
+  down: ["incident", "incidents", "health"],
+  risky: ["insider"],
+  risk: ["insider"],
 };
+
+// A subnet id, a block height or an address names the subject of the question,
+// not a capability, and no tool's text contains it.
+const SUBJECT_TERM = /^(?:\d+|0x[0-9a-f]+|sn\d+|5[1-9a-z]{46,47})$/;
 
 // The forms of one query term that count as a match: the term itself, its
 // catalog aliases, and its singular (tool names are singular: "subnets" must
@@ -168,8 +190,10 @@ export function searchTermForms(term: string): string[] {
 // The capability-bearing terms of a query. A query made only of filler keeps
 // its words: something typed is still better searched for than discarded.
 export function searchQueryTerms(query: string): string[] {
-  const words = query.split(/[\s_?!.,:;-]+/).filter(Boolean);
-  const meaningful = words.filter((word) => !FILLER_TERMS.has(word));
+  const words = query.split(/[\s_?!.,:;'\u2019"-]+/).filter(Boolean);
+  const meaningful = words.filter(
+    (word) => !FILLER_TERMS.has(word) && !SUBJECT_TERM.test(word),
+  );
   return meaningful.length ? meaningful : words;
 }
 
@@ -188,7 +212,6 @@ const TASK_VOCABULARY = new Map([
     "get_economics",
     "pool liquidity tax rate bps lending rates short long apr limits",
   ],
-  ["get_subnet_economics", "measured staker yield bps"],
   [
     "get_chain_tokenomics",
     "tao removal mode burn burned recycle recycled totals",
@@ -206,11 +229,28 @@ const TASK_VOCABULARY = new Map([
     "wallet open short long buy lending positions root collateral",
   ],
   ["get_account_funding", "wallet funded origin source"],
-  ["get_runtime", "runtime version block"],
+  ["get_runtime", "runtime version block chain"],
   ["get_extrinsic", "transaction receipt hash status"],
   ["get_account_balance_history", "wallet balance changes history"],
   ["get_validator_nominators", "validator delegators"],
   ["get_coverage", "indexed data coverage"],
+  ["get_account_balance", "wallet tao hold"],
+  ["get_account_portfolio", "wallet tao hold value stake"],
+  ["find_subnet_opportunities", "subnet mine miner best register"],
+  ["get_subnet_cost_to_participate", "register miner validator cost price"],
+  ["list_global_validators", "stake with best top apy"],
+  ["get_tao_usd", "price of tao in dollars"],
+  ["get_subnet_ohlc", "alpha price history candles chart"],
+  ["get_subnet_economics", "alpha price measured staker yield bps"],
+  ["get_deregistration_ranking", "deregistered next subnets risk pruning"],
+  ["how_do_i_call", "api example subnet"],
+  ["find_subnet_for_task", "api inference call"],
+  ["get_subnet_health", "api up working status"],
+  ["get_best_rpc_endpoint", "up working healthy"],
+  ["get_subnet_owner_links", "who owns related accounts"],
+  ["get_subnet_insider_score", "owner risk trust"],
+  ["list_schemas", "openapi spec swagger"],
+  ["get_feed", "changes changelog news network"],
 ]);
 
 function termScore(
@@ -309,14 +349,19 @@ function rankedMatches<
     })
     .filter((entry) => entry.matched > 0);
   const complete = scored.filter((entry) => entry.matched === terms.length);
-  // Every term when some tool has them all. Otherwise the closest tools: at
+  const named = scored.filter((entry) => entry.strong * 2 >= terms.length);
+  const strongest = (entries: typeof scored) =>
+    Math.max(0, ...entries.map((entry) => entry.strong));
+  // Every term when some tool has them all, unless those are passing mentions
+  // and another tool is named for more of it. Otherwise the closest tools: at
   // least half the terms, each in the name or title. A passing mention in a
   // description is too weak to stand in for a term the tool lacks -- two-letter
   // fragments occur in most descriptions, and a query for something the
   // catalog does not have must still come back empty.
-  const candidates = complete.length
-    ? complete
-    : scored.filter((entry) => entry.strong * 2 >= terms.length);
+  const candidates =
+    complete.length && strongest(complete) >= strongest(named)
+      ? complete
+      : named;
   return candidates
     .sort(
       (a, b) =>

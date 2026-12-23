@@ -4,7 +4,10 @@ import {
   type ChainNetworkId,
   DEFAULT_CHAIN_NETWORK,
 } from "../src/chain-network.ts";
-import { createRequestCounter } from "../src/request-counters.ts";
+import {
+  createRequestCounter,
+  withRequestCounters,
+} from "../src/request-counters.ts";
 import { ifNoneMatchSatisfied, withCacheStatus, withNoStore } from "./http.ts";
 import { contractVersion } from "./responses.ts";
 import { currentDataApiTierFallbackGeneration } from "./data-api-tier.ts";
@@ -12,9 +15,18 @@ import { currentOffsetCapDeclineGeneration } from "../src/cold-tier-offset.ts";
 import { currentIndexedHistoryFailureGeneration } from "../src/indexed-history-status.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 let DATA_API_TIER_FALLBACK_RESPONSES = new WeakSet<Response>();
+/** Entries being rebuilt, so a burst over one stale entry rebuilds it once. */
+let revalidating = new Set<string>();
 registerModuleStateReset("workers/edge-cache.ts", () => {
   DATA_API_TIER_FALLBACK_RESPONSES = new WeakSet();
+  revalidating = new Set();
 });
+
+/**
+ * How long an entry kept for `serveStale` lives: the 60 seconds a `short`
+ * response is fresh, plus the 300 its `stale-while-revalidate` allows.
+ */
+const STALE_ENTRY_SECONDS = 360;
 
 /**
  * The header a degraded response carries (#9110).
@@ -297,6 +309,48 @@ function storedCacheHeader(
   return undefined;
 }
 
+/**
+ * A stored entry as this caller should receive it, or null for one that cannot
+ * prove its handler's original policy. Rebuild such an entry rather than infer
+ * the policy from a profile or forward a rewritten TTL.
+ */
+function deliverStored(
+  request: Request,
+  stored: Response,
+  bodyless: boolean,
+  status: "hit" | "stale",
+): Response | null {
+  const cacheControl = storedCacheHeader(
+    stored.headers,
+    STORED_CACHE_CONTROL_HEADER,
+  );
+  const expires = storedCacheHeader(stored.headers, STORED_EXPIRES_HEADER);
+  if (cacheControl === undefined || expires === undefined) return null;
+  const headers = new Headers(stored.headers);
+  headers.delete(STORED_CACHE_CONTROL_HEADER);
+  headers.delete(STORED_EXPIRES_HEADER);
+  if (cacheControl === null) headers.delete("cache-control");
+  else headers.set("cache-control", cacheControl);
+  if (expires === null) headers.delete("expires");
+  else headers.set("expires", expires);
+  // Honour conditional requests against the cached body's weak ETag so
+  // polling agents still get a 304 on a warm cache (mirrors envelopeResponse).
+  if (ifNoneMatchSatisfied(request, stored.headers.get("etag") || "")) {
+    return withCacheStatus(
+      new Response(null, { status: 304, headers }),
+      status,
+    );
+  }
+  return withCacheStatus(
+    new Response(bodyless ? null : stored.body, {
+      status: stored.status,
+      statusText: stored.statusText,
+      headers,
+    }),
+    status,
+  );
+}
+
 export async function withStampedEdgeCache(
   request: Request,
   ctx: EdgeCacheCtx | undefined,
@@ -305,6 +359,13 @@ export async function withStampedEdgeCache(
   buildResponse: (cacheRequest: Request) => Response | Promise<Response>,
   cachePathAndSearch: string | null,
   resolveCacheStamp: (env: Env) => Promise<string | null>,
+  /**
+   * Answer an expired entry at once and rebuild it behind the response, for a
+   * read that takes seconds over a window that moves slowly. The response
+   * already allows `stale-while-revalidate=300`; this holds the origin to it.
+   * "rebuilding" is that rebuild's own call, which must not answer stale.
+   */
+  serveStale: boolean | "rebuilding" = false,
 ): Promise<Response> {
   const isHead = request.method === "HEAD";
   const checkedCatalog = new URL(request.url).searchParams.has("page_snapshot");
@@ -333,6 +394,7 @@ export async function withStampedEdgeCache(
     stamp = await resolveCacheStamp(env);
   }
   let cacheKey = null;
+  let staleKey: Request | null = null;
   if (cache && stamp) {
     const url = new URL(cacheRequest.url);
     const cacheRoute = cachePathAndSearch ?? `${url.pathname}${url.search}`;
@@ -347,40 +409,47 @@ export async function withStampedEdgeCache(
       { headers: { accept: cacheRequest.headers.get("accept") ?? "" } },
     );
     const hit = await cache.match(cacheKey);
-    if (hit) {
-      const cacheControl = storedCacheHeader(
-        hit.headers,
-        STORED_CACHE_CONTROL_HEADER,
+    const fresh = hit && deliverStored(request, hit, normalizesHead, "hit");
+    if (fresh) return fresh;
+    if (serveStale) {
+      staleKey = new Request(
+        `https://edge-cache.metagraph.sh/latest/${encodeURIComponent(
+          contractVersion(env),
+        )}/${keyParts}${cacheRoute}`,
+        { headers: { accept: cacheRequest.headers.get("accept") ?? "" } },
       );
-      const expires = storedCacheHeader(hit.headers, STORED_EXPIRES_HEADER);
-      // Older entries cannot prove the handler's original policy. Rebuild
-      // rather than infer it from a profile or forward a rewritten TTL.
-      if (cacheControl !== undefined && expires !== undefined) {
-        const headers = new Headers(hit.headers);
-        headers.delete(STORED_CACHE_CONTROL_HEADER);
-        headers.delete(STORED_EXPIRES_HEADER);
-        if (cacheControl === null) headers.delete("cache-control");
-        else headers.set("cache-control", cacheControl);
-        if (expires === null) headers.delete("expires");
-        else headers.set("expires", expires);
-        // Honour conditional requests against the cached body's weak ETag so
-        // polling agents still get a 304 on a warm cache (mirrors envelopeResponse).
-        if (ifNoneMatchSatisfied(request, hit.headers.get("etag") || "")) {
-          return withCacheStatus(
-            new Response(null, { status: 304, headers }),
-            "hit",
-          );
-        }
-        return withCacheStatus(
-          new Response(normalizesHead ? null : hit.body, {
-            status: hit.status,
-            statusText: hit.statusText,
-            headers,
-          }),
-          "hit",
-        );
-      }
     }
+  }
+  if (cache && staleKey && ctx?.waitUntil && serveStale === true) {
+    const { url } = staleKey;
+    const kept = await cache.match(staleKey);
+    const stale = kept && deliverStored(request, kept, normalizesHead, "stale");
+    if (stale && !revalidating.has(url)) {
+      revalidating.add(url);
+      // Its own counters: a tier failing in here must not label the measured
+      // answer this caller is being given.
+      const rebuild = withRequestCounters(() =>
+        withStampedEdgeCache(
+          cacheRequest,
+          ctx,
+          env,
+          keyParts,
+          buildResponse,
+          cachePathAndSearch,
+          resolveCacheStamp,
+          "rebuilding",
+        ),
+      );
+      ctx.waitUntil(
+        rebuild
+          .then((response) => response.body?.cancel())
+          .catch((error: unknown) => {
+            console.error(`[edge-cache] ${keyParts} rebuild failed:`, error);
+          })
+          .finally(() => revalidating.delete(url)),
+      );
+    }
+    if (stale) return stale;
   }
   const before = degradedSnapshot();
   const built = await buildResponse(cacheRequest);
@@ -441,6 +510,15 @@ export async function withStampedEdgeCache(
       statusText: response.statusText,
       headers,
     });
+    // A stable empty is cacheable, but never worth preferring to a new read.
+    if (staleKey && !moved.unmeasured) {
+      const kept = new Response(stored.clone().body, stored);
+      kept.headers.set(
+        "cache-control",
+        `public, s-maxage=${STALE_ENTRY_SECONDS}`,
+      );
+      ctx.waitUntil(cache.put(staleKey, kept));
+    }
     ctx.waitUntil(cache.put(cacheKey, stored));
   }
   // Stamped AFTER the `cache.put` above, so the stored clone stays unlabelled.

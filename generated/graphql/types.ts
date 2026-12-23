@@ -958,6 +958,8 @@ export type AccountRegistration = {
   stake_tao?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
   validator_permit: Scalars['Boolean']['output'];
+  /** This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+  voting_weight?: Maybe<Scalars['Float']['output']>;
 };
 
 /** One subnet's slice of an account's registration footprint over the window. */
@@ -3433,6 +3435,8 @@ export type CompareValidatorsArtifactValidatorsSubnetContext = {
   uid: Scalars['Int']['output'];
   validator_permit: Scalars['Boolean']['output'];
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+  voting_weight?: Maybe<Scalars['Float']['output']>;
 };
 
 export type ComparedValidator = {
@@ -5162,6 +5166,8 @@ export type NeuronHistoryPoint = {
   uid: Scalars['Int']['output'];
   validator_permit: Scalars['Boolean']['output'];
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+  voting_weight?: Maybe<Scalars['Float']['output']>;
   /** The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
   weight_targets?: Maybe<Array<Scalars['Int']['output']>>;
   /** The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
@@ -5208,6 +5214,8 @@ export type NeuronState = {
   uid: Scalars['Int']['output'];
   validator_permit: Scalars['Boolean']['output'];
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+  voting_weight?: Maybe<Scalars['Float']['output']>;
   /** The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
   weight_targets?: Maybe<Array<Scalars['Int']['output']>>;
   /** The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
@@ -12032,6 +12040,8 @@ export type ValidatorHistoryPoint = {
   validator_permit?: Maybe<Scalars['Boolean']['output']>;
   /** Per-subnet facts, null unless the query scoped a netuid: a cross-subnet average of these is a number the chain never computes. */
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+  voting_weight?: Maybe<Scalars['Float']['output']>;
 };
 
 export type ValidatorList = {
@@ -12095,6 +12105,8 @@ export type ValidatorSubnet = {
   uid: Scalars['Int']['output'];
   validator_permit?: Maybe<Scalars['Boolean']['output']>;
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** This membership's metagraph voting weight in the subnet: alpha plus tao_weight times root, and TAO on root. The one name for the value other fields carry as stake_tao or stake_alpha. It is not a holding: do not price it or sum it across subnets. */
+  voting_weight?: Maybe<Scalars['Float']['output']>;
 };
 
 /** The commission picture across permit-holders. The sorted vector is published because the shape is the information: it is genuinely bimodal, with a cohort competing at or near zero against a median at the effective ceiling, and validators earning at both ends. */
@@ -14309,6 +14321,7 @@ export type AccountRegistrationResolvers<ContextType = GqlContext, ParentType ex
   stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  voting_weight?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type AccountRegistrationSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountRegistrationSubnet'] = ResolversParentTypes['AccountRegistrationSubnet']> = ResolversObject<{
@@ -16079,6 +16092,7 @@ export type CompareValidatorsArtifactValidatorsSubnetContextResolvers<ContextTyp
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  voting_weight?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type ComparedValidatorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ComparedValidator'] = ResolversParentTypes['ComparedValidator']> = ResolversObject<{
@@ -17347,6 +17361,7 @@ export type NeuronHistoryPointResolvers<ContextType = GqlContext, ParentType ext
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  voting_weight?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   weight_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   weights?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
@@ -17377,6 +17392,7 @@ export type NeuronStateResolvers<ContextType = GqlContext, ParentType extends Re
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  voting_weight?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   weight_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   weights?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
@@ -20925,6 +20941,7 @@ export type ValidatorHistoryPointResolvers<ContextType = GqlContext, ParentType 
   uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   validator_permit?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  voting_weight?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorList'] = ResolversParentTypes['ValidatorList']> = ResolversObject<{
@@ -20975,6 +20992,7 @@ export type ValidatorSubnetResolvers<ContextType = GqlContext, ParentType extend
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  voting_weight?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorTakeDistributionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorTakeDistribution'] = ResolversParentTypes['ValidatorTakeDistribution']> = ResolversObject<{
