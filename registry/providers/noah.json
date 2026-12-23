@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/Vora-Inc",
+  "id": "noah",
+  "kind": "subnet-team",
+  "name": "NOAH",
+  "public_notes": "Team behind SN82 NOAH.",
+  "schema_version": 1,
+  "website_url": "https://subnet82.com/"
+}
