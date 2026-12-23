@@ -3309,6 +3309,7 @@ async function handleAlertTriggerEvents(
   env: DataApiEnv,
   ctx: AppExecutionContext,
 ) {
+  const arrivedAt = Date.now();
   const configured = env.ALERT_TRIGGERS_INTERNAL_TOKEN;
   const kv = appKv(env);
   if (!configured || !kv?.get || !kv.put || !kv.delete) {
@@ -3339,6 +3340,8 @@ async function handleAlertTriggerEvents(
         store,
         await activeAlertTriggers(sql),
         dailyLimit,
+        Date.now,
+        arrivedAt,
       ),
     }),
   );

@@ -71,6 +71,10 @@ export interface NativeBackgroundOptions {
     Awaited<ReturnType<typeof createNativeChainFirehose>>,
     "runDueAlarm"
   >;
+  /** The account-event alerts (src/alert-events.ts), in the process that owns
+   * the alerter. A loop of their own: they read and send for longer than the
+   * chain alarm may wait, and need an invocation that lasts as long. */
+  alerts?: { sweepAccountEvents(): Promise<unknown> };
   /** `watch` judges the writer whose counters this process holds -- the
    * serving side's, since that is the process the proxy records into. */
   rpc: Pick<ReturnType<typeof createPgRpcUsageStore>, "flush" | "prune"> & {
@@ -101,6 +105,9 @@ export const NATIVE_LOOP_ROUTE_PREFIX = "native-loop:";
  * bounded, and a no-op entirely when no PostHog token is configured.
  */
 export const TELEMETRY_FLAG_MEMO_MS = 300_000;
+/** Claims are a minute apart whatever this is (workers/alerter-hub.ts); the
+ * turns between send what is left and what was refused. */
+export const ACCOUNT_EVENT_LOOP_INTERVAL_MS = 10_000;
 type TelemetryFlagsAccessor =
   () => Promise<NativeBackgroundTelemetryEvaluation>;
 type ResolvedFlagsAccessor = () => Promise<Record<string, boolean>>;
@@ -304,6 +311,13 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
         run: () => pruneRates(authBatch),
       },
     );
+  }
+  if (servingSide && options.alerts) {
+    loops.push({
+      name: "account-event-alerts",
+      interval: ACCOUNT_EVENT_LOOP_INTERVAL_MS,
+      run: method(options.alerts, "sweepAccountEvents"),
+    });
   }
   if (servingSide && options.warmAccounts) {
     loops.push({

@@ -13,11 +13,12 @@
 // AT MOST ONCE. A claim takes the saved height out of the store, reads, and
 // saves the new one before it returns anything to be sent. Two claims cannot
 // both hold it, and a process that dies holding it leaves none: the next claim
-// starts again at the head. Either way alerts are lost and never repeated.
+// starts again at the head, with the day's counts at nothing. Either way
+// alerts are lost and never repeated.
 //
 // WHOLE BLOCKS ONLY. A claim reads on from the height while each block is
 // stored with every event it declares. A missing or partly written block is
-// waited for until it is too old to alert on, then passed over and counted.
+// waited for up to ALERT_EVENT_GAP_WAIT_MS, then passed over and counted.
 // The index's coverage record does not say this: it starts again above a gap.
 import {
   AlertEventRecordSchema,
@@ -28,7 +29,6 @@ import {
 import {
   selectedAlertEventStore,
   type AlertEventFilter,
-  type AlertEventReach,
   type AlertEventRow,
   type AlertEventStore,
 } from "./alert-event-store.ts";
@@ -42,6 +42,10 @@ import type { AppKv } from "./app-kv-types.ts";
 import { consumeKvText } from "./app-kv.ts";
 
 export const ALERT_EVENT_MAX_AGE_MS = 10 * 60_000;
+/** How old a block that is not whole may grow before the alerts go on without
+ * it: less than ALERT_EVENT_MAX_AGE_MS by more than the time between two
+ * claims, so the whole blocks after it are not too old by then. */
+export const ALERT_EVENT_GAP_WAIT_MS = 8 * 60_000;
 /** The most rows one statement returns. */
 export const ALERT_EVENT_ROWS_MAX = 5_000;
 /** The most statements spent on one block that fills the first by itself. */
@@ -50,10 +54,15 @@ export const ALERT_EVENT_BLOCK_READS = 4;
 export const ALERT_EVENT_LIST_MAX = 20;
 /** The most blocks one claim reads: more than ALERT_EVENT_MAX_AGE_MS holds. */
 export const ALERT_EVENT_BLOCKS_MAX = 100;
-/** A claim slower than this is given up unsaved, before the evaluator stops
- * waiting for it (ACCOUNT_EVENT_READ_TIMEOUT_MS): saved after that, it would
- * be claimed and never sent. */
+/** A claim older than this, from its request's arrival, is given up unsaved
+ * before the evaluator stops waiting for it (ACCOUNT_EVENT_READ_TIMEOUT_MS):
+ * saved after that, it would be claimed and never sent. */
 export const ALERT_EVENT_CLAIM_MAX_MS = 8_000;
+/** The latest a claim that failed gives its height back. Another process that
+ * found none has begun at the head, and claims from there a minute later
+ * (ACCOUNT_EVENT_SWEEP_INTERVAL_MS): a height given back after that would be
+ * claimed from twice. */
+export const ALERT_EVENT_RESTORE_MAX_MS = 20_000;
 /** The most bytes of claims one answer carries, under what the evaluator
  * accepts (maxInternalResponseBytes, 2 MiB): a larger one is refused whole. */
 export const ALERT_EVENT_ANSWER_BYTES = 1_500_000;
@@ -166,31 +175,40 @@ export async function claimAccountEvents(
   alertRows: readonly AlertTriggerRow[],
   dailyLimit: number,
   now: () => number = Date.now,
+  startedAt = now(),
 ): Promise<DueAccountEvents[]> {
   // An evaluator that gave up waiting asks again while the first claim still
   // holds the height: this one would find none and start again at the head.
   if (claiming) return [];
   claiming = true;
   try {
-    const startedAt = now();
     const day = new Date(startedAt).toISOString().slice(0, 10);
     const store = selectedAlertEventStore(env);
     if (!store) throw new Error("no account-event store is bound");
-    const reach = await store.reach(startedAt - ALERT_EVENT_MAX_AGE_MS);
-    if (!reach) return [];
     const held = await takeRecord(kv);
     if (!held) {
-      // The first claim: alerts begin with the next block.
-      await writeRecord(kv, { through: reach.head, day, sent: {} });
+      // The first claim: alerts begin with the next block. The head is read
+      // after the record was looked for, so it is past any height another
+      // process has claimed.
+      const reach = await store.reach(startedAt);
+      if (reach) await writeRecord(kv, { through: reach.head, day, sent: {} });
       return [];
     }
     let claimed: { record: AlertEventRecord; due: DueAccountEvents[] };
     try {
-      claimed = await readClaim(store, reach, held, alertRows, dailyLimit, day);
+      claimed = await readClaim(
+        store,
+        held,
+        alertRows,
+        dailyLimit,
+        day,
+        startedAt,
+      );
       if (now() - startedAt > ALERT_EVENT_CLAIM_MAX_MS)
         throw new Error("the account-event claim took too long");
     } catch (error) {
-      await writeRecord(kv, held);
+      if (now() - startedAt <= ALERT_EVENT_RESTORE_MAX_MS)
+        await writeRecord(kv, held);
       throw error;
     }
     await writeRecord(kv, claimed.record);
@@ -202,22 +220,25 @@ export async function claimAccountEvents(
 
 async function readClaim(
   store: AlertEventStore,
-  { head, fresh }: AlertEventReach,
   held: AlertEventRecord,
   alertRows: readonly AlertTriggerRow[],
   dailyLimit: number,
   day: string,
+  nowMs: number,
 ): Promise<{ record: AlertEventRecord; due: DueAccountEvents[] }> {
-  const from = Math.max(held.through + 1, fresh ?? head + 1);
-  const whole =
-    from > head
-      ? null
-      : await store.wholeThrough(
-          from,
-          Math.min(head, from + ALERT_EVENT_BLOCKS_MAX - 1),
-        );
-  // Nothing new, or a block that may yet be written.
-  if (whole === null) return { record: held, due: [] };
+  const nothing = { record: held, due: [] };
+  const reach = await store.reach(nowMs - ALERT_EVENT_MAX_AGE_MS);
+  if (!reach || reach.fresh === null) return nothing;
+  const next = Math.max(held.through + 1, reach.fresh);
+  if (next > reach.head) return nothing;
+  const run = await store.wholeRun(
+    next,
+    Math.min(reach.head, next + ALERT_EVENT_BLOCKS_MAX - 1),
+  );
+  // A block before the run may yet be written, until the run itself is old.
+  if (!run || (run.from > next && run.ms > nowMs - ALERT_EVENT_GAP_WAIT_MS))
+    return nothing;
+  const { from, to: whole } = run;
   const passed = from - held.through - 1;
   if (passed > 0)
     console.warn(

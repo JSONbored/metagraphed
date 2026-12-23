@@ -160,10 +160,6 @@ export const CHAIN_FIREHOSE_MAX_INGEST_BATCH_SIZE = 10;
 // evaluate() cycle, but a real ceiling so a slow/stuck evaluator can no
 // longer stall handleIngest()'s response to the box-side relay indefinitely.
 export const ALERTER_HUB_EVALUATE_TIMEOUT_MS = 15_000;
-/** How long an account-event sweep may take: its last delivery begins within
- * ACCOUNT_EVENT_DELIVERY_BUDGET_MS and has 8 s (workers/alerter-hub.ts). Under
- * the native evaluator's own execution limit of 30 s. */
-export const ACCOUNT_EVENT_SWEEP_TIMEOUT_MS = 25_000;
 
 // #9440: how often an unreachable AlerterHub may be reported from here.
 //
@@ -2098,20 +2094,6 @@ export class ChainFirehoseHub implements DurableObject {
     }
   }
 
-  private async sweepAccountEvents(): Promise<void> {
-    try {
-      await alerterService(this.env)?.fetch(
-        "https://alerter-hub.internal/account-events",
-        {
-          method: "POST",
-          signal: AbortSignal.timeout(ACCOUNT_EVENT_SWEEP_TIMEOUT_MS),
-        },
-      );
-    } catch {
-      // The next block asks again.
-    }
-  }
-
   async broadcast(payload: ChainFirehoseIngestPayload) {
     this.native?.assertActive();
     this.latestPayload = payload;
@@ -2294,9 +2276,6 @@ export class ChainFirehoseHub implements DurableObject {
           this.emitTelemetry("alerter-unreachable", false);
         }
       }
-      // Not awaited: it reads and sends for longer than a block may wait. The
-      // hub runs one at a time and reports its own failures.
-      if (payload.table === "blocks") void this.sweepAccountEvents();
     }
   }
 }

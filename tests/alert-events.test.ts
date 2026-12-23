@@ -7,8 +7,10 @@ import {
   ALERT_EVENT_ANSWER_BYTES,
   ALERT_EVENT_BLOCK_READS,
   ALERT_EVENT_CLAIM_MAX_MS,
+  ALERT_EVENT_GAP_WAIT_MS,
   ALERT_EVENT_LIST_MAX,
   ALERT_EVENT_MAX_AGE_MS,
+  ALERT_EVENT_RESTORE_MAX_MS,
   ALERT_EVENT_ROWS_MAX,
   accountEventDailyLimit,
   claimAccountEvents,
@@ -19,7 +21,10 @@ import {
 } from "../src/alert-event-store.ts";
 import type { AlertTriggerRow } from "../src/alert-state-pg.ts";
 import type { AppKv } from "../src/app-kv-types.ts";
-import { ACCOUNT_EVENT_READ_TIMEOUT_MS } from "../workers/alerter-hub.ts";
+import {
+  ACCOUNT_EVENT_READ_TIMEOUT_MS,
+  ACCOUNT_EVENT_SWEEP_INTERVAL_MS,
+} from "../workers/alerter-hub.ts";
 import type { DueAccountEvents } from "../schemas-src/alert-event-wire.ts";
 
 const BLOCK_MS = 12_000;
@@ -104,15 +109,15 @@ class Index {
             .sort((a, b) => a - b)
             .find((b) => at(b) >= sinceMs) ?? null,
       }),
-      wholeThrough: async (from: number, to: number) => {
-        let through = from - 1;
-        while (
-          through < to &&
-          this.stored.has(through + 1) &&
-          !this.partial.has(through + 1)
-        )
-          through += 1;
-        return through < from ? null : through;
+      wholeRun: async (from: number, to: number) => {
+        const whole = (block: number) =>
+          block <= to && this.stored.has(block) && !this.partial.has(block);
+        let first = from;
+        while (first <= to && !whole(first)) first += 1;
+        if (first > to) return null;
+        let last = first;
+        while (whole(last + 1)) last += 1;
+        return { from: first, to: last, ms: at(first) };
       },
       events: async (
         range: { from: number; to: number; after?: number },
@@ -132,8 +137,19 @@ class Index {
       },
     },
   };
-  claim(alerts: AlertTriggerRow[] = [alert(1)], limit = LIMIT) {
-    return claimAccountEvents(this.env, this.kv, alerts, limit, () => this.now);
+  claim(
+    alerts: AlertTriggerRow[] = [alert(1)],
+    limit = LIMIT,
+    arrived?: number,
+  ) {
+    return claimAccountEvents(
+      this.env,
+      this.kv,
+      alerts,
+      limit,
+      () => this.now,
+      arrived,
+    );
   }
   through() {
     return JSON.parse(this.data.get(RECORD)!).through as number;
@@ -236,14 +252,16 @@ describe("a block that is missing or partly written", () => {
   test("is passed over and counted once it is too old, and owes nothing if repaired later", async () => {
     const index = await started();
     index.store(994, 996, [row(994)]);
-    index.now = at(994) + ALERT_EVENT_MAX_AGE_MS;
+    index.now = at(994) + ALERT_EVENT_GAP_WAIT_MS - 1;
+    assert.deepEqual(await index.claim(), []);
+    index.now += 1;
     assert.deepEqual(blocksOf(await index.claim()), [994]);
     assert.match(String(warned.mock.calls[0]![0]), /"blocks":3/);
     index.store(991, 993, [row(992)]);
     assert.deepEqual(await index.claim(), []);
   });
 
-  test("again and again holds back only itself", async () => {
+  test("again and again costs no other block, claiming once a minute", async () => {
     const index = new Index(1, 900);
     index.now = at(900);
     await index.claim();
@@ -252,6 +270,8 @@ describe("a block that is missing or partly written", () => {
     const owed: number[] = [];
     for (let block = 901; block <= 1_100; block += 1) {
       if (!missing(block)) index.store(block, block, [row(block)]);
+      // Five blocks a minute; one claim.
+      if (block % 5 !== 0) continue;
       index.now = at(block);
       owed.push(...blocksOf(await index.claim()));
     }
@@ -408,7 +428,12 @@ describe("a claim that does not go well", () => {
     index.store(991, 991, [row(991)]);
     const both = await Promise.all([index.claim(), index.claim()]);
     assert.deepEqual(both.map((due) => due.length).sort(), [0, 1]);
-    assert.equal(index.through(), 991);
+    // The second did not take the first for a lost record and start afresh.
+    assert.deepEqual(JSON.parse(index.data.get(RECORD)!), {
+      through: 991,
+      day: "2026-12-23",
+      sent: { 1: 1 },
+    });
   });
 
   test("a height another process holds cannot be claimed from twice", async () => {
@@ -452,6 +477,17 @@ describe("a claim that does not go well", () => {
     });
     index.env.ALERT_EVENT_STORE.events = events;
     assert.deepEqual(blocksOf(await index.claim()), [991]);
+    // Counted from the request's arrival: the alerts were listed first.
+    index.store(992, 992, [row(992)]);
+    await assert.rejects(
+      index.claim(
+        undefined,
+        undefined,
+        index.now - ALERT_EVENT_CLAIM_MAX_MS - 1,
+      ),
+      /took too long/,
+    );
+    assert.equal(index.through(), 991);
     // The evaluator stops waiting only after that.
     assert.ok(ALERT_EVENT_CLAIM_MAX_MS < ACCOUNT_EVENT_READ_TIMEOUT_MS);
   });
@@ -466,6 +502,52 @@ describe("a claim that does not go well", () => {
     await assert.rejects(index.claim(), /statement timeout/);
     index.env.ALERT_EVENT_STORE.events = events;
     assert.deepEqual(blocksOf(await index.claim()), [991]);
+  });
+
+  test("one that fails too late does not give back a height another has passed", async () => {
+    const index = await started();
+    index.store(991, 991, [row(991)]);
+    const { events } = index.env.ALERT_EVENT_STORE;
+    vi.resetModules();
+    const peer = await import("../src/alert-events.ts");
+    const other = () =>
+      peer.claimAccountEvents(
+        index.env,
+        index.kv,
+        [alert(1)],
+        LIMIT,
+        () => index.now,
+      );
+    let owed: DueAccountEvents[] = [];
+    index.env.ALERT_EVENT_STORE.events = async () => {
+      index.env.ALERT_EVENT_STORE.events = events;
+      // The other finds no record, begins at the head, and a minute later
+      // claims the next block, all while this read hangs.
+      assert.deepEqual(await other(), []);
+      index.store(992, 992, [row(992)]);
+      index.now += ACCOUNT_EVENT_SWEEP_INTERVAL_MS;
+      owed = await other();
+      throw new Error("statement timeout");
+    };
+    await assert.rejects(index.claim(), /statement timeout/);
+    assert.deepEqual(blocksOf(owed), [992]);
+    assert.equal(index.through(), 992);
+    assert.deepEqual(await index.claim(), []);
+    assert.ok(ALERT_EVENT_RESTORE_MAX_MS < ACCOUNT_EVENT_SWEEP_INTERVAL_MS);
+  });
+
+  test("one that finds no record reads the head only then", async () => {
+    const index = await started();
+    index.store(991, 991);
+    index.data.delete(RECORD);
+    const { consume } = index.kv;
+    index.kv.consume = async (key) => {
+      // Another process stores and claims up to 995 in the meantime.
+      index.store(992, 995);
+      return consume!(key);
+    };
+    assert.deepEqual(await index.claim(), []);
+    assert.equal(index.through(), 995);
   });
 
   test("one that dies holding the height, or finds it unreadable, starts again at the head", async () => {
@@ -520,6 +602,10 @@ test("an index that cannot say what it holds moves nothing", async () => {
   index.env.ALERT_EVENT_STORE.reach = async () => null;
   assert.deepEqual(await index.claim(), []);
   assert.equal(index.through(), 990);
+  // Nor does it begin anywhere before it can.
+  index.data.delete(RECORD);
+  assert.deepEqual(await index.claim(), []);
+  assert.equal(index.data.has(RECORD), false);
   await assert.rejects(
     claimAccountEvents({}, index.kv, [alert(1)], LIMIT),
     /no account-event store/,

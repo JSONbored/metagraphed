@@ -45,6 +45,28 @@ const store = createStateAlertEvents({
   },
 });
 
+/** That a statement reads the newest of the table's four chunks alone. */
+async function opensOneChunk(name: string, table: string, text: string) {
+  const plan = (
+    await client.query<{ "QUERY PLAN": string }>(
+      `EXPLAIN (ANALYZE, BUFFERS) ${text}`,
+    )
+  ).rows.map((row) => row["QUERY PLAN"]);
+  console.log(`alert-events-plan: ${JSON.stringify({ name, plan })}`);
+  const chunks = new Set(plan.join("\n").match(/_hyper_\d+_\d+_chunk/g) ?? []);
+  const { rows: owned } = await client.query<{ chunk: string }>(
+    `SELECT chunk_name AS chunk FROM timescaledb_information.chunks
+     WHERE hypertable_schema = 'chain' AND hypertable_name = $1
+     ORDER BY range_start_integer`,
+    [table],
+  );
+  assert.equal(owned.length, 4);
+  assert.deepEqual(
+    owned.map(({ chunk }) => chunk).filter((chunk) => chunks.has(chunk)),
+    [owned.at(-1)!.chunk],
+  );
+}
+
 describe("the alerts' read of new account events", () => {
   before(async () => {
     await client.connect();
@@ -57,9 +79,10 @@ describe("the alerts' read of new account events", () => {
       "0063_chain_core_columnstore.sql",
     ])
       await client.query(migration(name));
-    await client.query(
-      `SELECT set_chunk_time_interval('chain.account_events', ${CHUNK})`,
-    );
+    for (const name of ["account_events", "events"])
+      await client.query(
+        `SELECT set_chunk_time_interval('chain.${name}', ${CHUNK})`,
+      );
     await client.query(`
       INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
       SELECT decode(lpad(to_hex(g), 64, '0'), 'hex'), '5' || lpad(g::text, 47, 'A'), 'finney', ${BASE}
@@ -76,8 +99,13 @@ describe("the alerts' read of new account events", () => {
       SELECT 'finney', b, i, i, 1 + i % 2, 1 + (b * 7 + i) % ${ACCOUNTS},
         1 + (b * 3 + i) % ${ACCOUNTS}, CASE WHEN i % 2 = 0 THEN i END, 1000000000::bigint * i
       FROM generate_series(${BASE}, ${HEAD}) b, generate_series(0, 9) i;
+      INSERT INTO chain.events (network_id, block_number, event_index, kind, phase, extrinsic_index)
+      SELECT 'finney', b, i, 1 + i % 2, 1, i
+      FROM generate_series(${BASE}, ${HEAD}) b, generate_series(0, 9) i;
       SELECT compress_chunk(c, true) FROM (
-        SELECT c FROM show_chunks('chain.account_events') c ORDER BY 1 LIMIT 3) s`);
+        SELECT c FROM show_chunks('chain.account_events') c ORDER BY 1 LIMIT 3) s;
+      SELECT compress_chunk(c, true) FROM (
+        SELECT c FROM show_chunks('chain.events') c ORDER BY 1 LIMIT 3) s`);
     await client.query("ANALYZE");
     await client.query("SET search_path TO chain, public");
   });
@@ -107,27 +135,18 @@ describe("the alerts' read of new account events", () => {
       );
       assert.ok(rows.length > 0);
       assert.ok(rows.every((row) => row.block >= HEAD - 49));
-      const { text } = statements.at(-1)!;
-      const plan = (
-        await client.query<{ "QUERY PLAN": string }>(
-          `EXPLAIN (ANALYZE, BUFFERS) ${text}`,
-        )
-      ).rows.map((row) => row["QUERY PLAN"]);
-      console.log(
-        `alert-events-plan: ${JSON.stringify({ name, rows: rows.length, plan })}`,
-      );
-      const chunks = new Set(
-        plan.join("\n").match(/_hyper_\d+_\d+_chunk/g) ?? [],
-      );
-      const { rows: owned } = await client.query<{ chunk: string }>(
-        `SELECT chunk_name AS chunk FROM timescaledb_information.chunks
-         WHERE hypertable_schema = 'chain' AND hypertable_name = 'account_events'
-         ORDER BY range_start_integer`,
-      );
-      assert.equal(owned.length, 4);
-      assert.deepEqual(
-        owned.map(({ chunk }) => chunk).filter((chunk) => chunks.has(chunk)),
-        [owned.at(-1)!.chunk],
-      );
+      await opensOneChunk(name, "account_events", statements.at(-1)!.text);
     });
+
+  it("opens one chunk to see which blocks are whole", async () => {
+    statements.length = 0;
+    const from = HEAD - 49;
+    const run = await store.wholeRun(from, HEAD);
+    assert.deepEqual([run?.from, run?.to], [from, HEAD]);
+    await opensOneChunk(
+      "the whole blocks",
+      "events",
+      statements.find(({ text }) => text.includes("FROM events"))!.text,
+    );
+  });
 });

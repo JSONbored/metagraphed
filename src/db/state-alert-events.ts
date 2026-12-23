@@ -10,6 +10,7 @@ import type {
   AlertEventRange,
   AlertEventReach,
   AlertEventRow,
+  AlertEventRun,
   AlertEventStore,
 } from "../alert-event-store.ts";
 
@@ -129,11 +130,12 @@ export function createStateAlertEvents(chain: Query): AlertEventStore {
       return row ?? null;
     },
 
-    async wholeThrough(from: number, to: number) {
+    async wholeRun(from: number, to: number) {
       const range = `${NETWORK} AND block_number BETWEEN ${integer(from)} AND ${integer(to)}`;
       const [blocks, counted] = await Promise.all([
-        chain.query<{ block: number; events: number }>(
-          "SELECT block_number::float8 AS block, event_count::float8 AS events " +
+        chain.query<{ block: number; events: number; ms: number }>(
+          "SELECT block_number::float8 AS block, event_count::float8 AS events, " +
+            "(extract(epoch FROM produced_at) * 1000)::float8 AS ms " +
             `FROM blocks WHERE ${range} ORDER BY block_number`,
         ),
         chain.query<{ block: number; events: number }>(
@@ -142,13 +144,15 @@ export function createStateAlertEvents(chain: Query): AlertEventStore {
         ),
       ]);
       const held = new Map(counted.map((row) => [row.block, row.events]));
-      let through: number | null = null;
-      for (const { block, events } of blocks) {
-        if (block !== (through ?? from - 1) + 1) break;
-        if ((held.get(block) ?? 0) !== events) break;
-        through = block;
+      let run: AlertEventRun | null = null;
+      for (const { block, events, ms } of blocks) {
+        const whole = (held.get(block) ?? 0) === events;
+        if (!run) {
+          if (whole) run = { from: block, to: block, ms };
+        } else if (whole && block === run.to + 1) run.to = block;
+        else break;
       }
-      return through;
+      return run;
     },
 
     async events(

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { afterEach, test, vi } from "vitest";
 import {
+  ACCOUNT_EVENT_LOOP_INTERVAL_MS,
   createNativeBackgroundLoops,
   TELEMETRY_FLAG_MEMO_MS,
   type NativeBackgroundOptions,
@@ -44,7 +45,10 @@ function fixture() {
   let nextOwner = 0;
   const owners = ["api", "data", "registry"] as const;
   const options: Required<
-    Omit<NativeBackgroundOptions, "role" | "warmAccounts" | "telemetry">
+    Omit<
+      NativeBackgroundOptions,
+      "role" | "alerts" | "warmAccounts" | "telemetry"
+    >
   > = {
     cron: {
       async register(boundary) {
@@ -616,6 +620,42 @@ test("the producer role runs the cron/queue/prune side and skips serving loops",
     serving.stats().loops + names,
     createNativeBackgroundLoops(options).stats().loops,
   );
+});
+
+test("only serving loops sweep the account-event alerts, one sweep at a time", async () => {
+  const { options } = fixture();
+  let end!: () => void;
+  const callers: string[] = [];
+  const alerts = {
+    sweepAccountEvents: () => {
+      callers.push(pgCaller());
+      return new Promise<void>((resolve) => {
+        end = resolve;
+      });
+    },
+  };
+  const serving = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    alerts,
+  });
+  const producer = createNativeBackgroundLoops({
+    ...options,
+    role: "producer",
+    alerts,
+  });
+  await producer.start(0);
+  await serving.start(0);
+  await settle();
+  assert.deepEqual(callers, ["loop account-event-alerts"]);
+  await vi.advanceTimersByTimeAsync(ACCOUNT_EVENT_LOOP_INTERVAL_MS * 3);
+  assert.equal(callers.length, 1);
+  end();
+  await settle();
+  await vi.advanceTimersByTimeAsync(ACCOUNT_EVENT_LOOP_INTERVAL_MS);
+  assert.equal(callers.length, 2);
+  end();
+  await Promise.all([serving.stop(), producer.stop()]);
 });
 
 test("only serving loops refresh default account rankings within the short cache window", async () => {

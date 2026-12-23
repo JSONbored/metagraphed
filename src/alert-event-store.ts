@@ -17,6 +17,13 @@ export interface AlertEventReach {
   fresh: number | null;
 }
 
+export interface AlertEventRun {
+  from: number;
+  to: number;
+  /** When its first block was produced. */
+  ms: number;
+}
+
 export interface AlertEventRow {
   block: number;
   event: number;
@@ -40,9 +47,9 @@ export interface AlertEventRange {
 
 export interface AlertEventStore {
   reach(sinceMs: number): Promise<AlertEventReach | null>;
-  /** The last block of the whole run that starts at `from`, at most `to`: each
-   * stored with every event it declares. Null where `from` itself is not. */
-  wholeThrough(from: number, to: number): Promise<number | null>;
+  /** The first run of whole blocks in [from, to]: each stored with every event
+   * it declares. Null where there is none. */
+  wholeRun(from: number, to: number): Promise<AlertEventRun | null>;
   /** The rows any filter matches, oldest first and at most `limit`. */
   events(
     range: AlertEventRange,

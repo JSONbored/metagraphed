@@ -165,20 +165,23 @@ export const SUBNET_CHANGE_READ_TIMEOUT_MS = 12_000;
 
 // Account-event alerts (src/alert-events.ts): claimed once a minute, which is
 // also the most often one alert sends. A sweep is its own request
-// (/account-events), which no block waits for.
+// (/account-events), which the native application's own loop makes
+// (src/native-background-loops.ts): no block waits for it.
 export const ACCOUNT_EVENT_SWEEP_INTERVAL_MS = 60 * 1000;
-/** Longer than a claim may take (ALERT_EVENT_CLAIM_MAX_MS), so none is saved
- * after this stopped waiting for it. */
-export const ACCOUNT_EVENT_READ_TIMEOUT_MS = 10_000;
+/** Longer than a claim may take from its arrival (ALERT_EVENT_CLAIM_MAX_MS),
+ * so none is saved after this stopped waiting for it. */
+export const ACCOUNT_EVENT_READ_TIMEOUT_MS = 12_000;
 /** The most tries at an alert that was refused or never left. */
 export const ACCOUNT_EVENT_ATTEMPTS = 3;
 /** No more at once than the native evaluator sends (maxConcurrentOutbound):
  * it refuses the rest. */
 export const ACCOUNT_EVENT_DELIVERY_CONCURRENCY = 2;
 /** When a sweep stops starting deliveries. The last one begun has
- * ALERT_DELIVERY_TIMEOUT_MS, and the sweep's own request
- * ACCOUNT_EVENT_SWEEP_TIMEOUT_MS (workers/chain-firehose-hub.ts). */
+ * ALERT_DELIVERY_TIMEOUT_MS, and the sweep ACCOUNT_EVENT_SWEEP_TIMEOUT_MS. */
 export const ACCOUNT_EVENT_DELIVERY_BUDGET_MS = 12_000;
+/** When a sweep is abandoned: under the native evaluator's own limit of 30 s
+ * (executionTimeoutMillis). */
+export const ACCOUNT_EVENT_SWEEP_TIMEOUT_MS = 25_000;
 /** The most bytes of delivery records one write carries, under what the data
  * tier accepts (ALERT_TRIGGER_MAX_BODY_BYTES, 8 KiB). */
 const DELIVERY_LOG_BYTES = 8_000;
@@ -230,13 +233,14 @@ export interface AlertDeliveryOutcome {
 // the SAME internal service-binding + token pattern refreshTriggers() uses,
 // rather than giving this Worker its own database handle.
 //
-// Returns null on any failure (unprovisioned, network, pruned device, bad
-// shape) so the caller records a delivery failure instead of throwing into
+// Returns null where there is none to send to (unprovisioned, pruned device,
+// bad shape) and "unread" where the read itself failed and may work later, so
+// the caller records a delivery failure instead of throwing into
 // ChainFirehoseHub's ingest path.
 async function loadPushSubscription(
   env: AlerterHubEnv,
   endpoint: string,
-): Promise<PushSubscriptionKeys | null> {
+): Promise<PushSubscriptionKeys | null | "unread"> {
   if (!env.DATA_API || !env.ALERT_TRIGGERS_INTERNAL_TOKEN) return null;
   try {
     const upstream = await env.DATA_API.fetch(
@@ -248,7 +252,7 @@ async function loadPushSubscription(
         signal: AbortSignal.timeout(ALERT_TRIGGER_REFRESH_TIMEOUT_MS),
       },
     );
-    if (!upstream.ok) return null;
+    if (!upstream.ok) return "unread";
     // PARSED, NOT CAST (#11194). The three-field truthiness check this
     // replaced enforced the same rule the schema now declares, but stated it
     // here rather than where the shape is owned -- and it could not tell a
@@ -256,11 +260,11 @@ async function loadPushSubscription(
     // carrying no subscription. Both are `null` to this function, which is
     // right, but only one of them was ever intended.
     const parsed = AlerterPushSubscriptionResponseSchema.safeParse(
-      await upstream.json(),
+      await upstream.json().catch(() => null),
     );
     return parsed.success ? (parsed.data.subscription ?? null) : null;
   } catch {
-    return null;
+    return "unread";
   }
 }
 
@@ -395,6 +399,15 @@ export async function deliverAlertMatch(
         env,
         alertTrigger.destination,
       );
+      if (subscription === "unread") {
+        onOutcome?.({
+          success: false,
+          statusCode: null,
+          responseSnippet: "the device could not be looked up",
+          unsent: true,
+        });
+        return false;
+      }
       if (!subscription) {
         // The device was pruned (or never existed) -- a terminal state for
         // this trigger, recorded so the Alert Center can show why.
@@ -529,6 +542,7 @@ export class AlerterHub implements DurableObject {
   owedChanges: { trigger: Trigger; payload: Record<string, unknown> }[];
   eventsReadAt: number;
   sweepingEvents: boolean;
+  sendingChanges: boolean;
   owedEvents: {
     trigger: Trigger;
     payload: Record<string, unknown>;
@@ -570,6 +584,7 @@ export class AlerterHub implements DurableObject {
     this.owedChanges = [];
     this.eventsReadAt = 0;
     this.sweepingEvents = false;
+    this.sendingChanges = false;
     this.owedEvents = [];
   }
 
@@ -1069,9 +1084,18 @@ export class AlerterHub implements DurableObject {
     )
       return;
     if (this.owedChanges.length > 0) {
+      // One of the two sends at a time: the native evaluator refuses what is
+      // past its limit, and a refusal is a failed attempt. These wait for the
+      // next block.
+      if (this.sweepingEvents) return;
       const owed = this.owedChanges;
       this.owedChanges = [];
-      await this.deliverSubnetChanges(owed);
+      this.sendingChanges = true;
+      try {
+        await this.deliverSubnetChanges(owed);
+      } finally {
+        this.sendingChanges = false;
+      }
       return;
     }
     if (
@@ -1117,10 +1141,11 @@ export class AlerterHub implements DurableObject {
   // when it stops is lost, and never sent twice. What a sweep had no time for
   // waits for the next one, and nothing is claimed until it is gone.
   async sweepAccountEvents(): Promise<void> {
-    if (this.sweepingEvents) return;
+    if (this.sweepingEvents || this.sendingChanges) return;
     this.sweepingEvents = true;
     try {
       const startedAt = Date.now();
+      await this.ensureTriggersLoaded();
       if (this.owedEvents.length === 0) await this.claimAccountEvents();
       if (this.owedEvents.length > 0)
         await this.deliverAccountEvents(startedAt);

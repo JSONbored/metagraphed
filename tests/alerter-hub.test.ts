@@ -1901,7 +1901,15 @@ test("deliverAlertMatch: webpush survives a DATA_API lookup that throws or 500s"
       { onOutcome: (o: Row) => outcomes.push(o) },
     );
     assert.equal(ok, false);
-    assert.equal(outcomes[0]!.responseSnippet, "device expired");
+    // The device may be there: what was not looked up was not sent.
+    assert.deepEqual(outcomes, [
+      {
+        success: false,
+        statusCode: null,
+        responseSnippet: "the device could not be looked up",
+        unsent: true,
+      },
+    ]);
   }
 });
 
@@ -2984,7 +2992,7 @@ test("account events: no block waits for a sweep, and two never overlap", async 
     },
   };
   const sweep = hub.fetch(sweepRequest());
-  await Promise.resolve();
+  await vi.waitFor(() => assert.deepEqual(reads, ["events"]));
   const evaluated = await hub.fetch(
     new Request("https://alerter-hub.internal/evaluate", {
       method: "POST",
@@ -2996,6 +3004,59 @@ test("account events: no block waits for a sweep, and two never overlap", async 
   assert.deepEqual(reads, ["events"]);
   answer(Response.json({ due: [] }));
   assert.equal((await sweep).status, 204);
+});
+
+test("account events and subnet changes never send at the same time", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const sent: string[] = [];
+  const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+    sent.push(String((args[1] as Row).table));
+    await held;
+    return confirmed(...args);
+  });
+  const change = {
+    trigger: triggerRow({ id: "7" }),
+    payload: { table: "subnet_changes" },
+  } as unknown as AlerterHub["owedChanges"][number];
+  const { hub } = eventHub(deliver, [eventsOwed("1")]);
+  hub.owedChanges = [change];
+
+  const sweep = hub.sweepAccountEvents();
+  await vi.waitFor(() => assert.deepEqual(sent, ["account_events"]));
+  await hub.sweepSubnetChanges(block);
+  assert.equal(hub.owedChanges.length, 1);
+  assert.deepEqual(sent, ["account_events"]);
+  release();
+  await sweep;
+
+  const changes = hub.sweepSubnetChanges(block);
+  hub.eventsReadAt = 0;
+  await hub.sweepAccountEvents();
+  assert.equal(hub.eventsReadAt, 0);
+  await changes;
+  assert.deepEqual(sent, ["account_events", "subnet_changes"]);
+});
+
+test("account events: a sweep loads the alerts itself when no block has", async () => {
+  const read: string[] = [];
+  const hub = new AlerterHub(
+    STATE,
+    mockEnv({
+      DATA_API: fakeDataApi(async (url: string) => {
+        const path = new URL(url).pathname.split("/").at(-1)!;
+        read.push(path);
+        return Response.json(
+          path === "events" ? { due: [] } : { triggers: [triggerRow()] },
+        );
+      }),
+      ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
+    }),
+  );
+  await hub.sweepAccountEvents();
+  assert.deepEqual(read, ["alert-triggers-active", "events"]);
 });
 
 test("account events: a failed claim is logged and waits its minute", async () => {

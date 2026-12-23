@@ -76,13 +76,16 @@ test("reach: the newest block, and the oldest one young enough", async () => {
   assert.equal((await store.reach(NOW + 1))!.fresh, null);
 });
 
-test("wholeThrough: up to the first block that is missing or lacks an event it declares", async () => {
+test("wholeRun: the first blocks in a row that hold every event they declare", async () => {
   // 103 declares two events and one is stored; 104 is another network's.
-  assert.equal(await store.wholeThrough(100, 105), 102);
-  assert.equal(await store.wholeThrough(100, 101), 101);
-  assert.equal(await store.wholeThrough(103, 105), null);
-  assert.equal(await store.wholeThrough(104, 105), null);
-  assert.equal(await store.wholeThrough(105, 105), 105);
+  const run = (from: number, to: number, ms: number) => ({ from, to, ms });
+  assert.deepEqual(
+    await store.wholeRun(100, 105),
+    run(100, 102, NOW - 600_001),
+  );
+  assert.deepEqual(await store.wholeRun(101, 101), run(101, 101, NOW - 24_000));
+  assert.deepEqual(await store.wholeRun(103, 105), run(105, 105, NOW));
+  assert.equal(await store.wholeRun(103, 104), null);
 });
 
 test("reach: null before anything is indexed", async () => {

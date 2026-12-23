@@ -1421,7 +1421,7 @@ test("account events: off until the daily limit is set, then claimed with the in
       reached.push(sinceMs);
       return { head, fresh: 9 };
     },
-    wholeThrough: async (_from: number, to: number) => to,
+    wholeRun: async (from: number, to: number) => ({ from, to, ms: now }),
     events: async () => [
       {
         block: 11,
