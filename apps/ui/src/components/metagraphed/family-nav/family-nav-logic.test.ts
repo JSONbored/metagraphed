@@ -41,6 +41,7 @@ describe("chainNav", () => {
   it("marks exactly the current stream", () => {
     expect(current(chainNav("/chain/events"))).toEqual(["chain-events"]);
     expect(current(chainNav("/chain/blocks/"))).toEqual(["chain-blocks"]);
+    expect(current(chainNav("/chain/economics"))).toEqual(["chain-economics"]);
   });
 
   it("lights the overview only on bare /chain", () => {

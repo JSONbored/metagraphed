@@ -3,7 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { DataTable, RankedRails, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
 import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { shortKey } from "@/lib/metagraphed/resolve-address";
-import { alphaPoolDetailQuery, subnetAlphaPoolsQuery } from "@/lib/metagraphed/queries";
+import {
+  alphaPoolDetailQuery,
+  economicsQuery,
+  subnetAlphaPoolsQuery,
+} from "@/lib/metagraphed/queries";
 import {
   formatAtomicAmount,
   formatDecimal,
@@ -16,7 +20,7 @@ import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
 import { DelegationReturns } from "@/components/metagraphed/delegation-returns";
 import { PoolHistory, PoolLookup } from "./pool-history";
-import { isDataTierUnavailable } from "./subnet-detail-logic";
+import { emissionNotStarted, isDataTierUnavailable } from "./subnet-detail-logic";
 import type { AlphaPoolRow } from "@/lib/metagraphed/types";
 
 const PAGE_SIZE = 25;
@@ -114,17 +118,10 @@ function PoolHolders({ netuid, hotkey }: { netuid: number; hotkey: string }) {
  * its holder count; opening a pool lists its largest holders and how its
  * alpha per share has grown. A table, because the reading is a ranking.
  *
- * Evidence under the subnet's momentum, beside its AMM pool: the stake that
- * pool's price is paid into, addressable on its own anchor.
+ * Evidence on the holders page, which lists who owns the alpha: this is the
+ * same stake by the hotkey it sits behind, addressable on its own anchor.
  */
-export function AlphaPoolsEvidence({
-  netuid,
-  notStarted = false,
-}: {
-  netuid: number;
-  /** The subnet's emission has not started, so no epoch has formed a pool. */
-  notStarted?: boolean;
-}) {
+export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
   const { ref, nearViewport } = useNearViewport<HTMLDivElement>();
   useRegisterApiSource(nearViewport ? [`/api/v1/subnets/${netuid}/alpha-pools`] : []);
   const { data, isPending, isError, error, refetch } = useQuery({
@@ -139,7 +136,14 @@ export function AlphaPoolsEvidence({
   const epoch = data?.data.epoch_block ?? null;
   // A subnet whose emission has not started has run no epoch, so its pools
   // are not formed: the API's declined read is that fact, not an outage.
-  const unformed = notStarted && isError && isDataTierUnavailable(error);
+  const declined = isError && isDataTierUnavailable(error);
+  const economics = useQuery({
+    ...economicsQuery({ fields: "detail" }),
+    enabled: declined,
+    retry: 0,
+  });
+  const row = economics.data?.data.find((entry) => entry.netuid === netuid);
+  const unformed = declined && emissionNotStarted(row, netuid);
 
   return (
     <section id="alpha-pools" className="mg-section-evidence" aria-labelledby="alpha-pools-heading">

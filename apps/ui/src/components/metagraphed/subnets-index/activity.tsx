@@ -136,7 +136,7 @@ export function NetworkActivity({ search, update }: ActivityProps) {
               >
                 <Link
                   className="text-13 text-accent self-start font-medium underline underline-offset-2"
-                  to="/subnets/$netuid"
+                  to="/subnets/$netuid/registrations"
                   params={{ netuid: entry.netuid }}
                   hash="timeline"
                 >

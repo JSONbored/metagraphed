@@ -30,6 +30,7 @@ describe("routeLoadingArchetype", () => {
     ["/chain", "operational"],
     ["/health", "operational"],
     ["/chain/analytics", "operational"],
+    ["/chain/economics", "operational"],
     ["/compare", "compare"],
     ["/settings", "settings"],
     ["/agents", "settings"],

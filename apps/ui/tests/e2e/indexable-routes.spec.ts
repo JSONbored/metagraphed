@@ -80,6 +80,7 @@ const MUST_BE_200 = [
   "/apis/endpoints",
   "/apis/schemas",
   "/chain",
+  "/chain/economics",
   "/chain/blocks",
   "/chain/extrinsics",
   "/chain/events",
@@ -803,7 +804,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // 763 -> 767: seroval 1.8.1 -> 1.9.1 (#13721), the serializer every
     // hydrated route ships, whose 1.8.4 hardens the deserializer's RegExp
     // validation; the entry measured 767 KiB on that build, gzip within 246.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(767);
+    // 767 -> 762: the hub pages' prose left the entry (8.4 KiB, 3.2 gzipped).
+    // Route heads import the hub titles, and the paragraphs came with them.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(762);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw
@@ -812,14 +815,23 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // compressed; 244 KiB measured on #13733's build.
     // gzip 244 -> 246: the heatmap, the raw 758 -> 761 above, compressed, by
     // the same estimate.
-    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(246);
+    // gzip 246 -> 245: the hub prose, the raw 767 -> 762 above, compressed.
+    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(245);
     const source = entry.toString("utf8");
     expect(source, "the global entry includes the runtime summary table").not.toContain(
       "AdminUtils.FlowBurnBonusBpsSet",
     );
-    expect(source, "the global entry contains the full query registry").not.toContain(
-      "subnet-overview",
+    expect(source, "the global entry contains the hub pages' prose").not.toContain(
+      "A subnet is a self-contained incentive mechanism",
     );
+    // Query keys, not module names: the entry lists the split modules' files.
+    for (const key of [
+      "subnet-hyperparams-history",
+      "validator-operator-directory",
+      "account-balance-history",
+    ]) {
+      expect(source, `the global entry contains the ${key} query`).not.toContain(key);
+    }
   });
 });
 

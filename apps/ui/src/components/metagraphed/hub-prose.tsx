@@ -1,4 +1,5 @@
-import { HUB_COPY, type HubPath } from "@/lib/metagraphed/hub-copy";
+import type { HubPath } from "@/lib/metagraphed/hub-copy";
+import { HUB_PROSE } from "@/lib/metagraphed/hub-prose-copy";
 
 /**
  * The prose that makes a hub eligible for the informational query (#11320).
@@ -33,7 +34,7 @@ import { HUB_COPY, type HubPath } from "@/lib/metagraphed/hub-copy";
  * `og:title` naming the page differently. One source now.
  */
 export function hubLede(path: HubPath): string {
-  return HUB_COPY[path].intro.lede.body;
+  return HUB_PROSE[path].lede.body;
 }
 
 /**
@@ -43,7 +44,7 @@ export function hubLede(path: HubPath): string {
  * three-plus a scannable page needs.
  */
 export function HubSections({ path }: { path: HubPath }) {
-  const { sections } = HUB_COPY[path].intro;
+  const { sections } = HUB_PROSE[path];
   return (
     <div className="mg-prose mg-hub-prose mt-10">
       {sections.map((section) => (

@@ -128,17 +128,19 @@ export function blockColumns(): DataTableColumn<BlockRow>[] {
     {
       key: "hash",
       label: "Hash",
-      kind: "identifier",
+      kind: "link",
       demote: true,
       value: (row) => row.block_hash,
+      href: (row) => (row.block_hash ? `/blocks/${row.block_hash}` : undefined),
       format: (value) => (typeof value === "string" ? truncateIdentifier(value) : "—"),
     },
     {
       key: "parent",
       label: "Parent",
-      kind: "identifier",
+      kind: "link",
       demote: true,
       value: (row) => row.parent_hash ?? null,
+      href: (row) => (row.parent_hash ? `/blocks/${row.parent_hash}` : undefined),
       format: (value) => (typeof value === "string" ? truncateIdentifier(value) : "—"),
     },
   ];

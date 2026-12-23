@@ -39,7 +39,7 @@ export function WeightSimilarityEvidence({ netuid }: { netuid: number }) {
       kind: "link",
       value: (row) => row.uid_a,
       format: (_, row) => validatorLabel(row.uid_a, row.hotkey_a),
-      href: (row) => (row.hotkey_a ? `/accounts/${row.hotkey_a}` : `/subnets/${netuid}`),
+      href: (row) => (row.hotkey_a ? `/validators/${row.hotkey_a}` : `/subnets/${netuid}`),
     },
     {
       key: "b",
@@ -47,7 +47,7 @@ export function WeightSimilarityEvidence({ netuid }: { netuid: number }) {
       kind: "link",
       value: (row) => row.uid_b,
       format: (_, row) => validatorLabel(row.uid_b, row.hotkey_b),
-      href: (row) => (row.hotkey_b ? `/accounts/${row.hotkey_b}` : `/subnets/${netuid}`),
+      href: (row) => (row.hotkey_b ? `/validators/${row.hotkey_b}` : `/subnets/${netuid}`),
     },
     {
       key: "cosine",

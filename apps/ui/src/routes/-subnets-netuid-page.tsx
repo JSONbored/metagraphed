@@ -31,20 +31,13 @@ import { EmissionSplitSection } from "@/components/metagraphed/subnet-detail/emi
 import { RevenueSection } from "@/components/metagraphed/subnet-detail/revenue";
 import { ValidatorsSection } from "@/components/metagraphed/subnet-detail/validators";
 import { SurfacesSection } from "@/components/metagraphed/subnet-detail/surfaces";
-import { CommitmentsEvidence } from "@/components/metagraphed/subnet-detail/commitments";
 import { PoolEvidence } from "@/components/metagraphed/subnet-detail/pool";
 import { SubnetAbout } from "@/components/metagraphed/subnet-detail/about";
 import { TreasuryEvidence } from "@/components/metagraphed/subnet-detail/treasury";
-import { ServicesEvidence } from "@/components/metagraphed/subnet-detail/services";
-import { BasketsEvidence } from "@/components/metagraphed/subnet-detail/baskets";
-import { AlphaPoolsEvidence } from "@/components/metagraphed/subnet-detail/alpha-pools";
 import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity";
-import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
-import { SubnetTimelineSection } from "@/components/metagraphed/subnet-detail/timeline";
 import { OwnershipSection } from "@/components/metagraphed/subnet-detail/ownership";
 import {
-  emissionNotStarted,
   emissionRank,
   subnetHeroLinks,
   subnetUptimePct,
@@ -75,13 +68,19 @@ const apiPaths = (netuid: number) => [
   `/api/v1/subnets/${netuid}/surfaces`,
   `/api/v1/subnets/${netuid}/uptime`,
   `/api/v1/subnets/${netuid}/event-summary`,
-  `/api/v1/subnets/${netuid}/cost-to-participate`,
-  `/api/v1/subnets/${netuid}/registrations`,
   `/api/v1/subnets/${netuid}/ownership-history`,
   `/api/v1/economics`,
 ];
 
+/** Evidence that lives on the topic page owning it. Each id is the anchor the
+ * evidence had here, so an old link still lands on the way to it. */
 const EVIDENCE_LINKS = [
+  ["alpha-pools", "holders", "Alpha pools"],
+  ["baskets", "holders", "Root baskets"],
+  ["participation", "registrations", "Participation"],
+  ["timeline", "registrations", "Timeline"],
+  ["services", "metagraph", "On-chain services"],
+  ["commitments", "metagraph", "On-chain commitments"],
   ["mechanisms", "statistics", "Mechanisms"],
   ["gamma", "statistics", "Gamma"],
   ["weight-delegates", "weights", "Weight delegates"],
@@ -379,8 +378,6 @@ export function SubnetDetailPage() {
         >
           <PoolEvidence netuid={netuid} stakerYieldBps={row?.staker_yield_bps} />
           <TreasuryEvidence netuid={netuid} />
-          <BasketsEvidence netuid={netuid} />
-          <AlphaPoolsEvidence netuid={netuid} notStarted={emissionNotStarted(row, netuid)} />
         </MomentumSection>
         <EmissionSplitSection netuid={netuid} window={window}>
           <ul className="flex flex-wrap gap-x-4 gap-y-2 text-13" aria-label="Related subnet data">
@@ -409,18 +406,9 @@ export function SubnetDetailPage() {
           onRetryEconomics={() => void economics.refetch()}
         />
         <ValidatorsSection netuid={netuid} />
-        <ParticipationSection
-          netuid={netuid}
-          economics={row}
-          economicsPending={economics.isPending}
-        />
         <ActivitySection netuid={netuid} />
         {isRoot ? null : <OwnershipSection key={`control-${netuid}`} netuid={netuid} />}
-        <SubnetTimelineSection key={netuid} netuid={netuid} />
-        <SurfacesSection netuid={netuid} name={name}>
-          <ServicesEvidence netuid={netuid} />
-          <CommitmentsEvidence netuid={netuid} />
-        </SurfacesSection>
+        <SurfacesSection netuid={netuid} name={name} />
         <Raw rows={rawRows} title={`SN${netuid} identifiers, sources and API`}>
           <RawCode label="curl">
             {apiSnippet("curl", `${API_BASE}/api/v1/subnets/${netuid}/profile`)}

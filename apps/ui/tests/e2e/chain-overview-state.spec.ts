@@ -41,8 +41,11 @@ test.describe("Chain overview secondary query states", () => {
         },
       }),
     );
-    await gotoThroughRestart(page, "/chain");
+    await gotoThroughRestart(page, "/chain/economics");
     await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    // The server already read the supply for the hero; a refresh takes the
+    // response this test supplies.
+    await page.getByRole("button", { name: "refresh" }).click();
     const section = page.locator("#chain-supply");
     await section.scrollIntoViewIfNeeded();
     const values = section.locator(".mg-facts .mg-fact-value");
@@ -78,9 +81,9 @@ test.describe("Chain overview secondary query states", () => {
     const reads: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-      if (path.includes("/gamma")) reads.push(path);
+      if (path.startsWith("/api/") && path.includes("/gamma")) reads.push(path);
     });
-    await gotoThroughRestart(page, "/chain");
+    await gotoThroughRestart(page, "/chain/economics");
     await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
     const summary = page.getByText("Gamma settings, deposits and spending");
     await summary.scrollIntoViewIfNeeded();
@@ -93,8 +96,25 @@ test.describe("Chain overview secondary query states", () => {
     await expect.poll(() => reads).toContain("/api/v1/chain/gamma");
     await summary.click();
     await expect(page.locator("#gamma-heading")).toBeHidden();
-    await gotoThroughRestart(page, "/chain#gamma-spends");
+    await gotoThroughRestart(page, "/chain/economics#gamma-spends");
     await expect(page.locator("#gamma-spends-heading")).toBeVisible();
+  });
+
+  test("links the evidence the overview used to nest to the economics page", async ({ page }) => {
+    await gotoThroughRestart(page, "/chain#lending");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    for (const id of ["chain-supply", "chain-yield", "chain-holders", "lending", "gamma-spends"]) {
+      const link = page.locator(`#${id} a`);
+      await expect(link).toHaveAttribute("href", `/chain/economics#${id}`);
+    }
+    await page.locator("#lending a").click();
+    await expect(page).toHaveURL("/chain/economics#lending");
+    await expect(page.locator("#lending-heading")).toBeInViewport();
+    const pages = page.getByRole("navigation", { name: "Chain pages" });
+    await expect(pages.getByRole("link", { name: "Economics" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   test("keeps independent chain sections available when daily activity is unverified", async ({

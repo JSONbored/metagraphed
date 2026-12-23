@@ -43,6 +43,7 @@ import { Route as BlocksRefRouteImport } from './routes/blocks.$ref'
 import { Route as ChainIndexRouteImport } from './routes/chain.index'
 import { Route as ChainAnalyticsRouteImport } from './routes/chain.analytics'
 import { Route as ChainBlocksRouteImport } from './routes/chain.blocks'
+import { Route as ChainEconomicsRouteImport } from './routes/chain.economics'
 import { Route as ChainEmissionsRouteImport } from './routes/chain.emissions'
 import { Route as ChainEventsRouteImport } from './routes/chain.events'
 import { Route as ChainExtrinsicsRouteImport } from './routes/chain.extrinsics'
@@ -251,6 +252,11 @@ const ChainAnalyticsRoute = ChainAnalyticsRouteImport.update({
 const ChainBlocksRoute = ChainBlocksRouteImport.update({
   id: '/blocks',
   path: '/blocks',
+  getParentRoute: () => ChainRoute,
+} as any)
+const ChainEconomicsRoute = ChainEconomicsRouteImport.update({
+  id: '/economics',
+  path: '/economics',
   getParentRoute: () => ChainRoute,
 } as any)
 const ChainEmissionsRoute = ChainEmissionsRouteImport.update({
@@ -482,6 +488,7 @@ export interface FileRoutesByFullPath {
   '/blocks/$ref': typeof BlocksRefRoute
   '/chain/analytics': typeof ChainAnalyticsRoute
   '/chain/blocks': typeof ChainBlocksRoute
+  '/chain/economics': typeof ChainEconomicsRoute
   '/chain/emissions': typeof ChainEmissionsRoute
   '/chain/events': typeof ChainEventsRoute
   '/chain/extrinsics': typeof ChainExtrinsicsRoute
@@ -555,6 +562,7 @@ export interface FileRoutesByTo {
   '/blocks/$ref': typeof BlocksRefRoute
   '/chain/analytics': typeof ChainAnalyticsRoute
   '/chain/blocks': typeof ChainBlocksRoute
+  '/chain/economics': typeof ChainEconomicsRoute
   '/chain/emissions': typeof ChainEmissionsRoute
   '/chain/events': typeof ChainEventsRoute
   '/chain/extrinsics': typeof ChainExtrinsicsRoute
@@ -631,6 +639,7 @@ export interface FileRoutesById {
   '/blocks/$ref': typeof BlocksRefRoute
   '/chain/analytics': typeof ChainAnalyticsRoute
   '/chain/blocks': typeof ChainBlocksRoute
+  '/chain/economics': typeof ChainEconomicsRoute
   '/chain/emissions': typeof ChainEmissionsRoute
   '/chain/events': typeof ChainEventsRoute
   '/chain/extrinsics': typeof ChainExtrinsicsRoute
@@ -708,6 +717,7 @@ export interface FileRouteTypes {
     | '/blocks/$ref'
     | '/chain/analytics'
     | '/chain/blocks'
+    | '/chain/economics'
     | '/chain/emissions'
     | '/chain/events'
     | '/chain/extrinsics'
@@ -781,6 +791,7 @@ export interface FileRouteTypes {
     | '/blocks/$ref'
     | '/chain/analytics'
     | '/chain/blocks'
+    | '/chain/economics'
     | '/chain/emissions'
     | '/chain/events'
     | '/chain/extrinsics'
@@ -856,6 +867,7 @@ export interface FileRouteTypes {
     | '/blocks/$ref'
     | '/chain/analytics'
     | '/chain/blocks'
+    | '/chain/economics'
     | '/chain/emissions'
     | '/chain/events'
     | '/chain/extrinsics'
@@ -1206,6 +1218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChainBlocksRouteImport
       parentRoute: typeof ChainRoute
     }
+    '/chain/economics': {
+      id: '/chain/economics'
+      path: '/economics'
+      fullPath: '/chain/economics'
+      preLoaderRoute: typeof ChainEconomicsRouteImport
+      parentRoute: typeof ChainRoute
+    }
     '/chain/emissions': {
       id: '/chain/emissions'
       path: '/emissions'
@@ -1501,6 +1520,7 @@ const ApisRouteWithChildren = ApisRoute._addFileChildren(ApisRouteChildren)
 interface ChainRouteChildren {
   ChainAnalyticsRoute: typeof ChainAnalyticsRoute
   ChainBlocksRoute: typeof ChainBlocksRoute
+  ChainEconomicsRoute: typeof ChainEconomicsRoute
   ChainEmissionsRoute: typeof ChainEmissionsRoute
   ChainEventsRoute: typeof ChainEventsRoute
   ChainExtrinsicsRoute: typeof ChainExtrinsicsRoute
@@ -1512,6 +1532,7 @@ interface ChainRouteChildren {
 const ChainRouteChildren: ChainRouteChildren = {
   ChainAnalyticsRoute: ChainAnalyticsRoute,
   ChainBlocksRoute: ChainBlocksRoute,
+  ChainEconomicsRoute: ChainEconomicsRoute,
   ChainEmissionsRoute: ChainEmissionsRoute,
   ChainEventsRoute: ChainEventsRoute,
   ChainExtrinsicsRoute: ChainExtrinsicsRoute,

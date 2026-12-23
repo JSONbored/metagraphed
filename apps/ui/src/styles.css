@@ -275,7 +275,11 @@
   font-size: var(--text-16);
 }
 
-/* Keep the issued percentage and halving countdown visible in narrow cells. */
+/* Keep the issued percentage and halving countdown visible in narrow cells.
+   A wrapped value sets the height of every row, so the cards stay even. */
+#chain-supply .mg-facts {
+  grid-auto-rows: 1fr;
+}
 #chain-supply .mg-fact-value {
   white-space: normal;
   text-wrap: balance;
