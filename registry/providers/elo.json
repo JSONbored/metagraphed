@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/elobrowser",
+  "id": "elo",
+  "kind": "subnet-team",
+  "name": "Elo",
+  "public_notes": "Team behind SN113 Elo, a browser for AI agents.",
+  "schema_version": 1,
+  "website_url": "https://elobrowser.com/"
+}
