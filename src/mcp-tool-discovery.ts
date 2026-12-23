@@ -228,6 +228,14 @@ const TASK_VOCABULARY = new Map([
     "get_account_locks",
     "wallet open short long buy lending positions root collateral",
   ],
+  [
+    "get_account_lending",
+    "wallet short long borrow interest rate apr owed liquidation expiry",
+  ],
+  [
+    "get_subnet_lending",
+    "short long borrow cost interest rate apr utilization open interest",
+  ],
   ["get_account_funding", "wallet funded origin source"],
   [
     "get_account_performance",

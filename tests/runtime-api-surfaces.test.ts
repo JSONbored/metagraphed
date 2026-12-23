@@ -11,6 +11,7 @@ import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { FIELD_COMPLEXITY } from "../src/graphql-limits.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
+import recorded from "./fixtures/lending-rates.json" with { type: "json" };
 import * as reads from "../src/runtime-api-reads.ts";
 
 vi.mock("../src/runtime-api-reads.ts", async (importOriginal) => {
@@ -20,6 +21,7 @@ vi.mock("../src/runtime-api-reads.ts", async (importOriginal) => {
 });
 import { DEGRADED_HEADER } from "../workers/edge-cache.ts";
 
+const LENDING = recorded.subnets.at(-1)!;
 const HOTKEY = "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3";
 const COLDKEY = "5HBtpwxuGNL1gwzwomwR7sjwUt8WXYSuWcLYN6f9KpTZkP4k";
 const HASH = `0x${"ab".repeat(32)}`;
@@ -40,6 +42,14 @@ const ANSWERS: Record<string, string> = {
   BetaBasketRuntimeApi_get_validator_basket_summary: `0x${"11".repeat(32)}${"00".repeat(40)}00`,
   BetaBasketRuntimeApi_get_basket_trading_status: TRADING_IDLE,
   BetaBasketRuntimeApi_get_beta_pricing: "0x00",
+  // One recorded market with an empty short book, and an account without a
+  // position (tests/lending-rates.test.ts decodes the shapes).
+  LendingRuntimeApi_market_v2: LENDING.market_v2,
+  LendingRuntimeApi_params: LENDING.params,
+  LendingRuntimeApi_long_params: LENDING.long_params,
+  LendingRuntimeApi_positions_of: "0x00",
+  LendingRuntimeApi_longs_of: "0x00",
+  LendingRuntimeApi_buy_longs_of: "0x00",
 };
 
 interface Rpc {
@@ -134,6 +144,16 @@ describe("the runtime-API routes", () => {
     const live = await rest(`/api/v1/validators/${HOTKEY}/basket/live`);
     assert.equal(live.res.status, 200);
     assert.equal(live.body.data?.pricing, null);
+    const rates = await rest("/api/v1/subnets/1/lending");
+    assert.equal(rates.res.status, 200);
+    const market = rates.body.data?.market as {
+      shorts: Record<string, unknown>;
+    };
+    assert.equal(market.shorts.rate_bps, 4211);
+    assert.equal(market.shorts.open_interest_rao, "0");
+    const held = await rest(`/api/v1/accounts/${COLDKEY}/lending`);
+    assert.equal(held.res.status, 200);
+    assert.deepEqual(held.body.data?.shorts, []);
   });
 
   test("a read the chain does not answer is the marked decline", async () => {
@@ -158,9 +178,12 @@ describe("the runtime-API routes", () => {
       "/api/v1/subnets/70000/swap-quote?direction=tao_for_alpha&amount=1",
     );
     assert.equal(high.res.status, 400);
+    const none = await rest("/api/v1/subnets/70000/lending");
+    assert.equal(none.res.status, 400);
     for (const path of [
       "/api/v1/accounts/not-an-account/baskets",
       "/api/v1/validators/not-an-account/basket/live",
+      "/api/v1/accounts/not-an-account/lending",
     ]) {
       const { res, body } = await rest(path);
       assert.equal(res.status, 400, path);
@@ -184,12 +207,14 @@ describe("the runtime-API routes", () => {
       `/api/v1/chain/stake-fee?amount=5&origin_coldkey=${COLDKEY}`,
       `/api/v1/accounts/${COLDKEY}/baskets`,
       `/api/v1/validators/${HOTKEY}/basket/live`,
+      "/api/v1/subnets/1/lending",
+      `/api/v1/accounts/${COLDKEY}/lending`,
     ]) {
       const { res, body } = await rest(path, env);
       assert.equal(res.status, 429, path);
       assert.equal(body.error?.code, "runtime_api_rate_limited", path);
     }
-    assert.equal(keys.length, 4);
+    assert.equal(keys.length, 6);
     for (const key of keys) assert.match(key, /^runtime-api:/);
   });
 });
@@ -208,6 +233,23 @@ describe("the runtime-API GraphQL fields", () => {
     assert.equal(data?.stake_fee?.fee, "10000");
     assert.equal(data?.account_baskets?.owed_tao, "0");
     assert.equal(data?.validator_basket_live?.block_number, 9_631_906);
+    // The Lending fields in a document of their own: six live fields exceed
+    // the complexity one document may ask for.
+    const lending = await gql(`{
+      subnet_lending(netuid: 1) { market { shorts { rate_bps } longs { apr_floor_bps rate_bps } } }
+      account_lending(ss58: "${COLDKEY}") { block_number buy_longs { rate_bps } }
+    }`);
+    assert.equal(lending.errors, undefined);
+    assert.deepEqual(lending.data?.subnet_lending, {
+      market: {
+        shorts: { rate_bps: 4211 },
+        longs: { apr_floor_bps: 1800, rate_bps: 1800 },
+      },
+    });
+    assert.deepEqual(lending.data?.account_lending, {
+      block_number: 9_631_906,
+      buy_longs: [],
+    });
   });
 
   test("each field weighs what every live chain field does, so one document cannot fan out", async () => {
@@ -216,6 +258,8 @@ describe("the runtime-API GraphQL fields", () => {
       "stake_fee",
       "account_baskets",
       "validator_basket_live",
+      "subnet_lending",
+      "account_lending",
     ] as const)
       assert.equal(
         FIELD_COMPLEXITY[field],

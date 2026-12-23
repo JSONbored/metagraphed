@@ -91,6 +91,7 @@ import {
 } from "./account-relations.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import { loadAccountLendingRates, loadSubnetLending } from "./lending-rates.ts";
 import {
   loadAccountBaskets,
   loadStakeFee,
@@ -4130,6 +4131,18 @@ const rootValue = {
 
   async account_baskets({ ss58 }: { ss58: string }, context: GqlContext) {
     return loadAccountBaskets(
+      context.env,
+      runtimeApiArguments(() => runtimeApiAccount(ss58, "ss58")),
+    );
+  },
+
+  async subnet_lending({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    return loadSubnetLending(context.env, netuid);
+  },
+
+  async account_lending({ ss58 }: { ss58: string }, context: GqlContext) {
+    return loadAccountLendingRates(
       context.env,
       runtimeApiArguments(() => runtimeApiAccount(ss58, "ss58")),
     );
