@@ -185,6 +185,11 @@ export const ACCOUNT_EVENT_READ_TIMEOUT_MS = 12_000;
 export const ACCOUNT_EVENT_ATTEMPTS = 3;
 /** The most alerts owed before a sweep claims no more until some are gone. */
 export const ACCOUNT_EVENT_OWED_MAX = 1000;
+/** The most alerts owed to a receiver that does not answer: its newest. */
+export const ACCOUNT_EVENT_SILENT_OWED_MAX = 3;
+/** An alert owed for longer is given up: another process may have held the
+ * lease for hours meanwhile. */
+export const ACCOUNT_EVENT_OWED_MAX_AGE_MS = 30 * 60_000;
 /** How long a receiver that did not answer is not tried, by how many times in a
  * row that was; the last from then on. Each try holds one of the evaluator's
  * few places until it times out. */
@@ -202,6 +207,7 @@ export interface AccountEventQueue {
     trigger: Trigger;
     payload: Record<string, unknown>;
     attempts: number;
+    claimedAt: number;
   }[];
   /** The receivers that did not answer: how many times in a row, and when each
    * is next tried. */
@@ -1294,6 +1300,7 @@ export class AlerterHub implements DurableObject {
           trigger: one.trigger,
           payload: accountEventsPayload(one),
           attempts: 0,
+          claimedAt: Date.now(),
         });
       }
     } catch (error) {
@@ -1314,32 +1321,33 @@ export class AlerterHub implements DurableObject {
       deliveredAt: number;
     } & AlertDeliveryOutcome)[] = [];
     const matched: string[] = [];
-    // A receiver that did not answer is sent one alert when it is next tried,
-    // after every receiver that does. The rest of its alerts are given up.
-    const trying = new Set<string>();
-    const before = owed.length;
-    const sent = owed.splice(0).filter(({ trigger, attempts }) => {
-      const receiver = receiverOf(trigger);
-      const held = silent.get(receiver);
-      if (!held) return true;
-      if (startedAt >= held.until && !trying.has(receiver)) {
-        trying.add(receiver);
-        return true;
-      }
+    // Given up, and counted as matched where no try of it was.
+    let skipped = 0;
+    const skip = ({ trigger, attempts }: AccountEventQueue["owed"][number]) => {
+      skipped += 1;
       if (attempts === 0) matched.push(trigger.id);
-      return false;
-    });
-    owed.push(
-      ...sent.filter(({ trigger }) => !silent.has(receiverOf(trigger))),
-      ...sent.filter(({ trigger }) => silent.has(receiverOf(trigger))),
-    );
-    if (owed.length < before)
-      console.warn(
-        JSON.stringify({
-          event: "account-event-alerts-skipped",
-          alerts: before - owed.length,
-        }),
-      );
+    };
+    /** Not to be tried yet. */
+    const waiting = (receiver: string) =>
+      Date.now() < (silent.get(receiver)?.until ?? 0);
+    // Receivers that answer come first. The others keep a few alerts each, so
+    // what they are owed can never stop the claims.
+    const first: AccountEventQueue["owed"] = [];
+    const last: AccountEventQueue["owed"] = [];
+    const kept = new Map<string, number>();
+    for (const one of owed.splice(0).reverse()) {
+      const receiver = receiverOf(one.trigger);
+      const held = kept.get(receiver) ?? 0;
+      if (startedAt - one.claimedAt > ACCOUNT_EVENT_OWED_MAX_AGE_MS) skip(one);
+      else if (!silent.has(receiver)) first.unshift(one);
+      else if (waiting(receiver) || held >= ACCOUNT_EVENT_SILENT_OWED_MAX)
+        skip(one);
+      else {
+        kept.set(receiver, held + 1);
+        last.unshift(one);
+      }
+    }
+    owed.push(...first, ...last);
     // One place stays free for the alerts of the blocks, where there are two.
     const places = Math.max(1, this.concurrency - 1);
     const record = () =>
@@ -1359,6 +1367,11 @@ export class AlerterHub implements DurableObject {
       const batch = owed.splice(0, places);
       await mapBounded(batch, places, async (one) => {
         const { trigger, payload } = one;
+        // It did not answer the alert before this one.
+        if (waiting(receiverOf(trigger))) {
+          skip(one);
+          return;
+        }
         let outcome: AlertDeliveryOutcome = {
           success: false,
           statusCode: null,
@@ -1418,6 +1431,13 @@ export class AlerterHub implements DurableObject {
       }
     }
     owed.push(...again);
+    if (skipped > 0)
+      console.warn(
+        JSON.stringify({
+          event: "account-event-alerts-skipped",
+          alerts: skipped,
+        }),
+      );
     await record();
   }
 

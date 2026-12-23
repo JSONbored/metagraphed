@@ -652,11 +652,20 @@ describe("data-api's bundle boundary", () => {
     // dispatch in workers/data-api.ts (+330). The receiver, its decoder and
     // its store stay out, and are named above. The ceiling rises by the same
     // 3,774.
+    // The account-event alerts' claim (#14510): +24,449 source bytes. Four new
+    // modules: src/alert-events.ts (+11,260), src/alert-event-store.ts
+    // (+1,948), schemas-src/alert-event-wire.ts (+1,950), and
+    // src/unindexed-event-kinds.ts (+4,811), which says which kinds an alert
+    // may not take. The rest is the route in workers/data-api.ts (+2,458), its
+    // query in src/alert-state-pg.ts (+952), src/alert-triggers.ts (+695) and
+    // src/chain-firehose-topics.ts (+375). The claim's own SQL
+    // (src/db/state-alert-events.ts) stays out, behind the store. The ceiling
+    // rises by the same 24,449.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_313_519,
+      firstParty < 5_337_968,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

@@ -375,10 +375,9 @@ export async function createNativeAlerter(
           }),
         );
         if (refused) throw refused;
-        if (resolution.failure === "unresolvable")
-          throw new AlertUnresolvedError();
-        if (resolution.failure !== null)
+        if (resolution.failure === "unsafe")
           throw new Error("Native alerter destination is unavailable");
+        if (resolution.failure !== null) throw new AlertUnresolvedError();
         await beforeEffect();
         const response = await options.outbound.send(
           bounded,

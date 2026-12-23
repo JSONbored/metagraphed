@@ -981,7 +981,21 @@ describe(
       await rows("BEGIN");
       await deliver(1, null);
       assert.equal(await silent(), true);
-      await deliver(2, 500);
+      // Another alert's receiver, until it is the same one.
+      await rows(
+        `INSERT INTO app.alert_deliveries (trigger_id, delivered_at, success, status_code)
+         VALUES (2, to_timestamp(1785000202), false, 500)`,
+      );
+      assert.equal(await silent(), true);
+      await rows(
+        `UPDATE app.alert_triggers t SET channel = o.channel, destination = o.destination
+         FROM app.alert_triggers o WHERE t.id = 2 AND o.id = $1`,
+        [id],
+      );
+      assert.equal(await silent(), false);
+      await deliver(3, null);
+      assert.equal(await silent(), true);
+      await deliver(4, 500);
       assert.equal(await silent(), false);
       await rows("ROLLBACK");
       const deliveries = await call(`watch/triggers/${id}/deliveries`, {

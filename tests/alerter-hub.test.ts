@@ -14,7 +14,9 @@ import {
   ACCOUNT_EVENT_ATTEMPTS,
   ACCOUNT_EVENT_DELIVERY_BUDGET_MS,
   ACCOUNT_EVENT_OWED_MAX,
+  ACCOUNT_EVENT_OWED_MAX_AGE_MS,
   ACCOUNT_EVENT_RECORD_INTERVAL_MS,
+  ACCOUNT_EVENT_SILENT_OWED_MAX,
   ACCOUNT_EVENT_SILENT_WAITS_MS,
   ACCOUNT_EVENT_SWEEP_INTERVAL_MS,
   deliverAlertMatch,
@@ -3018,6 +3020,21 @@ const eventsOwed = (id: string, unanswered = false) => ({
   last_today: false,
 });
 
+const owedTo = (
+  id: string,
+  destination: string,
+  attempts = 0,
+  claimedAt = Date.now(),
+) => ({
+  trigger: triggerRow({
+    id,
+    destination,
+  }) as unknown as AlerterHub["triggers"][number],
+  payload: {},
+  attempts,
+  claimedAt,
+});
+
 /** A hub with one account-event alert, whose claims answer in turn and then
  * owe nothing. */
 function eventHub(deliver: AnyFn, ...claims: unknown[][]) {
@@ -3031,7 +3048,9 @@ function eventHub(deliver: AnyFn, ...claims: unknown[][]) {
           path,
           body: init?.body ? JSON.parse(init.body as string) : null,
         });
-        return Response.json({ due: claims.shift() ?? [] });
+        return Response.json({
+          due: (path === "events" && claims.shift()) || [],
+        });
       }),
       ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
     }),
@@ -3232,29 +3251,14 @@ test("account events: slow receivers leave the rest for the next sweep, which cl
 
 test("account events: nothing more is claimed while too many alerts wait", async () => {
   const { hub, claimed } = eventHub(confirmed);
-  const owed = eventsOwed("1");
-  hub.accountEvents.owed = Array.from(
-    { length: ACCOUNT_EVENT_OWED_MAX },
-    () => ({
-      trigger: owed.trigger as unknown as (typeof hub.triggers)[number],
-      payload: {},
-      attempts: 0,
-    }),
+  hub.accountEvents.owed = Array.from({ length: ACCOUNT_EVENT_OWED_MAX }, () =>
+    owedTo("1", "a"),
   );
   await hub.sweepAccountEvents();
   assert.equal(claimed(), 0);
   assert.equal(hub.accountEvents.owed.length, 0);
   await hub.sweepAccountEvents();
   assert.equal(claimed(), 1);
-});
-
-const owedTo = (id: string, destination: string, attempts = 0) => ({
-  trigger: triggerRow({
-    id,
-    destination,
-  }) as unknown as AlerterHub["triggers"][number],
-  payload: {},
-  attempts,
 });
 
 test("account events: a receiver that does not answer is tried less and less, and after those that do", async () => {
@@ -3318,40 +3322,58 @@ test("account events: a receiver that does not answer is tried less and less, an
   }
 });
 
-test("account events: the alerts of one silent receiver cost one try, and another receiver starts anew", async () => {
+test("account events: a silent receiver's alerts wait for its one try, and go or are given up with it", async () => {
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    const sent: string[] = [];
-    const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
-      const { id, destination } = args[0] as Row;
-      sent.push(id as string);
-      if (destination === "dead") throw new Error("no answer");
-      return confirmed(...args);
+    const run = async (answers: boolean) => {
+      warned.mockClear();
+      const deliver = vi.fn(async (...args: Parameters<typeof confirmed>) => {
+        if (!answers && (args[0] as Row).destination === "a")
+          throw new Error("no answer");
+        return confirmed(...args);
+      });
+      const { hub, calls } = eventHub(deliver);
+      // One place, as in production.
+      hub.concurrency = 2;
+      hub.accountEvents.silent.set("email a", { times: 1, until: 0 });
+      hub.accountEvents.owed = [
+        // Tried before, and older than the newest the receiver keeps.
+        owedTo("0", "a", 1),
+        ...["1", "2", "3"].map((id) => owedTo(id, "a")),
+        // The first alert, since its owner gave it another receiver.
+        owedTo("1", "b"),
+        owedTo("9", "b", 0, Date.now() - ACCOUNT_EVENT_OWED_MAX_AGE_MS - 1000),
+      ];
+      await hub.sweepAccountEvents();
+      assert.deepEqual(hub.accountEvents.owed, []);
+      const matched = calls.find(({ path }) => path === "matched")!.body!;
+      assert.deepEqual((matched.trigger_ids as string[]).toSorted(), [
+        "1",
+        "1",
+        "2",
+        "3",
+        "9",
+      ]);
+      return {
+        sent: deliver.mock.calls.map(([trigger]) => {
+          const { id, destination } = trigger as Row;
+          return `${String(id)}${String(destination)}`;
+        }),
+        skipped: JSON.parse(String(warned.mock.calls[0]![0])).alerts,
+        silent: hub.accountEvents.silent.get("email a")?.times,
+      };
+    };
+    assert.equal(ACCOUNT_EVENT_SILENT_OWED_MAX, 3);
+    assert.deepEqual(await run(true), {
+      sent: ["1b", "1a", "2a", "3a"],
+      skipped: 2,
+      silent: undefined,
     });
-    const { hub, calls } = eventHub(deliver);
-    hub.accountEvents.silent.set("email dead", { times: 1, until: 0 });
-    hub.accountEvents.owed = [
-      owedTo("1", "dead"),
-      owedTo("2", "dead"),
-      owedTo("3", "dead", 1),
-      // The first alert, since its owner gave it a receiver that answers.
-      owedTo("1", "alive"),
-    ];
-    await hub.sweepAccountEvents();
-    assert.deepEqual(sent, ["1", "1"]);
-    assert.deepEqual(
-      deliver.mock.calls.map(([trigger]) => (trigger as Row).destination),
-      ["alive", "dead"],
-    );
-    assert.equal(hub.accountEvents.silent.get("email dead")!.times, 2);
-    // The third had been counted when it was first tried.
-    assert.deepEqual(
-      (
-        calls.find(({ path }) => path === "matched")!.body!
-          .trigger_ids as string[]
-      ).toSorted(),
-      ["1", "1", "2"],
-    );
+    assert.deepEqual(await run(false), {
+      sent: ["1b", "1a"],
+      skipped: 4,
+      silent: 2,
+    });
   } finally {
     warned.mockRestore();
   }
@@ -3506,13 +3528,7 @@ test("account events: a stopping process finishes what it began, records it, and
 
     // Between two sweeps, and while the alerts are still being loaded.
     const idle = eventHub(confirmed, [eventsOwed("1")]);
-    idle.hub.accountEvents.owed = [
-      {
-        trigger: triggerRow() as unknown as (typeof hub.triggers)[number],
-        payload: {},
-        attempts: 1,
-      },
-    ];
+    idle.hub.accountEvents.owed = [owedTo("1", "a", 1)];
     idle.hub.endSweep();
     assert.deepEqual(idle.hub.accountEvents.owed, []);
     const loading = eventHub(confirmed, [eventsOwed("1")]);

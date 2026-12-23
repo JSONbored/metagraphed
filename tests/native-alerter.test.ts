@@ -670,30 +670,37 @@ test("unprovisioned optional channels retain attempted counts without ambient te
   assert.equal(ambient.mock.calls.length, 0);
 });
 
+/** One claimed account-event alert, as the data tier answers it. */
+const dueEvent = (overrides: Partial<typeof trigger> = {}) => ({
+  trigger: { ...trigger, ...overrides },
+  from_block: 9,
+  to_block: 9,
+  event_count: 1,
+  count_exact: true,
+  events: [
+    {
+      block_number: 9,
+      event_index: 1,
+      extrinsic_index: null,
+      observed_at: "2026-12-23T12:00:00.000Z",
+      pallet: "SubtensorModule",
+      event_kind: "StakeAdded",
+      hotkey: null,
+      coldkey: "COLD",
+      netuid: 7,
+      amount_tao: 1,
+      alpha_amount: null,
+    },
+  ],
+  last_today: false,
+  unanswered: false,
+});
+const sweepEvents = (service: { fetch(request: Request): Promise<Response> }) =>
+  service.fetch(
+    new Request("https://alerter.invalid/account-events", { method: "POST" }),
+  );
+
 test("an account-event alert is sent once, and none after the sweeps are told to end", async () => {
-  const event = {
-    block_number: 9,
-    event_index: 1,
-    extrinsic_index: null,
-    observed_at: "2026-12-23T12:00:00.000Z",
-    pallet: "SubtensorModule",
-    event_kind: "StakeAdded",
-    hotkey: null,
-    coldkey: "COLD",
-    netuid: 7,
-    amount_tao: 1,
-    alpha_amount: null,
-  };
-  const due = {
-    trigger,
-    from_block: 9,
-    to_block: 9,
-    event_count: 1,
-    count_exact: true,
-    events: [event],
-    last_today: false,
-    unanswered: false,
-  };
   /** How often one alert is sent over three sweeps. */
   const sends = async (fails: boolean, ended: boolean) => {
     let sent = 0;
@@ -702,7 +709,7 @@ test("an account-event alert is sent once, and none after the sweeps are told to
       dataApi: {
         async fetch(input) {
           return new URL(input.url).pathname.endsWith("/events")
-            ? Response.json({ due: [due] })
+            ? Response.json({ due: [dueEvent()] })
             : base.dataApi.fetch(input);
         },
       },
@@ -720,11 +727,7 @@ test("an account-event alert is sent once, and none after the sweeps are told to
     await service.fetch(request({ table: "blocks", block_number: 9 }));
     if (ended) service.endSweep();
     for (let i = 0; i < 3; i += 1) {
-      const response = await service.fetch(
-        new Request("https://alerter.invalid/account-events", {
-          method: "POST",
-        }),
-      );
+      const response = await sweepEvents(service);
       assert.equal(response.status, 204);
     }
     await service.close();
@@ -734,6 +737,104 @@ test("an account-event alert is sent once, and none after the sweeps are told to
   assert.equal(await sends(false, false), 1);
   assert.equal(await sends(true, false), 1);
   assert.equal(await sends(false, true), 0);
+});
+
+test("an account-event alert whose receiver cannot be resolved was not sent, and is tried again", async () => {
+  // The sender looks this channel's name up; no answer and no such name alike.
+  for (const resolve of [
+    async () => {
+      throw new Error("SERVFAIL");
+    },
+    async () => [],
+  ]) {
+    let lookups = 0,
+      sent = 0;
+    const base = fixture().options;
+    const f = fixture({
+      secrets: {
+        ALERT_TRIGGERS_INTERNAL_TOKEN: "fixture",
+        TELEGRAM_BOT_TOKEN: "fixture",
+      },
+      dataApi: {
+        async fetch(input) {
+          return new URL(input.url).pathname.endsWith("/events")
+            ? Response.json({
+                due: [dueEvent({ channel: "telegram", destination: "123" })],
+              })
+            : base.dataApi.fetch(input);
+        },
+      },
+      outbound: {
+        async resolve(...args) {
+          lookups += 1;
+          return lookups === 1 ? resolve() : base.outbound.resolve(...args);
+        },
+        async send(...args) {
+          sent += 1;
+          return base.outbound.send(...args);
+        },
+      },
+    });
+    const service = await f.start();
+    await service.fetch(request({ table: "blocks", block_number: 9 }));
+    await sweepEvents(service);
+    assert.deepEqual([lookups, sent], [1, 0]);
+    await sweepEvents(service);
+    assert.deepEqual([lookups, sent], [2, 1]);
+    await service.close();
+    services.splice(services.indexOf(service), 1);
+  }
+});
+
+test("account-event alerts claimed before the lease was lost are sent by the evaluator that follows", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const base = fixture().options;
+  let claims = 0;
+  const sent: string[] = [];
+  const f = fixture({
+    maxConcurrentOutbound: 1,
+    renewIntervalMillis: 60_000 / 4,
+    dataApi: {
+      async fetch(input) {
+        if (!new URL(input.url).pathname.endsWith("/events"))
+          return base.dataApi.fetch(input);
+        claims += 1;
+        return Response.json({
+          due:
+            claims === 1
+              ? ["1", "2"].map((id) =>
+                  dueEvent({ id, destination: `https://example.com/${id}` }),
+                )
+              : [],
+        });
+      },
+    },
+    outbound: {
+      ...base.outbound,
+      async send(...args) {
+        sent.push(new URL(args[0].url).pathname.slice(1));
+        const response = await base.outbound.send(...args);
+        // Another holder, until its lease runs out.
+        if (sent.length === 1)
+          await db.exec(
+            "UPDATE realtime.alerter_owner SET owner_token=gen_random_uuid(),lease_until_ms=0",
+          );
+        return response;
+      },
+    },
+  });
+  const service = await createNativeAlerterOwner({ transaction }, f.options, 5);
+  await service.fetch(request({ table: "blocks", block_number: 9 }));
+  sent.length = 0;
+  await sweepEvents(service);
+  assert.deepEqual(sent, ["1"]);
+  await vi.waitFor(() => assert.equal(service.state, "ready"));
+  await vi.waitFor(async () => {
+    assert.equal((await sweepEvents(service)).status, 204);
+    assert.deepEqual(sent, ["1", "2"]);
+  });
+  await service.close();
 });
 
 test("more alerts than the evaluator may look up or send at once each go out, one at a time", async () => {
