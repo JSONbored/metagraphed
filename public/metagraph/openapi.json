@@ -53473,7 +53473,7 @@
             "type": "string"
           },
           "debt_value_tao_rao": {
-            "description": "What the owed alpha is worth at spot, in rao.",
+            "description": "What the owed alpha is worth at spot, in rao. The rate uses the slow price instead.",
             "pattern": "^(0|[1-9][0-9]*)$",
             "type": "string"
           },
@@ -53538,7 +53538,7 @@
             "type": "string"
           },
           "rate_bps": {
-            "description": "The yearly rate this position accrues at now.",
+            "description": "The yearly rate this short accrues at now: the subnet rate times the owed alpha's worth over collateral and proceeds when that is above one, up to the cap. The chain values the alpha at its slow price, a moving average with a half-life of 25 blocks, not at spot.",
             "maximum": 4294967295,
             "minimum": 0,
             "type": "integer"
@@ -76900,7 +76900,7 @@
         "description": "What shorts cost on one subnet.",
         "properties": {
           "base_rate_bps": {
-            "description": "The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508.",
+            "description": "The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508. From runtime 509 a holder who closes a short before its minimum interest period ends also pays this rate for the blocks left, if the short has a flow clock (short_opened_u64f64_bits on the account's locks). The period is chain_state.flow_params.short_min_hold on /api/v1/chain/emission-pipeline.",
             "maximum": 4294967295,
             "minimum": 0,
             "type": "integer"
@@ -76934,7 +76934,7 @@
             ]
           },
           "rate_bps": {
-            "description": "The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more.",
+            "description": "The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds at the slow price pays more.",
             "maximum": 4294967295,
             "minimum": 0,
             "type": "integer"

@@ -103,6 +103,15 @@ const ACCOUNT_KEYS = new Set([
   "destination_hotkey",
 ]);
 
+// Account fields whose bare name says nothing on its own: other events use the
+// same names for settings and hashes, so each is an account in one event only.
+// Runtime 507+ Lending.PositionRekeyed {old, new, netuid}, real Finney block
+// 9765436/399.
+const EVENT_ACCOUNT_FIELDS = new Set([
+  "Lending.PositionRekeyed.old",
+  "Lending.PositionRekeyed.new",
+]);
+
 // Confirmed positional field orders for events whose args arrive as an
 // UNNAMED tuple (a bare JSON array, no key at any depth -- confirmed live
 // 2026-07-14 for every entry below except TakeIncreased/TakeDecreased/
@@ -335,7 +344,11 @@ function decode(
   if (isByteArray(value, 32)) {
     // encodeAccountId32 can't return null here -- isByteArray already
     // confirmed exactly 32 bytes, the only condition it checks internally.
-    if (keyHint && ACCOUNT_KEYS.has(keyHint.toLowerCase())) {
+    if (
+      keyHint &&
+      (ACCOUNT_KEYS.has(keyHint.toLowerCase()) ||
+        EVENT_ACCOUNT_FIELDS.has(`${ctx?.pallet}.${ctx?.method}.${keyHint}`))
+    ) {
       return encodeAccountId32(value);
     }
     return toHex(value);

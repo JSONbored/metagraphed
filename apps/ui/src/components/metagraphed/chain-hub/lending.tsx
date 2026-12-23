@@ -14,10 +14,12 @@ function LendingTerms({
   terms,
   measuredShortYield,
   shortMultiplier,
+  shortMinHold,
 }: {
   terms: NonNullable<ChainLending["terms"]>;
   measuredShortYield: boolean;
   shortMultiplier: number;
+  shortMinHold: string | null | undefined;
 }) {
   const minimum = raoToTao(asRao(BigInt(terms.min_notional_rao)));
   return (
@@ -35,6 +37,13 @@ function LendingTerms({
             Shorts use measured staker yield or, until the first measurement,{" "}
             {formatNumber(shortMultiplier)} × the root proportion. Higher utilization raises the
             rate toward the cap.
+          </>
+        )}
+        {shortMinHold && shortMinHold !== "0" && (
+          <>
+            {" "}
+            A new short closed within {formatNumber(Number(shortMinHold))} blocks also pays the
+            staker yield for the blocks left.
           </>
         )}
       </p>
@@ -129,6 +138,7 @@ export function ChainLendingEvidence({
                   : state.spec_version >= 508
               }
               shortMultiplier={lending.short_yield_multiplier}
+              shortMinHold={state.short_min_hold_blocks}
             />
           ) : (
             <p className="mg-section-note">Rates and limits were unavailable at this block.</p>

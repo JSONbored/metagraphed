@@ -13749,7 +13749,7 @@ export interface components {
             charge_by_block: number;
             /** @description Includes root stake securing this short. Do not add the same amount again from short_root_collateral. */
             collateral_tao_rao: string;
-            /** @description What the owed alpha is worth at spot, in rao. */
+            /** @description What the owed alpha is worth at spot, in rao. The rate uses the slow price instead. */
             debt_value_tao_rao: string;
             /** @description Last block of the end window under the duration in force. */
             ends_by_block: number;
@@ -13770,7 +13770,7 @@ export interface components {
             opened_at_block: number;
             owed_alpha_rao: string;
             proceeds_tao_rao: string;
-            /** @description The yearly rate this position accrues at now. */
+            /** @description The yearly rate this short accrues at now: the subnet rate times the owed alpha's worth over collateral and proceeds when that is above one, up to the cap. The chain values the alpha at its slow price, a moving average with a half-life of 25 blocks, not at spot. */
             rate_bps: number;
             subnet_rate_bps: number | null;
         };
@@ -18655,13 +18655,13 @@ export interface components {
         };
         /** @description What shorts cost on one subnet. */
         SubnetShortMarket: {
-            /** @description The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508. */
+            /** @description The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508. From runtime 509 a holder who closes a short before its minimum interest period ends also pays this rate for the blocks left, if the short has a flow clock (short_opened_u64f64_bits on the account's locks). The period is chain_state.flow_params.short_min_hold on /api/v1/chain/emission-pipeline. */
             base_rate_bps: number;
             /** @description Whether shorts may open on Finney. */
             enabled: boolean;
             open_interest_limit_rao: string | null;
             open_interest_rao: string | null;
-            /** @description The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more. */
+            /** @description The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds at the slow price pays more. */
             rate_bps: number;
             /** @description The most any short pays. */
             rate_cap_bps: number;

@@ -5458,12 +5458,12 @@ type SubnetShortMarket {
   staker_yield_bps: Int!
 
   """
-  The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508.
+  The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508. From runtime 509 a holder who closes a short before its minimum interest period ends also pays this rate for the blocks left, if the short has a flow clock (short_opened_u64f64_bits on the account's locks). The period is chain_state.flow_params.short_min_hold on /api/v1/chain/emission-pipeline.
   """
   base_rate_bps: Int!
 
   """
-  The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more.
+  The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds at the slow price pays more.
   """
   rate_bps: Int!
 
@@ -5563,7 +5563,9 @@ type LendingShortRate {
   """
   interest_base_tao_rao: String
 
-  """The yearly rate this position accrues at now."""
+  """
+  The yearly rate this short accrues at now: the subnet rate times the owed alpha's worth over collateral and proceeds when that is above one, up to the cap. The chain values the alpha at its slow price, a moving average with a half-life of 25 blocks, not at spot.
+  """
   rate_bps: Int!
   subnet_rate_bps: Int
 
@@ -5575,7 +5577,9 @@ type LendingShortRate {
   """Last block of the end window under the duration in force."""
   ends_by_block: Int!
 
-  """What the owed alpha is worth at spot, in rao."""
+  """
+  What the owed alpha is worth at spot, in rao. The rate uses the slow price instead.
+  """
   debt_value_tao_rao: String!
 
   """Interest charged that the collateral could not pay, in rao."""

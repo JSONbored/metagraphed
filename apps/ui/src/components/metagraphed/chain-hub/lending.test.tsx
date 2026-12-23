@@ -43,9 +43,16 @@ async function render(
   hash = "0x" + "a".repeat(64),
   block = 9_730_627,
   specVersion?: unknown,
+  flowParams?: unknown,
 ) {
   const { chain_state } = normalizeEmissionPipeline({
-    chain_state: { block, block_hash: hash, lending, spec_version: specVersion },
+    chain_state: {
+      block,
+      block_hash: hash,
+      lending,
+      spec_version: specVersion,
+      flow_params: flowParams,
+    },
   });
   const root = createRootRoute({
     component: () => <ChainLendingEvidence pending={pending} state={chain_state} />,
@@ -109,6 +116,13 @@ describe("network lending settings", () => {
       }
     },
   );
+
+  it("states the interest an early close still pays, only when the chain reported a period", async () => {
+    const at = (flow?: unknown) => render(settings, false, undefined, 9_782_772, 602, flow);
+    expect(await at({ short_min_hold: "50400" })).toContain("closed within 50,400 blocks");
+    for (const flow of [undefined, null, {}, { short_min_hold: "0" }, { short_min_hold: 50400.5 }])
+      expect(await at(flow)).not.toContain("closed within");
+  });
 
   it("preserves settings if terms are absent, malformed or outside the contract", async () => {
     for (const sample of [
