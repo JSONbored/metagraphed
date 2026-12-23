@@ -8,6 +8,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, test } from "vitest";
 import {
   FUNDING_FIRST_FUNDER_CAP,
+  FUNDING_FIRST_SPAN_SCAN,
   readAccountFunding,
   readFirstFunders,
 } from "../src/chain-core-account-funding.ts";
@@ -16,14 +17,21 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 
 const FIRST = 9_701_000;
-const key = (fill: number) => encodeAccountId32(new Uint8Array(32).fill(fill))!;
-const hex = (fill: number) => fill.toString(16).padStart(2, "0").repeat(32);
+const hex = (id: number) => id.toString(16).padStart(64, "0");
+const key = (id: number) =>
+  encodeAccountId32(new Uint8Array(Buffer.from(hex(id), "hex")))!;
 const SENDERS = [1, 2, 3, 4, 5, 6, 7];
 /** Funded by every sender in one block, in one order and in the other. */
 const UP = 21;
 const DOWN = 22;
 /** Funded by one sender a block before the others. */
 const EARLY = 23;
+/** Funded in one block by more senders than one read takes. */
+const CROWDED = 24;
+const CROWD = Array.from(
+  { length: FUNDING_FIRST_SPAN_SCAN + 5 },
+  (_, i) => 1000 + i,
+);
 
 /** Each block's transfers as [sender, recipient], in event order. */
 const BLOCKS: [number, number][][] = [
@@ -36,12 +44,18 @@ const BLOCKS: [number, number][][] = [
     ...SENDERS.toReversed().map((sender): [number, number] => [sender, DOWN]),
     ...SENDERS.map((sender): [number, number] => [sender, EARLY]),
   ],
+  CROWD.toReversed().map((sender): [number, number] => [sender, CROWDED]),
 ];
 
 let db: PGlite;
+/** The rows each statement returned, in the order they finished. */
+const returned: { text: string; rows: number }[] = [];
 const store = {
-  query: async <T>(text: string, values: unknown[] = []) =>
-    (await db.query(toPositionalPlaceholders(text), values)).rows as T[],
+  query: async <T>(text: string, values: unknown[] = []) => {
+    const { rows } = await db.query(toPositionalPlaceholders(text), values);
+    returned.push({ text, rows: rows.length });
+    return rows as T[];
+  },
 };
 
 beforeAll(async () => {
@@ -135,6 +149,29 @@ describe("an account's first funders", () => {
         senders.slice(0, FUNDING_FIRST_FUNDER_CAP).map(key),
       );
     }
+  });
+
+  test("a block with more senders than the scan never widens the read", async () => {
+    returned.length = 0;
+    const read = await readAccountFunding(store, key(CROWDED));
+    const rows = (text: RegExp) =>
+      returned.filter((q) => text.test(q.text)).map((q) => q.rows);
+    assert.deepEqual(rows(/t\.recipient = \?::bigint/), [
+      FUNDING_FIRST_SPAN_SCAN,
+    ]);
+    assert.deepEqual(rows(/unnest\(/), [FUNDING_FIRST_SPAN_SCAN]);
+    assert.equal(read?.first_funders.length, FUNDING_FIRST_FUNDER_CAP);
+    const events = read!.first_funders.map((row) => row.event_index!);
+    const ordered = events.toSorted((a, b) => a - b);
+    assert.deepEqual(events, ordered);
+
+    // The read for many accounts takes the block's first event itself.
+    const [first] = await readFirstFunders(
+      store,
+      [hex(CROWDED)],
+      FIRST + BLOCKS.length - 1,
+    );
+    assert.equal(first!.funder, key(CROWD.at(-1)!));
   });
 
   test("the read for many accounts names the same first one", async () => {

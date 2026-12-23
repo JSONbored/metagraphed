@@ -360,10 +360,7 @@ describe("readFirstFunders", () => {
     // The first funder is the oldest inbound span's sender, as
     // first_funders[0]; the hub count skips a self-transfer, as the
     // recipients read does, and is bounded by its span cap.
-    assert.match(
-      call!.text,
-      /ORDER BY s\.span, s\.first_block FETCH FIRST 1 ROW WITH TIES/,
-    );
+    assert.match(call!.text, /ORDER BY s\.span, s\.first_block LIMIT 2\)/);
     assert.match(call!.text, /y\.recipient <> y\.sender AND y\.span >= \?/);
     assert.match(
       call!.text,

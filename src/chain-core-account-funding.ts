@@ -11,9 +11,9 @@
 // 1. The window (chain.coverage's account_events floor and head), the span
 //    fill still pending, and the account's id and first block.
 // 2. The account's EARLIEST inbound spans (its recipient key, walked from the
-//    oldest span), FUNDING_FIRST_SPAN_SCAN rows and any tied with the last,
-//    folded to its first distinct senders: FUNDING_FIRST_FUNDER_CAP of them,
-//    and every other that first sent in the block the cap falls in.
+//    oldest span), at most FUNDING_FIRST_SPAN_SCAN rows, folded to its first
+//    distinct senders: FUNDING_FIRST_FUNDER_CAP of them, and every other read
+//    that first sent in the block the cap falls in.
 // 3. Its outbound spans of the last FUNDING_WINDOW_BLOCKS (its sender key,
 //    newest first), at most FUNDING_RECIPIENT_SPAN_CAP rows, grouped by
 //    recipient.
@@ -45,8 +45,7 @@ export const FUNDING_WINDOW_BLOCKS = 216_000;
 export const FUNDING_HUB_RECIPIENTS = 25;
 /** The most first funders one response lists. */
 export const FUNDING_FIRST_FUNDER_CAP = 5;
-/** The inbound span rows read to find them, oldest first; rows that tie with
- * the last are read too. */
+/** The most inbound span rows read to find them, oldest first. */
 export const FUNDING_FIRST_SPAN_SCAN = 200;
 /** The most outbound span rows read in the window, newest first. */
 export const FUNDING_RECIPIENT_SPAN_CAP = 5000;
@@ -129,7 +128,8 @@ const EARLIEST_EVENT_SQL =
   "WHERE e.network_id = ? AND e.block_number BETWEEN ?::bigint AND ?::bigint " +
   "AND (e.coldkey = ?::bigint OR e.hotkey = ?::bigint)";
 
-/** (network, account id): its oldest inbound spans. */
+/** (network, account id): its oldest inbound spans. The bound is a plain LIMIT:
+ * one block can hold any number of senders, so its ties never widen it. */
 const FIRST_SPANS_SQL =
   "SELECT s.sender::text AS sender_id, encode(a.public_key, 'hex') AS sender, " +
   "s.first_block::text AS first_block, s.last_block::text AS last_block, " +
@@ -137,8 +137,8 @@ const FIRST_SPANS_SQL =
   "FROM (SELECT t.sender, t.span, t.first_block, t.last_block, t.transfers, t.valued, t.amount_rao " +
   "FROM chain.transfer_pair_spans t WHERE t.network_id = ? AND t.recipient = ?::bigint " +
   "AND t.sender IS NOT NULL AND t.sender <> t.recipient " +
-  `ORDER BY t.span, t.first_block FETCH FIRST ${FUNDING_FIRST_SPAN_SCAN} ROWS WITH TIES) s ` +
-  "JOIN chain.accounts a ON a.account = s.sender ORDER BY s.span, s.first_block";
+  `ORDER BY t.span, t.first_block, t.sender LIMIT ${FUNDING_FIRST_SPAN_SCAN}) s ` +
+  "JOIN chain.accounts a ON a.account = s.sender ORDER BY s.span, s.first_block, s.sender";
 
 /** (network, account id, lowest span): its outbound spans in the window,
  * newest first, folded per recipient. */
@@ -155,20 +155,23 @@ const RECIPIENTS_SQL =
   "ORDER BY max(t.last_block) DESC, a.public_key";
 
 /** (sender ids, first blocks, network, account id, network): each first
- * funder's first transfer, its event and its block's time. */
+ * funder's first transfer, its event and its block's time. Each block's events
+ * are read once, however many of the senders share it. */
 const FIRST_TRANSFERS_SQL =
+  "WITH k AS (SELECT * FROM unnest(?::bigint[], ?::bigint[]) AS u(sender, block)) " +
   "SELECT k.sender::text AS sender_id, e.event_index, " +
   "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS produced " +
-  "FROM unnest(?::bigint[], ?::bigint[]) AS k(sender, block) " +
-  "LEFT JOIN LATERAL (SELECT e.event_index FROM chain.account_events e " +
-  "WHERE e.network_id = ? AND e.block_number = k.block AND e.hotkey = k.sender " +
-  "AND e.coldkey = ?::bigint AND e.kind = ANY(chain.transfer_kinds()) " +
-  "ORDER BY e.event_index LIMIT 1) e ON true " +
+  "FROM k LEFT JOIN (SELECT d.block, t.sender, t.event_index " +
+  "FROM (SELECT DISTINCT k.block FROM k) d CROSS JOIN LATERAL (" +
+  "SELECT e.hotkey AS sender, min(e.event_index) AS event_index FROM chain.account_events e " +
+  "WHERE e.network_id = ? AND e.block_number = d.block AND e.coldkey = ?::bigint " +
+  "AND e.kind = ANY(chain.transfer_kinds()) GROUP BY e.hotkey) t) e " +
+  "ON e.block = k.block AND e.sender = k.sender " +
   "LEFT JOIN chain.blocks b ON b.network_id = ? AND b.block_number = k.block";
 
 /** (key hexes as JSON, network, network, network, lowest span): for many
  * accounts at once, each one's first funder -- its oldest inbound span's
- * sender or, where several spans start in that block, the sender of its first
+ * sender or, where a second span starts in that block, the sender of its first
  * transfer there: the account first_funders lists first -- and that funder's
  * distinct recipients over its newest window spans, the count `hub` is judged
  * on. The first funders are resolved once (`f`) and the hub count read once
@@ -179,10 +182,11 @@ const FIRST_FUNDER_OF_SQL =
   "FROM jsonb_array_elements_text(?::jsonb)), " +
   "f AS MATERIALIZED (SELECT k.pk, coalesce(e.sender, s.sender) AS sender, s.first_block FROM k " +
   "LEFT JOIN chain.accounts a ON a.public_key = k.pk " +
-  "LEFT JOIN LATERAL (SELECT min(t.sender) AS sender, min(t.first_block) AS first_block, " +
-  "count(*) > 1 AS tied FROM (SELECT s.sender, s.first_block FROM chain.transfer_pair_spans s " +
+  "LEFT JOIN LATERAL (SELECT (array_agg(t.sender ORDER BY t.first_block))[1] AS sender, " +
+  "min(t.first_block) AS first_block, " +
+  "count(*) > 1 AND min(t.first_block) = max(t.first_block) AS tied FROM (SELECT s.sender, s.first_block FROM chain.transfer_pair_spans s " +
   "WHERE s.network_id = ? AND s.recipient = a.account AND s.sender IS NOT NULL " +
-  "AND s.sender <> a.account ORDER BY s.span, s.first_block FETCH FIRST 1 ROW WITH TIES) t) s ON true " +
+  "AND s.sender <> a.account ORDER BY s.span, s.first_block LIMIT 2) t) s ON true " +
   "LEFT JOIN LATERAL (SELECT e.hotkey AS sender FROM chain.account_events e " +
   "WHERE s.tied AND e.network_id = ? AND e.block_number = s.first_block AND e.coldkey = a.account " +
   "AND e.hotkey IS NOT NULL AND e.hotkey <> a.account AND e.kind = ANY(chain.transfer_kinds()) " +
@@ -286,8 +290,8 @@ async function readInboundFunding(store: ChainViewsStore, account: string) {
     account,
   ]);
   // The first distinct senders, oldest block first, each with its first span
-  // read. Those that share the block the cap falls in all stay until their
-  // events say which came first.
+  // read. Those read that share the block the cap falls in all stay until
+  // their events say which came first.
   const funders = new Map<string, FirstSpanRow>();
   let newest: string | null = null;
   for (const row of firstSpans) {
