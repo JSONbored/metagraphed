@@ -534,9 +534,9 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "SUBNET_DEREGISTRATION_DAILY_CRON, once a day",
   },
 
-  // The insider daily lane runs on the same once-a-day cron. A pass below its
-  // coverage floor writes nothing and says so in its own verdict, so a missing
-  // day here is either that verdict or a lane that stopped.
+  // The insider daily lane starts on the same once-a-day cron and is finished by
+  // the hourly ticks after it. A day it leaves short is its own verdict's to
+  // report; a missing day here is a lane that stopped.
   subnet_insider_daily: {
     column: "snapshot_date",
     kind: "date",
