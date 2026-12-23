@@ -118,7 +118,7 @@ test.describe("Subnet detail secondary query states", () => {
 
   test("draws where the emission goes, and links its bars, table, days and evidence", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await gotoThroughRestart(page, "/subnets/19");
@@ -173,6 +173,8 @@ test.describe("Subnet detail secondary query states", () => {
     await section.getByRole("radio", { name: "30d" }).click();
     await month;
     await expect(whole).toBeVisible();
+    await section.getByRole("radio", { name: "Miners" }).click();
+    await expect(miners).toBeVisible();
 
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
@@ -182,6 +184,10 @@ test.describe("Subnet detail secondary query states", () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );
+        // Kept with the run, to look at what the assertions cannot judge.
+        await section.screenshot({
+          path: testInfo.outputPath(`emission-${colorScheme}-${width}.png`),
+        });
       }
     }
   });
