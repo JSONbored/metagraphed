@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/terza-labs",
+  "id": "terza",
+  "kind": "subnet-team",
+  "name": "Terza",
+  "public_notes": "Team behind SN103 Terza Inference, a model API marketplace on Bittensor.",
+  "schema_version": 1,
+  "website_url": "https://terza.si/"
+}

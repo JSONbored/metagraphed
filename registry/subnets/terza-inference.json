@@ -1,0 +1,53 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Terza Inference",
+  "netuid": 103,
+  "registered_at_block": 9321589,
+  "schema_version": 1,
+  "slug": "sn-103",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-103-terza-subnet-api",
+      "kind": "subnet-api",
+      "name": "Terza gateway identity",
+      "notes": "The public signing keys that validators pin to verify the directory.",
+      "provider": "terza",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/terza-labs/terza-validator/blob/d5801d0e2a9a2e3adf929f174da826464ea34ccc/README.md",
+        "https://terza.si/docs/validators/"
+      ],
+      "url": "https://terza.si/api/public/gateway-identity"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-103-terza-data-artifact",
+      "kind": "data-artifact",
+      "name": "Terza validator directory",
+      "notes": "Signed directory of every eligible offer: hotkey, model, quotes and 24-hour traffic statistics.",
+      "provider": "terza",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/terza-labs/terza-validator/blob/d5801d0e2a9a2e3adf929f174da826464ea34ccc/README.md",
+        "https://terza.si/docs/validators/"
+      ],
+      "url": "https://terza.si/api/public/validator-directory"
+    }
+  ]
+}
