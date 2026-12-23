@@ -145,8 +145,7 @@ function netuidOf(args: unknown): unknown {
 function openingRows(read: SubnetTimelineRead): SubnetTimelineSubnetRow[] {
   return read.subnets.filter(
     (row, index) =>
-      row.registered_at_block !==
-      read.subnets[index - 1]?.registered_at_block,
+      row.registered_at_block !== read.subnets[index - 1]?.registered_at_block,
   );
 }
 
@@ -207,10 +206,10 @@ export async function readSubnetOpenings(
       );
 
     if (added.extrinsic_index === null) {
-      const queued = await chain.query<Omit<EventRow, "hash" | "method">>(QUEUED_SQL, [
-        Math.max(0, block - QUEUE_BLOCKS),
-        block,
-      ]);
+      const queued = await chain.query<Omit<EventRow, "hash" | "method">>(
+        QUEUED_SQL,
+        [Math.max(0, block - QUEUE_BLOCKS), block],
+      );
       const event = queued.find((candidate) => {
         const args = decodeChainEventArgs(candidate.args) as Row | null;
         return (
@@ -258,8 +257,7 @@ export async function readSubnetOpenings(
       multisig,
     );
     const matching = calls.filter(
-      (call) =>
-        row.owner_hotkey === null || call.hotkey === row.owner_hotkey,
+      (call) => row.owner_hotkey === null || call.hotkey === row.owner_hotkey,
     );
     const accounts = new Set(matching.map((call) => call.account));
     const [account] = accounts;

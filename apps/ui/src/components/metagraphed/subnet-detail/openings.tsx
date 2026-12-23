@@ -37,7 +37,9 @@ export function Openings({ openings }: { openings: SubnetOpening[] }) {
                 >
                   Extrinsic {opening.request.block_number}-{opening.request.extrinsic_index}
                 </a>
-                {opening.request.via.length > 0 ? ` · through ${opening.request.via.join(", ")}` : null}
+                {opening.request.via.length > 0
+                  ? ` · through ${opening.request.via.join(", ")}`
+                  : null}
                 {opening.request.signer && opening.request.signer !== opening.owner_coldkey ? (
                   <>
                     {" · signed by "}

@@ -485,7 +485,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetConcentrationHistoryArtifactPoints: "SubnetConcentrationHistoryPoint",
   SubnetConvictionArtifact: "SubnetConviction",
   SubnetConvictionArtifactOwnership: "SubnetConvictionOwnership",
-  SubnetConvictionArtifactOwnershipWithheld: "SubnetConvictionOwnershipWithheld",
+  SubnetConvictionArtifactOwnershipWithheld:
+    "SubnetConvictionOwnershipWithheld",
   SubnetDeregistrationsArtifact: "SubnetDeregistrations",
   SubnetDeregistrationsArtifactEvents: "SubnetDeregistrationEvent",
   SubnetEventSummaryArtifact: "SubnetEventSummary",

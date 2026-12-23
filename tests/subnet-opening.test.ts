@@ -66,8 +66,8 @@ beforeEach(async () => {
 
 async function block(height: number) {
   await db.query(
-    "INSERT INTO chain.blocks VALUES ('finney', $1, decode($2, 'hex'), 602, to_timestamp($1), 1, 1, 0, 0, now()) ON CONFLICT DO NOTHING",
-    [height, height.toString(16).padStart(64, "0")],
+    "INSERT INTO chain.blocks VALUES ('finney', $1, decode($2, 'hex'), 602, to_timestamp($3), 1, 1, 0, 0, now()) ON CONFLICT DO NOTHING",
+    [height, height.toString(16).padStart(64, "0"), height],
   );
 }
 
@@ -85,7 +85,7 @@ async function event(
     [pallet, name],
   );
   await db.query(
-    "INSERT INTO chain.events SELECT 'finney', $1, $2, kind, $3, $4, $5::jsonb FROM chain.event_kinds WHERE pallet = $6 AND name = $7",
+    "INSERT INTO chain.events SELECT 'finney', $1::bigint, $2::int, kind, $3::smallint, $4::int, $5::jsonb FROM chain.event_kinds WHERE pallet = $6 AND name = $7",
     [
       height,
       index,
@@ -112,21 +112,14 @@ async function extrinsic(
   );
   await db.query(
     "INSERT INTO chain.extrinsics (network_id, block_number, extrinsic_index, signer, call, success, args) " +
-      "SELECT 'finney', $1, 1, a.account, c.call, true, $2::jsonb FROM chain.accounts a, chain.calls c " +
+      "SELECT 'finney', $1::bigint, 1, a.account, c.call, true, $2::jsonb FROM chain.accounts a, chain.calls c " +
       "WHERE a.ss58 = $3 AND c.pallet = $4 AND c.name = $5",
     [height, JSON.stringify(args), ss58(signer), pallet, name],
   );
 }
 
 const added = (height: number, extrinsicIndex: number | null = 1) =>
-  event(
-    height,
-    9,
-    "SubtensorModule",
-    "NetworkAdded",
-    [[7], 1],
-    extrinsicIndex,
-  );
+  event(height, 9, "SubtensorModule", "NetworkAdded", [[7], 1], extrinsicIndex);
 
 const field = (name: string, value: unknown, type = "AccountId32") => ({
   name,
@@ -238,13 +231,7 @@ describe("readSubnetOpenings", () => {
       100,
       "Utility",
       "force_batch",
-      [
-        field(
-          "calls",
-          [nested(SIGNER), nested(HOTKEY)],
-          "Vec<RuntimeCall>",
-        ),
-      ],
+      [field("calls", [nested(SIGNER), nested(HOTKEY)], "Vec<RuntimeCall>")],
       OWNER,
     );
     // The first item failed: the runtime kept no NetworkAdded for it.

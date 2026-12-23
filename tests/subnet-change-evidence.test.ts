@@ -123,7 +123,12 @@ test("a coldkey change requires both keys and does not prove a hotkey change", a
 
 test("a reassignment's hotkey and owner events are one change, in that order", async () => {
   const changed = { netuid: [7], ...keys };
-  const at = (method: string, args: unknown, event_index: number, block = 195) => ({
+  const at = (
+    method: string,
+    args: unknown,
+    event_index: number,
+    block = 195,
+  ) => ({
     ...event(method, args, 200, block),
     event_index,
     extrinsic_index: null,

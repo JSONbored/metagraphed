@@ -55,7 +55,13 @@ const chainRead = (over: Partial<SubnetRegistryRead> = {}) => ({
 
 const LISTED = {
   generated_at: "2026-12-19T21:39:10.996Z",
-  subnets: [built(0, 0), built(1, 10), built(2, 20), built(7, 70), built(9, 90)],
+  subnets: [
+    built(0, 0),
+    built(1, 10),
+    built(2, 20),
+    built(7, 70),
+    built(9, 90),
+  ],
 };
 
 const envOf = (registry?: () => Promise<SubnetRegistryRead | null>) => ({
@@ -252,7 +258,10 @@ describe("one subnet's documents", () => {
     assert.equal((data.registry_state as Row).status, "replaced");
     assert.equal((data.registry_state as Row).registered_at_block, 1200);
     for (const kind of ["profiles", "surfaces", "agent-catalog"]) {
-      const answer = await serve(`/metagraph/${kind}/7.json`, ok({ old: true }));
+      const answer = await serve(
+        `/metagraph/${kind}/7.json`,
+        ok({ old: true }),
+      );
       assert.equal(answer.ok, false);
       assert.equal(answer.status, 404);
       assert.match(String(answer.message), /registered again at block 1200/);
@@ -261,7 +270,12 @@ describe("one subnet's documents", () => {
     }
     // Without the list the build's registration is not known.
     assert.deepEqual(
-      await serve("/metagraph/profiles/7.json", ok({ a: 1 }), undefined, missing),
+      await serve(
+        "/metagraph/profiles/7.json",
+        ok({ a: 1 }),
+        undefined,
+        missing,
+      ),
       ok({ a: 1 }),
     );
     const bare = await serve("/metagraph/subnets/1.json", ok({}));
@@ -322,7 +336,7 @@ test("REST, GraphQL and MCP name the same birth", async () => {
       body: JSON.stringify({
         query: `{ subnets(netuid: 9999) {
           registry_state { status pending checked_at_block }
-          subnets { netuid registered_at_block registry_status }
+          items { netuid registered_at_block registry_status }
         } }`,
       }),
     }),
@@ -336,7 +350,7 @@ test("REST, GraphQL and MCP name the same birth", async () => {
       pending: [9999],
       checked_at_block: head,
     },
-    subnets: [
+    items: [
       {
         netuid: 9999,
         registered_at_block: head - 5,

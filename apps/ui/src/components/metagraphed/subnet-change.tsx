@@ -88,9 +88,7 @@ function ChangeBody({ entry }: { entry: SubnetTimelineEntry }) {
     case "owner_changed":
       return (
         <>
-          <p>
-            {ownerCauses[entry.cause ?? ""] ?? "Owner keys changed · no matching event found"}
-          </p>
+          <p>{ownerCauses[entry.cause ?? ""] ?? "Owner keys changed · no matching event found"}</p>
           {[
             ["Coldkey", entry.previous_owner_coldkey, entry.owner_coldkey],
             ["Hotkey", entry.previous_owner_hotkey, entry.owner_hotkey],

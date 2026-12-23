@@ -18,7 +18,10 @@ import { API_QUERY_COLLECTIONS } from "../../src/contracts.ts";
 // (#10131) -- importing that from here is the edge that broke the data-api
 // build on #10121.
 import { QUERY_ENUMS } from "../query-enums.ts";
-import { RegistryStateSchema, RegistryStatusSchema } from "../registry-state.ts";
+import {
+  RegistryStateSchema,
+  RegistryStatusSchema,
+} from "../registry-state.ts";
 import {
   limitSchema,
   netuidSchema,

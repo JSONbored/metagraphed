@@ -118,9 +118,9 @@ describe("normalizeSubnetConviction", () => {
 
   it("carries why no standing was given", () => {
     const withheld = { reason: "unreviewed-runtime", spec_version: 603 };
-    expect(normalizeSubnetConviction(7, { ownership_withheld: withheld }).ownership_withheld).toEqual(
-      withheld,
-    );
+    expect(
+      normalizeSubnetConviction(7, { ownership_withheld: withheld }).ownership_withheld,
+    ).toEqual(withheld);
     expect(
       normalizeSubnetConviction(7, { ownership_withheld: { reason: "evidence-unread" } })
         .ownership_withheld,

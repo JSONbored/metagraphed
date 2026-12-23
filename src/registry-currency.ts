@@ -129,8 +129,7 @@ function standing(
     identity_changed_at_block: null,
   });
   const now = chain?.subnets.get(netuid);
-  if (!built)
-    return now ? plain("pending", now.registered_at_block) : null;
+  if (!built) return now ? plain("pending", now.registered_at_block) : null;
   // An observation older than the build cannot say what changed since it.
   if (!chain || built.block === null || chain.block < built.block)
     return plain("unknown", built.registered);

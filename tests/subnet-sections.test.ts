@@ -48,6 +48,7 @@ const document = (): Record<string, unknown> => ({
   generated_at: "2026-08-13T00:00:00.000Z",
   operational_observed_at: "2026-08-13T00:00:00.000Z",
   health_source: "probe",
+  registry_state: { status: "current" },
   subnet: { netuid: 64, name: "Chutes" },
   economics: { alpha_price_tao: 0.02 },
   endpoints: [{ id: "e1" }],
@@ -483,6 +484,10 @@ describe("the section vocabulary cannot drift from the document", () => {
     const declared = [
       ...Object.keys(ArtifactBaseSchema.shape).filter((k) => k !== "notes"),
       ...Object.keys(LIVE_HEALTH_OVERLAY),
+      // How old the document is against the chain, on the two that carry it.
+      ...[SubnetDetailArtifactSchema, SubnetOverviewArtifactSchema]
+        .flatMap((schema) => Object.keys(schema.shape))
+        .filter((key, i, keys) => key === "registry_state" && i !== keys.indexOf(key)),
     ].sort();
     assert.deepEqual([...ENVELOPE_SECTIONS].sort(), declared);
   });

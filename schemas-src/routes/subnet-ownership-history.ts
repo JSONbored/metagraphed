@@ -28,7 +28,9 @@ const SubnetOpeningRequestSchema = z
       ),
     via: z
       .array(z.string())
-      .describe("The wrapping calls, outermost first; empty for a direct call."),
+      .describe(
+        "The wrapping calls, outermost first; empty for a direct call.",
+      ),
     effective_coldkey: z
       .string()
       .nullable()

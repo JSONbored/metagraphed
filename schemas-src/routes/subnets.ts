@@ -26,7 +26,10 @@ import {
   SubnetTypeSchema,
 } from "../shared.ts";
 import { NATIVE_NAME_QUALITY_VALUES } from "../shared.ts";
-import { RegistryStateSchema, RegistryStatusSchema } from "../registry-state.ts";
+import {
+  RegistryStateSchema,
+  RegistryStatusSchema,
+} from "../registry-state.ts";
 
 export const SubnetIndexEntrySchema = z
   .object({

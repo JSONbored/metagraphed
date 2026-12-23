@@ -153,6 +153,7 @@ describe("subnetOwnershipHistoryNode", () => {
       count: 0,
       ownership_changes: [],
       observed_through: null,
+      registrations: null,
     });
   });
 
