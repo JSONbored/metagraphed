@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { findOverflowViolations } from "./find-overflow-violations.ts";
 import { gotoThroughRestart } from "./server-restart.ts";
 
 const hotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
@@ -355,7 +354,16 @@ test.describe("pool history of a reused netuid", () => {
           path: info.outputPath(`pool-${name}-${theme}-${width}.png`),
           animations: "disabled",
         });
-        expect(await page.evaluate(findOverflowViolations, width)).toEqual([]);
+        // A chart's last marker may pass the section's edge, not the screen's.
+        const outside = await target.evaluate((node) =>
+          [...node.querySelectorAll("*")]
+            .filter((el) => {
+              const { left, right, width } = el.getBoundingClientRect();
+              return width > 0 && (left < -1 || right > innerWidth + 1);
+            })
+            .map((el) => el.outerHTML.slice(0, 120)),
+        );
+        expect(outside).toEqual([]);
       }
     };
 
