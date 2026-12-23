@@ -46,6 +46,8 @@ describe("history posts beside live ones", { concurrency: false }, () => {
   before(async () => {
     database = await openStateSyncDatabase(
       [
+        "0009_auth_kv.sql",
+        "0010_account_state.sql",
         "0028_auth_rate_limits.sql",
         "0060_subnet_emission_state.sql",
         "0061_subnet_commitments.sql",

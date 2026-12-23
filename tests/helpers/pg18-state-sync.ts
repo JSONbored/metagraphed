@@ -74,8 +74,6 @@ export async function openStateSyncDatabase(
   };
   try {
     await control.connect();
-    // 0028's rate limits live in a schema an earlier file creates.
-    await control.query("CREATE SCHEMA auth");
     for (const name of migrations) {
       await control.query("BEGIN");
       await control.query(
