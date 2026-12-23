@@ -1650,12 +1650,17 @@ export async function repairChainCoreReceipts(
       `block ${String(conflict.block_number)} ${conflict.reason}`,
     );
   const repaired = await tx.query<{ event_index: unknown }>(
-    `UPDATE chain.evm_transactions x SET gas_used = t.g, logs_bloom = decode(t.bloom, 'hex')
-     FROM ${posted}
-     WHERE x.network_id = ? AND x.tx_hash = decode(t.h, 'hex')
-       AND (x.gas_used IS NULL OR x.logs_bloom IS NULL)
+    // Locked by hash first, the order writeEvmReceipts takes them in.
+    `UPDATE chain.evm_transactions x SET gas_used = r.g, logs_bloom = decode(r.bloom, 'hex')
+     FROM (SELECT u.tx_hash, t.g, t.bloom
+       FROM ${posted}
+       JOIN chain.evm_transactions u ON u.network_id = ? AND u.tx_hash = decode(t.h, 'hex')
+       WHERE u.gas_used IS NULL OR u.logs_bloom IS NULL
+       ORDER BY u.tx_hash
+       FOR UPDATE OF u) r
+     WHERE x.network_id = ? AND x.tx_hash = r.tx_hash
      RETURNING x.event_index`,
-    [...values, network],
+    [...values, network, network],
   );
   return { repaired: repaired.length };
 }

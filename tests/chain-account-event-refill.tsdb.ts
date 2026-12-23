@@ -229,6 +229,10 @@ describe("the account event refill's job on TimescaleDB", () => {
     );
     await client.query("CALL chain.run_account_event_refill(0, '{}')");
     assert.deepEqual(await summary(), EXPECTED);
+    assert.ok(
+      (await chunks()).every((chunk) => chunk.partial),
+      "the refill's rows sit outside the columnstore until its next run",
+    );
     assert.deepEqual(
       await read(`SELECT last_block::int, pending_through::int, added::int, attributed::int, unread::int
         FROM chain.account_event_refill`),
@@ -259,11 +263,32 @@ describe("the account event refill's job on TimescaleDB", () => {
     );
   });
 
+  it("a chunk being written is left for a later run, never the end of this one", async () => {
+    const writer = new Client({
+      connectionString: tsdbFixtureUrl().toString(),
+      connectionTimeoutMillis: 5000,
+    });
+    await writer.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query(
+        `INSERT INTO chain.account_events (network_id, block_number, event_index, kind, hotkey)
+         SELECT network_id, block_number, 9, kind, hotkey FROM chain.account_events
+         WHERE block_number = $1 AND event_index = 1`,
+        [BASE],
+      );
+      await client.query(
+        `CALL chain.run_account_event_refill(0, '{"budget": "60 seconds"}')`,
+      );
+      assert.equal((await chunks())[0]!.partial, true);
+    } finally {
+      await writer.query("ROLLBACK");
+      await writer.end();
+    }
+    assert.deepEqual(await summary(), EXPECTED);
+  });
+
   it("its next run leaves no chunk it passed partly compressed, and adds nothing", async () => {
-    assert.ok(
-      (await chunks()).some((chunk) => chunk.partial),
-      "the refill's rows sit outside the columnstore until then",
-    );
     await client.query("CALL chain.run_account_event_refill(0, NULL)");
     assert.deepEqual(
       await chunks(),

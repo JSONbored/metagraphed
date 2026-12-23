@@ -314,6 +314,15 @@ BEGIN
         AND a.netuid IS NULL AND s.netuid IS NOT NULL
       ORDER BY a.block_number, a.event_index);
   END IF;
+  -- The blocks this slice changes, locked before their account events as the
+  -- writer locks a re-sent block's: the other way round, each could hold what
+  -- the other waits for.
+  PERFORM FROM chain.blocks b
+  WHERE b.network_id = f.network_id AND b.block_number BETWEEN low AND high
+    AND b.block_number IN (SELECT t.block_number FROM unnest(missed) t UNION SELECT m.block_number FROM unnest(moved) m)
+  ORDER BY b.block_number
+  FOR UPDATE;
+
   IF cardinality(moved) > 0 THEN
     DELETE FROM chain.account_events a USING unnest(moved) m
     WHERE a.network_id = f.network_id AND a.block_number BETWEEN low AND high
@@ -413,7 +422,9 @@ BEGIN
     PERFORM pg_catalog.set_config('lock_timeout', '2s', true);
     BEGIN
       PERFORM public.compress_chunk(target, true);
-    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+    -- A recompression gives up on a chunk being written with a serialization
+    -- failure of its own, whatever lock_timeout says.
+    EXCEPTION WHEN lock_not_available OR deadlock_detected OR serialization_failure THEN
       RAISE LOG 'chain.run_account_event_refill: % skipped, its locks are held (%)', target, SQLERRM;
     END;
     COMMIT;

@@ -3,8 +3,9 @@
 //
 // Each case writes the same blocks to two chain cores through the real writer
 // (src/chain-core-pg.ts): one as the older decoder posted them, then refilled,
-// and one as today's decoder posts them. The account index and every rollup
-// its triggers keep must come out the same.
+// and one with every account row posted at once. The account index and every
+// rollup its triggers keep must come out the same. No decoder posts an early
+// stake's row: its coldkey is its call's signer, which only the refill reads.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -54,7 +55,7 @@ interface Event {
   pallet?: string;
   method: string;
   args: unknown;
-  /** The account row today's decoder posts, and whether the older one did. */
+  /** The account row the event should have, and what the older decoder posted. */
   row?: Record<string, unknown>;
   posted?: Record<string, unknown> | false;
 }
@@ -66,7 +67,7 @@ interface Block {
   events: Event[];
 }
 
-function rows(base: number, blocks: Block[], decoder: "older" | "today") {
+function rows(base: number, blocks: Block[], decoder: "older" | "whole") {
   const out: ChainCoreRows = {
     blockRows: [],
     extrinsicRows: [],
@@ -78,7 +79,7 @@ function rows(base: number, blocks: Block[], decoder: "older" | "today") {
     const at = T0 + i * 12_000;
     const accountRows = block.events.flatMap((event, index) => {
       const row =
-        decoder === "today" || event.posted === undefined
+        decoder === "whole" || event.posted === undefined
           ? event.row
           : event.posted;
       return row
@@ -242,17 +243,17 @@ async function held(db: PGlite) {
   };
 }
 
-/** The older decoder's blocks refilled, against today's decoder's. */
+/** The older decoder's blocks refilled, against every row posted at once. */
 async function refilled(base: number, blocks: Block[], slice = 250) {
-  const [older, today] = [await world(), await world()];
+  const [older, whole] = [await world(), await world()];
   await older.core.write("finney", rows(base, blocks, "older"));
-  await today.core.write("finney", rows(base, blocks, "today"));
+  await whole.core.write("finney", rows(base, blocks, "whole"));
   await older.db.query(
     "UPDATE chain.account_event_refill SET first_block = $1",
     [base],
   );
   while (await step(older.db, slice));
-  assert.deepEqual(await held(older.db), await held(today.db));
+  assert.deepEqual(await held(older.db), await held(whole.db));
   return older;
 }
 
