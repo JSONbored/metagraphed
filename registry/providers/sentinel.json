@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/Ayoshiss",
+  "id": "sentinel",
+  "kind": "subnet-team",
+  "name": "Sentinel",
+  "public_notes": "Team behind SN78 Sentinel, hardware-attested MCP servers for AI agents.",
+  "schema_version": 1,
+  "website_url": "https://sentinelsubnet.com/"
+}

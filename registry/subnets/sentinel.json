@@ -1,0 +1,34 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Sentinel",
+  "netuid": 78,
+  "registered_at_block": 9471124,
+  "schema_version": 1,
+  "slug": "sn-78",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-78-sentinel-data-artifact",
+      "kind": "data-artifact",
+      "name": "Sentinel approved measurements",
+      "notes": "Approved enclave releases, firmware and Secure Boot key. The verifier page reads this file, and its digest is committed on chain.",
+      "provider": "sentinel",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://sentinelsubnet.com/verify",
+        "https://github.com/Ayoshiss/sentinel-subnet/blob/3adcda8a6c47e3bc07e3962b5535f2d37c4db88a/README.md"
+      ],
+      "url": "https://raw.githubusercontent.com/Ayoshiss/sentinel-subnet/main/measurements.json"
+    }
+  ]
+}
