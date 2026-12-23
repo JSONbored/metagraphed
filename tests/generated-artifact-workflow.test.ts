@@ -612,6 +612,7 @@ for (const operation of ["modify", "delete"] as const) {
   });
 }
 
+const DOCS = "apps/ui/content/docs/api-reference/";
 const COMMIT_JOBS = ["commit-request", "commit-regenerate", "commit-push"];
 const SYNC_PATHS = CONTRACT_PATHS.slice(0, 5);
 const CAPTURE_STEP = "Capture the contract artifact patch";
@@ -863,6 +864,9 @@ test("commit-to-branch also regenerates and admits the PR-only derived files", (
   assert.deepEqual(extra, [
     "generated/graphql/schema.ts",
     "generated/graphql/types.ts",
+    "generated/metagraphed-client.ts",
+    "packages/client/dist/index.js",
+    "packages/client/dist/index.cjs",
     "apps/ui/content/docs/api-reference/",
   ]);
   const names = (workflow.jobs["commit-regenerate"].steps as Step[]).map(
@@ -870,9 +874,10 @@ test("commit-to-branch also regenerates and admits the PR-only derived files", (
   );
   const built = names.indexOf("Build");
   assert.ok(built >= 0);
-  assert.equal(names[built + 1], "Generate the GraphQL types");
-  assert.equal(names[built + 2], "Generate the API reference pages");
-  assert.equal(names[built + 3], CAPTURE_STEP);
+  assert.equal(names[built + 1], "Generate the client bundles");
+  assert.equal(names[built + 2], "Generate the GraphQL types");
+  assert.equal(names[built + 3], "Generate the API reference pages");
+  assert.equal(names[built + 4], CAPTURE_STEP);
 
   const step = jobStep("commit-push", APPLY_STEP);
   const base = mkdtempSync(path.join(tmpdir(), "contract-commit-"));
@@ -883,7 +888,8 @@ test("commit-to-branch also regenerates and admits the PR-only derived files", (
     mkdirSync(root);
     const page = "apps/ui/content/docs/api-reference/chain/index.mdx";
     const sibling = "apps/ui/content/docs/api-reference-notes.mdx";
-    const files = [...SYNC_PATHS, extra[0], page, sibling];
+    const derived = extra.filter((name) => !name.endsWith("/"));
+    const files = [...SYNC_PATHS, ...derived, page, sibling];
     for (const name of files) put(root, name, `committed ${name}\n`);
     git(root, "init", "-q");
     git(root, "add", "--", ...files);
@@ -919,7 +925,7 @@ test("commit-to-branch also regenerates and admits the PR-only derived files", (
       git(root, "reset", "-q", "--hard", head);
       return result;
     };
-    for (const name of [extra[0], page]) {
+    for (const name of [...derived, page]) {
       const accepted = apply(name);
       assert.equal(accepted.status, 0, `${name}: ${accepted.stderr}`);
     }
@@ -927,6 +933,156 @@ test("commit-to-branch also regenerates and admits the PR-only derived files", (
     const outside = apply(sibling);
     assert.notEqual(outside.status, 0);
     assert.match(outside.stderr, /outside CONTRACT_ARTIFACT_PATHS/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+/** A repository with one committed API reference page and one source file. */
+function docsRepository(base: string) {
+  const root = path.join(base, "repository");
+  const runner = path.join(base, "runner");
+  mkdirSync(path.join(runner, "contract-commit"), { recursive: true });
+  mkdirSync(root);
+  const files = [...SYNC_PATHS, `${DOCS}chain/index.mdx`, "src/other.ts"];
+  for (const name of files) put(root, name, `committed ${name}\n`);
+  git(root, "init", "-q");
+  git(root, "add", "--", ...files);
+  const identity = ["user.name=Fixture", "user.email=fixture@example.invalid"];
+  git(
+    root,
+    ...[
+      ...identity,
+      "commit.gpgsign=false",
+      "core.hooksPath=/dev/null",
+    ].flatMap((setting) => ["-c", setting]),
+    "commit",
+    "-qm",
+    "fixture",
+  );
+  return {
+    root,
+    runner,
+    head: git(root, "rev-parse", "HEAD").toString().trim(),
+    patch: path.join(runner, "contract-commit", "contracts.patch"),
+    output: path.join(runner, "output"),
+  };
+}
+
+test("commit-to-branch commits the page of a new route, and adds nothing else", () => {
+  const capture = jobStep("commit-regenerate", CAPTURE_STEP);
+  const step = jobStep("commit-push", APPLY_STEP);
+  const base = mkdtempSync(path.join(tmpdir(), "contract-commit-"));
+  try {
+    const { root, runner, head, patch, output } = docsRepository(base);
+    const env = {
+      CONTRACT_ARTIFACT_PATHS: SYNC_PATHS.join("\n"),
+      PR_GENERATED_PATHS: DOCS,
+      GITHUB_OUTPUT: output,
+      RUNNER_TEMP: runner,
+      SOURCE_SHA: head,
+    };
+    const clean = () => {
+      git(root, "reset", "-q", "--hard", head);
+      git(root, "clean", "-fdq");
+    };
+    const page = `${DOCS}subnets/new-route.mdx`;
+    const menu = `${DOCS}subnets/meta.json`;
+
+    // The build leaves new pages untracked, and a new file elsewhere is not
+    // the capture's to take.
+    put(root, page, "a new page\n");
+    put(root, menu, "{}\n");
+    put(root, "src/new.ts", "not a page\n");
+    rmSync(path.join(runner, "contract-commit"), { recursive: true });
+    writeFileSync(output, "");
+    const captured = bash(capture.run!, root, env);
+    assert.equal(captured.status, 0, captured.stderr);
+    assert.equal(readFileSync(output, "utf8"), "changed=true\n");
+    clean();
+    writeFileSync(output, "");
+    const accepted = bash(step.run!, root, env);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.deepEqual(
+      git(root, "diff", "--cached", "--name-status").toString().split("\n"),
+      [`A\t${menu}`, `A\t${page}`, ""],
+    );
+    clean();
+
+    const refusedAfter = (edit: () => void) => {
+      edit();
+      git(root, "add", "--all");
+      writeFileSync(
+        patch,
+        git(root, "diff", "--cached", "--binary", "--no-renames"),
+      );
+      clean();
+      writeFileSync(output, "");
+      const result = bash(step.run!, root, env);
+      clean();
+      assert.notEqual(result.status, 0);
+      return result.stderr;
+    };
+    assert.match(
+      refusedAfter(() => put(root, `${DOCS}subnets/run.ts`, "code\n")),
+      /adds a file outside the API reference/,
+    );
+    assert.match(
+      refusedAfter(() => put(root, "src/new.ts", "code\n")),
+      /outside CONTRACT_ARTIFACT_PATHS/,
+    );
+    assert.match(
+      refusedAfter(() => {
+        mkdirSync(path.join(root, `${DOCS}subnets`), { recursive: true });
+        symlinkSync("../../secret", path.join(root, page));
+      }),
+      /file mode/,
+    );
+    assert.match(
+      refusedAfter(() => rmSync(path.join(root, `${DOCS}chain/index.mdx`))),
+      /removes a file/,
+    );
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("a generated page that is not committed fails the docs check and is named", () => {
+  const validate = parse(
+    readFileSync(
+      new URL("../.github/workflows/validate.yml", import.meta.url),
+      "utf8",
+    ),
+  );
+  const [step, ...others] = (validate.jobs.ui.steps as Step[]).filter(
+    ({ name }) => name === "Build API reference docs (drift check)",
+  );
+  assert.equal(others.length, 0);
+  const base = mkdtempSync(path.join(tmpdir(), "docs-drift-"));
+  try {
+    const { root } = docsRepository(base);
+    // The generator, writing what the case asks for.
+    const bin = path.join(base, "bin");
+    put(bin, "node", '#!/bin/sh\n[ -z "$PAGE" ] || echo page > "$PAGE"\n');
+    chmodSync(path.join(bin, "node"), 0o755);
+    const run = (page: string) =>
+      bash(step!.run!, path.join(root, "apps/ui"), {
+        PATH: `${bin}:${process.env.PATH}`,
+        PAGE: page,
+      });
+    const reference = "content/docs/api-reference/chain";
+    const current = run("");
+    assert.equal(current.status, 0, current.stdout);
+    const missing = run(`${reference}/new-route.mdx`);
+    assert.notEqual(missing.status, 0);
+    assert.match(
+      missing.stdout,
+      /chain\/new-route\.mdx\n::error::.*not committed/,
+    );
+    rmSync(path.join(root, "apps/ui", reference, "new-route.mdx"));
+    const stale = run(`${reference}/index.mdx`);
+    assert.notEqual(stale.status, 0);
+    assert.match(stale.stdout, /is stale/);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
