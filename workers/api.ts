@@ -323,7 +323,6 @@ import {
   handleChainSubnetChanges,
   handleDelegationReturns,
   handleWatchlistChanges,
-  handleSubnetEmissionRecipients,
   handleChainSubnetLifecycle,
   handleChainFees,
   handleChainPrometheus,
@@ -360,6 +359,7 @@ import {
   ACCOUNT_HOLDER_DIRECTORY_CACHE_LABEL,
   VALIDATOR_OPERATOR_DIRECTORY_CACHE_LABEL,
 } from "./request-handlers/explorer-directories.ts";
+import { handleSubnetEmissionRecipients } from "./request-handlers/emission-recipients.ts";
 import {
   DEGRADED_HEADER,
   degradedSince,
