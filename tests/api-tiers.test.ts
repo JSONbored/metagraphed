@@ -36,6 +36,11 @@ import {
   CHAIN_DETAIL_SYNC_BUCKET_RATE_LIMIT,
   CHAIN_DETAIL_SYNC_TOTAL_RATE_LIMIT,
 } from "../src/chain-detail-sync-limits.ts";
+import {
+  STATE_HISTORY_RATE_CEILING,
+  STATE_SYNC_RATE_LIMIT,
+  STATE_SYNC_TOTAL_RATE_LIMIT,
+} from "../src/state-history.ts";
 
 /** The native rate policies, by binding name. They replaced the retired
  * Worker configs' `ratelimits`, and the native authentication enforces them. */
@@ -197,6 +202,12 @@ const FLAT_LIMITERS: [
     CHAIN_DETAIL_SYNC_TOTAL_RATE_LIMIT,
     "CHAIN_DETAIL_SYNC_RATE_LIMITER",
   ],
+  // The state-sync route's: the api's per-client total, then the bucket the
+  // data role takes after its token, the live lanes' shared one or history's
+  // own (src/state-history.ts).
+  ["state-sync total", STATE_SYNC_TOTAL_RATE_LIMIT, "STATE_SYNC_RATE_LIMITER"],
+  ["state-sync", STATE_SYNC_RATE_LIMIT, "INTERNAL_SYNC_RATE_LIMITER"],
+  ["state-history", STATE_HISTORY_RATE_CEILING, "STATE_HISTORY_RATE_LIMITER"],
 ];
 
 /**

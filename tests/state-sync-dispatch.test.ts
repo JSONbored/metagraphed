@@ -93,30 +93,73 @@ test("the data tier dispatches a chunk to its family's writer", async () => {
   assert.equal((await worker.fetch(post(), failing, ctx)).status, 503);
 });
 
-test("the api proxies a chunk to the data tier under the per-IP speed bump", async () => {
+test("the api takes one per-client total before a chunk is read or forwarded", async () => {
   const seen: string[] = [];
+  const spent: unknown[] = [];
   let allow = true;
-  let limiterCalls = 0;
   const env = {
     DATA_API: {
       async fetch(request: Request) {
         seen.push(`${request.method} ${new URL(request.url).pathname}`);
-        return Response.json({ ok: true }, { status: 200 });
+        return Response.json(
+          { error: "slow down" },
+          {
+            status: 429,
+            headers: { "retry-after": "2", "x-ratelimit-limit": "300" },
+          },
+        );
       },
     },
     INTERNAL_SYNC_RATE_LIMITER: {
       limit: async () => {
-        limiterCalls += 1;
+        throw new Error("the data tier takes the live bucket");
+      },
+    },
+    STATE_SYNC_RATE_LIMITER: {
+      limit: async (options: object) => {
+        spent.push(options);
         return { success: allow };
       },
     },
   } as unknown as Env;
-  assert.equal((await handleRequest(post(), env, {})).status, 200);
+  const numbers = (response: Response) => [
+    response.status,
+    response.headers.get("retry-after"),
+    response.headers.get("x-ratelimit-limit"),
+  ];
+  assert.deepEqual(
+    numbers(await handleRequest(post(), env, {})),
+    [429, "2", "300"],
+    "the data tier's own refusal keeps its numbers",
+  );
   assert.deepEqual(seen, ["POST /api/v1/internal/state-sync/takes"]);
-  assert.equal(limiterCalls, 1);
+  // Past the total, whatever the body claims and whoever sent it, nothing is
+  // forwarded and the body is never read.
   allow = false;
-  assert.equal((await handleRequest(post(), env, {})).status, 429);
-  assert.equal(seen.length, 1, "a limited chunk never reaches the data tier");
+  for (const body of [
+    BODY,
+    JSON.stringify({ family: "takes", historical: true }),
+  ]) {
+    const request = post(body);
+    assert.deepEqual(numbers(await handleRequest(request, env, {})), [
+      429,
+      "60",
+      "900",
+    ]);
+    assert.equal(request.bodyUsed, false);
+  }
+  assert.equal(
+    (await handleRequest(new Request(ROUTE, { method: "POST" }), env, {}))
+      .status,
+    429,
+    "an unauthenticated flood stops here",
+  );
+  assert.equal(seen.length, 1);
+  assert.deepEqual(
+    new Set(spent.map((options) => JSON.stringify(options))),
+    new Set(['{"key":"state-sync-total:anonymous"}']),
+  );
+  allow = true;
   assert.equal((await handleRequest(new Request(ROUTE), env, {})).status, 405);
   assert.equal((await handleRequest(post(), {} as Env, {})).status, 503);
 });

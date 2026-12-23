@@ -74,6 +74,7 @@ import {
 import { writeGammaNetworkHistory } from "./state-sync-gamma-history.ts";
 import { writeSubnetHistory } from "./state-sync-history.ts";
 import {
+  STATE_SYNC_BUSY,
   STATE_SYNC_CONFLICT,
   STATE_SYNC_INVALID,
   STATE_SYNC_STALE,
@@ -984,6 +985,28 @@ function receivedOf(value: number[] | string): number[] {
     .map(Number);
 }
 
+/** What a family's history lock adds to its own (FAMILIES). */
+const HISTORY_LOCK = 1_000;
+
+/** Serialize a chunk with its family's others. History waits for history,
+ * never for a live pass: where one holds the family, the history chunk is
+ * refused and its connection freed. */
+async function lockFamily(tx: StateSyncQuery, body: StateSync, lock: number) {
+  if (!("historical" in body && body.historical)) {
+    await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [lock]);
+    return;
+  }
+  await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [
+    lock + HISTORY_LOCK,
+  ]);
+  const [taken] = await tx.query<{ locked: boolean }>(
+    "SELECT pg_try_advisory_xact_lock(?::bigint) AS locked",
+    [lock],
+  );
+  if (!taken.locked)
+    fail(STATE_SYNC_BUSY, `a live ${body.family} pass is being written`);
+}
+
 async function writeChunk(
   tx: StateSyncQuery,
   body: StateSync,
@@ -998,7 +1021,7 @@ async function writeChunk(
     complete: done,
     ...applied,
   });
-  await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [family.lock]);
+  await lockFamily(tx, body, family.lock);
   if (body.family === "genesis-balances") {
     const applied = await writeGenesisBalances(tx, body);
     return receipt(applied, true, applied.written > 0);
@@ -1187,6 +1210,12 @@ export function createPgStateSyncStore(
 ): StateSyncStore {
   return Object.freeze({
     subnetBoundaries: () => subnetBoundaries(database.read, chain),
+    async databaseBytes() {
+      const [row] = await database.read.query<{ bytes: string }>(
+        "SELECT pg_database_size(current_database())::text AS bytes",
+      );
+      return Number(row.bytes);
+    },
     async write(body: StateSync) {
       // Only finalized blocks enter the state tables, so a block the chain
       // core holds under another hash is a producer reading something else.
