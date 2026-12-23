@@ -40,7 +40,11 @@ import type {
   NeuronSummaryStore,
 } from "../neuron-summary-store.ts";
 import { encodeAccountId32 } from "../ss58.ts";
-import { NEWEST_REGISTRATION, readRegistrations } from "./registrations.ts";
+import {
+  activeAt,
+  NEWEST_REGISTRATION,
+  readRegistrations,
+} from "./registrations.ts";
 import type { StakeStateStore } from "../stake-state-store.ts";
 import type { SubnetEnrichmentStore } from "../subnet-enrichment-store.ts";
 
@@ -93,14 +97,16 @@ const byText = (left: string, right: string) =>
 /** (stake_shares block): each subnet's answer block -- its newest epoch row
  * at or before the newest whole stake_shares pass -- found by a skip scan of
  * the primary key, as `b(netuid, block_number, block_time)`. Root is left
- * out, as every holder and position read here leaves it. */
+ * out, as every holder and position read here leaves it. So is a netuid whose
+ * newest row is a dissolved subnet's: its last holders hold nothing now, and a
+ * subnet registered again is not priced on the pools before it. */
 const ANSWER_BLOCKS =
   "n AS ((SELECT netuid FROM hotkey_alpha_epochs WHERE netuid > 0 ORDER BY netuid LIMIT 1) " +
   "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
   "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL), " +
   "b AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_number, block_time " +
   "FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid AND x.block_number <= ?::bigint " +
-  "ORDER BY x.block_number DESC LIMIT 1) e)";
+  `ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeAt("e.netuid", "e.block_number")})`;
 
 /** The stake_shares rows `where` selects as they stood at `block`: the
  * current rows begun by then and the closed rows still open at it. Each arm
@@ -119,18 +125,18 @@ const poolsOf = (from: string) =>
   "CROSS JOIN LATERAL unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares) " +
   "WHERE p.shares > 0";
 
-/** Each subnet's newest epoch row, found by a skip scan of the primary key
- * rather than a pass over every epoch's arrays: the top-holder holdings'
+/** Each active subnet's newest epoch row, found by a skip scan of the primary
+ * key rather than a pass over every epoch's arrays: the top-holder holdings'
  * pricing, which prices each position in TAO at its subnet's newest day. */
 const NEWEST_EPOCHS =
   "n AS ((SELECT netuid FROM hotkey_alpha_epochs WHERE netuid > 0 ORDER BY netuid LIMIT 1) " +
   "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
   "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL), " +
-  "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_time, hotkeys, " +
+  "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_number, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid " +
-  "ORDER BY x.block_number DESC LIMIT 1) e)";
+  `ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeAt("e.netuid", "e.block_number")})`;
 
-/** Every subnet's newest epoch row as one pool row per (netuid, hotkey). */
+/** Every active subnet's newest epoch row as one pool row per (netuid, hotkey). */
 const ALL_POOLS =
   "pool AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM newest w " +
   "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
@@ -374,7 +380,8 @@ export function createStateStakeReads(
               // Each position is read at its subnet's answer block, priced
               // against its own pool there, as the holder reads price it. A
               // subnet with no epoch row by the shares pass is read at that
-              // pass, and has no alpha to report (null); so has a hotkey with
+              // pass, and has no alpha to report (null), unless the subnet the
+              // shares were begun on is gone; so has a hotkey with
               // no pool in the row (or an empty one). Its share fraction is
               // over the pool's holders at the same block.
               `WITH RECURSIVE ${ANSWER_BLOCKS}, q AS (SELECT decode(?, 'hex') AS coldkey), ` +
@@ -382,7 +389,8 @@ export function createStateStakeReads(
                 `CROSS JOIN LATERAL ${sharesAt("hotkey, shares", "coldkey = q.coldkey AND netuid = b.netuid", "b.block_number")} x ` +
                 "UNION ALL SELECT c.netuid, ?::bigint, to_timestamp(?::double precision / 1000), c.hotkey, c.shares " +
                 "FROM stake_shares c CROSS JOIN q WHERE c.coldkey = q.coldkey AND c.netuid > 0 " +
-                "AND c.valid_to IS NULL AND NOT EXISTS (SELECT 1 FROM b WHERE b.netuid = c.netuid)) " +
+                "AND c.valid_to IS NULL AND NOT EXISTS (SELECT 1 FROM b WHERE b.netuid = c.netuid) " +
+                `AND ${activeAt("c.netuid", "c.valid_from")}) ` +
                 "SELECT encode(s.hotkey, 'hex') AS hotkey, s.netuid, s.block_number::text AS block, " +
                 `${ms("s.block_time")} AS ms, (s.shares / t.total)::float8 AS share_fraction, ` +
                 `(${ALPHA} / 1e9)::float8 AS alpha FROM s ` +

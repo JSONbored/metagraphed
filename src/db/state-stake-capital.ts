@@ -16,7 +16,7 @@
 
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
-import { activeEpoch, registrationFloor } from "./registrations.ts";
+import { activeAt, registrationFloor } from "./registrations.ts";
 import { memo } from "./state-stake-reads.ts";
 import {
   annualizedYield,
@@ -60,7 +60,7 @@ const SUBNETS =
 const NEWEST =
   "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_number, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid " +
-  `ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeEpoch("e")})`;
+  `ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeAt("e.netuid", "e.block_number")})`;
 const POOL =
   "pool AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM newest w " +
   "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
@@ -168,7 +168,7 @@ export const SUBNET_POOL_TOTALS_SQL =
   "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL) " +
   "SELECT e.netuid, e.alpha FROM n CROSS JOIN LATERAL (SELECT x.netuid, x.block_number, " +
   "(SELECT sum(a) FROM unnest(x.total_alpha) a)::float8 / 1e9 AS alpha FROM hotkey_alpha_epochs x " +
-  `WHERE x.netuid = n.netuid ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeEpoch("e")}`;
+  `WHERE x.netuid = n.netuid ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeAt("e.netuid", "e.block_number")}`;
 
 /** Each subnet's newest positive daily price and its stamp: the subnets are
  * walked through pool_days' primary key (netuid, day), and each one's newest

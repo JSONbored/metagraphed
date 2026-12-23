@@ -33,7 +33,7 @@ const migration = (name: string) =>
 const SEED = `
   SET search_path TO state, market;
   INSERT INTO observations VALUES ('stake_shares', 1000, now()),
-    ('hotkey_alpha', 1000, now()), ('subnets', 1000, now());
+    ('hotkey_alpha', 1000, now()), ('subnets', 1000, now()), ('balances', 1000, now());
   INSERT INTO subnets (netuid, valid_from, valid_to, registered_at_block, owner_hotkey, owner_coldkey)
     SELECT n, f, t, r, decode('${HOTKEY}', 'hex'), decode('${COLDKEY}', 'hex')
     FROM (VALUES (5,100,NULL,100), (7,100,500,100), (7,600,700,600), (7,700,NULL,600),
@@ -145,7 +145,7 @@ export async function checkReusedNetuids(db: Engine) {
   assert.deepEqual(held.registration, gone);
   assert.equal(await pools.holders(9, hotkey), null);
 
-  const stake = createStateStakeReads(reader);
+  const stake = createStateStakeReads(reader, reader);
   const holders = async (netuid: number) => {
     const read = (await stake.subnetHolders(netuid, 5))!;
     return [read.block, read.rows.map((row) => row.alpha), read.registration];
@@ -153,6 +153,36 @@ export async function checkReusedNetuids(db: Engine) {
   assert.deepEqual(await holders(7), [800, [5], second]);
   assert.deepEqual(await holders(8), [850, [500], gone]);
   assert.deepEqual(await holders(9), [null, [], empty]);
+
+  // The network's reads list no dissolved subnet, though the chain still shows
+  // shares on it, and 9's new shares have no price before its first epoch.
+  const chain = (await stake.chainHolders())!;
+  assert.deepEqual(
+    chain.rows.map((row) => [row.netuid, row.total_alpha]),
+    [
+      [5, 10.1],
+      [7, 5],
+    ],
+  );
+  const nominators = (await stake.validatorNominators(hotkey))!;
+  assert.deepEqual(
+    nominators.rows.map((row) => [row.netuid, row.alpha]),
+    [
+      [5, 10.1],
+      [7, 5],
+    ],
+  );
+  const positions = (await stake.accountPositions(ss58(COLDKEY), 10))!;
+  assert.deepEqual(
+    positions.rows.map((row) => [row.netuid, row.alpha, row.observed_block]),
+    [
+      [5, 10.1, 800],
+      [7, 5, 800],
+      [9, null, 1000],
+    ],
+  );
+  const [top] = (await stake.topHoldings(5))!.rows;
+  assert.ok(Math.abs(Number(top!.delegated_tao) - 15.1) < 1e-9);
 
   // Capital: the dissolved subnet and the one without an epoch are in no
   // position and no total, and 7 has no yield against its predecessor.
