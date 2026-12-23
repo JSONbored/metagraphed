@@ -14,6 +14,46 @@
   "schema_version": 1,
   "slug": "sn-90",
   "status": "active",
-  "surfaces": [],
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-90-kubetee-openapi",
+      "kind": "openapi",
+      "name": "KubeTEE inference gateway OpenAPI spec",
+      "notes": "OpenAPI 3.1 spec of the LiteLLM gateway that serves SN90 inference. Most routes need an API key.",
+      "provider": "kubetee",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "schema_status": "machine-readable",
+      "schema_url": "https://llm.kubetee.ai/openapi.json",
+      "source_urls": [
+        "https://llm.kubetee.ai/",
+        "https://github.com/KubeTEE-AI/kubetee-subnet/blob/5c982d97e3eb168fa8972f485c0a5813a52505a9/docs/NEMOTRON-OMNI-MULTIMODAL-API.md"
+      ],
+      "url": "https://llm.kubetee.ai/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-90-kubetee-subnet-api",
+      "kind": "subnet-api",
+      "name": "KubeTEE Gamma service listing",
+      "notes": "Service listing for netuid 90: publisher, endpoints and payment terms.",
+      "provider": "kubetee",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/KubeTEE-AI/kubetee-subnet/blob/5c982d97e3eb168fa8972f485c0a5813a52505a9/README.md"
+      ],
+      "url": "https://llm.kubetee.ai/gamma/services.json"
+    }
+  ],
   "notes": "SN90 KubeTEE: confidential AI compute on Kubernetes with Intel TDX and AMD SEV-SNP TEEs. Registered at block 8,618,670, replacing the previous registration of netuid 90 (DegenBrain/Brain, block 7,063,126, whose record is registry/subnets/degenbrain.json). Identity per the on-chain subnet identity held since registration: name KubeTEE, website https://kubetee.ai, repository https://github.com/KubeTEE-AI/kubetee-subnet."
 }
