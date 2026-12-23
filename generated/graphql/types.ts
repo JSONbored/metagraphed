@@ -1543,7 +1543,7 @@ export type AdminActions = {
   schema_version: Scalars['Int']['output'];
 };
 
-/** All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
+/** The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
 export type AlphaPoolHistory = {
   __typename?: 'AlphaPoolHistory';
   captured_at?: Maybe<Scalars['String']['output']>;
@@ -1553,16 +1553,22 @@ export type AlphaPoolHistory = {
   hotkey: Scalars['String']['output'];
   limit?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
-  /** Latest stored observation block for this subnet across all pages. */
+  /** Latest stored observation block for this registration across all pages. */
   newest_block?: Maybe<Scalars['Int']['output']>;
   /** Use as before to continue. Null on the last page or an unavailable read. */
   next_before?: Maybe<Scalars['Int']['output']>;
   /** Last completed finalized hotkey alpha pass. */
   observed_block?: Maybe<Scalars['Int']['output']>;
-  /** Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
+  /** Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
   oldest_block?: Maybe<Scalars['Int']['output']>;
   /** Null unless requested and available. */
   performance?: Maybe<PoolPerformance>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
+  /** Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history. */
+  registrations: Array<SubnetRegistration>;
   schema_version: Scalars['Int']['output'];
 };
 
@@ -1604,6 +1610,10 @@ export type AlphaPoolHolders = {
   observed_block?: Maybe<Scalars['Int']['output']>;
   /** The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families. */
   pool?: Maybe<AlphaPoolSummary>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
 };
 
@@ -6140,7 +6150,7 @@ export type Query = {
   agent_catalog?: Maybe<Scalars['JSON']['output']>;
   /** The machine-readable AI-resources index: the copyable agent prompt (/agent.md), MCP server install metadata and tool listing, the Bittensor skill, llms.txt, OpenAPI, and links to the agent-facing APIs. Use it to bootstrap an agent integration before calling the catalog/search fields. Null when the index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_agent_resources MCP/REST shape. Mirrors GET /api/v1/agent-resources. */
   agent_resources?: Maybe<Scalars['JSON']['output']>;
-  /** All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
+  /** All recorded epochs of one subnet registration for one hotkey, newest first, the newest registration unless registration names an earlier one from registrations. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
   alpha_pool_history: AlphaPoolHistory;
   /** Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}. */
   alpha_pool_holders: AlphaPoolHolders;
@@ -6831,6 +6841,7 @@ export type QueryAlpha_Pool_HistoryArgs = {
   include_performance?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   netuid: Scalars['Int']['input'];
+  registration?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -9303,6 +9314,10 @@ export type SubnetAlphaPools = {
   /** Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families. */
   pool_count?: Maybe<Scalars['Int']['output']>;
   pools: Array<SubnetAlphaPool>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   subnet_alpha?: Maybe<Scalars['String']['output']>;
 };
@@ -10179,6 +10194,10 @@ export type SubnetHolders = {
   observed_block?: Maybe<Scalars['Int']['output']>;
   /** The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured. */
   positions_captured_at?: Maybe<Scalars['String']['output']>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   total_alpha?: Maybe<Scalars['Float']['output']>;
 };
@@ -11149,6 +11168,14 @@ export type SubnetRecycled = {
   queried_at?: Maybe<Scalars['String']['output']>;
   recycled_tao?: Maybe<Scalars['Float']['output']>;
   schema_version: Scalars['Int']['output'];
+};
+
+/** One registration of a netuid. */
+export type SubnetRegistration = {
+  __typename?: 'SubnetRegistration';
+  /** First block it was seen gone at. Null while it is active. */
+  ended_at_block?: Maybe<Scalars['Int']['output']>;
+  registered_at_block: Scalars['Int']['output'];
 };
 
 export type SubnetRegistrations = {
@@ -13289,6 +13316,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetProfileProvenance: ResolverTypeWrapper<SubnetProfileProvenance>;
   SubnetPrometheus: ResolverTypeWrapper<SubnetPrometheus>;
   SubnetRecycled: ResolverTypeWrapper<SubnetRecycled>;
+  SubnetRegistration: ResolverTypeWrapper<SubnetRegistration>;
   SubnetRegistrations: ResolverTypeWrapper<SubnetRegistrations>;
   SubnetRevenue: ResolverTypeWrapper<SubnetRevenue>;
   SubnetRevenueCard: ResolverTypeWrapper<SubnetRevenueCard>;
@@ -13969,6 +13997,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetProfileProvenance: SubnetProfileProvenance;
   SubnetPrometheus: SubnetPrometheus;
   SubnetRecycled: SubnetRecycled;
+  SubnetRegistration: SubnetRegistration;
   SubnetRegistrations: SubnetRegistrations;
   SubnetRevenue: SubnetRevenue;
   SubnetRevenueCard: SubnetRevenueCard;
@@ -15179,6 +15208,9 @@ export type AlphaPoolHistoryResolvers<ContextType = GqlContext, ParentType exten
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   oldest_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   performance?: Resolver<Maybe<ResolversTypes['PoolPerformance']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registrations?: Resolver<Array<ResolversTypes['SubnetRegistration']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -15207,6 +15239,8 @@ export type AlphaPoolHoldersResolvers<ContextType = GqlContext, ParentType exten
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pool?: Resolver<Maybe<ResolversTypes['AlphaPoolSummary']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -19377,6 +19411,8 @@ export type SubnetAlphaPoolsResolvers<ContextType = GqlContext, ParentType exten
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pool_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pools?: Resolver<Array<ResolversTypes['SubnetAlphaPool']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   subnet_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
@@ -19974,6 +20010,8 @@ export type SubnetHoldersResolvers<ContextType = GqlContext, ParentType extends 
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   positions_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   total_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
@@ -20703,6 +20741,11 @@ export type SubnetRecycledResolvers<ContextType = GqlContext, ParentType extends
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   recycled_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type SubnetRegistrationResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetRegistration'] = ResolversParentTypes['SubnetRegistration']> = ResolversObject<{
+  ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetRegistrationsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetRegistrations'] = ResolversParentTypes['SubnetRegistrations']> = ResolversObject<{
@@ -22319,6 +22362,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetProfileProvenance?: SubnetProfileProvenanceResolvers<ContextType>;
   SubnetPrometheus?: SubnetPrometheusResolvers<ContextType>;
   SubnetRecycled?: SubnetRecycledResolvers<ContextType>;
+  SubnetRegistration?: SubnetRegistrationResolvers<ContextType>;
   SubnetRegistrations?: SubnetRegistrationsResolvers<ContextType>;
   SubnetRevenue?: SubnetRevenueResolvers<ContextType>;
   SubnetRevenueCard?: SubnetRevenueCardResolvers<ContextType>;

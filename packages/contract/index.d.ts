@@ -4997,7 +4997,7 @@ export interface paths {
         };
         /**
          * Fetch a hotkey's full recorded alpha pool history
-         * @description Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.
+         * @description Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first. A reused netuid answers for its newest registration; registrations lists the earlier ones, and registration=<registered_at_block> reads one. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.
          */
         get: operations["alphaPoolHistory"];
         put?: never;
@@ -8766,7 +8766,7 @@ export interface components {
             table_filter?: string | null;
             updated_at?: string | null;
         };
-        /** @description All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
+        /** @description The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
         AlphaPoolHistoryArtifact: {
             captured_at: string | null;
             /** @description Epochs in this page. Null until the producer has observed the hotkey-alpha family. */
@@ -8775,16 +8775,22 @@ export interface components {
             hotkey: string;
             limit: number | null;
             netuid: number;
-            /** @description Latest stored observation block for this subnet across all pages. */
+            /** @description Latest stored observation block for this registration across all pages. */
             newest_block: number | null;
             /** @description Use as before to continue. Null on the last page or an unavailable read. */
             next_before: number | null;
             /** @description Last completed finalized hotkey alpha pass. */
             observed_block: number | null;
-            /** @description Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
+            /** @description Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
             oldest_block: number | null;
             /** @description Null unless requested and available. */
             performance: components["schemas"]["PoolPerformance"] | null;
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
+            /** @description Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history. */
+            registrations: components["schemas"]["SubnetRegistration"][];
             schema_version: number;
         };
         /** @description One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey. */
@@ -8820,6 +8826,10 @@ export interface components {
             observed_block: number | null;
             /** @description The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families. */
             pool: components["schemas"]["AlphaPoolSummary"] | null;
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
             schema_version: number;
         };
         /** @description One hotkey's alpha pool on a subnet at the newest epoch. */
@@ -15607,6 +15617,10 @@ export interface components {
             /** @description Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families. */
             pool_count: number | null;
             pools: components["schemas"]["SubnetAlphaPool"][];
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
             schema_version: number;
             subnet_alpha: string | null;
         };
@@ -16898,6 +16912,10 @@ export interface components {
             observed_block: number | null;
             /** @description The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured. */
             positions_captured_at: string | null;
+            /** @description Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+            registered_at_block: number | null;
+            /** @description First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+            registration_ended_at_block: number | null;
             schema_version: number;
             total_alpha: number | null;
         };
@@ -18185,6 +18203,12 @@ export interface components {
             queried_at?: string | null;
             recycled_tao?: number | null;
             schema_version: number;
+        };
+        /** @description One registration of a netuid. */
+        SubnetRegistration: {
+            /** @description First block it was seen gone at. Null while it is active. */
+            ended_at_block: number | null;
+            registered_at_block: number;
         };
         SubnetRegistrationsArtifact: {
             degraded?: components["schemas"]["DegradedInfo"] | null;
@@ -54572,6 +54596,8 @@ export interface operations {
                      *             "shares": "1187500000000.5"
                      *           }
                      *         ],
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "subnet_alpha": "1250000000000"
                      *       },
@@ -54708,6 +54734,8 @@ export interface operations {
                      *           "alpha_per_share": 0.5,
                      *           "shares": "1187500000000.5"
                      *         },
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
                      *         "schema_version": 1
                      *       },
                      *       "meta": {
@@ -54799,6 +54827,8 @@ export interface operations {
                 include_performance?: boolean;
                 /** @description Exclusive observation block. Pass next_before for the next older page. */
                 before?: number;
+                /** @description registered_at_block of the registration to read, from the answer's registrations. Defaults to the netuid's newest one. */
+                registration?: number;
                 /** @description Maximum number of rows to return in one page (at most 240). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 240. */
                 limit?: number;
             };
@@ -54892,6 +54922,14 @@ export interface operations {
                      *             }
                      *           ]
                      *         },
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
+                     *         "registrations": [
+                     *           {
+                     *             "ended_at_block": 5000000,
+                     *             "registered_at_block": 5000000
+                     *           }
+                     *         ],
                      *         "schema_version": 1
                      *       },
                      *       "meta": {
@@ -59356,6 +59394,8 @@ export interface operations {
                      *         "netuid": 7,
                      *         "observed_block": 5000000,
                      *         "positions_captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "registered_at_block": 5000000,
+                     *         "registration_ended_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "total_alpha": 0.5
                      *       },
