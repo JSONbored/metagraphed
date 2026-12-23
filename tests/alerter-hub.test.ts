@@ -3398,6 +3398,7 @@ test("account events: a receiver the data tier knows as silent goes last from th
   hub.eventsReadAt = 0;
   await hub.sweepAccountEvents();
   assert.deepEqual(hub.accountEvents.silent.get("email 1@b.com"), held);
+  assert.deepEqual(sent, ["2", "1"]);
   // A receiver no alert has is forgotten when the alerts are read again.
   hub.env.DATA_API = fakeDataApi(async () =>
     Response.json({ triggers: [triggerRow({ destination: "2@b.com" })] }),

@@ -1331,7 +1331,7 @@ export class AlerterHub implements DurableObject {
     const waiting = (receiver: string) =>
       Date.now() < (silent.get(receiver)?.until ?? 0);
     // Receivers that answer come first. The others keep a few alerts each, so
-    // what they are owed can never stop the claims.
+    // that what they are owed does not fill the queue and stop the claims.
     const first: AccountEventQueue["owed"] = [];
     const last: AccountEventQueue["owed"] = [];
     const kept = new Map<string, number>();
