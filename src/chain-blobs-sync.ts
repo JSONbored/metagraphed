@@ -23,8 +23,9 @@ export const CHAIN_BLOB_MAX_BODY_BYTES = 8_388_608;
 export const CHAIN_BLOB_SCAN_BLOCKS = 200;
 export const CHAIN_BLOB_SCAN_MS = 3_000;
 export const CHAIN_BLOB_LIST = 50;
-/** The most a producer may ask for beside those it has given up on. */
-export const CHAIN_BLOB_LIST_MORE = 1_000;
+/** The most a producer may ask for beside those: it reads 64,000 bytes of an
+ * answer, and one entry takes about 260. */
+export const CHAIN_BLOB_LIST_MORE = 150;
 const TOKEN_HEADER = "x-state-snapshot-sync-token";
 
 interface SyncEnv {

@@ -324,8 +324,8 @@ describe("the route", () => {
       );
     for (const query of ["", "?more=7", `?more=${CHAIN_BLOB_LIST_MORE}`])
       assert.equal((await get(query)).status, 200);
-    assert.deepEqual(asked, [50, 57, 1_050]);
-    for (const query of ["?more=-1", "?more=1001", "?more=x"])
+    assert.deepEqual(asked, [50, 57, 200]);
+    for (const query of ["?more=-1", "?more=151", "?more=x"])
       assert.equal((await get(query)).status, 400);
   });
 
