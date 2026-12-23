@@ -5,44 +5,41 @@
 -- old runtime and leaves the new one in its state: asked for its version at that
 -- block, a node answers with the new one. 188 of finney's 198 upgrades are held
 -- under the version that executed them. The live producer asked the node, and
--- held the rest under the new one, 498 to 602; 0141 did so for 509 on purpose.
--- This is the correction for both, and 0141's exception in the writer goes.
+-- held these ten under the new one; 0141 did so for 509 on purpose. This
+-- corrects the ten, and 0141's exception in the writer goes.
 --
--- A block is corrected only where it holds the event that sets the code and
--- stands under another version than the block before it. A producer that asks the
--- node again would undo this, so it must run no longer. The range begins below
--- the first of them: an upgrade above 602 that such a producer wrote before it
--- was replaced is corrected too.
+-- These ten and no other, each only while it is held as named here and the
+-- block before it as the version that executed it. A producer that asks the node
+-- again would undo this, so it must run no longer.
+--
+-- `held` is what each was before. To undo it, set spec_version back to that; no
+-- other column of any row changes, since the events and calls were decoded with
+-- the version that executed them already. The metadata rows removed below are
+-- the chain's own answer at these blocks and can be read from it again.
 SET LOCAL lock_timeout = '2s';
--- A generic plan of the loop's update would lock every chunk of chain.events
--- (migration 0099).
-SET LOCAL plan_cache_mode = force_custom_plan;
 
--- One block at a time, each read by its own number: joined to the events, the
--- whole range's would be read for their kind, which no index of a compressed
--- chunk holds.
-DO $$
-DECLARE
-  upgrade record;
-BEGIN
-  FOR upgrade IN
-    SELECT b.block_number, before.spec_version AS executed_with
-    FROM chain.blocks b
-    JOIN chain.blocks before ON before.network_id = b.network_id AND before.block_number = b.block_number - 1
-    WHERE b.network_id = 'finney' AND b.block_number > 9600000
-      AND before.block_number >= 9600000 AND before.spec_version < b.spec_version
-  LOOP
-    UPDATE chain.blocks SET spec_version = upgrade.executed_with
-    WHERE network_id = 'finney' AND block_number = upgrade.block_number
-      AND EXISTS (SELECT FROM chain.events e JOIN chain.event_kinds k ON k.kind = e.kind
-        WHERE e.network_id = 'finney' AND e.block_number = upgrade.block_number
-          AND k.pallet = 'System' AND k.name = 'CodeUpdated');
-  END LOOP;
-END $$;
+UPDATE chain.blocks b SET spec_version = c.executed
+FROM (VALUES
+  (9638795, 498, 497),
+  (9679903, 499, 498),
+  (9695241, 502, 501),
+  (9729425, 506, 502),
+  (9730747, 507, 506),
+  (9737440, 508, 507),
+  (9750433, 509, 508),
+  (9751811, 600, 509),
+  (9773892, 601, 600),
+  (9781144, 602, 601)
+) AS c(block_number, held, executed)
+JOIN chain.blocks before ON before.network_id = 'finney' AND before.block_number = c.block_number - 1
+WHERE b.network_id = 'finney' AND b.block_number = c.block_number
+  AND b.spec_version = c.held AND before.spec_version = c.executed;
 
--- The metadata of those versions was stored at the block that is now the old
+-- Each of those versions' metadata was stored at the block that is now the old
 -- version's last. No read takes it any more (src/chain-core-runtime-metadata.ts),
 -- and nothing would delete it: the producer stores it again at the block after.
 DELETE FROM chain.runtime_metadata r
 USING chain.blocks b
-WHERE b.network_id = r.network_id AND b.block_number = r.block_number AND b.spec_version <> r.spec_version;
+WHERE r.network_id = 'finney' AND b.network_id = r.network_id AND b.block_number = r.block_number
+  AND b.spec_version <> r.spec_version
+  AND r.block_number IN (9638795, 9679903, 9695241, 9729425, 9730747, 9737440, 9750433, 9751811, 9773892, 9781144);

@@ -247,67 +247,107 @@ test("the 509 correction changes only the matching Finney header and is idempote
   ]);
 });
 
-test("an upgrade block is the old runtime's: the ones held under the new are corrected, and no other", async () => {
+test("the ten upgrade blocks are held under the version that executed them, and no other changes", async () => {
   const read = (name: string) =>
     readFileSync(
       new URL(`../migrations/postgres/${name}`, import.meta.url),
       "utf8",
     );
   await db.exec(read("0149_chain_runtime_metadata.sql"));
-  // 9750433 is held under the version its own state has, as is 9751811; at
-  // 9729425 the version changes and nothing sets the code; 9720000 is held by
-  // the version that executed it, so the one after begins the new version.
-  await db.exec(`
-    SELECT chain.ensure_partitions('finney', 9720000, 9751812);
-    INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
-      extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
-    SELECT 'finney', n, sha256(n::text::bytea), v, 0, 0, 0, 0, now() FROM (VALUES
-      (9720000, 500), (9720001, 501),
-      (9729424, 502), (9729425, 506),
-      (9750432, 508), (9750433, 509), (9750434, 509),
-      (9751810, 509), (9751811, 600), (9751812, 600)) t(n, v);
-    INSERT INTO chain.event_kinds (pallet, name)
-    VALUES ('System', 'CodeUpdated'), ('System', 'Remarked');
-    INSERT INTO chain.events (network_id, block_number, event_index, kind, phase)
-    SELECT 'finney', n, 0, kind, 2 FROM (VALUES
-      (9720000, 'CodeUpdated'), (9729425, 'Remarked'),
-      (9750433, 'CodeUpdated'), (9751811, 'CodeUpdated')) t(n, name)
-    JOIN chain.event_kinds USING (name);
-    INSERT INTO chain.runtime_metadata (network_id, block_number, block_hash, spec_version,
-      metadata_sha256, metadata_bytes, metadata_gzip)
-    SELECT 'finney', b.block_number, b.block_hash, b.spec_version, sha256('m'), 1, 'm'
-    FROM chain.blocks b WHERE b.block_number IN (9720001, 9750433, 9751811);
-  `);
-  const versions = async () =>
-    (
-      await db.query<{ block_number: number; spec_version: number }>(
-        "SELECT block_number::int, spec_version FROM chain.blocks ORDER BY 1",
-      )
-    ).rows.map((row) => [row.block_number, row.spec_version]);
+  // [the block, held before, the version that executed it]
+  const ten = [
+    [9_638_795, 498, 497],
+    [9_679_903, 499, 498],
+    [9_695_241, 502, 501],
+    [9_729_425, 506, 502],
+    [9_730_747, 507, 506],
+    [9_737_440, 508, 507],
+    [9_750_433, 509, 508],
+    [9_751_811, 600, 509],
+    [9_773_892, 601, 600],
+    [9_781_144, 602, 601],
+  ] as const;
+  const held = async (rows: readonly (readonly [number, number])[]) => {
+    await db.exec("DELETE FROM chain.runtime_metadata");
+    await db.exec("DELETE FROM chain.blocks");
+    for (const [block, version] of rows) {
+      await db.query("SELECT chain.ensure_partitions('finney', $1, $1)", [
+        block,
+      ]);
+      await db.query(
+        `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+           extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+         VALUES ('finney', $1::bigint, sha256($1::text::bytea), $2, 3, 5, 7, 9, 'epoch')`,
+        [block, version],
+      );
+    }
+    await db.exec(`INSERT INTO chain.runtime_metadata (network_id, block_number, block_hash,
+        spec_version, metadata_sha256, metadata_bytes, metadata_gzip)
+      SELECT 'finney', block_number, block_hash, spec_version, sha256('m'), 1, 'm' FROM chain.blocks`);
+  };
+  const state = async () => {
+    const { rows } = await db.query<Record<string, unknown>>(
+      "SELECT block_number::integer AS block, spec_version, to_jsonb(b) - 'spec_version' AS rest FROM chain.blocks b ORDER BY 1",
+    );
+    const metadata = await db.query<{ block: number }>(
+      "SELECT block_number::integer AS block FROM chain.runtime_metadata ORDER BY 1",
+    );
+    return {
+      versions: rows.map((row) => [row.block, row.spec_version]),
+      rest: rows.map((row) => row.rest),
+      metadata: metadata.rows.map((row) => row.block),
+    };
+  };
   const correct = () =>
     db.exec(`BEGIN; ${read("0151_chain_upgrade_block_version.sql")} COMMIT;`);
-  const corrected = [
-    [9720000, 500],
-    [9720001, 501],
-    [9729424, 502],
-    [9729425, 506],
-    [9750432, 508],
-    [9750433, 508],
-    [9750434, 509],
-    [9751810, 509],
-    [9751811, 509],
-    [9751812, 600],
-  ];
+
+  // Each with the blocks around it, and an upgrade that is not among them.
+  const around = (block: number, version: number, executed: number) =>
+    [
+      [block - 1, executed],
+      [block, version],
+      [block + 1, version],
+    ] as const;
+  const other = around(9_700_000, 505, 502);
+  await held([
+    ...ten.flatMap(([block, before, executed]) =>
+      around(block, before, executed),
+    ),
+    ...other,
+  ]);
+  const before = await state();
   await correct();
-  assert.deepEqual(await versions(), corrected);
-  // Their metadata was keyed to a block that is no longer theirs.
+  const after = await state();
+  const executedAt = new Map<unknown, number>(
+    ten.map(([block, , executed]) => [block, executed]),
+  );
   assert.deepEqual(
-    (await db.query("SELECT block_number::int FROM chain.runtime_metadata"))
-      .rows,
-    [{ block_number: 9720001 }],
+    after.versions,
+    before.versions.map(([block, version]) => [
+      block,
+      executedAt.get(block) ?? version,
+    ]),
+  );
+  assert.deepEqual(after.rest, before.rest, "no other column changes");
+  assert.deepEqual(
+    after.metadata,
+    before.metadata.filter((block) => !executedAt.has(block)),
   );
   await correct();
-  assert.deepEqual(await versions(), corrected);
+  assert.deepEqual(await state(), after);
+
+  // Not where the row or the block before it is held as something else.
+  const unlike = [
+    [9_638_794, 497],
+    [9_638_795, 497],
+    [9_679_902, 497],
+    [9_679_903, 499],
+    [9_695_241, 502],
+  ] as const;
+  await held(unlike);
+  await correct();
+  assert.deepEqual((await state()).versions, unlike);
+  assert.equal((await state()).metadata.length, unlike.length);
 });
 
 test("the writer keeps the version it is given for the 509 upgrade block", async () => {
