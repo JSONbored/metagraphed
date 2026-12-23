@@ -70,7 +70,7 @@ export function routeLoadingArchetype(pathname: string): RouteLoadingArchetype {
     path === "/health" ||
     path === "/status" ||
     path === "/explorer" ||
-    /^\/chain\/(analytics|economics|emissions|governance|runtime)$/.test(path) ||
+    /^\/chain\/(analytics|economics|emissions|governance|runtime(?:\/[^/]+)?)$/.test(path) ||
     /^\/(admin-changes|runtime|sudo)$/.test(path)
   ) {
     return "operational";

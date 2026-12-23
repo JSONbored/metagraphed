@@ -306,6 +306,7 @@ describe("bounded tool discovery", () => {
     ["who are the biggest holders", "get_top_holders"],
     ["show the latest blocks", "list_blocks"],
     ["what runtime version is the chain on", "get_runtime"],
+    ["what changed in a runtime upgrade", "get_runtime_upgrade"],
     ["did my transaction succeed", "get_extrinsic"],
     ["how risky is this subnet's owner", "get_subnet_insider_score"],
     ["which subnets have an openapi spec", "list_schemas"],

@@ -9,6 +9,7 @@
     "blocks-feed",
     "blocks-summary",
     "blocks-summary-by-network",
+    "runtime-version",
     "runtime-versions"
   ]
 }

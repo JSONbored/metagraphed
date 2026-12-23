@@ -463,6 +463,7 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_governance_config_changes: { operation: "governance-config-changes" },
   get_networks: { operation: "network-capabilities" },
   get_runtime: { operation: "runtime-versions" },
+  get_runtime_upgrade: { operation: "runtime-version" },
   list_accounts: { operation: "accounts-list" },
   get_top_holders: { operation: "top-holders" },
   get_block_chain_events: { operation: "block-chain-events" },

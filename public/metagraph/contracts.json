@@ -2666,6 +2666,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "One runtime spec version: the blocks it ran for, reviewed notes with their upstream sources, and its difference from the version before it, compared from each version's stored metadata. Computed live from the first-party chain store at /api/v1/runtime/{spec_version} (no static file).",
+      "id": "runtime-version",
+      "path": "/metagraph/runtime/{spec_version}.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/RuntimeVersionArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Daily network-activity aggregates (extrinsic/event/block counts, success rate, unique signers) over a 7d or 30d window for the block explorer (#1987), computed live from the first-party chain tiers at /api/v1/chain/activity (no static file).",
       "id": "chain-activity",
       "path": "/metagraph/chain/activity.json",

@@ -69,6 +69,10 @@ export const ROUTES = [
   "/chain/blocks",
   "/chain/events",
   "/chain/extrinsics",
+  // The upgrade timeline: 199 marks over four years, and one version with its
+  // notes, sources and table of differences.
+  "/chain/runtime",
+  "/chain/runtime/602",
   // #8539: extend the matrix to the account, portfolio, provider and
   // APIs-index routes. A measurement change, not a fix. /accounts/$ss58 uses
   // a real, stable top-stake account so the detail page renders real content

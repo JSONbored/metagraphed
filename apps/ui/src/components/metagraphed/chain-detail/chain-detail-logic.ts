@@ -339,13 +339,15 @@ export function blockFacts(
 export function blockFactCells(
   block: Block | null | undefined,
   fmt: { count: (n: number) => string },
+  /** Draws the runtime spec, so the page can link it to its own page. */
+  spec: (value: string) => FactCells[number]["value"] = (value) => value,
 ): FactCells | undefined {
   const facts = blockFacts(block, fmt).map((fact) => ({
     label:
       fact.key === "spec"
         ? "Runtime spec"
         : `${fact.label.slice(0, 1).toUpperCase()}${fact.label.slice(1)}`,
-    value: fact.value,
+    value: fact.key === "spec" ? spec(fact.value) : fact.value,
   }));
 
   if (facts.length === 2) return [facts[0]!, facts[1]!];

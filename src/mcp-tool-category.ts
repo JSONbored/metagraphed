@@ -140,6 +140,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["get_registry_leaderboards", "registry"],
   ["get_rpc_usage", "registry"],
   ["get_runtime", "explorer"],
+  ["get_runtime_upgrade", "explorer"],
   ["get_self_health", "health"],
   ["get_source_health", "health"],
   ["get_stake_action_preview", "staking"],

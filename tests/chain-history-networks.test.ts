@@ -496,7 +496,10 @@ const NAMESPACE_HARDCODED_READERS: Readonly<Record<string, readonly string[]>> =
       "/api/v1/accounts/{ss58}/identity-history",
     ],
     "src/rpc-usage-cold-tier.ts": ["/api/v1/rpc/usage"],
-    "src/runtime-versions-cold-tier.ts": ["/api/v1/runtime"],
+    "src/runtime-versions-cold-tier.ts": [
+      "/api/v1/runtime",
+      "/api/v1/runtime/{spec_version}",
+    ],
     "src/subnet-event-summary-cold-tier.ts": [
       "/api/v1/subnets/{netuid}/event-summary",
     ],
@@ -554,6 +557,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The runtime timeline's bisection over the same schema's blocks and its
   // coverage, filtered by network_id.
   "src/chain-core-runtime.ts",
+  // Each runtime's stored metadata over the same schema (migration 0149),
+  // filtered by network_id.
+  "src/chain-core-runtime-metadata.ts",
   // The weights lanes' WeightsSet spans (migration 0092) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-weight-sets.ts",

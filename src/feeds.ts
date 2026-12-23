@@ -1082,7 +1082,7 @@ export async function handleFeedRequest(
     title = "metagraphed — runtime upgrades";
     description =
       "Bittensor runtime upgrade activity: subtensor releases, observed mainnet/testnet spec-version changes, and BIT documents. Observed states only: the foundation publishes no deploy schedule, so this feed reports what has happened and never when something will.";
-    homeUrl = `${SITE_URL}/runtime`;
+    homeUrl = `${SITE_URL}/chain/runtime`;
     updatedSource = items[0]?.timestamp;
   } else if (target.kind === "wallets") {
     items = await injectedItems(deps.loadWalletFeed, env);

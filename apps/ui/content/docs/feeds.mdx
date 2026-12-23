@@ -84,7 +84,7 @@ Subtensor runtime upgrades reach mainnet with no on-chain warning — they are s
 GET https://api.metagraph.sh/api/v1/feeds/upgrades.rss
 ```
 
-Items link to their primary source: a release item to the GitHub release, a chain item to the [runtime timeline](/docs/api-reference/blocks/runtime-versions). Chain items say the change was **detected** at that time rather than applied — the radar polls twice an hour, so it cannot pin the upgrade instant.
+Items link to their primary source: a release item to the GitHub release, a chain item to the [runtime timeline](/chain/runtime). Chain items say the change was **detected** at that time rather than applied — the radar polls twice an hour, so it cannot pin the upgrade instant.
 
 **No dates are predicted here.** The foundation publishes no deploy schedule, so this feed reports what has happened and never when something will. If you need the current state rather than the history, `GET /api/v1/runtime` returns a `current` block with the live mainnet and testnet spec versions and a `pending_upgrade` of `none`, `testnet_soaking`, `released_undeployed`, or `unknown`.
 

@@ -276,6 +276,7 @@ import { ValidatorNominatorsArtifactSchema } from "../schemas-src/routes/validat
 import { buildBlock, buildBlockFeed } from "../src/blocks.ts";
 import { buildBlocksSummary } from "../src/blocks-summary.ts";
 import { buildRuntimeVersionHistory } from "../src/runtime-versions.ts";
+import { describeTransitions } from "../src/runtime-timeline.ts";
 import {
   buildExtrinsic,
   buildExtrinsicFeed,
@@ -2574,7 +2575,7 @@ describe("batch 7 (#8061) route artifact schemas parse real builder output", () 
     assert.equal(result.success, false);
   });
 
-  test("runtime: ArtifactSchema.parse(buildRuntimeVersionHistory(...)) succeeds", () => {
+  test("runtime: ArtifactSchema.parse(the described timeline) succeeds", () => {
     const transitionRow = (overrides: Record<string, unknown> = {}) => ({
       spec_version: 218,
       block_number: 5_123_456,
@@ -2589,7 +2590,13 @@ describe("batch 7 (#8061) route artifact schemas parse real builder output", () 
       ],
       { spec_version: 219 },
     );
-    const parsed = RuntimeVersionsArtifactSchema.parse(out);
+    const parsed = RuntimeVersionsArtifactSchema.parse({
+      ...out,
+      transitions: describeTransitions(out.transitions, {
+        stored: [],
+        releases: [],
+      }),
+    });
     assert.ok(parsed);
   });
   test("runtime: ArtifactSchema.parse({}) fails (not a vacuous passthrough)", () => {

@@ -33,6 +33,7 @@ import {
   shouldAlertSoak,
   specVersionFromRuntimeVersion,
   specVersionFromTag,
+  linkableReleases,
   transitionFeedItems,
   UPGRADE_FEED_TAG,
 } from "../src/upgrade-radar.ts";
@@ -608,6 +609,45 @@ describe("appendTransitions", () => {
   });
 });
 
+describe("linkableReleases", () => {
+  const release = {
+    tag_name: "v440",
+    name: "x".repeat(400),
+    published_at: "2026-07-27T13:49:31Z",
+    prerelease: true,
+    draft: false,
+    html_url: "https://github.com/RaoFoundation/subtensor/releases/tag/v440",
+    body: "<script>never kept</script>",
+  };
+
+  it("keeps a dated release whose tag names its spec version", () => {
+    expect(linkableReleases([release, { ...release, name: null }])).toEqual([
+      {
+        tag: "v440",
+        spec_version: 440,
+        name: "x".repeat(300),
+        published_at: release.published_at,
+        url: release.html_url,
+        prerelease: true,
+      },
+      expect.objectContaining({ name: null }),
+    ]);
+  });
+
+  it("drops drafts, undated ones, other hosts and tags without a spec", () => {
+    expect(
+      linkableReleases([
+        null,
+        { ...release, draft: true },
+        { ...release, tag_name: "v3.2.7" },
+        { ...release, published_at: null },
+        { ...release, html_url: null },
+        { ...release, html_url: "https://example.com/v440" },
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe("transitionFeedItems", () => {
   const ledger = [
     {
@@ -627,7 +667,9 @@ describe("transitionFeedItems", () => {
       siteUrl: "https://metagraph.sh",
     });
     expect(items).toHaveLength(2);
-    expect(items[0].url).toBe("https://metagraph.sh/runtime");
+    // Mainnet versions have a page each; testnet has only the timeline.
+    expect(items[0].url).toBe("https://metagraph.sh/chain/runtime/439");
+    expect(items[1].url).toBe("https://metagraph.sh/chain/runtime");
     expect(items[0].title).toBe("Mainnet now on runtime 439");
     expect(items[0].id).toBe("upgrade:mainnet:spec:439");
     expect(items[1].title).toBe("Testnet now on runtime 440");

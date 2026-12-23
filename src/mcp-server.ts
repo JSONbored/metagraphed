@@ -1030,6 +1030,8 @@ import {
   GetNetworksOutputSchema,
   GetRuntimeInputSchema,
   GetRuntimeOutputSchema,
+  GetRuntimeUpgradeInputSchema,
+  GetRuntimeUpgradeOutputSchema,
 } from "../schemas-src/mcp-tools/runtime.ts";
 import {
   GetBlockChainEventsInputSchema,
@@ -2271,9 +2273,8 @@ import {
   entityLabelsIndex,
   labelsForSs58,
 } from "./entity-labels.ts";
-import { buildRuntimeVersionHistory } from "./runtime-versions.ts";
 import { loadSubnetEventSummaryColdTier } from "./subnet-event-summary-cold-tier.ts";
-import { loadRuntimeVersionHistoryColdTier } from "./runtime-versions-cold-tier.ts";
+import { loadRuntimeTimeline, loadRuntimeVersion } from "./runtime-timeline.ts";
 import {
   buildValidatorNominators,
   NOMINATOR_WINDOWS,
@@ -15094,7 +15095,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "number. A single aggregate over the whole retained window — nothing to " +
       "filter or paginate. coverage_complete means the certified block range " +
       "starts at genesis. Skipped spec numbers and long stretches on the same " +
-      "version can occur in a complete timeline. Mirrors GET /api/v1/runtime.",
+      "version can occur in a complete timeline. Each transition carries a " +
+      "headline, its upstream release tag and how much changed; use " +
+      "get_runtime_upgrade for the notes and the full difference. Mirrors GET " +
+      "/api/v1/runtime.",
     inputSchema: inputJsonSchema(GetRuntimeInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {
       // #4909 D1 retirement: blocks' D1 write path is retired (#4772) and the
@@ -15112,10 +15116,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // #9265: the lakehouse carries the same spec_version column, so an agent
         // gets the real timeline instead of an empty one beside a `current` that
         // reports a live spec version.
-        ...((await loadRuntimeVersionHistoryColdTier(ctx.env)) ??
-          buildRuntimeVersionHistory([])),
+        ...(await loadRuntimeTimeline(ctx.env)),
         current,
       };
+    },
+  },
+  {
+    name: "get_runtime_upgrade",
+    title: "Get one runtime upgrade in full",
+    description:
+      "Fetch one runtime spec version on Finney: the block and time it went " +
+      "live, how long it ran, reviewed notes on what changed for users, " +
+      "miners, validators, subnet owners and integrators with their upstream " +
+      "sources, and every pallet, call, event, error, storage item and " +
+      "constant that differs from the version that ran before it. " +
+      "comparison.status is `pending` until both versions' metadata are " +
+      "stored: that means nothing is known yet, not that nothing changed. " +
+      "version is null for a spec version that never ran on Finney. Mirrors " +
+      "GET /api/v1/runtime/{spec_version}.",
+    inputSchema: inputJsonSchema(GetRuntimeUpgradeInputSchema),
+    async handler(
+      args: z.infer<typeof GetRuntimeUpgradeInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return loadRuntimeVersion(
+        ctx.env,
+        requireNonNegativeInt(args, "spec_version"),
+      );
     },
   },
   {
@@ -18032,6 +18059,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetGovernanceConfigChangesOutputSchema),
   get_networks: () => outputJsonSchema(GetNetworksOutputSchema),
   get_runtime: () => outputJsonSchema(GetRuntimeOutputSchema),
+  get_runtime_upgrade: () => outputJsonSchema(GetRuntimeUpgradeOutputSchema),
   list_accounts: () => outputJsonSchema(ListAccountsOutputSchema),
   get_top_holders: () => outputJsonSchema(GetTopHoldersOutputSchema),
   get_block_chain_events: () =>

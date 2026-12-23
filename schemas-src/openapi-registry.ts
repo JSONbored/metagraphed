@@ -685,7 +685,19 @@ import {
   BlockDetailArtifactSchema,
 } from "./routes/blocks.ts";
 import { BlocksSummaryArtifactSchema } from "./routes/blocks-summary.ts";
-import { RuntimeVersionsArtifactSchema } from "./routes/runtime-versions.ts";
+import {
+  RuntimeChangeCountsSchema,
+  RuntimeChangeSchema,
+  RuntimeCommitSchema,
+  RuntimeComparisonSchema,
+  RuntimeNoteSchema,
+  RuntimeReferenceSchema,
+  RuntimeSkippedVersionSchema,
+  RuntimeStoredMetadataSchema,
+  RuntimeVersionArtifactSchema,
+  RuntimeVersionDetailSchema,
+  RuntimeVersionsArtifactSchema,
+} from "./routes/runtime-versions.ts";
 import { NetworkCapabilitiesArtifactSchema } from "./routes/network-capabilities.ts";
 import {
   ExtrinsicsFeedArtifactSchema,
@@ -1444,6 +1456,16 @@ register(SudoKeyArtifactSchema, "SudoKeyArtifact");
 register(BlocksFeedArtifactSchema, "BlocksFeedArtifact");
 register(BlockDetailArtifactSchema, "BlockDetailArtifact");
 register(BlocksSummaryArtifactSchema, "BlocksSummaryArtifact");
+register(RuntimeChangeCountsSchema, "RuntimeChangeCounts");
+register(RuntimeChangeSchema, "RuntimeChange");
+register(RuntimeCommitSchema, "RuntimeCommit");
+register(RuntimeComparisonSchema, "RuntimeComparison");
+register(RuntimeNoteSchema, "RuntimeNote");
+register(RuntimeReferenceSchema, "RuntimeReference");
+register(RuntimeSkippedVersionSchema, "RuntimeSkippedVersion");
+register(RuntimeStoredMetadataSchema, "RuntimeStoredMetadata");
+register(RuntimeVersionDetailSchema, "RuntimeVersionDetail");
+register(RuntimeVersionArtifactSchema, "RuntimeVersionArtifact");
 register(RuntimeVersionsArtifactSchema, "RuntimeVersionsArtifact");
 register(NetworkCapabilitiesArtifactSchema, "NetworkCapabilitiesArtifact");
 register(ExtrinsicsFeedArtifactSchema, "ExtrinsicsFeedArtifact");

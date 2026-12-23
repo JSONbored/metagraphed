@@ -2183,6 +2183,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "runtime-version",
+      "path": "/metagraph/runtime/{spec_version}.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/RuntimeVersionArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-activity",
       "path": "/metagraph/chain/activity.json",
       "retirement": null,
@@ -14191,7 +14200,7 @@
     {
       "artifact_path": "/metagraph/runtime.json",
       "cache": "short",
-      "description": "Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields \"unknown\". Pass ?format=csv for the transition rows.",
+      "description": "Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields \"unknown\". Each transition also carries the block it ended at, a one-line headline from the reviewed notes, its upstream release tag, and how many declarations changed in which pallets; the full notes and difference are at /api/v1/runtime/{spec_version}. Pass ?format=csv for the transition rows.",
       "id": "runtime-versions",
       "mainnet_only": true,
       "method": "GET",
@@ -14216,6 +14225,22 @@
           }
         }
       ]
+    },
+    {
+      "artifact_path": "/metagraph/runtime/{spec_version}.json",
+      "cache": "short",
+      "description": "Fetch one runtime spec version: the block and time it went live, how long it ran, reviewed notes on what changed and for whom, the upstream release or commit whose own source declares that spec version, and every pallet, call, event, error, storage item and constant that differs from the version that ran immediately before it. comparison.status is `pending`, with null counts, until both versions' metadata are stored. 200 with version:null for a spec version that never ran on Finney.",
+      "id": "runtime-version",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/runtime/{spec_version}",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
     },
     {
       "artifact_path": "/metagraph/chain/activity.json",

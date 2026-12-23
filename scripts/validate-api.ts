@@ -2815,6 +2815,15 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/runtime/602",
+    (body) => {
+      // No chain store is bound in this harness, so the timeline is unread and
+      // the one honest body is version:null.
+      assert.equal(body.data.spec_version, 602);
+      assert.equal(body.data.version, null);
+    },
+  ],
+  [
     "/api/v1/export/chain-events",
     (body) => {
       assert.equal(Array.isArray(body.data.events), true);

@@ -132,6 +132,7 @@ const ARGUMENT_FIXTURES: Record<string, unknown> = {
   h160: SUBJECTS.h160,
   surface_id: SUBJECTS.surface_id,
   crowdloan_id: 0,
+  spec_version: SUBJECTS.spec_version,
   netuids: SUBJECTS.netuids,
   hotkeys: SUBJECTS.hotkeys,
   ids: "s64",

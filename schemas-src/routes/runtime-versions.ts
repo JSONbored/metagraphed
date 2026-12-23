@@ -10,11 +10,93 @@
 import { z } from "zod";
 import { GithubReleaseSchema } from "../shared.ts";
 
+/** Who a reviewed note is for. */
+export const RUNTIME_NOTE_AUDIENCES = [
+  "users",
+  "miners",
+  "validators",
+  "subnet_owners",
+  "integrators",
+] as const;
+
+/** What is known about why a version shipped. `not_described` is an upstream
+ * source that names the version and says nothing about its changes;
+ * `not_found` is no public release notes at all; `pending` is a version whose
+ * notes nobody has reviewed yet. */
+export const RUNTIME_NOTES_STATUSES = [
+  "reviewed",
+  "not_described",
+  "not_found",
+  "pending",
+] as const;
+
+/** `first` has no earlier version to compare with; `pending` is a version
+ * whose own metadata, or its predecessor's, has not been stored yet. */
+export const RUNTIME_COMPARISON_STATUSES = [
+  "first",
+  "compared",
+  "pending",
+] as const;
+
+export const RUNTIME_CHANGE_KINDS = [
+  "pallet",
+  "call",
+  "event",
+  "error",
+  "storage",
+  "constant",
+] as const;
+export const RUNTIME_CHANGE_TYPES = ["added", "removed", "changed"] as const;
+
+const NotesStatusSchema = z
+  .enum(RUNTIME_NOTES_STATUSES)
+  .describe(
+    "`reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet.",
+  );
+const ComparisonStatusSchema = z
+  .enum(RUNTIME_COMPARISON_STATUSES)
+  .describe(
+    "`compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it.",
+  );
+
+export const RuntimeChangeCountsSchema = z
+  .object({
+    added: z.int().min(0),
+    removed: z.int().min(0),
+    changed: z.int().min(0),
+  })
+  .strict();
+
 const RuntimeVersionTransitionSchema = z
   .object({
     spec_version: z.int().min(0),
     block_number: z.int().min(0),
     observed_at: z.string().nullable(),
+    ended_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "The block the next version went live at; null for the version running now.",
+      ),
+    ended_at: z.string().nullable(),
+    headline: z
+      .string()
+      .nullable()
+      .describe("The first reviewed note, or null when there is none."),
+    release_tag: z
+      .string()
+      .nullable()
+      .describe("The newest upstream release of this spec version, or null."),
+    notes_status: NotesStatusSchema,
+    comparison_status: ComparisonStatusSchema,
+    change_counts: RuntimeChangeCountsSchema.nullable().describe(
+      "How many declarations differ from the previous version. Null until the comparison exists, never 0.",
+    ),
+    changed_pallets: z
+      .array(z.string())
+      .nullable()
+      .describe("Every pallet with a difference, by name. Null as above."),
   })
   .strict()
   .describe(
@@ -121,3 +203,125 @@ export const RuntimeVersionsArtifactSchema = z
 export type RuntimeVersionsArtifact = z.infer<
   typeof RuntimeVersionsArtifactSchema
 >;
+
+export const RuntimeCommitSchema = z
+  .object({
+    sha: z.string(),
+    title: z.string(),
+    url: z.string(),
+    committed_at: z.string(),
+    on_main: z
+      .boolean()
+      .describe(
+        "False when only a development branch ever declared this spec version, which does not prove that this commit is what ran.",
+      ),
+  })
+  .strict();
+
+/** A spec version that never ran on Finney, contained in the one that did. */
+export const RuntimeSkippedVersionSchema = z
+  .object({
+    spec_version: z.int().min(0),
+    tag: z.string(),
+    url: z.string(),
+  })
+  .strict();
+
+export const RuntimeReferenceSchema = z
+  .object({ title: z.string(), url: z.string() })
+  .strict();
+
+export const RuntimeNoteSchema = z
+  .object({
+    audiences: z.array(z.enum(RUNTIME_NOTE_AUDIENCES)),
+    text: z.string(),
+  })
+  .strict();
+
+export const RuntimeChangeSchema = z
+  .object({
+    kind: z.enum(RUNTIME_CHANGE_KINDS),
+    change: z.enum(RUNTIME_CHANGE_TYPES),
+    pallet: z.string(),
+    name: z.string(),
+    before: z.string().nullable(),
+    after: z.string().nullable(),
+  })
+  .strict()
+  .describe(
+    "One declaration that differs from the previous runtime. `before` and `after` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not.",
+  );
+
+export const RuntimeComparisonSchema = z
+  .object({
+    status: ComparisonStatusSchema,
+    compared_with: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("The spec version that ran immediately before this one."),
+    counts: RuntimeChangeCountsSchema.nullable(),
+    pallets: z.array(z.string()).nullable(),
+    changes: z.array(RuntimeChangeSchema).nullable(),
+  })
+  .strict();
+
+export const RuntimeStoredMetadataSchema = z
+  .object({
+    sha256: z.string(),
+    bytes: z.int().min(1),
+  })
+  .strict()
+  .describe(
+    "The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash.",
+  );
+
+export const RuntimeVersionDetailSchema = z
+  .object({
+    spec_version: z.int().min(0),
+    block_number: z.int().min(0),
+    block_hash: z.string().nullable(),
+    observed_at: z.string().nullable(),
+    ended_block: z.int().min(0).nullable(),
+    ended_at: z.string().nullable(),
+    active_blocks: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("Blocks this version ran for; null while it still runs."),
+    is_current: z.boolean(),
+    previous_spec_version: z.int().min(0).nullable(),
+    next_spec_version: z.int().min(0).nullable(),
+    notes_status: NotesStatusSchema,
+    notes: z.array(RuntimeNoteSchema),
+    releases: z
+      .array(GithubReleaseSchema)
+      .describe(
+        "Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here.",
+      ),
+    commit: RuntimeCommitSchema.nullable(),
+    skipped_versions: z.array(RuntimeSkippedVersionSchema),
+    references: z.array(RuntimeReferenceSchema),
+    comparison: RuntimeComparisonSchema,
+    metadata: RuntimeStoredMetadataSchema.nullable(),
+  })
+  .strict();
+
+export const RuntimeVersionArtifactSchema = z
+  .object({
+    schema_version: z.int(),
+    spec_version: z.int().min(0),
+    version: RuntimeVersionDetailSchema.nullable().describe(
+      "Null when this spec version never ran on Finney, or the timeline could not be read.",
+    ),
+  })
+  .strict()
+  .describe(
+    "One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}.",
+  );
+export type RuntimeVersionArtifact = z.infer<
+  typeof RuntimeVersionArtifactSchema
+>;
+export type RuntimeVersionDetail = z.infer<typeof RuntimeVersionDetailSchema>;
+export type RuntimeChange = z.infer<typeof RuntimeChangeSchema>;
+export type RuntimeChangeCounts = z.infer<typeof RuntimeChangeCountsSchema>;

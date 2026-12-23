@@ -246,6 +246,10 @@ const TASK_VOCABULARY = new Map([
     "what changed across my watchlist watched subnets since yesterday today week",
   ],
   ["get_runtime", "runtime version block chain"],
+  [
+    "get_runtime_upgrade",
+    "runtime upgrade release notes changes calls events storage",
+  ],
   ["get_extrinsic", "transaction receipt hash status"],
   ["get_account_balance_history", "wallet balance changes history"],
   ["get_validator_nominators", "validator delegators"],
