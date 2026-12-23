@@ -63,6 +63,31 @@ describe(
 
     for (const [name, run] of HISTORY_CASES) it(name, () => run(h));
 
+    it("an index's bonds land as one row up to the byte limit", async (t) => {
+      const count = 990_000;
+      const post = epochs("bonds", 99_000, {
+        netuid_index: 1,
+        epoch_block: 98_990,
+        uids: new Array(count).fill(4_095),
+        targets: new Array(count).fill(4_095),
+        bonds: new Array(count).fill(65_535),
+      });
+      const bytes = JSON.stringify(post).length;
+      assert.ok(bytes < STATE_SYNC_MAX_BYTES);
+      const started = performance.now();
+      const { status, body } = await h.post(post);
+      const took = performance.now() - started;
+      assert.deepEqual([status, body.applied, body.written], [200, true, 1]);
+      assert.deepEqual(
+        await h.sql(
+          "SELECT cardinality(uids) AS held FROM bond_epochs WHERE block_number = 99000",
+        ),
+        [{ held: count }],
+      );
+      assert.equal((await h.post(post)).body.applied, false);
+      t.diagnostic(`${bytes} bytes of bonds written in ${Math.round(took)} ms`);
+    });
+
     it("a block's every subnet lands at once, and no live pass waits for it", async (t) => {
       const UIDS = 256;
       const FIRST = 10;

@@ -5,6 +5,7 @@
 // writer. It shares the state-snapshot route's token: both are the same
 // producer's state lanes.
 import {
+  failedRule,
   STATE_SYNC_FAMILIES,
   StateSyncSchema,
   type StateSyncFamily,
@@ -235,17 +236,22 @@ type Write = (
 ) => Promise<StateSyncReceipt | StateHistoryReceipt>;
 
 /** The write a live body asks for: a pass, or one of the two families'
- * own historical modes. Null when it is not one of the family's. */
-function liveWrite(family: string, body: unknown): Write | null {
+ * own historical modes. Otherwise the first path and rule it failed. */
+function liveWrite(family: string, body: unknown): Write | string {
   const parsed = StateSyncSchema.safeParse(body);
-  if (!parsed.success || parsed.data.family !== family) return null;
+  if (!parsed.success) return failedRule(parsed.error);
+  if (parsed.data.family !== family) return `family: expected ${family}`;
   return (store) => store.write(parsed.data);
 }
 
-/** The write a walk's body asks for (schemas-src/state-history.ts). */
-function historyWrite(family: string, body: unknown): Write | null {
-  const post = parseStateHistory(family, body);
-  if (!post) return null;
+/** The write a walk's body asks for (schemas-src/state-history.ts), or the
+ * first path and rule it failed. Null when the walk does not write the
+ * family. */
+function historyWrite(family: string, body: unknown): Write | string | null {
+  const read = parseStateHistory(family, body);
+  if (!read) return null;
+  if ("failed" in read) return read.failed;
+  const { post } = read;
   return (store) => {
     if (!store.writeHistory) throw new TypeError("The store writes no history");
     return store.writeHistory(post);
@@ -347,7 +353,8 @@ export async function handleStateSync(
   const write = history
     ? (historyWrite(family, read.body) ?? liveWrite(family, read.body))
     : liveWrite(family, read.body);
-  if (!write) return fail(400, `body must be one complete ${family} chunk`);
+  if (typeof write === "string")
+    return fail(400, `body must be one complete ${family} chunk (${write})`);
   let store;
   try {
     store = selectedStateSyncStore(env);
