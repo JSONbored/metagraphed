@@ -113,6 +113,33 @@ describe("runtime settings", () => {
     expect(summarizeEvent(pallet, method, {})).toBeNull();
   });
 
+  // Runtime 601's fee setters, which emit no event.
+  it.each<[string, string, unknown, string, unknown]>([
+    [
+      "weight_fee",
+      "parts",
+      50000,
+      "transaction weight fee to 0.00005 rao per unit of ref time",
+      -1,
+    ],
+    ["length_fee", "parts", 0, "transaction length fee to 0 rao per byte", 1000000001],
+    [
+      "minimum_fee_multiplier",
+      "multiplier",
+      "250000000000000000",
+      "transaction fee multiplier to 0.25",
+      null,
+    ],
+    ["default_swap_fee_rate", "rate", 33, "default swap fee to 0.0504% (33 of 65,535)", 65536],
+    ["coldkey_swap_cost", "cost", 100000000, "coldkey swap cost to 0.1 τ", "1.5"],
+    ["hotkey_swap_cost", "cost", 0, "per-subnet hotkey swap cost to 0 τ", undefined],
+  ])("reports sudo_set_%s as a request", (key, field, value, setting, bad) => {
+    const call = (arg: unknown) =>
+      summarizeCall("AdminUtils", `sudo_set_${key}`, [{ name: field, value: arg }]);
+    expect(call(value)).toBe(`Requested to set ${setting}.`);
+    expect(call(bad)).toBeNull();
+  });
+
   it("uses the runtime's fixed-point scale and distinguishes zero from missing data", () => {
     const gate = (value: unknown) =>
       summarizeEvent("AdminUtils", "FlowGateTemperatureSet", { value });

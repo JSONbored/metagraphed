@@ -5428,8 +5428,8 @@ export interface TopHolder {
 }
 
 /**
- * One account's Root basket claims (#12024): its newest BasketClaimed and
- * BasketClaimDustSkipped events, read from `/accounts/{ss58}/root-claim`'s
+ * One account's Root basket claims (#12024): its newest BasketClaimed,
+ * BasketRedeemed and BasketClaimDustSkipped events, read from `/accounts/{ss58}/root-claim`'s
  * `basket_claims`. The endpoint's legacy per-subnet fields describe storage
  * Root Reborn retired, so the UI does not read them. `covered_since` is the
  * event store's floor: no claim before it is visible here.

@@ -2973,7 +2973,7 @@ function normalizeDelegationSubnets(
 
 // Runtimes whose pending child-key layout the API reviewed. It sends pending
 // updates under these alone, so any other value here is a malformed answer.
-const PENDING_CHILD_SPECS: ReadonlySet<number> = new Set([506, 507, 508, 509, 600]);
+const PENDING_CHILD_SPECS: ReadonlySet<number> = new Set([506, 507, 508, 509, 600, 601, 602]);
 
 // A clear is an explicitly encoded empty vector. Never derive it by dropping
 // malformed children or by counting the entries in the active graph.

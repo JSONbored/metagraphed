@@ -73,7 +73,7 @@ describe("loadAccountBasketClaimEventsHotTier", () => {
     assert.match(calls[1].sql, /FROM chain\.account_event_rows/);
     assert.match(
       calls[1].sql,
-      /event_kind IN \('BasketClaimed','BasketClaimDustSkipped'\)/,
+      /event_kind IN \('BasketClaimed','BasketRedeemed','BasketClaimDustSkipped'\)/,
     );
     assert.match(calls[1].sql, /ORDER BY block_number DESC, event_index DESC/);
     assert.deepEqual(calls[1].values, ["finney", SS58, SS58, 100]);
@@ -141,6 +141,7 @@ describe("loadRootClaimBasketClaims", () => {
     const { env } = hotTierEnv({
       events: [
         eventRow(),
+        eventRow({ event_kind: "BasketRedeemed", amount_tao: "0.75" }),
         eventRow({
           event_kind: "BasketClaimDustSkipped",
           amount_tao: null,
@@ -155,14 +156,17 @@ describe("loadRootClaimBasketClaims", () => {
       "mainnet",
     );
     assert.ok(block);
-    assert.equal(block.claim_count, 2);
+    assert.equal(block.claim_count, 3);
     assert.equal(block.claims[0].event_kind, "BasketClaimed");
     assert.equal(block.claims[0].amount_tao, 1.25);
     assert.equal(
       block.claims[0].observed_at,
       new Date(OBSERVED_MS).toISOString(),
     );
-    assert.equal(block.claims[1].event_kind, "BasketClaimDustSkipped");
+    // A redemption paid to free balance is a claim with its own amount.
+    assert.equal(block.claims[1].event_kind, "BasketRedeemed");
+    assert.equal(block.claims[1].amount_tao, 0.75);
+    assert.equal(block.claims[2].event_kind, "BasketClaimDustSkipped");
     assert.equal(
       block.covered_since,
       new Date(OBSERVED_MS - 86_400_000).toISOString(),
@@ -216,7 +220,7 @@ describe("loadAccountRootClaim attaches the era block beside field_sources", () 
     assert.equal(ROOT_CLAIM_BASKET_CLAIMS_LIMIT, 100);
     assert.deepEqual(
       [...ROOT_CLAIM_BASKET_EVENT_KINDS],
-      ["BasketClaimed", "BasketClaimDustSkipped"],
+      ["BasketClaimed", "BasketRedeemed", "BasketClaimDustSkipped"],
     );
   });
 });

@@ -177,6 +177,20 @@ test("Lending holder filters keep policy and transfer totals separate", () => {
   assert.equal(out.categories[0].amount_tao, 0);
 });
 
+test("runtime 601 and 602 events that name an account are kinds, and chain-wide policy is not", () => {
+  const categories = {
+    BasketRedeemed: "stake",
+    SubnetOwnerRemark: "identity",
+    LendingBuyLongLockReduced: "stake",
+  };
+  for (const [kind, category] of Object.entries(categories)) {
+    assert.ok(INGESTED_EVENT_KINDS.includes(kind), kind);
+    assert.equal(EVENT_KIND_CATEGORIES[kind], category);
+  }
+  for (const policy of ["DefaultFeeRateSet", "MaxPositionsPerHolderSet"])
+    assert.ok(!INGESTED_EVENT_KINDS.includes(policy), policy);
+});
+
 test("INGESTED_EVENT_KINDS accepts spec 499's HotkeyDisassociated", () => {
   // disassociate_hotkey's one event names the coldkey and the hotkey it
   // released; the poller decodes both, so ?kind= must accept it and file it

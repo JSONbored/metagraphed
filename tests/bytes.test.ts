@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { unwrapByteArray, bytesToHex, decodeBytesField } from "../src/bytes.ts";
+import {
+  unwrapByteArray,
+  bytesToHex,
+  decodeBytesField,
+  ownerRemark,
+} from "../src/bytes.ts";
 
 describe("unwrapByteArray", () => {
   test("returns a flat byte array unchanged (zero wraps, e.g. Multisig's raw call_hash)", () => {
@@ -146,5 +151,46 @@ describe("decodeBytesField", () => {
       decodeBytesField(undefined, undefined, "input", bytes),
       bytesToHex(bytes),
     );
+  });
+});
+
+describe("ownerRemark", () => {
+  const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
+
+  test("serves visible text to its last character", () => {
+    for (const text of [
+      // Finney block 9779271, event 361.
+      "discord-gateway:register:57:9d973682e2ad30a383833d00",
+      "",
+      "a",
+      "two lines\n\tand a tab \u{1f469}\u200d\u{1f4bb} \u03c4",
+      "<script>[x](https://example.com)</script>",
+      "x".repeat(256),
+    ]) {
+      assert.equal(ownerRemark(bytes(text)), text);
+      assert.equal(
+        decodeBytesField(
+          "SubtensorModule",
+          "subnet_owner_remark",
+          "remark",
+          bytes(text),
+        ),
+        text,
+      );
+    }
+  });
+
+  test("serves hex when a reader could not see what the text holds", () => {
+    for (const text of [
+      "right\u202eleft",
+      "zero\u200bwidth",
+      "bell\u0007",
+      "\ufefftext",
+      "private\ue000use",
+      "line\u2028separator",
+      "x".repeat(257),
+    ])
+      assert.equal(ownerRemark(bytes(text)), bytesToHex(bytes(text)));
+    assert.equal(ownerRemark([0xff, 0xfe]), "0xfffe");
   });
 });

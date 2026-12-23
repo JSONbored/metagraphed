@@ -157,7 +157,7 @@ describe("accountChildrenQuery", () => {
         entries: [{ counterpart: BOB, proportion: "0", proportion_fraction: 0 }],
       },
     ]);
-    for (const spec_version of [506, 508, 509, 600]) {
+    for (const spec_version of [506, 508, 509, 600, 601, 602]) {
       expect((await pending([], { ...observation, spec_version }))?.updates).toEqual([]);
     }
   });
@@ -185,7 +185,7 @@ describe("accountChildrenQuery", () => {
       { ...observation, block_number: -1 },
       { ...observation, block_hash: null },
       { ...observation, block_hash: "0xab" },
-      { ...observation, spec_version: 601 },
+      { ...observation, spec_version: 603 },
       { ...observation, checked_netuids: null },
       { ...observation, checked_netuids: [0] },
       { ...observation, checked_netuids: [65536] },

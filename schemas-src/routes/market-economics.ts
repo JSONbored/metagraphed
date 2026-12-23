@@ -90,7 +90,9 @@ export const PoolSampleSchema = z
       .min(0)
       .max(65535)
       .nullable()
-      .describe("Swap.FeeRate, in parts of 65,535."),
+      .describe(
+        "The swap fee in parts of 65,535: the subnet's own Swap.FeeRate, or the chain-wide default (Swap.DefaultFeeRateStore from runtime 601, 33 before it) for a subnet with none.",
+      ),
     gamma_enabled: z.boolean().nullable().describe("SubnetGammaEnabled."),
     gamma_whitelisted: z
       .boolean()

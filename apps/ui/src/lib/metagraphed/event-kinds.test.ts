@@ -12,7 +12,7 @@ describe("eventKindCategory", () => {
     expect(eventKindCategory("StakeAdded")).toBe("stake");
     expect(eventKindCategory("AxonServed")).toBe("serving");
     expect(eventKindCategory("Transfer")).toBe("transfer");
-    expect(Object.keys(EVENT_KIND_CATEGORIES)).toHaveLength(137);
+    expect(Object.keys(EVENT_KIND_CATEGORIES)).toHaveLength(140);
     expect(eventKindCategory("PositionClosed")).toBe("lending");
     expect(eventKindCategory("ShortRootCollateralDrawn")).toBe("lending");
     expect(eventKindLabel("ShortRootCollateralLocked")).toBe(
