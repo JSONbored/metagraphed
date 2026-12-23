@@ -9,6 +9,7 @@ import {
   FUNDING_HUB_RECIPIENTS,
   FUNDING_RECIPIENT_LIST_CAP,
   FUNDING_RECIPIENT_SPAN_CAP,
+  FUNDING_TIED_BLOCKS_PER_READ,
   FUNDING_WINDOW_BLOCKS,
   loadAccountFunding,
   readAccountFunding,
@@ -250,8 +251,13 @@ describe("readAccountFunding", () => {
     assert.deepEqual(cite!.values, [
       ["11", "12", "13", "14", "15"],
       ["5000", "7000", "7001", "7002", "7003"],
-      "finney",
-      "10",
+      // Each block is an arm of its own: a constant the planner can bound the
+      // account index by.
+      ...["5000", "7000", "7001", "7002", "7003"].flatMap((block) => [
+        "finney",
+        block,
+        "10",
+      ]),
       "finney",
     ]);
   });
@@ -296,6 +302,12 @@ describe("readAccountFunding", () => {
     // All seven of the shared block were cited, and nothing after it.
     const cite = store.calls.find((c) => CITES.test(c.text));
     assert.deepEqual(cite!.values![0], ["10", ...ids]);
+    // Two blocks, two arms, whatever the number of senders.
+    assert.deepEqual(cite!.values!.slice(2), [
+      ...["finney", "4000", "10"],
+      ...["finney", "5000", "10"],
+      "finney",
+    ]);
   });
 
   test("an account nobody funded cites nothing; a head inside the first window starts at genesis", async () => {
@@ -316,18 +328,40 @@ describe("readFirstFunders", () => {
     assert.equal(store.calls.length, 0);
   });
 
-  test("each key's first funder and that funder's hub count, in one read over the window", async () => {
+  const SPANS_OF = /jsonb_array_elements_text/;
+  const TIES = /DISTINCT ON \(e\.coldkey\)/;
+  const COUNTS = /FROM unnest\(\?::bigint\[\]\) AS d\(sender\)/;
+  const span = (key: string, overrides: Row = {}) => ({
+    key,
+    account: null,
+    sender: null,
+    first_block: null,
+    tied: null,
+    ...overrides,
+  });
+
+  test("each key's first funder and that funder's hub count over the window", async () => {
     const store = chain([
       [
-        /jsonb_array_elements_text/,
+        SPANS_OF,
+        () => [
+          span(hex("1a"), {
+            account: "11",
+            sender: "21",
+            first_block: "4000",
+            tied: false,
+          }),
+          span(hex("1b")),
+        ],
+      ],
+      [
+        COUNTS,
         () => [
           {
-            key: hex("1a"),
+            sender: "21",
             funder: hex("2a"),
-            first_block: "4000",
             recipients: String(FUNDING_HUB_RECIPIENTS),
           },
-          { key: hex("1b"), funder: null, first_block: null, recipients: null },
         ],
       ],
     ]);
@@ -348,48 +382,134 @@ describe("readFirstFunders", () => {
         },
       ],
     );
-    const [call] = store.calls;
-    assert.equal(store.calls.length, 1);
-    assert.deepEqual(call!.values, [
+    // No tie, so the account index is never read.
+    const [spans, counts] = store.calls;
+    assert.equal(store.calls.length, 2);
+    assert.deepEqual(spans!.values, [
       JSON.stringify([hex("1a"), hex("1b")]),
       "finney",
-      "finney",
+    ]);
+    assert.deepEqual(counts!.values, [
+      ["21"],
       "finney",
       Math.floor((1_000_000 - FUNDING_WINDOW_BLOCKS) / 1000),
     ]);
     // The first funder is the oldest inbound span's sender, as
     // first_funders[0]; the hub count skips a self-transfer, as the
     // recipients read does, and is bounded by its span cap.
-    assert.match(call!.text, /ORDER BY s\.span, s\.first_block LIMIT 2\)/);
-    assert.match(call!.text, /y\.recipient <> y\.sender AND y\.span >= \?/);
+    assert.match(spans!.text, /ORDER BY s\.span, s\.first_block LIMIT 2\)/);
+    assert.doesNotMatch(spans!.text, /account_events/);
+    assert.match(counts!.text, /y\.recipient <> y\.sender AND y\.span >= \?/);
     assert.match(
-      call!.text,
+      counts!.text,
       new RegExp(`LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}\\) x`),
     );
   });
 
-  test("the hub scan runs once per distinct funder, never once per key", async () => {
-    const store = chain([]);
-    await readFirstFunders(store, [hex("1a"), hex("1b"), hex("1c")], 1_000_000);
-    const text = store.calls[0]!.text;
-    // The first funders are resolved once and materialized; the recipient
-    // scan reads the DISTINCT senders of that set, and each key joins its
-    // funder's one count back by sender.
-    assert.match(text, /f AS MATERIALIZED \(/);
-    assert.match(
-      text,
-      /FROM \(SELECT DISTINCT f\.sender FROM f WHERE f\.sender IS NOT NULL\) d/,
+  test("a tie is read in its own block, a bounded number of blocks at a time", async () => {
+    const blocks = Array.from(
+      { length: FUNDING_TIED_BLOCKS_PER_READ + 1 },
+      (_, i) => String(4000 + i),
     );
-    assert.match(text, /y\.sender = d\.sender/);
-    assert.match(text, /LEFT JOIN h ON h\.sender = f\.sender/);
-    // Break it: a per-key scan correlates on the key's own funder row.
-    assert.doesNotMatch(text, /y\.sender = f\.sender/);
+    const key = (i: number) => (i + 1).toString(16).padStart(64, "0");
+    const store = chain([
+      [
+        SPANS_OF,
+        () => [
+          ...blocks.map((first_block, i) =>
+            span(key(i), {
+              account: String(100 + i),
+              sender: "21",
+              first_block,
+              tied: true,
+            }),
+          ),
+          // A second account first funded in the first of those blocks.
+          span(key(90), {
+            account: "190",
+            sender: "21",
+            first_block: blocks[0],
+            tied: true,
+          }),
+        ],
+      ],
+      // The first account's transfer names another sender; the rest are not
+      // found, and keep their span's.
+      [TIES, () => [{ account: "100", sender: "22" }]],
+      [
+        COUNTS,
+        () => [
+          { sender: "21", funder: hex("2a"), recipients: "1" },
+          { sender: "22", funder: hex("2b"), recipients: "2" },
+        ],
+      ],
+    ]);
+    const keys = [...blocks.map((_, i) => key(i)), key(90)];
+    const read = await readFirstFunders(store, keys, 1_000_000);
+    assert.deepEqual(
+      read.map((row) => [row.funder, row.funder_recipients]),
+      [[ss58(hex("2b")), 2], ...keys.slice(1).map(() => [ss58(hex("2a")), 1])],
+    );
+    const ties = store.calls.filter((call) => TIES.test(call.text));
+    assert.deepEqual(
+      ties.map((call) => call.values!.length / 3),
+      [FUNDING_TIED_BLOCKS_PER_READ, 1],
+    );
+    assert.deepEqual(ties[0]!.values!.slice(0, 6), [
+      ...["finney", blocks[0], ["100", "190"]],
+      ...["finney", blocks[1], ["101"]],
+    ]);
+    // Each block is a constant of its own arm, never a joined column.
+    for (const { text } of ties) {
+      assert.match(text, /e\.block_number = \?/);
+      assert.doesNotMatch(text, /unnest/);
+    }
+  });
+
+  test("the hub scan runs once per distinct funder, never once per key", async () => {
+    const funded = (key: string, account: string) =>
+      span(key, { account, sender: "21", first_block: "4000", tied: false });
+    const store = chain([
+      [
+        SPANS_OF,
+        () => [
+          funded(hex("1a"), "11"),
+          funded(hex("1b"), "12"),
+          funded(hex("1c"), "13"),
+        ],
+      ],
+    ]);
+    await readFirstFunders(store, [hex("1a"), hex("1b"), hex("1c")], 1_000_000);
+    const counts = store.calls.filter((call) => COUNTS.test(call.text));
+    assert.deepEqual(
+      counts.map((call) => call.values![0]),
+      [["21"]],
+    );
+  });
+
+  test("keys nobody funded count no recipients", async () => {
+    const store = chain([[SPANS_OF, () => [span(hex("1a"))]]]);
+    const read = await readFirstFunders(store, [hex("1a")], 1_000_000);
+    assert.equal(read[0]!.funder, null);
+    assert.equal(store.calls.length, 1);
   });
 
   test("a head inside the first window counts from genesis", async () => {
-    const store = chain([]);
+    const store = chain([
+      [
+        SPANS_OF,
+        () => [
+          span(hex("1a"), {
+            account: "11",
+            sender: "21",
+            first_block: "400",
+            tied: false,
+          }),
+        ],
+      ],
+    ]);
     await readFirstFunders(store, [hex("1a")], 1000);
-    assert.equal(store.calls[0]!.values![4], 0);
+    assert.equal(store.calls[1]!.values![2], 0);
   });
 });
 

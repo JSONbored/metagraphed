@@ -9,6 +9,8 @@ import { afterAll, beforeAll, describe, test } from "vitest";
 import {
   FUNDING_FIRST_FUNDER_CAP,
   FUNDING_FIRST_SPAN_SCAN,
+  FUNDING_RECIPIENT_SPAN_CAP,
+  FUNDING_WINDOW_BLOCKS,
   readAccountFunding,
   readFirstFunders,
 } from "../src/chain-core-account-funding.ts";
@@ -47,13 +49,58 @@ const BLOCKS: [number, number][][] = [
   CROWD.toReversed().map((sender): [number, number] => [sender, CROWDED]),
 ];
 
+/** readFirstFunders as it was one statement: the tie's block is a column of
+ * another row, so the planner cannot bound the account index by it. */
+const ONE_STATEMENT_SQL =
+  "WITH k AS (SELECT decode(value, 'hex') AS pk " +
+  "FROM jsonb_array_elements_text(?::jsonb)), " +
+  "f AS MATERIALIZED (SELECT k.pk, coalesce(e.sender, s.sender) AS sender, s.first_block FROM k " +
+  "LEFT JOIN chain.accounts a ON a.public_key = k.pk " +
+  "LEFT JOIN LATERAL (SELECT (array_agg(t.sender ORDER BY t.first_block))[1] AS sender, " +
+  "min(t.first_block) AS first_block, " +
+  "count(*) > 1 AND min(t.first_block) = max(t.first_block) AS tied FROM (SELECT s.sender, s.first_block FROM chain.transfer_pair_spans s " +
+  "WHERE s.network_id = ? AND s.recipient = a.account AND s.sender IS NOT NULL " +
+  "AND s.sender <> a.account ORDER BY s.span, s.first_block LIMIT 2) t) s ON true " +
+  "LEFT JOIN LATERAL (SELECT e.hotkey AS sender FROM chain.account_events e " +
+  "WHERE s.tied AND e.network_id = ? AND e.block_number = s.first_block AND e.coldkey = a.account " +
+  "AND e.hotkey IS NOT NULL AND e.hotkey <> a.account AND e.kind = ANY(chain.transfer_kinds()) " +
+  "ORDER BY e.event_index LIMIT 1) e ON true), " +
+  "h AS (SELECT d.sender, c.recipients FROM (SELECT DISTINCT f.sender FROM f " +
+  "WHERE f.sender IS NOT NULL) d " +
+  "CROSS JOIN LATERAL (SELECT count(DISTINCT x.recipient) AS recipients FROM (" +
+  "SELECT y.recipient FROM chain.transfer_pair_spans y WHERE y.network_id = ? " +
+  "AND y.sender = d.sender AND y.recipient IS NOT NULL AND y.recipient <> y.sender AND y.span >= ? " +
+  `ORDER BY y.span DESC LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}) x) c) ` +
+  "SELECT encode(f.pk, 'hex') AS key, encode(fa.public_key, 'hex') AS funder, " +
+  "f.first_block::text AS first_block, h.recipients::text AS recipients FROM f " +
+  "LEFT JOIN chain.accounts fa ON fa.account = f.sender " +
+  "LEFT JOIN h ON h.sender = f.sender";
+
+type PlanNode = { "Relation Name"?: string; Plans?: PlanNode[] };
+/** The partitions of the account index a statement's plan holds. */
+async function plannedPartitions(text: string, values: unknown[]) {
+  const { rows } = await db.query<{ "QUERY PLAN": [{ Plan: PlanNode }] }>(
+    `EXPLAIN (FORMAT JSON) ${toPositionalPlaceholders(text)}`,
+    values,
+  );
+  const names = (node: PlanNode): string[] => [
+    ...(node["Relation Name"] ? [node["Relation Name"]] : []),
+    ...(node.Plans ?? []).flatMap(names),
+  ];
+  return new Set(
+    names(rows[0]!["QUERY PLAN"][0].Plan).filter((name) =>
+      name.startsWith("account_events"),
+    ),
+  );
+}
+
 let db: PGlite;
 /** The rows each statement returned, in the order they finished. */
-const returned: { text: string; rows: number }[] = [];
+const returned: { text: string; values: unknown[]; rows: number }[] = [];
 const store = {
   query: async <T>(text: string, values: unknown[] = []) => {
     const { rows } = await db.query(toPositionalPlaceholders(text), values);
-    returned.push({ text, rows: rows.length });
+    returned.push({ text, values, rows: rows.length });
     return rows as T[];
   },
 };
@@ -75,6 +122,12 @@ beforeAll(async () => {
         "utf8",
       ),
     );
+  // The history below the fixture's blocks: partitions a plan bounded by one
+  // block leaves out.
+  await db.query("SELECT chain.ensure_partitions('finney', $1, $2)", [
+    FIRST - 3 * 50_400,
+    FIRST + BLOCKS.length,
+  ]);
   const core = createPgChainCore({
     transaction: (callback) =>
       db.transaction((tx) =>
@@ -190,5 +243,60 @@ describe("an account's first funders", () => {
         [key(99), null],
       ]),
     );
+  });
+
+  test("the read for many accounts answers as its one statement did, without planning the whole account index", async () => {
+    const head = FIRST + BLOCKS.length - 1;
+    // Tied, untied, crowded, funded by nobody, and never seen.
+    const keys = [UP, DOWN, EARLY, CROWDED, ...SENDERS, 99].map(hex);
+    const before = [
+      JSON.stringify(keys),
+      "finney",
+      "finney",
+      "finney",
+      Math.floor((head - FUNDING_WINDOW_BLOCKS) / 1000),
+    ];
+    const old = await db.query<{
+      key: string;
+      funder: string | null;
+      first_block: string | null;
+      recipients: string | null;
+    }>(toPositionalPlaceholders(ONE_STATEMENT_SQL), before);
+    const address = (value: string) =>
+      encodeAccountId32(new Uint8Array(Buffer.from(value, "hex")))!;
+    returned.length = 0;
+    const found = await readFirstFunders(store, keys, head);
+    const byAddress = (rows: typeof found) =>
+      rows.toSorted((a, b) => (a.address < b.address ? -1 : 1));
+    assert.equal(found.length, keys.length);
+    assert.deepEqual(
+      byAddress(found),
+      byAddress(
+        old.rows.map((row) => ({
+          address: address(row.key),
+          funder: row.funder === null ? null : address(row.funder),
+          first_block:
+            row.first_block === null ? null : Number(row.first_block),
+          funder_recipients:
+            row.recipients === null ? null : Number(row.recipients),
+        })),
+      ),
+    );
+
+    // The ties lie in one partition, and that is all any of its plans holds,
+    // where the one statement's held every partition there is.
+    const planned = new Set<string>();
+    for (const { text, values } of returned)
+      for (const name of await plannedPartitions(text, values))
+        planned.add(name);
+    assert.equal(planned.size, 1, [...planned].join(", "));
+    assert.ok((await plannedPartitions(ONE_STATEMENT_SQL, before)).size >= 4);
+  });
+
+  test("the citations of one account plan its first blocks' partition alone", async () => {
+    returned.length = 0;
+    await readAccountFunding(store, key(UP));
+    const cite = returned.find((q) => /unnest\(/.test(q.text))!;
+    assert.equal((await plannedPartitions(cite.text, cite.values)).size, 1);
   });
 });
