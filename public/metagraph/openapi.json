@@ -95432,7 +95432,7 @@
             }
           },
           {
-            "description": "The neuron/validator SS58 hotkey — the key that holds a UID and sets weights, not the coldkey that owns the funds.",
+            "description": "One validator's SS58 hotkey. Without netuid, every subnet where it holds a pool.",
             "in": "query",
             "name": "hotkey",
             "required": false,
@@ -95521,7 +95521,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Compare delegation returns",
+        "summary": "Fetch delegation returns by validator or by subnet",
         "tags": [
           "chain",
           "analytics"

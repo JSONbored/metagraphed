@@ -10482,7 +10482,7 @@
           }
         },
         {
-          "description": "The neuron/validator SS58 hotkey — the key that holds a UID and sets weights, not the coldkey that owns the funds.",
+          "description": "One validator's SS58 hotkey. Without netuid, every subnet where it holds a pool.",
           "name": "hotkey",
           "schema": {
             "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",

@@ -2112,7 +2112,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Compare delegation returns
+         * Fetch delegation returns by validator or by subnet
          * @description Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.
          */
         get: operations["chainDelegationReturns"];
@@ -35989,7 +35989,7 @@ export interface operations {
             query?: {
                 /** @description Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's. */
                 netuid?: number;
-                /** @description The neuron/validator SS58 hotkey — the key that holds a UID and sets weights, not the coldkey that owns the funds. */
+                /** @description One validator's SS58 hotkey. Without netuid, every subnet where it holds a pool. */
                 hotkey?: string;
                 /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
                 window?: "1d" | "7d" | "30d" | "90d";
