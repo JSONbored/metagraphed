@@ -163,7 +163,9 @@ function readingRow(row: Row): Row {
     ...(weightPolicy?.success ? { weight_policy: weightPolicy.data } : {}),
     ...(minerPayouts?.success ? { miner_payouts: minerPayouts.data } : {}),
     // Validated with the record they belong to, and served only with it.
-    ...(minerPayouts?.success ? reviewedDetail(row, minerPayouts.data.share) : {}),
+    ...(minerPayouts?.success
+      ? reviewedDetail(row, minerPayouts.data.share)
+      : {}),
   };
 }
 

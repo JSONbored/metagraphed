@@ -178,9 +178,7 @@ const pair = {
 };
 const single = {
   ...pilot,
-  recipients: [
-    { ...pair.recipients[0]!, hotkey: "5Example", alpha_raw: "3" },
-  ],
+  recipients: [{ ...pair.recipients[0]!, hotkey: "5Example", alpha_raw: "3" }],
 };
 
 describe("a record with several recipients", () => {
