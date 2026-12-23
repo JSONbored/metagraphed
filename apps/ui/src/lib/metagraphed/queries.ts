@@ -33,6 +33,7 @@ export * from "./queries/subnets";
 export * from "./queries/surfaces";
 export * from "./queries/validator-detail";
 export * from "./queries/validators";
+export * from "./queries/watchlist-changes";
 export {
   STALE_MED,
   coerceFiniteNumber,

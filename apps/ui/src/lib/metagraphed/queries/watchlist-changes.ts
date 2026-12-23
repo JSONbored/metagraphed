@@ -1,7 +1,8 @@
+/** What changed across the subnets a reader watches. */
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import { metagraphedQueryKey, STALE_MED } from "../queries";
 import type { ApiSchema } from "../types";
+import { STALE_MED, metagraphedQueryKey } from "./shared";
 
 /** The most subnets one watchlist read or alert names. */
 export const WATCHED_SUBNETS_MAX = 64;
