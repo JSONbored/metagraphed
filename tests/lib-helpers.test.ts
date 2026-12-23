@@ -593,6 +593,68 @@ describe("sanitizeOpenApiDocument", () => {
     ]);
   });
 
+  test("a spec rendered at two times sanitizes to one document (#14196)", () => {
+    const rendered = (seconds: string, instant: string, picked: string) => ({
+      openapi: "3.1.0",
+      paths: {
+        "/health": {
+          get: { operationId: `health_${picked}`, responses: {} },
+          head: { operationId: `health_${picked}`, responses: {} },
+        },
+        "/submit": {
+          post: {
+            operationId: "submit_post",
+            parameters: [
+              {
+                name: "Epistula-Timestamp",
+                schema: { type: "string", default: seconds },
+              },
+              {
+                name: "sent_ms",
+                schema: { type: "integer", default: Number(`${seconds}000`) },
+              },
+              { name: "at", schema: { type: "string", default: instant } },
+            ],
+          },
+        },
+      },
+    });
+    const first = sanitizeOpenApiDocument(
+      rendered("1796993808", "2026-12-11T04:03:28Z", "get"),
+    ) as Row;
+    const second = sanitizeOpenApiDocument(
+      rendered("1796993882", "2026-12-11T04:04:42Z", "head"),
+    ) as Row;
+    assert.deepEqual(first, second);
+    assert.equal(first.paths["/health"].get.operationId, "health_get");
+    assert.equal(first.paths["/health"].head.operationId, "health_head");
+    // The parameter is still published; only its rendering time is not.
+    assert.deepEqual(first.paths["/submit"].post.parameters[0], {
+      name: "Epistula-Timestamp",
+      schema: { type: "string" },
+    });
+  });
+
+  test("keeps defaults and operation ids that are part of the contract", () => {
+    const schema = {
+      properties: {
+        cap: { default: 2147483647, type: "integer" },
+        code: { default: "1000000000", type: "string" },
+        day: { default: "2026-12-11", type: "string" },
+        default: { default: false, type: "boolean" },
+        limit: { default: 100, type: "integer" },
+      },
+      type: "object",
+    };
+    assert.deepEqual(sanitizeOpenApiDocument(schema), schema);
+    const item = {
+      get: { operationId: "shared" },
+      post: { operationId: "shared" },
+      put: { operationId: "replace_put" },
+    };
+    assert.deepEqual(sanitizeOpenApiDocument(item), item);
+  });
+
   test("redacts embedded unsafe URL substrings in retained strings", () => {
     assert.deepEqual(
       sanitizeOpenApiDocument({
