@@ -611,11 +611,15 @@ describe("data-api's bundle boundary", () => {
     // in src/state-sync-store.ts (+2,068) and 74 fewer in workers/data-api.ts.
     // The writer (src/db/state-history.ts) stays out, behind the store. The
     // ceiling rises by the same 22,096.
+    // The EVM receipt repair route: +8,302 source bytes, the parser and
+    // answers of src/chain-core-evm-receipts.ts (+7,169) and its handler in
+    // workers/data-api.ts (+1,133). Its SQL is the store's, outside this
+    // graph. The ceiling rises by the same 8,302.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_292_566,
+      firstParty < 5_300_868,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
