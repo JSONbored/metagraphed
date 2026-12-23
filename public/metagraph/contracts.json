@@ -1533,6 +1533,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
+      "id": "chain-delegation-returns",
+      "path": "/metagraph/chain/delegation-returns.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/DelegationReturnsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Network-wide registration/deregistration feed across every subnet (#10263), newest first, served live from the subnet_lifecycle Neon table at /api/v1/chain/subnet-lifecycle; pass ?format=csv to download the page as CSV (no static file).",
       "id": "chain-subnet-lifecycle",
       "path": "/metagraph/chain/subnet-lifecycle.json",
@@ -3684,7 +3695,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 239,
+    "mainnet_only_route_count": 240,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

@@ -3661,6 +3661,88 @@ export type DegradedInfo = {
   reason: Scalars['String']['output'];
 };
 
+/** One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price. */
+export type DelegationMark = {
+  __typename?: 'DelegationMark';
+  block_number: Scalars['Int']['output'];
+  captured_at: Scalars['String']['output'];
+  days_ago: Scalars['Int']['output'];
+  epoch_block: Scalars['Int']['output'];
+  eth_block?: Maybe<Scalars['Int']['output']>;
+  rao_per_alpha?: Maybe<Scalars['String']['output']>;
+  spot_at?: Maybe<Scalars['String']['output']>;
+  spot_block?: Maybe<Scalars['Int']['output']>;
+  usd_at?: Maybe<Scalars['String']['output']>;
+  usd_per_tao?: Maybe<Scalars['String']['output']>;
+};
+
+/** One pool's constant-share return at spot prices. It excludes exit fees and slippage and is not a wallet's realized gain. */
+export type DelegationReturn = {
+  __typename?: 'DelegationReturn';
+  /** Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it, as a fraction (0.01 means 1%). */
+  alpha_return?: Maybe<Scalars['Float']['output']>;
+  daily_tao_risk?: Maybe<PoolDailyRisk>;
+  /** Pool alpha at the end, u64 alpha atomic units as decimal text. */
+  end_alpha?: Maybe<Scalars['String']['output']>;
+  /** Pool shares at the end, an exact decimal. */
+  end_shares?: Maybe<Scalars['String']['output']>;
+  /** usd_return less the USD return of holding TAO, as a fraction (0.01 means 1%). */
+  excess_usd_return?: Maybe<Scalars['Float']['output']>;
+  hotkey: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** Why a figure is null: missing_start, registration_unconfirmed, empty_or_absent_pool, generation_unknown, generation_changed, spot_unavailable, usd_unavailable, insufficient_daily_marks or daily_marks_not_read. */
+  reasons: Array<Scalars['String']['output']>;
+  /** Observations in the window that hold this pool. */
+  samples_observed: Scalars['Int']['output'];
+  /** Pool alpha at the start, u64 alpha atomic units as decimal text. */
+  start_alpha?: Maybe<Scalars['String']['output']>;
+  /** Pool shares at the start, an exact decimal. */
+  start_shares?: Maybe<Scalars['String']['output']>;
+  /** alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO, as a fraction (0.01 means 1%). */
+  tao_return?: Maybe<Scalars['Float']['output']>;
+  /** tao_return compounded with USD per TAO as a fraction (0.01 means 1%). */
+  usd_return?: Maybe<Scalars['Float']['output']>;
+  /** Whether the hotkey holds a validator permit now. Null when the subnet's permits are not recorded. */
+  validator_permit?: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool. */
+export type DelegationReturns = {
+  __typename?: 'DelegationReturns';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** Returns in this response. Null when the read is unavailable. */
+  count?: Maybe<Scalars['Int']['output']>;
+  hotkey?: Maybe<Scalars['String']['output']>;
+  netuid?: Maybe<Scalars['Int']['output']>;
+  /** Newest finalized subnet epoch in this response. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  returns: Array<DelegationReturn>;
+  /** daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for one hotkey across subnets. */
+  sampling: Scalars['String']['output'];
+  schema_version: Scalars['Int']['output'];
+  subnets: Array<DelegationSubnet>;
+  window: Scalars['String']['output'];
+  window_days: Scalars['Int']['output'];
+};
+
+/** The bounds and prices every return on one subnet shares. */
+export type DelegationSubnet = {
+  __typename?: 'DelegationSubnet';
+  /** Change in the alpha spot price in TAO as a fraction (0.01 means 1%). */
+  alpha_price_return?: Maybe<Scalars['Float']['output']>;
+  end: DelegationMark;
+  netuid: Scalars['Int']['output'];
+  registered_at_block: Scalars['Int']['output'];
+  /** Subnet epochs read for this window. */
+  samples_observed: Scalars['Int']['output'];
+  /** The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid. */
+  start?: Maybe<DelegationMark>;
+  /** Change in USD per TAO as a fraction (0.01 means 1%). */
+  tao_usd_return?: Maybe<Scalars['Float']['output']>;
+  /** Null when one hotkey was asked for. */
+  validators?: Maybe<SubnetDelegationReturn>;
+};
+
 /** Network-wide evidence behind a deregistration projection. A NeuronRegistered event that assigns an occupied UID to a different hotkey witnesses the previous holder's eviction. Registrations without an observed previous holder may be first uses of a slot or unobserved evictions. */
 export type DeregistrationDerivation = {
   __typename?: 'DeregistrationDerivation';
@@ -5921,6 +6003,8 @@ export type Query = {
   coverage_depth?: Maybe<Scalars['JSON']['output']>;
   /** Per-subnet curation states with full REST filter parity: each subnet's coverage_level, curation_level, and source counts. Filter by netuid/coverage_level/curation_level, sort with sort/order, and page with limit (1-100)/cursor. The envelope carries the same pagination meta REST returns (total, returned, limit, cursor, next_cursor, sort, order) alongside the curation rows, as opaque JSON. An invalid filter/sort is a GraphQL error, and a cold/absent artifact is a GraphQL error (matching REST/MCP not_found), not a null. Mirrors GET /api/v1/curation. */
   curation: CurationList;
+  /** Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns. */
+  delegation_returns: DelegationReturns;
   /** Pruning order at the captured block. Immune subnets have no rank. The first candidate can change before a registration occurs. Mirrors GET /api/v1/chain/deregistration-ranking. */
   deregistration_ranking: DeregistrationRanking;
   /** One domain/capability tag's own rollup. tag must be one of the 14 fixed domain tags (the same enum ?domain= validates on subnets); an unknown tag is a BAD_USER_INPUT error. Mirrors GET /api/v1/domains/{tag}/summary. Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
@@ -6815,6 +6899,13 @@ export type QueryCurationArgs = {
   netuid?: InputMaybe<Scalars['Int']['input']>;
   order?: InputMaybe<Scalars['String']['input']>;
   sort?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryDelegation_ReturnsArgs = {
+  hotkey?: InputMaybe<Scalars['String']['input']>;
+  netuid?: InputMaybe<Scalars['Int']['input']>;
+  window?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -9269,6 +9360,24 @@ export type SubnetDeclaredStorage = {
   min_iops?: Maybe<Scalars['Float']['output']>;
   min_space_gb?: Maybe<Scalars['Float']['output']>;
   type?: Maybe<Scalars['String']['output']>;
+};
+
+/** How the validators' returns aggregate to their subnet. A validator that lost its permit during the window is not in it. */
+export type SubnetDelegationReturn = {
+  __typename?: 'SubnetDelegationReturn';
+  /** Alpha now in the measured validators' pools over the alpha in every permitted validator's pool. */
+  alpha_coverage?: Maybe<Scalars['Float']['output']>;
+  /** Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window, as a fraction (0.01 means 1%). */
+  alpha_return?: Maybe<Scalars['Float']['output']>;
+  /** Median alpha return of the measured validators as a fraction (0.01 means 1%). */
+  median_alpha_return?: Maybe<Scalars['Float']['output']>;
+  /** alpha_return compounded with alpha_price_return as a fraction (0.01 means 1%). */
+  tao_return?: Maybe<Scalars['Float']['output']>;
+  /** tao_return compounded with tao_usd_return as a fraction (0.01 means 1%). */
+  usd_return?: Maybe<Scalars['Float']['output']>;
+  /** Hotkeys holding a validator permit on the subnet now. */
+  validators: Scalars['Int']['output'];
+  validators_measured: Scalars['Int']['output'];
 };
 
 export type SubnetDeregistrationEvent = {
@@ -12571,6 +12680,10 @@ export type ResolversTypes = ResolversObject<{
   CurationMetadata: ResolverTypeWrapper<CurationMetadata>;
   DailyHistoryCoverage: ResolverTypeWrapper<DailyHistoryCoverage>;
   DegradedInfo: ResolverTypeWrapper<DegradedInfo>;
+  DelegationMark: ResolverTypeWrapper<DelegationMark>;
+  DelegationReturn: ResolverTypeWrapper<DelegationReturn>;
+  DelegationReturns: ResolverTypeWrapper<DelegationReturns>;
+  DelegationSubnet: ResolverTypeWrapper<DelegationSubnet>;
   DeregistrationDerivation: ResolverTypeWrapper<DeregistrationDerivation>;
   DeregistrationHistoryPoint: ResolverTypeWrapper<DeregistrationHistoryPoint>;
   DeregistrationRankEntry: ResolverTypeWrapper<DeregistrationRankEntry>;
@@ -12791,6 +12904,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetDeclaredMemory: ResolverTypeWrapper<SubnetDeclaredMemory>;
   SubnetDeclaredNetwork: ResolverTypeWrapper<SubnetDeclaredNetwork>;
   SubnetDeclaredStorage: ResolverTypeWrapper<SubnetDeclaredStorage>;
+  SubnetDelegationReturn: ResolverTypeWrapper<SubnetDelegationReturn>;
   SubnetDeregistrationEvent: ResolverTypeWrapper<SubnetDeregistrationEvent>;
   SubnetDeregistrations: ResolverTypeWrapper<SubnetDeregistrations>;
   SubnetEconomics: ResolverTypeWrapper<SubnetEconomics>;
@@ -13233,6 +13347,10 @@ export type ResolversParentTypes = ResolversObject<{
   CurationMetadata: CurationMetadata;
   DailyHistoryCoverage: DailyHistoryCoverage;
   DegradedInfo: DegradedInfo;
+  DelegationMark: DelegationMark;
+  DelegationReturn: DelegationReturn;
+  DelegationReturns: DelegationReturns;
+  DelegationSubnet: DelegationSubnet;
   DeregistrationDerivation: DeregistrationDerivation;
   DeregistrationHistoryPoint: DeregistrationHistoryPoint;
   DeregistrationRankEntry: DeregistrationRankEntry;
@@ -13452,6 +13570,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetDeclaredMemory: SubnetDeclaredMemory;
   SubnetDeclaredNetwork: SubnetDeclaredNetwork;
   SubnetDeclaredStorage: SubnetDeclaredStorage;
+  SubnetDelegationReturn: SubnetDelegationReturn;
   SubnetDeregistrationEvent: SubnetDeregistrationEvent;
   SubnetDeregistrations: SubnetDeregistrations;
   SubnetEconomics: SubnetEconomics;
@@ -16269,6 +16388,61 @@ export type DegradedInfoResolvers<ContextType = GqlContext, ParentType extends R
   reason?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type DelegationMarkResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DelegationMark'] = ResolversParentTypes['DelegationMark']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  captured_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  days_ago?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  epoch_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  eth_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  rao_per_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  spot_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  spot_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  usd_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  usd_per_tao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type DelegationReturnResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DelegationReturn'] = ResolversParentTypes['DelegationReturn']> = ResolversObject<{
+  alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  daily_tao_risk?: Resolver<Maybe<ResolversTypes['PoolDailyRisk']>, ParentType, ContextType>;
+  end_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  end_shares?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  excess_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  reasons?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  samples_observed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  start_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  start_shares?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  validator_permit?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+}>;
+
+export type DelegationReturnsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DelegationReturns'] = ResolversParentTypes['DelegationReturns']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  returns?: Resolver<Array<ResolversTypes['DelegationReturn']>, ParentType, ContextType>;
+  sampling?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  subnets?: Resolver<Array<ResolversTypes['DelegationSubnet']>, ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  window_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type DelegationSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DelegationSubnet'] = ResolversParentTypes['DelegationSubnet']> = ResolversObject<{
+  alpha_price_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  end?: Resolver<ResolversTypes['DelegationMark'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  samples_observed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  start?: Resolver<Maybe<ResolversTypes['DelegationMark']>, ParentType, ContextType>;
+  tao_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  validators?: Resolver<Maybe<ResolversTypes['SubnetDelegationReturn']>, ParentType, ContextType>;
+}>;
+
 export type DeregistrationDerivationResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DeregistrationDerivation'] = ResolversParentTypes['DeregistrationDerivation']> = ResolversObject<{
   is_lower_bound?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   lookback_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17827,6 +18001,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   coverage?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, Partial<QueryCoverageArgs>>;
   coverage_depth?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, Partial<QueryCoverage_DepthArgs>>;
   curation?: Resolver<ResolversTypes['CurationList'], ParentType, ContextType, Partial<QueryCurationArgs>>;
+  delegation_returns?: Resolver<ResolversTypes['DelegationReturns'], ParentType, ContextType, Partial<QueryDelegation_ReturnsArgs>>;
   deregistration_ranking?: Resolver<ResolversTypes['DeregistrationRanking'], ParentType, ContextType>;
   domain_summary?: Resolver<ResolversTypes['DomainSummary'], ParentType, ContextType, RequireFields<QueryDomain_SummaryArgs, 'tag'>>;
   domains?: Resolver<ResolversTypes['DomainOverview'], ParentType, ContextType>;
@@ -18951,6 +19126,16 @@ export type SubnetDeclaredStorageResolvers<ContextType = GqlContext, ParentType 
   min_iops?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   min_space_gb?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type SubnetDelegationReturnResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetDelegationReturn'] = ResolversParentTypes['SubnetDelegationReturn']> = ResolversObject<{
+  alpha_coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  median_alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  validators?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  validators_measured?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetDeregistrationEventResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetDeregistrationEvent'] = ResolversParentTypes['SubnetDeregistrationEvent']> = ResolversObject<{
@@ -21321,6 +21506,10 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   CurationMetadata?: CurationMetadataResolvers<ContextType>;
   DailyHistoryCoverage?: DailyHistoryCoverageResolvers<ContextType>;
   DegradedInfo?: DegradedInfoResolvers<ContextType>;
+  DelegationMark?: DelegationMarkResolvers<ContextType>;
+  DelegationReturn?: DelegationReturnResolvers<ContextType>;
+  DelegationReturns?: DelegationReturnsResolvers<ContextType>;
+  DelegationSubnet?: DelegationSubnetResolvers<ContextType>;
   DeregistrationDerivation?: DeregistrationDerivationResolvers<ContextType>;
   DeregistrationHistoryPoint?: DeregistrationHistoryPointResolvers<ContextType>;
   DeregistrationRankEntry?: DeregistrationRankEntryResolvers<ContextType>;
@@ -21537,6 +21726,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetDeclaredMemory?: SubnetDeclaredMemoryResolvers<ContextType>;
   SubnetDeclaredNetwork?: SubnetDeclaredNetworkResolvers<ContextType>;
   SubnetDeclaredStorage?: SubnetDeclaredStorageResolvers<ContextType>;
+  SubnetDelegationReturn?: SubnetDelegationReturnResolvers<ContextType>;
   SubnetDeregistrationEvent?: SubnetDeregistrationEventResolvers<ContextType>;
   SubnetDeregistrations?: SubnetDeregistrationsResolvers<ContextType>;
   SubnetEconomics?: SubnetEconomicsResolvers<ContextType>;

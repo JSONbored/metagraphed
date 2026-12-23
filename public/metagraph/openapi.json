@@ -7358,6 +7358,116 @@
           "schema_version": 1
         }
       },
+      "DelegationReturnsArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "count": 1,
+            "hotkey": "example",
+            "netuid": 7,
+            "observed_block": 5000000,
+            "returns": [
+              {
+                "alpha_return": 0.5,
+                "daily_tao_risk": {
+                  "downside_deviation": 0.5,
+                  "max_drawdown": 0.5,
+                  "volatility": 0.5
+                },
+                "end_alpha": "1250000000000",
+                "end_shares": "1187500000000.5",
+                "excess_usd_return": 0.5,
+                "hotkey": "example",
+                "netuid": 7,
+                "reasons": [
+                  "example"
+                ],
+                "samples_observed": 1,
+                "start_alpha": "1250000000000",
+                "start_shares": "1187500000000.5",
+                "tao_return": 0.5,
+                "usd_return": 0.5,
+                "validator_permit": false
+              }
+            ],
+            "sampling": "daily",
+            "schema_version": 1,
+            "subnets": [
+              {
+                "alpha_price_return": 0.5,
+                "end": {
+                  "block_number": 5000000,
+                  "captured_at": "2026-06-01T00:00:00.000Z",
+                  "days_ago": 1,
+                  "epoch_block": 5000000,
+                  "eth_block": 5000000,
+                  "rao_per_alpha": "example",
+                  "spot_at": "2026-06-01T00:00:00.000Z",
+                  "spot_block": 5000000,
+                  "usd_at": "2026-06-01T00:00:00.000Z",
+                  "usd_per_tao": "example"
+                },
+                "netuid": 7,
+                "registered_at_block": 5000000,
+                "samples_observed": 1,
+                "start": {
+                  "block_number": 5000000,
+                  "captured_at": "2026-06-01T00:00:00.000Z",
+                  "days_ago": 1,
+                  "epoch_block": 5000000,
+                  "eth_block": 5000000,
+                  "rao_per_alpha": "example",
+                  "spot_at": "2026-06-01T00:00:00.000Z",
+                  "spot_block": 5000000,
+                  "usd_at": "2026-06-01T00:00:00.000Z",
+                  "usd_per_tao": "example"
+                },
+                "tao_usd_return": 0.5,
+                "validators": {
+                  "alpha_coverage": 0.5,
+                  "alpha_return": 0.5,
+                  "median_alpha_return": 0.5,
+                  "tao_return": 0.5,
+                  "usd_return": 0.5,
+                  "validators": 1,
+                  "validators_measured": 1
+                }
+              }
+            ],
+            "window": "1d",
+            "window_days": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "DeregistrationHistoryArtifactResponse": {
         "value": {
           "data": {
@@ -42236,6 +42346,401 @@
         ],
         "type": "object"
       },
+      "DelegationMark": {
+        "additionalProperties": false,
+        "description": "One finalized subnet epoch and the prices at or before it. The epoch is at most eight hours before its daily target and each price at most two hours older. An index reading without quorum has no USD price.",
+        "properties": {
+          "block_number": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "captured_at": {
+            "type": "string"
+          },
+          "days_ago": {
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "epoch_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "eth_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rao_per_alpha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spot_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spot_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usd_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usd_per_tao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "days_ago",
+          "block_number",
+          "epoch_block",
+          "captured_at",
+          "spot_block",
+          "spot_at",
+          "rao_per_alpha",
+          "eth_block",
+          "usd_at",
+          "usd_per_tao"
+        ],
+        "type": "object"
+      },
+      "DelegationReturn": {
+        "additionalProperties": false,
+        "description": "One pool's constant-share return at spot prices. It excludes exit fees and slippage and is not a wallet's realized gain.",
+        "properties": {
+          "alpha_return": {
+            "description": "Change in alpha per share, after validator take. Deposits, withdrawals and stake moves do not enter it, as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "daily_tao_risk": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/PoolDailyRisk" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end_alpha": {
+            "anyOf": [
+              {
+                "description": "Total alpha, u64 alpha atomic units (rao) as decimal text.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pool alpha at the end, u64 alpha atomic units as decimal text."
+          },
+          "end_shares": {
+            "anyOf": [
+              {
+                "description": "Total shares: an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pool shares at the end, an exact decimal."
+          },
+          "excess_usd_return": {
+            "description": "usd_return less the USD return of holding TAO, as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "Why a figure is null: missing_start, registration_unconfirmed, empty_or_absent_pool, generation_unknown, generation_changed, spot_unavailable, usd_unavailable, insufficient_daily_marks or daily_marks_not_read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "samples_observed": {
+            "description": "Observations in the window that hold this pool.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start_alpha": {
+            "anyOf": [
+              {
+                "description": "Total alpha, u64 alpha atomic units (rao) as decimal text.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pool alpha at the start, u64 alpha atomic units as decimal text."
+          },
+          "start_shares": {
+            "anyOf": [
+              {
+                "description": "Total shares: an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pool shares at the start, an exact decimal."
+          },
+          "tao_return": {
+            "description": "alpha_return compounded with the alpha spot price in TAO. This is also the performance against holding TAO, as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "usd_return": {
+            "description": "tao_return compounded with USD per TAO as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validator_permit": {
+            "description": "Whether the hotkey holds a validator permit now. Null when the subnet's permits are not recorded.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "netuid",
+          "hotkey",
+          "validator_permit",
+          "start_alpha",
+          "start_shares",
+          "end_alpha",
+          "end_shares",
+          "alpha_return",
+          "tao_return",
+          "usd_return",
+          "excess_usd_return",
+          "daily_tao_risk",
+          "samples_observed",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "DelegationReturnsArtifact": {
+        "additionalProperties": false,
+        "description": "Constant-share delegation returns, best TAO return first and unmeasured pools last. With netuid, every validator holding a permit on the subnet. With hotkey, every subnet where it holds a pool.",
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Returns in this response. Null when the read is unavailable."
+          },
+          "hotkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "netuid": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest finalized subnet epoch in this response."
+          },
+          "returns": {
+            "items": { "$ref": "#/components/schemas/DelegationReturn" },
+            "type": "array"
+          },
+          "sampling": {
+            "description": "daily reads every day of the window and supports daily_tao_risk. window_ends reads only the first and last observations, for one hotkey across subnets.",
+            "enum": [
+              "daily",
+              "window_ends"
+            ],
+            "type": "string"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "subnets": {
+            "items": { "$ref": "#/components/schemas/DelegationSubnet" },
+            "type": "array"
+          },
+          "window": {
+            "enum": [
+              "1d",
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          },
+          "window_days": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "window",
+          "window_days",
+          "netuid",
+          "hotkey",
+          "observed_block",
+          "captured_at",
+          "sampling",
+          "count",
+          "subnets",
+          "returns"
+        ],
+        "type": "object"
+      },
+      "DelegationSubnet": {
+        "additionalProperties": false,
+        "description": "The bounds and prices every return on one subnet shares.",
+        "properties": {
+          "alpha_price_return": {
+            "description": "Change in the alpha spot price in TAO as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "end": { "$ref": "#/components/schemas/DelegationMark" },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "registered_at_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "samples_observed": {
+            "description": "Subnet epochs read for this window.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/DelegationMark" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid."
+          },
+          "tao_usd_return": {
+            "description": "Change in USD per TAO as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validators": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/SubnetDelegationReturn" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when one hotkey was asked for."
+          }
+        },
+        "required": [
+          "netuid",
+          "registered_at_block",
+          "start",
+          "end",
+          "samples_observed",
+          "alpha_price_return",
+          "tao_usd_return",
+          "validators"
+        ],
+        "type": "object"
+      },
       "DeregistrationDerivation": {
         "additionalProperties": false,
         "description": "Network-wide evidence behind a deregistration projection. A NeuronRegistered event that assigns an occupied UID to a different hotkey witnesses the previous holder's eviction. Registrations without an observed previous holder may be first uses of a slot or unobserved evictions.",
@@ -62366,6 +62871,74 @@
           "declarations",
           "earnings",
           "not_modelled"
+        ],
+        "type": "object"
+      },
+      "SubnetDelegationReturn": {
+        "additionalProperties": false,
+        "description": "How the validators' returns aggregate to their subnet. A validator that lost its permit during the window is not in it.",
+        "properties": {
+          "alpha_coverage": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Alpha now in the measured validators' pools over the alpha in every permitted validator's pool."
+          },
+          "alpha_return": {
+            "description": "Mean alpha return of the measured validators, each weighted by its pool's alpha at the start of the window, as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "median_alpha_return": {
+            "description": "Median alpha return of the measured validators as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tao_return": {
+            "description": "alpha_return compounded with alpha_price_return as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "usd_return": {
+            "description": "tao_return compounded with tao_usd_return as a fraction (0.01 means 1%).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validators": {
+            "description": "Hotkeys holding a validator permit on the subnet now.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "validators_measured": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "validators",
+          "validators_measured",
+          "alpha_coverage",
+          "alpha_return",
+          "median_alpha_return",
+          "tao_return",
+          "usd_return"
         ],
         "type": "object"
       },
@@ -94835,6 +95408,123 @@
           "chain",
           "analytics",
           "subnets"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/chain/delegation-returns": {
+      "get": {
+        "description": "Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured.",
+        "operationId": "chainDelegationReturns",
+        "parameters": [
+          {
+            "description": "Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's.",
+            "in": "query",
+            "name": "netuid",
+            "required": false,
+            "schema": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The neuron/validator SS58 hotkey — the key that holds a UID and sets weights, not the coldkey that owns the funds.",
+            "in": "query",
+            "name": "hotkey",
+            "required": false,
+            "schema": {
+              "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "7d",
+              "enum": [
+                "1d",
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "DelegationReturnsArtifactResponse": { "$ref": "#/components/examples/DelegationReturnsArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/DelegationReturnsArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Compare delegation returns",
+        "tags": [
+          "chain",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

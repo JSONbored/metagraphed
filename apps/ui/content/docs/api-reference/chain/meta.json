@@ -18,6 +18,7 @@
     "chain-concentration",
     "chain-concentration-history",
     "chain-concentration-subnets",
+    "chain-delegation-returns",
     "chain-deregistrations",
     "chain-deregistrations-by-network",
     "chain-economics",
