@@ -1532,6 +1532,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/blocks.ts", symbol: "economic_activity_tao" },
     ],
   },
+  // Account events an older decoder passed by, derived in the database from
+  // the raw events into the account index its readers already serve, and the
+  // index the EVM receipt repair pages through.
+  "0150_chain_account_event_refill.sql": {
+    tables: [
+      "chain.account_event_refill",
+      "chain.account_event_refill_kinds",
+      "chain.account_event_refill_unproved",
+    ],
+    anchors: [
+      { file: "src/chain-core-read.ts", symbol: "FROM chain.account_events" },
+      { file: "src/chain-core-pg.ts", symbol: "chainCoreReceiptsPending" },
+    ],
+  },
   "0142_storage_key_width.sql": {
     tables: [],
     anchors: [

@@ -674,6 +674,10 @@ describe("data-api's bundle boundary", () => {
     // src/account-portfolio.ts, src/metagraph-neurons.ts and
     // src/validator-operator-directory.ts with its schema. No new module. The
     // ceiling rises by the same 4,633.
+    // The EVM receipt repair route: +8,302 source bytes, the parser and
+    // answers of src/chain-core-evm-receipts.ts (+7,169) and its handler in
+    // workers/data-api.ts (+1,133). Its SQL is the store's, outside this
+    // graph. The ceiling rises by the same 8,302.
     // The route for call arguments too long for their row (#14536): +1,337
     // source bytes, its lookup in src/chain-blobs-receiver.ts (+1,047, one new
     // module) and its dispatch in workers/data-api.ts (+290). The receiver and
@@ -683,7 +687,7 @@ describe("data-api's bundle boundary", () => {
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_346_597,
+      firstParty < 5_354_899,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

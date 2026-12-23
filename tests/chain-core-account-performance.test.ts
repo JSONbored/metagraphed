@@ -239,10 +239,10 @@ describe("loadAccountPerformance", () => {
       return (await load(environment().env)).gains!.subnets[0]!.unavailable;
     };
     assert.equal(await reason(undefined), "history_unavailable");
-    assert.equal(
-      await reason([group("ColdkeySwapped", 1)]),
-      "keys_were_swapped",
-    );
+    for (const swap of ["ColdkeySwapped", "HotkeySwapped"])
+      assert.equal(await reason([group(swap, 1)]), "keys_were_swapped");
+    // One on a single subnet keeps the coldkey and the subnet (0150).
+    assert.equal(await reason([group("HotkeySwappedOnSubnet", 1)]), null);
     assert.equal(
       await reason([group("StakeAdded", PERFORMANCE_GAIN_EVENTS + 1)]),
       "too_many_stake_events",
@@ -257,6 +257,30 @@ describe("loadAccountPerformance", () => {
       .mockResolvedValueOnce({ rows: purchase, partial: false })
       .mockResolvedValueOnce(undefined);
     assert.equal(await reason([group("StakeAdded", 1)]), "history_unavailable");
+  });
+
+  test("stake from before subnet pools neither fills the bound nor moves the read", async () => {
+    groups.mockImplementation(async (_env, [selector]) =>
+      selector!.kind === "AutoStakeAdded"
+        ? []
+        : [
+            group("StakeRemoved", 40_000, {
+              netuid: null,
+              total_alpha: null,
+              first_block: 75_569,
+              last_block: 4_886_029,
+            }),
+            group("StakeAdded", 1),
+          ],
+    );
+    const answer = await load(environment().env);
+    assert.equal(answer.gains!.subnets[0]!.unavailable, null);
+    assert.equal(answer.gains!.subnets[0]!.cost_tao, 10);
+    const [, selectors] = events.mock.calls[1]!;
+    assert.deepEqual(
+      selectors.map((selector) => selector.blockStart),
+      [BOUGHT, BOUGHT],
+    );
   });
 
   test("auto-staked emission is bounded by its events", async () => {
