@@ -376,6 +376,16 @@ type Query {
   validator_basket_live(hotkey: String!): ValidatorBasketLive!
 
   """
+  One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/lending.
+  """
+  subnet_lending(netuid: Int!): SubnetLending!
+
+  """
+  One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Mirrors GET /api/v1/accounts/{ss58}/lending.
+  """
+  account_lending(ss58: String!): AccountLendingRates!
+
+  """
   One subnet's on-chain service-URL registry (#13164): each hotkey's published service URL (SubtensorModule.Services; events ServiceSet / ServiceRemoved) with the block it was set at and its capture stamp, ordered by hotkey. A subnet the last whole read found no binding for is a measured service_count 0; with no whole read observed this resolves to the schema-stable decline -- an empty services array with service_count NULL, never 0 from absence. Mirrors GET /api/v1/subnets/{netuid}/services.
   """
   subnet_services(netuid: Int!): SubnetServices!
@@ -5115,6 +5125,209 @@ type LiveBetaPricing {
 
   """U64F64, exact."""
   display_shares: String!
+}
+
+"""
+What borrowing costs on one subnet at the finalized head, from LendingRuntimeApi (runtime 508+). Rates are yearly, in basis points. Mainnet only.
+"""
+type SubnetLending {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+
+  """Null with the block set means the subnet does not exist."""
+  market: SubnetLendingMarket
+}
+
+"""One subnet's Lending market."""
+type SubnetLendingMarket {
+  """Whether the subnet is being dissolved. Its positions settle."""
+  dissolving: Boolean!
+
+  """The pool's TAO, in rao."""
+  pool_tao_rao: String!
+
+  """The pool's alpha, in raw units."""
+  pool_alpha_rao: String!
+  shorts: SubnetShortMarket!
+  longs: SubnetLongMarket!
+}
+
+"""What shorts cost on one subnet."""
+type SubnetShortMarket {
+  """Whether shorts may open on Finney."""
+  enabled: Boolean!
+
+  """
+  The measured yearly staker yield, or the short yield multiplier times the root proportion until a yield is measured.
+  """
+  staker_yield_bps: Int!
+
+  """
+  The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508.
+  """
+  base_rate_bps: Int!
+
+  """
+  The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more.
+  """
+  rate_bps: Int!
+
+  """The most any short pays."""
+  rate_cap_bps: Int!
+  open_interest_rao: String
+  open_interest_limit_rao: String
+
+  """
+  The largest principal in rao one more short can add. It also leaves room for short covers that are still maturing.
+  """
+  room_rao: String!
+}
+
+"""What longs and buy longs cost on one subnet."""
+type SubnetLongMarket {
+  """Whether longs may open on Finney."""
+  enabled: Boolean!
+
+  """Whether buy longs may open on Finney."""
+  buy_longs_enabled: Boolean!
+
+  """The configured APR floor."""
+  apr_floor_bps: Int!
+
+  """The long yield multiplier times the subnet's root proportion."""
+  staker_yield_bps: Int!
+
+  """
+  The subnet rate: the greater of the floor and the staker yield, up to the cap. Utilization does not change it. A position whose collateral would sell for less than its lifted TAO pays more.
+  """
+  rate_bps: Int!
+
+  """The most any long or buy long pays."""
+  rate_cap_bps: Int!
+
+  """TAO lifted by open longs and buy longs, in rao."""
+  lifted_tao_rao: String!
+
+  """The most TAO in rao one more long can lift."""
+  room_rao: String!
+}
+
+"""
+One account's open Lending positions at the finalized head with the yearly rate each accrues at, from LendingRuntimeApi (runtime 508+). Empty lists with the block set mean no open position. Mainnet only.
+"""
+type AccountLendingRates {
+  schema_version: Int!
+
+  """The account asked about."""
+  ss58: String!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+  shorts: [LendingShortRate!]
+
+  """The holder receives the lifted TAO."""
+  longs: [LendingLongRate!]
+
+  """The lifted TAO buys alpha that is locked with the holder's collateral."""
+  buy_longs: [LendingLongRate!]
+}
+
+"""One open short and the rate it accrues at."""
+type LendingShortRate {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Funding method at open."""
+  funding: String!
+  owed_alpha_rao: String!
+  proceeds_tao_rao: String!
+
+  """
+  Includes root stake securing this short. Do not add the same amount again from short_root_collateral.
+  """
+  collateral_tao_rao: String!
+
+  """TAO reserved for return to the pool. Zero for minted shorts."""
+  lifted_tao_rao: String!
+
+  """
+  Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null.
+  """
+  interest_base_tao_rao: String
+
+  """The yearly rate this position accrues at now."""
+  rate_bps: Int!
+  subnet_rate_bps: Int
+
+  """
+  First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.
+  """
+  ends_from_block: Int!
+
+  """Last block of the end window under the duration in force."""
+  ends_by_block: Int!
+
+  """What the owed alpha is worth at spot, in rao."""
+  debt_value_tao_rao: String!
+
+  """Interest charged that the collateral could not pay, in rao."""
+  interest_due_tao_rao: String!
+}
+
+"""One open long or buy long and the rate it accrues at."""
+type LendingLongRate {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Hotkey where the collateral was staked."""
+  hotkey: String!
+  collateral_alpha_rao: String!
+  lifted_tao_rao: String!
+  lifted_alpha_rao: String!
+
+  """The yearly rate this position accrues at now."""
+  rate_bps: Int!
+  subnet_rate_bps: Int
+
+  """
+  First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.
+  """
+  ends_from_block: Int!
+
+  """Last block of the end window under the duration in force."""
+  ends_by_block: Int!
+
+  """What the pool would pay for the collateral now."""
+  sale_value_tao_rao: String!
 }
 
 """

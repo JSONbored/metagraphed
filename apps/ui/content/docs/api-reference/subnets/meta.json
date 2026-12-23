@@ -49,6 +49,7 @@
     "subnet-lease",
     "subnet-lease-by-network",
     "subnet-lease-history",
+    "subnet-lending",
     "subnet-lifecycle",
     "subnet-limit-orders",
     "subnet-mechanisms",
