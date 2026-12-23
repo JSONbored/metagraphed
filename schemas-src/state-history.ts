@@ -454,8 +454,7 @@ export function parseStateHistory(
   const read = parsed.data as Record<string, unknown>;
   const scope = (read.scope ?? "") as string;
   const segment = read.segment as StateHistorySegment;
-  if ("drop" in read)
-    return { post: { kind: "drop", family, scope, segment } };
+  if ("drop" in read) return { post: { kind: "drop", family, scope, segment } };
   if (isRange(family)) {
     const lists = Object.fromEntries(
       Object.keys(STATE_HISTORY_RANGE_LISTS[family]).map((name) => [

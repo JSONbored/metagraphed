@@ -168,13 +168,16 @@ describe("a history body", () => {
       failed("stake-shares", body({ rows: [row, { ...row, valid_to: 101 }] })),
       "rows.1: a row's range is inside its segment",
     );
+    const take = { hotkey: k(2), take: 1, valid_from: 0, valid_to: 10 };
     assert.equal(
-      failed(
-        "stake-shares",
-        body({
-          rows: Array.from({ length: STATE_HISTORY_MAX_ROWS + 1 }, () => row),
-        }),
-      ),
+      failed("takes", {
+        family: "takes",
+        historical: true,
+        segment,
+        chunk,
+        delegates: Array.from({ length: STATE_HISTORY_MAX_ROWS }, () => take),
+        childkeys: [{ ...take, netuid: 1 }],
+      }),
       `body: the lists hold at most ${STATE_HISTORY_MAX_ROWS} rows together`,
     );
     assert.equal(
