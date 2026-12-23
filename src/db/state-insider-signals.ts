@@ -34,6 +34,7 @@ import {
   INSIDER_ACTION_CAP,
   INSIDER_BLOCKS_PER_DAY,
   INSIDER_DAYS,
+  INSIDER_ENTRY_CHANGE_CAP,
   INSIDER_FUNDER_CAP,
   INSIDER_LEVER_WINDOW_BLOCKS,
   INSIDER_LOCK_WINDOW_BLOCKS,
@@ -44,6 +45,7 @@ import {
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
   dayBefore,
   type InsiderDay,
+  type InsiderEntryChange,
   type InsiderLeversQuery,
   type InsiderLeversRead,
   type InsiderOwnerEvent,
@@ -55,6 +57,7 @@ import {
   FUNDING_HUB_RECIPIENTS,
   readFirstFunders,
 } from "../chain-core-account-funding.ts";
+import { INSIDER_ENTRY_CALL_PARAMS } from "../insider-entry.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
 import { TOP_HOLDER_FLOW_WINDOW_SQL } from "../chain-core-top-holder-flows.ts";
 import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "../chain-stake-flow.ts";
@@ -98,9 +101,37 @@ const DAYS_SQL =
 /** (blocks, netuid): who held each UID at each day's block. */
 const HOLDERS_SQL =
   "SELECT d.block::text AS block, r.uid, encode(r.hotkey, 'hex') AS hotkey, " +
-  "encode(r.coldkey, 'hex') AS coldkey FROM unnest(?::bigint[]) AS d(block) " +
+  "encode(r.coldkey, 'hex') AS coldkey, r.registered_at_block::text AS registered FROM unnest(?::bigint[]) AS d(block) " +
   "JOIN neuron_registrations r ON r.netuid = ? AND r.valid_from <= d.block " +
   "AND (r.valid_to IS NULL OR r.valid_to > d.block)";
+
+/** (netuid, uids, registration blocks, netuid): whether each registration was
+ * paid in the first two epochs after it. Only those two epochs are read. A
+ * tempo is the distance between the newest two epochs, and the pair must lie
+ * within three of them, so a gap in the held epochs is not read as an early
+ * or a late first payment. */
+const ARRIVALS_SQL =
+  "WITH t AS (SELECT max(x.epoch_block) - min(x.epoch_block) AS tempo FROM (SELECT epoch_block " +
+  "FROM metagraph_epochs WHERE netuid = ? ORDER BY block_time DESC LIMIT 2) x) " +
+  "SELECT s.uid, s.block::text AS block, count(e.paid)::int AS epochs, " +
+  "COALESCE(bool_or(e.paid), false) AS paid " +
+  "FROM unnest(?::int[], ?::bigint[]) AS s(uid, block) LEFT JOIN LATERAL (" +
+  "SELECT COALESCE(m.incentive[s.uid + 1], 0) > 0 AS paid FROM metagraph_epochs m " +
+  "WHERE m.netuid = ? AND m.block_number > s.block " +
+  "AND m.block_number <= s.block + 3 * (SELECT tempo FROM t) " +
+  "ORDER BY m.block_number LIMIT 2) e ON true GROUP BY s.uid, s.block";
+
+/** (netuid, lever window start, parameter names): each change of the named
+ * parameters, newest first. A change happened after one observation and by
+ * the next, so it is bounded by both. */
+const PARAM_CHANGES_SQL =
+  "SELECT h.name AS param, p.changed_after::text AS after_block, p.valid_from::text AS block, " +
+  "o.value::text AS before, p.value::text AS now FROM subnet_hyperparams p " +
+  "JOIN hyperparams h ON h.id = p.param AND h.scope = 'hyperparameter' " +
+  "JOIN subnet_hyperparams o ON o.netuid = p.netuid AND o.param = p.param AND o.valid_to = p.valid_from " +
+  "WHERE p.netuid = ? AND p.valid_from >= ? AND p.changed_after IS NOT NULL " +
+  "AND h.name = ANY(?::text[]) " +
+  `ORDER BY p.valid_from DESC, h.name LIMIT ${INSIDER_ENTRY_CHANGE_CAP}`;
 
 /** (netuid): the current weights, mechanism 0. */
 const WEIGHTS_SQL =
@@ -195,12 +226,15 @@ const OWNER_SWAPS_SQL =
 const RELATIONS_COVERED_SQL =
   "SELECT complete_from::text AS complete_from FROM relation_coverage WHERE network_id = ?";
 
-/** (network, netuid, lever window start, signer addresses): the owner-linked
- * set's successful admin calls on the subnet, newest first. */
+/** (network, netuid, lever window start, signer addresses): the successful
+ * admin calls made on the subnet with the owner's authority, newest first. A
+ * subnet's AdminUtils call outside Sudo succeeds for its owner alone, and an
+ * owner who acts through a proxy or a multisig is not its signer. */
 const ACTIONS_SQL =
   "SELECT block_number::text AS block, extrinsic_index, signer, call FROM admin_action_rows " +
   "WHERE network_id = ? AND netuid = ? AND block_number >= ? AND success " +
-  "AND signer = ANY(?::text[]) " +
+  "AND (signer = ANY(?::text[]) OR (pallet = 'AdminUtils' " +
+  "AND (via IS NULL OR via NOT LIKE 'Sudo.%'))) " +
   `ORDER BY block_number DESC, extrinsic_index DESC LIMIT ${INSIDER_ACTION_CAP}`;
 
 /** (network, first day, netuid, addresses): the set's stake events on the
@@ -258,6 +292,20 @@ type HolderRow = {
   uid: number;
   hotkey: string;
   coldkey: string;
+  registered: string;
+};
+type ArrivalRow = {
+  uid: number;
+  block: string;
+  epochs: number;
+  paid: boolean;
+};
+type ParamChangeRow = {
+  param: string;
+  after_block: string;
+  block: string;
+  before: string;
+  now: string;
 };
 type WeightRow = { uid: number; targets: number[]; weights: number[] };
 type RegistrantRow = {
@@ -289,6 +337,34 @@ const split = (row: SplitRow | undefined): InsiderSplit | null =>
       }
     : null;
 
+/** Each parameter change the owner's own call accounts for: the newest such
+ * call between the observations the change lies between. A change with none
+ * (the runtime's, or root's) is not the owner's. */
+function ownerEntryChanges(
+  rows: readonly ParamChangeRow[],
+  actions: NonNullable<InsiderLeversRead["actions"]>,
+): InsiderEntryChange[] {
+  return rows.flatMap((row) => {
+    const call = actions.find(
+      (action) =>
+        INSIDER_ENTRY_CALL_PARAMS[action.call] === row.param &&
+        action.block_number > Number(row.after_block) &&
+        action.block_number <= Number(row.block),
+    );
+    return call
+      ? [
+          {
+            block_number: call.block_number,
+            extrinsic_index: call.extrinsic_index,
+            param: row.param,
+            before: Number(row.before),
+            after: Number(row.now),
+          },
+        ]
+      : [];
+  });
+}
+
 async function readLevers(
   state: Query,
   views: Query,
@@ -310,6 +386,7 @@ async function readLevers(
     "stake_shares",
     "hotkey_alpha",
     "stake_locks",
+    "subnet_hyperparams",
   ]);
   const locksSeen = seen.has("stake_locks");
 
@@ -322,6 +399,7 @@ async function readLevers(
     burned,
     ownerRows,
     [relations],
+    paramRows,
   ] = await Promise.all([
     seen.has("stake_shares") && seen.has("hotkey_alpha")
       ? state.query<{ alpha: string }>(HOLDINGS_SQL, [netuid, netuid, keys])
@@ -359,6 +437,13 @@ async function readLevers(
     views.query<{ complete_from: string | null }>(RELATIONS_COVERED_SQL, [
       NETWORK,
     ]),
+    seen.has("subnet_hyperparams")
+      ? state.query<ParamChangeRow>(PARAM_CHANGES_SQL, [
+          netuid,
+          leverFrom,
+          [...new Set(Object.values(INSIDER_ENTRY_CALL_PARAMS))],
+        ])
+      : Promise.resolve(null),
   ]);
 
   // The relation-derived reads answer only where the derivation covers.
@@ -509,6 +594,10 @@ async function readLevers(
     outflows,
     outflows_capped,
     actions,
+    entry_changes:
+      actions === null || paramRows === null
+        ? null
+        : ownerEntryChanges(paramRows, actions),
     split: split(splits.find((row) => row.current)),
     split_before: split(splits.find((row) => !row.current)),
     burned_fractions: burned.map((row) => Number(row.fraction)),
@@ -561,6 +650,30 @@ export function createStateInsiderSignalsStore(
         ],
       );
 
+      // Whether each registration paid in the window was paid on arrival.
+      const incentiveAt = new Map(
+        dayRows.map((row) => [row.block, row.incentive]),
+      );
+      const paid = new Map<string, HolderRow>();
+      for (const row of holders)
+        if ((incentiveAt.get(row.block)?.[row.uid] ?? 0) > 0)
+          paid.set(`${row.uid}:${row.registered}`, row);
+      const slots = [...paid.values()];
+      const arrivals = new Map<string, boolean | null>(
+        (slots.length === 0
+          ? []
+          : await state.query<ArrivalRow>(ARRIVALS_SQL, [
+              netuid,
+              slots.map((row) => row.uid),
+              slots.map((row) => row.registered),
+              netuid,
+            ])
+        ).map((row) => [
+          `${row.uid}:${row.block}`,
+          row.paid ? true : Number(row.epochs) === 2 ? false : null,
+        ]),
+      );
+
       const byBlock = new Map<string, Map<number, HolderRow>>();
       for (const row of holders) {
         const uids = byBlock.get(row.block) ?? new Map<number, HolderRow>();
@@ -586,6 +699,8 @@ export function createStateInsiderSignalsStore(
                     stake: Number(stake),
                     dividends: Number(row.dividends[uid] ?? 0),
                     incentive: Number(row.incentive[uid] ?? 0),
+                    paid_on_arrival:
+                      arrivals.get(`${uid}:${holder.registered}`) ?? null,
                   },
                 ]
               : [];

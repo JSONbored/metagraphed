@@ -2,7 +2,7 @@
 // insider signals (src/insider-signals.ts) into one number per subnet, shared
 // by the REST handler and the MCP tool. Pure and exported for tests.
 //
-// WHAT THE SCORE IS. Method `insider-v1`: each scored signal becomes points
+// WHAT THE SCORE IS. Method `insider-v2`: each scored signal becomes points
 // in [0, 1] by linear interpolation between its two anchors (0 at or below
 // the low anchor, 1 at or above the high one), and the score is the
 // weight-averaged points times 100. The weights and anchors are a judgement,
@@ -13,9 +13,16 @@
 // MISSING IS NOT ZERO. A signal whose input is unobserved is left out and
 // the remaining weights rescale, and below INSIDER_SCORE_MIN_COVERAGE of the
 // weight the score is withheld rather than guessed. Display-only signals
-// (E3, E4) never score. On a subnet younger than INSIDER_YOUNG_DAYS the
+// (D5, E3, E5) never score. On a subnet younger than INSIDER_YOUNG_DAYS the
 // control signals weigh half, since a new owner holding most of a new
 // subnet's stake is how every subnet starts.
+//
+// WHAT V2 CHANGED. v1 read only accounts linked to the owner on chain, so a
+// subnet whose whole miner pay went to one group with no such link rated as
+// low as one paying many miners. v2 weighs that concentration (D4) more, adds
+// a group that registered right after the owner eased entry (D6), and counts
+// the owner's calls through a proxy (G4 for G1). And whatever the band, one
+// group holding nearly all of the pay is stated in `notices`.
 import {
   insiderSignals,
   loadSubnetInsiderSignals,
@@ -24,9 +31,11 @@ import {
   type InsiderSignalsReads,
 } from "./insider-signals.ts";
 
+import { INSIDER_SCORE_METHOD } from "../schemas-src/routes/subnet-insider-score.ts";
+
 type Row = Record<string, unknown>;
 
-export const INSIDER_SCORE_METHOD = "insider-v1";
+export { INSIDER_SCORE_METHOD };
 
 /** One scored signal: its weight out of 100 and its two anchors. */
 interface Factor {
@@ -37,24 +46,25 @@ interface Factor {
 
 /** The method's weights (summing to 100) and anchors, by signal id. */
 export const INSIDER_SCORE_FACTORS: Readonly<Record<string, Factor>> = {
-  // Control, 30.
-  C1: { weight: 12, low: 0.2, high: 0.8 },
-  C2: { weight: 10, low: 0.2, high: 0.8 },
-  C3: { weight: 8, low: 0.2, high: 0.8 },
-  // Self-dealing, 30.
-  D1: { weight: 12, low: 0.1, high: 0.6 },
-  D2: { weight: 8, low: 0.1, high: 0.5 },
-  D3: { weight: 7, low: 1.5, high: 5 },
-  D4: { weight: 3, low: 0.25, high: 0.75 },
-  // Exit, 25.
-  E1: { weight: 18, low: 0.1, high: 0.5 },
-  E2: { weight: 7, low: 0, high: 2 },
-  // Levers, 10.
-  G1: { weight: 5, low: 0, high: 3 },
-  G2: { weight: 3, low: 0.18, high: 0.45 },
+  // Control, 27.
+  C1: { weight: 11, low: 0.2, high: 0.8 },
+  C2: { weight: 9, low: 0.2, high: 0.8 },
+  C3: { weight: 7, low: 0.2, high: 0.8 },
+  // Self-dealing, 40.
+  D1: { weight: 11, low: 0.1, high: 0.6 },
+  D2: { weight: 6, low: 0.1, high: 0.5 },
+  D3: { weight: 5, low: 1.5, high: 5 },
+  D4: { weight: 8, low: 0.25, high: 0.75 },
+  D6: { weight: 10, low: 0.25, high: 0.75 },
+  // Exit, 21.
+  E1: { weight: 15, low: 0.1, high: 0.5 },
+  E2: { weight: 6, low: 0, high: 2 },
+  // Levers, 8.
+  G2: { weight: 2, low: 0.18, high: 0.45 },
   G3: { weight: 2, low: 0.05, high: 0.4 },
-  // Ownership, 5.
-  O1: { weight: 5, low: 0, high: 2 },
+  G4: { weight: 4, low: 0, high: 3 },
+  // Ownership, 4.
+  O1: { weight: 4, low: 0, high: 2 },
 };
 
 /** The least share of the weight that must be measured for a score. */
@@ -78,11 +88,37 @@ export function insiderFactorPoints(value: number, factor: Factor): number {
   );
 }
 
+/** The share of miner pay in one group that is stated beside the band: nearly
+ * all of it. Half is common, and the factors already show it. */
+export const INSIDER_NOTICE_SHARE = 0.9;
+
+/** What a reader must see beside the band: the pay of one group of miners,
+ * which a score over many factors can average away. Measured shares only. */
+function insiderNotices(value: (id: string) => number | null): string[] {
+  const percent = (share: number) => `${Math.round(share * 1000) / 10}%`;
+  const group = value("D4");
+  const entry = value("D6");
+  return [
+    ...(group !== null && group >= INSIDER_NOTICE_SHARE
+      ? [
+          `One miner account, or accounts sharing one first funder, hold ${percent(group)} of the miner incentive (D4).`,
+        ]
+      : []),
+    ...(entry !== null && entry >= INSIDER_NOTICE_SHARE
+      ? [
+          `Accounts with one first funder that registered within a day after the owner eased entry hold ${percent(entry)} of the miner incentive read since (D6).`,
+        ]
+      : []),
+  ];
+}
+
 /** The score over a set of signals, or a withheld one with its reason. A
- * stored day's signals carry no label, and its factors fall back to the id. */
+ * stored day's signals carry no label or detail: its factors fall back to the
+ * id and to null. */
 export function scoreInsiderSignals(
   signals: readonly (Pick<InsiderSignal, "id" | "group" | "value"> & {
     label?: string;
+    detail?: string | null;
   })[],
   ageDays: number | null,
 ) {
@@ -102,6 +138,7 @@ export function scoreInsiderSignals(
       low: factor.low,
       high: factor.high,
       points: value === null ? null : insiderFactorPoints(value, factor),
+      detail: signal?.detail ?? null,
     };
   });
   const total = factors.reduce((sum, f) => sum + f.weight, 0);
@@ -127,6 +164,7 @@ export function scoreInsiderSignals(
     coverage,
     withheld_reason: withheld,
     young,
+    notices: insiderNotices((id) => byId.get(id)?.value ?? null),
     factors,
   };
 }
@@ -135,7 +173,8 @@ export function scoreInsiderSignals(
 export const INSIDER_SCORE_CANNOT_SEE: readonly string[] = [
   "The weights and anchors are the method's judgement, not a measurement; every factor's value, weight and anchors are listed so the score can be recomputed or reweighted.",
   "The score rests on the insider signals, whose owner-linked set is a floor: accounts linked off chain or two steps away count outside it.",
-  "A high score says how much of the subnet's control, pay and exits the owner-linked set holds; it says nothing about intent.",
+  "D4 and D6 measure one group of accounts with a shared first funder, whether or not anything links it to the owner. A shared funder is not proof of one party, and a published treasury or a single service miner shows the same concentration.",
+  "A high score says how much of the subnet's control, pay and exits the owner-linked set or one group holds; it says nothing about intent.",
 ];
 
 export function buildSubnetInsiderScore(
@@ -166,6 +205,7 @@ export function buildSubnetInsiderScore(
     withheld_reason: reads
       ? (scored?.withheld_reason ?? null)
       : "The insider signals are not observed yet.",
+    notices: scored?.notices ?? [],
     factors: scored?.factors ?? [],
     cannot_see: [...INSIDER_SCORE_CANNOT_SEE],
   };

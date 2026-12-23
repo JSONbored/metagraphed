@@ -329,6 +329,7 @@ const LEVERS: InsiderLeversRead = {
       call: "sudo_set_tempo",
     },
   ],
+  entry_changes: [],
   split: { owner: 18, validator: 41, miner: 41, burn: 0, recycle: 0 },
   split_before: { owner: 10, validator: 45, miner: 45, burn: 0, recycle: 0 },
   burned_fractions: [0.1, 0.9, 0.1, 0.2],
@@ -346,6 +347,7 @@ const NO_LEVERS: InsiderLeversRead = {
   outflows: null,
   outflows_capped: false,
   actions: null,
+  entry_changes: null,
   split: null,
   split_before: null,
   burned_fractions: [],
@@ -393,19 +395,21 @@ describe("insiderSignals", () => {
         "D2",
         "D3",
         "D4",
+        "D5",
+        "D6",
         "E1",
         "E2",
         "E3",
-        "E4",
-        "G1",
+        "E5",
         "G2",
         "G3",
+        "G4",
         "O1",
       ],
     );
     assert.deepEqual(
       [...signals.values()].filter((s) => s.display_only).map((s) => s.id),
-      ["E3", "E4"],
+      ["D5", "E3", "E5"],
     );
   });
 
@@ -472,6 +476,14 @@ describe("insiderSignals", () => {
       d4.evidence.map((row) => row.uid),
       [4, 5],
     );
+    assert.deepEqual(d4.figures, [
+      { key: "group_accounts", value: 2, unit: "count" },
+      { key: "paid_uids", value: 3, unit: "count" },
+    ]);
+    assert.equal(
+      d4.detail,
+      `At block ${HEAD}, 2 accounts first funded by ${ss58(FUNDER)} hold 66.7% of miner incentive.`,
+    );
   });
 
   test("a hub's recipients stand alone in D4", () => {
@@ -484,6 +496,7 @@ describe("insiderSignals", () => {
     }));
     const d4 = byId(insiderSignals(LINKS, { ...READ, funders })).get("D4")!;
     close(d4.value, 30000 / 60000);
+    assert.match(d4.detail!, /one account holds 50% of miner incentive/);
   });
 
   test("D3 is capped when only the linked validators weight linked miners, and 0 when they do not", () => {
@@ -584,7 +597,7 @@ describe("the exit, lever and ownership signals", () => {
     assert.equal(steady.value, 0);
   });
 
-  test("E3 and E4 are shown, never scored", () => {
+  test("E3 and E5 are shown, never scored", () => {
     const e3 = signals.get("E3")!;
     close(e3.value, 10);
     assert.equal(e3.unit, "tao");
@@ -597,13 +610,13 @@ describe("the exit, lever and ownership signals", () => {
       ],
     );
     // Only the min-burn call falls within a day's blocks of an unstake.
-    assert.equal(signals.get("E4")!.value, 1);
+    assert.equal(signals.get("E5")!.value, 1);
   });
 
-  test("G1 counts entry calls within 7 days after an owner-linked registration", () => {
-    const g1 = signals.get("G1")!;
-    assert.equal(g1.value, 1);
-    assert.deepEqual(g1.figures, [
+  test("G4 counts entry calls within 7 days after an owner-linked registration", () => {
+    const g4 = signals.get("G4")!;
+    assert.equal(g4.value, 1);
+    assert.deepEqual(g4.figures, [
       { key: "entry_changes", value: 2, unit: "count" },
     ]);
   });
@@ -631,7 +644,7 @@ describe("the exit, lever and ownership signals", () => {
 
   test("with nothing observed every exit, lever and ownership signal reads null with its reason", () => {
     const signals = byId(insiderSignals(LINKS, READ, NO_LEVERS));
-    for (const id of ["E1", "E2", "E3", "E4", "G1", "G2", "O1"]) {
+    for (const id of ["D6", "E1", "E2", "E3", "E5", "G2", "G4", "O1"]) {
       assert.equal(signals.get(id)!.value, null, id);
       assert.ok(signals.get(id)!.missing, id);
     }
@@ -823,15 +836,26 @@ describe("createStateInsiderSignalsStore", () => {
       [
         /JOIN neuron_registrations r/,
         () => [
-          { block: String(HEAD), uid: 0, hotkey: OWNER_HOTKEY, coldkey: OWNER },
+          {
+            block: String(HEAD),
+            uid: 0,
+            hotkey: OWNER_HOTKEY,
+            coldkey: OWNER,
+            registered: "1000",
+          },
           {
             block: String(HEAD),
             uid: 1,
             hotkey: MINER_A_HOTKEY,
             coldkey: MINER_A,
+            registered: String(HEAD - 50),
           },
           // UID 2 is held by nobody at the block.
         ],
+      ],
+      [
+        /WITH t AS/,
+        () => [{ uid: 1, block: String(HEAD - 50), epochs: 1, paid: false }],
       ],
       [
         /FROM weights WHERE/,
@@ -886,6 +910,7 @@ describe("createStateInsiderSignalsStore", () => {
             stake: 1_000_000_000,
             dividends: 65535,
             incentive: 0,
+            paid_on_arrival: null,
           },
           {
             uid: 1,
@@ -895,10 +920,16 @@ describe("createStateInsiderSignalsStore", () => {
             stake: 0,
             dividends: 0,
             incentive: 40000,
+            // One epoch since it registered, unpaid: not known yet.
+            paid_on_arrival: null,
           },
         ],
       },
     ]);
+    const arrivals = state.calls.find((call) =>
+      /unnest\(\?::int\[\], \?::bigint\[\]\)/.test(call.text),
+    )!;
+    assert.deepEqual(arrivals.values, [7, [1], [String(HEAD - 50)], 7]);
     assert.deepEqual(read!.weights, [
       { uid: 0, targets: [1, 2], weights: [100, 200] },
     ]);
@@ -973,7 +1004,40 @@ describe("createStateInsiderSignalsStore", () => {
   });
   test("the levers read the set's stake, locks, splits, calls and outflows", async () => {
     const state = source([
-      families(["stake_shares", "hotkey_alpha", "stake_locks"]),
+      families([
+        "stake_shares",
+        "hotkey_alpha",
+        "stake_locks",
+        "subnet_hyperparams",
+      ]),
+      [
+        /FROM subnet_hyperparams p/,
+        () => [
+          {
+            param: "min_burn",
+            after_block: String(HEAD - 30),
+            block: String(HEAD),
+            before: "500000000",
+            now: "10000000",
+          },
+          // No call of the owner's accounts for this one.
+          {
+            param: "burn_half_life",
+            after_block: String(HEAD - 30),
+            block: String(HEAD),
+            before: "360",
+            now: "50",
+          },
+          // The call came after the change was observed.
+          {
+            param: "min_burn",
+            after_block: String(HEAD - 60),
+            block: String(HEAD - 30),
+            before: "1",
+            now: "500000000",
+          },
+        ],
+      ],
       [/hotkey_alpha_epochs/, () => [{ alpha: "100000000000" }]],
       [/m\.emission\[u\.uid \+ 1\]/, () => [{ uid: 1, d7: "5", d30: "9" }]],
       [
@@ -1118,6 +1182,15 @@ describe("createStateInsiderSignalsStore", () => {
           call: "sudo_set_min_burn",
         },
       ],
+      entry_changes: [
+        {
+          block_number: HEAD - 5,
+          extrinsic_index: 2,
+          param: "min_burn",
+          before: 500_000_000,
+          after: 10_000_000,
+        },
+      ],
       split: { owner: 18, validator: 41, miner: 41, burn: 0, recycle: 0 },
       split_before: null,
       burned_fractions: [0.5, 0.25],
@@ -1177,6 +1250,10 @@ describe("createStateInsiderSignalsStore", () => {
       HEAD - INSIDER_LEVER_WINDOW_BLOCKS,
       [ss58(OWNER), ss58(LINKED)],
     ]);
+    // An owner acting through a proxy is not the signer, and root is not the
+    // owner.
+    assert.match(actions.text, /OR \(pallet = 'AdminUtils'/);
+    assert.match(actions.text, /via NOT LIKE 'Sudo\.%'/);
     const days = chain.calls.find((call) =>
       /account_event_rollups r/.test(call.text),
     )!;
@@ -1205,6 +1282,7 @@ describe("createStateInsiderSignalsStore", () => {
     assert.equal(read.locks, null);
     assert.equal(read.decaying, null);
     assert.equal(read.actions, null);
+    assert.equal(read.entry_changes, null);
     assert.equal(read.owner_events, null);
     assert.equal(read.stake_days, null);
     assert.equal(read.outflows, null);

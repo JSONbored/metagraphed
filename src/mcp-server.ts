@@ -11054,15 +11054,17 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_subnet_insider_score",
     title: "Get a subnet's insider score",
     description:
-      "Fetch a subnet's insider score under method insider-v1: " +
+      "Fetch a subnet's insider score under method insider-v2: " +
       "the measured insider signals (get_subnet_insider_signals) weighted " +
-      "into 0 to 100 -- control 30, self-dealing 30, exit 25, levers 10, " +
-      "ownership 5 -- each signal scoring 0 to 1 between two published " +
+      "into 0 to 100 -- control 27, self-dealing 40, exit 21, levers 8, " +
+      "ownership 4 -- each signal scoring 0 to 1 between two published " +
       "anchors, with a band (low, moderate, elevated, high). An unmeasured " +
       "signal scores nothing and the weights rescale; below 70% of the " +
       "weight measured the score is NULL with its reason. Every factor's " +
-      "value, weight, anchors and points are listed. The weights are a " +
-      "judgement and the score measures holdings, not intent. Mirrors GET " +
+      "value, weight, anchors and points are listed. Read `notices` with " +
+      "the band: it states when one miner account or one group sharing a " +
+      "first funder holds 90% or more of the miner incentive. The weights " +
+      "are a judgement and the score measures holdings, not intent. Mirrors GET " +
       "/api/v1/subnets/{netuid}/insider-score.",
     inputSchema: inputJsonSchema(GetSubnetInsiderScoreInputSchema),
     async handler(
@@ -11080,7 +11082,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_subnet_insider_score_history",
     title: "Get a subnet's insider score by day",
     description:
-      "Fetch a subnet's insider score by UTC day under method insider-v1. " +
+      "Fetch a subnet's insider score by UTC day under method insider-v2. " +
       "A daily lane stores each subnet's measured insider signal values, " +
       "never a score; each day is scored on read under the current method, " +
       "so a reweighting reaches the whole series. Each point carries the " +
@@ -11112,12 +11114,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_chain_insider_scores",
     title: "List every subnet's insider score",
     description:
-      "List every subnet's insider score under method insider-v1 on the " +
+      "List every subnet's insider score under method insider-v2 on the " +
       "newest UTC day the insider daily lane wrote, the highest first. rank " +
       "counts the scored subnets; a withheld score (under 70% of the " +
       "method's weight measured) has rank null and sorts last. The score " +
-      "measures what the owner-linked set holds, not intent. Mainnet only. " +
-      "Mirrors GET /api/v1/chain/insider-scores.",
+      "measures what the owner-linked set or one group of accounts holds, " +
+      "not intent, and each row's `notices` belong with its band. Mainnet " +
+      "only. Mirrors GET /api/v1/chain/insider-scores.",
     inputSchema: inputJsonSchema(GetChainInsiderScoresInputSchema),
     async handler(
       _args: z.infer<typeof GetChainInsiderScoresInputSchema>,
@@ -11138,8 +11141,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "weight (C2), dividends (C3), miner incentive (D1) and new " +
       "registrants (D2) held by its owner-linked set (the owner's keys and " +
       "the accounts one on-chain step from the owner account), the " +
-      "self-weighting lift (D3) and the largest first-funder cluster's " +
-      "incentive share (D4); the set's net alpha out (E1), lock events " +
+      "self-weighting lift (D3), the largest first-funder cluster's " +
+      "incentive share (D4), the incentive of UIDs paid on arrival (D5) and " +
+      "the share of one funded group that registered after entry was eased " +
+      "(D6); the set's net alpha out (E1), lock events " +
       "(E2), TAO sent out (E3) and admin calls near its unstakes (E4); its " +
       "entry changes after own registrations (G1), its share of the " +
       "emission split (G2), dividends kept by burn UIDs (G3) and ownership " +

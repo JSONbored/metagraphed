@@ -415,7 +415,7 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // A subnet's timeline: its whole record, bounded in the store
   // (TIMELINE_ROW_CAP) and the builder (TIMELINE_ENTRY_CAP), not paged.
   "/api/v1/subnets/{netuid}/timeline",
-  // A subnet's insider score: the method is fixed (insider-v1), not chosen
+  // A subnet's insider score: the method is fixed (insider-v2), not chosen
   // by a query parameter.
   "/api/v1/subnets/{netuid}/insider-score",
   // Every subnet's insider score on the newest day written: one day, one

@@ -68,6 +68,9 @@ function InsiderScoreLine({ netuid, enabled }: { netuid: number; enabled: boolea
               score.young ? " · control weighs half on a young subnet" : ""
             }`}
       </p>
+      {score.notices.map((notice) => (
+        <p key={notice}>{notice}</p>
+      ))}
       {score.factors.length > 0 ? (
         <InsiderScoreFactors factors={score.factors} netuid={netuid} />
       ) : null}
@@ -119,6 +122,11 @@ function InsiderScoreFactors({
                 ? ` · anchors ${factor.low ?? "—"}–${factor.high ?? "—"}`
                 : ""}
             </dd>
+            {factor.detail ? (
+              <dd className="basis-full text-11 text-ink-muted [overflow-wrap:anywhere]">
+                {factor.detail}
+              </dd>
+            ) : null}
           </div>
         ))}
       </dl>

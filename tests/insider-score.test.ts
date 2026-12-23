@@ -1,4 +1,4 @@
-// The insider score: method insider-v1's weights and anchors, the scoring of
+// The insider score: method insider-v2's weights and anchors, the scoring of
 // measured and missing signals, its decline, and the REST handler, router
 // and MCP mirror.
 import assert from "node:assert/strict";
@@ -45,54 +45,57 @@ const sig = (id: string, value: number | null): InsiderSignal => ({
   label: id,
   value,
   unit: "share",
-  display_only: id === "E3" || id === "E4",
+  display_only: ["D5", "E3", "E5"].includes(id),
   current: null,
   window_days: null,
   basis: "",
   missing: value === null ? "unmeasured" : null,
   evidence: [],
   figures: [],
+  detail: null,
 });
 
 // Every scored factor measured: each value's points, times its weight, sum
 // to 50 of 100.
 const MEASURED: Record<string, number> = {
-  C1: 0.5, // 0.5 x 12
-  C2: 0.8, // 1 x 10
-  C3: 0.2, // 0 x 8
-  D1: 0.35, // 0.5 x 12
-  D2: 0.1, // 0 x 8
-  D3: 5, // 1 x 7
-  D4: 0.5, // 0.5 x 3
-  E1: 0.3, // 0.5 x 18
-  E2: 1, // 0.5 x 7
-  G1: 3, // 1 x 5
-  G2: 0.18, // 0 x 3
+  C1: 0.5, // 0.5 x 11
+  C2: 0.8, // 1 x 9
+  C3: 0.2, // 0 x 7
+  D1: 0.35, // 0.5 x 11
+  D2: 0.1, // 0 x 6
+  D3: 5, // 1 x 5
+  D4: 0.5, // 0.5 x 8
+  D6: 0.475, // 0.45 x 10
+  E1: 0.3, // 0.5 x 15
+  E2: 1, // 0.5 x 6
+  G2: 0.18, // 0 x 2
   G3: 0.4, // 1 x 2
-  O1: 0, // 0 x 5
+  G4: 3, // 1 x 4
+  O1: 0, // 0 x 4
 };
 const signals = (overrides: Record<string, number | null> = {}) => [
   ...Object.entries({ ...MEASURED, ...overrides }).map(([id, value]) =>
     sig(id, value),
   ),
   // Shown only: never a factor, whatever its value.
+  sig("D5", 1),
   sig("E3", 1_000_000),
-  sig("E4", 9),
+  sig("E5", 9),
 ];
 
-describe("method insider-v1", () => {
-  test("the weights sum to 100: control 30, self-dealing 30, exit 25, levers 10, ownership 5", () => {
+describe("method insider-v2", () => {
+  test("the weights sum to 100: control 27, self-dealing 40, exit 21, levers 8, ownership 4", () => {
     const byGroup = new Map<string, number>();
     for (const [id, factor] of Object.entries(INSIDER_SCORE_FACTORS))
       byGroup.set(id[0]!, (byGroup.get(id[0]!) ?? 0) + factor.weight);
     assert.deepEqual(Object.fromEntries(byGroup), {
-      C: 30,
-      D: 30,
-      E: 25,
-      G: 10,
-      O: 5,
+      C: 27,
+      D: 40,
+      E: 21,
+      G: 8,
+      O: 4,
     });
-    assert.equal(INSIDER_SCORE_METHOD, "insider-v1");
+    assert.equal(INSIDER_SCORE_METHOD, "insider-v2");
   });
 
   test("a value scores linearly between its anchors, clamped to [0, 1]", () => {
@@ -120,29 +123,29 @@ describe("scoreInsiderSignals", () => {
     const e1 = scored.factors.find((f) => f.id === "E1")!;
     assert.deepEqual(
       [e1.value, e1.weight, e1.low, e1.high],
-      [0.3, 18, 0.1, 0.5],
+      [0.3, 15, 0.1, 0.5],
     );
     assert.ok(Math.abs(e1.points! - 0.5) < 1e-9);
   });
 
   test("an unmeasured factor scores nothing and the rest rescale", () => {
     const scored = scoreInsiderSignals(signals({ C2: null }), 400);
-    // (50 - 10) / 90
-    assert.equal(scored.score, 44.4);
+    // (50 - 9) / 91
+    assert.equal(scored.score, 45.1);
     assert.equal(scored.band, "moderate");
-    assert.equal(scored.coverage, 0.9);
+    assert.equal(scored.coverage, 0.91);
     assert.equal(scored.factors.find((f) => f.id === "C2")!.points, null);
   });
 
   test("below the coverage floor the score is withheld with its reason", () => {
     const missing = Object.fromEntries(
-      ["E1", "E2", "G1", "G2", "G3", "O1"].map((id) => [id, null]),
+      ["E1", "E2", "G2", "G3", "G4", "O1"].map((id) => [id, null]),
     );
     const scored = scoreInsiderSignals(signals(missing), 400);
     assert.ok(scored.coverage < INSIDER_SCORE_MIN_COVERAGE);
     assert.equal(scored.score, null);
     assert.equal(scored.band, null);
-    assert.match(scored.withheld_reason!, /60% of the method's weight/);
+    assert.match(scored.withheld_reason!, /67% of the method's weight/);
   });
 
   test("a young subnet's control factors weigh half", () => {
@@ -150,9 +153,9 @@ describe("scoreInsiderSignals", () => {
     assert.equal(scored.young, true);
     assert.deepEqual(
       scored.factors.filter((f) => f.group === "control").map((f) => f.weight),
-      [6, 5, 4],
+      [5.5, 4.5, 3.5],
     );
-    // (3 + 5 + 0 + 34) / 85
+    // (2.75 + 4.5 + 0 + 35.5) / 86.5
     assert.equal(scored.score, 49.4);
     // An unknown age is not young.
     assert.equal(scoreInsiderSignals(signals(), null).young, false);
@@ -258,6 +261,7 @@ const LEVERS: InsiderLeversRead = {
   outflows: null,
   outflows_capped: false,
   actions: null,
+  entry_changes: null,
   split: null,
   split_before: null,
   burned_fractions: [],
@@ -275,12 +279,13 @@ describe("buildSubnetInsiderScore", () => {
   test("no read is the decline: no score, no factors, the reason and the method stated", () => {
     const data = buildSubnetInsiderScore(null, 7);
     assert.equal(data.netuid, 7);
-    assert.equal(data.method, "insider-v1");
+    assert.equal(data.method, "insider-v2");
     assert.equal(data.score, null);
     assert.equal(data.band, null);
     assert.equal(data.coverage, null);
     assert.ok(data.withheld_reason);
     assert.deepEqual(data.factors, []);
+    assert.deepEqual(data.notices, []);
     assert.deepEqual(data.cannot_see, [...INSIDER_SCORE_CANNOT_SEE]);
     SubnetInsiderScoreArtifactSchema.parse(data);
   });
@@ -290,11 +295,11 @@ describe("buildSubnetInsiderScore", () => {
       { links: LINKS, inputs: READ, levers: LEVERS },
       7,
     );
-    // C1, C3, D1 and G3 measured: 34 of 100.
-    assert.equal(data.coverage, 0.34);
+    // C1, C3, D1 and G3 measured: 31 of 100.
+    assert.equal(data.coverage, 0.31);
     assert.equal(data.score, null);
-    assert.match(data.withheld_reason as string, /34%/);
-    assert.equal((data.factors as Row[]).length, 13);
+    assert.match(data.withheld_reason as string, /31%/);
+    assert.equal((data.factors as Row[]).length, 14);
     assert.equal(data.observed_block, 9_000_000);
     assert.equal(data.young, false);
     SubnetInsiderScoreArtifactSchema.parse(data);
@@ -406,7 +411,7 @@ describe("the MCP mirror", () => {
     );
     const body = (await res.json()) as Row;
     const data = (body.result as Row).structuredContent as Row;
-    assert.equal(data.method, "insider-v1");
+    assert.equal(data.method, "insider-v2");
     assert.equal(data.coverage, 0.34);
   });
 });

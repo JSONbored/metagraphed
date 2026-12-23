@@ -5984,6 +5984,8 @@ export interface InsiderScoreFactor {
   low: number | null;
   high: number | null;
   points: number | null;
+  /** The measured facts behind the value, when the signal states them. */
+  detail: string | null;
 }
 
 /** A subnet's insider score under its named method; null with the reason
@@ -5996,6 +5998,8 @@ export interface SubnetInsiderScore {
   coverage: number | null;
   withheld_reason: string | null;
   young: boolean;
+  /** Facts to read with the band, whatever it is. */
+  notices: string[];
   factors: InsiderScoreFactor[];
 }
 
