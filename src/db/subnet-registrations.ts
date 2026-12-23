@@ -14,8 +14,8 @@ import type { StateSyncQuery } from "../state-sync-store.ts";
 
 export interface SubnetRegistration {
   netuid: number;
-  /** The block it was registered at, or was first seen at for a subnet the
-   * chain began with. */
+  /** The block it was registered at, or was first there at where the chain
+   * kept none. */
   from: number;
   /** The block it was removed at, or null while it is registered. */
   to: number | null;
