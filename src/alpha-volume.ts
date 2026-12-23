@@ -22,6 +22,30 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const STAKE_ADDED_KIND = "StakeAdded";
 export const STAKE_REMOVED_KIND = "StakeRemoved";
 
+/**
+ * Whether an account_events row is one half of a move WITHIN a subnet, for a
+ * statement that has already narrowed the table to the two kinds above.
+ *
+ * Stake that changes hotkey or coldkey inside one subnet is written as a
+ * StakeRemoved and, at the very next event index, a StakeAdded of the same
+ * extrinsic, subnet, alpha and TAO. Nothing is swapped and no swap fee is
+ * charged, so neither half is volume; over one day they were a quarter of all
+ * the alpha counted as bought. A move BETWEEN subnets swaps through both pools
+ * and names two subnets, so it stays volume, as does a sale and a buy of the
+ * same size that are not each other's neighbour. Null where a row has no
+ * neighbour in its partition: test it with IS NOT TRUE.
+ */
+export const WITHIN_SUBNET_MOVE_SQL =
+  `CASE event_kind WHEN '${STAKE_REMOVED_KIND}' ` +
+  `THEN LEAD(event_kind) OVER same = '${STAKE_ADDED_KIND}' ` +
+  "AND LEAD(event_index) OVER same = event_index + 1 " +
+  `ELSE LAG(event_kind) OVER same = '${STAKE_REMOVED_KIND}' ` +
+  "AND LAG(event_index) OVER same = event_index - 1 END";
+/** The window WITHIN_SUBNET_MOVE_SQL reads, for the statement's WINDOW clause. */
+export const WITHIN_SUBNET_MOVE_WINDOW_SQL =
+  "same AS (PARTITION BY block_number, extrinsic_index, netuid, " +
+  "alpha_amount, amount_tao ORDER BY event_index)";
+
 // A finite amount aggregate cell, or null when absent/blank/non-numeric.
 function nullableAmount(value: unknown): number | null {
   if (value == null) return null;

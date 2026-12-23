@@ -1346,7 +1346,7 @@ describe("chain-signers lane compute", () => {
 });
 
 describe("chain-alpha-volume lane compute", () => {
-  test("replicates data-api's single GROUP BY aggregate over the fixed 24h window", async () => {
+  test("aggregates each subnet's bought and sold stake over the fixed 24h window", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const ROWS = [
       {
