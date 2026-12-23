@@ -134,6 +134,8 @@ test("joins canonical daily rows and snapshots in one repeatable-read scope", as
       coldkey: "cold",
       validator_permit: 1,
       emission_tao: 2,
+      incentive: null,
+      dividends: null,
       take: 0.1,
       alpha_out_emission: 5,
     },
