@@ -249,7 +249,7 @@ BEGIN
       'CRV3WeightsCommitted', 'CRV3WeightsRevealed'));
 
   -- The events of a refilled kind the index has no row for.
-  found := ARRAY(
+  missed := ARRAY(
     SELECT ROW(e.block_number, e.event_index, e.extrinsic_index, e.kind,
       COALESCE(state.scale_account(state.scale_arg(e.args, r.coldkey_arg)), signer.public_key),
       hot.key, state.scale_netuid(state.scale_arg(e.args, r.netuid_arg)),
@@ -276,13 +276,13 @@ BEGIN
         WHERE h.network_id = e.network_id AND h.block_number = e.block_number AND h.event_index = e.event_index
           AND h.block_number BETWEEN low AND high)
     ORDER BY e.block_number, e.event_index);
-  SELECT count(*) INTO n_unread FROM unnest(found) t WHERE t.coldkey IS NULL AND t.hotkey IS NULL;
+  SELECT count(*) INTO n_unread FROM unnest(missed) t WHERE t.coldkey IS NULL AND t.hotkey IS NULL;
 
   -- An account no row has named before, in the writer's own order.
   INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
   SELECT t.key, chain.ss58_address(t.key), f.network_id, min(t.block_number)
-  FROM (SELECT coldkey AS key, block_number FROM unnest(found)
-    UNION ALL SELECT hotkey, block_number FROM unnest(found)) t
+  FROM (SELECT coldkey AS key, block_number FROM unnest(missed)
+    UNION ALL SELECT hotkey, block_number FROM unnest(missed)) t
   WHERE t.key IS NOT NULL AND NOT EXISTS (SELECT FROM chain.accounts a WHERE a.public_key = t.key)
   GROUP BY t.key
   ORDER BY t.key
@@ -292,7 +292,7 @@ BEGIN
     coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
   SELECT f.network_id, t.block_number, t.event_index, t.extrinsic_index, t.kind,
     c.account, h.account, t.netuid, NULL, t.amount_rao::bigint, t.alpha_rao::bigint
-  FROM unnest(found) t
+  FROM unnest(missed) t
   LEFT JOIN chain.accounts c ON c.public_key = t.coldkey
   LEFT JOIN chain.accounts h ON h.public_key = t.hotkey
   WHERE t.coldkey IS NOT NULL OR t.hotkey IS NOT NULL
@@ -347,7 +347,7 @@ BEGIN
       SELECT DISTINCT s FROM unnest(b.subnet_ids || t.netuids) s ORDER BY s) END
   FROM (SELECT u.block_number, sum(u.n)::integer AS n,
       COALESCE(array_agg(DISTINCT u.netuid) FILTER (WHERE u.netuid IS NOT NULL), '{}') AS netuids
-    FROM (SELECT block_number, netuid, 1 AS n FROM unnest(found) WHERE coldkey IS NOT NULL OR hotkey IS NOT NULL
+    FROM (SELECT block_number, netuid, 1 AS n FROM unnest(missed) WHERE coldkey IS NOT NULL OR hotkey IS NOT NULL
       UNION ALL SELECT block_number, netuid, 0 FROM unnest(moved)) u
     GROUP BY u.block_number) t
   WHERE b.network_id = f.network_id AND b.block_number BETWEEN low AND high AND b.block_number = t.block_number;
