@@ -1033,6 +1033,7 @@ test("a lookup refused inside the send itself is no failed delivery either", asy
     if (++lookups === 1) {
       entered.resolve();
       await gate.promise;
+      args[1].throwIfAborted();
     }
     return resolve(...args);
   };
