@@ -17,12 +17,32 @@ const AT_TARGET = `FROM hotkey_alpha_epochs
     AND block_time BETWEEN t.target - interval '8 hours' AND t.target
   ORDER BY block_time DESC, block_number DESC LIMIT 1`;
 
-// The generation comes from the same finalized census block. An absent
-// key in that map reads as generation zero. An absent census is unknown.
-const GENERATIONS = `LEFT JOIN subnet_account_epochs c ON c.netuid = t.netuid AND c.block_number = e.block_number
-  AND c.item = (SELECT id FROM hyperparams
-    WHERE scope = 'storage' AND name = 'alpha_share_pool_epoch')
-  AND c.block_number <= (SELECT block_number FROM observations WHERE family = 'account_subnets')`;
+// A pool's generation counts its resets and only rises within a registration.
+// The census of it is read by another lane, which can record an epoch at
+// another block than the pools were read at. The same block settles it. So do
+// a census before and one after that agree: nothing was reset between them.
+// An absent key in the map reads as generation zero. Anything else is unknown.
+const CENSUS = `FROM subnet_account_epochs
+  WHERE item = (SELECT id FROM hyperparams
+      WHERE scope = 'storage' AND name = 'alpha_share_pool_epoch')
+    AND block_number <= (SELECT block_number FROM observations WHERE family = 'account_subnets')`;
+const generations = (registered: string) => `LEFT JOIN LATERAL (
+  SELECT block_number, accounts, "values" ${CENSUS}
+    AND netuid = t.netuid AND block_number <= e.block_number
+  ORDER BY block_number DESC LIMIT 1
+) c ON true
+LEFT JOIN LATERAL (
+  SELECT block_number, accounts, "values" ${CENSUS}
+    AND netuid = t.netuid AND block_number > e.block_number
+    AND c.block_number < e.block_number AND c.block_number >= ${registered}
+  ORDER BY block_number LIMIT 1
+) n ON true`;
+const generation = (key: string) => {
+  const of = (census: string) =>
+    `coalesce(${census}."values"[array_position(${census}.accounts, ${key})], 0)`;
+  return `CASE WHEN c.block_number = e.block_number THEN ${of("c")}
+    WHEN n.block_number IS NOT NULL AND ${of("c")} = ${of("n")} THEN ${of("c")} END::text`;
+};
 
 const SAMPLES = `
 WITH anchor AS (
@@ -35,9 +55,7 @@ WITH anchor AS (
 SELECT t.days_ago, e.block_number::integer, e.epoch_block::integer,
   to_char(e.block_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS captured_at,
   e.total_alpha[e.i]::text AS alpha, e.total_shares[e.i]::text AS shares,
-  CASE WHEN c.block_number IS NOT NULL
-    THEN coalesce(c."values"[array_position(c.accounts, t.key)], 0)::text
-  END AS generation,
+  ${generation("t.key")} AS generation,
   s.registered_at_block::integer, t.netuid
 FROM targets t
 CROSS JOIN LATERAL (
@@ -47,7 +65,7 @@ CROSS JOIN LATERAL (
 LEFT JOIN subnets s ON s.netuid = t.netuid AND s.valid_from <= t.block_number
   AND (s.valid_to IS NULL OR t.block_number < s.valid_to)
   AND t.block_number <= (SELECT block_number FROM observations WHERE family = 'subnets')
-${GENERATIONS}
+${generations("s.registered_at_block")}
 ORDER BY t.days_ago`;
 
 // Keep both lookups on the market reader. In particular never hop over a
@@ -122,8 +140,8 @@ export async function readPoolPerformance(
 }
 
 // Every current registration's newest epoch inside the last block that the
-// pool, subnet and generation passes all completed, then one epoch row per
-// target day. Each row's arrays are read whole, so the work is the number of
+// pool, subnet and generation passes all completed and that its own census
+// reaches, then one epoch row per target day. Each row's arrays are read whole, so the work is the number of
 // subnets times the number of days, whatever the chain's age. A re-registered
 // netuid whose first epoch has not been recorded has no row here. A hotkey
 // alone reaches only the subnets where somebody holds its shares, so an
@@ -138,7 +156,8 @@ WITH tip AS (
     AND (s.valid_to IS NULL OR tip.block < s.valid_to)
   CROSS JOIN LATERAL (
     SELECT block_number, block_time FROM hotkey_alpha_epochs
-    WHERE netuid = s.netuid AND block_number <= tip.block
+    WHERE netuid = s.netuid AND block_number <= least(tip.block,
+      (SELECT max(block_number) ${CENSUS} AND netuid = s.netuid))
     ORDER BY block_number DESC LIMIT 1
   ) e
   WHERE s.netuid > 0 AND e.block_number >= s.registered_at_block
@@ -167,15 +186,14 @@ SELECT t.netuid, t.registered_at_block::integer, t.days_ago,
   CASE WHEN t.days_ago = 0 THEN
     (SELECT json_agg(encode(k, 'hex')) FROM unnest(t.permits) AS k) END AS permits,
   (SELECT json_agg(json_build_array(encode(p.hotkey, 'hex'), p.alpha::text, p.shares::text,
-      CASE WHEN c.block_number IS NOT NULL
-        THEN coalesce(c."values"[array_position(c.accounts, p.hotkey)], 0)::text END))
+      ${generation("p.hotkey")}))
     FROM unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares)
     WHERE p.hotkey = ANY(t.keys)) AS pools
 FROM targets t
 CROSS JOIN LATERAL (
   SELECT block_number, epoch_block, block_time, hotkeys, total_alpha, total_shares ${AT_TARGET}
 ) e
-${GENERATIONS}
+${generations("t.registered_at_block")}
 ORDER BY t.netuid, t.days_ago`;
 
 type PoolEpoch = Omit<DelegationEpoch, keyof Mark>;
