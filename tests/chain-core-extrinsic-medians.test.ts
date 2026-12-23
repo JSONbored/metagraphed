@@ -112,7 +112,7 @@ beforeAll(async () => {
     SELECT chain.ensure_partitions('finney', ${FIRST}, ${FIRST + COUNT});
     INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
     SELECT decode(repeat(lpad(to_hex(n), 2, '0'), 32), 'hex'),
-      repeat('5', 47) || chr(ascii('A') + n), 'finney', 0
+      repeat('5', 47) || chr(ascii('m') + n), 'finney', 0
     FROM generate_series(1, 12) n ORDER BY n;
     INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
       produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
