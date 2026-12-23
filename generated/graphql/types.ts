@@ -7115,6 +7115,8 @@ export type Query = {
   rpc_usage: RpcUsage;
   /** Site-wide runtime spec-version transition timeline: the earliest known block at each distinct spec_version observed (ascending), the current spec_version, and where coverage starts. The empty shape (transition_count 0, current_spec_version null) is schema-stable, never a GraphQL error, when the store has no reading yet. Mirrors GET /api/v1/runtime. */
   runtime: RuntimeVersionHistory;
+  /** One runtime spec version on Finney: when it ran and for how long, the reviewed notes with their upstream sources, and every call, event, error, storage item, constant and pallet that differs from the version before it. `version` is null for a spec version that never ran on Finney. Mirrors GET /api/v1/runtime/{spec_version}. */
+  runtime_version: RuntimeVersion;
   /** Run one maintainer-curated saved-query template by id, with its template-defined params object -- the same parameterized query library REST and the run_saved_query MCP tool execute. Resolves to {query_id, params, data} as opaque JSON. An unknown id or invalid params is a BAD_USER_INPUT error listing the valid template ids, not a silently substituted default. */
   saved_query?: Maybe<Scalars['JSON']['output']>;
   /** The registry's captured API-schema index: which subnet surfaces publish a machine-readable OpenAPI/Swagger schema, each schema's hash, and its drift status (new/unchanged/changed). Null when the schema index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the list_schemas MCP/REST shape. Mirrors GET /api/v1/schemas. */
@@ -8443,6 +8445,11 @@ export type QueryRpc_PoolsArgs = {
 
 export type QueryRpc_UsageArgs = {
   window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryRuntime_VersionArgs = {
+  spec_version: Scalars['Int']['input'];
 };
 
 
@@ -9971,6 +9978,45 @@ export type RpcUsageSummary = {
   total_requests: Scalars['Int']['output'];
 };
 
+/** One declaration that differs from the previous runtime. `before` and `after` are its signature, type or value on each side; a long one is cut to the part that differs. A call's index is compared because it is part of what a client signs. An event's or error's index is not. */
+export type RuntimeChange = {
+  __typename?: 'RuntimeChange';
+  after?: Maybe<Scalars['String']['output']>;
+  before?: Maybe<Scalars['String']['output']>;
+  change: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  pallet: Scalars['String']['output'];
+};
+
+export type RuntimeChangeCounts = {
+  __typename?: 'RuntimeChangeCounts';
+  added: Scalars['Int']['output'];
+  changed: Scalars['Int']['output'];
+  removed: Scalars['Int']['output'];
+};
+
+export type RuntimeCommit = {
+  __typename?: 'RuntimeCommit';
+  committed_at: Scalars['String']['output'];
+  /** False when only a development branch ever declared this spec version, which does not prove that this commit is what ran. */
+  on_main: Scalars['Boolean']['output'];
+  sha: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type RuntimeComparison = {
+  __typename?: 'RuntimeComparison';
+  changes?: Maybe<Array<RuntimeChange>>;
+  /** The spec version that ran immediately before this one. */
+  compared_with?: Maybe<Scalars['Int']['output']>;
+  counts?: Maybe<RuntimeChangeCounts>;
+  pallets?: Maybe<Array<Scalars['String']['output']>>;
+  /** `compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it. */
+  status: Scalars['String']['output'];
+};
+
 export type RuntimeCoverageGap = {
   __typename?: 'RuntimeCoverageGap';
   after_block: Scalars['Int']['output'];
@@ -9980,11 +10026,95 @@ export type RuntimeCoverageGap = {
   block_span: Scalars['Int']['output'];
 };
 
+export type RuntimeNote = {
+  __typename?: 'RuntimeNote';
+  audiences: Array<Scalars['String']['output']>;
+  text: Scalars['String']['output'];
+};
+
+export type RuntimeReference = {
+  __typename?: 'RuntimeReference';
+  title: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type RuntimeRelease = {
+  __typename?: 'RuntimeRelease';
+  name?: Maybe<Scalars['String']['output']>;
+  prerelease: Scalars['Boolean']['output'];
+  published_at: Scalars['String']['output'];
+  tag: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type RuntimeSkippedVersion = {
+  __typename?: 'RuntimeSkippedVersion';
+  spec_version: Scalars['Int']['output'];
+  tag: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+};
+
+/** The stored metadata the comparison was made from: the SHA-256 and size of the bytes state_getMetadata returned at block_hash. */
+export type RuntimeStoredMetadata = {
+  __typename?: 'RuntimeStoredMetadata';
+  bytes: Scalars['Int']['output'];
+  sha256: Scalars['String']['output'];
+};
+
 /** One runtime spec-version's first-seen block in the transition timeline. */
 export type RuntimeTransition = {
   __typename?: 'RuntimeTransition';
   block_number: Scalars['Int']['output'];
+  /** How many declarations differ from the previous version. Null until the comparison exists, never 0. */
+  change_counts?: Maybe<RuntimeChangeCounts>;
+  /** Every pallet with a difference, by name. Null as above. */
+  changed_pallets?: Maybe<Array<Scalars['String']['output']>>;
+  /** `compared`: this runtime's stored metadata was compared with the version that ran immediately before it. `pending`: one of the two has not been stored yet, so nothing is known about the difference. `first`: no version ran before it. */
+  comparison_status: Scalars['String']['output'];
+  ended_at?: Maybe<Scalars['String']['output']>;
+  /** The block the next version went live at; null for the version running now. */
+  ended_block?: Maybe<Scalars['Int']['output']>;
+  /** The first reviewed note, or null when there is none. */
+  headline?: Maybe<Scalars['String']['output']>;
+  /** `reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet. */
+  notes_status: Scalars['String']['output'];
   observed_at?: Maybe<Scalars['String']['output']>;
+  /** The newest upstream release of this spec version, or null. */
+  release_tag?: Maybe<Scalars['String']['output']>;
+  spec_version: Scalars['Int']['output'];
+};
+
+/** One runtime version: when it ran, its reviewed notes and upstream sources, and its difference from the version before it. Mirrors GET /api/v1/runtime/{spec_version}. */
+export type RuntimeVersion = {
+  __typename?: 'RuntimeVersion';
+  schema_version: Scalars['Int']['output'];
+  spec_version: Scalars['Int']['output'];
+  /** Null when this spec version never ran on Finney, or the timeline could not be read. */
+  version?: Maybe<RuntimeVersionDetail>;
+};
+
+export type RuntimeVersionDetail = {
+  __typename?: 'RuntimeVersionDetail';
+  /** Blocks this version ran for; null while it still runs. */
+  active_blocks?: Maybe<Scalars['Int']['output']>;
+  block_hash?: Maybe<Scalars['String']['output']>;
+  block_number: Scalars['Int']['output'];
+  commit?: Maybe<RuntimeCommit>;
+  comparison: RuntimeComparison;
+  ended_at?: Maybe<Scalars['String']['output']>;
+  ended_block?: Maybe<Scalars['Int']['output']>;
+  is_current: Scalars['Boolean']['output'];
+  metadata?: Maybe<RuntimeStoredMetadata>;
+  next_spec_version?: Maybe<Scalars['Int']['output']>;
+  notes: Array<RuntimeNote>;
+  /** `reviewed`: the notes were written from the named upstream source. `not_described`: an upstream source names this spec version but does not say what changed. `not_found`: no public release notes were found. `pending`: nobody has reviewed this version yet. */
+  notes_status: Scalars['String']['output'];
+  observed_at?: Maybe<Scalars['String']['output']>;
+  previous_spec_version?: Maybe<Scalars['Int']['output']>;
+  references: Array<RuntimeReference>;
+  /** Upstream releases of this spec version. For a reviewed version, the source at each tag was checked to declare it; before review, the tag names it. A release of any other version is never listed here. */
+  releases: Array<RuntimeRelease>;
+  skipped_versions: Array<RuntimeSkippedVersion>;
   spec_version: Scalars['Int']['output'];
 };
 
@@ -14954,8 +15084,19 @@ export type ResolversTypes = ResolversObject<{
   RpcUsageLatency: ResolverTypeWrapper<RpcUsageLatency>;
   RpcUsageNetwork: ResolverTypeWrapper<RpcUsageNetwork>;
   RpcUsageSummary: ResolverTypeWrapper<RpcUsageSummary>;
+  RuntimeChange: ResolverTypeWrapper<RuntimeChange>;
+  RuntimeChangeCounts: ResolverTypeWrapper<RuntimeChangeCounts>;
+  RuntimeCommit: ResolverTypeWrapper<RuntimeCommit>;
+  RuntimeComparison: ResolverTypeWrapper<RuntimeComparison>;
   RuntimeCoverageGap: ResolverTypeWrapper<RuntimeCoverageGap>;
+  RuntimeNote: ResolverTypeWrapper<RuntimeNote>;
+  RuntimeReference: ResolverTypeWrapper<RuntimeReference>;
+  RuntimeRelease: ResolverTypeWrapper<RuntimeRelease>;
+  RuntimeSkippedVersion: ResolverTypeWrapper<RuntimeSkippedVersion>;
+  RuntimeStoredMetadata: ResolverTypeWrapper<RuntimeStoredMetadata>;
   RuntimeTransition: ResolverTypeWrapper<RuntimeTransition>;
+  RuntimeVersion: ResolverTypeWrapper<RuntimeVersion>;
+  RuntimeVersionDetail: ResolverTypeWrapper<RuntimeVersionDetail>;
   RuntimeVersionHistory: ResolverTypeWrapper<RuntimeVersionHistory>;
   ScoreDistribution: ResolverTypeWrapper<ScoreDistribution>;
   ScreenComparison: ResolverTypeWrapper<ScreenComparison>;
@@ -15727,8 +15868,19 @@ export type ResolversParentTypes = ResolversObject<{
   RpcUsageLatency: RpcUsageLatency;
   RpcUsageNetwork: RpcUsageNetwork;
   RpcUsageSummary: RpcUsageSummary;
+  RuntimeChange: RuntimeChange;
+  RuntimeChangeCounts: RuntimeChangeCounts;
+  RuntimeCommit: RuntimeCommit;
+  RuntimeComparison: RuntimeComparison;
   RuntimeCoverageGap: RuntimeCoverageGap;
+  RuntimeNote: RuntimeNote;
+  RuntimeReference: RuntimeReference;
+  RuntimeRelease: RuntimeRelease;
+  RuntimeSkippedVersion: RuntimeSkippedVersion;
+  RuntimeStoredMetadata: RuntimeStoredMetadata;
   RuntimeTransition: RuntimeTransition;
+  RuntimeVersion: RuntimeVersion;
+  RuntimeVersionDetail: RuntimeVersionDetail;
   RuntimeVersionHistory: RuntimeVersionHistory;
   ScoreDistribution: ScoreDistribution;
   ScreenComparison: ScreenComparison;
@@ -20989,6 +21141,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   rpc_pools?: Resolver<ResolversTypes['PoolList'], ParentType, ContextType, Partial<QueryRpc_PoolsArgs>>;
   rpc_usage?: Resolver<ResolversTypes['RpcUsage'], ParentType, ContextType, Partial<QueryRpc_UsageArgs>>;
   runtime?: Resolver<ResolversTypes['RuntimeVersionHistory'], ParentType, ContextType>;
+  runtime_version?: Resolver<ResolversTypes['RuntimeVersion'], ParentType, ContextType, RequireFields<QueryRuntime_VersionArgs, 'spec_version'>>;
   saved_query?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, RequireFields<QuerySaved_QueryArgs, 'id'>>;
   schemas?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
   search?: Resolver<ResolversTypes['SearchDocumentList'], ParentType, ContextType, Partial<QuerySearchArgs>>;
@@ -21669,6 +21822,37 @@ export type RpcUsageSummaryResolvers<ContextType = GqlContext, ParentType extend
   total_requests?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type RuntimeChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeChange'] = ResolversParentTypes['RuntimeChange']> = ResolversObject<{
+  after?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  change?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeChangeCountsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeChangeCounts'] = ResolversParentTypes['RuntimeChangeCounts']> = ResolversObject<{
+  added?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  changed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  removed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type RuntimeCommitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeCommit'] = ResolversParentTypes['RuntimeCommit']> = ResolversObject<{
+  committed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  on_main?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  sha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeComparisonResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeComparison'] = ResolversParentTypes['RuntimeComparison']> = ResolversObject<{
+  changes?: Resolver<Maybe<Array<ResolversTypes['RuntimeChange']>>, ParentType, ContextType>;
+  compared_with?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  counts?: Resolver<Maybe<ResolversTypes['RuntimeChangeCounts']>, ParentType, ContextType>;
+  pallets?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type RuntimeCoverageGapResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeCoverageGap'] = ResolversParentTypes['RuntimeCoverageGap']> = ResolversObject<{
   after_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   after_spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -21677,9 +21861,73 @@ export type RuntimeCoverageGapResolvers<ContextType = GqlContext, ParentType ext
   block_span?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type RuntimeNoteResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeNote'] = ResolversParentTypes['RuntimeNote']> = ResolversObject<{
+  audiences?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeReferenceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeReference'] = ResolversParentTypes['RuntimeReference']> = ResolversObject<{
+  title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeReleaseResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeRelease'] = ResolversParentTypes['RuntimeRelease']> = ResolversObject<{
+  name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  prerelease?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  published_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tag?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeSkippedVersionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeSkippedVersion'] = ResolversParentTypes['RuntimeSkippedVersion']> = ResolversObject<{
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tag?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RuntimeStoredMetadataResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeStoredMetadata'] = ResolversParentTypes['RuntimeStoredMetadata']> = ResolversObject<{
+  bytes?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  sha256?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type RuntimeTransitionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeTransition'] = ResolversParentTypes['RuntimeTransition']> = ResolversObject<{
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  change_counts?: Resolver<Maybe<ResolversTypes['RuntimeChangeCounts']>, ParentType, ContextType>;
+  changed_pallets?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
+  comparison_status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ended_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ended_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  headline?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  notes_status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  release_tag?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type RuntimeVersionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeVersion'] = ResolversParentTypes['RuntimeVersion']> = ResolversObject<{
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  version?: Resolver<Maybe<ResolversTypes['RuntimeVersionDetail']>, ParentType, ContextType>;
+}>;
+
+export type RuntimeVersionDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RuntimeVersionDetail'] = ResolversParentTypes['RuntimeVersionDetail']> = ResolversObject<{
+  active_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  commit?: Resolver<Maybe<ResolversTypes['RuntimeCommit']>, ParentType, ContextType>;
+  comparison?: Resolver<ResolversTypes['RuntimeComparison'], ParentType, ContextType>;
+  ended_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ended_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  is_current?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  metadata?: Resolver<Maybe<ResolversTypes['RuntimeStoredMetadata']>, ParentType, ContextType>;
+  next_spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  notes?: Resolver<Array<ResolversTypes['RuntimeNote']>, ParentType, ContextType>;
+  notes_status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  previous_spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  references?: Resolver<Array<ResolversTypes['RuntimeReference']>, ParentType, ContextType>;
+  releases?: Resolver<Array<ResolversTypes['RuntimeRelease']>, ParentType, ContextType>;
+  skipped_versions?: Resolver<Array<ResolversTypes['RuntimeSkippedVersion']>, ParentType, ContextType>;
   spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -25240,8 +25488,19 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   RpcUsageLatency?: RpcUsageLatencyResolvers<ContextType>;
   RpcUsageNetwork?: RpcUsageNetworkResolvers<ContextType>;
   RpcUsageSummary?: RpcUsageSummaryResolvers<ContextType>;
+  RuntimeChange?: RuntimeChangeResolvers<ContextType>;
+  RuntimeChangeCounts?: RuntimeChangeCountsResolvers<ContextType>;
+  RuntimeCommit?: RuntimeCommitResolvers<ContextType>;
+  RuntimeComparison?: RuntimeComparisonResolvers<ContextType>;
   RuntimeCoverageGap?: RuntimeCoverageGapResolvers<ContextType>;
+  RuntimeNote?: RuntimeNoteResolvers<ContextType>;
+  RuntimeReference?: RuntimeReferenceResolvers<ContextType>;
+  RuntimeRelease?: RuntimeReleaseResolvers<ContextType>;
+  RuntimeSkippedVersion?: RuntimeSkippedVersionResolvers<ContextType>;
+  RuntimeStoredMetadata?: RuntimeStoredMetadataResolvers<ContextType>;
   RuntimeTransition?: RuntimeTransitionResolvers<ContextType>;
+  RuntimeVersion?: RuntimeVersionResolvers<ContextType>;
+  RuntimeVersionDetail?: RuntimeVersionDetailResolvers<ContextType>;
   RuntimeVersionHistory?: RuntimeVersionHistoryResolvers<ContextType>;
   ScoreDistribution?: ScoreDistributionResolvers<ContextType>;
   ScreenComparison?: ScreenComparisonResolvers<ContextType>;

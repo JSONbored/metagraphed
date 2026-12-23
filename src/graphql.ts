@@ -614,10 +614,9 @@ import {
 import { loadBlockChainEvents } from "./data-api-mcp.ts";
 import { buildBlocksSummary } from "./blocks-summary.ts";
 import { loadBlocksSummaryFromArtifact } from "./blocks-summary-artifact.ts";
-import { buildRuntimeVersionHistory } from "./runtime-versions.ts";
 import { loadUpgradeRadar } from "./upgrade-radar.ts";
 import { loadSubnetEventSummaryColdTier } from "./subnet-event-summary-cold-tier.ts";
-import { loadRuntimeVersionHistoryColdTier } from "./runtime-versions-cold-tier.ts";
+import { loadRuntimeTimeline, loadRuntimeVersion } from "./runtime-timeline.ts";
 import { buildChainYield } from "./chain-yield.ts";
 import { loadSubnetRecycled, isU16Netuid } from "./subnet-recycled.ts";
 import { loadSubnetBurn } from "./subnet-burn.ts";
@@ -1010,6 +1009,7 @@ import type {
   QueryAdapterArgs,
   QueryAgent_CatalogArgs,
   QueryBlockArgs,
+  QueryRuntime_VersionArgs,
   QueryBlocksArgs,
   QueryCoverageArgs,
   QueryBlocks_SummaryArgs,
@@ -6535,24 +6535,18 @@ const rootValue = {
   },
 
   async runtime(_args: unknown, context: GqlContext) {
-    // Same cold-tier -> buildRuntimeVersionHistory([]) fallback contract
-    // GET /api/v1/runtime and the get_runtime MCP tool use; blocks' store write
-    // path is retired (#4909) and the Postgres tier that replaced it is retired
-    // too (#10190) -- the empty builder shape (transition_count 0,
-    // current_spec_version null) satisfies the non-null RuntimeVersionHistory!
-    // contract, never a GraphQL error.
-    const data =
-      // NO TIER READ (#10190): METAGRAPH_BLOCKS_SOURCE is retired in every deployed
-      // config and absent from FORWARDABLE_TIER_FLAGS, so this arm resolved to null
-      // on every request.
-      // #9265: `chain.blocks` carries the same spec_version column, so the
-      // non-null contract below is now satisfied with the real timeline
-      // rather than only with the empty shape.
-      ((await loadRuntimeVersionHistoryColdTier(context.env)) as Row | null) ??
-      buildRuntimeVersionHistory([]);
+    // The same loader GET /api/v1/runtime and the get_runtime MCP tool use. A
+    // store that cannot answer yields the empty shape (transition_count 0,
+    // current_spec_version null), which satisfies the non-null
+    // RuntimeVersionHistory! contract, never a GraphQL error.
+    const data = await loadRuntimeTimeline(context.env);
     return {
-      // The chain-core reader certifies its covered range; the empty fallback
-      // explicitly reports incomplete coverage.
+      schema_version: data.schema_version,
+      transitions: data.transitions,
+      transition_count: data.transition_count,
+      current_spec_version: data.current_spec_version,
+      coverage_from_block: data.coverage_from_block,
+      coverage_from_at: data.coverage_from_at,
       coverage_complete: data.coverage_complete,
       coverage_gaps: data.coverage_gaps,
       // PARITY, not a new capability (#10790): /api/v1/runtime has composed
@@ -6566,13 +6560,14 @@ const rootValue = {
       // spec version off each chain. Awaiting it here instead made every
       // `runtime { transition_count }` pay for a radar nobody asked for.
       current: () => loadUpgradeRadar(context.env),
-      schema_version: data.schema_version ?? 1,
-      transitions: data.transitions || [],
-      transition_count: data.transition_count ?? 0,
-      current_spec_version: data.current_spec_version ?? null,
-      coverage_from_block: data.coverage_from_block ?? null,
-      coverage_from_at: data.coverage_from_at ?? null,
     };
+  },
+
+  async runtime_version(
+    { spec_version }: QueryRuntime_VersionArgs,
+    context: GqlContext,
+  ) {
+    return loadRuntimeVersion(context.env, spec_version);
   },
 
   async block({ ref }: QueryBlockArgs, context: GqlContext) {

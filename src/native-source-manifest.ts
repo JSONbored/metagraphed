@@ -153,6 +153,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "extrinsic_signers",
     "extrinsics",
     "networks",
+    "runtime_metadata",
+    "runtime_releases",
     "stake_nominator_fill",
     "stake_nominator_spans",
     "subnet_event_actors",

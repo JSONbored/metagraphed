@@ -84,6 +84,8 @@ const MUST_BE_200 = [
   "/chain/blocks",
   "/chain/extrinsics",
   "/chain/events",
+  "/chain/runtime",
+  "/chain/runtime/602",
   "/health",
   "/contribute",
   "/about",
@@ -109,10 +111,7 @@ const MUST_BE_301: ReadonlyArray<readonly [from: string, to: string, carries?: s
   ["/blocks", "/chain/blocks"],
   ["/events", "/chain/events"],
   ["/extrinsics", "/chain/extrinsics"],
-  // #11619: /runtime redirects PAST the retired /chain/runtime, not into it.
-  // Chaining 301s costs a hop on every crawl and every share-card fetch, and
-  // Google follows at most five before giving up on the URL entirely.
-  ["/runtime", "/chain", "#governance"],
+  ["/runtime", "/chain/runtime"],
   ["/schemas", "/apis/schemas"],
   ["/surfaces", "/apis"],
   ["/endpoints", "/apis/endpoints"],
@@ -135,14 +134,13 @@ const MUST_BE_301: ReadonlyArray<readonly [from: string, to: string, carries?: s
   ["/subnets/category", "/subnets", "#domains"],
   ["/subnets/category/inference", "/subnets", "domain=inference"],
   ["/subnets/with-api", "/subnets", "api=true"],
-  // #11619 folded four chain tabs into the rebuilt /chain. Each one was a
+  // #11619 folded these chain tabs into the rebuilt /chain. Each one was a
   // reading OF the chain that the page now draws as a section, so each keeps
   // its inbound links by landing on that section rather than on the top of a
   // six-section page with the question dropped.
   ["/chain/analytics", "/chain", "#stake-flow"],
   ["/chain/emissions", "/chain", "#emission"],
   ["/chain/governance", "/chain", "#governance"],
-  ["/chain/runtime", "/chain", "#governance"],
 ];
 
 test("a populated watchlist links to a read-only account lookup", async ({ page }) => {
@@ -806,6 +804,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // validation; the entry measured 767 KiB on that build, gzip within 246.
     // 767 -> 762: the hub pages' prose left the entry (8.4 KiB, 3.2 gzipped).
     // Route heads import the hub titles, and the paragraphs came with them.
+    // Still 762: the runtime timeline (#14439) adds 1.9 KiB, the definitions of
+    // its three routes and its links in the shell, and 34 glossary terms that
+    // no page wrote any more left with 3.7. The entry stood at 761.8 before.
     expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(762);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.

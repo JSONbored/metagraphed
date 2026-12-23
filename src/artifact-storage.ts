@@ -465,6 +465,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // Spec-version transition timeline (#4316/3.1), computed live from the blocks
   // store tier at /api/v1/runtime — never a file.
   /^runtime\.json$/,
+  // One runtime version, computed live at /api/v1/runtime/{spec_version} from
+  // the same store -- never a file.
+  /^runtime\/(?:\d+|\{spec_version\})\.json$/,
   /^blocks\/(?:\d+|0x[0-9a-fA-F]{64}|\{ref\})\.json$/,
   // Per-block extrinsics sub-resource (#1845): computed live from the extrinsics
   // store tier at /api/v1/blocks/{ref}/extrinsics — never written as a file.

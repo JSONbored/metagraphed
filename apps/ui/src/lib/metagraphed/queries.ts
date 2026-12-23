@@ -21,6 +21,7 @@ export * from "./queries/health";
 export * from "./queries/neurons";
 export * from "./queries/pools";
 export * from "./queries/registry";
+export * from "./queries/runtime";
 export * from "./queries/search";
 export * from "./queries/subnet-evidence";
 export * from "./queries/subnet-holders";

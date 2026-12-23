@@ -399,7 +399,13 @@ export function ExplorerPage() {
   const govColumns: DataTableColumn<GovernanceRow>[] = [
     { key: "at", label: "When", kind: "time", value: (row) => row.at },
     { key: "kind", label: "Kind", kind: "status", value: (row) => row.kind },
-    { key: "summary", label: "Change", kind: "text", value: (row) => row.summary },
+    {
+      key: "summary",
+      label: "Change",
+      kind: "link",
+      value: (row) => row.summary,
+      href: (row) => row.href,
+    },
     {
       key: "block",
       label: "Block",
@@ -921,7 +927,12 @@ export function ExplorerPage() {
         <AnalyticsSection
           id="governance"
           name="Governance"
-          question="What changed about how the chain runs."
+          question={
+            <>
+              What changed about how the chain runs.{" "}
+              <RouterLink href="/chain/runtime">See every runtime upgrade</RouterLink>
+            </>
+          }
           visualRef={governanceRef}
           controls={
             <FilterField label="Kind">

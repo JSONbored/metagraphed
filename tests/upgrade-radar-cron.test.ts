@@ -97,6 +97,39 @@ afterEach(() => {
 });
 
 describe("runUpgradeRadarScan", () => {
+  test("keeps the captured release links for the timeline, and a failed write costs nothing", async () => {
+    const { runUpgradeRadarScan } = await import("../workers/api.ts");
+    stubUpstreams(440, 440);
+    const recorded: unknown[] = [];
+    const store = {
+      stored: async () => [],
+      upgradeBlocks: async () => [],
+      write: async () => "written",
+      gzip: async () => null,
+      saveComparison: async () => {},
+      recordReleases: async (releases: unknown[]) => {
+        recorded.push(...releases);
+        throw new Error("refused");
+      },
+    };
+    const { env } = kvEnv();
+    const result = await runUpgradeRadarScan({
+      ...env,
+      RUNTIME_METADATA_STORE: store,
+    } as never);
+    assert.equal(result.ok, true);
+    assert.deepEqual(recorded, [
+      {
+        tag: "v440",
+        spec_version: 440,
+        name: "Runtime 440 (proposed)",
+        published_at: "2026-07-27T13:49:31Z",
+        url: "https://github.com/RaoFoundation/subtensor/releases/tag/v440",
+        prerelease: true,
+      },
+    ]);
+  });
+
   test("reports a new soak and marks the version as alerted", async () => {
     const { runUpgradeRadarScan } = await import("../workers/api.ts");
     stubUpstreams(439, 440);

@@ -156,6 +156,10 @@ describe("data-api's bundle boundary", () => {
     "generated/graphql/schema.ts",
     "workers/api.ts",
     "workers/chain-firehose-hub.ts",
+    "src/runtime-metadata.ts",
+    "src/runtime-metadata-sync.ts",
+    "src/chain-core-runtime-metadata.ts",
+    "schemas-src/routes/runtime-versions.ts",
   ]) {
     test(`does not bundle ${forbidden}`, () => {
       assert.ok(
@@ -640,11 +644,19 @@ describe("data-api's bundle boundary", () => {
     // and src/route-cost-weights.ts (+628), and the miner count in
     // src/emission-split.ts (+257). The builder, its reads and its handler stay
     // out, and are named above. The ceiling rises by the same 7,522.
+    // The runtime timeline (#14439): +3,774 source bytes, the route's
+    // declarations in src/contracts.ts (+1,799), schemas-src/route-queries.ts,
+    // src/artifact-storage.ts, workers/config.ts and schemas-src/shared.ts
+    // (+491), and the internal metadata route: its lookup in
+    // src/runtime-metadata-receiver.ts (+1,154, one new module) and its
+    // dispatch in workers/data-api.ts (+330). The receiver, its decoder and
+    // its store stay out, and are named above. The ceiling rises by the same
+    // 3,774.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_309_745,
+      firstParty < 5_313_519,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

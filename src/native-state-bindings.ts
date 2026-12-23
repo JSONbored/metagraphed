@@ -101,6 +101,8 @@ import { createPgSelfHealthStore } from "./pg-self-health.ts";
 import { createPgChainConcentrationStore } from "./pg-chain-concentration.ts";
 import { createPgChainCore } from "./chain-core-pg.ts";
 import { createPgRawCapture } from "./pg-raw-capture.ts";
+import { createPgRuntimeMetadataStore } from "./chain-core-runtime-metadata.ts";
+import { runtimeMetadataReceiver } from "./runtime-metadata-sync.ts";
 import { createPgRetentionStore } from "./pg-retention.ts";
 import { createPgArchiveCatalog } from "./archive-catalog-pg.ts";
 import { createPgWebhookStore } from "./webhook-store-pg.ts";
@@ -333,6 +335,10 @@ export function createNativeStateBindings(
     ),
     AXON_TRANSITION_STORE: createPgAxonTransition(app),
     CHAIN_CORE_STORE: createPgChainCore(chain),
+    // Each runtime's stored metadata and its comparison (migration 0149).
+    RUNTIME_METADATA_STORE: createPgRuntimeMetadataStore(chain),
+    // What decodes and compares a posted runtime, for the data role's route.
+    RUNTIME_METADATA_RECEIVER: runtimeMetadataReceiver,
     NATIVE_CHAIN_READ_STORE: Object.freeze({
       tables: chainViews.relations,
       store: chainViews.read,

@@ -4350,6 +4350,7 @@ describe("inverse contract coverage (dispatched ⊆ contracted)", () => {
         .replace("{uid}", "0")
         // A crowdloan id is a u32 (#8696) — numeric, same as {uid}.
         .replace("{crowdloan_id}", "0")
+        .replace("{spec_version}", "602")
         .replace("{hash}", `0x${"0".repeat(64)}`)
         .replace("{ref}", "0")
         .replace("{ss58}", "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM")

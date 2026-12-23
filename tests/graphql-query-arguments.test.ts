@@ -140,7 +140,8 @@ describe("checkQueryArguments", () => {
     // #14194 adds seventeen the same way, two arguments of the feed declared.
     // subnet_screener takes its route's filters, order and page.
     // subnet_emission_recipients takes netuid and window.
-    assert.equal(report.exact, 278);
+    // runtime_version takes the spec_version path argument.
+    assert.equal(report.exact, 279);
     assert.equal(report.skipped, 0);
   });
 

@@ -2773,6 +2773,7 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_network_activity", HARNESS_SERVES_NO_ROWS],
   ["get_rpc_usage", HARNESS_SERVES_NO_ROWS],
   ["get_runtime", HARNESS_SERVES_NO_ROWS],
+  ["get_runtime_upgrade", HARNESS_SERVES_NO_ROWS],
   ["get_sudo", HARNESS_SERVES_NO_ROWS],
   ["get_top_holders", HARNESS_SERVES_NO_ROWS],
   ["list_accounts", HARNESS_SERVES_NO_ROWS],

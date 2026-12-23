@@ -330,6 +330,15 @@ describe("blockFacts", () => {
 });
 
 describe("blockFactCells", () => {
+  it("lets the page draw the runtime spec, and nothing else", () => {
+    const cells = blockFactCells(
+      { block_number: 1, block_hash: "0x1", event_count: 5, spec_version: 448 } as Block,
+      fmt,
+      (value) => `[${value}]`,
+    );
+    expect(cells?.map((cell) => cell.value)).toEqual(["5", "[448]"]);
+  });
+
   it("turns two or three block readings into a ruled metric ledger", () => {
     expect(
       blockFactCells(

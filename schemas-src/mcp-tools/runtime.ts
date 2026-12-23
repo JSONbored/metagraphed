@@ -1,5 +1,6 @@
-// MCP tools `get_networks`, `get_runtime`.
-// Mirror GET /api/v1/networks, GET /api/v1/runtime.
+// MCP tools `get_networks`, `get_runtime`, `get_runtime_upgrade`.
+// Mirror GET /api/v1/networks, GET /api/v1/runtime and
+// GET /api/v1/runtime/{spec_version}.
 //
 // DERIVED FROM THE ROUTE, NOT COPIED (#9796). Each output schema below IS the
 // route's own ArtifactSchema, so a route field rename is a compile error here
@@ -12,7 +13,10 @@
 // now publishes.
 import { z } from "zod";
 import { NetworkCapabilitiesArtifactSchema } from "../routes/network-capabilities.ts";
-import { RuntimeVersionsArtifactSchema } from "../routes/runtime-versions.ts";
+import {
+  RuntimeVersionArtifactSchema,
+  RuntimeVersionsArtifactSchema,
+} from "../routes/runtime-versions.ts";
 
 export const GetRuntimeInputSchema = z.object({}).strict();
 export type GetRuntimeInput = z.infer<typeof GetRuntimeInputSchema>;
@@ -33,6 +37,18 @@ export type GetRuntimeInput = z.infer<typeof GetRuntimeInputSchema>;
 // guess presented as data. See src/upgrade-radar.ts.
 export const GetRuntimeOutputSchema = RuntimeVersionsArtifactSchema;
 export type GetRuntimeOutput = z.infer<typeof GetRuntimeOutputSchema>;
+
+export const GetRuntimeUpgradeInputSchema = z
+  .object({
+    spec_version: z
+      .int()
+      .min(0)
+      .max(999_999_999)
+      .describe("The runtime spec version.")
+      .meta({ examples: [602] }),
+  })
+  .strict();
+export const GetRuntimeUpgradeOutputSchema = RuntimeVersionArtifactSchema;
 
 // #8699: the per-network capability matrix, for agents planning cross-network
 // work. Mirrors the REST payload exactly.
