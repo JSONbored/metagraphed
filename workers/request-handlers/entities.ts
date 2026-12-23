@@ -327,7 +327,6 @@ import {
   dailyHistoryWindowCoverage,
 } from "../../src/neuron-history.ts";
 import {
-  INGESTED_EVENT_KINDS,
   DEFAULT_SUBNET_EVENT_SUMMARY_WINDOW,
   SUBNET_EVENT_SUMMARY_RECENT_LIMIT_DEFAULT,
   SUBNET_EVENT_SUMMARY_WINDOWS,
@@ -464,6 +463,7 @@ import {
 import { loadSudoFeed } from "../../src/root-calls.ts";
 import { loadAccountEventsColdTier } from "../../src/events-cold-tier.ts";
 import { answerSubnetEvents } from "../../src/subnet-events-answer.ts";
+import { eventKindRefusal } from "../../src/unindexed-event-kinds.ts";
 import {
   answerChainIdentityHistory,
   answerSubnetIdentityHistory,
@@ -6515,17 +6515,14 @@ export async function handleAccountEvents(
   // idx_account_events_coldkey (each leads block_number), so a bounded range
   // seeks rather than scans this public, ~60s-cached route.
   const kind = routeText(url, "kind");
-  // Reject an unknown ?kind= up front, validated against the FULL ingested set
-  // (not just INDEXED_EVENT_KINDS, which would wrongly reject Transfer/NetworkAdded
-  // etc.). A typo/nonexistent kind otherwise matches nothing and forces a full
+  // Reject up front a ?kind= this feed cannot answer for: an unknown one, or one
+  // whose events it does not index (src/unindexed-event-kinds.ts), which would
+  // read as an empty history. A typo/nonexistent kind otherwise matches nothing and forces a full
   // index walk on this public, ~60s-cached route — parity with handleSubnetEvents
   // (#2081).
-  if (kind != null && !INGESTED_EVENT_KINDS.includes(kind)) {
-    return analyticsQueryError({
-      parameter: "kind",
-      message: `"${kind}" is not a supported event kind. Supported: ${INGESTED_EVENT_KINDS.join(", ")}.`,
-    });
-  }
+  const refusal = eventKindRefusal(kind);
+  if (refusal)
+    return analyticsQueryError({ parameter: "kind", message: refusal });
   // #4909 D1 retirement: account_events' D1 write path is retired (#4772) and
   // the table is dropped in production, so a store query here would always miss.
   const page = resolvePage(url);
@@ -7272,16 +7269,13 @@ export async function handleSubnetEvents(
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
   const kind = routeText(url, "kind");
-  // Reject an unknown ?kind= up front, validated against the FULL ingested set
-  // (not just INDEXED_EVENT_KINDS, which would wrongly reject Transfer/NetworkAdded
-  // etc.). A typo/nonexistent kind otherwise matches nothing and forces a full
+  // Reject up front a ?kind= this feed cannot answer for: an unknown one, or one
+  // whose events it does not index (src/unindexed-event-kinds.ts), which would
+  // read as an empty history. A typo/nonexistent kind otherwise matches nothing and forces a full
   // index walk on this public, ~60s-cached route (#2081).
-  if (kind != null && !INGESTED_EVENT_KINDS.includes(kind)) {
-    return analyticsQueryError({
-      parameter: "kind",
-      message: `"${kind}" is not a supported event kind. Supported: ${INGESTED_EVENT_KINDS.join(", ")}.`,
-    });
-  }
+  const refusal = eventKindRefusal(kind);
+  if (refusal)
+    return analyticsQueryError({ parameter: "kind", message: refusal });
   // Optional block-height range filter, parity with the extrinsics, chain-events
   // and account-events feeds. A bounded range stays index-satisfiable, so it
   // seeks rather than scans this public, ~60s-cached route.

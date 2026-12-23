@@ -12,6 +12,7 @@ import { marketStoreDouble } from "./helpers/market-store-double.ts";
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
 import * as accountFeeds from "../src/indexed-account-feeds.ts";
+import * as eventKinds from "../src/unindexed-event-kinds.ts";
 import assert from "node:assert/strict";
 import { visibleInWindow } from "./helpers/scan-window.ts";
 import {
@@ -16666,6 +16667,11 @@ describe("MCP account tools (get_account + events + subnets)", () => {
                 }),
               ]
             : [];
+        // The feed refuses both kinds until the producer indexes them
+        // (src/unindexed-event-kinds.ts); this is the answer they get once it does.
+        const refusal = vi
+          .spyOn(eventKinds, "eventKindRefusal")
+          .mockReturnValue(null);
         const read = vi
           .spyOn(accountFeeds, "loadIndexedAccountFeedPage")
           .mockResolvedValue(rows);
@@ -16715,6 +16721,7 @@ describe("MCP account tools (get_account + events + subnets)", () => {
           assert.equal(read.mock.lastCall?.[2], 2);
         } finally {
           read.mockRestore();
+          refusal.mockRestore();
         }
       }
     }
@@ -19265,7 +19272,7 @@ describe("MCP parity tools — subnet history / events (store-backed)", () => {
   test("get_subnet_events accepts kind and echoes the limit with an empty feed", async () => {
     const res = await callTool("get_subnet_events", {
       netuid: 1,
-      kind: "WeightsSet",
+      kind: "StakeAdded",
       limit: 1,
     });
     const out = res.body.result.structuredContent;

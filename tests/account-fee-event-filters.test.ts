@@ -8,6 +8,7 @@ import { AccountEventsArtifactSchema } from "../schemas-src/routes/account-event
 import { SubnetEventsArtifactSchema } from "../schemas-src/routes/subnet-events.ts";
 import { handleRequest } from "../workers/api.ts";
 import * as feeds from "../src/indexed-account-feeds.ts";
+import * as eventKinds from "../src/unindexed-event-kinds.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
 import { parseJsonBody } from "./row-type.ts";
 
@@ -31,6 +32,11 @@ for (const kind of ["TransactionFeePaid", "TransactionFeePaidWithAlpha"]) {
               }),
             ]
           : [];
+      // The feed refuses both kinds until the producer indexes them
+      // (src/unindexed-event-kinds.ts); this is the answer they get once it does.
+      const refusal = vi
+        .spyOn(eventKinds, "eventKindRefusal")
+        .mockReturnValue(null);
       const read = vi
         .spyOn(feeds, "loadIndexedAccountFeedPage")
         .mockResolvedValue(rows);
@@ -92,6 +98,7 @@ for (const kind of ["TransactionFeePaid", "TransactionFeePaidWithAlpha"]) {
         assert.equal(read.mock.lastCall?.[2], 2);
       } finally {
         read.mockRestore();
+        refusal.mockRestore();
       }
     });
   }

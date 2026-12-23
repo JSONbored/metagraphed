@@ -757,7 +757,10 @@ import { runDegenerateOutputWatchdog } from "../src/degenerate-output-watchdog.t
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { runSubnetDeregistrationDailyLane } from "../src/subnet-deregistration-daily.ts";
 import { recoverDeregistrationClose } from "../src/subnet-deregistration-recovery.ts";
-import { runSubnetInsiderDailyLane } from "../src/insider-daily.ts";
+import {
+  insiderDailyFillDue,
+  runSubnetInsiderDailyLane,
+} from "../src/insider-daily.ts";
 import { resolveEmissionPipelineEconomics } from "../src/emission-pipeline-surface.ts";
 import { runTopHoldersStalenessWatchdog } from "../src/top-holders-staleness-watchdog.ts";
 import {
@@ -3814,7 +3817,16 @@ async function dispatchScheduled(
     // day derived from it would be a frozen one. Unbound, the rollup answers
     // `unavailable` rather than reading it.
     const native = selectedChainConcentrationStore(env) ?? undefined;
-    return rollupChainConcentration(null, { env, native });
+    // The insider day's rows ride this hourly tick once the daily pass is over:
+    // whatever a stopped or short pass left is read here. Two small reads when
+    // the day is whole. The lane reports its own verdict and never throws.
+    const [rollup] = await Promise.all([
+      rollupChainConcentration(null, { env, native }),
+      ...(insiderDailyFillDue(controller.scheduledTime)
+        ? [runSubnetInsiderDailyLane(env, { fill: true, signal: ctx.signal })]
+        : []),
+    ]);
+    return rollup;
   }
   if (cron === SUBNET_DEREGISTRATION_DAILY_CRON) {
     // #10296: one row per subnet per day of what the deregistration ranking is
@@ -3858,7 +3870,7 @@ async function dispatchScheduled(
             readArtifact: async () => null,
           }),
       }),
-      runSubnetInsiderDailyLane(env),
+      runSubnetInsiderDailyLane(env, { signal: ctx.signal }),
     ]);
     return deregistration;
   }

@@ -685,8 +685,10 @@ describe("createStateOwnerLinksStore", () => {
     assert.deepEqual(citeCall!.values, [
       ["11", "12", "14"],
       ["1000", "2000", "950"],
-      "finney",
-      "10",
+      // Each first block is an arm of its own, with its own recipients.
+      ...["finney", "1000", "10", ["11"]],
+      ...["finney", "2000", "10", ["12"]],
+      ...["finney", "950", "10", ["14"]],
       "finney",
     ]);
   });
