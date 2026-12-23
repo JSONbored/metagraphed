@@ -405,6 +405,7 @@ function replay(row: Row) {
     score: scored.score,
     band: scored.band,
     coverage: scored.coverage,
+    notices: scored.notices,
     values: Object.fromEntries(signals.map((s) => [s.id, s.value])),
   };
 }
@@ -486,6 +487,7 @@ export function buildChainInsiderScores(
         score: point.score,
         band: point.band,
         coverage: point.coverage,
+        notices: point.notices,
       };
     })
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.netuid - b.netuid);

@@ -33,7 +33,7 @@ export const InsiderSignalEvidenceSchema = z
     ),
   })
   .strict()
-  .describe("One owner-linked account behind a signal's value.");
+  .describe("One account behind a signal's value.");
 
 export const InsiderSignalFigureSchema = z
   .object({
@@ -42,7 +42,7 @@ export const InsiderSignalFigureSchema = z
       .number()
       .nullable()
       .describe("Signed where it is a net figure; null when unmeasured."),
-    unit: z.enum(["share", "alpha", "tao", "count"]),
+    unit: z.enum(["share", "alpha", "tao", "count", "block"]),
   })
   .strict()
   .describe("One supporting measurement beside a signal's value.");
@@ -84,11 +84,17 @@ export const InsiderSignalSchema = z
     evidence: z
       .array(InsiderSignalEvidenceSchema)
       .describe(
-        "The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20.",
+        "The accounts behind the value at the newest epoch, the largest part first; at most 20. Owner-linked, except for D4, D5 and D6, whose accounts need no link to the owner.",
       ),
     figures: z
       .array(InsiderSignalFigureSchema)
       .describe("Supporting measurements, each with its unit."),
+    detail: z
+      .string()
+      .nullable()
+      .describe(
+        "The measured facts behind the value in one sentence, where the signal states them; else null.",
+      ),
   })
   .strict()
   .describe("One measured insider signal.");

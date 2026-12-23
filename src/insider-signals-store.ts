@@ -27,6 +27,10 @@ export interface InsiderNeuron {
   /** u16 shares of the epoch's dividends and incentive. */
   dividends: number;
   incentive: number;
+  /** Whether this registration of the UID was first paid within the two
+   * epochs after it. Null when those epochs are not held, and for a UID paid
+   * nothing on the day. */
+  paid_on_arrival?: boolean | null;
 }
 
 /** One UTC day's last epoch. */
@@ -120,13 +124,28 @@ export interface InsiderOutflow {
   hub: boolean;
 }
 
-/** One successful admin call an owner-linked coldkey signed on the
- * subnet. */
+/** One successful admin call made on the subnet with its owner's authority:
+ * signed by an owner-linked coldkey, or an AdminUtils call of the subnet that
+ * did not come through Sudo. The runtime takes those from the owner alone, so
+ * one signed by a delegate ran through the owner's proxy or multisig. */
 export interface InsiderAdminAction {
   block_number: number;
   extrinsic_index: number;
   signer: string;
   call: string;
+}
+
+/** One change of a parameter that prices or limits entry, with the owner's
+ * call that made it. */
+export interface InsiderEntryChange {
+  /** The call's block, not the later pass that first read the new value. */
+  block_number: number;
+  extrinsic_index: number;
+  /** The runtime's parameter name: min_burn, burn_half_life, ... */
+  param: string;
+  /** Raw runtime values. */
+  before: number;
+  after: number;
 }
 
 /** The subnet's emission split, each recipient's parts as a float. */
@@ -181,6 +200,9 @@ export interface InsiderLeversRead {
   outflows_capped: boolean;
   /** Null when the relation derivation is not covered. */
   actions: InsiderAdminAction[] | null;
+  /** The entry parameters the owner changed in the lever window, newest
+   * first. Null when the calls or the hyperparameters are not observed. */
+  entry_changes: InsiderEntryChange[] | null;
   /** The current split and the one held a lever window ago; null when not
    * captured. */
   split: InsiderSplit | null;
@@ -205,6 +227,8 @@ export const INSIDER_EXIT_DAYS = 7;
 export const INSIDER_LEVER_DAYS = 90;
 export const INSIDER_LEVER_WINDOW_BLOCKS =
   INSIDER_LEVER_DAYS * INSIDER_BLOCKS_PER_DAY;
+/** The most parameter changes one read takes, newest first. */
+export const INSIDER_ENTRY_CHANGE_CAP = 500;
 /** The lock and outflow window, in days. */
 export const INSIDER_LOCK_DAYS = 30;
 export const INSIDER_LOCK_WINDOW_BLOCKS =

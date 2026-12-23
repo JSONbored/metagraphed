@@ -1,4 +1,4 @@
-// GET /api/v1/subnets/{netuid}/insider-score: method `insider-v1`'s
+// GET /api/v1/subnets/{netuid}/insider-score: method `insider-v2`'s
 // weighting of the measured insider signals into one score per subnet, with
 // every factor's value, weight, anchors and points so the score can be
 // recomputed or reweighted. Modeled from src/insider-score.ts's builder.
@@ -8,6 +8,16 @@
 // less than 70% of the method's weight is measured.
 import { z } from "zod";
 import { INSIDER_SIGNAL_GROUPS } from "./subnet-insider-signals.ts";
+
+/** The method in force. Each stored day is replayed under it. */
+export const INSIDER_SCORE_METHOD = "insider-v2";
+
+/** Facts stated beside the band, shared with the history and the ranking. */
+export const InsiderScoreNoticesSchema = z
+  .array(z.string())
+  .describe(
+    "Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.",
+  );
 
 /** The score's band, shared with the history and the chain ranking. */
 export const InsiderScoreBandSchema = z
@@ -47,6 +57,12 @@ export const InsiderScoreFactorSchema = z
       .describe(
         "The value interpolated between the anchors; null when unmeasured.",
       ),
+    detail: z
+      .string()
+      .nullable()
+      .describe(
+        "The measured facts behind the value in one sentence, where the signal states them; else null.",
+      ),
   })
   .strict()
   .describe("One scored signal of the method.");
@@ -55,7 +71,7 @@ export const SubnetInsiderScoreArtifactSchema = z
   .object({
     schema_version: z.int(),
     netuid: z.int().min(0),
-    method: z.literal("insider-v1"),
+    method: z.literal(INSIDER_SCORE_METHOD),
     observed_block: z.int().min(0).nullable(),
     captured_at: z.string().nullable(),
     subnet_age_days: z.int().min(0).nullable(),
@@ -79,10 +95,11 @@ export const SubnetInsiderScoreArtifactSchema = z
       .nullable()
       .describe("The share of the method's weight that is measured."),
     withheld_reason: z.string().nullable(),
+    notices: InsiderScoreNoticesSchema,
     factors: z.array(InsiderScoreFactorSchema),
     cannot_see: z.array(z.string()),
   })
   .strict()
   .describe(
-    "A subnet's insider score under method insider-v1, with every factor behind it.",
+    "A subnet's insider score under method insider-v2, with every factor behind it.",
   );

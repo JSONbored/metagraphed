@@ -4404,7 +4404,7 @@ export async function handleSubnetTimeline(
   return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
-// GET /api/v1/subnets/{netuid}/insider-score: method insider-v1's weighting of
+// GET /api/v1/subnets/{netuid}/insider-score: method insider-v2's weighting of
 // the subnet's insider signals into one score, with every factor. No store
 // bound, a failed read, or unobserved families is the same schema-stable
 // decline -- score null with its reason -- marked as a tier fallback.

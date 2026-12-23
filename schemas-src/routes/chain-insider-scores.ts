@@ -3,7 +3,11 @@
 // src/insider-daily.ts's buildChainInsiderScores().
 import { z } from "zod";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
-import { InsiderScoreBandSchema } from "./subnet-insider-score.ts";
+import {
+  INSIDER_SCORE_METHOD,
+  InsiderScoreBandSchema,
+  InsiderScoreNoticesSchema,
+} from "./subnet-insider-score.ts";
 
 export const ChainInsiderScoreEntrySchema = z
   .object({
@@ -25,13 +29,14 @@ export const ChainInsiderScoreEntrySchema = z
       .min(0)
       .max(1)
       .describe("The share of the method's weight measured."),
+    notices: InsiderScoreNoticesSchema,
   })
   .strict();
 
 export const ChainInsiderScoresArtifactSchema = z
   .object({
     schema_version: z.int(),
-    method: z.literal("insider-v1"),
+    method: z.literal(INSIDER_SCORE_METHOD),
     day: z
       .string()
       .nullable()

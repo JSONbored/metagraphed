@@ -31,6 +31,11 @@ import {
   type InsiderSplit,
 } from "./insider-signals-store.ts";
 import { burnOwner, isBurnUid, type BurnOwner } from "./burn-uids.ts";
+import {
+  easesEntry,
+  INSIDER_BURST_ACCOUNTS,
+  preparedEntry,
+} from "./insider-entry.ts";
 
 type Row = Record<string, unknown>;
 
@@ -47,7 +52,7 @@ export interface InsiderSignalEvidence {
 export interface InsiderSignalFigure {
   key: string;
   value: number | null;
-  unit: "share" | "alpha" | "tao" | "count";
+  unit: "share" | "alpha" | "tao" | "count" | "block";
 }
 
 export interface InsiderSignal {
@@ -72,10 +77,14 @@ export interface InsiderSignal {
   evidence: InsiderSignalEvidence[];
   /** Supporting measurements, each with its unit. */
   figures: InsiderSignalFigure[];
+  /** The measured facts behind the value in one sentence, or null. */
+  detail: string | null;
 }
 
 /** The most evidence rows one signal lists. */
 const EVIDENCE_CAP = 20;
+/** The eased entry changes D6 writes out; the rest are counted. */
+const EASED_NAMED = 3;
 /** D3's lift when owner-linked validators weight owner-linked UIDs and
  * nobody else does: a finite ceiling, never Infinity in JSON. */
 export const INSIDER_LIFT_CAP = 10;
@@ -176,7 +185,7 @@ function setters(read: InsiderSignalsRead) {
 }
 
 type Defaulted =
-  "current" | "missing" | "evidence" | "figures" | "display_only";
+  "current" | "missing" | "evidence" | "figures" | "display_only" | "detail";
 
 function signal(
   fields: Omit<InsiderSignal, Defaulted> &
@@ -188,6 +197,7 @@ function signal(
     missing: null,
     evidence: [],
     figures: [],
+    detail: null,
     ...fields,
   };
 }
@@ -203,17 +213,22 @@ const BASIS = {
   E1: "The owner-linked coldkeys' alpha unstaked from the subnet over 7 days, less alpha they staked and less the emission their UIDs earned, over their alpha at the window's start (now plus that net); 0 when they unstaked no more than they were paid.",
   E2: "Lock events over 30 days: an owner-linked lock that began decaying, and owner-linked locked alpha shrinking by a tenth or more; each counts one.",
   E3: "TAO the owner-linked coldkeys sent accounts outside the set over 30 days; shown, never scored.",
-  E4: "Owner-linked admin calls on the subnet in 90 days that fall within a day's blocks of an owner-linked unstake; shown, never scored.",
-  G1: "Owner-linked admin calls in 90 days that set registration, burn, immunity, UID-limit or commit-reveal parameters within 7 days after an owner-linked account registered a UID.",
+  E5: "The owner's admin calls on the subnet in 90 days, made directly or through its proxy or multisig, that fall within a day's blocks of an owner-linked unstake; shown, never scored.",
+  G4: "The owner's admin calls in 90 days, made directly or through its proxy or multisig, that set registration, burn, immunity, UID-limit or commit-reveal parameters within 7 days after an owner-linked account registered a UID.",
   G2: "The owner's cut of the emission split, plus the validator part times the owner-linked dividend share and the miner part times the owner-linked share of miner incentive, at the newest epoch.",
   G3: "Dividends kept by burn UIDs (owner-key UIDs holding a validator permit) over every UID's dividends, summed over the days; the burned fraction's mean, spread and toggles are figures.",
   O1: "Changes of the subnet's owner keys (SubnetOwner or SubnetOwnerHotkey), and coldkey-swap events naming the owner account, in 90 days.",
   D4: `The newest epoch: incentive of the largest group of miner coldkeys sharing a first funder (one paying fewer than ${FUNDING_HUB_RECIPIENTS} accounts in 30 days; otherwise each account alone) over every miner's incentive, burn UIDs excluded.`,
+  D5: "Each day's last epoch: incentive of the UIDs whose current registration was first paid within the two epochs after it, over every miner's incentive, burn UIDs excluded, summed over the days. Shown, never scored: a subnet that pays for service pays a new miner at once, and one that judges a contest over days does not, and the chain does not say which a subnet is.",
+  D6: `The owner's calls in 90 days that made registering cheaper or easier, each followed within a day's blocks by ${INSIDER_BURST_ACCOUNTS} or more accounts sharing a first funder (as in D4) registering UIDs: that group's miner incentive over every miner's, burn UIDs excluded, in the days' last epochs after its last registration there. The largest such share; 0 when no such group registered.`,
 } as const;
 
 const NO_WEIGHTS = "The weights family is not observed yet.";
 const NO_FUNDERS = "The chain core's account events are not covered yet.";
 const NO_RELATIONS = "The relation derivation does not cover the chain yet.";
+
+/** A share as a percentage, one decimal at most. */
+const percent = (share: number) => `${Math.round(share * 1000) / 10}%`;
 
 /** Owner-callable admin calls that set who can enter the subnet and how
  * long a UID is protected. */
@@ -222,6 +237,8 @@ const ENTRY_CALLS = new Set([
   "sudo_set_network_pow_registration_allowed",
   "sudo_set_min_burn",
   "sudo_set_max_burn",
+  "sudo_set_burn_half_life",
+  "sudo_set_burn_increase_mult",
   "sudo_set_immunity_period",
   "sudo_set_max_allowed_uids",
   "sudo_set_owner_immune_neuron_limit",
@@ -322,11 +339,12 @@ function controlSignals(
   return [c1, c2, c3];
 }
 
-/** D1-D4: how much of what the subnet pays its miners reaches the
- * owner-linked set, and how it got there. */
+/** D1-D6: how much of what the subnet pays its miners reaches the
+ * owner-linked set or one group of accounts, and how it got there. */
 function selfDealingSignals(
   set: LinkedSet,
   read: InsiderSignalsRead,
+  levers: InsiderLeversRead,
 ): InsiderSignal[] {
   const days = read.days.length;
   const burn = (n: InsiderNeuron) => isBurnUid(n, set.owner);
@@ -477,6 +495,16 @@ function selfDealingSignals(
     });
   }
 
+  /** The account that first funded this one, or null where none groups it: a
+   * hub's payment groups nobody. */
+  const funderOf = (coldkey: string) => {
+    const first = funders?.get(coldkey);
+    return first?.funder != null &&
+      (first.funder_recipients ?? 0) < FUNDING_HUB_RECIPIENTS
+      ? first.funder
+      : null;
+  };
+
   // D4: the largest group of miners one funder paid first, by incentive.
   let d4: InsiderSignal;
   if (funders === null)
@@ -495,13 +523,9 @@ function selfDealingSignals(
     const whole = miners.reduce((sum, n) => sum + paid(n), 0);
     const clusters = new Map<string, InsiderNeuron[]>();
     for (const miner of miners) {
-      const first = funders.get(miner.coldkey);
-      // A hub's payment groups nobody, so its recipients stand alone.
+      const funder = funderOf(miner.coldkey);
       const key =
-        first?.funder != null &&
-        (first.funder_recipients ?? 0) < FUNDING_HUB_RECIPIENTS
-          ? `funder:${first.funder}`
-          : `coldkey:${miner.coldkey}`;
+        funder === null ? `coldkey:${miner.coldkey}` : `funder:${funder}`;
       clusters.set(key, [...(clusters.get(key) ?? []), miner]);
     }
     const sum = (list: InsiderNeuron[]) =>
@@ -510,6 +534,8 @@ function selfDealingSignals(
       (a, b) => sum(b) - sum(a) || a[0]!.uid - b[0]!.uid,
     )[0];
     const value = largest ? ratio(sum(largest), whole) : null;
+    const accounts = new Set(largest?.map((n) => n.coldkey)).size;
+    const funder = largest ? funderOf(largest[0]!.coldkey) : null;
     d4 = signal({
       id: "D4",
       group: "self-dealing",
@@ -529,12 +555,169 @@ function selfDealingSignals(
         }))
         .sort((a, b) => b.share - a.share || a.uid - b.uid)
         .slice(0, EVIDENCE_CAP),
+      figures: [
+        { key: "group_accounts", value: accounts, unit: "count" },
+        { key: "paid_uids", value: miners.length, unit: "count" },
+      ],
+      detail:
+        value === null
+          ? null
+          : accounts === 1
+            ? `At block ${read.block_number}, one account holds ${percent(value)} of miner incentive.`
+            : `At block ${read.block_number}, ${accounts} accounts first funded by ${funder} hold ${percent(value)} of miner incentive.`,
     });
   }
-  return [d1, d2, d3, d4];
+  return [
+    d1,
+    d2,
+    d3,
+    d4,
+    arrivalSignal(read, paid),
+    preparedEntrySignal(read, levers, funders === null, funderOf, paid),
+  ];
 }
 
-/** E1-E4: how the owner-linked set leaves the subnet. */
+/** D5: how much of the pay went to UIDs paid as soon as they registered. */
+function arrivalSignal(
+  read: InsiderSignalsRead,
+  paid: (neuron: InsiderNeuron) => number,
+): InsiderSignal {
+  let whole = 0;
+  let arrived = 0;
+  let unknown = 0;
+  for (const day of read.days)
+    for (const neuron of day.neurons) {
+      whole += paid(neuron);
+      if (neuron.paid_on_arrival === true) arrived += paid(neuron);
+      else if (neuron.paid_on_arrival !== false) unknown += paid(neuron);
+    }
+  const newest = (read.days[0]?.neurons ?? []).filter((n) => paid(n) > 0);
+  const newestWhole = newest.reduce((sum, n) => sum + paid(n), 0);
+  const onArrival = newest.filter((n) => n.paid_on_arrival === true);
+  const value = unknown < whole ? ratio(arrived, whole) : null;
+  return signal({
+    id: "D5",
+    group: "self-dealing",
+    label: "Miner incentive paid to UIDs on arrival",
+    value,
+    unit: "share",
+    display_only: true,
+    current: ratio(
+      onArrival.reduce((sum, n) => sum + paid(n), 0),
+      newestWhole,
+    ),
+    window_days: read.days.length,
+    basis: BASIS.D5,
+    missing:
+      value !== null
+        ? null
+        : whole > 0
+          ? "The epochs after these UIDs registered are not held."
+          : "No incentive was paid outside burn UIDs.",
+    evidence: onArrival
+      .map((n) => ({
+        coldkey: n.coldkey,
+        hotkey: n.hotkey,
+        uid: n.uid,
+        share: paid(n) / newestWhole,
+      }))
+      .sort((a, b) => b.share - a.share || a.uid - b.uid)
+      .slice(0, EVIDENCE_CAP),
+    // What the value leaves out: it is a floor where this is above 0.
+    figures: [
+      {
+        key: "arrival_unknown_share",
+        value: ratio(unknown, whole),
+        unit: "share",
+      },
+      { key: "paid_uids", value: newest.length, unit: "count" },
+    ],
+  });
+}
+
+/** D6: an eased entry, one funded group registering within a day, and that
+ * group's share of the pay since. */
+function preparedEntrySignal(
+  read: InsiderSignalsRead,
+  levers: InsiderLeversRead,
+  noFunders: boolean,
+  funderOf: (coldkey: string) => string | null,
+  paid: (neuron: InsiderNeuron) => number,
+): InsiderSignal {
+  const fields = {
+    id: "D6",
+    group: "self-dealing",
+    label: "Pay to one group that registered after entry was eased",
+    unit: "share",
+    window_days: INSIDER_LEVER_DAYS,
+    basis: BASIS.D6,
+  } as const;
+  const changes = levers.entry_changes;
+  if (noFunders || changes === null)
+    return signal({
+      ...fields,
+      value: null,
+      missing: noFunders
+        ? NO_FUNDERS
+        : "The owner's calls or the subnet's hyperparameters are not observed yet.",
+    });
+  const eased = {
+    key: "eased_entry_changes",
+    value: changes.filter(easesEntry).length,
+    unit: "count",
+  } as const;
+  const found = preparedEntry(read, changes, funderOf, paid);
+  if (!found) return signal({ ...fields, value: 0, figures: [eased] });
+  const newest = read.days[0]!.neurons.reduce((sum, n) => sum + paid(n), 0);
+  const named = found.changes
+    .slice(0, EASED_NAMED)
+    .map(
+      (change) =>
+        `at block ${change.block_number} changed ${change.param} from ${change.before} to ${change.after}`,
+    )
+    .join(", ");
+  const unnamed = found.changes.length - EASED_NAMED;
+  return signal({
+    ...fields,
+    value: found.share,
+    current: ratio(
+      found.neurons.reduce((sum, n) => sum + paid(n), 0),
+      newest,
+    ),
+    evidence: found.neurons
+      .map((n) => ({
+        coldkey: n.coldkey,
+        hotkey: n.hotkey,
+        uid: n.uid,
+        share: paid(n) / newest,
+      }))
+      .sort((a, b) => b.share - a.share || a.uid - b.uid)
+      .slice(0, EVIDENCE_CAP),
+    figures: [
+      eased,
+      {
+        key: "entry_change_block",
+        value: found.changes[0]!.block_number,
+        unit: "block",
+      },
+      {
+        key: "first_registration_block",
+        value: found.first_block,
+        unit: "block",
+      },
+      {
+        key: "last_registration_block",
+        value: found.last_block,
+        unit: "block",
+      },
+      { key: "group_accounts", value: found.accounts.length, unit: "count" },
+      { key: "group_uids", value: found.slots, unit: "count" },
+    ],
+    detail: `The owner's calls ${named}${unnamed > 0 ? `, and ${unnamed} more eased entry too` : ""} (raw values). In blocks ${found.first_block} to ${found.last_block}, ${found.accounts.length} accounts first funded by ${funderOf(found.accounts[0]!)} registered ${found.slots} UIDs. Accounts with that first funder hold ${percent(found.share)} of the miner incentive read since.`,
+  });
+}
+
+/** E1-E3 and E5: how the owner-linked set leaves the subnet. */
 function exitSignals(
   set: LinkedSet,
   read: InsiderSignalsRead,
@@ -713,18 +896,19 @@ function exitSignals(
           ],
   });
 
-  // E4: admin calls near an unstake, shown only.
-  let e4: InsiderSignal;
+  // E5: admin calls near an unstake, shown only. E4 counted only the calls an
+  // owner-linked account signed itself, so it missed an owner's proxy.
+  let e5: InsiderSignal;
   if (levers.actions === null || levers.stake_days === null)
-    e4 = signal({
-      id: "E4",
+    e5 = signal({
+      id: "E5",
       group: "exit",
-      label: "Owner-linked admin calls near an unstake",
+      label: "Owner admin calls near an unstake",
       value: null,
       unit: "count",
       display_only: true,
       window_days: INSIDER_LEVER_DAYS,
-      basis: BASIS.E4,
+      basis: BASIS.E5,
       missing:
         levers.actions === null
           ? NO_RELATIONS
@@ -741,41 +925,42 @@ function exitSignals(
           action.block_number <= row.last_block + INSIDER_BLOCKS_PER_DAY,
       ),
     );
-    e4 = signal({
-      id: "E4",
+    e5 = signal({
+      id: "E5",
       group: "exit",
-      label: "Owner-linked admin calls near an unstake",
+      label: "Owner admin calls near an unstake",
       value: near.length,
       unit: "count",
       display_only: true,
       window_days: INSIDER_LEVER_DAYS,
-      basis: BASIS.E4,
+      basis: BASIS.E5,
       figures: [
         { key: "admin_calls", value: levers.actions.length, unit: "count" },
         { key: "unstake_days", value: unstakes.length, unit: "count" },
       ],
     });
   }
-  return [e1, e2, e3, e4];
+  return [e1, e2, e3, e5];
 }
 
-/** G1-G3 and O1: the levers the owner pulls, and who owns the subnet. */
+/** G2-G4 and O1: the levers the owner pulls, and who owns the subnet. */
 function leverSignals(
   set: LinkedSet,
   read: InsiderSignalsRead,
   levers: InsiderLeversRead,
 ): InsiderSignal[] {
-  // G1: entry changes soon after the set registered.
-  let g1: InsiderSignal;
+  // G4: entry changes soon after the set registered. G1 counted only the calls
+  // an owner-linked account signed itself, so it missed an owner's proxy.
+  let g4: InsiderSignal;
   if (levers.actions === null)
-    g1 = signal({
-      id: "G1",
+    g4 = signal({
+      id: "G4",
       group: "levers",
-      label: "Owner-linked entry changes after own registrations",
+      label: "Owner entry changes after own registrations",
       value: null,
       unit: "count",
       window_days: INSIDER_LEVER_DAYS,
-      basis: BASIS.G1,
+      basis: BASIS.G4,
       missing: NO_RELATIONS,
     });
   else {
@@ -790,14 +975,14 @@ function leverSignals(
           row.block_number >= action.block_number - 7 * INSIDER_BLOCKS_PER_DAY,
       ),
     );
-    g1 = signal({
-      id: "G1",
+    g4 = signal({
+      id: "G4",
       group: "levers",
-      label: "Owner-linked entry changes after own registrations",
+      label: "Owner entry changes after own registrations",
       value: flagged.length,
       unit: "count",
       window_days: INSIDER_LEVER_DAYS,
-      basis: BASIS.G1,
+      basis: BASIS.G4,
       figures: [{ key: "entry_changes", value: entry.length, unit: "count" }],
     });
   }
@@ -905,7 +1090,7 @@ function leverSignals(
     basis: BASIS.O1,
     missing: levers.owner_events === null ? NO_RELATIONS : null,
   });
-  return [g1, g2, g3, o1];
+  return [g2, g3, g4, o1];
 }
 
 /** Every signal over the three reads, in the method's order. */
@@ -917,7 +1102,7 @@ export function insiderSignals(
   const set = linkedSet(links);
   return [
     ...controlSignals(set, read),
-    ...selfDealingSignals(set, read),
+    ...selfDealingSignals(set, read, levers),
     ...exitSignals(set, read, levers),
     ...leverSignals(set, read, levers),
   ];
@@ -945,7 +1130,9 @@ export const INSIDER_SIGNALS_CANNOT_SEE: readonly string[] = [
   "Mechanisms other than mechanism 0 are not read.",
   "Emission is credited to a UID's holder at the newest epoch, and alpha moved to another subnet or transferred to another account is not counted as unstaked.",
   "Whether the owner turned off the owner cut's auto-lock, a lease, and a rival's lock conviction are not read.",
-  "An admin call's direction (raising or lowering a parameter) is not read; G1 counts the calls.",
+  "G4 counts calls and does not read their direction; D6 reads the direction of the burn and registration parameters alone.",
+  "Whether a subnet pays for service or judges a contest is not on the chain, so D5 is shown and never scored.",
+  "A shared first funder is one transfer on the chain. It does not say that one party controls the accounts, and D6's order of blocks does not say why the entry was changed or that its owner knew the accounts.",
 ];
 
 export interface InsiderSignalsReads {

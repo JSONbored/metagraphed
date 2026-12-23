@@ -8,7 +8,11 @@
 import { z } from "zod";
 import { ObservedHistoryWindowFields } from "../shared.ts";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
-import { InsiderScoreBandSchema } from "./subnet-insider-score.ts";
+import {
+  INSIDER_SCORE_METHOD,
+  InsiderScoreBandSchema,
+  InsiderScoreNoticesSchema,
+} from "./subnet-insider-score.ts";
 
 export const InsiderScoreHistoryPointSchema = z
   .object({
@@ -41,6 +45,7 @@ export const InsiderScoreHistoryPointSchema = z
       .min(0)
       .max(1)
       .describe("The share of the method's weight measured that day."),
+    notices: InsiderScoreNoticesSchema,
     values: z
       .record(z.string(), z.number().nullable())
       .describe(
@@ -53,7 +58,7 @@ export const SubnetInsiderScoreHistoryArtifactSchema = z
   .object({
     schema_version: z.int(),
     netuid: z.int().min(0).max(65535),
-    method: z.literal("insider-v1"),
+    method: z.literal(INSIDER_SCORE_METHOD),
     window: z.string().nullable(),
     point_count: z
       .int()

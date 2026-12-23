@@ -393,6 +393,9 @@ export const subnetInsiderScoreQuery = (netuid: number) =>
           coverage: firstFiniteNumber(d.coverage) ?? null,
           withheld_reason: coerceString(d.withheld_reason) ?? null,
           young: booleanValue(d.young) ?? false,
+          notices: (Array.isArray(d.notices) ? d.notices : []).filter(
+            (notice): notice is string => typeof notice === "string",
+          ),
           factors: (Array.isArray(d.factors) ? d.factors : []).flatMap((raw) => {
             const f = isRecord(raw) ? raw : {};
             return [
@@ -405,6 +408,7 @@ export const subnetInsiderScoreQuery = (netuid: number) =>
                 low: firstFiniteNumber(f.low) ?? null,
                 high: firstFiniteNumber(f.high) ?? null,
                 points: firstFiniteNumber(f.points) ?? null,
+                detail: coerceString(f.detail) ?? null,
               },
             ];
           }),

@@ -88,7 +88,7 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Idle Stake](/docs/api-reference/subnets/subnet-idle-stake) — `GET /api/v1/subnets/{netuid}/idle-stake`\
   The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot.
 - [Subnet Insider Score](/docs/api-reference/subnets/subnet-insider-score) — `GET /api/v1/subnets/{netuid}/insider-score`\
-  Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors.
+  Fetch a subnet's insider score under method insider-v2: the measured insider signals weighted into one number from 0 to 100 -- control 27 (C1 11, C2 9, C3 7), self-dealing 40 (D1 11, D2 6, D3 5, D4 8, D6 10), exit 21 (E1 15, E2 6), levers 8 (G2 2, G3 2, G4 4) and ownership 4 (O1) -- each signal scoring 0 to 1 linearly between two published anchors.
 - [Subnet Insider Score History](/docs/api-reference/subnets/subnet-insider-score-history) — `GET /api/v1/subnets/{netuid}/insider-score/history`\
   Fetch a subnet's insider score by day.
 - [Subnet Insider Signals](/docs/api-reference/subnets/subnet-insider-signals) — `GET /api/v1/subnets/{netuid}/insider-signals`\

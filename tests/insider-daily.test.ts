@@ -126,6 +126,7 @@ const LEVERS: InsiderLeversRead = {
   outflows: null,
   outflows_capped: false,
   actions: null,
+  entry_changes: null,
   split: null,
   split_before: null,
   burned_fractions: [],
@@ -149,11 +150,12 @@ const MEASURED: Record<string, number> = {
   D2: 0.1,
   D3: 5,
   D4: 0.5,
+  D6: 0.475,
   E1: 0.3,
   E2: 1,
-  G1: 3,
   G2: 0.18,
   G3: 0.4,
+  G4: 3,
   O1: 0,
 };
 const stored = (values: Record<string, number | null>) =>
@@ -317,7 +319,7 @@ describe("the lane", () => {
     ).rows;
     assert.equal(Number(row!.subnet_age_days), 138);
     const point = buildInsiderScoreHistory([row!], 1).points[0]!;
-    assert.equal(point.coverage, 0.34);
+    assert.equal(point.coverage, 0.31);
     assert.equal(point.score, null);
     assert.equal(point.values.C1, 1);
   });
@@ -550,6 +552,34 @@ describe("the score replayed from stored values", () => {
     SubnetInsiderScoreHistoryArtifactSchema.parse(data);
   });
 
+  test("a day stored before v2 keeps its measured score and says how much was measured", () => {
+    const earlier = Object.fromEntries(
+      Object.entries(MEASURED).filter(([id]) => id !== "D6" && id !== "G4"),
+    );
+    const data = buildInsiderScoreHistory(
+      [dayRow(114, DAY, 1, { ...earlier, G1: 0, D4: 1 })],
+      114,
+    );
+    const [point] = data.points;
+    assert.ok(Math.abs(point!.coverage - 0.86) < 1e-9);
+    // Its concentration is stated on replay, and in the ranking.
+    assert.deepEqual(point!.notices, [
+      "One miner account, or accounts sharing one first funder, hold 100% of the miner incentive (D4).",
+    ]);
+    const ranked = buildChainInsiderScores([
+      dayRow(114, DAY, 1, { ...earlier, D4: 1 }),
+      dayRow(3, DAY, 1, { ...earlier, D4: 0.33 }),
+    ]);
+    assert.deepEqual(
+      ranked.subnets.map((s) => [s.netuid, s.notices.length]),
+      [
+        [114, 1],
+        [3, 0],
+      ],
+    );
+    ChainInsiderScoresArtifactSchema.parse(ranked);
+  });
+
   test("the chain ranking puts the highest first and the withheld last", () => {
     const data = buildChainInsiderScores([
       dayRow(3, DAY, 1, { C1: 0.5 }),
@@ -733,6 +763,6 @@ describe("the routes and MCP tools", () => {
       })
     ).structuredContent as Row;
     assert.equal(history.window, "365d");
-    assert.equal(history.method, "insider-v1");
+    assert.equal(history.method, "insider-v2");
   });
 });
