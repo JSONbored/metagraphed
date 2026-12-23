@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createServer, request as httpRequest } from "node:http";
+import { Agent, createServer, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, test, vi } from "vitest";
 import type { NativeApiProcess } from "../src/native-api-process.ts";
@@ -230,6 +230,49 @@ describe("native HTTP boundary", () => {
     assert.equal(server.close(), first);
     await first;
     assert.equal(closed(), 1);
+  });
+
+  test("a connection still in use when the listener closes ends with its next answer", async () => {
+    let started!: () => void;
+    let release!: () => void;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const { server, url } = await listen(async (request) => {
+      if (new URL(request.url).pathname === "/slow") {
+        started();
+        await released;
+      }
+      return new Response("ok");
+    });
+    // A proxy's one pooled connection, never idle for long.
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    const get = (path: string) =>
+      new Promise<{ reused: boolean; connection: string | undefined }>(
+        (resolve, reject) => {
+          const request = httpRequest(`${url}${path}`, { agent }, (response) =>
+            response.resume().once("end", () =>
+              resolve({
+                reused: request.reusedSocket,
+                connection: response.headers.connection,
+              }),
+            ),
+          );
+          request.once("error", reject).end();
+        },
+      );
+    try {
+      const slow = get("/slow");
+      await running;
+      const closing = server.close();
+      const next = get("/next");
+      release();
+      assert.equal((await slow).connection, "keep-alive");
+      assert.deepEqual(await next, { reused: true, connection: "close" });
+      await closing;
+      await assert.rejects(get("/refused"), /ECONNREFUSED/);
+    } finally {
+      agent.destroy();
+    }
   });
 
   test("refuses incomplete listener configuration and unready composition", async () => {
