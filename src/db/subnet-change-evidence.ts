@@ -61,18 +61,6 @@ const EXACT_ARM =
   "SELECT kind FROM event_kinds WHERE pallet = 'SubtensorModule' AND name IN " +
   "('ColdkeySwapped','SubnetOwnerChanged','SubnetOwnerHotkeySet','SymbolUpdated')))";
 
-/** (the blocks, then a block an arm) */
-const exactSql = (read: readonly number[]) =>
-  "SELECT w.seen::text, w.seen::text AS block, e.event_index, e.extrinsic_index, " +
-  "k.name AS method, e.args, " +
-  "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS ms " +
-  "FROM unnest(?::bigint[]) AS w(seen) " +
-  "JOIN coverage c ON c.network_id = 'finney' AND c.family = 'events' " +
-  "AND c.complete_from <= w.seen AND c.complete_through >= w.seen " +
-  "JOIN blocks b ON b.network_id = 'finney' AND b.block_number = w.seen " +
-  `LEFT JOIN (${armsOf(read, EXACT_ARM)}) e ON e.block_number = w.seen ` +
-  "LEFT JOIN event_kinds k ON k.kind = e.kind";
-
 type Args = Record<string, unknown>;
 
 // NetUid is a transparent newtype. SubnetIdentitySet and NetworkRemoved
@@ -234,7 +222,18 @@ export async function confirmSubnetChanges(
     .filter((block) => !held.has(block));
   for (const blocks of armReads(unread)) {
     const rows = await chain
-      .query<Evidence>(exactSql(blocks), [blocks.map(String), ...blocks])
+      .query<Evidence>(
+        "SELECT w.seen::text, w.seen::text AS block, e.event_index, e.extrinsic_index, " +
+          "k.name AS method, e.args, " +
+          "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS ms " +
+          "FROM unnest(?::bigint[]) AS w(seen) " +
+          "JOIN coverage c ON c.network_id = 'finney' AND c.family = 'events' " +
+          "AND c.complete_from <= w.seen AND c.complete_through >= w.seen " +
+          "JOIN blocks b ON b.network_id = 'finney' AND b.block_number = w.seen " +
+          `LEFT JOIN (${armsOf(blocks, EXACT_ARM)}) e ON e.block_number = w.seen ` +
+          "LEFT JOIN event_kinds k ON k.kind = e.kind",
+        [blocks.map(String), ...blocks],
+      )
       .catch(() => []);
     // A covered block with no such event still returns a row, so "none" is
     // kept and a block outside coverage is asked for again.
