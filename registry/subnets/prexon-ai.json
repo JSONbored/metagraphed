@@ -1,0 +1,51 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Prexon AI",
+  "netuid": 137,
+  "registered_at_block": 9703433,
+  "schema_version": 1,
+  "slug": "sn-137",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-137-prexon-subnet-api",
+      "kind": "subnet-api",
+      "name": "Prexon upload API health",
+      "notes": "Health route of the upload API. Uploads themselves need a signed miner request.",
+      "provider": "prexon",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/prexon-ai/prexon-subnet/blob/8482a2242f0f6a88ff21d3b16ce179dfa6914403/docs/api.md"
+      ],
+      "url": "https://api.prexonai.com/health"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-137-prexon-data-artifact",
+      "kind": "data-artifact",
+      "name": "Prexon dashboard snapshot",
+      "notes": "Competitions, current winners and their shares, and emissions. The validator refreshes it at least every five minutes.",
+      "provider": "prexon",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/prexon-ai/prexon-subnet/blob/8482a2242f0f6a88ff21d3b16ce179dfa6914403/docs/api.md"
+      ],
+      "url": "https://s3.hippius.com/prexon-public/dashboard/snapshot.json"
+    }
+  ]
+}

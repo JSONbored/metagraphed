@@ -1,0 +1,34 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Elo",
+  "netuid": 113,
+  "registered_at_block": 9525122,
+  "schema_version": 1,
+  "slug": "sn-113",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-113-elo-data-artifact",
+      "kind": "data-artifact",
+      "name": "Elo round dashboard data",
+      "notes": "Current round, leader and measured entries. The public subnet dashboard reads this file.",
+      "provider": "elo",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://elobrowser.com/dashboard/",
+        "https://github.com/elobrowser/subnet113/blob/8e7525fa2e775df04f8adc4132659eb15c8e59dd/docs/mining.md"
+      ],
+      "url": "https://elobrowser.com/data/dashboard.json"
+    }
+  ]
+}

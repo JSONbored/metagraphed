@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "RacksDock",
+  "netuid": 86,
+  "registered_at_block": 9289319,
+  "schema_version": 1,
+  "slug": "sn-86",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-86-racksdock-subnet-api",
+      "kind": "subnet-api",
+      "name": "RacksDock nodes API",
+      "notes": "Listed nodes with their region, images and verification. Validators rebuild the scoring snapshot from it.",
+      "provider": "racksdock",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/Racksdock/racksdock-subnet/blob/3e3c05d2800a1930c1819a7451d1a863035d6477/docs/validator.md"
+      ],
+      "url": "https://api.racksdock.com/v1/nodes"
+    }
+  ]
+}

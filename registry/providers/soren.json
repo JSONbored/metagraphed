@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/sorenlabsio",
+  "id": "soren",
+  "kind": "subnet-team",
+  "name": "Soren",
+  "public_notes": "Team behind SN84 Soren, a platform for speech, music and audio models.",
+  "schema_version": 1,
+  "website_url": "https://sorenlabs.io/"
+}

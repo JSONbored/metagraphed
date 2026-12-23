@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "livedreams",
+  "kind": "subnet-team",
+  "name": "Livedreams",
+  "public_notes": "Team behind SN136 Livedreams, compute and models for an 18+ generative media studio.",
+  "schema_version": 1,
+  "website_url": "https://livedreams.ai/"
+}

@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/chainswarm",
+  "id": "chain-insights",
+  "kind": "subnet-team",
+  "name": "Chain Insights",
+  "public_notes": "Team behind SN134 Chain Insights, investigation infrastructure for agents and analysts.",
+  "schema_version": 1,
+  "website_url": "https://chain-insights.ai/"
+}

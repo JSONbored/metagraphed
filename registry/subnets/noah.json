@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Noah",
+  "netuid": 82,
+  "registered_at_block": 9155260,
+  "schema_version": 1,
+  "slug": "sn-82",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-82-noah-data-artifact",
+      "kind": "data-artifact",
+      "name": "NOAH daily forecast round",
+      "notes": "Signed forecast round for one UTC date. The subnet publishes one file per day at this path, named by date.",
+      "provider": "noah",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/Vora-Inc/NOAH/blob/8bae5c6f54d363cc1717644e538f0f3f894dfc49/docs/FORECAST_SCORING.md"
+      ],
+      "url": "https://subnet82.com/miner-assignment/forecast/2026-12-23.json"
+    }
+  ]
+}

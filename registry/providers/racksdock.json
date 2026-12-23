@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/Racksdock",
+  "id": "racksdock",
+  "kind": "subnet-team",
+  "name": "RacksDock",
+  "public_notes": "Team behind SN86 RacksDock, dedicated GPU servers verified by the network.",
+  "schema_version": 1,
+  "website_url": "https://racksdock.com/"
+}

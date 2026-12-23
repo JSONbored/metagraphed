@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/prexon-ai",
+  "id": "prexon",
+  "kind": "subnet-team",
+  "name": "Prexon AI",
+  "public_notes": "Team behind SN137 Prexon AI, training and evaluation of speculative-decoding draft heads.",
+  "schema_version": 1,
+  "website_url": "https://prexonai.com/"
+}

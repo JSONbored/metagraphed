@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Pocket",
+  "netuid": 26,
+  "registered_at_block": 9514325,
+  "schema_version": 1,
+  "slug": "sn-26",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-26-pocket-data-artifact",
+      "kind": "data-artifact",
+      "name": "Pocket practice set v6",
+      "notes": "The generated practice task set that miners run their harness on, published in the subnet repository.",
+      "provider": "pocket",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/pocketerlily/pocket-tao/blob/e07449b316df8b7a8c9e573b3d966e12478de94c/README.md"
+      ],
+      "url": "https://raw.githubusercontent.com/pocketerlily/pocket-tao/main/practice/practice-set-v6.json"
+    }
+  ]
+}

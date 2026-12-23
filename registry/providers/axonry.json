@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/AxOrganization",
+  "id": "axonry",
+  "kind": "subnet-team",
+  "name": "Axonry",
+  "public_notes": "Team behind SN99 Axonry, decentralized model training.",
+  "schema_version": 1,
+  "website_url": "https://axonry.ai/"
+}

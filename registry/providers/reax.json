@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/reaxlabs",
+  "id": "reax",
+  "kind": "subnet-team",
+  "name": "REAX",
+  "public_notes": "Team behind SN92 REAX, verified decision-model inference on Bittensor.",
+  "schema_version": 1,
+  "website_url": "https://reax.co/"
+}
