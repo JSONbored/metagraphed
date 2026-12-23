@@ -36,14 +36,14 @@ export const readRegistrations = (state: Reader, netuid: number) =>
 export const NEWEST_REGISTRATION =
   "COALESCE((SELECT max(r.registered_at_block) FROM subnets r WHERE r.netuid = ?), 0)";
 
-/** Whether an epoch row `e` (netuid, block_number) is the active subnet's.
- * Root is never dissolved. A row the subnets pass has not reached yet is
- * newer than what that pass can say, so only its registration is checked. */
-export const activeEpoch = (e: string) =>
-  `(${e}.netuid = 0 OR EXISTS (SELECT 1 FROM subnets r WHERE r.netuid = ${e}.netuid ` +
-  `AND r.valid_to IS NULL AND r.registered_at_block <= ${e}.block_number) ` +
+/** Whether what was read under a netuid at a block, both named as SQL, is the
+ * active subnet's. Root is never dissolved. A block the subnets pass has not
+ * reached yet is newer than what that pass can say, so it is kept. */
+export const activeAt = (netuid: string, block: string) =>
+  `(${netuid} = 0 OR EXISTS (SELECT 1 FROM subnets r WHERE r.netuid = ${netuid} ` +
+  `AND r.valid_to IS NULL AND r.registered_at_block <= ${block}) ` +
   "OR NOT EXISTS (SELECT 1 FROM observations o WHERE o.family = 'subnets' " +
-  `AND o.block_number >= ${e}.block_number))`;
+  `AND o.block_number >= ${block}))`;
 
 /** The first block of the registration a netuid had at a block, both named as
  * SQL. 0 when none is recorded, which bounds nothing. */
