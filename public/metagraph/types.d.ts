@@ -36225,6 +36225,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
