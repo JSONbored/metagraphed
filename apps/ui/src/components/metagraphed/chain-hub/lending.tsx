@@ -42,8 +42,8 @@ function LendingTerms({
         {shortMinHold && shortMinHold !== "0" && (
           <>
             {" "}
-            A new short closed within {BigInt(shortMinHold).toLocaleString("en-US")} blocks also
-            pays the staker yield for the blocks left.
+            A new short closed within {formatNumber(Number(shortMinHold))} blocks also pays the
+            staker yield for the blocks left.
           </>
         )}
       </p>
