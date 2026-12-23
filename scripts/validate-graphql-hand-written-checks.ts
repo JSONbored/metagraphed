@@ -115,7 +115,12 @@ import { readFileSync } from "node:fs";
 // 191 -> 193: evm_transaction hand-checks its hash PATH parameter, and
 // evm_transactions its cursor's parts as safe integers, a range the published
 // block_number.event_index pattern cannot express.
-const CEILING = 193;
+// 193 -> 194 (#14478): account_events and subnet_events share one refusal for
+// an event kind the feeds do not index. Whether a kind is indexed is a fact
+// about the data, not the argument: the kind is valid, and is answered from the
+// change that indexes it. REST and MCP refuse it with the same sentence
+// (src/unindexed-event-kinds.ts).
+const CEILING = 194;
 
 const SOURCE = "src/graphql.ts";
 
