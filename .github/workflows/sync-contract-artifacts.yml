@@ -47,14 +47,16 @@ name: Sync contract artifacts
 #   commit-request     Read-only API checks; pins the PR head commit.
 #   commit-regenerate  Checks out that commit with full history and runs the
 #                      same `npm ci` + `npm run build` the sync job runs, then
-#                      the GraphQL types and the UI API reference pages, with
-#                      no secrets. Its output is a patch of CONTRACT_ARTIFACT_PATHS
-#                      (the list the sync job stages) and PR_GENERATED_PATHS, or
-#                      nothing.
+#                      the client bundles, the GraphQL types and the UI API
+#                      reference pages, with no secrets. Its output is a patch
+#                      of CONTRACT_ARTIFACT_PATHS (the list the sync job stages)
+#                      and PR_GENERATED_PATHS, or nothing.
 #   commit-push        A fresh checkout that never runs repository code applies
-#                      the patch, refuses any path outside those lists or any
-#                      non-regular file mode, re-checks that the PR is still open
-#                      at the same head, and pushes one fast-forward commit
+#                      the patch, refuses any path outside those lists, any
+#                      non-regular file mode, any removal and any new file but
+#                      a page of the API reference, re-checks that the PR is
+#                      still open at the same head, and pushes one fast-forward
+#                      commit
 #                      "chore(contracts): regenerate for <branch>". Nothing
 #                      differs -> no commit, no push.
 #
@@ -108,10 +110,14 @@ env:
     packages/contract/index.d.ts
   # The derived files a PR branch also carries, which validate checks against
   # the PR's own sources but the daily sync does not stage: commit-to-branch
-  # may commit these too. A trailing slash admits a directory's existing files.
+  # may commit these too. A trailing slash admits a directory's files, and new
+  # pages in it: a new route's page is not in the PR yet.
   PR_GENERATED_PATHS: |-
     generated/graphql/schema.ts
     generated/graphql/types.ts
+    generated/metagraphed-client.ts
+    packages/client/dist/index.js
+    packages/client/dist/index.cjs
     apps/ui/content/docs/api-reference/
 
 concurrency:
@@ -862,8 +868,12 @@ jobs:
       - name: Build
         run: npm run build
 
-      # The two derived trees validate checks beyond the contract artifacts:
-      # the GraphQL SDL and types, and the UI's API reference pages.
+      # What validate checks beyond the contract artifacts: the client bundles,
+      # the GraphQL SDL and types, and the UI's API reference pages. The build
+      # above wrote the client's source, generated/metagraphed-client.ts.
+      - name: Generate the client bundles
+        run: npm run build --workspace=packages/client
+
       - name: Generate the GraphQL types
         run: npm run build:graphql-types
 
@@ -878,6 +888,13 @@ jobs:
           mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
           [ -z "${PR_GENERATED_PATHS:-}" ] ||
             mapfile -t -O "${#paths[@]}" paths <<< "$PR_GENERATED_PATHS"
+          # git diff does not see a file git does not track, so a new route's
+          # page would be listed in the menu and left out of the commit.
+          for path in "${paths[@]}"; do
+            case "$path" in
+              */) git add --intent-to-add -- "$path" ;;
+            esac
+          done
           if git diff --quiet -- "${paths[@]}"; then
             echo "contract artifacts already match a fresh build of the PR head"
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -949,11 +966,20 @@ jobs:
             done
             [ "$allowed" = true ] || refuse "patch touches $name, outside CONTRACT_ARTIFACT_PATHS"
           done < <(git diff --cached --name-only -z)
-          while read -r old_mode new_mode _; do
-            [ "${old_mode#:}" = "100644" ] && [ "$new_mode" = "100644" ] ||
-              refuse "patch changes a file mode or adds or removes a file"
+          # A new file may only be a page, or the menu of a new group of pages.
+          # A name git has to quote starts with a quote, so it never matches.
+          while read -r old_mode new_mode _ _ _ name; do
+            [ "$new_mode" = "100644" ] ||
+              refuse "patch changes a file mode or removes a file: $name"
+            case "${old_mode#:} $name" in
+              "100644 "*) ;;
+              "000000 apps/ui/content/docs/api-reference/"*.mdx) ;;
+              "000000 apps/ui/content/docs/api-reference/"*/meta.json) ;;
+              "000000 "*) refuse "patch adds a file outside the API reference: $name" ;;
+              *) refuse "patch changes a file mode: $name" ;;
+            esac
           done < <(git diff --cached --raw --no-renames)
-          [ -z "$(git status --porcelain --untracked-files=all | grep -v '^M  ')" ] ||
+          [ -z "$(git status --porcelain --untracked-files=all | grep -v '^[AM]  ')" ] ||
             refuse "worktree holds changes outside the applied patch"
           if git diff --cached --quiet; then
             echo "patch applied nothing; no commit"
