@@ -7550,6 +7550,7 @@
               "reason": "catalog_changed"
             },
             "contract_version": "2026-06-29.1",
+            "found": false,
             "generated_at": "2026-06-01T00:00:00.000Z",
             "observed_through": "2026-06-01T00:00:00.000Z",
             "pagination": {
@@ -75233,6 +75234,13 @@
                   ],
                   "description": "What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity."
                 },
+                "declared_matches_observed": {
+                  "description": "For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "declared_share": {
                   "description": "The declared allocation as a FRACTION (0..1), never a percentage. Null when the reading found nothing or has not been reviewed.",
                   "type": [
@@ -75321,10 +75329,12 @@
                       "type": "array"
                     },
                     "recipient_alpha_raw": {
+                      "description": "Every recipient's, summed.",
                       "pattern": "^(0|[1-9][0-9]{0,28})$",
                       "type": "string"
                     },
                     "recipient_uid": {
+                      "description": "Absent when the policy names several; see `recipients`.",
                       "maximum": 65535,
                       "minimum": 0,
                       "type": "integer"
@@ -75340,13 +75350,81 @@
                     }
                   },
                   "required": [
-                    "recipient_uid",
                     "recipient_alpha_raw",
                     "total_miner_alpha_raw",
                     "share",
                     "epochs"
                   ],
                   "type": "object"
+                },
+                "observed_changes": {
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "The first epoch read at a new level of the recipients' share. Found by sampling finalized epochs, so an earlier brief change can be missed.",
+                    "properties": {
+                      "block_number": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "share": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "block_number",
+                      "share"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "recipients": {
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One recipient the source names, matched on chain by hotkey, with its part of the miner incentive in the listed epochs.",
+                    "properties": {
+                      "alpha_raw": {
+                        "pattern": "^(0|[1-9][0-9]{0,28})$",
+                        "type": "string"
+                      },
+                      "coldkey": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "hotkey": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "share": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "uid": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "uid_registered_at_block": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "uid",
+                      "hotkey",
+                      "coldkey",
+                      "uid_registered_at_block",
+                      "alpha_raw",
+                      "share"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 },
                 "review_state": {
                   "description": "How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share.",
@@ -75357,10 +75435,35 @@
                   ],
                   "type": "string"
                 },
+                "scope_note": {
+                  "description": "When or under which conditions the source says the share applies, where it does not always apply.",
+                  "type": "string"
+                },
+                "source_label": {
+                  "description": "What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it.",
+                  "type": "string"
+                },
                 "treasury_address": {
                   "type": [
                     "string",
                     "null"
+                  ]
+                },
+                "unsupported_reason": {
+                  "anyOf": [
+                    {
+                      "description": "Why the source that was read cannot support a share, which stays unknown. `no-fixed-share`: it routes only what no work earned, or a remainder, and sets no share of all miner weight. `recipient-not-pinned`: its recipient is named only somewhere that can change without a commit. `earlier-registration`: it describes a previous registration of the netuid. `mutable-condition`: it applies only while a setting outside the repository is on. None of these says whether the subnet has a treasury.",
+                      "enum": [
+                        "no-fixed-share",
+                        "recipient-not-pinned",
+                        "earlier-registration",
+                        "mutable-condition"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "weight_policy": {
@@ -75380,6 +75483,7 @@
                       "type": "string"
                     },
                     "recipient_uid": {
+                      "description": "Absent when the policy names several; see `recipients`.",
                       "maximum": 65535,
                       "minimum": 0,
                       "type": "integer"
@@ -75389,7 +75493,6 @@
                     }
                   },
                   "required": [
-                    "recipient_uid",
                     "fallback_share",
                     "unallocated_weight_returns_to_treasury",
                     "policy_path",

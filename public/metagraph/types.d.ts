@@ -18316,6 +18316,8 @@ export interface components {
             readings: {
                 /** @description What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity. */
                 applies_to?: ("miner-emission" | "validator-emission" | "validator-weight" | "payout" | "fee") | null;
+                /** @description For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base. */
+                declared_matches_observed?: boolean | null;
                 /** @description The declared allocation as a FRACTION (0..1), never a percentage. Null when the reading found nothing or has not been reviewed. */
                 declared_share?: number | null;
                 /** @description The citation. `read_at_sha` is the commit that was HEAD when the repo was read, which is what makes the finding re-derivable by someone who does not trust us. */
@@ -18340,22 +18342,42 @@ export interface components {
                         block_number: number;
                         event_index: number;
                     }[];
+                    /** @description Every recipient's, summed. */
                     recipient_alpha_raw: string;
-                    recipient_uid: number;
+                    /** @description Absent when the policy names several; see `recipients`. */
+                    recipient_uid?: number;
                     share: number;
                     total_miner_alpha_raw: string;
                 };
+                observed_changes?: {
+                    block_number: number;
+                    share: number;
+                }[];
+                recipients?: {
+                    alpha_raw: string;
+                    coldkey: string;
+                    hotkey: string;
+                    share: number;
+                    uid: number;
+                    uid_registered_at_block: number;
+                }[];
                 /**
                  * @description How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share.
                  * @enum {string}
                  */
                 review_state: "candidate" | "reviewed" | "rejected";
+                /** @description When or under which conditions the source says the share applies, where it does not always apply. */
+                scope_note?: string;
+                /** @description What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it. */
+                source_label?: string;
                 treasury_address?: string | null;
+                unsupported_reason?: ("no-fixed-share" | "recipient-not-pinned" | "earlier-registration" | "mutable-condition") | null;
                 weight_policy?: {
                     fallback_path: string;
                     fallback_share: number;
                     policy_path: string;
-                    recipient_uid: number;
+                    /** @description Absent when the policy names several; see `recipients`. */
+                    recipient_uid?: number;
                     unallocated_weight_returns_to_treasury: boolean;
                 };
             }[];
@@ -36225,6 +36247,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
