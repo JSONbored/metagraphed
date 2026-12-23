@@ -519,6 +519,9 @@ describe("buildValidatorOperatorDirectory", () => {
       total_stake_tao: number | null,
       stake_dominance: number | null,
       apy_estimate: number | null,
+      evidence: { pool_growth_7d?: number | null; yield_coverage?: number } = {
+        pool_growth_7d: apy_estimate === null ? null : apy_estimate / 50,
+      },
     ) => ({
       hotkey,
       coldkey: "5Owner",
@@ -527,6 +530,7 @@ describe("buildValidatorOperatorDirectory", () => {
       stake_dominance,
       apy_estimate,
       total_emission_tao: 0,
+      ...evidence,
     });
     const sourced = buildValidatorOperatorDirectory({
       capital_source: "stake_pools",
@@ -558,6 +562,23 @@ describe("buildValidatorOperatorDirectory", () => {
     }).operators[0]!;
     assert.equal(unyielding.total_stake_tao, 300);
     assert.equal(unyielding.apy_estimate, null);
+    assert.equal(unyielding.yield_unavailable_reason, "growth_not_measured");
+
+    // A member whose pools grew too fast is in the growth and out of the APY,
+    // and a member's own partial coverage carries into the operator's.
+    const fast = buildValidatorOperatorDirectory({
+      capital_source: "stake_pools",
+      validators: [
+        member("5A", 300, 0.3, 0.1, {
+          pool_growth_7d: 0.01,
+          yield_coverage: 0.8,
+        }),
+        member("5B", 100, 0.1, null, { pool_growth_7d: 0.5 }),
+      ],
+    }).operators[0]!;
+    assert.equal(fast.apy_estimate, 0.1);
+    assert.equal(fast.yield_coverage, 0.6);
+    assert.equal(fast.pool_growth_7d, (300 * 0.01 + 100 * 0.5) / 400);
 
     const legacy = buildValidatorOperatorDirectory({
       validators: [member("5A", 300, 0.3, 0.1)],

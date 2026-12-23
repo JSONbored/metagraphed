@@ -20,6 +20,7 @@ import {
   VALIDATOR_APY_COUNT_DESCRIPTION,
   VALIDATOR_DOMINANCE_DESCRIPTION,
   VALIDATOR_APY_DESCRIPTION,
+  YIELD_EVIDENCE,
   VALIDATOR_ROOT_STAKE_DESCRIPTION,
   VALIDATOR_TOTAL_STAKE_DESCRIPTION,
 } from "../stake-capital.ts";
@@ -107,6 +108,7 @@ export const ValidatorDetailArtifactSchema = z
       .int()
       .min(0)
       .describe(VALIDATOR_APY_COUNT_DESCRIPTION),
+    ...YIELD_EVIDENCE,
     stake_dominance: z
       .number()
       .min(0)

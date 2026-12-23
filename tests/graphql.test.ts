@@ -8604,9 +8604,10 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
     return `{ account_portfolio${argsClause} {
       schema_version ss58 captured_at subnet_count position_count validator_count
       miner_count total_stake_tao total_emission_tao overall_yield
+      pool_growth_7d yield_coverage yield_unavailable_reason
       stake_breakdown { root_stake_tao alpha_stake_tao subnets { netuid hotkey_count stake_alpha stake_tao priced_at } }
       stake_concentration { holders gini hhi }
-      positions { netuid uid role active stake_alpha emission_alpha rank trust incentive dividends yield }
+      positions { netuid uid role active stake_alpha emission_alpha rank trust incentive dividends yield pool_growth_7d yield_unavailable_reason }
     } }`;
   }
 
@@ -8626,6 +8627,9 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
       stake_breakdown: null,
       total_emission_tao: 0,
       overall_yield: null,
+      pool_growth_7d: null,
+      yield_coverage: null,
+      yield_unavailable_reason: null,
       stake_concentration: null,
       positions: [],
     });
@@ -8653,6 +8657,10 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
             ss58: SS58,
             capital_source: "stake_pools",
             stake_breakdown: breakdown,
+            overall_yield: null,
+            pool_growth_7d: 0.4,
+            yield_coverage: 0.2,
+            yield_unavailable_reason: "growth_too_fast_to_annualize",
             positions: [],
           }),
       },
@@ -8661,6 +8669,16 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
     assert.equal(body.errors, undefined);
     assert.deepEqual(body.data.account_portfolio.stake_breakdown, breakdown);
     assert.deepEqual(body.data.account_portfolio.positions, []);
+    const { overall_yield, pool_growth_7d, yield_coverage } =
+      body.data.account_portfolio;
+    assert.deepEqual(
+      [overall_yield, pool_growth_7d, yield_coverage],
+      [null, 0.4, 0.2],
+    );
+    assert.equal(
+      body.data.account_portfolio.yield_unavailable_reason,
+      "growth_too_fast_to_annualize",
+    );
   });
 
   test("preserves full portfolio observations while clearing legacy principal-derived values", async () => {
@@ -8767,6 +8785,9 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
       stake_breakdown: null,
       total_emission_tao: 0,
       overall_yield: null,
+      pool_growth_7d: null,
+      yield_coverage: null,
+      yield_unavailable_reason: null,
       stake_concentration: null,
       positions: [],
     });

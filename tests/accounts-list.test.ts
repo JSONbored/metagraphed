@@ -805,7 +805,7 @@ describe("buildAccountsList with the stake capital read", () => {
     alpha: number,
     tao: number | null,
     priced_at: number | null = 1_750_000_000_000,
-  ) => ({ hotkey, netuid, alpha, tao, priced_at, yield: null });
+  ) => ({ hotkey, netuid, alpha, tao, priced_at, growth: null, yield: null });
   const capital = {
     byColdkey: new Map([
       // hk-a holds 100 alpha on its own netuid-1 pool (50 TAO), 30 alpha in

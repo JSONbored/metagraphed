@@ -318,6 +318,7 @@ describe("buildAccountHolderDirectory with the stake capital read", () => {
     alpha: tao,
     tao,
     priced_at: null,
+    growth: null,
     yield: null,
   });
   const capital = {

@@ -8076,8 +8076,10 @@ export interface components {
             capital_source: "stake_pools" | null;
             captured_at: string | null;
             miner_count: number;
-            /** @description The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+            /** @description The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
             overall_yield: number | null;
+            /** @description The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+            pool_growth_7d?: number | null;
             position_count: number;
             positions: {
                 active: boolean;
@@ -8086,6 +8088,8 @@ export interface components {
                 emission_alpha: number;
                 incentive: number | null;
                 netuid: number;
+                /** @description The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+                pool_growth_7d?: number | null;
                 rank: number | null;
                 /** @enum {string} */
                 role: "validator" | "miner";
@@ -8093,8 +8097,10 @@ export interface components {
                 stake_alpha: number | null;
                 trust: number | null;
                 uid: number | null;
-                /** @description This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+                /** @description This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
                 yield: number | null;
+                /** @description Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+                yield_unavailable_reason?: ("growth_not_measured" | "growth_too_fast_to_annualize") | null;
             }[];
             schema_version: number;
             ss58: string;
@@ -8124,6 +8130,10 @@ export interface components {
             /** @description This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero. */
             total_stake_tao: number | null;
             validator_count: number;
+            /** @description The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+            yield_coverage?: number | null;
+            /** @description Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+            yield_unavailable_reason?: ("growth_not_measured" | "growth_too_fast_to_annualize") | null;
             /** @description The window a yield's value-per-share growth is measured over, in days. */
             yield_window_days: number;
         };
@@ -11491,7 +11501,7 @@ export interface components {
             schema_version: number;
             validator_count: number;
             validators: {
-                /** @description The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+                /** @description The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
                 apy_estimate: number | null;
                 /** @description The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
                 apy_estimate_eligible_subnet_count: number;
@@ -11512,6 +11522,8 @@ export interface components {
                 hotkey: string;
                 max_validator_trust: number | null;
                 nominator_count: number | null;
+                /** @description The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+                pool_growth_7d?: number | null;
                 /** @description This validator's membership row in the requested netuid; null when netuid was omitted or it has no permit there. Opaque JSON, matching the REST/MCP shape. */
                 subnet_context: {
                     active: boolean;
@@ -11544,6 +11556,10 @@ export interface components {
                 total_emission_tao: number;
                 /** @description TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
                 total_stake_tao: number | null;
+                /** @description The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+                yield_coverage?: number | null;
+                /** @description Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+                yield_unavailable_reason?: ("growth_not_measured" | "growth_too_fast_to_annualize") | null;
             }[];
             /** @description The window a yield's value-per-share growth is measured over, in days. */
             yield_window_days?: number;
@@ -13180,7 +13196,7 @@ export interface components {
             validators: {
                 /** @description The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null. */
                 alpha_stake_tao: number | null;
-                /** @description The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+                /** @description The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
                 apy_estimate: number | null;
                 /** @description The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
                 apy_estimate_eligible_subnet_count: number;
@@ -13205,6 +13221,8 @@ export interface components {
                 max_validator_trust: number | null;
                 /** @description Distinct coldkeys with stake delegated to this validator's hotkey, from the poller's exhaustive SubtensorModule::Alpha scan (24h cadence). A validator absent from a FRESH scan reads as 0 rather than null: the pass covers the whole keyspace, so absence is a confirmed zero rather than a gap (#9314). null means the scan itself is stale or unavailable -- the count is unknown, not zero. */
                 nominator_count: number | null;
+                /** @description The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+                pool_growth_7d?: number | null;
                 /**
                  * @deprecated
                  * @description Deprecated compatibility field; always null since #12015. Changes in delegated stake include deposits, withdrawals and price moves, so the former balance-change calculation did not measure investment return. Flow-neutral performance is unavailable; do not treat null as zero.
@@ -13257,6 +13275,10 @@ export interface components {
                 /** @description TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
                 total_stake_tao: number | null;
                 uid_count: number;
+                /** @description The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+                yield_coverage?: number | null;
+                /** @description Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+                yield_unavailable_reason?: ("growth_not_measured" | "growth_too_fast_to_annualize") | null;
             }[];
             /** @description The window a yield's value-per-share growth is measured over, in days. */
             yield_window_days?: number;
@@ -20423,7 +20445,7 @@ export interface components {
         ValidatorDetailArtifact: {
             /** @description The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null. */
             alpha_stake_tao: number | null;
-            /** @description The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+            /** @description The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
             apy_estimate: number | null;
             /** @description The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
             apy_estimate_eligible_subnet_count: number;
@@ -20449,6 +20471,8 @@ export interface components {
             max_validator_trust: number | null;
             /** @description Distinct coldkeys with stake delegated to this validator's hotkey, from the poller's exhaustive SubtensorModule::Alpha scan (24h cadence). A validator absent from a FRESH scan reads as 0 rather than null: the pass covers the whole keyspace, so absence is a confirmed zero rather than a gap (#9314). null means the scan itself is stale or unavailable -- the count is unknown, not zero. */
             nominator_count: number | null;
+            /** @description The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+            pool_growth_7d?: number | null;
             /**
              * @deprecated
              * @description Deprecated compatibility field; always null since #12015. Changes in delegated stake include deposits, withdrawals and price moves, so the former balance-change calculation did not measure investment return. Flow-neutral performance is unavailable; do not treat null as zero.
@@ -20521,6 +20545,10 @@ export interface components {
             total_emission_tao: number;
             /** @description TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
             total_stake_tao: number | null;
+            /** @description The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+            yield_coverage?: number | null;
+            /** @description Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+            yield_unavailable_reason?: ("growth_not_measured" | "growth_too_fast_to_annualize") | null;
             /** @description The window a yield's value-per-share growth is measured over, in days. */
             yield_window_days?: number;
         };
@@ -20669,7 +20697,7 @@ export interface components {
             captured_at: string | null;
             operator_count: number;
             operators: {
-                /** @description The operator's hotkeys' apy_estimate weighted by their total_stake_tao. The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
+                /** @description The operator's hotkeys' apy_estimate weighted by their total_stake_tao. The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year. */
                 apy_estimate: number | null;
                 /** @description The source-selected owner account of the primary hotkey. Common to all members only when ownership_basis is single_coldkey; otherwise this is a representative source field, not evidence of shared ownership. */
                 coldkey: string | null;
@@ -20691,6 +20719,8 @@ export interface components {
                  * @enum {string}
                  */
                 ownership_basis?: "single_coldkey" | "ambiguous" | "unknown";
+                /** @description The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured. */
+                pool_growth_7d?: number | null;
                 primary_hotkey: string;
                 /** @description The sum of the operator's hotkeys' stake_dominance; null when any of theirs is. total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                 stake_dominance: number | null;
@@ -20700,6 +20730,10 @@ export interface components {
                 /** @description The sum of the operator's hotkeys' total_stake_tao; null when any of theirs is. TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
                 total_stake_tao: number | null;
                 uid_count: number;
+                /** @description The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured. */
+                yield_coverage?: number | null;
+                /** @description Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value. */
+                yield_unavailable_reason?: ("growth_not_measured" | "growth_too_fast_to_annualize") | null;
             }[];
             /** @constant */
             schema_version: 1;
@@ -30939,6 +30973,7 @@ export interface operations {
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "miner_count": 1,
                      *         "overall_yield": 0.5,
+                     *         "pool_growth_7d": 0.5,
                      *         "position_count": 1,
                      *         "positions": [
                      *           {
@@ -30977,6 +31012,8 @@ export interface operations {
                      *         "total_emission_tao": 0.5,
                      *         "total_stake_tao": 0.5,
                      *         "validator_count": 1,
+                     *         "yield_coverage": 0.5,
+                     *         "yield_unavailable_reason": "growth_not_measured",
                      *         "yield_window_days": 1
                      *       },
                      *       "meta": {
@@ -71357,6 +71394,7 @@ export interface operations {
                      *         "hotkey": "example",
                      *         "max_validator_trust": 0.5,
                      *         "nominator_count": 1,
+                     *         "pool_growth_7d": 0.5,
                      *         "realized_return_1d": null,
                      *         "realized_return_1d_as_of": null,
                      *         "realized_return_1m": null,
@@ -71395,6 +71433,8 @@ export interface operations {
                      *         "take": 0.5,
                      *         "total_emission_tao": 0.5,
                      *         "total_stake_tao": 0.5,
+                     *         "yield_coverage": 0.5,
+                     *         "yield_unavailable_reason": "growth_not_measured",
                      *         "yield_window_days": 1
                      *       },
                      *       "meta": {
