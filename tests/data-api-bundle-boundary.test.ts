@@ -666,11 +666,17 @@ describe("data-api's bundle boundary", () => {
     // workers/request-handlers/analytics.ts and analytics-routes.ts, and their
     // description in schemas-src/envelope.ts. No new module. The ceiling rises
     // by the same 2,508.
+    // No yearly yield that is mostly compounding (#14516): +4,633 source bytes.
+    // The rule and its evidence are in src/stake-capital-store.ts (+1,976) and
+    // schemas-src/stake-capital.ts (+1,442). The rest carries them in
+    // src/account-portfolio.ts, src/metagraph-neurons.ts and
+    // src/validator-operator-directory.ts with its schema. No new module. The
+    // ceiling rises by the same 4,633.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_340_627,
+      firstParty < 5_345_260,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

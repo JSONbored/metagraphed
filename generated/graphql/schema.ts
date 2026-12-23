@@ -3587,7 +3587,7 @@ type ComparedValidator {
   take: Float
 
   """
-  The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
+  The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year.
   """
   apy_estimate: Float
 
@@ -3595,6 +3595,21 @@ type ComparedValidator {
   The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null.
   """
   apy_estimate_eligible_subnet_count: Int!
+
+  """
+  The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured.
+  """
+  pool_growth_7d: Float
+
+  """
+  The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured.
+  """
+  yield_coverage: Float
+
+  """
+  Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value.
+  """
+  yield_unavailable_reason: String
   nominator_count: Int
 
   """
@@ -10939,7 +10954,7 @@ type Validator {
   nominator_count: Int
 
   """
-  The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
+  The TAO-weighted mean of this validator's pools' yields. Pools without one are left out: yield_coverage says how much of the measured value remains, and below half of it this is null. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year.
   """
   apy_estimate: Float
 
@@ -10947,6 +10962,21 @@ type Validator {
   The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null.
   """
   apy_estimate_eligible_subnet_count: Int!
+
+  """
+  The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured.
+  """
+  pool_growth_7d: Float
+
+  """
+  The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured.
+  """
+  yield_coverage: Float
+
+  """
+  Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value.
+  """
+  yield_unavailable_reason: String
 
   """
   total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.
@@ -12791,6 +12821,16 @@ type AccountSubnet {
   This row's emission in the subnet named by the sibling \`netuid\`, alpha-denominated outside root. netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's \`tempo\` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. Renamed from \`emission_tao\` in #10514 -- see that sibling for why this one payload could not keep the on-chain name.
   """
   emission_alpha: Float!
+
+  """
+  The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured.
+  """
+  pool_growth_7d: Float
+
+  """
+  Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value.
+  """
+  yield_unavailable_reason: String
 }
 
 type AccountSummary {
@@ -13072,9 +13112,24 @@ type AccountPortfolio {
   total_emission_tao: Float!
 
   """
-  The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
+  The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year.
   """
   overall_yield: Float
+
+  """
+  The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured.
+  """
+  pool_growth_7d: Float
+
+  """
+  The share of the measured pools' TAO value that have a yearly figure. Below 1 the yearly figure leaves out the pools that grew too fast to annualize. Null when no growth was measured.
+  """
+  yield_coverage: Float
+
+  """
+  Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value.
+  """
+  yield_unavailable_reason: String
 
   """Always null: holdings-value concentration is not computed."""
   stake_concentration: ConcentrationMetrics
@@ -13143,9 +13198,19 @@ type AccountPortfolioPosition {
   dividends: Float
 
   """
-  This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
+  This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start, and when compounding would be more than half of the yearly figure (growth above about 2.5% a week), because no pool repeats such a week for a year.
   """
   yield: Float
+
+  """
+  The measured growth of value per share over yield_window_days, a fraction, TAO-weighted over every pool it was measured for, those without a yearly figure included. Null when none was measured.
+  """
+  pool_growth_7d: Float
+
+  """
+  Why the yearly figure is null. growth_not_measured: no pool has a whole window. growth_too_fast_to_annualize: the pools that grew too fast hold more than half of the measured value.
+  """
+  yield_unavailable_reason: String
 }
 
 """

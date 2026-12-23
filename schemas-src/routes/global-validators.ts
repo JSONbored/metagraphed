@@ -18,6 +18,7 @@ import {
   VALIDATOR_ALPHA_STAKE_DESCRIPTION,
   VALIDATOR_APY_COUNT_DESCRIPTION,
   VALIDATOR_APY_DESCRIPTION,
+  YIELD_EVIDENCE,
   VALIDATOR_DOMINANCE_DESCRIPTION,
   VALIDATOR_ROOT_STAKE_DESCRIPTION,
   VALIDATOR_TOTAL_STAKE_DESCRIPTION,
@@ -109,6 +110,7 @@ export const GlobalValidatorEntrySchema = z
       .int()
       .min(0)
       .describe(VALIDATOR_APY_COUNT_DESCRIPTION),
+    ...YIELD_EVIDENCE,
     realized_return_1d: z
       .number()
       .nullable()

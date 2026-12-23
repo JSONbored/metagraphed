@@ -15,7 +15,8 @@ import {
   oldestPriceStamp,
   STAKE_POOLS_CAPITAL_SOURCE,
   totalTao,
-  weightedYield,
+  meanYield,
+  type YieldEvidence,
   YIELD_WINDOW_DAYS,
   type CapitalRow,
   type StakeCapitalRead,
@@ -136,6 +137,9 @@ export interface AccountPortfolioPosition {
   dividends: number | null;
   /** The membership pool's annualized value-per-share growth, or null. */
   yield: number | null;
+  /** That pool's measured growth, and why it has no yield. */
+  pool_growth_7d?: number | null;
+  yield_unavailable_reason?: YieldEvidence["yield_unavailable_reason"];
 }
 
 interface AccountStakeBreakdown {
@@ -150,7 +154,7 @@ interface AccountStakeBreakdown {
   }>;
 }
 
-export interface AccountPortfolioResult {
+export interface AccountPortfolioResult extends Partial<YieldEvidence> {
   schema_version: 1;
   ss58: string;
   captured_at: string | null;
@@ -196,10 +200,10 @@ export function buildAccountPortfolio(
       `${row.hotkey}:${row.netuid}`,
       (held.get(`${row.hotkey}:${row.netuid}`) ?? 0) + row.alpha,
     );
-  const poolYield = new Map(
+  const pools = new Map(
     (capital?.pools.rows ?? []).map((row) => [
       `${row.hotkey}:${row.netuid}`,
-      row.yield,
+      row,
     ]),
   );
   const list = Array.isArray(rows) ? rows : [];
@@ -242,7 +246,8 @@ export function buildAccountPortfolio(
       trust: nullableScore(row?.trust),
       incentive: nullableScore(row?.incentive),
       dividends: nullableScore(row?.dividends),
-      yield: capital ? (poolYield.get(poolKey(netuid)) ?? null) : null,
+      yield: pools.get(poolKey(netuid))?.yield ?? null,
+      ...(capital ? positionYield(pools.get(poolKey(netuid))) : {}),
     });
   }
   positions.sort(compareMemberships);
@@ -259,6 +264,13 @@ export function buildAccountPortfolio(
     total_emission_tao: round9(totalEmission),
     positions,
   };
+}
+
+/** One membership pool's growth and why it has no yield, whatever it holds. */
+function positionYield(pool: CapitalRow | undefined) {
+  const { evidence } = meanYield(pool ? [{ ...pool, tao: 1 }] : []);
+  const { pool_growth_7d, yield_unavailable_reason } = evidence;
+  return { pool_growth_7d, yield_unavailable_reason };
 }
 
 /** Group only the address's own holdings, independently of registration rows. */
@@ -302,11 +314,13 @@ function accountStakeBreakdown(
 function portfolioCapital({ holdings }: AccountPortfolioCapital) {
   const breakdown = accountStakeBreakdown(holdings.rows);
   const alpha = breakdown.alpha_stake_tao;
+  const mean = meanYield(holdings.rows);
   return {
     total_stake_tao:
       alpha === null ? null : round9(breakdown.root_stake_tao + alpha),
     stake_breakdown: breakdown,
-    overall_yield: weightedYield(holdings.rows),
+    overall_yield: mean.yield,
+    ...mean.evidence,
     capital_source: STAKE_POOLS_CAPITAL_SOURCE,
     stake_captured_at: isoOrNull(holdings.capturedAt),
     stake_priced_at: oldestPriceStamp(holdings.rows),

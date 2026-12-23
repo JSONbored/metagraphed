@@ -175,7 +175,7 @@ const NEURON_CSV_HEADER =
 const MOVERS_CSV_HEADER =
   "netuid,stake_start_tao,stake_end_tao,stake_delta_tao,stake_pct_change,emission_start_tao,emission_end_tao,emission_delta_tao,emission_pct_change,validators_start,validators_end,validators_delta,neurons_start,neurons_end,neurons_delta";
 const GLOBAL_VALIDATOR_CSV_HEADER =
-  "hotkey,coldkey,coldkey_count,subnet_count,uid_count,total_stake_tao,root_stake_tao,alpha_stake_tao,total_emission_tao,nominator_count,apy_estimate,apy_estimate_eligible_subnet_count,realized_return_1d,realized_return_1w,realized_return_1m,stake_dominance,avg_validator_trust,max_validator_trust,latest_captured_at,latest_block_number,subnets";
+  "hotkey,coldkey,coldkey_count,subnet_count,uid_count,total_stake_tao,root_stake_tao,alpha_stake_tao,total_emission_tao,nominator_count,apy_estimate,apy_estimate_eligible_subnet_count,pool_growth_7d,yield_coverage,yield_unavailable_reason,realized_return_1d,realized_return_1w,realized_return_1m,stake_dominance,avg_validator_trust,max_validator_trust,latest_captured_at,latest_block_number,subnets";
 
 describe("axon_routable (#11373)", () => {
   // `axon IS NOT NULL` is not "reachable". Measured 2026-08-16: 5.3% of
@@ -2330,6 +2330,18 @@ describe("composeValidatorComparison (#6035)", () => {
       has_identity: false,
       name: null,
     });
+    // An estimate from the stake pools comes with what it was made from.
+    const [sourced] = composeValidatorComparison([
+      detail({
+        capital_source: "stake_pools",
+        pool_growth_7d: 0.004,
+        yield_coverage: 0.9,
+      }),
+    ]).validators;
+    assert.equal(sourced.apy_estimate, 0.2);
+    assert.equal(sourced.pool_growth_7d, 0.004);
+    assert.equal(sourced.yield_coverage, 0.9);
+    assert.equal(sourced.yield_unavailable_reason, null);
     // netuid omitted -> no subnet context on any row.
     assert.equal(first.subnet_context, null);
     assert.equal(out.validators[1].subnet_context, null);

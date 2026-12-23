@@ -22,6 +22,7 @@ import { ConcentrationMetricsSchema } from "../shared.ts";
 import {
   STAKE_CAPITAL_PROVENANCE,
   YIELD_DESCRIPTION,
+  YIELD_EVIDENCE,
 } from "../stake-capital.ts";
 
 const PortfolioPositionSchema = z
@@ -49,6 +50,8 @@ const PortfolioPositionSchema = z
       .number()
       .nullable()
       .describe("This membership pool's yield. " + YIELD_DESCRIPTION),
+    pool_growth_7d: YIELD_EVIDENCE.pool_growth_7d,
+    yield_unavailable_reason: YIELD_EVIDENCE.yield_unavailable_reason,
   })
   .strict()
   .describe(
@@ -117,6 +120,7 @@ export const AccountPortfolioArtifactSchema = z
             "Each position's pool's own",
           ),
       ),
+    ...YIELD_EVIDENCE,
     // Keep the existing nullable compatibility key; source voting weight
     // cannot establish holdings-value concentration even with memberships.
     stake_concentration: ConcentrationMetricsSchema.nullable().describe(
