@@ -1234,6 +1234,13 @@ describe("decodePostgresCallArgs", () => {
     assert.deepEqual(decoded("System", "remark", { remark: [97] }), {
       remark: "a",
     });
+    assert.deepEqual(
+      decoded("SubtensorModule", "subnet_owner_remark", {
+        netuid: [57],
+        remark: [97],
+      }),
+      { netuid: 57, remark: "a" },
+    );
     assert.deepEqual(decoded("System", "set_code", { code: [1, 2] }), {
       code: "0x0102",
     });

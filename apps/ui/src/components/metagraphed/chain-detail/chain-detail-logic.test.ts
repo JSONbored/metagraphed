@@ -246,6 +246,18 @@ describe("argDisplay", () => {
   });
 });
 
+describe("an owner remark", () => {
+  it("reads literally, whatever it resembles", () => {
+    for (const text of [
+      "[1,2]",
+      "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+      "<a href=x>[link](https://example.com)</a>",
+    ])
+      expect(argDisplay(text, "Vec<u8>")).toEqual({ text, identifier: false });
+    expect(argDisplay(`0x${"ab".repeat(32)}`, "Vec<u8>").identifier).toBe(true);
+  });
+});
+
 describe("eventArgRows", () => {
   it("keeps object keys and full structured values", () => {
     expect(eventArgRows({ who: "5Dyir2", amount: { planck: "1000" } })).toEqual([

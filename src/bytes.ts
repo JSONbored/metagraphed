@@ -54,7 +54,35 @@ export function bytesToHex(bytes: number[]): string {
 const TEXTUAL_FIELDS = new Set([
   "System.remark.remark",
   "System.remark_with_event.remark",
+  "SubtensorModule.subnet_owner_remark.remark",
 ]);
+
+/** The most bytes a subnet owner remark can carry on chain
+ * (MAX_SUBNET_OWNER_REMARK_BYTES). A longer one is a call that failed. */
+const OWNER_REMARK_BYTES = 256;
+
+/** Control, format, private-use and unassigned characters, which can reorder,
+ * hide or restyle the text around them. Line breaks, tabs and the joiner that
+ * emoji use are ordinary text. */
+const UNSAFE_TEXT = /[^\P{C}\t\n\r\u200d]|[\p{Zl}\p{Zp}]/u;
+
+/** A subnet owner's remark (runtime 601): text anybody who owns a subnet can
+ * publish. It is served as text only while it is short, valid UTF-8 and free
+ * of characters a reader cannot see, and as exact hex otherwise. */
+export function ownerRemark(bytes: number[]): string {
+  if (bytes.length <= OWNER_REMARK_BYTES) {
+    try {
+      const text = new TextDecoder("utf-8", {
+        fatal: true,
+        ignoreBOM: true,
+      }).decode(Uint8Array.from(bytes));
+      if (!UNSAFE_TEXT.test(text)) return text;
+    } catch {
+      // Not UTF-8: the hex below is the remark.
+    }
+  }
+  return bytesToHex(bytes);
+}
 
 /** True for a field TEXTUAL_FIELDS decodes as UTF-8 text rather than hex. */
 export function isTextualBytesField(
@@ -77,6 +105,8 @@ export function decodeBytesField(
   bytes: number[],
 ): string {
   const key = `${callModule ?? ""}.${callFunction ?? ""}.${fieldName}`;
+  if (key === "SubtensorModule.subnet_owner_remark.remark")
+    return ownerRemark(bytes);
   if (TEXTUAL_FIELDS.has(key)) {
     try {
       return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(

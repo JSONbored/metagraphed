@@ -27,6 +27,7 @@
 // (e.g. a MultiAddress::Signed(AccountId32) tag once the account itself is
 // hex, or a Result<(),E>::Ok(()) down to bare "Ok"). Everything else is
 // untouched.
+import { ownerRemark } from "./bytes.ts";
 import { encodeAccountId32 } from "./ss58.ts";
 
 const ACCOUNT_KEYS = new Set([
@@ -321,6 +322,16 @@ function decode(
   keyHint: string | undefined,
   ctx: ChainEventCtx | null | undefined,
 ): unknown {
+  // Before the fixed-width rules: a remark of 32 or 20 bytes is still text,
+  // not a hash or an address.
+  if (
+    keyHint === "remark" &&
+    ctx?.pallet === "SubtensorModule" &&
+    ctx.method === "SubnetOwnerRemark" &&
+    isAnyByteArray(value)
+  ) {
+    return ownerRemark(value);
+  }
   if (isByteArray(value, 32)) {
     // encodeAccountId32 can't return null here -- isByteArray already
     // confirmed exactly 32 bytes, the only condition it checks internally.

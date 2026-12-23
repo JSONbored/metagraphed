@@ -664,11 +664,14 @@ export async function loadAccountRootClaim(
 // surface carries the current claim currency beside its legacy compatibility
 // read. The AlphaV2/deferred-basket STATE decode stays with the engine.
 
-/** The claim-flow kinds, exactly as the chain names its events. The rest of
+/** The claim-flow kinds, exactly as the chain names its events. BasketClaimed
+ * stakes the TAO on root; BasketRedeemed (runtime 602) pays it to the
+ * coldkey's free balance; either can skip dust. The rest of
  * the Basket* family (deposits, conversions, swaps) is position flow, which
  * the events feed already serves -- this surface is about CLAIMS. */
 export const ROOT_CLAIM_BASKET_EVENT_KINDS = [
   "BasketClaimed",
+  "BasketRedeemed",
   "BasketClaimDustSkipped",
 ] as const;
 

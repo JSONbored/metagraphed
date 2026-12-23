@@ -589,6 +589,15 @@ function fixed64(value) {
   const bits = unsigned(value?.bits, 128);
   return bits === null ? null : decimal(bits * 5n ** 64n, 64);
 }
+function fixed18(raw) {
+  const amount = unsigned(raw, 128);
+  return amount === null ? null : decimal(amount, 18);
+}
+function swapFeeShare(raw) {
+  const rate = unsigned(raw, 32);
+  if (rate === null || rate > 65535n) return null;
+  return `${Number((Number(rate) / 655.35).toPrecision(3))}% (${rate} of 65,535)`;
+}
 function formatBalance(v2, unit) {
   if (v2 == null || !Number.isFinite(v2)) return "\u2014";
   const magnitude = Math.abs(v2);
@@ -630,6 +639,17 @@ function priceGate(args) {
 function removalMode(args) {
   const mode = callArgValue(args, "mode");
   return mode === "Burn" || mode === "Recycle" ? mode : null;
+}
+function perbillFee(per) {
+  return (args) => {
+    const parts = unsigned(callArgValue(args, "parts"), 32);
+    if (parts === null || parts > 1000000000n) return null;
+    return `${exactBalance(parts.toString())} rao per ${per}`;
+  };
+}
+function swapCost(args) {
+  const cost = exactBalance(callArgValue(args, "cost"));
+  return cost === null ? null : `${cost} \u03C4`;
 }
 function buildSettings() {
   const settings = [
@@ -676,13 +696,33 @@ function buildSettings() {
     ["price_gate_enabled", "AdminUtils.PriceGateEnabledSet", "price gate", priceGate],
     ["flow_lock_bonus_bps", "AdminUtils.FlowLockBonusBpsSet", "flow lock bonus", basisPoints]
   ];
+  const silent = [
+    ["weight_fee", "transaction weight fee", perbillFee("unit of ref time")],
+    ["length_fee", "transaction length fee", perbillFee("byte")],
+    [
+      "minimum_fee_multiplier",
+      "transaction fee multiplier",
+      (args) => fixed18(callArgValue(args, "multiplier"))
+    ],
+    [
+      "default_swap_fee_rate",
+      "default swap fee",
+      (args) => swapFeeShare(callArgValue(args, "rate"))
+    ],
+    ["coldkey_swap_cost", "coldkey swap cost", swapCost],
+    ["hotkey_swap_cost", "per-subnet hotkey swap cost", swapCost]
+  ];
   const settingCalls = {};
   const settingEvents = {};
+  const request = (label, render) => (args) => {
+    const value = render(args);
+    return value === null ? null : `Requested to set ${label} to ${value}.`;
+  };
+  for (const [call, label, render] of silent) {
+    settingCalls[`AdminUtils.sudo_set_${call}`] = request(label, render);
+  }
   for (const [call, event, label, render] of settings) {
-    settingCalls[`AdminUtils.sudo_set_${call}`] = (args) => {
-      const value = render(args);
-      return value === null ? null : `Requested to set ${label} to ${value}.`;
-    };
+    settingCalls[`AdminUtils.sudo_set_${call}`] = request(label, render);
     settingEvents[event] = (args) => {
       const value = render(args);
       return value === null ? null : `${label[0].toUpperCase()}${label.slice(1)} set to ${value}.`;
@@ -825,6 +865,14 @@ function poolTaxRate(args) {
   if (typeof bps !== "number" || !Number.isInteger(bps) || bps < 0 || bps > 5e3) return null;
   return bps === 0 ? "off" : `${bps / 100}% (${bps} bps)`;
 }
+function shareCount(value) {
+  return unsigned(value)?.toLocaleString("en-US") ?? null;
+}
+function positionLimit(args) {
+  const limit = unsigned(callArgValue(args, "limit"), 32);
+  if (!limit) return null;
+  return `${limit} open Lending ${limit === 1n ? "position" : "positions"} per account`;
+}
 var CALL_TEMPLATES = {
   "AdminUtils.sudo_enable_flow_gate": (args) => args && typeof args === "object" && Object.keys(args).length === 0 ? "Requested activation of the credited flow gate." : null,
   "AdminUtils.sudo_set_pool_liquidity_tax_bps": (args) => {
@@ -853,6 +901,43 @@ var CALL_TEMPLATES = {
   "Lending.close_long": lendingRequest("close a long"),
   "Lending.open_buy_long": lendingRequest("open a buy long"),
   "Lending.close_buy_long": lendingRequest("close a buy long"),
+  "Lending.close_buy_long_v2": (args, ctx) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const most = exactBalance(callArgValue(args, "max_tao_in"));
+    if (!subnet || !most) return null;
+    return `${addressLabel(ctx.signer)} requested to close a buy long on ${subnet}, adding at most ${most} \u03C4 of free balance.`;
+  },
+  "Lending.set_max_positions_per_holder": (args) => {
+    const limit = positionLimit(args);
+    return limit ? `Requested a limit of ${limit}.` : null;
+  },
+  "Swap.set_default_fee_rate": (args) => {
+    const fee = swapFeeShare(callArgValue(args, "rate"));
+    return fee ? `Requested to set default swap fee to ${fee}.` : null;
+  },
+  "Swap.set_fee_rate": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const fee = swapFeeShare(callArgValue(args, "rate"));
+    return subnet && fee ? `Requested to set ${subnet} swap fee to ${fee}.` : null;
+  },
+  "Swap.clear_fee_rate": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    return subnet ? `Requested to return ${subnet} to the default swap fee.` : null;
+  },
+  "SubtensorModule.redeem_basket": (args, ctx) => {
+    const hotkey = callArgValue(args, "hotkey");
+    const minimum = exactBalance(callArgValue(args, "min_tao_out"));
+    const requested = callArgValue(args, "shares");
+    const shares = requested === null ? "all owed" : shareCount(requested);
+    if (typeof hotkey !== "string" || !hotkey || !minimum || !shares) return null;
+    return `${addressLabel(ctx.signer)} requested to redeem ${shares} shares of ${addressLabel(hotkey)}'s basket for at least ${minimum} \u03C4 of free balance.`;
+  },
+  // The remark is text its owner wrote. The sentence reports that it exists
+  // and leaves the text to the argument, so no reader of summaries repeats it.
+  "SubtensorModule.subnet_owner_remark": (args, ctx) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    return subnet ? `${addressLabel(ctx.signer)} requested to publish an owner remark on ${subnet}.` : null;
+  },
   "Lending.set_is_shorting_enabled": () => "Requested a change to short availability.",
   "Lending.set_is_longing_enabled": () => "Requested a change to long availability.",
   "Lending.set_is_buy_longing_enabled": () => "Requested a change to buy long availability.",
@@ -1035,7 +1120,60 @@ function rootCollateral(action) {
     return `${subnet} short collateral ${action} (${amount} \u03C4 of root stake).`;
   };
 }
+function basketEvent(args, amount) {
+  const holder = callArgValue(args, "coldkey");
+  const hotkey = callArgValue(args, "hotkey");
+  const tao = exactBalance(callArgValue(args, amount));
+  if (typeof holder !== "string" || !holder || typeof hotkey !== "string" || !hotkey || !tao)
+    return null;
+  return { holder: addressLabel(holder), basket: `${addressLabel(hotkey)}'s basket`, tao };
+}
 var EVENT_TEMPLATES = {
+  // A claim stakes its TAO on root; a redemption pays it to free balance.
+  "SubtensorModule.BasketClaimed": (args) => {
+    const e = basketEvent(args, "tao");
+    return e ? `${e.holder} claimed ${e.tao} \u03C4 from ${e.basket} into root stake.` : null;
+  },
+  "SubtensorModule.BasketRedeemed": (args) => {
+    const e = basketEvent(args, "tao");
+    const shares = shareCount(callArgValue(args, "shares"));
+    const left = shareCount(callArgValue(args, "remaining_shares"));
+    if (!e || !shares || !left) return null;
+    return `${e.holder} redeemed ${shares} shares of ${e.basket} for ${e.tao} \u03C4 of free balance, with ${left} shares left.`;
+  },
+  "SubtensorModule.BasketClaimDustSkipped": (args) => {
+    const e = basketEvent(args, "forfeited_tao_est");
+    const rows = unsigned(callArgValue(args, "rows"), 32);
+    if (!e || rows === null) return null;
+    return `${e.holder} left ${rows} dust ${rows === 1n ? "holding" : "holdings"} in ${e.basket}, an estimated ${e.tao} \u03C4.`;
+  },
+  "SubtensorModule.SubnetOwnerRemark": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const owner = callArgValue(args, "owner");
+    if (!subnet || typeof owner !== "string" || !owner) return null;
+    return `${addressLabel(owner)} published an owner remark on ${subnet}.`;
+  },
+  "SubtensorModule.LendingBuyLongLockReduced": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const amount = exactBalance(callArgValue(args, "amount"));
+    const holder = callArgValue(args, "coldkey");
+    const hotkey = callArgValue(args, "hotkey");
+    if (!subnet || !amount || typeof holder !== "string" || typeof hotkey !== "string") return null;
+    return `A buy long collateral sale on ${subnet} reduced ${addressLabel(holder)}'s lock on ${addressLabel(hotkey)} by ${amount} \u03B1.`;
+  },
+  "Swap.DefaultFeeRateSet": (args) => {
+    const fee = swapFeeShare(callArgValue(args, "rate"));
+    return fee ? `Default swap fee set to ${fee}.` : null;
+  },
+  "Swap.FeeRateSet": (args) => {
+    const subnet = nonRootSubnet(callArgValue(args, "netuid"));
+    const fee = swapFeeShare(callArgValue(args, "rate"));
+    return subnet && fee ? `${subnet} swap fee set to ${fee}.` : null;
+  },
+  "Lending.MaxPositionsPerHolderSet": (args) => {
+    const limit = positionLimit(args);
+    return limit ? `Limit set to ${limit}.` : null;
+  },
   "SubtensorModule.StakerYieldSample": (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const paid = exactBalance(callArgValue(args, "paid"));

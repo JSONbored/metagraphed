@@ -229,6 +229,14 @@ export const INGESTED_EVENT_KINDS = [
   // poller's account-events decode names both accounts, so ?kind= accepts it
   // from the block the runtime first fires it.
   "HotkeyDisassociated",
+  // Runtime 602's redeem_basket pays a holder's basket shares to free balance
+  // (BasketClaimed stakes them on root). It names the validator hotkey, the
+  // coldkey and the TAO paid.
+  "BasketRedeemed",
+  // Runtime 601: an owner coldkey's note on its subnet, and the lock a buy
+  // long's collateral sale reduced (coldkey, hotkey, netuid, alpha).
+  "SubnetOwnerRemark",
+  "LendingBuyLongLockReduced",
   // Lending policy has no holder. Only the position events are indexed.
   "PositionOpened",
   "PositionClosed",
@@ -394,6 +402,9 @@ export const EVENT_KIND_CATEGORIES: Record<string, string> = {
   ChainIdentitySet: "identity",
   SubnetIdentitySet: "identity",
   SubnetIdentityRemoved: "identity",
+  BasketRedeemed: "stake",
+  SubnetOwnerRemark: "identity",
+  LendingBuyLongLockReduced: "stake",
   PositionOpened: "lending",
   PositionClosed: "lending",
   InterestCharged: "lending",

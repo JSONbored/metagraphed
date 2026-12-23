@@ -1,5 +1,5 @@
 import { callArgValue } from "./extrinsics";
-import { fixed64, unsigned } from "./format";
+import { exactBalance, fixed18, fixed64, swapFeeShare, unsigned } from "./format";
 
 type Summary = (args: unknown) => string | null;
 type Setting = [call: string, event: string, label: string, render: Summary];
@@ -31,6 +31,20 @@ function priceGate(args: unknown): string | null {
 function removalMode(args: unknown): string | null {
   const mode = callArgValue(args, "mode");
   return mode === "Burn" || mode === "Recycle" ? mode : null;
+}
+
+/** Perbill parts of one rao, which `from_parts` caps at a whole rao. */
+function perbillFee(per: string): Summary {
+  return (args) => {
+    const parts = unsigned(callArgValue(args, "parts"), 32);
+    if (parts === null || parts > 1_000_000_000n) return null;
+    return `${exactBalance(parts.toString())} rao per ${per}`;
+  };
+}
+
+function swapCost(args: unknown): string | null {
+  const cost = exactBalance(callArgValue(args, "cost"));
+  return cost === null ? null : `${cost} τ`;
 }
 
 // Register both sides together. The call records intent, and only the
@@ -82,13 +96,38 @@ function buildSettings() {
     ["flow_lock_bonus_bps", "AdminUtils.FlowLockBonusBpsSet", "flow lock bonus", basisPoints],
   ];
 
+  // Runtime 601's fee setters write storage and emit no event, so the call is
+  // the only record of the change.
+  const silent: [call: string, label: string, render: Summary][] = [
+    ["weight_fee", "transaction weight fee", perbillFee("unit of ref time")],
+    ["length_fee", "transaction length fee", perbillFee("byte")],
+    [
+      "minimum_fee_multiplier",
+      "transaction fee multiplier",
+      (args) => fixed18(callArgValue(args, "multiplier")),
+    ],
+    [
+      "default_swap_fee_rate",
+      "default swap fee",
+      (args) => swapFeeShare(callArgValue(args, "rate")),
+    ],
+    ["coldkey_swap_cost", "coldkey swap cost", swapCost],
+    ["hotkey_swap_cost", "per-subnet hotkey swap cost", swapCost],
+  ];
+
   const settingCalls: Record<string, Summary> = {};
   const settingEvents: Record<string, Summary> = {};
-  for (const [call, event, label, render] of settings) {
-    settingCalls[`AdminUtils.sudo_set_${call}`] = (args) => {
+  const request =
+    (label: string, render: Summary): Summary =>
+    (args) => {
       const value = render(args);
       return value === null ? null : `Requested to set ${label} to ${value}.`;
     };
+  for (const [call, label, render] of silent) {
+    settingCalls[`AdminUtils.sudo_set_${call}`] = request(label, render);
+  }
+  for (const [call, event, label, render] of settings) {
+    settingCalls[`AdminUtils.sudo_set_${call}`] = request(label, render);
     settingEvents[event] = (args) => {
       const value = render(args);
       return value === null ? null : `${label[0].toUpperCase()}${label.slice(1)} set to ${value}.`;

@@ -188,6 +188,9 @@ export function argDisplay(
   value: string,
   type?: string | null,
 ): { text: string; identifier: boolean } {
+  // A byte argument served as text, such as a remark, is what somebody typed.
+  // It reads literally, whatever list or address it resembles.
+  if (type === "Vec<u8>" && !value.startsWith("0x")) return { text: value, identifier: false };
   // Keep the original integer in ArgRow for copying. Only the runtime
   // descriptor can distinguish a balance from a plain u64 or an identifier.
   if (type === "TaoBalance" || type === "Compact<TaoBalance>") {

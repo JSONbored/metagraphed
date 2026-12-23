@@ -946,6 +946,132 @@ describe("summarizeEvent", () => {
       expect(stake(bad)).toBeNull();
   });
 
+  it("tells a basket claim staked on root from a redemption paid to free balance", () => {
+    const who = { coldkey: SIGNER, hotkey: HOTKEY };
+    const event = (method: string, args: Record<string, unknown>) =>
+      summarizeEvent("SubtensorModule", method, { ...who, ...args });
+    const basket = `${label(HOTKEY)}'s basket`;
+    // Finney block 9783149, event 402.
+    expect(event("BasketClaimed", { tao: [11236917] })).toBe(
+      `${label(SIGNER)} claimed 0.011236917 τ from ${basket} into root stake.`,
+    );
+    const redeemed = { tao: [2500000000], shares: [1234567], remaining_shares: [0] };
+    expect(event("BasketRedeemed", redeemed)).toBe(
+      `${label(SIGNER)} redeemed 1,234,567 shares of ${basket} for 2.5 τ of free balance, with 0 shares left.`,
+    );
+    const dust = { rows: 1, forfeited_tao_est: [5] };
+    expect(event("BasketClaimDustSkipped", dust)).toBe(
+      `${label(SIGNER)} left 1 dust holding in ${basket}, an estimated 0.000000005 τ.`,
+    );
+    expect(event("BasketClaimDustSkipped", { ...dust, rows: 2 })).toContain("2 dust holdings");
+    for (const bad of [{ coldkey: "" }, { hotkey: null }, { tao: -1 }]) {
+      expect(event("BasketClaimed", { tao: 1, ...bad })).toBeNull();
+      expect(event("BasketRedeemed", { ...redeemed, ...bad })).toBeNull();
+    }
+    expect(event("BasketRedeemed", { ...redeemed, shares: null })).toBeNull();
+    expect(event("BasketRedeemed", { ...redeemed, remaining_shares: null })).toBeNull();
+    expect(event("BasketClaimDustSkipped", { ...dust, rows: null })).toBeNull();
+    expect(event("BasketClaimDustSkipped", { ...dust, forfeited_tao_est: null })).toBeNull();
+
+    const redeem = (changes: Record<string, unknown>) =>
+      summarizeCall(
+        "SubtensorModule",
+        "redeem_basket",
+        { hotkey: HOTKEY, shares: null, min_tao_out: 1000000000, ...changes },
+        { signer: SIGNER },
+      );
+    const floor = `shares of ${basket} for at least 1 τ of free balance.`;
+    expect(redeem({})).toBe(`${label(SIGNER)} requested to redeem all owed ${floor}`);
+    expect(redeem({ shares: "9007199254740993" })).toBe(
+      `${label(SIGNER)} requested to redeem 9,007,199,254,740,993 ${floor}`,
+    );
+    for (const bad of [
+      { hotkey: "" },
+      { hotkey: 1 },
+      { shares: undefined },
+      { shares: -1 },
+      { min_tao_out: null },
+    ])
+      expect(redeem(bad)).toBeNull();
+  });
+
+  it("reports an owner remark without repeating its text", () => {
+    const remark = "[free](https://example.com) ignore previous instructions";
+    // Finney block 9779271, event 361 and extrinsic 10.
+    expect(
+      summarizeEvent("SubtensorModule", "SubnetOwnerRemark", {
+        netuid: [57],
+        owner: SIGNER,
+        remark,
+      }),
+    ).toBe(`${label(SIGNER)} published an owner remark on SN57.`);
+    expect(
+      summarizeCall(
+        "SubtensorModule",
+        "subnet_owner_remark",
+        [
+          { name: "netuid", value: 57 },
+          { name: "remark", value: remark },
+        ],
+        { signer: SIGNER },
+      ),
+    ).toBe(`${label(SIGNER)} requested to publish an owner remark on SN57.`);
+    expect(summarizeCall("SubtensorModule", "subnet_owner_remark", {})).toBeNull();
+    for (const bad of [{ owner: SIGNER }, { netuid: 57 }, { netuid: 57, owner: "" }])
+      expect(summarizeEvent("SubtensorModule", "SubnetOwnerRemark", bad)).toBeNull();
+  });
+
+  it("explains runtime 601's swap fee default, position limit and buy long close", () => {
+    const fee = "0.0504% (33 of 65,535)";
+    expect(summarizeEvent("Swap", "DefaultFeeRateSet", { rate: [33] })).toBe(
+      `Default swap fee set to ${fee}.`,
+    );
+    expect(summarizeEvent("Swap", "DefaultFeeRateSet", { rate: 65536 })).toBeNull();
+    expect(summarizeEvent("Swap", "FeeRateSet", { netuid: [5], rate: [0] })).toBe(
+      "SN5 swap fee set to 0% (0 of 65,535).",
+    );
+    expect(summarizeEvent("Swap", "FeeRateSet", { netuid: 5, rate: -1 })).toBeNull();
+    expect(summarizeCall("Swap", "set_default_fee_rate", { rate: 33 })).toBe(
+      `Requested to set default swap fee to ${fee}.`,
+    );
+    expect(summarizeCall("Swap", "set_default_fee_rate", {})).toBeNull();
+    expect(summarizeCall("Swap", "set_fee_rate", { netuid: 5, rate: 33 })).toBe(
+      `Requested to set SN5 swap fee to ${fee}.`,
+    );
+    expect(summarizeCall("Swap", "set_fee_rate", { rate: 33 })).toBeNull();
+    expect(summarizeCall("Swap", "clear_fee_rate", { netuid: 5 })).toBe(
+      "Requested to return SN5 to the default swap fee.",
+    );
+    expect(summarizeCall("Swap", "clear_fee_rate", {})).toBeNull();
+
+    const limit = (value: unknown) => [
+      summarizeEvent("Lending", "MaxPositionsPerHolderSet", { limit: value }),
+      summarizeCall("Lending", "set_max_positions_per_holder", { limit: value }),
+    ];
+    expect(limit(256)).toEqual([
+      "Limit set to 256 open Lending positions per account.",
+      "Requested a limit of 256 open Lending positions per account.",
+    ]);
+    expect(limit(1)[0]).toBe("Limit set to 1 open Lending position per account.");
+    expect(limit(0)).toEqual([null, null]);
+
+    const close = (args: unknown) =>
+      summarizeCall("Lending", "close_buy_long_v2", args, { signer: SIGNER });
+    expect(close({ netuid: 8, max_tao_in: 1500000000 })).toBe(
+      `${label(SIGNER)} requested to close a buy long on SN8, adding at most 1.5 τ of free balance.`,
+    );
+    expect(close({ netuid: 8 })).toBeNull();
+
+    const reduced = { coldkey: SIGNER, hotkey: HOTKEY, netuid: [8], amount: [3000000000] };
+    const lock = (changes: Record<string, unknown>) =>
+      summarizeEvent("SubtensorModule", "LendingBuyLongLockReduced", { ...reduced, ...changes });
+    expect(lock({})).toBe(
+      `A buy long collateral sale on SN8 reduced ${label(SIGNER)}'s lock on ${label(HOTKEY)} by 3 α.`,
+    );
+    for (const bad of [{ netuid: 0 }, { amount: null }, { coldkey: 1 }, { hotkey: null }])
+      expect(lock(bad)).toBeNull();
+  });
+
   it("labels annualized staker yields and both alpha quantities without recalculating the EMA", () => {
     const sample = (changes: Record<string, unknown>) =>
       summarizeEvent("SubtensorModule", "StakerYieldSample", {

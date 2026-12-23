@@ -44,6 +44,19 @@ export function fixed64(value: unknown): string | null {
   return bits === null ? null : decimal(bits * 5n ** 64n, 64);
 }
 
+/** FixedU128 stores x * 10^18. */
+export function fixed18(raw: unknown): string | null {
+  const amount = unsigned(raw, 128);
+  return amount === null ? null : decimal(amount, 18);
+}
+
+/** A swap fee is a u16 share of the amount swapped: 33 is about 0.05%. */
+export function swapFeeShare(raw: unknown): string | null {
+  const rate = unsigned(raw, 32);
+  if (rate === null || rate > 65_535n) return null;
+  return `${Number((Number(rate) / 655.35).toPrecision(3))}% (${rate} of 65,535)`;
+}
+
 export function formatBalance(v: number | null | undefined, unit: "τ" | "α"): string {
   if (v == null || !Number.isFinite(v)) return "—";
   const magnitude = Math.abs(v);

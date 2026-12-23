@@ -455,6 +455,40 @@ describe("decodeChainEventArgs", () => {
     );
   });
 
+  test("a subnet owner's remark is text at every length, and its owner an address", () => {
+    const text = (value: string) => Array.from(new TextEncoder().encode(value));
+    const ctx = { pallet: "SubtensorModule", method: "SubnetOwnerRemark" };
+    for (const remark of ["", "z", "x".repeat(20), "x".repeat(32), "SN57"])
+      assert.deepEqual(
+        decodeChainEventArgs(
+          {
+            netuid: [57],
+            owner: [new Array(32).fill(9)],
+            remark: text(remark),
+          },
+          ctx,
+        ),
+        {
+          netuid: [57],
+          owner: "5CGYyLcrWUfBDKExbvRjDQinEoCZWQmD6SjaXBLhny6A2wjE",
+          remark,
+        },
+      );
+    // A direction override is served as the bytes it is.
+    assert.deepEqual(decodeChainEventArgs({ remark: text("\u202e") }, ctx), {
+      remark: "0xe280ae",
+    });
+    // Only this event's field is text.
+    for (const other of [
+      { ...ctx, method: "Other" },
+      { ...ctx, pallet: "Other" },
+      null,
+    ])
+      assert.deepEqual(decodeChainEventArgs({ remark: [65] }, other), {
+        remark: [65],
+      });
+  });
+
   test("tolerates a ctx object missing pallet/method when checking the textual allowlist", () => {
     // ctx is truthy (so the allowlist check runs) but pallet/method are both
     // absent -- the key's `??` fallbacks must produce "..extra_data" rather
