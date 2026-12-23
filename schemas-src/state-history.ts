@@ -100,8 +100,9 @@ import {
 
 /** The most rows a range chunk carries, over all its lists. */
 export const STATE_HISTORY_MAX_ROWS = 6_000;
-/** The most subnets an epoch body carries. */
-const STATE_HISTORY_MAX_SUBNETS = 32;
+/** The most subnets an epoch body carries: a whole block's. How long its
+ * transaction runs follows its size, which the route bounds. */
+export const STATE_HISTORY_MAX_SUBNETS = 128;
 /** The most blocks a body of block roots carries. */
 const STATE_HISTORY_MAX_ROOTS = 5_000;
 

@@ -287,7 +287,15 @@ describe("buildAccountPortfolio with the stake capital read", () => {
     tao: number | null,
     yieldValue: number | null,
     pricedAt: number | null = null,
-  ) => ({ hotkey, netuid, alpha, tao, priced_at: pricedAt, yield: yieldValue });
+  ) => ({
+    hotkey,
+    netuid,
+    alpha,
+    tao,
+    priced_at: pricedAt,
+    growth: yieldValue === null ? null : yieldValue / 50,
+    yield: yieldValue,
+  });
 
   test("groups wallet holdings independently of memberships and keeps unknown valuations", () => {
     const capturedAt = Date.parse("2026-12-10T12:00:00Z");
@@ -409,12 +417,17 @@ describe("buildAccountPortfolio with the stake capital read", () => {
     const seven = card.positions.find((p) => p.netuid === 7)!;
     assert.equal(seven.stake_alpha, 5);
     assert.equal(seven.yield, 0.12);
+    assert.equal(seven.pool_growth_7d, 0.12 / 50);
+    assert.equal(seven.yield_unavailable_reason, null);
     // The membership on 12 is this address's own pool there, which it does
     // not hold and which reports no yield.
     for (const twelve of card.positions.filter((p) => p.netuid === 12)) {
       assert.equal(twelve.stake_alpha, 0);
       assert.equal(twelve.yield, null);
+      assert.equal(twelve.pool_growth_7d, null);
+      assert.equal(twelve.yield_unavailable_reason, "growth_not_measured");
     }
+    assert.equal(card.yield_coverage, 1);
     // A holding on an unpriced subnet leaves the total unknown.
     const unpriced = buildAccountPortfolio(ROWS, SS58, {
       capital: {
@@ -484,6 +497,7 @@ describe("GET /api/v1/accounts/{ss58}/portfolio", () => {
               alpha: 4,
               tao: 4,
               priced_at: null,
+              growth: null,
               yield: null,
             },
           ],

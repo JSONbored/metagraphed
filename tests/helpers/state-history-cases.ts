@@ -46,7 +46,7 @@ export const STATE_HISTORY_MIGRATIONS = [
 
 /** The live lanes' first block, and their second. */
 export const FLOOR = 100_000;
-const NEXT = 100_100;
+export const NEXT = 100_100;
 /** A block's time: twelve seconds apart, the first live block at noon. */
 const NOON = Date.UTC(2026, 10, 20, 12);
 export const timeOf = (block: number) => NOON + (block - FLOOR) * 12_000;
@@ -210,7 +210,7 @@ const param = (name: string, value: string, kind = "u16") => ({
   value,
 });
 
-const perUid = (uids: number) => {
+export const perUid = (uids: number) => {
   const each = <T>(value: T) => Array.from({ length: uids }, () => value);
   return {
     active: each(true),
@@ -239,7 +239,11 @@ const metagraph = (
   ...perUid(2),
   ...extra,
 });
-const epochs = (family: string, block: number, ...subnets: object[]): Body => {
+export const epochs = (
+  family: string,
+  block: number,
+  ...subnets: object[]
+): Body => {
   const { chunk: _, ...read } = at(block);
   return { family, historical: true, ...read, subnets };
 };
@@ -336,7 +340,7 @@ const subnetRow = (netuid: number) => ({
 });
 
 /** Each live family's pass at a block, with values that move with `turn`. */
-const livePasses = (block: number, turn: number): Body[] => {
+export const livePasses = (block: number, turn: number): Body[] => {
   const read = at(block);
   const amount = String(10 + turn);
   return [

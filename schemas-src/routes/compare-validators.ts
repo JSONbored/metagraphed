@@ -10,6 +10,7 @@ import {
   STAKE_CAPITAL_PROVENANCE,
   VALIDATOR_APY_COUNT_DESCRIPTION,
   VALIDATOR_APY_DESCRIPTION,
+  YIELD_EVIDENCE,
   VALIDATOR_TOTAL_STAKE_DESCRIPTION,
 } from "../stake-capital.ts";
 import { ColdkeyIdentitySchema } from "./global-validators.ts";
@@ -28,6 +29,7 @@ export const CompareValidatorEntrySchema = z
       .int()
       .min(0)
       .describe(VALIDATOR_APY_COUNT_DESCRIPTION),
+    ...YIELD_EVIDENCE,
     nominator_count: z.int().min(0).nullable(),
     total_stake_tao: z
       .number()

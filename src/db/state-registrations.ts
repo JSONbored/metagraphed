@@ -24,6 +24,7 @@ import type {
   SubnetsSyncSchema,
 } from "../../schemas-src/state-sync.ts";
 import { STATE_SYNC_BUSY, type StateSyncQuery } from "../state-sync-store.ts";
+import { armReads, armsOf } from "./block-arms.ts";
 import { fail, netuidScope } from "./state-sync-sql.ts";
 
 type SubnetsPass = z.infer<typeof SubnetsSyncSchema>;
@@ -62,8 +63,11 @@ export interface RegistrationEvidence {
   added: ReadonlySet<string>;
 }
 
-/** Event blocks read at once. */
-const EVIDENCE_BLOCKS = 32;
+/** (block) */
+const ADDED_ARM =
+  "SELECT block_number::text AS block, args FROM events WHERE network_id = 'finney' " +
+  "AND block_number = ? AND kind = (SELECT kind FROM event_kinds " +
+  "WHERE pallet = 'SubtensorModule' AND name = 'NetworkAdded')";
 
 /** The blocks that would be a registration's if the chain announced it there:
  * each new value of a netuid that never left, that is later than what the
@@ -109,13 +113,10 @@ async function readEvidence(
       STATE_SYNC_BUSY,
       `the chain core does not hold the events of blocks ${range.join(" to ")} yet`,
     );
-  for (let i = 0; i < blocks.length; i += EVIDENCE_BLOCKS) {
+  for (const read of armReads(blocks)) {
     const rows = await chain.query<{ block: string; args: unknown }>(
-      "SELECT e.block_number::text AS block, e.args FROM unnest(?::bigint[]) AS w(block) " +
-        "JOIN event_kinds k ON k.pallet = 'SubtensorModule' AND k.name = 'NetworkAdded' " +
-        "JOIN LATERAL (SELECT block_number, args FROM events WHERE network_id = 'finney' " +
-        "AND kind = k.kind AND block_number = w.block) e ON true",
-      [blocks.slice(i, i + EVIDENCE_BLOCKS).map(String)],
+      armsOf(read, ADDED_ARM),
+      read,
     );
     for (const { block, args } of rows) {
       // NetworkAdded carries [NetUid, mechanism]. NetUid may be wrapped.

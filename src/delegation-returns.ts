@@ -7,6 +7,7 @@ import {
   poolPerformance,
   priceChange,
   compound,
+  startEarlyHours,
   type PoolSample,
 } from "./alpha-pool-performance.ts";
 import { selectedAlphaPoolsStore } from "./alpha-pools-store.ts";
@@ -203,6 +204,7 @@ function subnetReturns(
       netuid: end.netuid,
       registered_at_block: end.registered_at_block,
       start: start && mark(start),
+      start_early_hours: start && startEarlyHours(start, end, days),
       end: mark(end),
       samples_observed: epochs.filter(
         (epoch) => epoch.block_number >= end.registered_at_block,

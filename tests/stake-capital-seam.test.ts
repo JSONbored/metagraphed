@@ -11,12 +11,12 @@ import {
   validatorCapitalProvenance,
 } from "../src/metagraph-neurons.ts";
 import {
-  annualizedYield,
+  poolYield,
   oldestPriceStamp,
   selectedStakeCapitalStore,
   STAKE_POOLS_CAPITAL_SOURCE,
   totalTao,
-  weightedYield,
+  meanYield,
   YIELD_WINDOW_DAYS,
   type CapitalRow,
 } from "../src/stake-capital-store.ts";
@@ -29,7 +29,15 @@ const pool = (
   tao: number | null,
   yieldValue: number | null = null,
   priced_at: number | null = null,
-): CapitalRow => ({ hotkey, netuid, alpha, tao, priced_at, yield: yieldValue });
+): CapitalRow => ({
+  hotkey,
+  netuid,
+  alpha,
+  tao,
+  priced_at,
+  growth: yieldValue === null ? null : yieldValue / 50,
+  yield: yieldValue,
+});
 
 describe("selectedStakeCapitalStore", () => {
   const store = {
@@ -69,17 +77,32 @@ describe("selectedStakeCapitalStore", () => {
   });
 });
 
-describe("annualizedYield", () => {
+describe("poolYield", () => {
+  const year = (weekly: number) =>
+    Math.pow(1 + weekly, 365 / YIELD_WINDOW_DAYS) - 1;
+
   test("compounds a window's growth to a year", () => {
-    assert.ok(
-      Math.abs(
-        annualizedYield(1.01, WINDOW_SECONDS)! -
-          (Math.pow(1.01, 365 / YIELD_WINDOW_DAYS) - 1),
-      ) < 1e-12,
-    );
+    const { growth, yield: annual } = poolYield(1.01, WINDOW_SECONDS);
+    assert.ok(Math.abs(growth! - 0.01) < 1e-12);
+    assert.ok(Math.abs(annual! - year(0.01)) < 1e-12);
+    // A pool that lost value is still a measured pool.
+    const loss = poolYield(0.99, WINDOW_SECONDS);
+    assert.ok(Math.abs(loss.yield! - year(-0.01)) < 1e-12);
+    assert.deepEqual(poolYield(1, WINDOW_SECONDS), { growth: 0, yield: 0 });
   });
 
-  test("an unusable ratio or span is no yield", () => {
+  test("a year that would be mostly compounding is not given", () => {
+    const kept = poolYield(1.024, WINDOW_SECONDS);
+    assert.ok(Math.abs(kept.yield! - year(0.024)) < 1e-9);
+    // 2.6% a week is 2.8 a year compounded and 1.4 repeated.
+    for (const ratio of [1.026, 7.57, 1e300]) {
+      const fast = poolYield(ratio, WINDOW_SECONDS);
+      assert.equal(fast.growth, ratio - 1);
+      assert.equal(fast.yield, null, String(ratio));
+    }
+  });
+
+  test("an unusable ratio or span measures nothing", () => {
     for (const [ratio, seconds] of [
       [null, WINDOW_SECONDS],
       [1.01, null],
@@ -88,12 +111,10 @@ describe("annualizedYield", () => {
       ["x", WINDOW_SECONDS],
       [1.01, "x"],
       [1.01, WINDOW_SECONDS - 1],
-      // Growth too large to compound to a finite year.
-      [1e300, WINDOW_SECONDS],
     ])
-      assert.equal(
-        annualizedYield(ratio, seconds),
-        null,
+      assert.deepEqual(
+        poolYield(ratio, seconds),
+        { growth: null, yield: null },
         `${ratio}/${seconds}`,
       );
   });
@@ -106,18 +127,41 @@ describe("the seam's sums", () => {
     assert.equal(totalTao([]), 0);
   });
 
-  test("the yield is TAO-weighted over the pools that carry both", () => {
+  test("the yield is TAO-weighted and says what it covers", () => {
+    const fast = (tao: number) => ({ tao, growth: 0.5, yield: null });
+    const mean = meanYield([
+      pool("a", 1, 1, 1, 0.1),
+      pool("a", 2, 1, 3, 0.2),
+      // Unpriced, empty and unmeasured pools are in neither figure.
+      pool("a", 3, 1, null, 9),
+      pool("a", 4, 1, 0, 9),
+      pool("a", 5, 1, 4, null),
+      fast(4),
+    ]);
+    // The pool that grew too fast is out of the yield and in the growth.
+    assert.equal(mean.yield, (0.1 * 1 + 0.2 * 3) / 4);
+    assert.equal(mean.evidence.yield_coverage, 0.5);
+    assert.equal(mean.evidence.yield_unavailable_reason, null);
     assert.equal(
-      weightedYield([
-        pool("a", 1, 1, 1, 0.1),
-        pool("a", 2, 1, 3, 0.2),
-        pool("a", 3, 1, null, 9),
-        pool("a", 4, 1, 0, 9),
-        pool("a", 5, 1, 4, null),
-      ]),
-      (0.1 * 1 + 0.2 * 3) / 4,
+      mean.evidence.pool_growth_7d,
+      (1 * (0.1 / 50) + 3 * (0.2 / 50) + 4 * 0.5) / 8,
     );
-    assert.equal(weightedYield([pool("a", 1, 1, 1, null)]), null);
+    // Under half of the value is not the validator's yield.
+    const mostly = meanYield([pool("a", 1, 1, 1, 0.1), fast(1.01)]);
+    assert.equal(mostly.yield, null);
+    assert.equal(
+      mostly.evidence.yield_unavailable_reason,
+      "growth_too_fast_to_annualize",
+    );
+    assert.ok(mostly.evidence.yield_coverage! < 0.5);
+    assert.deepEqual(meanYield([pool("a", 1, 1, 1, null)]), {
+      yield: null,
+      evidence: {
+        pool_growth_7d: null,
+        yield_coverage: null,
+        yield_unavailable_reason: "growth_not_measured",
+      },
+    });
   });
 
   test("the price stamp is the oldest a value rests on", () => {
