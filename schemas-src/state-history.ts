@@ -72,10 +72,11 @@ import { z } from "zod";
 import {
   AccountInfoSyncSchema,
   AxonExtrasSyncSchema,
-  BondsSyncSchema,
+  bondsOfAnIndex,
   ChainParamsSyncSchema,
   ChildKeysSyncSchema,
   ChildkeyThresholdsSyncSchema,
+  failedRule,
   HotkeyOwnersSyncSchema,
   MetagraphMechanismSchema,
   MetagraphSubnetSchema,
@@ -103,6 +104,10 @@ export const STATE_HISTORY_MAX_ROWS = 6_000;
 /** The most subnets an epoch body carries: a whole block's. How long its
  * transaction runs follows its size, which the route bounds. */
 export const STATE_HISTORY_MAX_SUBNETS = 128;
+/** The most bonds one storage index of an epoch body carries. An index's
+ * bonds are one row however many there are, and an older epoch can hold more
+ * than a live pass meets. The route's byte limit bounds the body. */
+export const STATE_HISTORY_MAX_BONDS = 1_000_000;
 /** The most blocks a body of block roots carries. */
 const STATE_HISTORY_MAX_ROOTS = 5_000;
 
@@ -319,7 +324,7 @@ const STATE_HISTORY_EPOCH_SUBNETS = Object.freeze({
       .max(15),
   }),
   "subnet-values": SubnetValuesSyncSchema.shape.subnets.element,
-  bonds: BondsSyncSchema.shape.subnets.element,
+  bonds: bondsOfAnIndex(STATE_HISTORY_MAX_BONDS),
   "subnet-accounts": SubnetAccountsSyncSchema.shape.subnets.element,
 });
 export type StateHistoryEpochFamily = keyof typeof STATE_HISTORY_EPOCH_SUBNETS;
@@ -433,21 +438,23 @@ function schemaOf(
   });
 }
 
-/** One history body as the writer takes it, or null when it is not one of the
- * family's. */
+/** One history body as the writer takes it, or the first path and rule it
+ * failed. Null when the walk does not write the family. */
 export function parseStateHistory(
   family: string,
   body: unknown,
-): StateHistoryPost | null {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+): { post: StateHistoryPost } | { failed: string } | null {
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return { failed: "body: expected an object" };
   const parsed = schemaOf(family, body as Record<string, unknown>)?.safeParse(
     body,
   );
-  if (!parsed?.success) return null;
+  if (!parsed) return null;
+  if (!parsed.success) return { failed: failedRule(parsed.error) };
   const read = parsed.data as Record<string, unknown>;
   const scope = (read.scope ?? "") as string;
   const segment = read.segment as StateHistorySegment;
-  if ("drop" in read) return { kind: "drop", family, scope, segment };
+  if ("drop" in read) return { post: { kind: "drop", family, scope, segment } };
   if (isRange(family)) {
     const lists = Object.fromEntries(
       Object.keys(STATE_HISTORY_RANGE_LISTS[family]).map((name) => [
@@ -455,24 +462,27 @@ export function parseStateHistory(
         read[name] as HistoryRow[],
       ]),
     );
-    const rows = Object.values(lists).flat();
-    if (
-      rows.length > STATE_HISTORY_MAX_ROWS ||
-      rows.some(
+    if (Object.values(lists).flat().length > STATE_HISTORY_MAX_ROWS)
+      return {
+        failed: `body: the lists hold at most ${STATE_HISTORY_MAX_ROWS} rows together`,
+      };
+    for (const [name, rows] of Object.entries(lists)) {
+      const at = rows.findIndex(
         (row) =>
           row.valid_from < segment.from ||
           row.valid_from >= row.valid_to ||
           row.valid_to > segment.to,
-      )
-    )
-      return null;
+      );
+      if (at >= 0)
+        return { failed: `${name}.${at}: a row's range is inside its segment` };
+    }
     const chunk = read.chunk as { index: number; count: number };
-    return { kind: "ranges", family, scope, segment, chunk, lists };
+    return { post: { kind: "ranges", family, scope, segment, chunk, lists } };
   }
   const kind = !isEpoch(family)
     ? "roots"
     : "segment" in read
       ? "close"
       : "epochs";
-  return { ...read, kind, scope } as StateHistoryPost;
+  return { post: { ...read, kind, scope } as StateHistoryPost };
 }

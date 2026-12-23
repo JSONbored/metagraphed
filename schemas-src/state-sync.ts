@@ -60,7 +60,8 @@
 // The route answers a history post with:
 //
 //   200  the receipt. `applied` is false where the store already held it all.
-//   400  the body is malformed or contradicts itself. Never resend it.
+//   400  the body is malformed or contradicts itself: the answer names the
+//        first path and rule that failed, never a value. Never resend it.
 //   401  the token is missing or wrong.
 //   409  the body disagrees with what the store or the chain core holds.
 //        Never resend it unchanged.
@@ -157,6 +158,20 @@ const text = (bytes: number) =>
     .nullable();
 const list = <T extends z.ZodType>(item: T) =>
   z.array(item).max(STATE_SYNC_MAX_ROWS);
+
+/** The first path and rule a body failed, for the producer's log. Never one
+ * of its values: a key is named only where it reads as a field's name, and an
+ * unknown one not at all. */
+export function failedRule(error: z.ZodError): string {
+  const { path, code, message } = error.issues[0]!;
+  const at = path.map((part) =>
+    typeof part === "number" || /^[A-Za-z_]\w{0,63}$/.test(String(part))
+      ? String(part)
+      : "?",
+  );
+  const rule = code === "unrecognized_keys" ? "Unrecognized key" : message;
+  return `${at.join(".") || "body"}: ${rule}`;
+}
 
 /** Where the pass read and which part of it this body is. */
 const Read = {
@@ -601,25 +616,28 @@ export const WeightsSyncSchema = z.strictObject({
   ),
 });
 
+/** One storage index's bonds at an epoch, as aligned (uid, target, bond)
+ * lists of at most `max` entries. An index's bonds are one row, so they are
+ * never split over chunks. */
+export const bondsOfAnIndex = (max: number) =>
+  z
+    .strictObject({
+      netuid_index: u16,
+      epoch_block: block,
+      uids: z.array(u16).max(max),
+      targets: z.array(u16).max(max),
+      bonds: z.array(u16).max(max),
+    })
+    .refine(
+      (row) =>
+        row.targets.length === row.uids.length &&
+        row.bonds.length === row.uids.length,
+      "the lists align",
+    );
 export const BondsSyncSchema = z.strictObject({
   family: z.literal("bonds"),
   ...Read,
-  subnets: list(
-    z
-      .strictObject({
-        netuid_index: u16,
-        epoch_block: block,
-        uids: list(u16),
-        targets: list(u16),
-        bonds: list(u16),
-      })
-      .refine(
-        (row) =>
-          row.targets.length === row.uids.length &&
-          row.bonds.length === row.uids.length,
-        "the lists align",
-      ),
-  ),
+  subnets: list(bondsOfAnIndex(STATE_SYNC_MAX_ROWS)),
 });
 
 export const AxonExtrasSyncSchema = z.strictObject({

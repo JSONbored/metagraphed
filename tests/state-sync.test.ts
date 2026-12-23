@@ -2261,7 +2261,7 @@ describe("POST /api/v1/internal/state-sync/{family}", () => {
       [
         handleStateSync(request(JSON.stringify(TAKES)), env(), "balances"),
         400,
-        /complete balances chunk/,
+        /complete balances chunk \(family: expected balances\)/,
       ],
       [
         handleStateSync(

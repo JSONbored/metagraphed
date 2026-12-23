@@ -8,8 +8,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, describe, test } from "vitest";
 import {
   parseStateHistory,
+  STATE_HISTORY_MAX_BONDS,
   STATE_HISTORY_MAX_ROWS,
 } from "../schemas-src/state-history.ts";
+import { STATE_SYNC_MAX_ROWS } from "../schemas-src/state-sync.ts";
 import {
   readStateHistory,
   writeStateHistory,
@@ -30,6 +32,11 @@ import {
 } from "./helpers/state-history-cases.ts";
 
 const k = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+/** The post a body parses to, or null. */
+const postOf = (family: string, value: unknown) => {
+  const read = parseStateHistory(family, value);
+  return read && "post" in read ? read.post : null;
+};
 
 describe("the walk of older blocks (PGlite)", () => {
   let snapshot: Blob | undefined;
@@ -90,10 +97,10 @@ describe("a history body", () => {
     ...over,
   });
   const taken = (family: string, value: unknown) =>
-    parseStateHistory(family, value) !== null;
+    postOf(family, value) !== null;
 
   test("parses as its kind, and as nothing when it contradicts itself", () => {
-    assert.equal(parseStateHistory("stake-shares", body())?.kind, "ranges");
+    assert.equal(postOf("stake-shares", body())?.kind, "ranges");
     for (const over of [
       { family: "weights" },
       { historical: false },
@@ -122,7 +129,7 @@ describe("a history body", () => {
       entries: [],
     };
     assert.equal(taken("storage-values", storage), false);
-    const parsed = parseStateHistory("storage-values", {
+    const parsed = postOf("storage-values", {
       ...storage,
       scope: "System.Digest",
     });
@@ -142,6 +149,115 @@ describe("a history body", () => {
     );
   });
 
+  test("a refused body is told the first path and rule it failed, and no value", () => {
+    const failed = (family: string, value: unknown) => {
+      const read = parseStateHistory(family, value);
+      return read && "failed" in read ? read.failed : null;
+    };
+    assert.equal(failed("stake-shares", body()), null);
+    assert.equal(failed("stake-shares", null), "body: expected an object");
+    assert.equal(failed("subnets", body()), null);
+    assert.match(
+      failed(
+        "stake-shares",
+        body({ rows: [row, { ...row, netuid: 70_123 }] }),
+      )!,
+      /^rows\.1\.netuid: Too big/,
+    );
+    assert.equal(
+      failed("stake-shares", body({ rows: [row, { ...row, valid_to: 101 }] })),
+      "rows.1: a row's range is inside its segment",
+    );
+    const take = { hotkey: k(2), take: 1, valid_from: 0, valid_to: 10 };
+    assert.equal(
+      failed("takes", {
+        family: "takes",
+        historical: true,
+        segment,
+        chunk,
+        delegates: Array.from({ length: STATE_HISTORY_MAX_ROWS }, () => take),
+        childkeys: [{ ...take, netuid: 1 }],
+      }),
+      `body: the lists hold at most ${STATE_HISTORY_MAX_ROWS} rows together`,
+    );
+    assert.equal(
+      failed("stake-shares", body({ "sent by mistake": "a secret" })),
+      "body: Unrecognized key",
+    );
+    // A key the producer read from the chain is no field's name.
+    assert.match(
+      failed("subnet-values", {
+        family: "subnet-values",
+        historical: true,
+        block_number: 1,
+        block_hash: k(1),
+        block_time: 1_700_000_000_000,
+        subnets: [{ netuid: 1, epoch_block: 1, values: { "a b": 1 } }],
+      })!,
+      /^subnets\.0\.values\.\?: /,
+    );
+  });
+
+  test("an index's older bonds may pass a live pass's bound", async () => {
+    const lists = (count: number, uids = count) => ({
+      uids: new Array(uids).fill(4_095),
+      targets: new Array(count).fill(4_095),
+      bonds: new Array(count).fill(65_535),
+    });
+    const bonds = (over: object, subnet: object) => ({
+      family: "bonds",
+      block_number: 1,
+      block_hash: k(1),
+      block_time: 1_700_000_000_000,
+      ...over,
+      subnets: [{ netuid_index: 1, epoch_block: 1, ...subnet }],
+    });
+    const history = { historical: true };
+    const live = (subnet: object) => bonds({ chunk }, subnet);
+    assert.equal(
+      postOf("bonds", bonds(history, lists(STATE_HISTORY_MAX_BONDS)))?.kind,
+      "epochs",
+    );
+    const refused = async (body: object) => {
+      const secret = "s";
+      const response = await handleStateSync(
+        new Request("https://api.test/x", {
+          method: "POST",
+          headers: { "x-state-snapshot-sync-token": secret },
+          body: JSON.stringify(body),
+        }),
+        { STATE_SNAPSHOT_SYNC_SECRET: secret },
+        "bonds",
+      );
+      assert.equal(response.status, 400);
+      return ((await response.json()) as { error: string }).error;
+    };
+    const long = STATE_HISTORY_MAX_BONDS + 1;
+    assert.match(
+      await refused(
+        bonds(history, {
+          uids: new Array(long).fill(1),
+          targets: [],
+          bonds: [],
+        }),
+      ),
+      new RegExp(
+        `complete bonds chunk \\(subnets\\.0\\.uids: .*${STATE_HISTORY_MAX_BONDS}`,
+      ),
+    );
+    assert.match(
+      await refused(bonds(history, lists(2, 1))),
+      /complete bonds chunk \(subnets\.0: the lists align\)/,
+    );
+    // The live pass keeps its own bound.
+    assert.match(
+      await refused(live(lists(STATE_SYNC_MAX_ROWS + 1))),
+      new RegExp(
+        `complete bonds chunk \\(subnets\\.0\\.uids: .*${STATE_SYNC_MAX_ROWS}`,
+      ),
+    );
+  });
+
   test("block roots are read at every block", () => {
     const roots = {
       family: "block-roots",
@@ -151,7 +267,7 @@ describe("a history body", () => {
     };
     const every = { from: 0, to: 1, interval: 1 };
     assert.equal(
-      parseStateHistory("block-roots", { ...roots, segment: every })?.kind,
+      postOf("block-roots", { ...roots, segment: every })?.kind,
       "roots",
     );
     assert.equal(
@@ -162,7 +278,7 @@ describe("a history body", () => {
 });
 
 describe("what a walk shares with a live pass", () => {
-  const post = parseStateHistory("chain-params", {
+  const post = postOf("chain-params", {
     family: "chain-params",
     historical: true,
     segment: { from: 0, to: 100, interval: 10 },
