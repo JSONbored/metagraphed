@@ -10514,12 +10514,14 @@ export interface components {
                 block_exact: boolean;
                 /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
                 block_number: number;
-                /** @description For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
-                cause: ("registration" | "transfer") | null;
+                /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the coldkey unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
+                cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
                 /** @description An identity change's fields, each from and to; empty for every other kind. */
                 changes: components["schemas"]["SubnetTimelineChange"][];
                 event_index?: number;
                 event_method?: string;
+                /** @description The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic. */
+                extrinsic_index?: number | null;
                 /** @description The state pass that first observed a confirmed change. */
                 first_observed_block?: number;
                 /**
@@ -15637,6 +15639,11 @@ export interface components {
                 status: "no_locks" | "owner_leads" | "age_restricted" | "no_eligible_alpha" | "below_threshold" | "at_boundary" | "threshold_exceeded";
                 threshold_percent: number;
             } | null;
+            ownership_withheld?: {
+                /** @enum {string} */
+                reason: "root-subnet" | "unreviewed-runtime" | "evidence-unread";
+                spec_version: number | null;
+            } | null;
             queried_at_block?: number | null;
             schema_version: number;
             unlock_rate?: components["schemas"]["ChainU64"] | null;
@@ -16096,6 +16103,22 @@ export interface components {
             notes?: string | string[];
             /** @description When the live health snapshot behind this response was taken. Null when the snapshot carries no run stamp. */
             operational_observed_at?: string | null;
+            registry_state?: {
+                /** @description The block the registry read the chain at; null when no build holds the subnet. */
+                built_at_block: number | null;
+                checked_at: string | null;
+                /** @description The block of the chain observation it was compared with; null when that was not read. */
+                checked_at_block: number | null;
+                /** @description Where a newer identity was declared or removed; null unless status is `identity-changed`. */
+                identity_changed_at_block: number | null;
+                /** @description The registration the chain holds now, or the built one when the chain side is unknown or the subnet was removed. */
+                registered_at_block: number | null;
+                /**
+                 * @description The record against the chain. `current`: the chain holds the same registration and no newer identity. `identity-changed`: the same registration has a newer declared identity than this record. `pending`: registered since the registry was built, so only chain facts are served. `replaced`: the netuid was registered again since the build; the previous registration's record is not carried over. `removed`: in the build and no longer registered. `unknown`: the chain side was not read, or is older than the build.
+                 * @enum {string}
+                 */
+                status: "current" | "identity-changed" | "pending" | "replaced" | "removed" | "unknown";
+            };
             /** @constant */
             schema_version: 1;
             subnet: components["schemas"]["SubnetDetail"];
@@ -16856,6 +16879,11 @@ export interface components {
             probed_surface_count?: number;
             registered_at_block?: number;
             registry_observed_count?: number;
+            /**
+             * @description The record against the chain. `current`: the chain holds the same registration and no newer identity. `identity-changed`: the same registration has a newer declared identity than this record. `pending`: registered since the registry was built, so only chain facts are served. `replaced`: the netuid was registered again since the build; the previous registration's record is not carried over. `removed`: in the build and no longer registered. `unknown`: the chain side was not read, or is older than the build.
+             * @enum {string}
+             */
+            registry_status?: "current" | "identity-changed" | "pending" | "replaced" | "removed" | "unknown";
             slug: string;
             social?: components["schemas"]["SocialLinks"] | null;
             source_repo?: string | null;
@@ -17390,6 +17418,22 @@ export interface components {
             /** @description When the live health snapshot behind this response was taken. Null when the snapshot carries no run stamp. */
             operational_observed_at?: string | null;
             profile: components["schemas"]["SubnetProfile"] | null;
+            registry_state?: {
+                /** @description The block the registry read the chain at; null when no build holds the subnet. */
+                built_at_block: number | null;
+                checked_at: string | null;
+                /** @description The block of the chain observation it was compared with; null when that was not read. */
+                checked_at_block: number | null;
+                /** @description Where a newer identity was declared or removed; null unless status is `identity-changed`. */
+                identity_changed_at_block: number | null;
+                /** @description The registration the chain holds now, or the built one when the chain side is unknown or the subnet was removed. */
+                registered_at_block: number | null;
+                /**
+                 * @description The record against the chain. `current`: the chain holds the same registration and no newer identity. `identity-changed`: the same registration has a newer declared identity than this record. `pending`: registered since the registry was built, so only chain facts are served. `replaced`: the netuid was registered again since the build; the previous registration's record is not carried over. `removed`: in the build and no longer registered. `unknown`: the chain side was not read, or is older than the build.
+                 * @enum {string}
+                 */
+                status: "current" | "identity-changed" | "pending" | "replaced" | "removed" | "unknown";
+            };
             /** @constant */
             schema_version: 1;
             slug?: string;
@@ -17612,12 +17656,44 @@ export interface components {
             /** @description Each record carries a source: chain-event (SubnetOwnerChanged), coldkey-swap (ColdkeySwapped matched on both keys within one registration), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it). */
             ownership_changes: {
                 block_number?: number | null;
+                event_index?: number | null;
+                event_method?: string | null;
+                /** @description The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic. */
+                extrinsic_index?: number | null;
                 netuid?: number | null;
                 new_coldkey?: string | null;
                 observed_at?: string | null;
                 old_coldkey?: string | null;
                 source?: ("chain-event" | "owner-observation" | "registration" | "coldkey-swap") | null;
             }[];
+            /** @description Every registration of the netuid, oldest first, with the owner it opened with and the finalized evidence for it. An empty ownership_changes with a registration here is a subnet whose owner has not changed. Null when the openings could not be read. */
+            registrations?: {
+                /** @description The NetworkAdded event at registered_at_block. */
+                added_event_index: number | null;
+                block_hash: string | null;
+                observed_at: string | null;
+                owner_coldkey: string;
+                owner_hotkey: string | null;
+                reason: string | null;
+                registered_at_block: number;
+                request: {
+                    block_number: number;
+                    /** @description The account the registration call ran as; null when it could not be read. */
+                    effective_coldkey: string | null;
+                    /** @description The NetworkRegistrationQueued event for a registration that waited for a free netuid; null for one applied by its own extrinsic. */
+                    event_index: number | null;
+                    extrinsic_index: number;
+                    /** @description The account that signed the extrinsic. For a multisig it is one approver and for a proxy the delegate, not the registrant. */
+                    signer: string | null;
+                    /** @description The wrapping calls, outermost first; empty for a direct call. */
+                    via: string[];
+                } | null;
+                /**
+                 * @description `confirmed`: the account the registration call ran as is the first owner the chain state held for the registration. `unresolved`: the registration's event is held but that account could not be read or does not agree; `reason` says which. `not-held`: no NetworkAdded event is held for it.
+                 * @enum {string}
+                 */
+                status: "confirmed" | "unresolved" | "not-held";
+            }[] | null;
             schema_version: number;
         };
         /** @description Per-subnet reward-distribution & score-spread card (#5714). Metric blocks are null on a cold/empty subnet. Mirrors GET /api/v1/subnets/{netuid}/performance. */
@@ -18050,6 +18126,22 @@ export interface components {
             network: components["schemas"]["BittensorNetwork"];
             /** @description Public-safe notes; may be a string or a string list depending on the adapter. */
             notes?: string | string[];
+            registry_state?: {
+                /** @description The block the registry read the chain at; null when no build holds the subnet. */
+                built_at_block: number | null;
+                checked_at: string | null;
+                /** @description The block of the chain observation it was compared with; null when that was not read. */
+                checked_at_block: number | null;
+                identity_changed: number[];
+                pending: number[];
+                removed: number[];
+                replaced: number[];
+                /**
+                 * @description `stale` when any list below holds a subnet. `unknown` is never `current`.
+                 * @enum {string}
+                 */
+                status: "current" | "stale" | "unknown";
+            } | null;
             /** @constant */
             schema_version: 1;
             source: {
@@ -18227,12 +18319,14 @@ export interface components {
             block_exact: boolean;
             /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
             block_number: number;
-            /** @description For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
-            cause: ("registration" | "transfer") | null;
+            /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the coldkey unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
+            cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
             /** @description An identity change's fields, each from and to; empty for every other kind. */
             changes: components["schemas"]["SubnetTimelineChange"][];
             event_index?: number;
             event_method?: string;
+            /** @description The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic. */
+            extrinsic_index?: number | null;
             /** @description The state pass that first observed a confirmed change. */
             first_observed_block?: number;
             /**
@@ -24859,6 +24953,24 @@ export interface operations {
                      *         "native_snapshot_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "network": "finney",
                      *         "notes": "Example description.",
+                     *         "registry_state": {
+                     *           "built_at_block": 5000000,
+                     *           "checked_at": "2026-06-01T00:00:00.000Z",
+                     *           "checked_at_block": 5000000,
+                     *           "identity_changed": [
+                     *             1
+                     *           ],
+                     *           "pending": [
+                     *             1
+                     *           ],
+                     *           "removed": [
+                     *             1
+                     *           ],
+                     *           "replaced": [
+                     *             1
+                     *           ],
+                     *           "status": "current"
+                     *         },
                      *         "schema_version": 1,
                      *         "source": {
                      *           "identity_storage": "example",
@@ -24971,7 +25083,7 @@ export interface operations {
     subnetDetailByNetwork: {
         parameters: {
             query?: {
-                /** @description Comma-separated top-level sections to return, e.g. `subnet,economics`. One of: candidate_surfaces, candidates, economics, endpoints, gaps, notes, subnet, surfaces, verified_surfaces. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
+                /** @description Comma-separated top-level sections to return, e.g. `subnet,economics`. One of: candidate_surfaces, candidates, economics, endpoints, gaps, notes, subnet, surfaces, verified_surfaces. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source, registry_state) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
                 sections?: string;
             };
             header?: never;
@@ -25162,6 +25274,14 @@ export interface operations {
                      *         "health_source": "probe-derived",
                      *         "notes": "Example description.",
                      *         "operational_observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "registry_state": {
+                     *           "built_at_block": 5000000,
+                     *           "checked_at": "2026-06-01T00:00:00.000Z",
+                     *           "checked_at_block": 5000000,
+                     *           "identity_changed_at_block": 5000000,
+                     *           "registered_at_block": 5000000,
+                     *           "status": "current"
+                     *         },
                      *         "schema_version": 1,
                      *         "subnet": {
                      *           "block": 5000000,
@@ -36225,6 +36345,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -53199,6 +53320,24 @@ export interface operations {
                      *         "native_snapshot_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "network": "finney",
                      *         "notes": "Example description.",
+                     *         "registry_state": {
+                     *           "built_at_block": 5000000,
+                     *           "checked_at": "2026-06-01T00:00:00.000Z",
+                     *           "checked_at_block": 5000000,
+                     *           "identity_changed": [
+                     *             1
+                     *           ],
+                     *           "pending": [
+                     *             1
+                     *           ],
+                     *           "removed": [
+                     *             1
+                     *           ],
+                     *           "replaced": [
+                     *             1
+                     *           ],
+                     *           "status": "current"
+                     *         },
                      *         "schema_version": 1,
                      *         "source": {
                      *           "identity_storage": "example",
@@ -53311,7 +53450,7 @@ export interface operations {
     subnetDetail: {
         parameters: {
             query?: {
-                /** @description Comma-separated top-level sections to return, e.g. `subnet,economics`. One of: candidate_surfaces, candidates, economics, endpoints, gaps, notes, subnet, surfaces, verified_surfaces. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
+                /** @description Comma-separated top-level sections to return, e.g. `subnet,economics`. One of: candidate_surfaces, candidates, economics, endpoints, gaps, notes, subnet, surfaces, verified_surfaces. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source, registry_state) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
                 sections?: string;
             };
             header?: never;
@@ -53500,6 +53639,14 @@ export interface operations {
                      *         "health_source": "probe-derived",
                      *         "notes": "Example description.",
                      *         "operational_observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "registry_state": {
+                     *           "built_at_block": 5000000,
+                     *           "checked_at": "2026-06-01T00:00:00.000Z",
+                     *           "checked_at_block": 5000000,
+                     *           "identity_changed_at_block": 5000000,
+                     *           "registered_at_block": 5000000,
+                     *           "status": "current"
+                     *         },
                      *         "schema_version": 1,
                      *         "subnet": {
                      *           "block": 5000000,
@@ -55791,6 +55938,10 @@ export interface operations {
                      *           "spec_version": 1,
                      *           "status": "no_locks",
                      *           "threshold_percent": 0.5
+                     *         },
+                     *         "ownership_withheld": {
+                     *           "reason": "root-subnet",
+                     *           "spec_version": 1
                      *         },
                      *         "queried_at_block": 5000000,
                      *         "schema_version": 1,
@@ -61322,7 +61473,7 @@ export interface operations {
     subnetOverview: {
         parameters: {
             query?: {
-                /** @description Comma-separated top-level sections to return, e.g. `profile,health`. One of: compute_requirements, counts, curation, gap_priorities, gaps, health, name, netuid, notes, profile, slug, status. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
+                /** @description Comma-separated top-level sections to return, e.g. `profile,health`. One of: compute_requirements, counts, curation, gap_priorities, gaps, health, name, netuid, notes, profile, slug, status. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source, registry_state) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
                 sections?: string;
             };
             header?: never;
@@ -61595,6 +61746,14 @@ export interface operations {
                      *           "surface_count": 1,
                      *           "symbol": "example",
                      *           "team": "example"
+                     *         },
+                     *         "registry_state": {
+                     *           "built_at_block": 5000000,
+                     *           "checked_at": "2026-06-01T00:00:00.000Z",
+                     *           "checked_at_block": 5000000,
+                     *           "identity_changed_at_block": 5000000,
+                     *           "registered_at_block": 5000000,
+                     *           "status": "current"
                      *         },
                      *         "schema_version": 1,
                      *         "slug": "example-subnet",
@@ -62213,6 +62372,28 @@ export interface operations {
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "ownership_changes": [
                      *           {}
+                     *         ],
+                     *         "registrations": [
+                     *           {
+                     *             "added_event_index": 1,
+                     *             "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "owner_coldkey": "example",
+                     *             "owner_hotkey": "example",
+                     *             "reason": "example",
+                     *             "registered_at_block": 5000000,
+                     *             "request": {
+                     *               "block_number": 5000000,
+                     *               "effective_coldkey": "example",
+                     *               "event_index": 1,
+                     *               "extrinsic_index": 1,
+                     *               "signer": "example",
+                     *               "via": [
+                     *                 "example"
+                     *               ]
+                     *             },
+                     *             "status": "confirmed"
+                     *           }
                      *         ],
                      *         "schema_version": 1
                      *       },
@@ -62858,7 +63039,7 @@ export interface operations {
     subnetProfile: {
         parameters: {
             query?: {
-                /** @description Comma-separated top-level sections to return, e.g. `subnet,profile`. One of: candidate_surfaces, endpoints, gaps, notes, profile, subnet, surfaces. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
+                /** @description Comma-separated top-level sections to return, e.g. `subnet,profile`. One of: candidate_surfaces, endpoints, gaps, notes, profile, subnet, surfaces. Selecting sections never removes the response envelope (schema_version, contract_version, generated_at, operational_observed_at, health_source, registry_state) -- a smaller document still has to say what it is. An unknown name is rejected rather than ignored. A projected document omits every non-selected section, including ones the document schema marks required: `required` describes the unprojected response (#10960), so a client validating responses should skip validation or treat sections as optional when it sends this parameter. NOT the same parameter as `fields`, which projects columns out of the rows of a list. */
                 sections?: string;
             };
             header?: never;
