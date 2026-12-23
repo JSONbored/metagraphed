@@ -670,7 +670,7 @@ describe("buildSubnetInsiderSignals", () => {
       { links: LINKS, inputs: READ, levers: LEVERS },
       7,
     );
-    assert.equal(data.signal_count, 15);
+    assert.equal(data.signal_count, 17);
     assert.equal(data.observed_block, HEAD);
     assert.equal(data.captured_at, new Date(CAPTURED_MS).toISOString());
     assert.equal(data.owner_coldkey, ss58(OWNER));
@@ -1323,7 +1323,7 @@ describe("the REST handler and router", () => {
     );
     assert.equal(res.status, 200);
     const data = ((await res.json()) as Row).data as Row;
-    assert.equal(data.signal_count, 15);
+    assert.equal(data.signal_count, 17);
   });
 
   test("a spent data budget is a 429 before any read", async () => {
@@ -1407,7 +1407,7 @@ describe("the MCP mirror", () => {
     );
     const body = (await res.json()) as Row;
     const data = (body.result as Row).structuredContent as Row;
-    assert.equal(data.signal_count, 15);
+    assert.equal(data.signal_count, 17);
     assert.equal(((data.signals as Row[])[0] as Row).id, "C1");
   });
 });
