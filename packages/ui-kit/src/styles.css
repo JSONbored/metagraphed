@@ -3331,6 +3331,11 @@
     min-width: 0;
   }
   .mg-stack-scroll {
+    /* The bars' row is half a gap wider than the plot on each side. The
+       scroller holds both halves, or every chart scrolls by them, cuts its
+       first column and shows a cue for history that is not there. */
+    margin-inline: calc(var(--mg-stack-gap) / -2);
+    padding-inline: calc(var(--mg-stack-gap) / 2);
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;

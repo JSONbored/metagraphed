@@ -123,6 +123,37 @@ test.describe("StackedColumns at 375", () => {
   });
 });
 
+for (const width of [375, 1280]) {
+  test(`a long stacked chart shows its first and last column whole at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 900 });
+    await open(page);
+    const chart = page.locator("[data-mg-stack]").first();
+    for (const [end, side] of [
+      ["last", "right"],
+      ["first", "left"],
+    ] as const) {
+      const cut = await chart.locator(".mg-stack-scroll").evaluate((el, first) => {
+        el.scrollLeft = first ? 0 : el.scrollWidth;
+        el.dispatchEvent(new Event("scroll"));
+        const stacks = [...el.querySelectorAll(".mg-stack-stack")];
+        const bar = stacks.at(first ? 0 : -1)!.getBoundingClientRect();
+        const view = el.getBoundingClientRect();
+        return first ? view.left - bar.left : bar.right - view.right;
+      }, end === "first");
+      expect(cut, `the ${end} column passes the ${side} edge`).toBeLessThanOrEqual(0.5);
+      await chart.screenshot({ path: info.outputPath(`stack-${width}-${end}.png`) });
+    }
+    // Arrows only where there is something to scroll to.
+    const scrolls = await chart
+      .locator(".mg-stack-scroll")
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(await chart.getAttribute("data-overflow")).toBe(scrolls ? "true" : null);
+  });
+}
+
 test.describe("LineWithWindow", () => {
   test("hovering a point draws the cursor and names the date; arrows step points", async ({
     page,

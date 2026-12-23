@@ -110,6 +110,24 @@ describe("windowDelta", () => {
       ratio: null,
     });
   });
+  it("never calls a small change unchanged", () => {
+    const change = (from: number, to: number) => {
+      const { label, state } = windowDelta(
+        [
+          { t: 0, v: from },
+          { t: 1, v: to },
+        ],
+        { from: 0, to: 1 },
+      );
+      return [label, state];
+    };
+    expect(change(1.0584725966, 1.0586051442)).toEqual(["+0.01%", "positive"]);
+    expect(change(1000, 996)).toEqual(["−0.40%", "negative"]);
+    expect(change(1_000_000, 1_000_001)).toEqual(["+<0.01%", "positive"]);
+    expect(change(1_000_000, 999_999)).toEqual(["−<0.01%", "negative"]);
+    expect(change(1000, 1006)).toEqual(["+1%", "positive"]);
+    expect(change(5, 5)).toEqual(["0%", "flat"]);
+  });
   it("has no ratio when the window starts at zero", () => {
     expect(
       windowDelta(
