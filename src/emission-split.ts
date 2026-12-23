@@ -500,6 +500,7 @@ function emissionSplitPoint(
 ): Row {
   let uidRao = 0n;
   const paid: DayPay = { validator: 0, miner: 0, burned: 0 };
+  let neuronCount = 0;
   let validatorCount = 0;
   let minerCount = 0;
   let earningValidatorCount = 0;
@@ -532,8 +533,13 @@ function emissionSplitPoint(
     else paid.miner += pay.miner;
     if (pay.validator > 0) earningValidatorCount += 1;
     if (pay.miner > 0 && !burns && minersPaid) earningMinerCount += 1;
-    if (uidRole(row, pay) === "validator") validatorCount += 1;
-    else if (!burns) minerCount += 1;
+    // A UID paid for both is in both populations, as in the other reads that
+    // count miners, and is one neuron.
+    const validates = uidRole(row, pay) === "validator";
+    const mines = !burns && (pay.miner > 0 || !validates);
+    if (validates) validatorCount += 1;
+    if (mines) minerCount += 1;
+    if (validates || mines) neuronCount += 1;
   }
 
   const uidAlpha = raoBigToTao(uidRao);
@@ -586,7 +592,7 @@ function emissionSplitPoint(
 
   return {
     snapshot_date: date,
-    neuron_count: validatorCount + minerCount,
+    neuron_count: neuronCount,
     validator_count: validatorCount,
     miner_count: minerCount,
     earning_validator_count: earningValidatorCount,
