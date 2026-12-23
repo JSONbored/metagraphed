@@ -10879,7 +10879,7 @@ export interface components {
             entries: {
                 /** @description True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
                 block_exact: boolean;
-                /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+                /** @description The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
                 block_number: number;
                 /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
                 cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
@@ -10908,7 +10908,7 @@ export interface components {
                 previous_owner_coldkey: string | null;
                 previous_owner_hotkey: string | null;
                 previous_token_symbol: string | null;
-                /** @description The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+                /** @description The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
                 registered_at_block: number | null;
                 token_symbol: string | null;
             }[];
@@ -18979,7 +18979,7 @@ export interface components {
         SubnetTimelineEntry: {
             /** @description True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
             block_exact: boolean;
-            /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+            /** @description The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
             block_number: number;
             /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
             cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
@@ -19007,7 +19007,7 @@ export interface components {
             previous_owner_coldkey: string | null;
             previous_owner_hotkey: string | null;
             previous_token_symbol: string | null;
-            /** @description The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+            /** @description The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
             registered_at_block: number | null;
             token_symbol: string | null;
         };

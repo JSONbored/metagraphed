@@ -90,6 +90,14 @@ import { writeSubnetHistory } from "./state-sync-history.ts";
 import { readStateHistory, writeStateHistory } from "./state-history.ts";
 import { readSubnetRegistrations } from "./subnet-registrations.ts";
 import {
+  joinRewritten,
+  newestRows,
+  passRows,
+  type RegistrationEvidence,
+  registrationEvidence,
+  settleRegistrations,
+} from "./state-registrations.ts";
+import {
   STATE_SYNC_BUSY,
   STATE_SYNC_CONFLICT,
   STATE_SYNC_INVALID,
@@ -138,11 +146,20 @@ const FAMILIES: Readonly<
 async function writeSubnets(
   tx: StateSyncQuery,
   body: z.infer<typeof SubnetsSyncSchema>,
+  evidence: RegistrationEvidence,
 ): Promise<Applied> {
   distinct(
     body.family,
     body.rows.map((row) => String(row.netuid)),
     (index) => netuidIn(body.range)(body.rows[index].netuid),
+  );
+  const { scopeValues } = netuidScope(body.range);
+  await joinRewritten(tx, scopeValues);
+  const settled = settleRegistrations(
+    passRows(body),
+    await newestRows(tx, scopeValues),
+    null,
+    evidence,
   );
   return add(
     NONE,
@@ -151,11 +168,12 @@ async function writeSubnets(
       {
         table: "subnets",
         record:
-          "netuid integer, registered_at_block bigint, owner_hotkey text, " +
-          "owner_coldkey text, token_name text, token_symbol text",
+          "netuid integer, registered_at_block bigint, chain_registered_at bigint, " +
+          "owner_hotkey text, owner_coldkey text, token_name text, token_symbol text",
         keys: [["netuid", "r.netuid"]],
         values: [
           ["registered_at_block", "r.registered_at_block"],
+          ["chain_registered_at", "r.chain_registered_at"],
           ["owner_hotkey", key("owner_hotkey")],
           ["owner_coldkey", key("owner_coldkey")],
           ["token_name", "r.token_name"],
@@ -163,7 +181,7 @@ async function writeSubnets(
         ],
         ...netuidScope(body.range),
       },
-      body.rows,
+      body.rows.map((row, index) => ({ ...row, ...settled[index] })),
       body.block_number,
     ),
   );
@@ -842,10 +860,11 @@ function apply(
   tx: StateSyncQuery,
   body: Exclude<StateSync, { family: "genesis-balances" }>,
   previous: number | null,
+  evidence: RegistrationEvidence,
 ): Promise<Applied> {
   switch (body.family) {
     case "subnets":
-      return writeSubnets(tx, body);
+      return writeSubnets(tx, body, evidence);
     case "subnet-identities":
       return writeSubnetIdentities(tx, body);
     case "subnet-hyperparams":
@@ -892,7 +911,7 @@ function apply(
     case "gamma-deposit-seed":
       return writeGammaDepositSeed(tx, body);
     case "subnet-history":
-      return writeSubnetHistory(tx, body);
+      return writeSubnetHistory(tx, body, evidence);
     case "gamma-network-history":
       return writeGammaNetworkHistory(tx, body);
   }
@@ -941,6 +960,7 @@ async function lockFamily(tx: StateSyncQuery, body: StateSync, lock: number) {
 async function writeChunk(
   tx: StateSyncQuery,
   body: StateSync,
+  evidence: RegistrationEvidence,
 ): Promise<StateSyncReceipt> {
   const family = FAMILIES[body.family];
   const hash = body.block_hash.slice(2);
@@ -1026,6 +1046,7 @@ async function writeChunk(
     tx,
     body,
     previous !== null && previous < body.block_number ? previous : null,
+    evidence,
   );
   const [walked] = await tx.query<{ complete: boolean }>(
     "UPDATE walks SET received = array_append(received, ?::integer), " +
@@ -1156,7 +1177,10 @@ export function createPgStateSyncStore(
       // Only finalized blocks enter the state tables, so a block the chain
       // core holds under another hash is a producer reading something else.
       await checkBlock(chain, body);
-      const receipt = await database.transaction((tx) => writeChunk(tx, body));
+      const evidence = await registrationEvidence(database.read, chain, body);
+      const receipt = await database.transaction((tx) =>
+        writeChunk(tx, body, evidence),
+      );
       // Exact retries also prove the day exists. A refused batch or failed
       // commit must never advance the coverage visible to readers.
       if (body.family === "balances" && body.historical && body.rows.length)
