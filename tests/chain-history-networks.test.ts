@@ -566,6 +566,10 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The day-bucketed extrinsic lanes' day rollups (migration 0119) and their
   // window's partial first day, each filtered by network_id.
   "src/chain-core-extrinsic-days.ts",
+  // The fee lane's daily medians and the signers lane's two leaderboards over
+  // the same window, each filtered by network_id.
+  "src/chain-core-extrinsic-medians.ts",
+  "src/chain-core-extrinsic-signers.ts",
   // A validator's nominators from the stake spans (migration 0110) and their
   // window's edges, each filtered by network_id.
   "src/chain-core-validator-nominators.ts",
