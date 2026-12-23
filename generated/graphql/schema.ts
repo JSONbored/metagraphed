@@ -2855,6 +2855,10 @@ type DelegationSubnet {
   The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid.
   """
   start: DelegationMark
+
+  """
+  The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet.
+  """
   end: DelegationMark!
 
   """Subnet epochs read for this window."""
@@ -5261,7 +5265,9 @@ type PoolPerformanceSample {
   alpha: String
   shares: String
 
-  """AlphaSharePoolEpoch at this block. Null without census evidence."""
+  """
+  AlphaSharePoolEpoch at this block, the pool's count of resets, from the census there or from an equal one before and after it. Null without that evidence.
+  """
   generation: String
   spot_block: Int
   spot_at: String

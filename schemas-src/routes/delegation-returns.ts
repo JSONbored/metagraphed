@@ -63,7 +63,9 @@ export const DelegationSubnetSchema = z
     start: DelegationMarkSchema.nullable().describe(
       "The window's first observation. Null when none was recorded near the target or it belongs to an earlier registration of this netuid.",
     ),
-    end: DelegationMarkSchema,
+    end: DelegationMarkSchema.describe(
+      "The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet.",
+    ),
     samples_observed: z
       .int()
       .min(1)

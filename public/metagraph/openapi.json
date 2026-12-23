@@ -45186,7 +45186,10 @@
               "null"
             ]
           },
-          "end": { "$ref": "#/components/schemas/DelegationMark" },
+          "end": {
+            "$ref": "#/components/schemas/DelegationMark",
+            "description": "The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet."
+          },
           "netuid": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -56429,7 +56432,7 @@
             ]
           },
           "generation": {
-            "description": "AlphaSharePoolEpoch at this block. Null without census evidence.",
+            "description": "AlphaSharePoolEpoch at this block, the pool's count of resets, from the census there or from an equal one before and after it. Null without that evidence.",
             "type": [
               "string",
               "null"

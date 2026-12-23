@@ -192,7 +192,7 @@ export const PoolPerformanceSampleSchema = z
       .string()
       .nullable()
       .describe(
-        "AlphaSharePoolEpoch at this block. Null without census evidence.",
+        "AlphaSharePoolEpoch at this block, the pool's count of resets, from the census there or from an equal one before and after it. Null without that evidence.",
       ),
     spot_block: z.int().min(0).nullable(),
     spot_at: z.string().nullable(),

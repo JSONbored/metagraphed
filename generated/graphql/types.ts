@@ -4505,6 +4505,7 @@ export type DelegationSubnet = {
   __typename?: 'DelegationSubnet';
   /** Change in the alpha spot price in TAO. A fraction, 0.01 meaning 1%. */
   alpha_price_return?: Maybe<Scalars['Float']['output']>;
+  /** The newest epoch whose pools and pool resets are both recorded. A later epoch can exist whose resets are not recorded yet. */
   end: DelegationMark;
   netuid: Scalars['Int']['output'];
   registered_at_block: Scalars['Int']['output'];
@@ -6639,7 +6640,7 @@ export type PoolPerformanceSample = {
   days_ago: Scalars['Int']['output'];
   epoch_block: Scalars['Int']['output'];
   eth_block?: Maybe<Scalars['Int']['output']>;
-  /** AlphaSharePoolEpoch at this block. Null without census evidence. */
+  /** AlphaSharePoolEpoch at this block, the pool's count of resets, from the census there or from an equal one before and after it. Null without that evidence. */
   generation?: Maybe<Scalars['String']['output']>;
   rao_per_alpha?: Maybe<Scalars['String']['output']>;
   shares?: Maybe<Scalars['String']['output']>;
