@@ -33,7 +33,7 @@ export const Route = createFileRoute("/extrinsics/$hash")({
   loader: async ({ context, params }) => {
     let result;
     try {
-      const { extrinsicQuery } = await import("@/lib/metagraphed/queries");
+      const { extrinsicQuery } = await import("@/lib/metagraphed/queries/extrinsics");
       result = await context.queryClient.ensureQueryData(extrinsicQuery(params.hash));
     } catch (error) {
       const throttled = rateLimitedRouteData(error);

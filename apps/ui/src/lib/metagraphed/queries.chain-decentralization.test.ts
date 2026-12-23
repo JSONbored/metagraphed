@@ -3,11 +3,8 @@ import type { ApiResult } from "./client";
 import { apiFetch } from "./client";
 import {
   chainConcentrationQuery,
-  chainPerformanceQuery,
   normalizeChainConcentration,
-  normalizeChainPerformance,
   normalizeConcentrationMetricsOrNull,
-  normalizeScoreDistributionOrNull,
 } from "./queries";
 
 vi.mock("./client", async (importOriginal) => {
@@ -35,16 +32,6 @@ async function runChainConcentrationQuery() {
   } as unknown as Parameters<NonNullable<typeof opts.queryFn>>[0]);
 }
 
-async function runChainPerformanceQuery() {
-  const opts = chainPerformanceQuery();
-  if (!opts.queryFn) throw new Error("expected a queryFn");
-  return opts.queryFn({
-    signal: new AbortController().signal,
-    queryKey: opts.queryKey,
-    meta: undefined,
-  } as unknown as Parameters<NonNullable<typeof opts.queryFn>>[0]);
-}
-
 describe("normalizeConcentrationMetricsOrNull", () => {
   it("passes through a populated lens", () => {
     expect(
@@ -61,37 +48,6 @@ describe("normalizeConcentrationMetricsOrNull", () => {
     expect(normalizeConcentrationMetricsOrNull(null)).toBeNull();
     expect(normalizeConcentrationMetricsOrNull({ holders: 0 })).toBeNull();
     expect(normalizeConcentrationMetricsOrNull({})).toBeNull();
-  });
-});
-
-describe("normalizeScoreDistributionOrNull", () => {
-  it("normalizes percentile fields", () => {
-    expect(
-      normalizeScoreDistributionOrNull({
-        count: 4,
-        mean: 0.5,
-        min: 0,
-        max: 0.9,
-        p10: 0,
-        p50: 0.4,
-        p90: 0.9,
-      }),
-    ).toEqual({
-      count: 4,
-      mean: 0.5,
-      min: 0,
-      max: 0.9,
-      p10: 0,
-      p25: null,
-      p50: 0.4,
-      p75: null,
-      p90: 0.9,
-    });
-  });
-
-  it("returns null for cold-store null and zero-count distributions", () => {
-    expect(normalizeScoreDistributionOrNull(null)).toBeNull();
-    expect(normalizeScoreDistributionOrNull({ count: 0 })).toBeNull();
   });
 });
 
@@ -154,57 +110,6 @@ describe("normalizeChainConcentration", () => {
   });
 });
 
-describe("normalizeChainPerformance", () => {
-  it("maps reward concentration and score spreads", () => {
-    expect(
-      normalizeChainPerformance({
-        schema_version: 1,
-        subnet_count: 2,
-        neuron_count: 3,
-        validator_count: 2,
-        active_count: 3,
-        captured_at: "2026-06-27T00:00:00Z",
-        incentive: { holders: 3, gini: 0.4 },
-        dividends: { holders: 2, gini: 0.6 },
-        trust: { count: 3, mean: 0.7, p10: 0.4, p90: 0.9 },
-        consensus: { count: 3, mean: 0.55, p50: 0.6 },
-        validator_trust: { count: 2, mean: 0.9, p50: 0.9 },
-      }),
-    ).toMatchObject({
-      subnet_count: 2,
-      validator_count: 2,
-      active_count: 3,
-      incentive: { holders: 3, gini: 0.4 },
-      trust: { count: 3, mean: 0.7, p10: 0.4, p90: 0.9 },
-    });
-  });
-
-  it("falls back to schema-stable null blocks on a cold body", () => {
-    expect(
-      normalizeChainPerformance({
-        schema_version: 1,
-        subnet_count: 0,
-        neuron_count: 0,
-        captured_at: null,
-        incentive: null,
-        dividends: null,
-        trust: null,
-        consensus: null,
-        validator_trust: null,
-      }),
-    ).toMatchObject({
-      subnet_count: 0,
-      neuron_count: 0,
-      captured_at: null,
-      incentive: null,
-      dividends: null,
-      trust: null,
-      consensus: null,
-      validator_trust: null,
-    });
-  });
-});
-
 describe("chainConcentrationQuery", () => {
   beforeEach(() => {
     mockedApiFetch.mockReset();
@@ -231,35 +136,5 @@ describe("chainConcentrationQuery", () => {
     });
     expect(result.data.stake).toMatchObject({ holders: 2, total: 30 });
     expect(result.data.emission).toBeNull();
-  });
-});
-
-describe("chainPerformanceQuery", () => {
-  beforeEach(() => {
-    mockedApiFetch.mockReset();
-  });
-
-  it("fetches and normalizes the network performance artifact", async () => {
-    resolveWith("/api/v1/chain/performance", {
-      schema_version: 1,
-      subnet_count: 1,
-      neuron_count: 2,
-      validator_count: 1,
-      active_count: 2,
-      captured_at: "2026-01-01T00:00:00Z",
-      incentive: { holders: 2, gini: 0.3 },
-      dividends: null,
-      trust: { count: 2, mean: 0.8 },
-      consensus: null,
-      validator_trust: null,
-    });
-
-    const result = await runChainPerformanceQuery();
-    expect(mockedApiFetch).toHaveBeenCalledWith("/api/v1/chain/performance", {
-      signal: expect.any(AbortSignal),
-    });
-    expect(result.data.incentive).toMatchObject({ holders: 2, gini: 0.3 });
-    expect(result.data.trust).toMatchObject({ count: 2, mean: 0.8 });
-    expect(result.data.consensus).toBeNull();
   });
 });

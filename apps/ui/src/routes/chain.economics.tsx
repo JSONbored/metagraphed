@@ -14,7 +14,7 @@ export const Route = createFileRoute("/chain/economics")({
   loader: async ({ context }) => {
     if (!import.meta.env.SSR) return;
     const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
-    const { chainTokenomicsQuery } = await import("@/lib/metagraphed/queries");
+    const { chainTokenomicsQuery } = await import("@/lib/metagraphed/queries/chain-economics");
     await prefetchOpeningQuery(context.queryClient, chainTokenomicsQuery());
   },
   head: () => ({
