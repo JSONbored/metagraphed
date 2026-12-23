@@ -10,7 +10,7 @@ import { SubnetInsiderScoreArtifactSchema } from "../schemas-src/routes/subnet-i
 import { SubnetInsiderSignalsArtifactSchema } from "../schemas-src/routes/subnet-insider-signals.ts";
 import { FUNDING_HUB_RECIPIENTS } from "../src/chain-core-account-funding.ts";
 import { createStateInsiderSignalsStore } from "../src/db/state-insider-signals.ts";
-import { easesEntry } from "../src/insider-entry.ts";
+import { easesEntry, preparedEntry } from "../src/insider-entry.ts";
 import { buildSubnetInsiderScore } from "../src/insider-score.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
@@ -373,6 +373,46 @@ describe("subnets that share a step and not the whole", () => {
     );
     assert.equal(signalOf("D6", quiet, SN114_LEVERS).value, 0);
   });
+});
+
+test("many changes and many groups read each registrant and neuron once", () => {
+  const entrants = Array.from({ length: 900 }, (_, i) => ({
+    account: 100 + (i % 299),
+    uid: i,
+    block: 9_000_001 + i,
+  }));
+  const neurons = Array.from({ length: 1_000 }, (_, i) =>
+    miner(i, 100 + (i % 299), 1),
+  );
+  const inputs = read(9_010_000, neurons, entrants, () => null, {
+    days: Array.from({ length: 30 }, (_, i) => ({
+      day: `2026-12-${String(30 - i).padStart(2, "0")}`,
+      block_number: 9_010_000 - i,
+      neurons,
+    })),
+  });
+  let grouped = 0;
+  // Three accounts to a group, and one that no funder groups.
+  const accounts = new Map(
+    neurons.map((neuron, i) => [neuron.coldkey, Math.floor((i % 299) / 3)]),
+  );
+  const found = preparedEntry(
+    inputs,
+    Array.from({ length: 500 }, (_, i) => minBurn(9_000_000 - i)),
+    (coldkey) => {
+      grouped += 1;
+      const group = accounts.get(coldkey)!;
+      return group === 99 ? null : `group-${group}`;
+    },
+    (neuron) => neuron.incentive,
+  );
+  assert.equal(found!.accounts.length, 3);
+  // Every registrant, every paid neuron of each day, then the newest day's.
+  assert.equal(grouped, 900 + 30 * 1_000 + 1_000);
+  assert.equal(
+    preparedEntry(inputs, [minBurn(9_000_000)], () => null, () => 1),
+    null,
+  );
 });
 
 test("registration eases by opening, a price by falling", () => {

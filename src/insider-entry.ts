@@ -8,6 +8,7 @@
 import type {
   InsiderEntryChange,
   InsiderNeuron,
+  InsiderRegistrant,
   InsiderSignalsRead,
 } from "./insider-signals-store.ts";
 import { INSIDER_BLOCKS_PER_DAY } from "./insider-signals-store.ts";
@@ -52,6 +53,11 @@ export interface PreparedEntry {
  * or null when no eased entry was followed by a group's burst with an epoch
  * read since. `groupOf` names an account's group, null for one with no funder
  * to group it by.
+ *
+ * Changes and registrations are both anyone's to add to, and this runs on a
+ * public read. So each registrant and each neuron is read once: a change is
+ * then compared with the few groups that could be a burst at all, and a
+ * group's pay on a day is a lookup.
  */
 export function preparedEntry(
   read: InsiderSignalsRead,
@@ -59,47 +65,75 @@ export function preparedEntry(
   groupOf: (coldkey: string) => string | null,
   paid: (neuron: InsiderNeuron) => number,
 ): PreparedEntry | null {
-  let best: PreparedEntry | null = null;
-  for (const change of changes.filter(easesEntry)) {
-    const bursts = new Map<string, typeof read.registrants>();
-    for (const row of read.registrants) {
-      if (
-        row.block_number <= change.block_number ||
-        row.block_number > change.block_number + INSIDER_BLOCKS_PER_DAY
-      )
-        continue;
-      const group = groupOf(row.coldkey);
-      if (group !== null)
-        bursts.set(group, [...(bursts.get(group) ?? []), row]);
+  const eased = changes.filter(easesEntry);
+  if (eased.length === 0) return null;
+  const registered = new Map<string, InsiderRegistrant[]>();
+  for (const row of read.registrants) {
+    const group = groupOf(row.coldkey);
+    if (group === null) continue;
+    const rows = registered.get(group);
+    if (rows) rows.push(row);
+    else registered.set(group, [row]);
+  }
+  const accountsOf = (rows: readonly InsiderRegistrant[]) => [
+    ...new Set(rows.map((row) => row.coldkey)),
+  ];
+  const groups = [...registered].filter(
+    ([, rows]) => accountsOf(rows).length >= INSIDER_BURST_ACCOUNTS,
+  );
+  if (groups.length === 0) return null;
+  const days = read.days.map((day) => {
+    const byGroup = new Map<string, number>();
+    let whole = 0;
+    for (const neuron of day.neurons) {
+      const pay = paid(neuron);
+      if (pay === 0) continue;
+      whole += pay;
+      const group = groupOf(neuron.coldkey);
+      if (group !== null) byGroup.set(group, (byGroup.get(group) ?? 0) + pay);
     }
-    for (const [group, rows] of bursts) {
-      const accounts = [...new Set(rows.map((row) => row.coldkey))];
+    return { block_number: day.block_number, byGroup, whole };
+  });
+
+  let best: (Omit<PreparedEntry, "neurons"> & { group: string }) | null = null;
+  for (const change of eased)
+    for (const [group, all] of groups) {
+      const rows = all.filter(
+        (row) =>
+          row.block_number > change.block_number &&
+          row.block_number <= change.block_number + INSIDER_BLOCKS_PER_DAY,
+      );
+      if (rows.length < INSIDER_BURST_ACCOUNTS) continue;
+      const accounts = accountsOf(rows);
       if (accounts.length < INSIDER_BURST_ACCOUNTS) continue;
-      const blocks = rows.map((row) => row.block_number);
-      const last = Math.max(...blocks);
-      const days = read.days.filter((day) => day.block_number > last);
+      // The registrants arrive oldest first.
+      const last = rows.at(-1)!.block_number;
       let part = 0;
       let whole = 0;
-      for (const day of days)
-        for (const neuron of day.neurons) {
-          whole += paid(neuron);
-          if (groupOf(neuron.coldkey) === group) part += paid(neuron);
-        }
+      for (const day of days) {
+        if (day.block_number <= last) continue;
+        part += day.byGroup.get(group) ?? 0;
+        whole += day.whole;
+      }
       if (!(whole > 0)) continue;
       const share = part / whole;
       if (best && best.share >= share) continue;
       best = {
+        group,
         change,
         accounts,
         slots: rows.length,
-        first_block: Math.min(...blocks),
+        first_block: rows[0]!.block_number,
         last_block: last,
         share,
-        neurons: days[0]!.neurons.filter(
-          (neuron) => paid(neuron) > 0 && groupOf(neuron.coldkey) === group,
-        ),
       };
     }
-  }
-  return best;
+  if (!best) return null;
+  const { group, ...entry } = best;
+  return {
+    ...entry,
+    neurons: read.days[0]!.neurons.filter(
+      (neuron) => paid(neuron) > 0 && groupOf(neuron.coldkey) === group,
+    ),
+  };
 }
