@@ -21,6 +21,7 @@ import { formatSubnetHyperparams } from "../subnet-hyperparams.ts";
 import { hyperparamsHash } from "../subnet-hyperparams-history.ts";
 import { identityHash } from "../subnet-identity-history.ts";
 import { sanitizeIdentityHistoryFields } from "../chain-identity-sanitize.ts";
+import { completeFrom } from "./history-served.ts";
 import { createSubnetHistoryReads } from "./subnet-history-state.ts";
 import type {
   SubnetStatePage,
@@ -87,6 +88,9 @@ export const HYPERPARAM_FIELDS: readonly (readonly [
 
 /** The runtime names the API serves; a change to any other is no entry. */
 const SERVED_NAMES = HYPERPARAM_FIELDS.map(([, name]) => name);
+
+/** Where the hyperparameters' history is whole from. */
+const WHOLE_FROM = completeFrom("subnet-hyperparams");
 
 /** The API's fields from the raw values held at one block, by runtime name.
  * A name the runtime does not answer is null, as the poller sent it. */
@@ -298,14 +302,20 @@ export function createPgSubnetStateStore(
 
     async hyperparamsHistory(netuid: number, page: SubnetStatePage) {
       if (!(await observed("subnet_hyperparams"))) return null;
-      // A served value changes where one of its rows opens or closes; the
-      // block is an entry while the subnet still holds a served value there.
+      // A served value changes where one of its rows opens or closes, unless
+      // the row it touches there holds the same value: a walk's last range and
+      // the first live row do. The block is an entry while the subnet still
+      // holds a served value there. History is read from the block it is whole
+      // from, where the values held are the first entry.
       const blocks = await state.query<{ block: string }>(
         "WITH served AS (SELECT id FROM hyperparams WHERE name = ANY(?::text[])), " +
-          "spans AS (SELECT valid_from, valid_to FROM subnet_hyperparams " +
-          "WHERE netuid = ? AND param IN (SELECT id FROM served)), " +
-          "changes AS (SELECT valid_from AS block FROM spans " +
-          "UNION SELECT valid_to FROM spans WHERE valid_to IS NOT NULL) " +
+          `spans AS (SELECT param, value, greatest(valid_from, ${WHOLE_FROM}) AS valid_from, valid_to ` +
+          "FROM subnet_hyperparams WHERE netuid = ? AND param IN (SELECT id FROM served) " +
+          `AND (valid_to IS NULL OR valid_to > ${WHOLE_FROM})), ` +
+          "changes AS (SELECT s.valid_from AS block FROM spans s WHERE NOT EXISTS (SELECT 1 FROM spans p " +
+          "WHERE p.param = s.param AND p.valid_to = s.valid_from AND p.value = s.value) " +
+          "UNION SELECT s.valid_to FROM spans s WHERE s.valid_to IS NOT NULL AND NOT EXISTS (SELECT 1 FROM spans n " +
+          "WHERE n.param = s.param AND n.valid_from = s.valid_to AND n.value = s.value)) " +
           "SELECT c.block::text AS block FROM changes c " +
           "WHERE (?::bigint IS NULL OR c.block < ?::bigint) AND EXISTS (" +
           "SELECT 1 FROM subnet_hyperparams p WHERE p.netuid = ? " +
@@ -348,8 +358,11 @@ export function createPgSubnetStateStore(
       if (!(await observed("subnet_hyperparams"))) return null;
       const [, name, convert] = mapped;
       const rows = await state.query<{ block: string; value: string }>(
-        "SELECT p.valid_from::text AS block, p.value::text AS value FROM subnet_hyperparams p " +
-          "JOIN hyperparams h ON h.id = p.param WHERE p.netuid = ? AND h.name = ? " +
+        `SELECT greatest(p.valid_from, ${WHOLE_FROM})::text AS block, p.value::text AS value ` +
+          "FROM subnet_hyperparams p JOIN hyperparams h ON h.id = p.param WHERE p.netuid = ? AND h.name = ? " +
+          `AND (p.valid_to IS NULL OR p.valid_to > ${WHOLE_FROM}) ` +
+          "AND NOT EXISTS (SELECT 1 FROM subnet_hyperparams q WHERE q.netuid = p.netuid AND q.param = p.param " +
+          `AND q.valid_to = p.valid_from AND q.valid_to > ${WHOLE_FROM} AND q.value = p.value) ` +
           "ORDER BY p.valid_from",
         [netuid, name],
       );

@@ -226,8 +226,8 @@ describe("createPgEvmAssociationsStore", () => {
     ]);
     assert.equal(calls.length, 1);
     assert.match(calls[0]!.sql, /FROM evm_association_rows/);
-    assert.match(calls[0]!.sql, /valid_to IS NULL AS current/);
-    assert.match(calls[0]!.sql, /ORDER BY valid_from DESC, netuid, uid/);
+    assert.match(calls[0]!.sql, /bool_or\(valid_to IS NULL\) AS current/);
+    assert.match(calls[0]!.sql, /ORDER BY min\(valid_from\) DESC, netuid, uid/);
     assert.match(
       calls[0]!.sql,
       new RegExp(`LIMIT ${EVM_ASSOCIATIONS_ROW_CAP}$`),

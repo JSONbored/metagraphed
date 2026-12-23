@@ -501,6 +501,13 @@ describe("the reads on a real engine", () => {
       (await db.query(toPositionalPlaceholders(text), values)).rows as T[],
   };
   const hex = (n: number) => n.toString(16).padStart(64, "0");
+  /** A family's first live block, with no older one held whole. */
+  const floor = (family: string, block: number) =>
+    db.query(
+      "INSERT INTO history_floors (family, floor, floor_time, complete_from) " +
+        "VALUES ($1, $2::bigint, to_timestamp($2::bigint), $2::bigint)",
+      [family, block],
+    );
 
   beforeAll(async () => {
     db = new PGlite();
@@ -511,6 +518,9 @@ describe("the reads on a real engine", () => {
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
       "0089_state_param_scopes.sql",
+      "0122_metagraph_day_passes.sql",
+      "0145_state_history.sql",
+      "0146_state_history_metagraph.sql",
     ])
       await db.exec(
         readFileSync(
@@ -562,15 +572,23 @@ describe("the reads on a real engine", () => {
       { query: async () => [] },
       { query: async () => [] },
     );
-    const inputs = (await store.inputs(7))!;
-    assert.deepEqual(
-      inputs.days[0]!.neurons.map((n) => [n.uid, n.paid_on_arrival]),
-      [
-        [1, null],
-        [2, true],
-        [3, false],
-      ],
-    );
+    const arrivals = async () =>
+      (await store.inputs(7))!.days[0]!.neurons.map((n) => [
+        n.uid,
+        n.paid_on_arrival,
+      ]);
+    assert.deepEqual(await arrivals(), [
+      [1, null],
+      [2, true],
+      [3, false],
+    ]);
+    // Older epochs a walk has not landed whole say nothing of an arrival.
+    await floor("metagraph", 1720);
+    assert.deepEqual(await arrivals(), [
+      [1, null],
+      [2, true],
+      [3, null],
+    ]);
   });
 
   test("a parameter change is the owner's only where the owner's call lies in its window", async () => {
@@ -599,14 +617,17 @@ describe("the reads on a real engine", () => {
     const store = createStateInsiderSignalsStore(params, views, {
       query: async () => [],
     });
-    const lever = await store.levers(7, {
-      owner_coldkey: key(OWNER),
-      coldkeys: [key(OWNER)],
-      uids: [],
-      block_number: 6840,
-      day: "2026-12-15",
-    });
-    assert.deepEqual(lever.entry_changes, [
+    const changes = async () =>
+      (
+        await store.levers(7, {
+          owner_coldkey: key(OWNER),
+          coldkeys: [key(OWNER)],
+          uids: [],
+          block_number: 6840,
+          day: "2026-12-15",
+        })
+      ).entry_changes;
+    assert.deepEqual(await changes(), [
       {
         block_number: 1995,
         extrinsic_index: 4,
@@ -615,5 +636,8 @@ describe("the reads on a real engine", () => {
         after: 10_000_000,
       },
     ]);
+    // Nor is a change listed from below where the walk is whole.
+    await floor("subnet-hyperparams", 2500);
+    assert.deepEqual(await changes(), []);
   });
 });

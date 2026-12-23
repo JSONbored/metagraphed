@@ -11,6 +11,10 @@
 // The shares are observed by passes, not at every block. A row's own block is
 // what it was seen at: an event after it, up to the block asked for, is not in
 // it yet. Each holding carries that block, and the caller adds those events.
+// A range a walk of older blocks read (migration 0147) keeps that meaning: it
+// begins at the sample that first showed the shares, never at the change
+// before it. Its samples are a day apart, well inside the two days of events
+// the caller replays before its first mark.
 //
 // Bounded: at most PERFORMANCE_POSITION_CAP pairs, each one indexed probe per
 // mark; one epoch row per subnet and mark, never older than a day.
@@ -20,7 +24,9 @@ import type {
   PerformanceMark,
   PerformanceStateRead,
 } from "../account-performance-store.ts";
+import { PERFORMANCE_REPLAY_BLOCKS } from "../chain-core-account-performance.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
+import { completeFrom } from "./history-served.ts";
 import { registrationFloor } from "./registrations.ts";
 
 interface Query {
@@ -41,8 +47,22 @@ export const STAKE_FROM_TTL_MS = 60 * 60 * 1000;
 
 const PAIRS = "unnest(?::text[], ?::integer[]) WITH ORDINALITY";
 
-/** (coldkey, coldkey, coldkey, cap): every pair held since coverage began, by
- * one step of the primary key each. */
+/** Where the shares are held whole from: a holding is never read as seen
+ * before it, since a range below it may end where a segment does. */
+const WHOLE_FROM = completeFrom("stake-shares");
+/** The first block the stake shares are held whole from. Until the walk's
+ * floor is fixed every row is a live one, and the oldest is that block; no
+ * index leads with valid_from, so that is a walk of the table. */
+const STAKE_FROM_SQL =
+  "SELECT COALESCE((SELECT complete_from FROM history_floors " +
+  "WHERE family = 'stake-shares' AND scope = ''), " +
+  "(SELECT min(valid_from) FROM stake_shares))::float8 AS block";
+
+/** (coldkey four times, block, cap): every pair held at or after the
+ * block, by one step of the primary key each. The block is the first the
+ * caller has events from: a pair that ended before it holds nothing at any
+ * mark and has no event to add, so an account's whole past does not count
+ * against the cap. */
 const POSITIONS_SQL =
   "WITH RECURSIVE held AS (" +
   "(SELECT s.hotkey, s.netuid FROM stake_shares s WHERE s.coldkey = decode(?, 'hex') " +
@@ -52,13 +72,15 @@ const POSITIONS_SQL =
   "AND (s.hotkey, s.netuid) > (h.hotkey, h.netuid) ORDER BY s.hotkey, s.netuid LIMIT 1) n) " +
   "SELECT encode(h.hotkey, 'hex') AS hotkey, h.netuid, EXISTS (SELECT FROM hotkey_owners o " +
   "WHERE o.hotkey = h.hotkey AND o.valid_to IS NULL AND o.coldkey = decode(?, 'hex')) AS owned " +
-  "FROM held h LIMIT ?";
+  "FROM held h WHERE EXISTS (SELECT FROM stake_shares s WHERE s.coldkey = decode(?, 'hex') " +
+  "AND s.hotkey = h.hotkey AND s.netuid = h.netuid AND (s.valid_to IS NULL OR s.valid_to > ?)) LIMIT ?";
 
 /** (hotkeys, netuids, blocks, coldkey): the newest share row at each mark. */
 const HOLDINGS_SQL =
   "SELECT p.k::integer - 1 AS position, m.i::integer - 1 AS mark, " +
   "CASE WHEN s.valid_to <= m.block THEN 0 ELSE s.shares END::float8 AS shares, " +
-  "CASE WHEN s.valid_to <= m.block THEN s.valid_to ELSE s.valid_from END::float8 AS seen " +
+  "greatest(CASE WHEN s.valid_to <= m.block THEN s.valid_to ELSE s.valid_from END, " +
+  `${WHOLE_FROM})::float8 AS seen ` +
   `FROM ${PAIRS} AS p(hotkey, netuid, k) ` +
   "CROSS JOIN unnest(?::bigint[]) WITH ORDINALITY AS m(block, i) " +
   "CROSS JOIN LATERAL (SELECT shares, valid_from, valid_to FROM stake_shares " +
@@ -130,15 +152,12 @@ export function createStateAccountPerformance(
   market: Query,
   { now = Date.now }: { now?: () => number } = {},
 ): AccountPerformanceStore {
-  // No index leads with valid_from, so the first held block is a walk of the
-  // table: read once an hour, and shared by callers while it runs.
+  // Read once an hour, and shared by callers while it runs.
   let first: { at: number; value: Promise<number | null> } | null = null;
   const stakeFrom = () => {
     if (!first || now() - first.at >= STAKE_FROM_TTL_MS) {
       const value = state
-        .query<{ block: number | null }>(
-          "SELECT min(valid_from)::float8 AS block FROM stake_shares",
-        )
+        .query<{ block: number | null }>(STAKE_FROM_SQL)
         .then(([row]) => row!.block);
       const held = { at: now(), value };
       first = held;
@@ -162,7 +181,15 @@ export function createStateAccountPerformance(
         stakeFrom(),
         state.query<{ hotkey: string; netuid: number; owned: boolean }>(
           POSITIONS_SQL,
-          [key, key, key, PERFORMANCE_POSITION_CAP + 1],
+          [
+            key,
+            key,
+            key,
+            key,
+            Math.min(...marks.map((mark) => mark.block)) -
+              PERFORMANCE_REPLAY_BLOCKS,
+            PERFORMANCE_POSITION_CAP + 1,
+          ],
         ),
         state.query<{ hotkey: string }>(OWNED_SQL, [
           key,

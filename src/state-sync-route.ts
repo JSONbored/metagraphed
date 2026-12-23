@@ -7,9 +7,14 @@
 import {
   STATE_SYNC_FAMILIES,
   StateSyncSchema,
-  type StateSync,
   type StateSyncFamily,
 } from "../schemas-src/state-sync.ts";
+import {
+  isStateHistoryFamily,
+  parseStateHistory,
+  STATE_HISTORY_SCOPED,
+  StateHistoryScope,
+} from "../schemas-src/state-history.ts";
 import {
   asHistoryWriter,
   isStateHistory,
@@ -30,6 +35,7 @@ import {
   STATE_SYNC_INVALID,
   STATE_SYNC_STALE,
   selectedStateSyncStore,
+  type StateHistoryReceipt,
   type StateSyncReceipt,
   type StateSyncStore,
 } from "./state-sync-store.ts";
@@ -39,6 +45,8 @@ import { resolveClientIp } from "../workers/config.ts";
 /** Room for the largest chunk a producer sends (a metagraph group of
  * subnets, a range of 25,000 balances) several times over. */
 export const STATE_SYNC_MAX_BYTES = 16_000_000;
+/** The one path under the route that names no family and is only read. */
+const REGISTRATIONS = "subnet-registrations";
 const TOKEN_HEADER = "x-state-snapshot-sync-token";
 const PATH = /^\/api\/v1\/internal\/state-sync\/([a-z-]+)$/;
 
@@ -158,7 +166,11 @@ function denied(
   env: SyncEnv,
   family: string,
 ): Response | null {
-  if (!isFamily(family)) return fail(404, "unknown state sync family");
+  const known =
+    isFamily(family) ||
+    isStateHistoryFamily(family) ||
+    (family === REGISTRATIONS && request.method === "GET");
+  if (!known) return fail(404, "unknown state sync family");
   if (!env.STATE_SNAPSHOT_SYNC_SECRET)
     return fail(503, "state sync is not provisioned");
   if (
@@ -200,11 +212,11 @@ const busy = (error: string) =>
   );
 
 /** One history write, inside the size and the share history may take. */
-async function writeHistory(
+async function writeHistory<Receipt>(
   store: StateSyncStore,
   limits: StateHistoryLimits,
-  body: StateSync,
-): Promise<StateSyncReceipt | Response> {
+  write: () => Promise<Receipt>,
+): Promise<Receipt | Response> {
   const bytes = await stateHistoryDatabaseBytes(store, Date.now());
   if (bytes > limits.maxBytes)
     return fail(
@@ -213,10 +225,83 @@ async function writeHistory(
       "state_history_storage_full",
     );
   return (
-    (await asHistoryWriter(store, limits.maxWriters, () =>
-      store.write(body),
-    )) ?? busy("other history chunks are being written")
+    (await asHistoryWriter(store, limits.maxWriters, write)) ??
+    busy("other history chunks are being written")
   );
+}
+
+type Write = (
+  store: StateSyncStore,
+) => Promise<StateSyncReceipt | StateHistoryReceipt>;
+
+/** The write a live body asks for: a pass, or one of the two families'
+ * own historical modes. Null when it is not one of the family's. */
+function liveWrite(family: string, body: unknown): Write | null {
+  const parsed = StateSyncSchema.safeParse(body);
+  if (!parsed.success || parsed.data.family !== family) return null;
+  return (store) => store.write(parsed.data);
+}
+
+/** The write a walk's body asks for (schemas-src/state-history.ts). */
+function historyWrite(family: string, body: unknown): Write | null {
+  const post = parseStateHistory(family, body);
+  if (!post) return null;
+  return (store) => {
+    if (!store.writeHistory) throw new TypeError("The store writes no history");
+    return store.writeHistory(post);
+  };
+}
+
+/** Which subnet each netuid was, by block, for the producer to cut its ranges
+ * at. */
+async function subnetRegistrations(
+  env: SyncEnv,
+  deps: { onError?: (error: unknown) => Promise<unknown> },
+): Promise<Response> {
+  try {
+    const store = selectedStateSyncStore(env);
+    if (!store?.registrations)
+      return fail(503, "subnet registrations are unavailable");
+    return Response.json(
+      { ok: true, ...(await store.registrations()) },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (error) {
+    await deps.onError?.(error).catch(() => {});
+    return fail(503, "subnet registrations are unavailable");
+  }
+}
+
+/** What the walk has landed of a family, for the producer to resume from. */
+async function historyCoverage(
+  request: Request,
+  env: SyncEnv,
+  family: string,
+  deps: { onError?: (error: unknown) => Promise<unknown> },
+): Promise<Response> {
+  const query = new URL(request.url).searchParams;
+  const after = query.get("after") ?? "-1";
+  const scope = query.get("scope") ?? "";
+  // As a post names it, so a scope no post could carry never reaches the store.
+  const scoped = STATE_HISTORY_SCOPED.has(family)
+    ? StateHistoryScope.safeParse(scope).success
+    : scope === "";
+  if (!/^(-1|[0-9]{1,15})$/.test(after) || !scoped)
+    return fail(
+      400,
+      "expected after=<block>, and scope=<Pallet.Item> for storage",
+    );
+  try {
+    const store = selectedStateSyncStore(env);
+    if (!store?.history) return fail(503, "state history is unavailable");
+    return Response.json(
+      { ok: true, ...(await store.history(family, scope, Number(after))) },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (error) {
+    await deps.onError?.(error).catch(() => {});
+    return fail(503, "state history is unavailable");
+  }
 }
 
 export async function handleStateSync(
@@ -230,7 +315,11 @@ export async function handleStateSync(
   if (request.method === "GET") {
     const limited = await rateLimited(request, env, null);
     if (limited) return limited;
-    if (family !== "subnets") return fail(405, "only subnets has a plan");
+    if (family === REGISTRATIONS) return subnetRegistrations(env, deps);
+    if (isStateHistoryFamily(family))
+      return historyCoverage(request, env, family, deps);
+    if (family !== "subnets")
+      return fail(405, "only subnets and the history families can be read");
     try {
       const store = selectedStateSyncStore(env);
       if (!store?.subnetBoundaries) return fail(503, "planner unavailable");
@@ -255,9 +344,10 @@ export async function handleStateSync(
   const limited = await rateLimited(request, env, history);
   if (limited) return limited;
   if ("refused" in read) return read.refused;
-  const parsed = StateSyncSchema.safeParse(read.body);
-  if (!parsed.success || parsed.data.family !== family)
-    return fail(400, `body must be one complete ${family} chunk`);
+  const write = history
+    ? (historyWrite(family, read.body) ?? liveWrite(family, read.body))
+    : liveWrite(family, read.body);
+  if (!write) return fail(400, `body must be one complete ${family} chunk`);
   let store;
   try {
     store = selectedStateSyncStore(env);
@@ -267,9 +357,10 @@ export async function handleStateSync(
   }
   if (!store) return fail(503, "state sync store is unavailable");
   try {
+    const landing = store;
     const receipt = history
-      ? await writeHistory(store, history, parsed.data)
-      : await store.write(parsed.data);
+      ? await writeHistory(landing, history, () => write(landing))
+      : await write(landing);
     if (receipt instanceof Response) return receipt;
     return Response.json({ ok: true, ...receipt });
   } catch (error) {

@@ -6428,12 +6428,11 @@ async function dispatchRequest(
   // State passes share the snapshot route's token. Every request spends one
   // per-client total here, before its body is read or forwarded; the data
   // role then takes the live or the history bucket after the token, because
-  // only an authenticated body says which it is (src/state-history.ts). Only
-  // the subnets family exposes a read, its next covered change blocks.
+  // only an authenticated body says which it is (src/state-history.ts). The
+  // subnets family reads its next covered change blocks, and each history
+  // family what its walk has landed.
   if (url.pathname.startsWith("/api/v1/internal/state-sync/")) {
-    const plan =
-      request.method === "GET" &&
-      url.pathname === "/api/v1/internal/state-sync/subnets";
+    const plan = request.method === "GET";
     const limited = await internalSyncRateLimited(
       request,
       env,

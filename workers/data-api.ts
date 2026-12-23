@@ -8504,9 +8504,7 @@ async function dispatchDataApiRequest(
       });
     }
     const stateSyncPath =
-      request.method === "POST" ||
-      (request.method === "GET" &&
-        url.pathname === "/api/v1/internal/state-sync/subnets")
+      request.method === "POST" || request.method === "GET"
         ? stateSyncFamily(url.pathname)
         : null;
     if (stateSyncPath !== null) {

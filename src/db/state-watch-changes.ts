@@ -6,6 +6,7 @@
 // subnets' permitted validators, flows by hour and pools by two rows a subnet.
 
 import { ss58FromKeyHex } from "../state-account-keys.ts";
+import { completeFrom } from "./history-served.ts";
 import type {
   WatchChangeStore,
   WatchFlow,
@@ -60,7 +61,9 @@ const MOVES_SQL =
   "ORDER BY e.block_number DESC, e.event_index DESC";
 
 /** (netuids, low, high, limit): a take is chain-wide, so a change is listed
- * for each watched subnet its validator holds a permit on. */
+ * for each watched subnet its validator holds a permit on. A change below
+ * where the takes are held whole is not listed: what is missing beside it
+ * would read as no change. */
 const TAKES_SQL =
   "SELECT r.netuid, encode(t.hotkey, 'hex') AS hotkey, t.valid_from::float8 AS block, " +
   "(p.take / 65535.0)::float8 AS before, (t.take / 65535.0)::float8 AS after " +
@@ -70,6 +73,7 @@ const TAKES_SQL =
   "AND r.netuid = ANY(?::integer[]) " +
   "JOIN metagraph_current m ON m.netuid = r.netuid AND m.validator_permit[r.uid + 1] " +
   "WHERE t.valid_from BETWEEN ? AND ? AND p.take <> t.take " +
+  `AND t.valid_from > ${completeFrom("takes")} ` +
   "ORDER BY t.valid_from DESC, r.netuid LIMIT ?";
 
 const FLOWS_SQL =

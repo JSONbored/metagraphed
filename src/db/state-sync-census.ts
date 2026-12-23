@@ -30,7 +30,6 @@ import {
   countOf,
   distinct,
   fail,
-  key,
   keyIn,
   keyScope,
   netuidIn,
@@ -40,6 +39,19 @@ import {
   typedArray,
   WHOLE,
 } from "./state-sync-sql.ts";
+
+import {
+  CHILDKEY_THRESHOLDS,
+  DECAYING_LOCKS,
+  EPOCH_WEIGHT_COMMITS,
+  HOTKEY_LOCKS,
+  HOTKEY_OWNERS,
+  NEURON_CERTIFICATES,
+  PROMETHEUS,
+  STAKE_LOCKS,
+  WEIGHT_COMMITS,
+  WEIGHTS,
+} from "./state-range-tables.ts";
 
 const every = () => true;
 
@@ -125,27 +137,16 @@ export async function writeChainValues(
   return add(NONE, { written: countOf(written) });
 }
 
-export async function writeSubnetAccounts(
-  tx: StateSyncQuery,
-  body:
-    | z.infer<typeof SubnetAccountsSyncSchema>
-    | z.infer<typeof AccountSubnetsSyncSchema>,
-): Promise<Applied> {
-  distinct(
-    body.family,
-    body.subnets.map((subnet) => String(subnet.netuid)),
-    (index) => netuidIn(body.range)(body.subnets[index].netuid),
-  );
-  epochGuard(
-    body.subnets,
-    body.block_number,
-    (i) => `subnet ${body.subnets[i].netuid}`,
-  );
-  const items = body.subnets.flatMap((subnet) => subnet.items);
-  const ids = await paramIds(tx, "storage", items);
-  const rows = body.subnets.flatMap((subnet) => {
+/** Each subnet's items as rows of state.subnet_account_epochs, given the
+ * items' ids in the parameter dimension. */
+export function subnetAccountRows(
+  family: string,
+  subnets: z.infer<typeof SubnetAccountsSyncSchema>["subnets"],
+  ids: ReadonlyMap<string, number>,
+) {
+  return subnets.flatMap((subnet) => {
     distinct(
-      `${body.family} subnet ${subnet.netuid}`,
+      `${family} subnet ${subnet.netuid}`,
       subnet.items.map((item) => item.name),
       every,
     );
@@ -170,11 +171,35 @@ export async function writeSubnetAccounts(
       };
     });
   });
+}
+/** Those rows' accounts, as the column keeps them. */
+export const ACCOUNT_KEYS =
+  "ARRAY(SELECT decode(e.v, 'hex') FROM jsonb_array_elements_text(r.accounts) " +
+  "WITH ORDINALITY AS e(v, o) ORDER BY e.o)";
+
+export async function writeSubnetAccounts(
+  tx: StateSyncQuery,
+  body:
+    | z.infer<typeof SubnetAccountsSyncSchema>
+    | z.infer<typeof AccountSubnetsSyncSchema>,
+): Promise<Applied> {
+  distinct(
+    body.family,
+    body.subnets.map((subnet) => String(subnet.netuid)),
+    (index) => netuidIn(body.range)(body.subnets[index].netuid),
+  );
+  epochGuard(
+    body.subnets,
+    body.block_number,
+    (i) => `subnet ${body.subnets[i].netuid}`,
+  );
+  const items = body.subnets.flatMap((subnet) => subnet.items);
+  const ids = await paramIds(tx, "storage", items);
+  const rows = subnetAccountRows(body.family, body.subnets, ids);
   const written = await tx.query<{ n: number }>(
     "WITH written AS (INSERT INTO subnet_account_epochs (netuid, item, block_number, block_time, " +
       'epoch_block, accounts, "values") SELECT r.netuid, r.item, ?, to_timestamp(?::double precision / 1000), ' +
-      "r.epoch_block, ARRAY(SELECT decode(e.v, 'hex') FROM jsonb_array_elements_text(r.accounts) " +
-      `WITH ORDINALITY AS e(v, o) ORDER BY e.o), ${typedArray("values", "numeric")} ` +
+      `r.epoch_block, ${ACCOUNT_KEYS}, ${typedArray("values", "numeric")} ` +
       "FROM jsonb_to_recordset(?::jsonb) AS r(netuid integer, item smallint, epoch_block bigint, " +
       "accounts jsonb, values jsonb) ON CONFLICT DO NOTHING RETURNING 1) " +
       "SELECT count(*)::integer AS n FROM written",
@@ -182,13 +207,6 @@ export async function writeSubnetAccounts(
   );
   return add(NONE, { written: countOf(written) });
 }
-
-const LOCK_VALUES = [
-  ["locked_mass", "r.locked_mass::bigint"],
-  ["conviction", "r.conviction::numeric"],
-  ["last_update", "r.last_update"],
-] as const;
-const LOCK_RECORD = "locked_mass text, conviction text, last_update bigint";
 
 export async function writeStakeLocks(
   tx: StateSyncQuery,
@@ -214,14 +232,7 @@ export async function writeStakeLocks(
   const locks = await applyRanges(
     tx,
     {
-      table: "stake_locks",
-      record: `coldkey text, netuid integer, hotkey text, ${LOCK_RECORD}`,
-      keys: [
-        ["coldkey", key("coldkey")],
-        ["netuid", "r.netuid"],
-        ["hotkey", key("hotkey")],
-      ],
-      values: LOCK_VALUES,
+      ...STAKE_LOCKS,
       ...WHOLE,
     },
     body.locks,
@@ -230,14 +241,7 @@ export async function writeStakeLocks(
   const hotkeys = await applyRanges(
     tx,
     {
-      table: "hotkey_locks",
-      record: `netuid integer, hotkey text, decaying boolean, ${LOCK_RECORD}`,
-      keys: [
-        ["netuid", "r.netuid"],
-        ["hotkey", key("hotkey")],
-        ["decaying", "r.decaying"],
-      ],
-      values: LOCK_VALUES,
+      ...HOTKEY_LOCKS,
       ...WHOLE,
     },
     body.hotkey_locks,
@@ -246,13 +250,7 @@ export async function writeStakeLocks(
   const decaying = await applyRanges(
     tx,
     {
-      table: "decaying_locks",
-      record: "coldkey text, netuid integer, decaying boolean",
-      keys: [
-        ["coldkey", key("coldkey")],
-        ["netuid", "r.netuid"],
-      ],
-      values: [["decaying", "r.decaying"]],
+      ...DECAYING_LOCKS,
       ...WHOLE,
     },
     body.decaying,
@@ -278,17 +276,7 @@ export async function writeWeights(
     await applyRanges(
       tx,
       {
-        table: "weights",
-        record:
-          "netuid_index integer, uid integer, targets jsonb, weights jsonb",
-        keys: [
-          ["netuid_index", "r.netuid_index"],
-          ["uid", "r.uid"],
-        ],
-        values: [
-          ["targets", integers("targets")],
-          ["weights", integers("weights")],
-        ],
+        ...WEIGHTS,
         ...WHOLE,
       },
       body.rows,
@@ -337,24 +325,10 @@ export async function writeAxonExtras(
     body.certificates.map((row) => `${row.netuid}:${row.hotkey}`),
     every,
   );
-  const keys = [
-    ["netuid", "r.netuid"],
-    ["hotkey", key("hotkey")],
-  ] as const;
   const prometheus = await applyRanges(
     tx,
     {
-      table: "prometheus",
-      record:
-        "netuid integer, hotkey text, ip text, ip_type smallint, port integer, version bigint, block bigint",
-      keys,
-      values: [
-        ["ip", "r.ip::inet"],
-        ["port", "r.port"],
-        ["ip_type", "r.ip_type"],
-        ["version", "r.version"],
-        ["served_block", "r.block"],
-      ],
+      ...PROMETHEUS,
       ...WHOLE,
     },
     body.prometheus,
@@ -363,14 +337,7 @@ export async function writeAxonExtras(
   const certificates = await applyRanges(
     tx,
     {
-      table: "neuron_certificates",
-      record:
-        "netuid integer, hotkey text, algorithm smallint, public_key text",
-      keys,
-      values: [
-        ["algorithm", "r.algorithm"],
-        ["public_key", key("public_key")],
-      ],
+      ...NEURON_CERTIFICATES,
       ...WHOLE,
     },
     body.certificates,
@@ -398,13 +365,7 @@ export async function writeWeightCommits(
   const hashes = await applyRanges(
     tx,
     {
-      table: "weight_commits",
-      record: "netuid_index integer, hotkey text, commits jsonb",
-      keys: [
-        ["netuid_index", "r.netuid_index"],
-        ["hotkey", key("hotkey")],
-      ],
-      values: [["commits", "r.commits"]],
+      ...WEIGHT_COMMITS,
       ...WHOLE,
     },
     body.hash_commits,
@@ -413,14 +374,7 @@ export async function writeWeightCommits(
   const epochs = await applyRanges(
     tx,
     {
-      table: "epoch_weight_commits",
-      record: "netuid_index integer, epoch bigint, item text, commits jsonb",
-      keys: [
-        ["netuid_index", "r.netuid_index"],
-        ["epoch", "r.epoch"],
-        ["item", "r.item"],
-      ],
-      values: [["commits", "r.commits"]],
+      ...EPOCH_WEIGHT_COMMITS,
       ...WHOLE,
     },
     body.epoch_commits,
@@ -443,13 +397,7 @@ export async function writeChildkeyThresholds(
     await applyRanges(
       tx,
       {
-        table: "childkey_thresholds",
-        record: "parent text, pending_check boolean, suspended boolean",
-        keys: [["parent", key("parent")]],
-        values: [
-          ["pending_check", "r.pending_check"],
-          ["suspended", "r.suspended"],
-        ],
+        ...CHILDKEY_THRESHOLDS,
         ...WHOLE,
       },
       body.parents,
@@ -473,10 +421,7 @@ export async function writeHotkeyOwners(
     await applyRanges(
       tx,
       {
-        table: "hotkey_owners",
-        record: "hotkey text, coldkey text",
-        keys: [["hotkey", key("hotkey")]],
-        values: [["coldkey", key("coldkey")]],
+        ...HOTKEY_OWNERS,
         ...keyScope("hotkey", body.range),
       },
       body.rows,

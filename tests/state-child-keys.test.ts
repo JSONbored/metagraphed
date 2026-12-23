@@ -71,6 +71,7 @@ describe("the state-backed child-keys store", () => {
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
       "0089_state_param_scopes.sql",
+      "0145_state_history.sql",
     ])
       await db.exec(
         readFileSync(

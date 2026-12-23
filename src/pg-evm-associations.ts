@@ -9,6 +9,7 @@
 // key held and no longer does, which is the history an auditor asks for.
 // `current` says which ranges are still held, so the address mapping answers
 // from storage only with an association the chain holds now.
+import { completeFrom } from "./db/history-served.ts";
 import type { EvmAssociationsStore } from "./evm-associations-store.ts";
 import { ss58FromKeyHex } from "./state-account-keys.ts";
 
@@ -41,13 +42,20 @@ type EvmAssociationRow = {
   current: boolean;
 };
 
+// Ranges that touch under one association are one entry: a walk of older
+// blocks ends where the live rows begin, whether or not anything changed there.
+const ASSOCIATION = "PARTITION BY netuid, uid, associated_block, hotkey";
 const EVM_ASSOCIATIONS_SQL =
   "SELECT encode(hotkey, 'hex') AS hotkey, netuid, uid, " +
   "associated_block::text AS associated_at, " +
-  "(extract(epoch FROM valid_from_at) * 1000)::bigint::text AS captured_at, " +
-  "valid_to IS NULL AS current " +
+  "(extract(epoch FROM min(valid_from_at)) * 1000)::bigint::text AS captured_at, " +
+  "bool_or(valid_to IS NULL) AS current FROM (" +
+  `SELECT *, count(*) FILTER (WHERE begins) OVER (${ASSOCIATION} ORDER BY valid_from) AS run FROM (` +
+  `SELECT *, lag(valid_to) OVER (${ASSOCIATION} ORDER BY valid_from) IS DISTINCT FROM valid_from AS begins ` +
   "FROM evm_association_rows WHERE evm_key = decode(?, 'hex') " +
-  `ORDER BY valid_from DESC, netuid, uid LIMIT ${EVM_ASSOCIATIONS_ROW_CAP}`;
+  `AND (valid_to IS NULL OR valid_to > ${completeFrom("evm-associations")})) r) runs ` +
+  "GROUP BY netuid, uid, associated_block, hotkey, run " +
+  `ORDER BY min(valid_from) DESC, netuid, uid LIMIT ${EVM_ASSOCIATIONS_ROW_CAP}`;
 
 export function createPgEvmAssociationsStore(database: {
   read: Query;

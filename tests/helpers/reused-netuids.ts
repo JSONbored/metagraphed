@@ -55,6 +55,7 @@ export async function seedReusedNetuids(db: Engine) {
   for (const name of [
     "0060_subnet_emission_state.sql",
     "0070_state_subnets_and_stake.sql",
+    "0145_state_history.sql",
   ])
     await db.exec(migration(name));
   const poolDays = migration("0080_market_pool_days.sql").match(

@@ -15,6 +15,7 @@
 import type { ChildKeysStore } from "../child-keys-store.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
+import { completeFrom } from "./history-served.ts";
 
 /** The history bound: the newest changes answer "how did this relation
  * move" without an unbounded walk. */
@@ -26,6 +27,9 @@ interface Query {
     values?: unknown[],
   ): Promise<T[]>;
 }
+
+/** Where the child keys' history is whole from. */
+const WHOLE_FROM = completeFrom("child-keys");
 
 // A chunk can close the previous range before the pass completes. Read
 // the range containing the observation block and its stamp in one snapshot.
@@ -67,9 +71,14 @@ export function createStateChildKeysStore(
     const other = side === "parent" ? "child" : "parent";
     const ranges = await state.query<RangeRow>(
       "SELECT encode(parent, 'hex') AS parent, netuid, encode(child, 'hex') AS child, " +
-        "proportion::text AS proportion, r.valid_from::text AS valid_from FROM child_keys r " +
+        `proportion::text AS proportion, greatest(r.valid_from, ${WHOLE_FROM})::text AS valid_from FROM child_keys r ` +
         "JOIN observations o ON o.family = 'child_keys' AND r.valid_from <= o.block_number " +
-        `WHERE r.${side} = decode(?, 'hex') ORDER BY r.valid_from DESC, netuid, ${other} LIMIT ?`,
+        `WHERE r.${side} = decode(?, 'hex') AND (r.valid_to IS NULL OR r.valid_to > ${WHOLE_FROM}) ` +
+        // A row that only continues the one it touches is no change.
+        "AND NOT EXISTS (SELECT 1 FROM child_keys p WHERE p.parent = r.parent AND p.netuid = r.netuid " +
+        `AND p.child = r.child AND p.valid_to = r.valid_from AND p.valid_to > ${WHOLE_FROM} ` +
+        "AND p.proportion = r.proportion) " +
+        `ORDER BY r.valid_from DESC, netuid, ${other} LIMIT ?`,
       [hex, CHILD_KEYS_HISTORY_ROW_CAP],
     );
     const blocks = [...new Set(ranges.map((row) => row.valid_from))];

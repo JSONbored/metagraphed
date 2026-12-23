@@ -440,7 +440,10 @@ describe("createStateAlphaPoolsStore", () => {
     const holders = state.calls[3]!;
     assert.deepEqual(holders.values, ["3000", "1500", "1500", HOTKEY_HEX, 7]);
     assert.match(holders.text, /s\.valid_to IS NULL/);
-    assert.match(holders.text, new RegExp(`LIMIT ${ALPHA_POOL_HOLDER_CAP}$`));
+    assert.match(
+      holders.text,
+      new RegExp(`LIMIT ${ALPHA_POOL_HOLDER_CAP}\\) h ORDER BY`),
+    );
   });
 
   test("a hotkey the newest epoch row does not hold has no pool and no holder read", async () => {

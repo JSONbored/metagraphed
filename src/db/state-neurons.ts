@@ -40,6 +40,7 @@
 
 import { decodeSs58, encodeAccountId32 } from "../ss58.ts";
 import { registerModuleStateReset } from "../module-state-registry.ts";
+import { liveFrom } from "./history-served.ts";
 
 /** The runtime's GLOBAL_MAX_SUBNET_COUNT: a mechanism's storage index is
  * netuid + mechid * this (pallets/subtensor/src/subnets/mechanism.rs). */
@@ -71,7 +72,7 @@ export interface StateNeuron {
   dividends: number;
   emission_tao: string;
   stake_tao: string;
-  registered_at_block: number;
+  registered_at_block: number | null;
   is_immunity_period: number;
   axon: string | null;
   block_number: number;
@@ -177,11 +178,22 @@ const ARRAYS = [
   "total_stake",
 ] as const;
 
-/** Valid at the row's block, or current. */
-const valid = (alias: string, current: boolean) =>
+/** A key's row of a range table, by `match` over its alias: the current one,
+ * or the one that held at the row's block. A key's ranges never overlap, so
+ * the newest one begun by the block is the only one that can hold it, and one
+ * probe of the primary key finds it however long the key's history is. */
+const joined = (
+  join: "JOIN" | "LEFT JOIN",
+  table: string,
+  alias: string,
+  match: string,
+  current: boolean,
+) =>
   current
-    ? `${alias}.valid_to IS NULL`
-    : `${alias}.valid_from <= m.as_of AND (${alias}.valid_to IS NULL OR ${alias}.valid_to > m.as_of)`;
+    ? `${join} ${table} ${alias} ON ${match} AND ${alias}.valid_to IS NULL `
+    : `${join} LATERAL (SELECT ${alias}.* FROM ${table} ${alias} WHERE ${match} ` +
+      `AND ${alias}.valid_from <= m.as_of ORDER BY ${alias}.valid_from DESC LIMIT 1) ${alias} ` +
+      `ON ${alias}.valid_to IS NULL OR ${alias}.valid_to > m.as_of `;
 
 const AXON =
   "CASE WHEN a.ip IS NULL OR host(a.ip) IN ('0.0.0.0', '::') THEN NULL ELSE " +
@@ -192,10 +204,22 @@ const AXON =
 /** The joins every neuron row takes beside its registration: the axon its
  * hotkey serves, its delegate take and the subnet's immunity period. */
 const extras = (current: boolean) =>
-  `LEFT JOIN axons a ON a.netuid = m.netuid AND a.hotkey = r.hotkey AND ${valid("a", current)} ` +
-  `LEFT JOIN delegate_takes t ON t.hotkey = r.hotkey AND ${valid("t", current)} ` +
-  `LEFT JOIN subnet_hyperparams ip ON ip.netuid = m.netuid AND ${valid("ip", current)} ` +
-  "AND ip.param = (SELECT id FROM hyperparams WHERE scope = 'hyperparameter' AND name = 'immunity_period') ";
+  joined(
+    "LEFT JOIN",
+    "axons",
+    "a",
+    "a.netuid = m.netuid AND a.hotkey = r.hotkey",
+    current,
+  ) +
+  joined("LEFT JOIN", "delegate_takes", "t", "t.hotkey = r.hotkey", current) +
+  joined(
+    "LEFT JOIN",
+    "subnet_hyperparams",
+    "ip",
+    "ip.netuid = m.netuid AND ip.param = " +
+      "(SELECT id FROM hyperparams WHERE scope = 'hyperparameter' AND name = 'immunity_period')",
+    current,
+  );
 
 /** The columns every mode selects, given how it reads one element. */
 function columns(element: (name: string) => string, rank: string) {
@@ -341,7 +365,13 @@ function wholeSubnets(
     `${source} SELECT * FROM (SELECT ${columns(element, rank)} FROM m ` +
     `CROSS JOIN LATERAL unnest(${arrays.join(", ")}) ` +
     `WITH ORDINALITY AS u(${ARRAYS.join(", ")}, i) ` +
-    `JOIN neuron_registrations r ON r.netuid = m.netuid AND r.uid = u.i - 1 AND ${valid("r", current)} ` +
+    joined(
+      "JOIN",
+      "neuron_registrations",
+      "r",
+      "r.netuid = m.netuid AND r.uid = u.i - 1",
+      current,
+    ) +
     `${extras(current)}) n WHERE TRUE`;
   if (selection.uid !== undefined) {
     text += " AND n.uid = ?";
@@ -387,13 +417,15 @@ function slotDays(
   const rank = ranked
     ? `CASE WHEN ${element("incentive")} > 0 THEN 1 + (SELECT count(*) FROM unnest(m.incentive) ` +
       `WITH ORDINALITY x(v, i) WHERE (x.v > ${element("incentive")} OR (x.v = ${element("incentive")} ` +
-      "AND x.i <= r.uid)) AND EXISTS (SELECT 1 FROM neuron_registrations o WHERE o.netuid = m.netuid " +
-      "AND o.uid = x.i - 1 AND o.valid_from <= m.as_of AND (o.valid_to IS NULL OR o.valid_to > m.as_of))) END"
+      "AND x.i <= r.uid)) AND EXISTS (SELECT 1 FROM (SELECT o.valid_to FROM neuron_registrations o " +
+      "WHERE o.netuid = m.netuid AND o.uid = x.i - 1 AND o.valid_from <= m.as_of " +
+      "ORDER BY o.valid_from DESC LIMIT 1) o WHERE o.valid_to IS NULL OR o.valid_to > m.as_of)) END"
     : "NULL";
   return {
     text:
       `${head} SELECT ${columns(element, rank)} FROM m JOIN r ON r.netuid = m.netuid ` +
-      `AND ${valid("r", false)} ${extras(false)}`,
+      "AND r.valid_from <= m.as_of AND (r.valid_to IS NULL OR r.valid_to > m.as_of) " +
+      extras(false),
     values,
   };
 }
@@ -403,7 +435,8 @@ interface Raw {
   uid: number;
   hotkey: string;
   coldkey: string;
-  registered_at_block: string;
+  /** Null for a block whose runtime kept none. */
+  registered_at_block: string | null;
   active: boolean;
   validator_permit: boolean;
   validator_trust: number;
@@ -468,7 +501,10 @@ async function render(
       dividends: row.dividends / 65535,
       emission_tao: raoText(emission),
       stake_tao: raoText(stake),
-      registered_at_block: Number(row.registered_at_block),
+      registered_at_block:
+        row.registered_at_block === null
+          ? null
+          : Number(row.registered_at_block),
       is_immunity_period: Number(row.immune),
       axon: row.axon,
       block_number: Number(row.block_number),
@@ -639,6 +675,8 @@ export async function mechanismVectors(
     }>(
       "SELECT t.uid, t.target, t.bond FROM (SELECT uids, targets, bonds " +
         "FROM bond_epochs WHERE netuid_index = ? AND block_number <= ? " +
+        // One from before live capture is a mechanism that no longer runs.
+        `AND block_number >= ${liveFrom("bonds")} ` +
         "ORDER BY block_number DESC LIMIT 1) e " +
         "CROSS JOIN LATERAL unnest(e.uids, e.targets, e.bonds) WITH ORDINALITY " +
         "AS t(uid, target, bond, i) WHERE (?::integer IS NULL OR t.uid = ?) ORDER BY t.i",
@@ -810,8 +848,17 @@ export async function epochDays(
   return { newest: row?.newest ?? null, oldest: row?.oldest ?? null };
 }
 
+/** The start of the newest UTC day any subnet of `n` holds an epoch on before
+ * an instant. */
+const NEWEST_DAY = (before: string) =>
+  "date_trunc('day', (SELECT max(x.newest) FROM n CROSS JOIN LATERAL (" +
+  "SELECT max(e.block_time) AS newest FROM metagraph_history e " +
+  `WHERE e.netuid = n.netuid AND e.block_time < ${before}) x), 'UTC')`;
+
 /** The UTC days the epoch rows hold before `beforeDay`, newest first,
- * skipping `skip`. */
+ * skipping `skip`. Each step finds the newest epoch before the last day found,
+ * one index probe a subnet, so the walk reads the days it answers and passes
+ * and never the whole history. */
 export async function epochDaysBefore(
   state: StateQuery,
   beforeDay: string,
@@ -821,10 +868,11 @@ export async function epochDaysBefore(
   const values: unknown[] = [];
   const netuids = selectedNetuids({}, "metagraph_history", values);
   const rows = await state.query<{ day: string }>(
-    `SELECT DISTINCT d.day FROM (${netuids}) n CROSS JOIN LATERAL (` +
-      "SELECT DISTINCT to_char(e.block_time AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day " +
-      "FROM metagraph_history e WHERE e.netuid = n.netuid AND e.block_time < ?::timestamptz) d " +
-      "WHERE NOT (d.day = ANY(?::text[])) ORDER BY d.day DESC LIMIT ?",
+    `WITH RECURSIVE n AS MATERIALIZED (${netuids}), w(day) AS (` +
+      `SELECT ${NEWEST_DAY("?::timestamptz")} UNION ALL SELECT ${NEWEST_DAY("w.day")} FROM w WHERE w.day IS NOT NULL) ` +
+      "SELECT d.day FROM (SELECT to_char(w.day AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day FROM w " +
+      "WHERE w.day IS NOT NULL AND NOT (to_char(w.day AT TIME ZONE 'UTC', 'YYYY-MM-DD') = ANY(?::text[])) " +
+      "LIMIT ?) d ORDER BY d.day DESC",
     [...values, dayStart(beforeDay), [...skip], limit],
   );
   return rows.map((row) => row.day);

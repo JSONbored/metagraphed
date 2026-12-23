@@ -59,6 +59,7 @@ import {
 } from "../chain-core-account-funding.ts";
 import { INSIDER_ENTRY_CALL_PARAMS } from "../insider-entry.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
+import { completeFrom, heldSince } from "./history-served.ts";
 import { TOP_HOLDER_FLOW_WINDOW_SQL } from "../chain-core-top-holder-flows.ts";
 import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "../chain-stake-flow.ts";
 import { NEWEST_REGISTRATION } from "./registrations.ts";
@@ -89,6 +90,10 @@ function checkNetuid(netuid: number) {
 /** The families every read rests on. */
 const REQUIRED = ["subnets", "metagraph"] as const;
 
+/** An epoch the neuron reads may use: a live one, or one from where their
+ * families' history is whole (migration 0146). */
+const SERVED = "block_time >= (SELECT served_time FROM neuron_history_start)";
+
 /** (netuid, netuid): each UTC day's last epoch over the window, newest day
  * first, anchored to the subnet's newest epoch. */
 const DAYS_SQL =
@@ -96,15 +101,22 @@ const DAYS_SQL =
   `SELECT DISTINCT ON (${utcDay}) ${utcDay} AS day, block_number AS block, ` +
   `${ms("block_time")} AS captured, validator_permit, dividends, incentive, ` +
   "total_stake::text[] AS stake FROM metagraph_epochs WHERE netuid = ? " +
+  `AND ${SERVED} AND validator_permit IS NOT NULL AND dividends IS NOT NULL ` +
+  "AND incentive IS NOT NULL AND total_stake IS NOT NULL " +
   "AND block_time > (SELECT max(block_time) FROM metagraph_epochs WHERE netuid = ?) " +
   `- interval '${INSIDER_DAYS} days' ORDER BY ${utcDay} DESC, block_time DESC) d ORDER BY day DESC`;
 
-/** (blocks, netuid): who held each UID at each day's block. */
+/** (blocks, netuid): who held each UID at each day's block. A UID's ranges
+ * never overlap, so the newest one begun by the block is the only one that can
+ * hold it: one probe a UID and day, however long its history. */
 const HOLDERS_SQL =
   "SELECT d.block::text AS block, r.uid, encode(r.hotkey, 'hex') AS hotkey, " +
   "encode(r.coldkey, 'hex') AS coldkey, r.registered_at_block::text AS registered FROM unnest(?::bigint[]) AS d(block) " +
-  "JOIN neuron_registrations r ON r.netuid = ? AND r.valid_from <= d.block " +
-  "AND (r.valid_to IS NULL OR r.valid_to > d.block)";
+  "CROSS JOIN (SELECT ?::integer AS netuid) n CROSS JOIN LATERAL generate_series(0, " +
+  "(SELECT max(m.uid) FROM neuron_registrations m WHERE m.netuid = n.netuid)) AS s(uid) " +
+  "JOIN LATERAL (SELECT x.* FROM neuron_registrations x WHERE x.netuid = n.netuid AND x.uid = s.uid " +
+  "AND x.valid_from <= d.block ORDER BY x.valid_from DESC LIMIT 1) r " +
+  "ON r.valid_to IS NULL OR r.valid_to > d.block";
 
 /** (netuid, uids, registration blocks, netuid): whether each registration was
  * paid in the first two epochs after it. Only those two epochs are read. A
@@ -118,19 +130,21 @@ const ARRIVALS_SQL =
   "COALESCE(bool_or(e.paid), false) AS paid " +
   "FROM unnest(?::int[], ?::bigint[]) AS s(uid, block) LEFT JOIN LATERAL (" +
   "SELECT COALESCE(m.incentive[s.uid + 1], 0) > 0 AS paid FROM metagraph_epochs m " +
-  "WHERE m.netuid = ? AND m.block_number > s.block " +
+  `WHERE m.netuid = ? AND m.${SERVED} AND m.incentive IS NOT NULL AND m.block_number > s.block ` +
   "AND m.block_number <= s.block + 3 * (SELECT tempo FROM t) " +
   "ORDER BY m.block_number LIMIT 2) e ON true GROUP BY s.uid, s.block";
 
 /** (netuid, lever window start, parameter names): each change of the named
  * parameters, newest first. A change happened after one observation and by
- * the next, so it is bounded by both. */
+ * the next, so it is bounded by both. One value on both sides of a block, as
+ * where a walk of old blocks meets a new subnet, is no change. */
 const PARAM_CHANGES_SQL =
   "SELECT h.name AS param, p.changed_after::text AS after_block, p.valid_from::text AS block, " +
   "o.value::text AS before, p.value::text AS now FROM subnet_hyperparams p " +
   "JOIN hyperparams h ON h.id = p.param AND h.scope = 'hyperparameter' " +
   "JOIN subnet_hyperparams o ON o.netuid = p.netuid AND o.param = p.param AND o.valid_to = p.valid_from " +
-  "WHERE p.netuid = ? AND p.valid_from >= ? AND p.changed_after IS NOT NULL " +
+  `WHERE p.netuid = ? AND p.valid_from >= greatest(?::bigint, ${completeFrom("subnet-hyperparams")}) ` +
+  "AND p.changed_after IS NOT NULL AND o.value IS DISTINCT FROM p.value " +
   "AND h.name = ANY(?::text[]) " +
   `ORDER BY p.valid_from DESC, h.name LIMIT ${INSIDER_ENTRY_CHANGE_CAP}`;
 
@@ -143,6 +157,7 @@ const REGISTRANTS_SQL =
   "SELECT DISTINCT ON (registered_at_block, uid) uid, registered_at_block::text AS block, " +
   "encode(hotkey, 'hex') AS hotkey, encode(coldkey, 'hex') AS coldkey " +
   "FROM neuron_registrations WHERE netuid = ? AND registered_at_block >= ? " +
+  `AND (valid_to IS NULL OR valid_to > ${completeFrom("neuron-registrations")}) ` +
   `ORDER BY registered_at_block, uid, valid_from LIMIT ${INSIDER_REGISTRANT_CAP}`;
 
 /** (netuid): the current registration's block. */
@@ -175,7 +190,7 @@ const EMISSION_SQL =
   "COALESCE(sum(m.emission[u.uid + 1]) FILTER (WHERE m.block_time > x.newest - interval '7 days'), 0)::text AS d7, " +
   "COALESCE(sum(m.emission[u.uid + 1]), 0)::text AS d30 FROM (SELECT max(block_time) AS newest " +
   "FROM metagraph_epochs WHERE netuid = ?) x CROSS JOIN LATERAL (SELECT e.block_time, e.emission " +
-  "FROM metagraph_epochs e WHERE e.netuid = ? AND e.block_time > x.newest - interval '30 days' " +
+  `FROM metagraph_epochs e WHERE e.netuid = ? AND e.${SERVED} AND e.block_time > x.newest - interval '30 days' ` +
   `ORDER BY e.block_time DESC LIMIT ${INSIDER_EMISSION_EPOCH_CAP}) m ` +
   "CROSS JOIN unnest(?::int[]) AS u(uid) GROUP BY u.uid";
 
@@ -192,7 +207,8 @@ const LOCKS_SQL =
 /** (netuid, coldkey hexes as JSON): the owner-linked coldkeys whose locks
  * decay now, and since when. */
 const DECAYING_SQL =
-  "SELECT encode(coldkey, 'hex') AS coldkey, valid_from::text AS since FROM decaying_locks " +
+  `SELECT encode(coldkey, 'hex') AS coldkey, ${heldSince("decaying_locks", "l", ["coldkey", "netuid"], "decaying")}::text AS since ` +
+  "FROM decaying_locks l " +
   "WHERE netuid = ? AND valid_to IS NULL AND decaying " +
   "AND coldkey IN (SELECT decode(value, 'hex') FROM jsonb_array_elements_text(?::jsonb))";
 
@@ -295,7 +311,8 @@ type HolderRow = {
   uid: number;
   hotkey: string;
   coldkey: string;
-  registered: string;
+  /** Null where a sampled row's runtime did not keep it. */
+  registered: string | null;
 };
 type ArrivalRow = {
   uid: number;

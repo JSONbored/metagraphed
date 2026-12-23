@@ -56,6 +56,7 @@ beforeAll(async () => {
       "CREATE SCHEMA state; CREATE SCHEMA market; CREATE SCHEMA chain;",
       table(state, "state.delegate_takes"),
       table(state, "state.neuron_registrations"),
+      table("0145_state_history.sql", "state.history_floors"),
       "CREATE TABLE state.metagraph_current (netuid integer, validator_permit boolean[]);",
       "CREATE TABLE state.observations (family text, observed_at timestamptz);",
       table("0074_market.sql", "market.candles"),
@@ -157,6 +158,20 @@ test("a take change is listed where its validator holds a permit", async () => {
       },
     ],
   });
+});
+
+test("a take change below where the takes are whole is not listed", async () => {
+  await db.exec(
+    "INSERT INTO state.history_floors (family, floor, complete_from) VALUES ('takes', 270, 255)",
+  );
+  try {
+    assert.deepEqual(
+      (await store().takes(range, 10))!.rows.map((row) => row.block),
+      [260],
+    );
+  } finally {
+    await db.exec("DELETE FROM state.history_floors");
+  }
 });
 
 test("flow is bought less sold over whole hours", async () => {

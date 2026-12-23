@@ -21,6 +21,7 @@ export const RELATION_STATE_MIGRATIONS = [
   "0061_subnet_commitments.sql",
   "0095_state_relations.sql",
   "0114_limit_order_detail.sql",
+  "0145_state_history.sql",
 ] as const;
 
 /** Runs one statement with `$n` parameters. */

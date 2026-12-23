@@ -32,6 +32,7 @@ import type {
   SubnetTimelineRead,
 } from "../subnet-state-store.ts";
 import { SUBNET_IDENTITY_FIELDS } from "./state-sync-sql.ts";
+import { completeFrom, completeFromTime } from "./history-served.ts";
 
 type Row = Record<string, unknown>;
 
@@ -59,6 +60,7 @@ const ms = (column: string) =>
 // missing market price is an incomplete read, unlike a measured zero.
 // Check membership against the registrations at that block before ranking.
 // Never fill an older registration with a later mechanism or immunity rule.
+// History before live capture counts from the block it is whole from.
 const DAILY_RANK_INPUTS = `
 WITH bounds AS (
   SELECT ?::date AS lo, COALESCE(?::date, (now() AT TIME ZONE 'UTC')::date + 1) AS hi
@@ -93,6 +95,7 @@ WITH bounds AS (
   FROM market_days m JOIN chain_params h ON h.param = (
     SELECT id FROM hyperparams WHERE scope = 'storage' AND name = 'network_immunity_period'
   ) AND h.valid_from <= m.pin AND (h.valid_to IS NULL OR h.valid_to > m.pin)
+    AND m.pin >= greatest(${completeFrom("chain-params")}, ${completeFrom("subnet-values")})
 ), candidates AS MATERIALIZED (
   SELECT d.*, s.netuid, s.registered_at_block,
     CASE WHEN d.captured THEN a.moving_price ELSE p.alpha_price END AS price,
@@ -120,6 +123,10 @@ SELECT day AS snapshot_date, netuid, price AS moving_price,
   stamp::float8 AS captured_at
 FROM candidates JOIN chosen USING (day, captured) ORDER BY day, netuid
 `;
+
+/** A registration cost the series may show: one the runtime kept, from the
+ * block the metagraph's history is whole from. */
+const BURN_SERVED = `burn IS NOT NULL AND block_time >= ${completeFromTime("metagraph")}`;
 
 export function createSubnetHistoryReads(
   state: Query,
@@ -314,12 +321,12 @@ export function createSubnetHistoryReads(
         `WITH page AS (
            (SELECT block_number, block_time, epoch_block, burn FROM metagraph_epochs
             WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
-              AND block_time < to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000) AND ${BURN_SERVED}
             ORDER BY block_time DESC LIMIT ?)
            UNION
            (SELECT block_number, block_time, epoch_block, burn FROM metagraph_day_passes
             WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
-              AND block_time < to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000) AND ${BURN_SERVED}
             ORDER BY block_time DESC LIMIT ?)
            UNION
            (SELECT block_number, block_time, epoch_block, burn FROM metagraph_current
@@ -533,8 +540,8 @@ export function createSubnetHistoryReads(
             WHERE snapshot_date < ?),
           (SELECT to_char(p.day, 'YYYY-MM-DD') FROM market.pool_days p
             WHERE p.netuid = 0 AND p.day < ?::date AND p.sampled
-              AND p.block_number >= (SELECT min(valid_from) FROM chain_params
-                WHERE param = (SELECT id FROM hyperparams
+              AND p.block_number >= (SELECT greatest(min(valid_from), ${completeFrom("chain-params")})
+                FROM chain_params WHERE param = (SELECT id FROM hyperparams
                   WHERE scope = 'storage' AND name = 'network_immunity_period'))
             ORDER BY p.day DESC LIMIT 1)
         ) AS prior`,
