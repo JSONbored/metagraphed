@@ -55,7 +55,12 @@
 --                               an older producer ever writes above last_block,
 --                               what it missed there is refilled by setting
 --                               last_block and pending_through to the newest
---                               such block: a row already held is passed over.
+--                               such block, in one UPDATE: a row already held
+--                               is passed over. Where the refill had reached
+--                               genesis, that UPDATE also sets first_block to
+--                               the old last_block + 1, or it walks the whole
+--                               chain again; where it had not, first_block
+--                               stays, or the older blocks are never read.
 --   fill_account_event_refill   one slice of 250 blocks: it adds the rows the
 --                               index lacks and never changes one it has, but
 --                               for the netuid of a second mechanism's row.
