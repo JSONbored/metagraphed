@@ -46,6 +46,8 @@ import {
   SUBNET_HOLDERS_LIMIT_DEFAULT,
   SUBNET_HOLDERS_LIMIT_MAX,
 } from "./route-limits.ts";
+import { registrationFields } from "./alpha-pools.ts";
+import type { Registration } from "./db/registrations.ts";
 import { selectedStakeStateStore } from "./stake-state-store.ts";
 
 export { SUBNET_HOLDERS_LIMIT_DEFAULT, SUBNET_HOLDERS_LIMIT_MAX };
@@ -83,6 +85,8 @@ export interface SubnetHoldersRead {
   /** The block the shares and the pools were both read at, or null when
    * there was none to read at. */
   block: number | null;
+  /** The registration that block belongs to, ended when the subnet is gone. */
+  registration?: Registration | null;
   decline: SubnetHoldersDecline | null;
 }
 
@@ -123,6 +127,7 @@ export async function loadSubnetHolders(
       aggregate: readAggregate(held.aggregate),
       capturedAt: held.capturedAt,
       block: positiveIntOrNull(held.block),
+      registration: held.registration ?? null,
       decline: null,
     };
   } catch {
@@ -170,6 +175,7 @@ export function buildSubnetHolders(
       total_alpha: null,
       concentration: concentrationBlock(null, null),
       observed_block: null,
+      ...registrationFields(null),
       captured_at: null,
       positions_captured_at: null,
       holders: [],
@@ -198,6 +204,7 @@ export function buildSubnetHolders(
     total_alpha: totalAlpha === null ? null : round9(totalAlpha),
     concentration: concentrationBlock(read.aggregate ?? null, totalAlpha),
     observed_block: read.block ?? null,
+    ...registrationFields(read.registration),
     captured_at: toIsoOrNull(read.capturedAt),
     positions_captured_at: toIsoOrNull(
       read.aggregate?.positionsCapturedAt ?? null,

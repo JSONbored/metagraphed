@@ -887,6 +887,8 @@ export const QUERY_ENUM_ACCOUNTS_BY_SS58_EXTRINSICS__FORMAT = ["json","csv"] as 
 export const QUERY_ENUM_ACCOUNTS_BY_SS58_HISTORY__FORMAT = ["json","csv"] as const;
 /** /api/v1/accounts/{ss58}/identity-history `format`. */
 export const QUERY_ENUM_ACCOUNTS_BY_SS58_IDENTITY_HISTORY__FORMAT = ["json","csv"] as const;
+/** /api/v1/accounts/{ss58}/performance `window`. */
+export const QUERY_ENUM_ACCOUNTS_BY_SS58_PERFORMANCE__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/accounts/{ss58}/prometheus `window`. */
 export const QUERY_ENUM_ACCOUNTS_BY_SS58_PROMETHEUS__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/accounts/{ss58}/registrations `window`. */
@@ -1786,6 +1788,9 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/accounts/{ss58}/identity-history": {
     "format": QUERY_ENUM_ACCOUNTS_BY_SS58_IDENTITY_HISTORY__FORMAT,
+  },
+  "/api/v1/accounts/{ss58}/performance": {
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_PERFORMANCE__WINDOW,
   },
   "/api/v1/accounts/{ss58}/prometheus": {
     "window": QUERY_ENUM_ACCOUNTS_BY_SS58_PROMETHEUS__WINDOW,

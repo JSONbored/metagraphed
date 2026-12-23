@@ -91,6 +91,7 @@ import {
 } from "./account-relations.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import { loadAccountLendingRates, loadSubnetLending } from "./lending-rates.ts";
 import {
   loadAccountBaskets,
   loadStakeFee,
@@ -603,6 +604,7 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "./account-balance-history.ts";
+import { loadAccountPerformance } from "./chain-core-account-performance.ts";
 import { loadAccountRootClaim } from "./account-root-claim.ts";
 // #6976: GraphQL parity for the children/parents/weight-setters/entities account
 // relationship routes, reusing the same loaders/builders REST + MCP already call.
@@ -4148,6 +4150,18 @@ const rootValue = {
     );
   },
 
+  async subnet_lending({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    return loadSubnetLending(context.env, netuid);
+  },
+
+  async account_lending({ ss58 }: { ss58: string }, context: GqlContext) {
+    return loadAccountLendingRates(
+      context.env,
+      runtimeApiArguments(() => runtimeApiAccount(ss58, "ss58")),
+    );
+  },
+
   async validator_basket_live(
     { hotkey }: { hotkey: string },
     context: GqlContext,
@@ -4248,6 +4262,7 @@ const rootValue = {
       hotkey,
       before,
       limit,
+      registration,
       include_performance,
     }: QueryAlpha_Pool_HistoryArgs,
     context: GqlContext,
@@ -4261,6 +4276,7 @@ const rootValue = {
     return buildAlphaPoolHistory(
       await loadAlphaPoolHistory(context.env, netuid, hotkey, {
         include_performance,
+        registration,
         before,
         limit,
       }),
@@ -10137,6 +10153,15 @@ const rootValue = {
     return read === null
       ? declineAccountBalanceHistory(ss58, { window })
       : buildAccountBalanceHistory(read, ss58, { window });
+  },
+
+  async account_performance(
+    { ss58, window }: { ss58: string; window: string },
+    context: GqlContext,
+  ) {
+    // parseArgumentsAtDispatch supplies the published window default.
+    assertBalanceAccount(ss58);
+    return loadAccountPerformance(context.env, ss58, { window });
   },
 
   async account_funding({ ss58 }: { ss58: string }, context: GqlContext) {

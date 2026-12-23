@@ -16,6 +16,9 @@ import {
   TreasuryMinerPayoutsSchema,
   TreasuryReviewStateSchema,
   TreasuryAppliesToSchema,
+  TreasuryObservedChangeSchema,
+  TreasuryRecipientSchema,
+  TreasuryUnsupportedReasonSchema,
   TreasuryWeightPolicySchema,
 } from "../treasury.ts";
 import { FieldSourcesSchema } from "../shared.ts";
@@ -50,6 +53,21 @@ const ServedReadingSchema = z
     }),
     weight_policy: TreasuryWeightPolicySchema.optional(),
     miner_payouts: TreasuryMinerPayoutsSchema.optional(),
+    source_label: z.string().optional().meta({
+      description:
+        "What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it.",
+    }),
+    recipients: z.array(TreasuryRecipientSchema).optional(),
+    scope_note: z.string().optional().meta({
+      description:
+        "When or under which conditions the source says the share applies, where it does not always apply.",
+    }),
+    observed_changes: z.array(TreasuryObservedChangeSchema).optional(),
+    declared_matches_observed: z.boolean().nullable().optional().meta({
+      description:
+        "For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base.",
+    }),
+    unsupported_reason: TreasuryUnsupportedReasonSchema.nullable().optional(),
   })
   .strict();
 

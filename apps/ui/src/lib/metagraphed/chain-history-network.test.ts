@@ -134,7 +134,7 @@ describe("no chain-history path reaches apiFetch around the refusal", () => {
       }
     }
     expect(direct, "route these through chainHistoryFetch").toEqual([]);
-    // The reach, as a floor: the nine wrapped calls in queries.ts. A drop
+    // The reach, as a floor: the wrapped calls in the query modules. A drop
     // means the walk stopped seeing them, not that they went away.
     expect(wrapped).toBeGreaterThanOrEqual(9);
   });

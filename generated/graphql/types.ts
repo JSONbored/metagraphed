@@ -673,6 +673,25 @@ export type AccountLendingPositions = {
   shorts: Array<LendingShortPosition>;
 };
 
+/** One account's open Lending positions at the finalized head with the yearly rate each accrues at, from LendingRuntimeApi (runtime 508+). Empty lists with the block set mean no open position. Mainnet only. */
+export type AccountLendingRates = {
+  __typename?: 'AccountLendingRates';
+  /** That block's hash; null with block_number. */
+  block_hash?: Maybe<Scalars['String']['output']>;
+  /** The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+  block_number?: Maybe<Scalars['Int']['output']>;
+  /** The lifted TAO buys alpha that is locked with the holder's collateral. */
+  buy_longs?: Maybe<Array<LendingLongRate>>;
+  /** The holder receives the lifted TAO. */
+  longs?: Maybe<Array<LendingLongRate>>;
+  /** When the chain was asked (ISO 8601). */
+  queried_at: Scalars['String']['output'];
+  schema_version: Scalars['Int']['output'];
+  shorts?: Maybe<Array<LendingShortRate>>;
+  /** The account asked about. */
+  ss58: Scalars['String']['output'];
+};
+
 export type AccountList = {
   __typename?: 'AccountList';
   block_number?: Maybe<Scalars['Int']['output']>;
@@ -785,6 +804,235 @@ export type AccountPendingChildUpdate = {
   entries: Array<AccountChildEntry>;
   kind: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
+};
+
+/** How and why one account's value changed, reconciled from beginning to ending value with the unexplained residual shown. */
+export type AccountPerformance = {
+  __typename?: 'AccountPerformance';
+  begin?: Maybe<AccountPerformancePoint>;
+  benchmark?: Maybe<AccountPerformanceBenchmark>;
+  coverage?: Maybe<AccountPerformanceCoverage>;
+  delegated_by_others?: Maybe<AccountPerformanceDelegated>;
+  end?: Maybe<AccountPerformancePoint>;
+  exit_estimate?: Maybe<AccountPerformanceExit>;
+  gains?: Maybe<AccountPerformanceGains>;
+  /** Marks at UTC day closes and the newest block, oldest first. */
+  points: Array<AccountPerformancePoint>;
+  position_count?: Maybe<Scalars['Int']['output']>;
+  positions: Array<AccountPerformancePosition>;
+  /** Why nothing could be measured; null when measured. */
+  reason?: Maybe<Scalars['String']['output']>;
+  reconciliation?: Maybe<AccountPerformanceReconciliation>;
+  reward_count?: Maybe<Scalars['Int']['output']>;
+  /** Newest first, at most 1,000. */
+  rewards: Array<AccountPerformanceReward>;
+  schema_version: Scalars['Int']['output'];
+  ss58: Scalars['String']['output'];
+  status: Scalars['String']['output'];
+  /** Every movement in the measured range, listed or not. */
+  transaction_count?: Maybe<Scalars['Int']['output']>;
+  /** Newest first, at most 1,000. */
+  transactions: Array<AccountPerformanceTransaction>;
+  window: Scalars['String']['output'];
+};
+
+/** The account against holding TAO over the same range. */
+export type AccountPerformanceBenchmark = {
+  __typename?: 'AccountPerformanceBenchmark';
+  /** Ending value less held_tao. */
+  difference_tao: Scalars['Float']['output'];
+  difference_usd?: Maybe<Scalars['Float']['output']>;
+  /** Beginning value held as TAO, plus the same external TAO and stake flows. */
+  held_tao: Scalars['Float']['output'];
+  held_usd?: Maybe<Scalars['Float']['output']>;
+  /** TAO return chained across marks with external flows removed at each mark. Null when a mark held nothing. */
+  time_weighted_return?: Maybe<Scalars['Float']['output']>;
+};
+
+/** The measured range and what it rests on. */
+export type AccountPerformanceCoverage = {
+  __typename?: 'AccountPerformanceCoverage';
+  /** Account events read. */
+  event_count: Scalars['Int']['output'];
+  /** The account's events are complete through this block. */
+  events_through_block: Scalars['Int']['output'];
+  from: Scalars['String']['output'];
+  from_block: Scalars['Int']['output'];
+  /** The oldest stake-pool observation the ending value rests on. Null when the account holds no stake. */
+  oldest_pool_block?: Maybe<Scalars['Int']['output']>;
+  /** Where the requested window starts. */
+  requested_from: Scalars['String']['output'];
+  /** First block whose stake shares are held. No earlier mark is measured. */
+  stake_history_from_block?: Maybe<Scalars['Int']['output']>;
+  to: Scalars['String']['output'];
+  to_block: Scalars['Int']['output'];
+  /** True when the measured range starts after the requested one, because an earlier mark is not held or could not be valued. */
+  truncated: Scalars['Boolean']['output'];
+};
+
+/** Stake delegated by others. It is not the account's and is in no other figure here. */
+export type AccountPerformanceDelegated = {
+  __typename?: 'AccountPerformanceDelegated';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** Stake other accounts hold with those hotkeys, at the daily pool price. Null when a pool has no price. */
+  delegated_tao?: Maybe<Scalars['Float']['output']>;
+  /** Hotkeys counted: this address and those it owns. */
+  hotkey_count: Scalars['Int']['output'];
+};
+
+/** What selling now might return, apart from the historical marks. */
+export type AccountPerformanceExit = {
+  __typename?: 'AccountPerformanceExit';
+  /** One sale a subnet against the pool's newest reserves, after its fee. An estimate, not a quote. */
+  basis: Scalars['String']['output'];
+  /** The oldest pool reading used; null without alpha. */
+  pools_observed_at?: Maybe<Scalars['String']['output']>;
+  /** value_tao less the ending value at historical marks. */
+  price_impact_tao?: Maybe<Scalars['Float']['output']>;
+  /** TAO balance, root stake and every alpha holding sold into its pool now. Null when a pool cannot fill its sale. */
+  value_tao?: Maybe<Scalars['Float']['output']>;
+  value_usd?: Maybe<Scalars['Float']['output']>;
+};
+
+/** Gains on one subnet's purchased alpha, first in, first out. */
+export type AccountPerformanceGain = {
+  __typename?: 'AccountPerformanceGain';
+  /** TAO paid for the purchased alpha still held. */
+  cost_tao?: Maybe<Scalars['Float']['output']>;
+  netuid: Scalars['Int']['output'];
+  purchased_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Proceeds less cost of purchased alpha sold in the measured range. */
+  realized_tao?: Maybe<Scalars['Float']['output']>;
+  unavailable?: Maybe<Scalars['String']['output']>;
+  /** Alpha held beyond the purchased lots, such as rewards. It has no cost here and is left out of both gains. */
+  unpurchased_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Ending value less cost of the purchased alpha still held. */
+  unrealized_tao?: Maybe<Scalars['Float']['output']>;
+};
+
+export type AccountPerformanceGains = {
+  __typename?: 'AccountPerformanceGains';
+  /** Sales consume purchased lots oldest first, across the account's hotkeys on a subnet. A move within a subnet is not a sale. Alpha sold past the last lot is outside the gain. */
+  lot_method: Scalars['String']['output'];
+  /** Sum over the subnets, null when any of them is unknown. */
+  realized_tao?: Maybe<Scalars['Float']['output']>;
+  subnets: Array<AccountPerformanceGain>;
+  unrealized_tao?: Maybe<Scalars['Float']['output']>;
+};
+
+/** The account's value and exposure at one historical block. */
+export type AccountPerformancePoint = {
+  __typename?: 'AccountPerformancePoint';
+  alpha_tao?: Maybe<Scalars['Float']['output']>;
+  at: Scalars['String']['output'];
+  balance_tao?: Maybe<Scalars['Float']['output']>;
+  block: Scalars['Int']['output'];
+  /** Herfindahl index of the value across the TAO balance, root and each subnet: 1 is a single holding. */
+  hhi?: Maybe<Scalars['Float']['output']>;
+  /** The subnet holding the most value, root excluded. */
+  largest_netuid?: Maybe<Scalars['Int']['output']>;
+  largest_share?: Maybe<Scalars['Float']['output']>;
+  root_tao?: Maybe<Scalars['Float']['output']>;
+  subnet_count?: Maybe<Scalars['Int']['output']>;
+  /** The TAO/USD index at or up to two hours before this block; null without one. */
+  tao_usd?: Maybe<Scalars['Float']['output']>;
+  /** What kept this mark from being valued. */
+  unavailable?: Maybe<Scalars['String']['output']>;
+  /** Free and reserved TAO plus the account's own stake at the pool's spot price in this block. */
+  value_tao?: Maybe<Scalars['Float']['output']>;
+  value_usd?: Maybe<Scalars['Float']['output']>;
+};
+
+/** The account's own stake with one validator on one subnet. Stake others delegated to that validator is never included. */
+export type AccountPerformancePosition = {
+  __typename?: 'AccountPerformancePosition';
+  begin_alpha: Scalars['Float']['output'];
+  begin_tao: Scalars['Float']['output'];
+  end_alpha: Scalars['Float']['output'];
+  end_tao: Scalars['Float']['output'];
+  hotkey: Scalars['String']['output'];
+  market_tao: Scalars['Float']['output'];
+  /** Stake added less removed, moves included, at execution value. */
+  net_flow_tao: Scalars['Float']['output'];
+  netuid: Scalars['Int']['output'];
+  /** Whether this account owns the hotkey now. */
+  own_hotkey: Scalars['Boolean']['output'];
+  rewards_alpha: Scalars['Float']['output'];
+  rewards_tao: Scalars['Float']['output'];
+  swap_fees_tao: Scalars['Float']['output'];
+  /** Change no pool growth, claim or stake event explains, including emission auto-staked to this hotkey. */
+  unattributed_tao: Scalars['Float']['output'];
+};
+
+/** Beginning value plus every signed component, residual included, equals ending value. */
+export type AccountPerformanceReconciliation = {
+  __typename?: 'AccountPerformanceReconciliation';
+  /** Miner emission staked to other hotkeys, bounded by the AutoStakeAdded events. */
+  auto_staked_tao: Scalars['Float']['output'];
+  begin_tao: Scalars['Float']['output'];
+  /** TAO received from other accounts. */
+  deposits_tao: Scalars['Float']['output'];
+  end_tao: Scalars['Float']['output'];
+  /** Price change on stake held, and on stake traded from its execution price. */
+  market_tao: Scalars['Float']['output'];
+  /** TAO credited without a transfer, such as the fees a block author collects. */
+  other_credits_tao: Scalars['Float']['output'];
+  /** Alpha credited to hotkeys this account owns beyond pool growth and recorded stake events: miner incentive, validator take or owner cut. Measured by difference, since the chain credits it without a stake event. */
+  own_hotkey_tao: Scalars['Float']['output'];
+  /** Rewards from staking: growth in alpha per share of the pools the account held. */
+  pool_growth_tao: Scalars['Float']['output'];
+  /** TAO exchanged with subnet accounts without a stake event, such as a registration or a removed subnet's refund. */
+  protocol_payments_tao: Scalars['Float']['output'];
+  /** Stake lost with a subnet that was deregistered between two marks, negative, at its last mark. */
+  removed_subnets_tao: Scalars['Float']['output'];
+  /** Absolute residual over the larger of the beginning and ending value; null when both are 0. */
+  residual_share?: Maybe<Scalars['Float']['output']>;
+  /** Ending value less everything above: what the records do not explain. */
+  residual_tao: Scalars['Float']['output'];
+  /** Root rewards claimed into root stake. */
+  root_claims_tao: Scalars['Float']['output'];
+  /** Stake another account transferred in, at the TAO value the chain recorded. */
+  stake_received_tao: Scalars['Float']['output'];
+  /** Stake transferred to another account, negative, at the chain's recorded value. */
+  stake_sent_tao: Scalars['Float']['output'];
+  /** Pool fees paid on swaps, negative. */
+  swap_fees_tao: Scalars['Float']['output'];
+  /** Withdrawn less returned TAO in the account's transactions, negative. Transaction fees, and any charge the chain takes the same way. */
+  transaction_fees_tao: Scalars['Float']['output'];
+  /** TAO sent to other accounts, negative. */
+  withdrawals_tao: Scalars['Float']['output'];
+};
+
+/** One reward measured between two consecutive marks. */
+export type AccountPerformanceReward = {
+  __typename?: 'AccountPerformanceReward';
+  alpha: Scalars['Float']['output'];
+  from_block: Scalars['Int']['output'];
+  hotkey: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** At the spot price in to_block. */
+  tao: Scalars['Float']['output'];
+  to: Scalars['String']['output'];
+  to_block: Scalars['Int']['output'];
+};
+
+/** One recorded movement of the account's TAO or stake. */
+export type AccountPerformanceTransaction = {
+  __typename?: 'AccountPerformanceTransaction';
+  /** Signed change in stake, in alpha. */
+  alpha?: Maybe<Scalars['Float']['output']>;
+  at: Scalars['String']['output'];
+  block: Scalars['Int']['output'];
+  counterparty?: Maybe<Scalars['String']['output']>;
+  event_index: Scalars['Int']['output'];
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  hotkey?: Maybe<Scalars['String']['output']>;
+  kind: Scalars['String']['output'];
+  netuid?: Maybe<Scalars['Int']['output']>;
+  source_url: Scalars['String']['output'];
+  /** Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer. */
+  tao: Scalars['Float']['output'];
 };
 
 /** One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
@@ -1314,7 +1562,7 @@ export type AdminActions = {
   schema_version: Scalars['Int']['output'];
 };
 
-/** All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
+/** The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
 export type AlphaPoolHistory = {
   __typename?: 'AlphaPoolHistory';
   captured_at?: Maybe<Scalars['String']['output']>;
@@ -1324,16 +1572,22 @@ export type AlphaPoolHistory = {
   hotkey: Scalars['String']['output'];
   limit?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
-  /** Latest stored observation block for this subnet across all pages. */
+  /** Latest stored observation block for this registration across all pages. */
   newest_block?: Maybe<Scalars['Int']['output']>;
   /** Use as before to continue. Null on the last page or an unavailable read. */
   next_before?: Maybe<Scalars['Int']['output']>;
   /** Last completed finalized hotkey alpha pass. */
   observed_block?: Maybe<Scalars['Int']['output']>;
-  /** Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
+  /** Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
   oldest_block?: Maybe<Scalars['Int']['output']>;
   /** Null unless requested and available. */
   performance?: Maybe<PoolPerformance>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
+  /** Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history. */
+  registrations: Array<SubnetRegistration>;
   schema_version: Scalars['Int']['output'];
 };
 
@@ -1375,6 +1629,10 @@ export type AlphaPoolHolders = {
   observed_block?: Maybe<Scalars['Int']['output']>;
   /** The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families. */
   pool?: Maybe<AlphaPoolSummary>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
 };
 
@@ -5064,6 +5322,29 @@ export type LendingLongPosition = {
   opened_at_block: Scalars['Int']['output'];
 };
 
+/** One open long or buy long and the rate it accrues at. */
+export type LendingLongRate = {
+  __typename?: 'LendingLongRate';
+  /** Last block of the next interest charge window, not the scheduled charge block. */
+  charge_by_block: Scalars['Int']['output'];
+  collateral_alpha_rao: Scalars['String']['output'];
+  /** Last block of the end window under the duration in force. */
+  ends_by_block: Scalars['Int']['output'];
+  /** First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window. */
+  ends_from_block: Scalars['Int']['output'];
+  /** Hotkey where the collateral was staked. */
+  hotkey: Scalars['String']['output'];
+  lifted_alpha_rao: Scalars['String']['output'];
+  lifted_tao_rao: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  opened_at_block: Scalars['Int']['output'];
+  /** The yearly rate this position accrues at now. */
+  rate_bps: Scalars['Int']['output'];
+  /** What the pool would pay for the collateral now. */
+  sale_value_tao_rao: Scalars['String']['output'];
+  subnet_rate_bps?: Maybe<Scalars['Int']['output']>;
+};
+
 export type LendingShortPosition = {
   __typename?: 'LendingShortPosition';
   /** Last block of the next interest charge window, not the scheduled charge block. */
@@ -5080,6 +5361,36 @@ export type LendingShortPosition = {
   opened_at_block: Scalars['Int']['output'];
   owed_alpha_rao: Scalars['String']['output'];
   proceeds_tao_rao: Scalars['String']['output'];
+};
+
+/** One open short and the rate it accrues at. */
+export type LendingShortRate = {
+  __typename?: 'LendingShortRate';
+  /** Last block of the next interest charge window, not the scheduled charge block. */
+  charge_by_block: Scalars['Int']['output'];
+  /** Includes root stake securing this short. Do not add the same amount again from short_root_collateral. */
+  collateral_tao_rao: Scalars['String']['output'];
+  /** What the owed alpha is worth at spot, in rao. */
+  debt_value_tao_rao: Scalars['String']['output'];
+  /** Last block of the end window under the duration in force. */
+  ends_by_block: Scalars['Int']['output'];
+  /** First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window. */
+  ends_from_block: Scalars['Int']['output'];
+  /** Funding method at open. */
+  funding: Scalars['String']['output'];
+  /** Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null. */
+  interest_base_tao_rao?: Maybe<Scalars['String']['output']>;
+  /** Interest charged that the collateral could not pay, in rao. */
+  interest_due_tao_rao: Scalars['String']['output'];
+  /** TAO reserved for return to the pool. Zero for minted shorts. */
+  lifted_tao_rao: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  opened_at_block: Scalars['Int']['output'];
+  owed_alpha_rao: Scalars['String']['output'];
+  proceeds_tao_rao: Scalars['String']['output'];
+  /** The yearly rate this position accrues at now. */
+  rate_bps: Scalars['Int']['output'];
+  subnet_rate_bps?: Maybe<Scalars['Int']['output']>;
 };
 
 export type LiveBasketHolding = {
@@ -5867,12 +6178,16 @@ export type Query = {
   account_identity: AccountIdentity;
   /** One account's on-chain identity change history, newest first -- an append-only diff-tracking timeline (name/url/github/image/discord/description/additional plus a stable hash per entry). Page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). An address with no identity-history rows resolves to a schema-stable empty timeline, never null. Mirrors GET /api/v1/accounts/{ss58}/identity-history. */
   account_identity_history: AccountIdentityHistory;
+  /** One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Mirrors GET /api/v1/accounts/{ss58}/lending. */
+  account_lending: AccountLendingRates;
   /** One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries. Mirrors GET /api/v1/accounts/{ss58}/locks. */
   account_locks: AccountLocks;
   /** Every multisig an account belongs to (#13166) -- as the multisig account itself or as a signatory -- each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped. Until the engine's Multisig call/event capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty multisigs array with multisig_count NULL, never 0, because an empty list is not a measured multisig-free account. Mirrors GET /api/v1/accounts/{ss58}/multisigs. */
   account_multisigs: AccountMultisigs;
   /** Live parent-hotkey delegation graph (#6723) for one Finney ss58 account -- every hotkey currently delegating stake-weight to it, per subnet -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no parents on any subnet). Companion to account_children. Mirrors GET /api/v1/accounts/{ss58}/parents. */
   account_parents?: Maybe<AccountParents>;
+  /** How and why one account's value changed over 7d, 30d (default) or 90d, reconciled from beginning to ending value with the unexplained residual shown. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Mirrors GET /api/v1/accounts/{ss58}/performance. */
+  account_performance: AccountPerformance;
   /** An address's pool-backed holdings, with Root principal and subnet alpha grouped across hotkeys, and its registered neuron memberships in netuid/uid order. The holdings carry their own capture time and subnet price coverage. An address can hold stake without any registered memberships. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
   account_portfolio: AccountPortfolio;
   /** One account's per-subnet position (uid/role/active plus stake/emission/rank/trust/incentive/dividends/yield) day-by-day over a 7d/30d/90d/1y/all window (default 30d), newest first, one point per neuron_daily snapshot. An account with no rows for the subnet in the window resolves to a schema-stable empty-points card, never null. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
@@ -5911,7 +6226,7 @@ export type Query = {
   agent_catalog?: Maybe<Scalars['JSON']['output']>;
   /** The machine-readable AI-resources index: the copyable agent prompt (/agent.md), MCP server install metadata and tool listing, the Bittensor skill, llms.txt, OpenAPI, and links to the agent-facing APIs. Use it to bootstrap an agent integration before calling the catalog/search fields. Null when the index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_agent_resources MCP/REST shape. Mirrors GET /api/v1/agent-resources. */
   agent_resources?: Maybe<Scalars['JSON']['output']>;
-  /** All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
+  /** All recorded epochs of one subnet registration for one hotkey, newest first, the newest registration unless registration names an earlier one from registrations. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
   alpha_pool_history: AlphaPoolHistory;
   /** Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}. */
   alpha_pool_holders: AlphaPoolHolders;
@@ -6217,6 +6532,8 @@ export type Query = {
   subnet_lease?: Maybe<SubnetLease>;
   /** Every SubnetLeaseCreated/SubnetLeaseTerminated event one subnet has had (#6719, part of the subnet-leasing/crowdloan-tracking epic #6717), decoded from the account_events stream. Companion to subnet_lease (that's the current state; this is the event log). A subnet that has never been leased returns an empty list. Reaches the Postgres-only all-events tier directly; an out-of-range netuid or an unavailable tier is a GraphQL error, never a silent empty list. Mirrors GET /api/v1/subnets/{netuid}/lease/history. */
   subnet_lease_history: SubnetLeaseHistory;
+  /** One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/lending. */
+  subnet_lending: SubnetLending;
   /** When one subnet was registered or deregistered, newest first. Entries with predates_capture=true are older than detection and carry a null block_number -- a real answer, not a missing one. A subnet with no recorded transition resolves to an empty entry list, never null. Mirrors GET /api/v1/subnets/{netuid}/lifecycle. */
   subnet_lifecycle: SubnetLifecycle;
   /** One subnet's LimitOrders order book (#13165, runtime v490): each captured order's H256 key, owner, OrderType variant, amount (u64 atomic units as a decimal string), raw price (canonical decimal text -- the engine's decode owns the scaling) and state, newest capture first and store-capped. Until the engine's order-book capture lands, the book holds no rows and this resolves to the schema-stable decline -- an empty orders array with order_count NULL, never 0, because an empty book is not a measured order-less subnet. Mirrors GET /api/v1/subnets/{netuid}/limit-orders. */
@@ -6457,6 +6774,11 @@ export type QueryAccount_Identity_HistoryArgs = {
 };
 
 
+export type QueryAccount_LendingArgs = {
+  ss58: Scalars['String']['input'];
+};
+
+
 export type QueryAccount_LocksArgs = {
   ss58: Scalars['String']['input'];
 };
@@ -6470,6 +6792,12 @@ export type QueryAccount_MultisigsArgs = {
 export type QueryAccount_ParentsArgs = {
   network?: InputMaybe<Network>;
   ss58: Scalars['String']['input'];
+};
+
+
+export type QueryAccount_PerformanceArgs = {
+  ss58: Scalars['String']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -6596,6 +6924,7 @@ export type QueryAlpha_Pool_HistoryArgs = {
   include_performance?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   netuid: Scalars['Int']['input'];
+  registration?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -7693,6 +8022,11 @@ export type QuerySubnet_LeaseArgs = {
 
 
 export type QuerySubnet_Lease_HistoryArgs = {
+  netuid: Scalars['Int']['input'];
+};
+
+
+export type QuerySubnet_LendingArgs = {
   netuid: Scalars['Int']['input'];
 };
 
@@ -9086,6 +9420,10 @@ export type SubnetAlphaPools = {
   /** Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families. */
   pool_count?: Maybe<Scalars['Int']['output']>;
   pools: Array<SubnetAlphaPool>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   subnet_alpha?: Maybe<Scalars['String']['output']>;
 };
@@ -9970,6 +10308,10 @@ export type SubnetHolders = {
   observed_block?: Maybe<Scalars['Int']['output']>;
   /** The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured. */
   positions_captured_at?: Maybe<Scalars['String']['output']>;
+  /** Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  /** First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active. */
+  registration_ended_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   total_alpha?: Maybe<Scalars['Float']['output']>;
 };
@@ -10118,6 +10460,34 @@ export type SubnetLeaseHistoryArtifactLeaseEvents = {
   observed_at?: Maybe<Scalars['String']['output']>;
 };
 
+/** What borrowing costs on one subnet at the finalized head, from LendingRuntimeApi (runtime 508+). Rates are yearly, in basis points. Mainnet only. */
+export type SubnetLending = {
+  __typename?: 'SubnetLending';
+  /** That block's hash; null with block_number. */
+  block_hash?: Maybe<Scalars['String']['output']>;
+  /** The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+  block_number?: Maybe<Scalars['Int']['output']>;
+  /** Null with the block set means the subnet does not exist. */
+  market?: Maybe<SubnetLendingMarket>;
+  netuid: Scalars['Int']['output'];
+  /** When the chain was asked (ISO 8601). */
+  queried_at: Scalars['String']['output'];
+  schema_version: Scalars['Int']['output'];
+};
+
+/** One subnet's Lending market. */
+export type SubnetLendingMarket = {
+  __typename?: 'SubnetLendingMarket';
+  /** Whether the subnet is being dissolved. Its positions settle. */
+  dissolving: Scalars['Boolean']['output'];
+  longs: SubnetLongMarket;
+  /** The pool's alpha, in raw units. */
+  pool_alpha_rao: Scalars['String']['output'];
+  /** The pool's TAO, in rao. */
+  pool_tao_rao: Scalars['String']['output'];
+  shorts: SubnetShortMarket;
+};
+
 export type SubnetLifecycle = {
   __typename?: 'SubnetLifecycle';
   entries: Array<SubnetLifecycleEntry>;
@@ -10194,6 +10564,27 @@ export type SubnetList = {
   next_cursor?: Maybe<Scalars['String']['output']>;
   registry_state?: Maybe<RegistryState>;
   total: Scalars['Int']['output'];
+};
+
+/** What longs and buy longs cost on one subnet. */
+export type SubnetLongMarket = {
+  __typename?: 'SubnetLongMarket';
+  /** The configured APR floor. */
+  apr_floor_bps: Scalars['Int']['output'];
+  /** Whether buy longs may open on Finney. */
+  buy_longs_enabled: Scalars['Boolean']['output'];
+  /** Whether longs may open on Finney. */
+  enabled: Scalars['Boolean']['output'];
+  /** TAO lifted by open longs and buy longs, in rao. */
+  lifted_tao_rao: Scalars['String']['output'];
+  /** The subnet rate: the greater of the floor and the staker yield, up to the cap. Utilization does not change it. A position whose collateral would sell for less than its lifted TAO pays more. */
+  rate_bps: Scalars['Int']['output'];
+  /** The most any long or buy long pays. */
+  rate_cap_bps: Scalars['Int']['output'];
+  /** The most TAO in rao one more long can lift. */
+  room_rao: Scalars['String']['output'];
+  /** The long yield multiplier times the subnet's root proportion. */
+  staker_yield_bps: Scalars['Int']['output'];
 };
 
 /** One mechanism (sub-subnet) of a subnet: its id, emission split, consensus mode and capture stamp. */
@@ -10979,6 +11370,14 @@ export type SubnetRecycled = {
   schema_version: Scalars['Int']['output'];
 };
 
+/** One registration of a netuid. */
+export type SubnetRegistration = {
+  __typename?: 'SubnetRegistration';
+  /** First block it was seen gone at. Null while it is active. */
+  ended_at_block?: Maybe<Scalars['Int']['output']>;
+  registered_at_block: Scalars['Int']['output'];
+};
+
 export type SubnetRegistrations = {
   __typename?: 'SubnetRegistrations';
   degraded?: Maybe<DegradedInfo>;
@@ -11056,6 +11455,25 @@ export type SubnetServing = {
   observed_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   window?: Maybe<Scalars['String']['output']>;
+};
+
+/** What shorts cost on one subnet. */
+export type SubnetShortMarket = {
+  __typename?: 'SubnetShortMarket';
+  /** The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508. */
+  base_rate_bps: Scalars['Int']['output'];
+  /** Whether shorts may open on Finney. */
+  enabled: Scalars['Boolean']['output'];
+  open_interest_limit_rao?: Maybe<Scalars['String']['output']>;
+  open_interest_rao?: Maybe<Scalars['String']['output']>;
+  /** The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more. */
+  rate_bps: Scalars['Int']['output'];
+  /** The most any short pays. */
+  rate_cap_bps: Scalars['Int']['output'];
+  /** The largest principal in rao one more short can add. It also leaves room for short covers that are still maturing. */
+  room_rao: Scalars['String']['output'];
+  /** The measured yearly staker yield, or the short yield multiplier times the root proportion until a yield is measured. */
+  staker_yield_bps: Scalars['Int']['output'];
 };
 
 /** Per-subnet net stake flow (#7172) over a 7d/30d/90d window. Zeroed card on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/stake-flow' data envelope. */
@@ -11298,6 +11716,8 @@ export type SubnetTreasuryReading = {
   __typename?: 'SubnetTreasuryReading';
   /** What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity. */
   applies_to?: Maybe<Scalars['String']['output']>;
+  /** For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base. */
+  declared_matches_observed?: Maybe<Scalars['Boolean']['output']>;
   /** The declared allocation as a FRACTION (0..1), never a percentage. Null when the reading found nothing or has not been reviewed. */
   declared_share?: Maybe<Scalars['Float']['output']>;
   /** The citation. `read_at_sha` is the commit that was HEAD when the repo was read, which is what makes the finding re-derivable by someone who does not trust us. */
@@ -11306,9 +11726,16 @@ export type SubnetTreasuryReading = {
   found?: Maybe<Scalars['Boolean']['output']>;
   /** Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs. */
   miner_payouts?: Maybe<TreasuryMinerPayouts>;
+  observed_changes?: Maybe<Array<TreasuryObservedChange>>;
+  recipients?: Maybe<Array<TreasuryRecipient>>;
   /** How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share. */
   review_state: Scalars['String']['output'];
+  /** When or under which conditions the source says the share applies, where it does not always apply. */
+  scope_note?: Maybe<Scalars['String']['output']>;
+  /** What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it. */
+  source_label?: Maybe<Scalars['String']['output']>;
   treasury_address?: Maybe<Scalars['String']['output']>;
+  unsupported_reason?: Maybe<Scalars['String']['output']>;
   weight_policy?: Maybe<TreasuryWeightPolicy>;
 };
 
@@ -11894,10 +12321,30 @@ export type TreasuryMinerPayoutEpoch = {
 export type TreasuryMinerPayouts = {
   __typename?: 'TreasuryMinerPayouts';
   epochs: Array<TreasuryMinerPayoutEpoch>;
+  /** Every recipient's, summed. */
   recipient_alpha_raw: Scalars['String']['output'];
-  recipient_uid: Scalars['Int']['output'];
+  /** Absent when the policy names several; see `recipients`. */
+  recipient_uid?: Maybe<Scalars['Int']['output']>;
   share: Scalars['Float']['output'];
   total_miner_alpha_raw: Scalars['String']['output'];
+};
+
+/** The first epoch read at a new level of the recipients' share. Found by sampling finalized epochs, so an earlier brief change can be missed. */
+export type TreasuryObservedChange = {
+  __typename?: 'TreasuryObservedChange';
+  block_number: Scalars['Int']['output'];
+  share: Scalars['Float']['output'];
+};
+
+/** One recipient the source names, matched on chain by hotkey, with its part of the miner incentive in the listed epochs. */
+export type TreasuryRecipient = {
+  __typename?: 'TreasuryRecipient';
+  alpha_raw: Scalars['String']['output'];
+  coldkey: Scalars['String']['output'];
+  hotkey: Scalars['String']['output'];
+  share: Scalars['Float']['output'];
+  uid: Scalars['Int']['output'];
+  uid_registered_at_block: Scalars['Int']['output'];
 };
 
 export type TreasuryWeightPolicy = {
@@ -11905,7 +12352,8 @@ export type TreasuryWeightPolicy = {
   fallback_path: Scalars['String']['output'];
   fallback_share: Scalars['Float']['output'];
   policy_path: Scalars['String']['output'];
-  recipient_uid: Scalars['Int']['output'];
+  /** Absent when the policy names several; see `recipients`. */
+  recipient_uid?: Maybe<Scalars['Int']['output']>;
   unallocated_weight_returns_to_treasury: Scalars['Boolean']['output'];
 };
 
@@ -12549,6 +12997,7 @@ export type ResolversTypes = ResolversObject<{
   AccountLabel: ResolverTypeWrapper<AccountLabel>;
   AccountLending: ResolverTypeWrapper<AccountLending>;
   AccountLendingPositions: ResolverTypeWrapper<AccountLendingPositions>;
+  AccountLendingRates: ResolverTypeWrapper<AccountLendingRates>;
   AccountList: ResolverTypeWrapper<AccountList>;
   AccountLocks: ResolverTypeWrapper<AccountLocks>;
   AccountModuleCall: ResolverTypeWrapper<AccountModuleCall>;
@@ -12559,6 +13008,18 @@ export type ResolversTypes = ResolversObject<{
   AccountParentSubnet: ResolverTypeWrapper<AccountParentSubnet>;
   AccountParents: ResolverTypeWrapper<AccountParents>;
   AccountPendingChildUpdate: ResolverTypeWrapper<AccountPendingChildUpdate>;
+  AccountPerformance: ResolverTypeWrapper<AccountPerformance>;
+  AccountPerformanceBenchmark: ResolverTypeWrapper<AccountPerformanceBenchmark>;
+  AccountPerformanceCoverage: ResolverTypeWrapper<AccountPerformanceCoverage>;
+  AccountPerformanceDelegated: ResolverTypeWrapper<AccountPerformanceDelegated>;
+  AccountPerformanceExit: ResolverTypeWrapper<AccountPerformanceExit>;
+  AccountPerformanceGain: ResolverTypeWrapper<AccountPerformanceGain>;
+  AccountPerformanceGains: ResolverTypeWrapper<AccountPerformanceGains>;
+  AccountPerformancePoint: ResolverTypeWrapper<AccountPerformancePoint>;
+  AccountPerformancePosition: ResolverTypeWrapper<AccountPerformancePosition>;
+  AccountPerformanceReconciliation: ResolverTypeWrapper<AccountPerformanceReconciliation>;
+  AccountPerformanceReward: ResolverTypeWrapper<AccountPerformanceReward>;
+  AccountPerformanceTransaction: ResolverTypeWrapper<AccountPerformanceTransaction>;
   AccountPortfolio: ResolverTypeWrapper<AccountPortfolio>;
   AccountPortfolioPosition: ResolverTypeWrapper<AccountPortfolioPosition>;
   AccountPositionHistory: ResolverTypeWrapper<AccountPositionHistory>;
@@ -12854,7 +13315,9 @@ export type ResolversTypes = ResolversObject<{
   LaneAlarmFeed: ResolverTypeWrapper<LaneAlarmFeed>;
   LendingFlowClock: ResolverTypeWrapper<LendingFlowClock>;
   LendingLongPosition: ResolverTypeWrapper<LendingLongPosition>;
+  LendingLongRate: ResolverTypeWrapper<LendingLongRate>;
   LendingShortPosition: ResolverTypeWrapper<LendingShortPosition>;
+  LendingShortRate: ResolverTypeWrapper<LendingShortRate>;
   LiveBasketHolding: ResolverTypeWrapper<LiveBasketHolding>;
   LiveBasketSummary: ResolverTypeWrapper<LiveBasketSummary>;
   LiveBetaPricing: ResolverTypeWrapper<LiveBetaPricing>;
@@ -13027,12 +13490,15 @@ export type ResolversTypes = ResolversObject<{
   SubnetLeaseArtifactLeaseUnpaidDividends: ResolverTypeWrapper<SubnetLeaseArtifactLeaseUnpaidDividends>;
   SubnetLeaseHistory: ResolverTypeWrapper<SubnetLeaseHistory>;
   SubnetLeaseHistoryArtifactLeaseEvents: ResolverTypeWrapper<SubnetLeaseHistoryArtifactLeaseEvents>;
+  SubnetLending: ResolverTypeWrapper<SubnetLending>;
+  SubnetLendingMarket: ResolverTypeWrapper<SubnetLendingMarket>;
   SubnetLifecycle: ResolverTypeWrapper<SubnetLifecycle>;
   SubnetLifecycleEntry: ResolverTypeWrapper<SubnetLifecycleEntry>;
   SubnetLifecycleState: ResolverTypeWrapper<SubnetLifecycleState>;
   SubnetLimitOrder: ResolverTypeWrapper<SubnetLimitOrder>;
   SubnetLimitOrders: ResolverTypeWrapper<SubnetLimitOrders>;
   SubnetList: ResolverTypeWrapper<SubnetList>;
+  SubnetLongMarket: ResolverTypeWrapper<SubnetLongMarket>;
   SubnetMechanism: ResolverTypeWrapper<SubnetMechanism>;
   SubnetMechanisms: ResolverTypeWrapper<SubnetMechanisms>;
   SubnetMinerFairness: ResolverTypeWrapper<SubnetMinerFairness>;
@@ -13081,12 +13547,14 @@ export type ResolversTypes = ResolversObject<{
   SubnetProfileProvenance: ResolverTypeWrapper<SubnetProfileProvenance>;
   SubnetPrometheus: ResolverTypeWrapper<SubnetPrometheus>;
   SubnetRecycled: ResolverTypeWrapper<SubnetRecycled>;
+  SubnetRegistration: ResolverTypeWrapper<SubnetRegistration>;
   SubnetRegistrations: ResolverTypeWrapper<SubnetRegistrations>;
   SubnetRevenue: ResolverTypeWrapper<SubnetRevenue>;
   SubnetRevenueCard: ResolverTypeWrapper<SubnetRevenueCard>;
   SubnetService: ResolverTypeWrapper<SubnetService>;
   SubnetServices: ResolverTypeWrapper<SubnetServices>;
   SubnetServing: ResolverTypeWrapper<SubnetServing>;
+  SubnetShortMarket: ResolverTypeWrapper<SubnetShortMarket>;
   SubnetStakeFlow: ResolverTypeWrapper<SubnetStakeFlow>;
   SubnetStakeMoves: ResolverTypeWrapper<SubnetStakeMoves>;
   SubnetStakeQuote: ResolverTypeWrapper<SubnetStakeQuote>;
@@ -13137,6 +13605,8 @@ export type ResolversTypes = ResolversObject<{
   TokenomicsHoldings: ResolverTypeWrapper<TokenomicsHoldings>;
   TreasuryMinerPayoutEpoch: ResolverTypeWrapper<TreasuryMinerPayoutEpoch>;
   TreasuryMinerPayouts: ResolverTypeWrapper<TreasuryMinerPayouts>;
+  TreasuryObservedChange: ResolverTypeWrapper<TreasuryObservedChange>;
+  TreasuryRecipient: ResolverTypeWrapper<TreasuryRecipient>;
   TreasuryWeightPolicy: ResolverTypeWrapper<TreasuryWeightPolicy>;
   TurnoverUidReassignment: ResolverTypeWrapper<TurnoverUidReassignment>;
   TurnoverValidatorChange: ResolverTypeWrapper<TurnoverValidatorChange>;
@@ -13221,6 +13691,7 @@ export type ResolversParentTypes = ResolversObject<{
   AccountLabel: AccountLabel;
   AccountLending: AccountLending;
   AccountLendingPositions: AccountLendingPositions;
+  AccountLendingRates: AccountLendingRates;
   AccountList: AccountList;
   AccountLocks: AccountLocks;
   AccountModuleCall: AccountModuleCall;
@@ -13231,6 +13702,18 @@ export type ResolversParentTypes = ResolversObject<{
   AccountParentSubnet: AccountParentSubnet;
   AccountParents: AccountParents;
   AccountPendingChildUpdate: AccountPendingChildUpdate;
+  AccountPerformance: AccountPerformance;
+  AccountPerformanceBenchmark: AccountPerformanceBenchmark;
+  AccountPerformanceCoverage: AccountPerformanceCoverage;
+  AccountPerformanceDelegated: AccountPerformanceDelegated;
+  AccountPerformanceExit: AccountPerformanceExit;
+  AccountPerformanceGain: AccountPerformanceGain;
+  AccountPerformanceGains: AccountPerformanceGains;
+  AccountPerformancePoint: AccountPerformancePoint;
+  AccountPerformancePosition: AccountPerformancePosition;
+  AccountPerformanceReconciliation: AccountPerformanceReconciliation;
+  AccountPerformanceReward: AccountPerformanceReward;
+  AccountPerformanceTransaction: AccountPerformanceTransaction;
   AccountPortfolio: AccountPortfolio;
   AccountPortfolioPosition: AccountPortfolioPosition;
   AccountPositionHistory: AccountPositionHistory;
@@ -13525,7 +14008,9 @@ export type ResolversParentTypes = ResolversObject<{
   LaneAlarmFeed: LaneAlarmFeed;
   LendingFlowClock: LendingFlowClock;
   LendingLongPosition: LendingLongPosition;
+  LendingLongRate: LendingLongRate;
   LendingShortPosition: LendingShortPosition;
+  LendingShortRate: LendingShortRate;
   LiveBasketHolding: LiveBasketHolding;
   LiveBasketSummary: LiveBasketSummary;
   LiveBetaPricing: LiveBetaPricing;
@@ -13697,12 +14182,15 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetLeaseArtifactLeaseUnpaidDividends: SubnetLeaseArtifactLeaseUnpaidDividends;
   SubnetLeaseHistory: SubnetLeaseHistory;
   SubnetLeaseHistoryArtifactLeaseEvents: SubnetLeaseHistoryArtifactLeaseEvents;
+  SubnetLending: SubnetLending;
+  SubnetLendingMarket: SubnetLendingMarket;
   SubnetLifecycle: SubnetLifecycle;
   SubnetLifecycleEntry: SubnetLifecycleEntry;
   SubnetLifecycleState: SubnetLifecycleState;
   SubnetLimitOrder: SubnetLimitOrder;
   SubnetLimitOrders: SubnetLimitOrders;
   SubnetList: SubnetList;
+  SubnetLongMarket: SubnetLongMarket;
   SubnetMechanism: SubnetMechanism;
   SubnetMechanisms: SubnetMechanisms;
   SubnetMinerFairness: SubnetMinerFairness;
@@ -13751,12 +14239,14 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetProfileProvenance: SubnetProfileProvenance;
   SubnetPrometheus: SubnetPrometheus;
   SubnetRecycled: SubnetRecycled;
+  SubnetRegistration: SubnetRegistration;
   SubnetRegistrations: SubnetRegistrations;
   SubnetRevenue: SubnetRevenue;
   SubnetRevenueCard: SubnetRevenueCard;
   SubnetService: SubnetService;
   SubnetServices: SubnetServices;
   SubnetServing: SubnetServing;
+  SubnetShortMarket: SubnetShortMarket;
   SubnetStakeFlow: SubnetStakeFlow;
   SubnetStakeMoves: SubnetStakeMoves;
   SubnetStakeQuote: SubnetStakeQuote;
@@ -13807,6 +14297,8 @@ export type ResolversParentTypes = ResolversObject<{
   TokenomicsHoldings: TokenomicsHoldings;
   TreasuryMinerPayoutEpoch: TreasuryMinerPayoutEpoch;
   TreasuryMinerPayouts: TreasuryMinerPayouts;
+  TreasuryObservedChange: TreasuryObservedChange;
+  TreasuryRecipient: TreasuryRecipient;
   TreasuryWeightPolicy: TreasuryWeightPolicy;
   TurnoverUidReassignment: TurnoverUidReassignment;
   TurnoverValidatorChange: TurnoverValidatorChange;
@@ -14317,6 +14809,17 @@ export type AccountLendingPositionsResolvers<ContextType = GqlContext, ParentTyp
   shorts?: Resolver<Array<ResolversTypes['LendingShortPosition']>, ParentType, ContextType>;
 }>;
 
+export type AccountLendingRatesResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountLendingRates'] = ResolversParentTypes['AccountLendingRates']> = ResolversObject<{
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  buy_longs?: Resolver<Maybe<Array<ResolversTypes['LendingLongRate']>>, ParentType, ContextType>;
+  longs?: Resolver<Maybe<Array<ResolversTypes['LendingLongRate']>>, ParentType, ContextType>;
+  queried_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  shorts?: Resolver<Maybe<Array<ResolversTypes['LendingShortRate']>>, ParentType, ContextType>;
+  ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type AccountListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountList'] = ResolversParentTypes['AccountList']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -14394,6 +14897,159 @@ export type AccountPendingChildUpdateResolvers<ContextType = GqlContext, ParentT
   entries?: Resolver<Array<ResolversTypes['AccountChildEntry']>, ParentType, ContextType>;
   kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformance'] = ResolversParentTypes['AccountPerformance']> = ResolversObject<{
+  begin?: Resolver<Maybe<ResolversTypes['AccountPerformancePoint']>, ParentType, ContextType>;
+  benchmark?: Resolver<Maybe<ResolversTypes['AccountPerformanceBenchmark']>, ParentType, ContextType>;
+  coverage?: Resolver<Maybe<ResolversTypes['AccountPerformanceCoverage']>, ParentType, ContextType>;
+  delegated_by_others?: Resolver<Maybe<ResolversTypes['AccountPerformanceDelegated']>, ParentType, ContextType>;
+  end?: Resolver<Maybe<ResolversTypes['AccountPerformancePoint']>, ParentType, ContextType>;
+  exit_estimate?: Resolver<Maybe<ResolversTypes['AccountPerformanceExit']>, ParentType, ContextType>;
+  gains?: Resolver<Maybe<ResolversTypes['AccountPerformanceGains']>, ParentType, ContextType>;
+  points?: Resolver<Array<ResolversTypes['AccountPerformancePoint']>, ParentType, ContextType>;
+  position_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  positions?: Resolver<Array<ResolversTypes['AccountPerformancePosition']>, ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  reconciliation?: Resolver<Maybe<ResolversTypes['AccountPerformanceReconciliation']>, ParentType, ContextType>;
+  reward_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  rewards?: Resolver<Array<ResolversTypes['AccountPerformanceReward']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transaction_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  transactions?: Resolver<Array<ResolversTypes['AccountPerformanceTransaction']>, ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceBenchmarkResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceBenchmark'] = ResolversParentTypes['AccountPerformanceBenchmark']> = ResolversObject<{
+  difference_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  difference_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  held_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  held_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  time_weighted_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceCoverage'] = ResolversParentTypes['AccountPerformanceCoverage']> = ResolversObject<{
+  event_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  events_through_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  from_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  oldest_pool_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  requested_from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_history_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  to?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  to_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceDelegatedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceDelegated'] = ResolversParentTypes['AccountPerformanceDelegated']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  delegated_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  hotkey_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceExitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceExit'] = ResolversParentTypes['AccountPerformanceExit']> = ResolversObject<{
+  basis?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pools_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  price_impact_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  value_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  value_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceGainResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceGain'] = ResolversParentTypes['AccountPerformanceGain']> = ResolversObject<{
+  cost_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  purchased_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  realized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  unpurchased_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  unrealized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceGainsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceGains'] = ResolversParentTypes['AccountPerformanceGains']> = ResolversObject<{
+  lot_method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  realized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  subnets?: Resolver<Array<ResolversTypes['AccountPerformanceGain']>, ParentType, ContextType>;
+  unrealized_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformancePointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformancePoint'] = ResolversParentTypes['AccountPerformancePoint']> = ResolversObject<{
+  alpha_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  balance_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hhi?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  largest_netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  largest_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  root_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  subnet_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  tao_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  value_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  value_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type AccountPerformancePositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformancePosition'] = ResolversParentTypes['AccountPerformancePosition']> = ResolversObject<{
+  begin_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  begin_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  end_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  end_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  market_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  net_flow_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  own_hotkey?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  rewards_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  rewards_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  swap_fees_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  unattributed_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceReconciliationResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceReconciliation'] = ResolversParentTypes['AccountPerformanceReconciliation']> = ResolversObject<{
+  auto_staked_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  begin_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  deposits_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  end_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  market_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  other_credits_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  own_hotkey_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  pool_growth_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  protocol_payments_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  removed_subnets_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  residual_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  residual_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  root_claims_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stake_received_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stake_sent_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  swap_fees_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  transaction_fees_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  withdrawals_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceRewardResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceReward'] = ResolversParentTypes['AccountPerformanceReward']> = ResolversObject<{
+  alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  from_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  to?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  to_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountPerformanceTransactionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPerformanceTransaction'] = ResolversParentTypes['AccountPerformanceTransaction']> = ResolversObject<{
+  alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  counterparty?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPortfolio'] = ResolversParentTypes['AccountPortfolio']> = ResolversObject<{
@@ -14806,6 +15462,9 @@ export type AlphaPoolHistoryResolvers<ContextType = GqlContext, ParentType exten
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   oldest_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   performance?: Resolver<Maybe<ResolversTypes['PoolPerformance']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registrations?: Resolver<Array<ResolversTypes['SubnetRegistration']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -14834,6 +15493,8 @@ export type AlphaPoolHoldersResolvers<ContextType = GqlContext, ParentType exten
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pool?: Resolver<Maybe<ResolversTypes['AlphaPoolSummary']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -17491,6 +18152,21 @@ export type LendingLongPositionResolvers<ContextType = GqlContext, ParentType ex
   opened_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type LendingLongRateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LendingLongRate'] = ResolversParentTypes['LendingLongRate']> = ResolversObject<{
+  charge_by_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  collateral_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ends_by_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  ends_from_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lifted_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lifted_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  opened_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  rate_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  sale_value_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  subnet_rate_bps?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
 export type LendingShortPositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LendingShortPosition'] = ResolversParentTypes['LendingShortPosition']> = ResolversObject<{
   charge_by_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   collateral_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -17501,6 +18177,24 @@ export type LendingShortPositionResolvers<ContextType = GqlContext, ParentType e
   opened_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   owed_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   proceeds_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type LendingShortRateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LendingShortRate'] = ResolversParentTypes['LendingShortRate']> = ResolversObject<{
+  charge_by_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  collateral_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  debt_value_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ends_by_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  ends_from_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  funding?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  interest_base_tao_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  interest_due_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lifted_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  opened_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  owed_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  proceeds_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  rate_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  subnet_rate_bps?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type LiveBasketHoldingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LiveBasketHolding'] = ResolversParentTypes['LiveBasketHolding']> = ResolversObject<{
@@ -18021,9 +18715,11 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   account_history?: Resolver<ResolversTypes['AccountHistory'], ParentType, ContextType, RequireFields<QueryAccount_HistoryArgs, 'ss58'>>;
   account_identity?: Resolver<ResolversTypes['AccountIdentity'], ParentType, ContextType, RequireFields<QueryAccount_IdentityArgs, 'ss58'>>;
   account_identity_history?: Resolver<ResolversTypes['AccountIdentityHistory'], ParentType, ContextType, RequireFields<QueryAccount_Identity_HistoryArgs, 'ss58'>>;
+  account_lending?: Resolver<ResolversTypes['AccountLendingRates'], ParentType, ContextType, RequireFields<QueryAccount_LendingArgs, 'ss58'>>;
   account_locks?: Resolver<ResolversTypes['AccountLocks'], ParentType, ContextType, RequireFields<QueryAccount_LocksArgs, 'ss58'>>;
   account_multisigs?: Resolver<ResolversTypes['AccountMultisigs'], ParentType, ContextType, RequireFields<QueryAccount_MultisigsArgs, 'ss58'>>;
   account_parents?: Resolver<Maybe<ResolversTypes['AccountParents']>, ParentType, ContextType, RequireFields<QueryAccount_ParentsArgs, 'ss58'>>;
+  account_performance?: Resolver<ResolversTypes['AccountPerformance'], ParentType, ContextType, RequireFields<QueryAccount_PerformanceArgs, 'ss58'>>;
   account_portfolio?: Resolver<ResolversTypes['AccountPortfolio'], ParentType, ContextType, RequireFields<QueryAccount_PortfolioArgs, 'ss58'>>;
   account_position_history?: Resolver<ResolversTypes['AccountPositionHistory'], ParentType, ContextType, RequireFields<QueryAccount_Position_HistoryArgs, 'netuid' | 'ss58'>>;
   account_positions?: Resolver<ResolversTypes['AccountPositions'], ParentType, ContextType, RequireFields<QueryAccount_PositionsArgs, 'ss58'>>;
@@ -18196,6 +18892,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_idle_stake?: Resolver<ResolversTypes['SubnetIdleStake'], ParentType, ContextType, RequireFields<QuerySubnet_Idle_StakeArgs, 'netuid'>>;
   subnet_lease?: Resolver<Maybe<ResolversTypes['SubnetLease']>, ParentType, ContextType, RequireFields<QuerySubnet_LeaseArgs, 'netuid'>>;
   subnet_lease_history?: Resolver<ResolversTypes['SubnetLeaseHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Lease_HistoryArgs, 'netuid'>>;
+  subnet_lending?: Resolver<ResolversTypes['SubnetLending'], ParentType, ContextType, RequireFields<QuerySubnet_LendingArgs, 'netuid'>>;
   subnet_lifecycle?: Resolver<ResolversTypes['SubnetLifecycle'], ParentType, ContextType, RequireFields<QuerySubnet_LifecycleArgs, 'netuid'>>;
   subnet_limit_orders?: Resolver<ResolversTypes['SubnetLimitOrders'], ParentType, ContextType, RequireFields<QuerySubnet_Limit_OrdersArgs, 'netuid'>>;
   subnet_mechanisms?: Resolver<ResolversTypes['SubnetMechanisms'], ParentType, ContextType, RequireFields<QuerySubnet_MechanismsArgs, 'netuid'>>;
@@ -19016,6 +19713,8 @@ export type SubnetAlphaPoolsResolvers<ContextType = GqlContext, ParentType exten
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pool_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   pools?: Resolver<Array<ResolversTypes['SubnetAlphaPool']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   subnet_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
@@ -19619,6 +20318,8 @@ export type SubnetHoldersResolvers<ContextType = GqlContext, ParentType extends 
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   positions_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registration_ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   total_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
@@ -19738,6 +20439,23 @@ export type SubnetLeaseHistoryArtifactLeaseEventsResolvers<ContextType = GqlCont
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
+export type SubnetLendingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetLending'] = ResolversParentTypes['SubnetLending']> = ResolversObject<{
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  market?: Resolver<Maybe<ResolversTypes['SubnetLendingMarket']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  queried_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type SubnetLendingMarketResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetLendingMarket'] = ResolversParentTypes['SubnetLendingMarket']> = ResolversObject<{
+  dissolving?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  longs?: Resolver<ResolversTypes['SubnetLongMarket'], ParentType, ContextType>;
+  pool_alpha_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pool_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  shorts?: Resolver<ResolversTypes['SubnetShortMarket'], ParentType, ContextType>;
+}>;
+
 export type SubnetLifecycleResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetLifecycle'] = ResolversParentTypes['SubnetLifecycle']> = ResolversObject<{
   entries?: Resolver<Array<ResolversTypes['SubnetLifecycleEntry']>, ParentType, ContextType>;
   entry_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -19789,6 +20507,17 @@ export type SubnetListResolvers<ContextType = GqlContext, ParentType extends Res
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   registry_state?: Resolver<Maybe<ResolversTypes['RegistryState']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type SubnetLongMarketResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetLongMarket'] = ResolversParentTypes['SubnetLongMarket']> = ResolversObject<{
+  apr_floor_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  buy_longs_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  lifted_tao_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  rate_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  rate_cap_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  room_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  staker_yield_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetMechanismResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetMechanism'] = ResolversParentTypes['SubnetMechanism']> = ResolversObject<{
@@ -20376,6 +21105,11 @@ export type SubnetRecycledResolvers<ContextType = GqlContext, ParentType extends
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type SubnetRegistrationResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetRegistration'] = ResolversParentTypes['SubnetRegistration']> = ResolversObject<{
+  ended_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export type SubnetRegistrationsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetRegistrations'] = ResolversParentTypes['SubnetRegistrations']> = ResolversObject<{
   degraded?: Resolver<Maybe<ResolversTypes['DegradedInfo']>, ParentType, ContextType>;
   distinct_registrants?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -20434,6 +21168,17 @@ export type SubnetServingResolvers<ContextType = GqlContext, ParentType extends 
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type SubnetShortMarketResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetShortMarket'] = ResolversParentTypes['SubnetShortMarket']> = ResolversObject<{
+  base_rate_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  open_interest_limit_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  open_interest_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  rate_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  rate_cap_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  room_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  staker_yield_bps?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetStakeFlowResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetStakeFlow'] = ResolversParentTypes['SubnetStakeFlow']> = ResolversObject<{
@@ -20607,12 +21352,18 @@ export type SubnetTreasuryEvidenceResolvers<ContextType = GqlContext, ParentType
 
 export type SubnetTreasuryReadingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTreasuryReading'] = ResolversParentTypes['SubnetTreasuryReading']> = ResolversObject<{
   applies_to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  declared_matches_observed?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   declared_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   evidence?: Resolver<ResolversTypes['SubnetTreasuryEvidence'], ParentType, ContextType>;
   found?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   miner_payouts?: Resolver<Maybe<ResolversTypes['TreasuryMinerPayouts']>, ParentType, ContextType>;
+  observed_changes?: Resolver<Maybe<Array<ResolversTypes['TreasuryObservedChange']>>, ParentType, ContextType>;
+  recipients?: Resolver<Maybe<Array<ResolversTypes['TreasuryRecipient']>>, ParentType, ContextType>;
   review_state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  scope_note?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  source_label?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   treasury_address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  unsupported_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   weight_policy?: Resolver<Maybe<ResolversTypes['TreasuryWeightPolicy']>, ParentType, ContextType>;
 }>;
 
@@ -21021,16 +21772,30 @@ export type TreasuryMinerPayoutEpochResolvers<ContextType = GqlContext, ParentTy
 export type TreasuryMinerPayoutsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryMinerPayouts'] = ResolversParentTypes['TreasuryMinerPayouts']> = ResolversObject<{
   epochs?: Resolver<Array<ResolversTypes['TreasuryMinerPayoutEpoch']>, ParentType, ContextType>;
   recipient_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  recipient_uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_miner_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type TreasuryObservedChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryObservedChange'] = ResolversParentTypes['TreasuryObservedChange']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type TreasuryRecipientResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryRecipient'] = ResolversParentTypes['TreasuryRecipient']> = ResolversObject<{
+  alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  uid_registered_at_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type TreasuryWeightPolicyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryWeightPolicy'] = ResolversParentTypes['TreasuryWeightPolicy']> = ResolversObject<{
   fallback_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   fallback_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   policy_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  recipient_uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   unallocated_weight_returns_to_treasury?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
@@ -21437,6 +22202,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountLabel?: AccountLabelResolvers<ContextType>;
   AccountLending?: AccountLendingResolvers<ContextType>;
   AccountLendingPositions?: AccountLendingPositionsResolvers<ContextType>;
+  AccountLendingRates?: AccountLendingRatesResolvers<ContextType>;
   AccountList?: AccountListResolvers<ContextType>;
   AccountLocks?: AccountLocksResolvers<ContextType>;
   AccountModuleCall?: AccountModuleCallResolvers<ContextType>;
@@ -21447,6 +22213,18 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountParentSubnet?: AccountParentSubnetResolvers<ContextType>;
   AccountParents?: AccountParentsResolvers<ContextType>;
   AccountPendingChildUpdate?: AccountPendingChildUpdateResolvers<ContextType>;
+  AccountPerformance?: AccountPerformanceResolvers<ContextType>;
+  AccountPerformanceBenchmark?: AccountPerformanceBenchmarkResolvers<ContextType>;
+  AccountPerformanceCoverage?: AccountPerformanceCoverageResolvers<ContextType>;
+  AccountPerformanceDelegated?: AccountPerformanceDelegatedResolvers<ContextType>;
+  AccountPerformanceExit?: AccountPerformanceExitResolvers<ContextType>;
+  AccountPerformanceGain?: AccountPerformanceGainResolvers<ContextType>;
+  AccountPerformanceGains?: AccountPerformanceGainsResolvers<ContextType>;
+  AccountPerformancePoint?: AccountPerformancePointResolvers<ContextType>;
+  AccountPerformancePosition?: AccountPerformancePositionResolvers<ContextType>;
+  AccountPerformanceReconciliation?: AccountPerformanceReconciliationResolvers<ContextType>;
+  AccountPerformanceReward?: AccountPerformanceRewardResolvers<ContextType>;
+  AccountPerformanceTransaction?: AccountPerformanceTransactionResolvers<ContextType>;
   AccountPortfolio?: AccountPortfolioResolvers<ContextType>;
   AccountPortfolioPosition?: AccountPortfolioPositionResolvers<ContextType>;
   AccountPositionHistory?: AccountPositionHistoryResolvers<ContextType>;
@@ -21738,7 +22516,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   LaneAlarmFeed?: LaneAlarmFeedResolvers<ContextType>;
   LendingFlowClock?: LendingFlowClockResolvers<ContextType>;
   LendingLongPosition?: LendingLongPositionResolvers<ContextType>;
+  LendingLongRate?: LendingLongRateResolvers<ContextType>;
   LendingShortPosition?: LendingShortPositionResolvers<ContextType>;
+  LendingShortRate?: LendingShortRateResolvers<ContextType>;
   LiveBasketHolding?: LiveBasketHoldingResolvers<ContextType>;
   LiveBasketSummary?: LiveBasketSummaryResolvers<ContextType>;
   LiveBetaPricing?: LiveBetaPricingResolvers<ContextType>;
@@ -21909,12 +22689,15 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetLeaseArtifactLeaseUnpaidDividends?: SubnetLeaseArtifactLeaseUnpaidDividendsResolvers<ContextType>;
   SubnetLeaseHistory?: SubnetLeaseHistoryResolvers<ContextType>;
   SubnetLeaseHistoryArtifactLeaseEvents?: SubnetLeaseHistoryArtifactLeaseEventsResolvers<ContextType>;
+  SubnetLending?: SubnetLendingResolvers<ContextType>;
+  SubnetLendingMarket?: SubnetLendingMarketResolvers<ContextType>;
   SubnetLifecycle?: SubnetLifecycleResolvers<ContextType>;
   SubnetLifecycleEntry?: SubnetLifecycleEntryResolvers<ContextType>;
   SubnetLifecycleState?: SubnetLifecycleStateResolvers<ContextType>;
   SubnetLimitOrder?: SubnetLimitOrderResolvers<ContextType>;
   SubnetLimitOrders?: SubnetLimitOrdersResolvers<ContextType>;
   SubnetList?: SubnetListResolvers<ContextType>;
+  SubnetLongMarket?: SubnetLongMarketResolvers<ContextType>;
   SubnetMechanism?: SubnetMechanismResolvers<ContextType>;
   SubnetMechanisms?: SubnetMechanismsResolvers<ContextType>;
   SubnetMinerFairness?: SubnetMinerFairnessResolvers<ContextType>;
@@ -21963,12 +22746,14 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetProfileProvenance?: SubnetProfileProvenanceResolvers<ContextType>;
   SubnetPrometheus?: SubnetPrometheusResolvers<ContextType>;
   SubnetRecycled?: SubnetRecycledResolvers<ContextType>;
+  SubnetRegistration?: SubnetRegistrationResolvers<ContextType>;
   SubnetRegistrations?: SubnetRegistrationsResolvers<ContextType>;
   SubnetRevenue?: SubnetRevenueResolvers<ContextType>;
   SubnetRevenueCard?: SubnetRevenueCardResolvers<ContextType>;
   SubnetService?: SubnetServiceResolvers<ContextType>;
   SubnetServices?: SubnetServicesResolvers<ContextType>;
   SubnetServing?: SubnetServingResolvers<ContextType>;
+  SubnetShortMarket?: SubnetShortMarketResolvers<ContextType>;
   SubnetStakeFlow?: SubnetStakeFlowResolvers<ContextType>;
   SubnetStakeMoves?: SubnetStakeMovesResolvers<ContextType>;
   SubnetStakeQuote?: SubnetStakeQuoteResolvers<ContextType>;
@@ -22019,6 +22804,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   TokenomicsHoldings?: TokenomicsHoldingsResolvers<ContextType>;
   TreasuryMinerPayoutEpoch?: TreasuryMinerPayoutEpochResolvers<ContextType>;
   TreasuryMinerPayouts?: TreasuryMinerPayoutsResolvers<ContextType>;
+  TreasuryObservedChange?: TreasuryObservedChangeResolvers<ContextType>;
+  TreasuryRecipient?: TreasuryRecipientResolvers<ContextType>;
   TreasuryWeightPolicy?: TreasuryWeightPolicyResolvers<ContextType>;
   TurnoverUidReassignment?: TurnoverUidReassignmentResolvers<ContextType>;
   TurnoverValidatorChange?: TurnoverValidatorChangeResolvers<ContextType>;

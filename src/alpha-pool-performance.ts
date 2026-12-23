@@ -85,6 +85,10 @@ export function poolPerformance(
   periods: readonly number[] = [1, 7, 30, 90],
 ) {
   const { registered_at_block, samples } = read;
+  // An earlier registration's epoch can answer a window's target, which is how
+  // the window knows its start is unconfirmed. It is not this pool's sample.
+  const own = (sample: PoolSample) =>
+    sample.block_number >= (registered_at_block ?? 0);
   const windows = periods.map((days) => {
     const series = samples.filter((s) => s.days_ago <= days).reverse();
     const start = series[0]!;
@@ -121,7 +125,7 @@ export function poolPerformance(
     if (!complete) reasons.push("insufficient_daily_marks");
     return {
       days,
-      samples_observed: series.length,
+      samples_observed: series.filter(own).length,
       start_block: start.days_ago === days ? start.block_number : null,
       end_block: end.block_number,
       alpha_return: alpha,
@@ -134,5 +138,5 @@ export function poolPerformance(
       reasons,
     };
   });
-  return { registered_at_block, samples, windows };
+  return { registered_at_block, samples: samples.filter(own), windows };
 }

@@ -1,5 +1,9 @@
 import { createAdaptorServer } from "@hono/node-server";
-import { createServer, type IncomingMessage } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
 import { isIP, type AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import type { NativeApiProcess } from "./native-api-process.ts";
@@ -318,6 +322,12 @@ export async function listenNativeApi(
   server.on("error", reportError);
   let closing: Promise<void> | undefined;
   let stopped: Promise<void> | undefined;
+  // A closing server waits for every connection to end, and a proxy that keeps
+  // sending requests on one holds it open for as long as it likes. So each
+  // answer from then on is its connection's last.
+  server.prependListener("request", (_incoming, response: ServerResponse) => {
+    if (stopped) response.setHeader("connection", "close");
+  });
   return {
     address: server.address() as AddressInfo,
     close() {

@@ -8,6 +8,7 @@
 // every count null -- so `0` in any of these fields is a MEASURED zero, and the
 // schema must not let a decline masquerade as one.
 import { z } from "zod";
+import { registrationShape } from "./subnet-alpha-pools.ts";
 
 export const SubnetHolderSchema = z
   .object({
@@ -105,6 +106,7 @@ export const SubnetHoldersArtifactSchema = z
       .describe(
         "The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at.",
       ),
+    ...registrationShape,
     captured_at: z.iso
       .datetime()
       .nullable()

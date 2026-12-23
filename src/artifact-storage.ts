@@ -92,6 +92,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^subnets\/(?:\d+|\{netuid\})\/swap-quote\.json$/,
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/baskets\.json$/,
   /^validators\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\/basket-live\.json$/,
+  /^subnets\/(?:\d+|\{netuid\})\/lending\.json$/,
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/lending\.json$/,
   /^endpoints\.json$/,
   /^endpoints\/(?:\d+|\{netuid\})\.json$/,
   /^evidence\/(?:\d+|\{netuid\})\.json$/,
@@ -357,6 +359,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // One account's balance by UTC day, computed live from the state schema's
   // balance days -- a baked copy would freeze a balance the chain moves.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/balance\/history\.json$/,
+  // One account valued over a window, reconciled per request.
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/performance\.json$/,
   // Live root-claim current state (#7229): computed from RPC at request time,
   // never a static file.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/root-claim\.json$/,

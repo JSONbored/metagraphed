@@ -2094,6 +2094,24 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/1/lending",
+    (body) => {
+      // SN1 exists, so its market is null only on the decline.
+      assert.equal(body.data.netuid, 1);
+      assert.equal(body.data.block_number === null, body.data.market === null);
+    },
+  ],
+  [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/lending",
+    (body) => {
+      assert.equal(
+        body.data.ss58,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+      assert.equal(body.data.block_number === null, body.data.shorts === null);
+    },
+  ],
+  [
     "/api/v1/subnets/64/swap",
     (body) => {
       // #13165: no swap store is bound in this harness, so the one honest
@@ -2239,6 +2257,22 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(body.data.point_count, body.data.points.length);
       const days = body.data.points.map((p: { day: string }) => p.day);
       assert.deepEqual(days, [...days].sort());
+    },
+  ],
+  [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/performance",
+    (body) => {
+      // No performance store is bound in this harness, so the one honest body
+      // is the decline: a reason, and no figure at all.
+      assert.equal(
+        body.data.ss58,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+      assert.equal(body.data.window, "30d");
+      assert.equal(body.data.status, "unavailable");
+      assert.equal(body.data.reason, "store_unavailable");
+      assert.equal(body.data.reconciliation, null);
+      assert.equal(body.data.position_count, null);
     },
   ],
   [

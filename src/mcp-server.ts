@@ -1538,6 +1538,10 @@ import {
   GetAccountBalanceHistoryOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-balance-history.ts";
 import {
+  GetAccountPerformanceInputSchema,
+  GetAccountPerformanceOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-performance.ts";
+import {
   GetPendingColdkeySwapsInputSchema,
   GetPendingColdkeySwapsOutputSchema,
 } from "../schemas-src/mcp-tools/get-pending-coldkey-swaps.ts";
@@ -1625,6 +1629,13 @@ import {
   GetValidatorBasketLiveInputSchema,
   GetValidatorBasketLiveOutputSchema,
 } from "../schemas-src/mcp-tools/runtime-api-reads.ts";
+import {
+  GetAccountLendingInputSchema,
+  GetAccountLendingOutputSchema,
+  GetSubnetLendingInputSchema,
+  GetSubnetLendingOutputSchema,
+} from "../schemas-src/mcp-tools/lending.ts";
+import { loadAccountLendingRates, loadSubnetLending } from "./lending-rates.ts";
 import {
   loadAccountBaskets,
   loadStakeFee,
@@ -1768,6 +1779,7 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "./account-balance-history.ts";
+import { loadAccountPerformance } from "./chain-core-account-performance.ts";
 import {
   buildAlphaPoolHistory,
   buildAlphaPoolHolders,
@@ -2104,6 +2116,8 @@ import {
 } from "./route-limits.ts";
 import {
   BALANCE_HISTORY_WINDOWS,
+  DEFAULT_PERFORMANCE_WINDOW,
+  PERFORMANCE_WINDOWS,
   DEFAULT_BALANCE_HISTORY_WINDOW,
 } from "./route-limits.ts";
 import {
@@ -2903,6 +2917,8 @@ const TOOL_ANNOTATIONS_BY_NAME: Record<
   get_stake_fee: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_baskets: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_validator_basket_live: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_subnet_lending: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_account_lending: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_snapshot: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_evm_address_mapping: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_network_parameters: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
@@ -9202,6 +9218,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "a repo nobody opened. Readings still marked `candidate` publish their " +
       "read status only -- their findings are withheld because a machine's " +
       "summary of source code is not evidence, and you must not infer one. " +
+      "`unsupported_reason` on a reading says why its source supports no " +
+      "share; the share stays unknown, which is neither a cut nor its " +
+      "absence. A reviewed reading may name several `recipients`, the " +
+      "source's own name for them, the condition the share applies under and " +
+      "where the observed share changed. " +
       "Mirrors GET /api/v1/subnets/{netuid}/treasury.",
     inputSchema: inputJsonSchema(GetSubnetTreasuryInputSchema),
     async handler(
@@ -10194,6 +10215,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_account_performance",
+    title: "Explain how an account's value changed",
+    description:
+      "Reconcile one account's beginning and ending value over 7d, 30d " +
+      "(default) or 90d with deposits, withdrawals, stake transfers, " +
+      "rewards, price change and fees. residual_tao is what the records do " +
+      "not explain. Also returns a holding-TAO comparison, concentration " +
+      "over time, first-in first-out gains where the cost is known, an " +
+      "estimated value if sold now, positions by validator and subnet, " +
+      "movements and rewards. Stake others delegated is reported apart. " +
+      "coverage gives the measured blocks. A figure without enough evidence " +
+      "is null with a reason. Mainnet only. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/performance.",
+    inputSchema: inputJsonSchema(GetAccountPerformanceInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountPerformanceInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const ss58 = requireSs58(args);
+      return loadAccountPerformance(ctx.env, ss58, {
+        window:
+          optionalEnum(args, "window", [...PERFORMANCE_WINDOWS]) ??
+          DEFAULT_PERFORMANCE_WINDOW,
+      });
+    },
+  },
+  {
     name: "get_pending_coldkey_swaps",
     title: "List every in-flight coldkey-swap announcement",
     description:
@@ -10854,6 +10902,57 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_lending",
+    title: "Get a subnet's borrowing rates, live",
+    description:
+      "One subnet's borrowing rates at the finalized head, live from " +
+      "LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, " +
+      "the base rate it gives, the open interest against its limit, and the " +
+      "subnet rate utilization raises toward the cap. Longs and buy longs: " +
+      "the configured APR floor, the staker yield and the subnet rate, with " +
+      "the TAO already lifted. Rates are yearly, in basis points, and are " +
+      "the runtime's own integers. A single position can pay more than the " +
+      "subnet rate: get_account_lending gives each position's own rate. " +
+      "market is null when the subnet does not exist. A failed read is the " +
+      "decline: block_number null and every value null. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/lending.",
+    inputSchema: inputJsonSchema(GetSubnetLendingInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetLendingInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      await runtimeApiToolRateLimit(ctx);
+      return loadSubnetLending(ctx.env, netuid);
+    },
+  },
+  {
+    name: "get_account_lending",
+    title: "Get an account's Lending positions and rates, live",
+    description:
+      "One account's open shorts, longs and buy longs at the finalized " +
+      "head, live from LendingRuntimeApi (runtime 508+). Each position " +
+      "carries the yearly rate it accrues at now, in basis points, beside " +
+      "the subnet rate it starts from. A position pays more than the subnet " +
+      "rate when its debt is worth more than what backs it, up to the cap. " +
+      "Each also carries its debt or sale value and the window in which the " +
+      "chain ends it. Empty lists with the block set mean no open position. " +
+      "A failed read is the decline: block_number null and every list null. " +
+      "For the indexed positions and root collateral use get_account_locks. " +
+      "Mirrors GET /api/v1/accounts/{ss58}/lending.",
+    inputSchema: inputJsonSchema(GetAccountLendingInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountLendingInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const ss58 = runtimeApiToolArguments(() =>
+        runtimeApiAccount(args.ss58, "ss58"),
+      );
+      await runtimeApiToolRateLimit(ctx);
+      return loadAccountLendingRates(ctx.env, ss58);
+    },
+  },
+  {
     name: "get_subnet_commitments",
     title: "Get a subnet's on-chain commitments",
     description:
@@ -10965,7 +11064,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get a hotkey's full alpha pool history",
     description:
       "Read one hotkey's alpha, shares and alpha per share for all recorded " +
-      "subnet epochs, newest first. Pass next_before as before to continue. " +
+      "subnet epochs, newest first. A reused netuid answers for its newest " +
+      "registration; registrations lists the earlier ones, and registration " +
+      "reads one. Pass next_before as before to continue. " +
       "Set include_performance for constant-share returns through this page's first row. " +
       "The storage bounds cover all pages. Until the producer has observed " +
       "the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET " +
@@ -17702,6 +17803,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAccountAutostakeOutputSchema),
   get_account_balance_history: () =>
     outputJsonSchema(GetAccountBalanceHistoryOutputSchema),
+  get_account_performance: () =>
+    outputJsonSchema(GetAccountPerformanceOutputSchema),
   list_evm_transactions: () =>
     outputJsonSchema(ListEvmTransactionsOutputSchema),
   get_evm_transaction: () => outputJsonSchema(GetEvmTransactionOutputSchema),
@@ -17733,6 +17836,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_swap_quote: () => outputJsonSchema(GetSwapQuoteOutputSchema),
   get_stake_fee: () => outputJsonSchema(GetStakeFeeOutputSchema),
   get_account_baskets: () => outputJsonSchema(GetAccountBasketsOutputSchema),
+  get_subnet_lending: () => outputJsonSchema(GetSubnetLendingOutputSchema),
+  get_account_lending: () => outputJsonSchema(GetAccountLendingOutputSchema),
   get_validator_basket_live: () =>
     outputJsonSchema(GetValidatorBasketLiveOutputSchema),
   get_chain_economics: () => outputJsonSchema(GetChainEconomicsOutputSchema),

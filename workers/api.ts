@@ -441,6 +441,7 @@ import {
   handleSubnetWeightMatrix,
   handleAccountLocks,
   handleAccountBalanceHistory,
+  handleAccountPerformance,
   handleAccountAutostake,
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
@@ -468,6 +469,8 @@ import {
   handleSwapQuote,
   handleStakeFee,
   handleAccountBaskets,
+  handleAccountLending,
+  handleSubnetLending,
   handleValidatorBasketLive,
   handleSubnetWeightDelegates,
   handleSubnetCommitments,
@@ -938,6 +941,7 @@ import {
   ACCOUNT_LOCKS_PATH_PATTERN,
   ACCOUNT_AUTOSTAKE_PATH_PATTERN,
   ACCOUNT_BALANCE_HISTORY_PATH_PATTERN,
+  ACCOUNT_PERFORMANCE_PATH_PATTERN,
   PENDING_COLDKEY_SWAPS_PATH,
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
   ACCOUNT_PROXIES_PATH_PATTERN,
@@ -965,6 +969,8 @@ import {
   CHAIN_STAKE_FEE_PATH,
   ACCOUNT_BASKETS_PATH_PATTERN,
   VALIDATOR_BASKET_LIVE_PATH_PATTERN,
+  SUBNET_LENDING_PATH_PATTERN,
+  ACCOUNT_LENDING_PATH_PATTERN,
   SUBNET_WEIGHT_DELEGATES_PATH_PATTERN,
   SUBNET_COMMITMENTS_PATH_PATTERN,
   SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN,
@@ -1047,6 +1053,10 @@ import {
 
 import { coalescedReadMemo } from "../src/coalesced-read-memo.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
+import {
+  STATE_SYNC_TOTAL_BUCKET,
+  STATE_SYNC_TOTAL_RATE_LIMIT,
+} from "../src/state-history.ts";
 import { withAlphaUsdEconomics } from "../src/alpha-usd-overlay.ts";
 import { withRegistryState } from "../src/registry-currency.ts";
 import { readTaoUsdCurrentKv } from "./tao-usd-current.ts";
@@ -4835,9 +4845,11 @@ async function internalSyncRateLimited(
   request: Request,
   env: Env,
   bucket = "internal-sync",
+  limiter = env.INTERNAL_SYNC_RATE_LIMITER,
+  policy = INTERNAL_SYNC_RATE_LIMIT,
 ) {
-  if (!env.INTERNAL_SYNC_RATE_LIMITER?.limit) return null;
-  const { success } = await env.INTERNAL_SYNC_RATE_LIMITER.limit({
+  if (!limiter?.limit) return null;
+  const { success } = await limiter.limit({
     key: `${bucket}:${resolveClientIp(request)}`,
   });
   if (success) return null;
@@ -4847,9 +4859,9 @@ async function internalSyncRateLimited(
     429,
     {},
     {
-      "retry-after": String(INTERNAL_SYNC_RATE_LIMIT.windowSeconds),
-      "x-ratelimit-limit": String(INTERNAL_SYNC_RATE_LIMIT.limit),
-      "x-ratelimit-policy": `${INTERNAL_SYNC_RATE_LIMIT.limit};w=${INTERNAL_SYNC_RATE_LIMIT.windowSeconds}`,
+      "retry-after": String(policy.windowSeconds),
+      "x-ratelimit-limit": String(policy.limit),
+      "x-ratelimit-policy": `${policy.limit};w=${policy.windowSeconds}`,
       "x-ratelimit-remaining": "0",
     },
   );
@@ -6411,15 +6423,27 @@ async function dispatchRequest(
       method: request.method === "GET" ? "GET" : "POST",
     });
   }
-  // State passes share the snapshot route's token and rate limit. Only
+  // State passes share the snapshot route's token. Every request spends one
+  // per-client total here, before its body is read or forwarded; the data
+  // role then takes the live or the history bucket after the token, because
+  // only an authenticated body says which it is (src/state-history.ts). Only
   // the subnets family exposes a read, its next covered change blocks.
   if (url.pathname.startsWith("/api/v1/internal/state-sync/")) {
     const plan =
       request.method === "GET" &&
       url.pathname === "/api/v1/internal/state-sync/subnets";
+    const limited = await internalSyncRateLimited(
+      request,
+      env,
+      STATE_SYNC_TOTAL_BUCKET,
+      env.STATE_SYNC_RATE_LIMITER,
+      STATE_SYNC_TOTAL_RATE_LIMIT,
+    );
+    if (limited) return limited;
     return proxyToDataApi(request, env, {
       method: plan ? "GET" : "POST",
       preserveResponse: plan,
+      rateLimited: false,
       code: "state_sync_unavailable",
       notBoundMessage: "The state sync writer is not bound.",
       unreadableMessage:
@@ -7757,6 +7781,18 @@ async function dispatchRequest(
     if (accountBasketsMatch) {
       return handleAccountBaskets(request, env, accountBasketsMatch[1]);
     }
+    const subnetLendingMatch = SUBNET_LENDING_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (subnetLendingMatch) {
+      return handleSubnetLending(request, env, Number(subnetLendingMatch[1]));
+    }
+    const accountLendingMatch = ACCOUNT_LENDING_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountLendingMatch) {
+      return handleAccountLending(request, env, accountLendingMatch[1]);
+    }
     const validatorBasketLiveMatch = VALIDATOR_BASKET_LIVE_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8473,6 +8509,18 @@ async function dispatchRequest(
         resolved.url,
       );
     }
+    const accountPerformanceMatch = ACCOUNT_PERFORMANCE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountPerformanceMatch) {
+      // Below the checksum guard and the account gate, as the balance history.
+      return handleAccountPerformance(
+        request,
+        env,
+        accountPerformanceMatch[1],
+        resolved.url,
+      );
+    }
     // Account entity routes (#1347): computed live from the account_events +
     // neurons store tiers. More-specific paths first (each pattern is anchored).
     const accountHistoryMatch = ACCOUNT_HISTORY_PATH_PATTERN.exec(
@@ -9082,6 +9130,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ACCOUNT_AUTOSTAKE_PATH_PATTERN.test(pathname) ||
     // state.balance_days carries no network dimension.
     ACCOUNT_BALANCE_HISTORY_PATH_PATTERN.test(pathname) ||
+    // state.stake_shares carries no network dimension either.
+    ACCOUNT_PERFORMANCE_PATH_PATTERN.test(pathname) ||
     // The chain core holds finney's chain alone.
     pathname === EVM_TRANSACTIONS_PATH ||
     EVM_TRANSACTION_PATH_PATTERN.test(pathname) ||
@@ -9129,6 +9179,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === CHAIN_STAKE_FEE_PATH ||
     ACCOUNT_BASKETS_PATH_PATTERN.test(pathname) ||
     VALIDATOR_BASKET_LIVE_PATH_PATTERN.test(pathname) ||
+    SUBNET_LENDING_PATH_PATTERN.test(pathname) ||
+    ACCOUNT_LENDING_PATH_PATTERN.test(pathname) ||
     // MET-7365: state.commitments carries no network dimension either.
     SUBNET_COMMITMENTS_PATH_PATTERN.test(pathname) ||
     SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN.test(pathname) ||

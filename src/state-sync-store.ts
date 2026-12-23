@@ -44,6 +44,9 @@ export interface SubnetBoundaries {
 export interface StateSyncStore {
   /** Finalized change blocks after each completed forward observation. */
   subnetBoundaries?(): Promise<SubnetBoundaries | null>;
+  /** The size of the database the store writes, which bounds history
+   * (src/state-history.ts). */
+  databaseBytes?(): Promise<number>;
   write(body: StateSync): Promise<StateSyncReceipt>;
 }
 
@@ -52,6 +55,9 @@ export const STATE_SYNC_STALE = "STATE_SYNC_STALE";
 /** A chunk that disagrees with its pass, or with the chain core, about the
  * block it was read at. */
 export const STATE_SYNC_CONFLICT = "STATE_SYNC_CONFLICT";
+/** A history chunk that gave way to a live pass. The same chunk succeeds
+ * later. */
+export const STATE_SYNC_BUSY = "STATE_SYNC_BUSY";
 /** A chunk whose rows contradict its own declaration. */
 export const STATE_SYNC_INVALID = "STATE_SYNC_INVALID";
 

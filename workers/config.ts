@@ -694,6 +694,10 @@ export const ACCOUNT_AUTOSTAKE_PATH_PATTERN =
 // checksum guard and data budget (an unshaped segment stays a 404).
 export const ACCOUNT_BALANCE_HISTORY_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([1-9A-HJ-NP-Za-km-z]{47,48})\/balance\/history$/;
+// How and why one account's value changed, no static file. Address-shaped, as
+// the balance history above.
+export const ACCOUNT_PERFORMANCE_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([1-9A-HJ-NP-Za-km-z]{47,48})\/performance$/;
 // Every in-flight v2 coldkey-swap announcement (#13166), live from the
 // coldkey-swaps store, no static file. Spec 500 closed new announcements, so
 // the set only drains. An exact path, dispatched BEFORE any
@@ -785,6 +789,11 @@ export const ACCOUNT_BASKETS_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([^/]+)\/baskets$/;
 export const VALIDATOR_BASKET_LIVE_PATH_PATTERN =
   /^\/api\/v1\/validators\/([^/]+)\/basket\/live$/;
+// One subnet's borrowing rates and one account's open positions with theirs.
+export const SUBNET_LENDING_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/lending$/;
+export const ACCOUNT_LENDING_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/lending$/;
 // One subnet's mechanism weight delegates, live from the state store.
 export const SUBNET_WEIGHT_DELEGATES_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/weight-delegates$/;

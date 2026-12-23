@@ -29,6 +29,7 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   // deep-history (5): request-time aggregates and scans of the chain core.
   account_events: "/api/v1/accounts/{ss58}/events",
   account_history: "/api/v1/accounts/{ss58}/history",
+  account_performance: "/api/v1/accounts/{ss58}/performance",
   account_positions: "/api/v1/accounts/{ss58}/positions",
   account_transfers: "/api/v1/accounts/{ss58}/transfers",
   block: "/api/v1/blocks",

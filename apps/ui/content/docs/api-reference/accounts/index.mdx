@@ -3,7 +3,7 @@ title: Accounts
 description: Every Accounts endpoint in the metagraphed API, with its method and path.
 ---
 
-52 endpoints.
+54 endpoints.
 
 - [Account Autostake](/docs/api-reference/accounts/account-autostake) — `GET /api/v1/accounts/{ss58}/autostake`\
   Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage).
@@ -45,6 +45,8 @@ description: Every Accounts endpoint in the metagraphed API, with its method and
   Fetch the latest-only personal chain identity for one account (epic #4301/5.4), computed live from the account_identity tier.
 - [Account Identity History](/docs/api-reference/accounts/account-identity-history) — `GET /api/v1/accounts/{ss58}/identity-history`\
   Fetch the append-only diff-tracking timeline for one account's personal chain identity (epic #4301/5.2): each entry is a snapshot recorded when any tracked field changed.
+- [Account Lending](/docs/api-reference/accounts/account-lending) — `GET /api/v1/accounts/{ss58}/lending`\
+  One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+).
 - [Account Locks](/docs/api-reference/accounts/account-locks) — `GET /api/v1/accounts/{ss58}/locks`\
   One account's conviction locks, Lending collateral and open positions.
 - [Account Multisigs](/docs/api-reference/accounts/account-multisigs) — `GET /api/v1/accounts/{ss58}/multisigs`\
@@ -53,6 +55,8 @@ description: Every Accounts endpoint in the metagraphed API, with its method and
   Fetch the live parent-hotkey delegation graph for one account (#6723, part of epic #6721) — every hotkey currently delegating stake-weight to this account, per subnet, queried from the chain's own ParentKeys storage map at request time with 120s KV cache.
 - [Account Parents By Network](/docs/api-reference/accounts/account-parents-by-network) — `GET /api/v1/{network}/accounts/{ss58}/parents`\
   Network-scoped form of /api/v1/accounts/\{ss58}/parents — prefix the route with a network to choose which chain answers it.
+- [Account Performance](/docs/api-reference/accounts/account-performance) — `GET /api/v1/accounts/{ss58}/performance`\
+  How and why one account's value changed over a window, from public chain records.
 - [Account Portfolio](/docs/api-reference/accounts/account-portfolio) — `GET /api/v1/accounts/{ss58}/portfolio`\
   Fetch an address's pool-backed holdings and its current registered memberships.
 - [Account Positions](/docs/api-reference/accounts/account-positions) — `GET /api/v1/accounts/{ss58}/positions`\

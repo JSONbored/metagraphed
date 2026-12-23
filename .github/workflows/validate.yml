@@ -1617,6 +1617,10 @@ jobs:
           # it. Keep each route family's complete preload closure small enough
           # that docs/news cannot silently absorb the OpenAPI renderer again.
           CONTENT_ROUTE_BUDGET_KB: 70
+          # What a data route adds on top of the shell. One query module once
+          # shipped every family's normalizers to every route; this keeps a
+          # route to the families it reads.
+          DATA_ROUTE_BUDGET_KB: 70
         run: |
           node --input-type=module <<'NODE'
           import { readdirSync, readFileSync } from "node:fs";
@@ -1698,6 +1702,33 @@ jobs:
               );
               process.exit(1);
             }
+          }
+
+          const dataBudgetKb = Number(process.env.DATA_ROUTE_BUDGET_KB ?? 70);
+          const shell = new Set(rootPreloads);
+          const dataRoutes = Object.entries(routes)
+            .filter(([id]) => id !== "__root__" && !/^\/(docs|news)\//.test(id))
+            .map(([id, route]) => {
+              const own = [...new Set(route.preloads ?? [])]
+                .filter((f) => f.endsWith(".js") && !shell.has(f))
+                .sort();
+              const sources = own.map((f) =>
+                readFileSync(path.join(PUBLIC_DIR, f.replace(/^\//, ""))),
+              );
+              const size = own.length ? gzipSync(Buffer.concat(sources)).length : 0;
+              return { id, chunks: own.length, kb: Math.ceil(size / 1024) };
+            })
+            .sort((x, y) => y.kb - x.kb);
+          console.log(`Route JS beyond the shell (gzipped) / budget ${dataBudgetKb} KB each:`);
+          for (const { id, chunks, kb: size } of dataRoutes) {
+            if (size > 0) console.log(`  ${id}: ${size} KB [${chunks} chunks]`);
+          }
+          const heavy = dataRoutes.filter((route) => route.kb > dataBudgetKb);
+          if (heavy.length > 0) {
+            console.error(
+              `::error::${heavy.map((route) => `${route.id} (${route.kb} KB)`).join(", ")} exceed the ${dataBudgetKb} KB route budget — import the query module that owns the read.`,
+            );
+            process.exit(1);
           }
           NODE
 

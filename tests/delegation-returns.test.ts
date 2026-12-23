@@ -163,9 +163,11 @@ describe("comparing one subnet's validators", () => {
     assert.equal(data.subnets[0]!.alpha_price_return, null);
     assert.equal(data.subnets[0]!.tao_usd_return, null);
     assert.equal(data.subnets[0]!.validators!.tao_return, null);
+    assert.equal(data.subnets[0]!.samples_observed, 1);
     for (const row of data.returns) {
       assert.equal(row.alpha_return, null);
       assert.equal(row.start_shares, null);
+      assert.equal(row.samples_observed, 1);
       assert.ok(row.reasons.includes("registration_unconfirmed"));
     }
     const gap = await read(WEEK.slice(0, 7));

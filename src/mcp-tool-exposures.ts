@@ -272,6 +272,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_account_balance_history: {
     operation: "account-balance-history",
   },
+  get_account_performance: {
+    operation: "account-performance",
+  },
   get_pending_coldkey_swaps: {
     operation: "pending-coldkey-swaps",
   },
@@ -344,6 +347,8 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_validator_basket_live: {
     operation: "validator-basket-live",
   },
+  get_subnet_lending: { operation: "subnet-lending" },
+  get_account_lending: { operation: "account-lending" },
   get_subnet_commitments: {
     operation: "subnet-commitments",
   },

@@ -40,6 +40,7 @@ import type {
   NeuronSummaryStore,
 } from "../neuron-summary-store.ts";
 import { encodeAccountId32 } from "../ss58.ts";
+import { NEWEST_REGISTRATION, readRegistrations } from "./registrations.ts";
 import type { StakeStateStore } from "../stake-state-store.ts";
 import type { SubnetEnrichmentStore } from "../subnet-enrichment-store.ts";
 
@@ -229,12 +230,16 @@ export function createStateStakeReads(
         throw new TypeError("Invalid native subnet holders limit");
       const seen = await stakeObserved(state);
       if (!seen) return null;
-      const [at] = await state.query<{ block: string; ms: string }>(
-        `SELECT block_number::text AS block, ${ms("block_time")} AS ms ` +
-          "FROM hotkey_alpha_epochs WHERE netuid = ? AND block_number <= ?::bigint " +
-          "ORDER BY block_number DESC LIMIT 1",
-        [netuid, seen.shares.block],
-      );
+      const [[at], registrations] = await Promise.all([
+        state.query<{ block: string; ms: string }>(
+          `SELECT block_number::text AS block, ${ms("block_time")} AS ms ` +
+            "FROM hotkey_alpha_epochs WHERE netuid = ? AND block_number <= ?::bigint " +
+            `AND block_number >= ${NEWEST_REGISTRATION} ` +
+            "ORDER BY block_number DESC LIMIT 1",
+          [netuid, seen.shares.block, netuid],
+        ),
+        readRegistrations(state, netuid),
+      ]);
       // A subnet with no epoch row by the shares pass has no priced holder,
       // stamped by the alpha pass and at no block.
       if (!at)
@@ -250,6 +255,7 @@ export function createStateStakeReads(
           },
           capturedAt: seen.alpha.ms,
           block: null,
+          registration: registrations[0] ?? null,
         };
       const rows = await state.query<Row & { coldkey: string | null }>(
         "WITH b AS (SELECT ?::integer AS netuid, ?::bigint AS block_number), " +
@@ -286,6 +292,8 @@ export function createStateStakeReads(
         },
         capturedAt: Number(at.ms),
         block: Number(at.block),
+        // A dissolved subnet keeps its last epoch and its last holders.
+        registration: registrations[0] ?? null,
       };
     },
 

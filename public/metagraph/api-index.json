@@ -1139,6 +1139,24 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-lending",
+      "path": "/metagraph/subnets/{netuid}/lending.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetLendingArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
+      "id": "account-lending",
+      "path": "/metagraph/accounts/{ss58}/lending.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountLendingRatesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-weight-delegates",
       "path": "/metagraph/subnets/{netuid}/weight-delegates.json",
       "retirement": null,
@@ -1611,6 +1629,15 @@
       "path": "/metagraph/accounts/{ss58}/balance/history.json",
       "retirement": null,
       "schema_ref": "#/components/schemas/AccountBalanceHistoryArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
+      "id": "account-performance",
+      "path": "/metagraph/accounts/{ss58}/performance.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountPerformanceArtifact",
       "status": "live",
       "storage_tier": "r2"
     },
@@ -3110,7 +3137,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 240,
+    "mainnet_only_route_count": 243,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -9651,7 +9678,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
       "cache": "short",
-      "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
+      "description": "Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first. A reused netuid answers for its newest registration; registrations lists the earlier ones, and registration=<registered_at_block> reads one. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
       "id": "alpha-pool-history",
       "mainnet_only": true,
       "method": "GET",
@@ -9673,6 +9700,15 @@
         {
           "description": "Exclusive observation block. Pass next_before for the next older page.",
           "name": "before",
+          "schema": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "description": "registered_at_block of the registration to read, from the answer's registrations. Defaults to the netuid's newest one.",
+          "name": "registration",
           "schema": {
             "maximum": 2147483647,
             "minimum": 0,
@@ -9997,6 +10033,38 @@
         "mainnet"
       ],
       "path": "/api/v1/validators/{hotkey}/basket/live",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/lending.json",
+      "cache": "short",
+      "description": "One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null.",
+      "id": "subnet-lending",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/lending",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/accounts/{ss58}/lending.json",
+      "cache": "short",
+      "description": "One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Returns 400 on an invalid ss58.",
+      "id": "account-lending",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/accounts/{ss58}/lending",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],
@@ -11897,6 +11965,35 @@
               "90d",
               "180d",
               "365d"
+            ],
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/accounts/{ss58}/performance.json",
+      "cache": "short",
+      "description": "How and why one account's value changed over a window, from public chain records. Values the TAO balance and the account's own stake at the pool's spot price at each UTC day close and the newest block, then reconciles beginning to ending value with deposits, withdrawals, stake transfers, rewards, price change and fees. residual_tao is what the records do not explain. Includes a holding-TAO comparison, concentration over time, first-in first-out gains where the cost is known, an estimated value if sold now, and movements and rewards for export. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Served live (no static file). Mainnet only. Choose a window of 7d, 30d (default) or 90d.",
+      "id": "account-performance",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/accounts/{ss58}/performance",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "name": "window",
+          "schema": {
+            "default": "30d",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
             ],
             "type": "string"
           }

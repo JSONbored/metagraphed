@@ -415,6 +415,15 @@ import {
   ValidatorBasketLiveArtifactSchema,
 } from "./routes/runtime-api-reads.ts";
 import {
+  AccountLendingRatesArtifactSchema,
+  LendingLongRateSchema,
+  LendingShortRateSchema,
+  SubnetLendingArtifactSchema,
+  SubnetLendingMarketSchema,
+  SubnetLongMarketSchema,
+  SubnetShortMarketSchema,
+} from "./routes/lending.ts";
+import {
   CommitmentFieldSchema,
   CommitmentRevealSchema,
   CommitmentSchema,
@@ -435,6 +444,7 @@ import {
   PoolReturnWindowSchema,
   SubnetAlphaPoolSchema,
   SubnetAlphaPoolsArtifactSchema,
+  SubnetRegistrationSchema,
 } from "./routes/subnet-alpha-pools.ts";
 import {
   OwnerChildKeySchema,
@@ -500,6 +510,20 @@ import {
   AccountBalanceHistoryArtifactSchema,
   AccountBalanceHistoryPointSchema,
 } from "./routes/account-balance-history.ts";
+import {
+  AccountPerformanceArtifactSchema,
+  AccountPerformanceBenchmarkSchema,
+  AccountPerformanceCoverageSchema,
+  AccountPerformanceDelegatedSchema,
+  AccountPerformanceExitSchema,
+  AccountPerformanceGainSchema,
+  AccountPerformanceGainsSchema,
+  AccountPerformancePointSchema,
+  AccountPerformancePositionSchema,
+  AccountPerformanceReconciliationSchema,
+  AccountPerformanceRewardSchema,
+  AccountPerformanceTransactionSchema,
+} from "./routes/account-performance.ts";
 import {
   AccountAutostakeArtifactSchema,
   AutostakeDestinationSchema,
@@ -1202,6 +1226,13 @@ register(LiveBasketSummarySchema, "LiveBasketSummary");
 register(BasketTradingStatusSchema, "BasketTradingStatus");
 register(LiveBetaPricingSchema, "LiveBetaPricing");
 register(ValidatorBasketLiveArtifactSchema, "ValidatorBasketLiveArtifact");
+register(SubnetShortMarketSchema, "SubnetShortMarket");
+register(SubnetLongMarketSchema, "SubnetLongMarket");
+register(SubnetLendingMarketSchema, "SubnetLendingMarket");
+register(SubnetLendingArtifactSchema, "SubnetLendingArtifact");
+register(LendingShortRateSchema, "LendingShortRate");
+register(LendingLongRateSchema, "LendingLongRate");
+register(AccountLendingRatesArtifactSchema, "AccountLendingRatesArtifact");
 register(CommitmentFieldSchema, "CommitmentField");
 register(CommitmentRevealSchema, "CommitmentReveal");
 register(CommitmentSchema, "Commitment");
@@ -1219,6 +1250,7 @@ register(PoolPerformanceSampleSchema, "PoolPerformanceSample");
 register(PoolDailyRiskSchema, "PoolDailyRisk");
 register(PoolReturnWindowSchema, "PoolReturnWindow");
 register(PoolPerformanceSchema, "PoolPerformance");
+register(SubnetRegistrationSchema, "SubnetRegistration");
 register(AlphaPoolHistoryArtifactSchema, "AlphaPoolHistoryArtifact");
 register(OwnerLinkHotkeySchema, "OwnerLinkHotkey");
 register(OwnerLinkSchema, "OwnerLink");
@@ -1263,6 +1295,21 @@ register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
 register(AccountBalanceHistoryPointSchema, "AccountBalanceHistoryPoint");
 register(AccountBalanceHistoryArtifactSchema, "AccountBalanceHistoryArtifact");
+register(AccountPerformanceCoverageSchema, "AccountPerformanceCoverage");
+register(AccountPerformancePointSchema, "AccountPerformancePoint");
+register(
+  AccountPerformanceReconciliationSchema,
+  "AccountPerformanceReconciliation",
+);
+register(AccountPerformanceBenchmarkSchema, "AccountPerformanceBenchmark");
+register(AccountPerformancePositionSchema, "AccountPerformancePosition");
+register(AccountPerformanceTransactionSchema, "AccountPerformanceTransaction");
+register(AccountPerformanceRewardSchema, "AccountPerformanceReward");
+register(AccountPerformanceGainSchema, "AccountPerformanceGain");
+register(AccountPerformanceGainsSchema, "AccountPerformanceGains");
+register(AccountPerformanceExitSchema, "AccountPerformanceExit");
+register(AccountPerformanceDelegatedSchema, "AccountPerformanceDelegated");
+register(AccountPerformanceArtifactSchema, "AccountPerformanceArtifact");
 register(AutostakeDestinationSchema, "AutostakeDestination");
 register(AutostakeIncomingSchema, "AutostakeIncoming");
 register(AutostakeHistorySchema, "AutostakeHistory");

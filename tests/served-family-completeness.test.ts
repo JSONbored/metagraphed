@@ -618,6 +618,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/db/state-balance-days.ts",
         symbol: "createStateBalanceDaysStore",
       },
+      // /accounts/{ss58}/performance reads state.stake_shares and
+      // state.hotkey_alpha_epochs at each mark.
+      {
+        file: "src/db/state-account-performance.ts",
+        symbol: "createStateAccountPerformance",
+      },
       // /accounts/{ss58}/balance reads state.balances.
       {
         file: "src/db/state-balance-days.ts",

@@ -1,0 +1,165 @@
+[
+  {
+    "netuid": 7,
+    "registered_at_block": 9568319,
+    "source_url": "https://github.com/entrius/allways",
+    "read_at_sha": "b40599982227eeab6a3aa6ccaea3a26ba7286087",
+    "observed_at": "2026-12-23T06:03:53Z",
+    "evidence_path": "allways/constants.py#L3-L7",
+    "note": "The commit predates this registration, whose on-chain identity names another repository, and the hotkey it pins holds no UID now.",
+    "unsupported_reason": "earlier-registration",
+    "finding": null
+  },
+  {
+    "netuid": 7,
+    "registered_at_block": 9568319,
+    "source_url": "https://github.com/Tensorader/subnet",
+    "read_at_sha": "8298fa92086c66c80b9a7804b5064ab60e54fb12",
+    "observed_at": "2026-12-23T06:03:53Z",
+    "evidence_path": "README.md#L515",
+    "note": "The named account is weighted only while the mining_stop setting of an API is on. The state and history of that setting were not read.",
+    "unsupported_reason": "mutable-condition",
+    "finding": null
+  },
+  {
+    "netuid": 54,
+    "registered_at_block": 4742549,
+    "source_url": "https://github.com/yanez-compliance/MIID-subnet",
+    "read_at_sha": "ec8d95eaffcb23a83842934cc85226f76db148de",
+    "observed_at": "2026-12-23T04:52:28Z",
+    "evidence_path": "MIID/validator/reward.py#L823-L830",
+    "note": "The source names a partner pool, not a treasury. The recipient is found by hotkey. Levels before the listed epochs were found by bisecting finalized epochs.",
+    "unsupported_reason": null,
+    "finding": {
+      "treasury_address": "5Dw7tYMwTBxc3BgapjJ2omvP5TGFSDe3UsV414aHHcpRKh2V",
+      "declared_share": 0.5,
+      "weight_policy": {
+        "recipient_uid": 14,
+        "fallback_share": 0.95,
+        "unallocated_weight_returns_to_treasury": false,
+        "policy_path": "MIID/validator/reward.py#L823-L830",
+        "fallback_path": "MIID/validator/reward.py#L1136-L1220"
+      },
+      "miner_payouts": {
+        "recipient_uid": 14,
+        "recipient_alpha_raw": "419969639979",
+        "total_miner_alpha_raw": "831600000000",
+        "epochs": [
+          {
+            "block_number": 9780893,
+            "block_hash": "0xec453b3106c65a59748696ae2b1c89e1aef28aa0e28e5ac9aa9e57f4623fc0fb",
+            "event_index": 208
+          },
+          {
+            "block_number": 9781253,
+            "block_hash": "0x25c6d63eefbd883b95eabd9b9e08028114e2ee485a87b53330949e2bc2fa0d84",
+            "event_index": 204
+          },
+          {
+            "block_number": 9781613,
+            "block_hash": "0xe9078d896842972fae1a565908a2c3b0f1f163c4e5c59e8ee49feabc4f836584",
+            "event_index": 208
+          },
+          {
+            "block_number": 9781973,
+            "block_hash": "0xcd28d3544b12e5659dd845862517e3548ffc5b9f03d7175019db5b64d31b1c0d",
+            "event_index": 208
+          },
+          {
+            "block_number": 9782333,
+            "block_hash": "0x5333890cff1b28276413ffa6259581e0a5ad4b8af47ee83abd19ce544a9e34f9",
+            "event_index": 206
+          },
+          {
+            "block_number": 9782693,
+            "block_hash": "0x3e0ec418bb425419728fa453d3ab41e56dd6fc31a9f8d1ed9e6d115b945bbd5c",
+            "event_index": 205
+          },
+          {
+            "block_number": 9783053,
+            "block_hash": "0x65d1f6f328a054a1d6198e9c3422f2ba845634389a8c25de802012c4ae9a5c34",
+            "event_index": 207
+          }
+        ]
+      },
+      "source_label": "partner pool",
+      "recipients": [
+        {
+          "uid": 14,
+          "hotkey": "5Dw7tYMwTBxc3BgapjJ2omvP5TGFSDe3UsV414aHHcpRKh2V",
+          "coldkey": "5CZckr6KvZgKdG6zNwS7UJo8FHBFNmBgwL8RWcVBA97qsxUy",
+          "uid_registered_at_block": 8527399,
+          "alpha_raw": "419969639979"
+        }
+      ],
+      "scope_note": "The source gives the split of about 50% for its phase from 16 December 2026 to 18 January 2027. In the phase before it, from 19 November, only one of the two miner rewards was paid, and an unpaid share of the other goes to the same recipient.",
+      "observed_changes": [
+        {
+          "block_number": 9379133,
+          "share": 0.9529
+        },
+        {
+          "block_number": 9383093,
+          "share": 0.5096
+        },
+        {
+          "block_number": 9527453,
+          "share": 0.9059
+        },
+        {
+          "block_number": 9742013,
+          "share": 0.7245
+        },
+        {
+          "block_number": 9747053,
+          "share": 0.5083
+        }
+      ],
+      "comparable": true
+    }
+  },
+  {
+    "netuid": 81,
+    "registered_at_block": 5203057,
+    "source_url": "https://github.com/reliquadotai/reliquary",
+    "read_at_sha": "a2ec9033fb55b669f737a98913af1e1c3daa2430",
+    "observed_at": "2026-12-23T04:52:28Z",
+    "evidence_path": "reliquary/constants.py#L765-L767",
+    "note": "Only the miner weight that no work earned goes to the collector (docs/collector.md#L22-L30), so no share of all miner weight is declared. Later transfers from the collector to miners were not checked.",
+    "unsupported_reason": "no-fixed-share",
+    "finding": null
+  },
+  {
+    "netuid": 99,
+    "registered_at_block": 9447220,
+    "source_url": "https://github.com/AxOrganization/axonry",
+    "read_at_sha": "bf5f8198cb6b83d4ebced4257752fdff80817c6f",
+    "observed_at": "2026-12-23T04:52:28Z",
+    "evidence_path": "src/axonry/orchestrator/service.py",
+    "note": "The repository has the routing option but does not name the recipient, which appears only in a weights file served from a mutable URL. That file's signature was not checked.",
+    "unsupported_reason": "recipient-not-pinned",
+    "finding": null
+  },
+  {
+    "netuid": 116,
+    "registered_at_block": 9210632,
+    "source_url": "https://github.com/carbonphysicsai/Carbon",
+    "read_at_sha": "02cfe8ea6b9fc88d96f9512944a64b9634c31dc1",
+    "observed_at": "2026-12-23T04:52:28Z",
+    "evidence_path": "docs/PROTOCOL_VAULTS.md",
+    "note": "Only unused reward goes to the vaults, and no fixed share is set. Two of the four vault UIDs it lists now belong to other accounts and must not be credited to it.",
+    "unsupported_reason": "no-fixed-share",
+    "finding": null
+  },
+  {
+    "netuid": 135,
+    "registered_at_block": 9673267,
+    "source_url": "https://github.com/layer1compute/layer1",
+    "read_at_sha": "b45eff191dd2369b8314106fcbeea1c684dc35a7",
+    "observed_at": "2026-12-23T04:52:28Z",
+    "evidence_path": "subnet/worker/wrangler.jsonc#L25",
+    "note": "The named hotkey gets the remainder after contract payments, not a set share.",
+    "unsupported_reason": "no-fixed-share",
+    "finding": null
+  }
+]

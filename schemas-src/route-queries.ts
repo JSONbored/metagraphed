@@ -126,6 +126,8 @@ import {
   PIPELINE_HISTORY_WINDOWS,
   INSIDER_SCORE_HISTORY_WINDOWS,
   BALANCE_HISTORY_WINDOWS,
+  DEFAULT_PERFORMANCE_WINDOW,
+  PERFORMANCE_WINDOWS,
   SEMANTIC_LIMIT_DEFAULT,
   SEMANTIC_LIMIT_MAX,
   SEMANTIC_QUERY_MAX_LENGTH,
@@ -473,6 +475,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
   "/api/v1/accounts/{ss58}/baskets",
   "/api/v1/validators/{hotkey}/basket/live",
+  // LendingRuntimeApi at the finalized head: one market, and one account's
+  // positions, which the runtime caps at 256.
+  "/api/v1/subnets/{netuid}/lending",
+  "/api/v1/accounts/{ss58}/lending",
   // #10932: per-netuid card. The earnings block it carries is projected from
   // miner-fairness at that route's own default window, so exposing a window
   // here would be a second place to set one.
@@ -630,6 +636,15 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
           "Exclusive observation block. Pass next_before for the next older page.",
         )
         .meta({ examples: [9712312] })
+        .optional(),
+      registration: z
+        .int()
+        .min(0)
+        .max(2_147_483_647)
+        .describe(
+          "registered_at_block of the registration to read, from the answer's registrations. Defaults to the netuid's newest one.",
+        )
+        .meta({ examples: [9568319] })
         .optional(),
       limit: limitSchema(
         ALPHA_POOL_HISTORY_CAP,
@@ -1685,6 +1700,17 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         "90d",
       )
         .describe("UTC lookback from the page end. Defaults to 90d.")
+        .optional(),
+    }),
+  "/api/v1/accounts/{ss58}/performance": () =>
+    z.object({
+      window: windowSchema(
+        PERFORMANCE_WINDOWS as [string, ...string[]],
+        DEFAULT_PERFORMANCE_WINDOW,
+      )
+        .describe(
+          "UTC days before today to measure from, through the newest indexed block. Defaults to 30d.",
+        )
         .optional(),
     }),
   "/api/v1/blocks": () =>

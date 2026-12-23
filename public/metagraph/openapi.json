@@ -1200,6 +1200,98 @@
       "AccountIdentityHistoryCsv": {
         "value": "observed_at,name,url,github,image,discord,description,additional,identity_hash\r\n2026-06-27T00:00:00.000Z,Alice,https://alice.example,https://github.com/alice,https://alice.example/avatar.png,https://discord.gg/alice,Sample account,extra,hash_sample"
       },
+      "AccountLendingRatesArtifactResponse": {
+        "value": {
+          "data": {
+            "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
+            "buy_longs": [
+              {
+                "charge_by_block": 5000000,
+                "collateral_alpha_rao": "1844674407370955161",
+                "ends_by_block": 5000000,
+                "ends_from_block": 5000000,
+                "hotkey": "example",
+                "lifted_alpha_rao": "1844674407370955161",
+                "lifted_tao_rao": "1844674407370955161",
+                "netuid": 7,
+                "opened_at_block": 5000000,
+                "rate_bps": 1,
+                "sale_value_tao_rao": "1250000000000",
+                "subnet_rate_bps": 1
+              }
+            ],
+            "longs": [
+              {
+                "charge_by_block": 5000000,
+                "collateral_alpha_rao": "1844674407370955161",
+                "ends_by_block": 5000000,
+                "ends_from_block": 5000000,
+                "hotkey": "example",
+                "lifted_alpha_rao": "1844674407370955161",
+                "lifted_tao_rao": "1844674407370955161",
+                "netuid": 7,
+                "opened_at_block": 5000000,
+                "rate_bps": 1,
+                "sale_value_tao_rao": "1250000000000",
+                "subnet_rate_bps": 1
+              }
+            ],
+            "queried_at": "2026-06-01T00:00:00.000Z",
+            "schema_version": 1,
+            "shorts": [
+              {
+                "charge_by_block": 5000000,
+                "collateral_tao_rao": "1844674407370955161",
+                "debt_value_tao_rao": "1250000000000",
+                "ends_by_block": 5000000,
+                "ends_from_block": 5000000,
+                "funding": "lift",
+                "interest_base_tao_rao": "1844674407370955161",
+                "interest_due_tao_rao": "1250000000000",
+                "lifted_tao_rao": "1844674407370955161",
+                "netuid": 7,
+                "opened_at_block": 5000000,
+                "owed_alpha_rao": "1844674407370955161",
+                "proceeds_tao_rao": "1844674407370955161",
+                "rate_bps": 1,
+                "subnet_rate_bps": 1
+              }
+            ],
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountLocksArtifactResponse": {
         "value": {
           "data": {
@@ -1417,6 +1509,208 @@
                 "netuid": 7
               }
             ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "AccountPerformanceArtifactResponse": {
+        "value": {
+          "data": {
+            "begin": {
+              "alpha_tao": 0.5,
+              "at": "2026-06-01T00:00:00.000Z",
+              "balance_tao": 0.5,
+              "block": 5000000,
+              "hhi": 0.5,
+              "largest_netuid": 7,
+              "largest_share": 0.5,
+              "root_tao": 0.5,
+              "subnet_count": 1,
+              "tao_usd": 0.5,
+              "unavailable": "balance_ahead_of_events",
+              "value_tao": 0.5,
+              "value_usd": 0.5
+            },
+            "benchmark": {
+              "difference_tao": 0.5,
+              "difference_usd": 0.5,
+              "held_tao": 0.5,
+              "held_usd": 0.5,
+              "time_weighted_return": 0.5
+            },
+            "coverage": {
+              "event_count": 1,
+              "events_through_block": 5000000,
+              "from": "2026-06-01T00:00:00.000Z",
+              "from_block": 5000000,
+              "oldest_pool_block": 5000000,
+              "requested_from": "2026-06-01T00:00:00.000Z",
+              "stake_history_from_block": 5000000,
+              "to": "2026-06-01T00:00:00.000Z",
+              "to_block": 5000000,
+              "truncated": false
+            },
+            "delegated_by_others": {
+              "captured_at": "2026-06-01T00:00:00.000Z",
+              "delegated_tao": 0.5,
+              "hotkey_count": 1
+            },
+            "end": {
+              "alpha_tao": 0.5,
+              "at": "2026-06-01T00:00:00.000Z",
+              "balance_tao": 0.5,
+              "block": 5000000,
+              "hhi": 0.5,
+              "largest_netuid": 7,
+              "largest_share": 0.5,
+              "root_tao": 0.5,
+              "subnet_count": 1,
+              "tao_usd": 0.5,
+              "unavailable": "balance_ahead_of_events",
+              "value_tao": 0.5,
+              "value_usd": 0.5
+            },
+            "exit_estimate": {
+              "basis": "constant_product_pool",
+              "pools_observed_at": "2026-06-01T00:00:00.000Z",
+              "price_impact_tao": 0.5,
+              "value_tao": 0.5,
+              "value_usd": 0.5
+            },
+            "gains": {
+              "lot_method": "fifo_purchased_first",
+              "realized_tao": 0.5,
+              "subnets": [
+                {
+                  "cost_tao": 0.5,
+                  "netuid": 7,
+                  "purchased_alpha": 0.5,
+                  "realized_tao": 0.5,
+                  "unavailable": "root_is_tao",
+                  "unpurchased_alpha": 0.5,
+                  "unrealized_tao": 0.5
+                }
+              ],
+              "unrealized_tao": 0.5
+            },
+            "points": [
+              {
+                "alpha_tao": 0.5,
+                "at": "2026-06-01T00:00:00.000Z",
+                "balance_tao": 0.5,
+                "block": 5000000,
+                "hhi": 0.5,
+                "largest_netuid": 7,
+                "largest_share": 0.5,
+                "root_tao": 0.5,
+                "subnet_count": 1,
+                "tao_usd": 0.5,
+                "unavailable": "balance_ahead_of_events",
+                "value_tao": 0.5,
+                "value_usd": 0.5
+              }
+            ],
+            "position_count": 1,
+            "positions": [
+              {
+                "begin_alpha": 0.5,
+                "begin_tao": 0.5,
+                "end_alpha": 0.5,
+                "end_tao": 0.5,
+                "hotkey": "example",
+                "market_tao": 0.5,
+                "net_flow_tao": 0.5,
+                "netuid": 7,
+                "own_hotkey": false,
+                "rewards_alpha": 0.5,
+                "rewards_tao": 0.5,
+                "swap_fees_tao": 0.5,
+                "unattributed_tao": 0.5
+              }
+            ],
+            "reason": "store_unavailable",
+            "reconciliation": {
+              "auto_staked_tao": 0.5,
+              "begin_tao": 0.5,
+              "deposits_tao": 0.5,
+              "end_tao": 0.5,
+              "market_tao": 0.5,
+              "other_credits_tao": 0.5,
+              "own_hotkey_tao": 0.5,
+              "pool_growth_tao": 0.5,
+              "protocol_payments_tao": 0.5,
+              "removed_subnets_tao": 0.5,
+              "residual_share": 0.5,
+              "residual_tao": 0.5,
+              "root_claims_tao": 0.5,
+              "stake_received_tao": 0.5,
+              "stake_sent_tao": 0.5,
+              "swap_fees_tao": 0.5,
+              "transaction_fees_tao": 0.5,
+              "withdrawals_tao": 0.5
+            },
+            "reward_count": 1,
+            "rewards": [
+              {
+                "alpha": 0.5,
+                "from_block": 5000000,
+                "hotkey": "example",
+                "kind": "pool_growth",
+                "netuid": 7,
+                "tao": 0.5,
+                "to": "2026-06-01T00:00:00.000Z",
+                "to_block": 5000000
+              }
+            ],
+            "schema_version": 1,
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+            "status": "measured",
+            "transaction_count": 1,
+            "transactions": [
+              {
+                "alpha": 0.5,
+                "at": "2026-06-01T00:00:00.000Z",
+                "block": 5000000,
+                "counterparty": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy",
+                "event_index": 1,
+                "extrinsic_index": 1,
+                "hotkey": "example",
+                "kind": "deposit",
+                "netuid": 7,
+                "source_url": "https://api.metagraph.sh/example",
+                "tao": 0.5
+              }
+            ],
+            "window": "30d"
           },
           "meta": {
             "artifact_path": "example",
@@ -2920,6 +3214,14 @@
                 }
               ]
             },
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
+            "registrations": [
+              {
+                "ended_at_block": 5000000,
+                "registered_at_block": 5000000
+              }
+            ],
             "schema_version": 1
           },
           "meta": {
@@ -2976,6 +3278,8 @@
               "alpha_per_share": 0.5,
               "shares": "1187500000000.5"
             },
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
             "schema_version": 1
           },
           "meta": {
@@ -12333,6 +12637,8 @@
                 "shares": "1187500000000.5"
               }
             ],
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
             "schema_version": 1,
             "subnet_alpha": "1250000000000"
           },
@@ -14465,6 +14771,8 @@
             "netuid": 7,
             "observed_block": 5000000,
             "positions_captured_at": "2026-06-01T00:00:00.000Z",
+            "registered_at_block": 5000000,
+            "registration_ended_at_block": 5000000,
             "schema_version": 1,
             "total_alpha": 0.5
           },
@@ -15014,6 +15322,72 @@
               {}
             ],
             "netuid": 7,
+            "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "SubnetLendingArtifactResponse": {
+        "value": {
+          "data": {
+            "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
+            "market": {
+              "dissolving": false,
+              "longs": {
+                "apr_floor_bps": 1,
+                "buy_longs_enabled": false,
+                "enabled": true,
+                "lifted_tao_rao": "1250000000000",
+                "rate_bps": 1,
+                "rate_cap_bps": 1,
+                "room_rao": "1250000000000",
+                "staker_yield_bps": 1
+              },
+              "pool_alpha_rao": "1250000000000",
+              "pool_tao_rao": "1250000000000",
+              "shorts": {
+                "base_rate_bps": 1,
+                "enabled": true,
+                "open_interest_limit_rao": "1250000000000",
+                "open_interest_rao": "1250000000000",
+                "rate_bps": 1,
+                "rate_cap_bps": 1,
+                "room_rao": "1250000000000",
+                "staker_yield_bps": 1
+              }
+            },
+            "netuid": 7,
+            "queried_at": "2026-06-01T00:00:00.000Z",
             "schema_version": 1
           },
           "meta": {
@@ -23223,6 +23597,90 @@
         ],
         "type": "object"
       },
+      "AccountLendingRatesArtifact": {
+        "additionalProperties": false,
+        "description": "One account's open Lending positions at the finalized head with the yearly rate each accrues at, from LendingRuntimeApi (runtime 508+). Empty lists with the block set mean no open position. Mainnet only.",
+        "properties": {
+          "block_hash": {
+            "description": "That block's hash; null with block_number.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null."
+          },
+          "buy_longs": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/LendingLongRate" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lifted TAO buys alpha that is locked with the holder's collateral."
+          },
+          "longs": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/LendingLongRate" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The holder receives the lifted TAO."
+          },
+          "queried_at": {
+            "description": "When the chain was asked (ISO 8601).",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          },
+          "shorts": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/LendingShortRate" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ss58": {
+            "description": "The account asked about.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ss58",
+          "block_number",
+          "block_hash",
+          "queried_at",
+          "shorts",
+          "longs",
+          "buy_longs"
+        ],
+        "type": "object"
+      },
       "AccountLocksArtifact": {
         "additionalProperties": false,
         "description": "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
@@ -23568,6 +24026,977 @@
           "schema_version",
           "account",
           "field_sources"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceArtifact": {
+        "additionalProperties": false,
+        "description": "How and why one account's value changed, reconciled from beginning to ending value with the unexplained residual shown.",
+        "properties": {
+          "begin": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformancePoint" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "benchmark": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceBenchmark" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceCoverage" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delegated_by_others": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceDelegated" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformancePoint" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exit_estimate": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceExit" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gains": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceGains" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "description": "Marks at UTC day closes and the newest block, oldest first.",
+            "items": { "$ref": "#/components/schemas/AccountPerformancePoint" },
+            "type": "array"
+          },
+          "position_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "positions": {
+            "items": { "$ref": "#/components/schemas/AccountPerformancePosition" },
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "store_unavailable",
+                  "read_failed",
+                  "busy",
+                  "history_incomplete",
+                  "too_many_positions",
+                  "too_many_events",
+                  "no_valued_marks"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why nothing could be measured; null when measured."
+          },
+          "reconciliation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceReconciliation" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reward_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rewards": {
+            "description": "Newest first, at most 1,000.",
+            "items": { "$ref": "#/components/schemas/AccountPerformanceReward" },
+            "type": "array"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "ss58": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "measured",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "transaction_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every movement in the measured range, listed or not."
+          },
+          "transactions": {
+            "description": "Newest first, at most 1,000.",
+            "items": { "$ref": "#/components/schemas/AccountPerformanceTransaction" },
+            "type": "array"
+          },
+          "window": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ss58",
+          "window",
+          "status",
+          "reason",
+          "coverage",
+          "begin",
+          "end",
+          "reconciliation",
+          "benchmark",
+          "gains",
+          "exit_estimate",
+          "delegated_by_others",
+          "points",
+          "position_count",
+          "positions",
+          "transaction_count",
+          "transactions",
+          "reward_count",
+          "rewards"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceBenchmark": {
+        "additionalProperties": false,
+        "description": "The account against holding TAO over the same range.",
+        "properties": {
+          "difference_tao": {
+            "description": "Ending value less held_tao.",
+            "type": "number"
+          },
+          "difference_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "held_tao": {
+            "description": "Beginning value held as TAO, plus the same external TAO and stake flows.",
+            "type": "number"
+          },
+          "held_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "time_weighted_return": {
+            "description": "TAO return chained across marks with external flows removed at each mark. Null when a mark held nothing.",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "held_tao",
+          "difference_tao",
+          "held_usd",
+          "difference_usd",
+          "time_weighted_return"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceCoverage": {
+        "additionalProperties": false,
+        "description": "The measured range and what it rests on.",
+        "properties": {
+          "event_count": {
+            "description": "Account events read.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "events_through_block": {
+            "description": "The account's events are complete through this block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "from_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "oldest_pool_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest stake-pool observation the ending value rests on. Null when the account holds no stake."
+          },
+          "requested_from": {
+            "description": "Where the requested window starts.",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "stake_history_from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block whose stake shares are held. No earlier mark is measured."
+          },
+          "to": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "to_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when the measured range starts after the requested one, because an earlier mark is not held or could not be valued.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requested_from",
+          "from_block",
+          "from",
+          "to_block",
+          "to",
+          "truncated",
+          "stake_history_from_block",
+          "events_through_block",
+          "oldest_pool_block",
+          "event_count"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceDelegated": {
+        "additionalProperties": false,
+        "description": "Stake delegated by others. It is not the account's and is in no other figure here.",
+        "properties": {
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delegated_tao": {
+            "description": "Stake other accounts hold with those hotkeys, at the daily pool price. Null when a pool has no price.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hotkey_count": {
+            "description": "Hotkeys counted: this address and those it owns.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hotkey_count",
+          "delegated_tao",
+          "captured_at"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceExit": {
+        "additionalProperties": false,
+        "description": "What selling now might return, apart from the historical marks.",
+        "properties": {
+          "basis": {
+            "const": "constant_product_pool",
+            "description": "One sale a subnet against the pool's newest reserves, after its fee. An estimate, not a quote.",
+            "type": "string"
+          },
+          "pools_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest pool reading used; null without alpha."
+          },
+          "price_impact_tao": {
+            "description": "value_tao less the ending value at historical marks.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_tao": {
+            "description": "TAO balance, root stake and every alpha holding sold into its pool now. Null when a pool cannot fill its sale.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "value_tao",
+          "value_usd",
+          "price_impact_tao",
+          "pools_observed_at",
+          "basis"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceGain": {
+        "additionalProperties": false,
+        "description": "Gains on one subnet's purchased alpha, first in, first out.",
+        "properties": {
+          "cost_tao": {
+            "description": "TAO paid for the purchased alpha still held.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "purchased_alpha": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "realized_tao": {
+            "description": "Proceeds less cost of purchased alpha sold in the measured range.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "enum": [
+                  "root_is_tao",
+                  "history_unavailable",
+                  "too_many_stake_events",
+                  "keys_were_swapped",
+                  "received_stake_basis_unknown",
+                  "purchase_amount_unknown",
+                  "history_exceeds_holding"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unpurchased_alpha": {
+            "description": "Alpha held beyond the purchased lots, such as rewards. It has no cost here and is left out of both gains.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unrealized_tao": {
+            "description": "Ending value less cost of the purchased alpha still held.",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "netuid",
+          "realized_tao",
+          "unrealized_tao",
+          "cost_tao",
+          "purchased_alpha",
+          "unpurchased_alpha",
+          "unavailable"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceGains": {
+        "additionalProperties": false,
+        "properties": {
+          "lot_method": {
+            "const": "fifo_purchased_first",
+            "description": "Sales consume purchased lots oldest first, across the account's hotkeys on a subnet. A move within a subnet is not a sale. Alpha sold past the last lot is outside the gain.",
+            "type": "string"
+          },
+          "realized_tao": {
+            "description": "Sum over the subnets, null when any of them is unknown.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "subnets": {
+            "items": { "$ref": "#/components/schemas/AccountPerformanceGain" },
+            "type": "array"
+          },
+          "unrealized_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "lot_method",
+          "realized_tao",
+          "unrealized_tao",
+          "subnets"
+        ],
+        "type": "object"
+      },
+      "AccountPerformancePoint": {
+        "additionalProperties": false,
+        "description": "The account's value and exposure at one historical block.",
+        "properties": {
+          "alpha_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "balance_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hhi": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Herfindahl index of the value across the TAO balance, root and each subnet: 1 is a single holding."
+          },
+          "largest_netuid": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnet holding the most value, root excluded."
+          },
+          "largest_share": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "root_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "subnet_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tao_usd": {
+            "description": "The TAO/USD index at or up to two hours before this block; null without one.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "enum": [
+                  "balance_ahead_of_events",
+                  "pool_observation_missing",
+                  "price_missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What kept this mark from being valued."
+          },
+          "value_tao": {
+            "description": "Free and reserved TAO plus the account's own stake at the pool's spot price in this block.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "block",
+          "at",
+          "value_tao",
+          "tao_usd",
+          "value_usd",
+          "balance_tao",
+          "root_tao",
+          "alpha_tao",
+          "subnet_count",
+          "largest_netuid",
+          "largest_share",
+          "hhi",
+          "unavailable"
+        ],
+        "type": "object"
+      },
+      "AccountPerformancePosition": {
+        "additionalProperties": false,
+        "description": "The account's own stake with one validator on one subnet. Stake others delegated to that validator is never included.",
+        "properties": {
+          "begin_alpha": {
+            "type": "number"
+          },
+          "begin_tao": {
+            "type": "number"
+          },
+          "end_alpha": {
+            "type": "number"
+          },
+          "end_tao": {
+            "type": "number"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "market_tao": {
+            "type": "number"
+          },
+          "net_flow_tao": {
+            "description": "Stake added less removed, moves included, at execution value.",
+            "type": "number"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "own_hotkey": {
+            "description": "Whether this account owns the hotkey now.",
+            "type": "boolean"
+          },
+          "rewards_alpha": {
+            "type": "number"
+          },
+          "rewards_tao": {
+            "type": "number"
+          },
+          "swap_fees_tao": {
+            "type": "number"
+          },
+          "unattributed_tao": {
+            "description": "Change no pool growth, claim or stake event explains, including emission auto-staked to this hotkey.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "netuid",
+          "hotkey",
+          "own_hotkey",
+          "begin_alpha",
+          "begin_tao",
+          "end_alpha",
+          "end_tao",
+          "net_flow_tao",
+          "rewards_alpha",
+          "rewards_tao",
+          "market_tao",
+          "swap_fees_tao",
+          "unattributed_tao"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceReconciliation": {
+        "additionalProperties": false,
+        "description": "Beginning value plus every signed component, residual included, equals ending value.",
+        "properties": {
+          "auto_staked_tao": {
+            "description": "Miner emission staked to other hotkeys, bounded by the AutoStakeAdded events.",
+            "type": "number"
+          },
+          "begin_tao": {
+            "type": "number"
+          },
+          "deposits_tao": {
+            "description": "TAO received from other accounts.",
+            "type": "number"
+          },
+          "end_tao": {
+            "type": "number"
+          },
+          "market_tao": {
+            "description": "Price change on stake held, and on stake traded from its execution price.",
+            "type": "number"
+          },
+          "other_credits_tao": {
+            "description": "TAO credited without a transfer, such as the fees a block author collects.",
+            "type": "number"
+          },
+          "own_hotkey_tao": {
+            "description": "Alpha credited to hotkeys this account owns beyond pool growth and recorded stake events: miner incentive, validator take or owner cut. Measured by difference, since the chain credits it without a stake event.",
+            "type": "number"
+          },
+          "pool_growth_tao": {
+            "description": "Rewards from staking: growth in alpha per share of the pools the account held.",
+            "type": "number"
+          },
+          "protocol_payments_tao": {
+            "description": "TAO exchanged with subnet accounts without a stake event, such as a registration or a removed subnet's refund.",
+            "type": "number"
+          },
+          "removed_subnets_tao": {
+            "description": "Stake lost with a subnet that was deregistered between two marks, negative, at its last mark.",
+            "type": "number"
+          },
+          "residual_share": {
+            "description": "Absolute residual over the larger of the beginning and ending value; null when both are 0.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "residual_tao": {
+            "description": "Ending value less everything above: what the records do not explain.",
+            "type": "number"
+          },
+          "root_claims_tao": {
+            "description": "Root rewards claimed into root stake.",
+            "type": "number"
+          },
+          "stake_received_tao": {
+            "description": "Stake another account transferred in, at the TAO value the chain recorded.",
+            "type": "number"
+          },
+          "stake_sent_tao": {
+            "description": "Stake transferred to another account, negative, at the chain's recorded value.",
+            "type": "number"
+          },
+          "swap_fees_tao": {
+            "description": "Pool fees paid on swaps, negative.",
+            "type": "number"
+          },
+          "transaction_fees_tao": {
+            "description": "Withdrawn less returned TAO in the account's transactions, negative. Transaction fees, and any charge the chain takes the same way.",
+            "type": "number"
+          },
+          "withdrawals_tao": {
+            "description": "TAO sent to other accounts, negative.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "begin_tao",
+          "deposits_tao",
+          "withdrawals_tao",
+          "stake_received_tao",
+          "stake_sent_tao",
+          "pool_growth_tao",
+          "root_claims_tao",
+          "own_hotkey_tao",
+          "auto_staked_tao",
+          "market_tao",
+          "swap_fees_tao",
+          "transaction_fees_tao",
+          "other_credits_tao",
+          "protocol_payments_tao",
+          "removed_subnets_tao",
+          "residual_tao",
+          "end_tao",
+          "residual_share"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceReward": {
+        "additionalProperties": false,
+        "description": "One reward measured between two consecutive marks.",
+        "properties": {
+          "alpha": {
+            "type": "number"
+          },
+          "from_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pool_growth",
+              "root_claim",
+              "own_hotkey"
+            ],
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tao": {
+            "description": "At the spot price in to_block.",
+            "type": "number"
+          },
+          "to": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "to_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_block",
+          "to_block",
+          "to",
+          "kind",
+          "netuid",
+          "hotkey",
+          "alpha",
+          "tao"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceTransaction": {
+        "additionalProperties": false,
+        "description": "One recorded movement of the account's TAO or stake.",
+        "properties": {
+          "alpha": {
+            "description": "Signed change in stake, in alpha.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "counterparty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_index": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "extrinsic_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hotkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "deposit",
+              "withdrawal",
+              "buy",
+              "sell",
+              "move_in",
+              "move_out",
+              "stake_received",
+              "stake_sent",
+              "root_claim",
+              "protocol_payment",
+              "fee",
+              "credit"
+            ],
+            "type": "string"
+          },
+          "netuid": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "tao": {
+            "description": "Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "block",
+          "event_index",
+          "extrinsic_index",
+          "at",
+          "kind",
+          "netuid",
+          "hotkey",
+          "counterparty",
+          "tao",
+          "alpha",
+          "source_url"
         ],
         "type": "object"
       },
@@ -27811,7 +29240,7 @@
       },
       "AlphaPoolHistoryArtifact": {
         "additionalProperties": false,
-        "description": "All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
+        "description": "The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
         "properties": {
           "captured_at": {
             "type": [
@@ -27867,7 +29296,7 @@
                 "type": "null"
               }
             ],
-            "description": "Latest stored observation block for this subnet across all pages."
+            "description": "Latest stored observation block for this registration across all pages."
           },
           "next_before": {
             "anyOf": [
@@ -27906,7 +29335,7 @@
                 "type": "null"
               }
             ],
-            "description": "Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage."
+            "description": "Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage."
           },
           "performance": {
             "anyOf": [
@@ -27916,6 +29345,37 @@
               }
             ],
             "description": "Null unless requested and available."
+          },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
+          "registrations": {
+            "description": "Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history.",
+            "items": { "$ref": "#/components/schemas/SubnetRegistration" },
+            "type": "array"
           },
           "schema_version": {
             "maximum": 9007199254740991,
@@ -27928,6 +29388,9 @@
           "netuid",
           "hotkey",
           "limit",
+          "registered_at_block",
+          "registration_ended_at_block",
+          "registrations",
           "observed_block",
           "oldest_block",
           "newest_block",
@@ -28108,6 +29571,32 @@
             ],
             "description": "The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families."
           },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
           "schema_version": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -28120,6 +29609,8 @@
           "hotkey",
           "observed_block",
           "captured_at",
+          "registered_at_block",
+          "registration_ended_at_block",
           "pool",
           "holder_count",
           "holders"
@@ -51532,6 +53023,95 @@
         ],
         "type": "object"
       },
+      "LendingLongRate": {
+        "additionalProperties": false,
+        "description": "One open long or buy long and the rate it accrues at.",
+        "properties": {
+          "charge_by_block": {
+            "description": "Last block of the next interest charge window, not the scheduled charge block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "collateral_alpha_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "ends_by_block": {
+            "description": "Last block of the end window under the duration in force.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ends_from_block": {
+            "description": "First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hotkey": {
+            "description": "Hotkey where the collateral was staked.",
+            "type": "string"
+          },
+          "lifted_alpha_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "lifted_tao_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "opened_at_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rate_bps": {
+            "description": "The yearly rate this position accrues at now.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sale_value_tao_rao": {
+            "description": "What the pool would pay for the collateral now.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "subnet_rate_bps": {
+            "anyOf": [
+              {
+                "description": "The subnet rate the position starts from, at the same block. Null when it could not be read, and for positions past the account's first 32 subnets.",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "netuid",
+          "opened_at_block",
+          "charge_by_block",
+          "hotkey",
+          "collateral_alpha_rao",
+          "lifted_tao_rao",
+          "lifted_alpha_rao",
+          "rate_bps",
+          "subnet_rate_bps",
+          "ends_from_block",
+          "ends_by_block",
+          "sale_value_tao_rao"
+        ],
+        "type": "object"
+      },
       "LendingShortPosition": {
         "additionalProperties": false,
         "properties": {
@@ -51600,6 +53180,125 @@
           "collateral_tao_rao",
           "lifted_tao_rao",
           "interest_base_tao_rao"
+        ],
+        "type": "object"
+      },
+      "LendingShortRate": {
+        "additionalProperties": false,
+        "description": "One open short and the rate it accrues at.",
+        "properties": {
+          "charge_by_block": {
+            "description": "Last block of the next interest charge window, not the scheduled charge block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "collateral_tao_rao": {
+            "description": "Includes root stake securing this short. Do not add the same amount again from short_root_collateral.",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "debt_value_tao_rao": {
+            "description": "What the owed alpha is worth at spot, in rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "ends_by_block": {
+            "description": "Last block of the end window under the duration in force.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ends_from_block": {
+            "description": "First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "funding": {
+            "description": "Funding method at open.",
+            "enum": [
+              "lift",
+              "mint"
+            ],
+            "type": "string"
+          },
+          "interest_base_tao_rao": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]{0,19})$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null."
+          },
+          "interest_due_tao_rao": {
+            "description": "Interest charged that the collateral could not pay, in rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "lifted_tao_rao": {
+            "description": "TAO reserved for return to the pool. Zero for minted shorts.",
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "opened_at_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "owed_alpha_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "proceeds_tao_rao": {
+            "pattern": "^(0|[1-9][0-9]{0,19})$",
+            "type": "string"
+          },
+          "rate_bps": {
+            "description": "The yearly rate this position accrues at now.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subnet_rate_bps": {
+            "anyOf": [
+              {
+                "description": "The subnet rate the position starts from, at the same block. Null when it could not be read, and for positions past the account's first 32 subnets.",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "netuid",
+          "opened_at_block",
+          "charge_by_block",
+          "funding",
+          "owed_alpha_rao",
+          "proceeds_tao_rao",
+          "collateral_tao_rao",
+          "lifted_tao_rao",
+          "interest_base_tao_rao",
+          "rate_bps",
+          "subnet_rate_bps",
+          "ends_from_block",
+          "ends_by_block",
+          "debt_value_tao_rao",
+          "interest_due_tao_rao"
         ],
         "type": "object"
       },
@@ -60734,6 +62433,32 @@
             "items": { "$ref": "#/components/schemas/SubnetAlphaPool" },
             "type": "array"
           },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
           "schema_version": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -60758,6 +62483,8 @@
           "observed_block",
           "epoch_block",
           "captured_at",
+          "registered_at_block",
+          "registration_ended_at_block",
           "pool_count",
           "subnet_alpha",
           "pools"
@@ -66917,6 +68644,32 @@
             ],
             "description": "The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured."
           },
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it."
+          },
+          "registration_ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active."
+          },
           "schema_version": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -66942,6 +68695,8 @@
           "total_alpha",
           "concentration",
           "observed_block",
+          "registered_at_block",
+          "registration_ended_at_block",
           "captured_at",
           "positions_captured_at",
           "holders"
@@ -69054,6 +70809,93 @@
         ],
         "type": "object"
       },
+      "SubnetLendingArtifact": {
+        "additionalProperties": false,
+        "description": "What borrowing costs on one subnet at the finalized head, from LendingRuntimeApi (runtime 508+). Rates are yearly, in basis points. Mainnet only.",
+        "properties": {
+          "block_hash": {
+            "description": "That block's hash; null with block_number.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null."
+          },
+          "market": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/SubnetLendingMarket" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null with the block set means the subnet does not exist."
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queried_at": {
+            "description": "When the chain was asked (ISO 8601).",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "block_number",
+          "block_hash",
+          "queried_at",
+          "market"
+        ],
+        "type": "object"
+      },
+      "SubnetLendingMarket": {
+        "additionalProperties": false,
+        "description": "One subnet's Lending market.",
+        "properties": {
+          "dissolving": {
+            "description": "Whether the subnet is being dissolved. Its positions settle.",
+            "type": "boolean"
+          },
+          "longs": { "$ref": "#/components/schemas/SubnetLongMarket" },
+          "pool_alpha_rao": {
+            "description": "The pool's alpha, in raw units.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "pool_tao_rao": {
+            "description": "The pool's TAO, in rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "shorts": { "$ref": "#/components/schemas/SubnetShortMarket" }
+        },
+        "required": [
+          "dissolving",
+          "pool_tao_rao",
+          "pool_alpha_rao",
+          "shorts",
+          "longs"
+        ],
+        "type": "object"
+      },
       "SubnetLifecycleArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -69313,6 +71155,65 @@
           "order_count",
           "captured_at",
           "orders"
+        ],
+        "type": "object"
+      },
+      "SubnetLongMarket": {
+        "additionalProperties": false,
+        "description": "What longs and buy longs cost on one subnet.",
+        "properties": {
+          "apr_floor_bps": {
+            "description": "The configured APR floor.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "buy_longs_enabled": {
+            "description": "Whether buy longs may open on Finney.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Whether longs may open on Finney.",
+            "type": "boolean"
+          },
+          "lifted_tao_rao": {
+            "description": "TAO lifted by open longs and buy longs, in rao.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "rate_bps": {
+            "description": "The subnet rate: the greater of the floor and the staker yield, up to the cap. Utilization does not change it. A position whose collateral would sell for less than its lifted TAO pays more.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rate_cap_bps": {
+            "description": "The most any long or buy long pays.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "room_rao": {
+            "description": "The most TAO in rao one more long can lift.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "staker_yield_bps": {
+            "description": "The long yield multiplier times the subnet's root proportion.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "buy_longs_enabled",
+          "apr_floor_bps",
+          "staker_yield_bps",
+          "rate_bps",
+          "rate_cap_bps",
+          "lifted_tao_rao",
+          "room_rao"
         ],
         "type": "object"
       },
@@ -73877,6 +75778,35 @@
         ],
         "type": "object"
       },
+      "SubnetRegistration": {
+        "additionalProperties": false,
+        "description": "One registration of a netuid.",
+        "properties": {
+          "ended_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block it was seen gone at. Null while it is active."
+          },
+          "registered_at_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "registered_at_block",
+          "ended_at_block"
+        ],
+        "type": "object"
+      },
       "SubnetRegistrationsArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -74666,6 +76596,80 @@
           "distinct_servers",
           "announcements",
           "announcements_per_server"
+        ],
+        "type": "object"
+      },
+      "SubnetShortMarket": {
+        "additionalProperties": false,
+        "description": "What shorts cost on one subnet.",
+        "properties": {
+          "base_rate_bps": {
+            "description": "The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Whether shorts may open on Finney.",
+            "type": "boolean"
+          },
+          "open_interest_limit_rao": {
+            "anyOf": [
+              {
+                "description": "The pool share shorts may use, in rao of TAO, at the lesser of the pool's TAO at the start of the block and now. Null with open_interest_rao.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open_interest_rao": {
+            "anyOf": [
+              {
+                "description": "TAO in rao counted against the limit: the open shorts' interest bases and lifted TAO, and shorts closed in this block. Null when this decomposition does not reproduce rate_bps.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate_bps": {
+            "description": "The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rate_cap_bps": {
+            "description": "The most any short pays.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "room_rao": {
+            "description": "The largest principal in rao one more short can add. It also leaves room for short covers that are still maturing.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "staker_yield_bps": {
+            "description": "The measured yearly staker yield, or the short yield multiplier times the root proportion until a yield is measured.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "staker_yield_bps",
+          "base_rate_bps",
+          "rate_bps",
+          "rate_cap_bps",
+          "open_interest_rao",
+          "open_interest_limit_rao",
+          "room_rao"
         ],
         "type": "object"
       },
@@ -75846,6 +77850,13 @@
                   ],
                   "description": "What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity."
                 },
+                "declared_matches_observed": {
+                  "description": "For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "declared_share": {
                   "description": "The declared allocation as a FRACTION (0..1), never a percentage. Null when the reading found nothing or has not been reviewed.",
                   "type": [
@@ -75934,10 +77945,12 @@
                       "type": "array"
                     },
                     "recipient_alpha_raw": {
+                      "description": "Every recipient's, summed.",
                       "pattern": "^(0|[1-9][0-9]{0,28})$",
                       "type": "string"
                     },
                     "recipient_uid": {
+                      "description": "Absent when the policy names several; see `recipients`.",
                       "maximum": 65535,
                       "minimum": 0,
                       "type": "integer"
@@ -75953,13 +77966,81 @@
                     }
                   },
                   "required": [
-                    "recipient_uid",
                     "recipient_alpha_raw",
                     "total_miner_alpha_raw",
                     "share",
                     "epochs"
                   ],
                   "type": "object"
+                },
+                "observed_changes": {
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "The first epoch read at a new level of the recipients' share. Found by sampling finalized epochs, so an earlier brief change can be missed.",
+                    "properties": {
+                      "block_number": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "share": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "block_number",
+                      "share"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "recipients": {
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One recipient the source names, matched on chain by hotkey, with its part of the miner incentive in the listed epochs.",
+                    "properties": {
+                      "alpha_raw": {
+                        "pattern": "^(0|[1-9][0-9]{0,28})$",
+                        "type": "string"
+                      },
+                      "coldkey": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "hotkey": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "share": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "uid": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "uid_registered_at_block": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "uid",
+                      "hotkey",
+                      "coldkey",
+                      "uid_registered_at_block",
+                      "alpha_raw",
+                      "share"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 },
                 "review_state": {
                   "description": "How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share.",
@@ -75970,10 +78051,35 @@
                   ],
                   "type": "string"
                 },
+                "scope_note": {
+                  "description": "When or under which conditions the source says the share applies, where it does not always apply.",
+                  "type": "string"
+                },
+                "source_label": {
+                  "description": "What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it.",
+                  "type": "string"
+                },
                 "treasury_address": {
                   "type": [
                     "string",
                     "null"
+                  ]
+                },
+                "unsupported_reason": {
+                  "anyOf": [
+                    {
+                      "description": "Why the source that was read cannot support a share, which stays unknown. `no-fixed-share`: it routes only what no work earned, or a remainder, and sets no share of all miner weight. `recipient-not-pinned`: its recipient is named only somewhere that can change without a commit. `earlier-registration`: it describes a previous registration of the netuid. `mutable-condition`: it applies only while a setting outside the repository is on. None of these says whether the subnet has a treasury.",
+                      "enum": [
+                        "no-fixed-share",
+                        "recipient-not-pinned",
+                        "earlier-registration",
+                        "mutable-condition"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "weight_policy": {
@@ -75993,6 +78099,7 @@
                       "type": "string"
                     },
                     "recipient_uid": {
+                      "description": "Absent when the policy names several; see `recipients`.",
                       "maximum": 65535,
                       "minimum": 0,
                       "type": "integer"
@@ -76002,7 +78109,6 @@
                     }
                   },
                   "required": [
-                    "recipient_uid",
                     "fallback_share",
                     "unallocated_weight_returns_to_treasury",
                     "policy_path",
@@ -90456,6 +92562,95 @@
         ]
       }
     },
+    "/api/v1/accounts/{ss58}/lending": {
+      "get": {
+        "description": "One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Returns 400 on an invalid ss58.",
+        "operationId": "accountLending",
+        "parameters": [
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountLendingRatesArtifactResponse": { "$ref": "#/components/examples/AccountLendingRatesArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/AccountLendingRatesArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one account's Lending positions and rates",
+        "tags": [
+          "accounts"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/accounts/{ss58}/locks": {
       "get": {
         "description": "One account's conviction locks, Lending collateral and open positions. lock_count counts conviction locks only. lending reports short collateral that remains staked on root, per subnet and per hotkey, plus optional flow clocks. lending_positions lists open shorts, longs and buy longs by subnet. Each reading is independently nullable. Empty arrays in a completed observation mean no matching entries.",
@@ -90722,6 +92917,163 @@
           "mainnet",
           "test",
           "testnet"
+        ]
+      }
+    },
+    "/api/v1/accounts/{ss58}/performance": {
+      "get": {
+        "description": "How and why one account's value changed over a window, from public chain records. Values the TAO balance and the account's own stake at the pool's spot price at each UTC day close and the newest block, then reconciles beginning to ending value with deposits, withdrawals, stake transfers, rewards, price change and fees. residual_tao is what the records do not explain. Includes a holding-TAO comparison, concentration over time, first-in first-out gains where the cost is known, an estimated value if sold now, and movements and rewards for export. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Served live (no static file). Mainnet only. Choose a window of 7d, 30d (default) or 90d.",
+        "operationId": "accountPerformance",
+        "parameters": [
+          {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "30d",
+              "enum": [
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountPerformanceArtifactResponse": { "$ref": "#/components/examples/AccountPerformanceArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/AccountPerformanceArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "payment-response": { "$ref": "#/components/headers/X402PaymentResponse" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/X402PaymentRequired" }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": { "$ref": "#/components/headers/X402PaymentRequired" }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": { "$ref": "#/components/headers/X402RetryAfter" }
+            }
+          }
+        },
+        "summary": "Read how one account's value changed",
+        "tags": [
+          "accounts",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
         ]
       }
     },
@@ -114562,7 +116914,7 @@
     },
     "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": {
       "get": {
-        "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
+        "description": "Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first. A reused netuid answers for its newest registration; registrations lists the earlier ones, and registration=<registered_at_block> reads one. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
         "operationId": "alphaPoolHistory",
         "parameters": [
           {
@@ -114599,6 +116951,17 @@
             "description": "Exclusive observation block. Pass next_before for the next older page.",
             "in": "query",
             "name": "before",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "registered_at_block of the registration to read, from the answer's registrations. Defaults to the netuid's newest one.",
+            "in": "query",
+            "name": "registration",
             "required": false,
             "schema": {
               "maximum": 2147483647,
@@ -119630,6 +121993,97 @@
         "summary": "List one subnet's lease events",
         "tags": [
           "subnets"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/lending": {
+      "get": {
+        "description": "One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null.",
+        "operationId": "subnetLending",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetLendingArtifactResponse": { "$ref": "#/components/examples/SubnetLendingArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/SubnetLendingArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one subnet's borrowing rates, live",
+        "tags": [
+          "subnets",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

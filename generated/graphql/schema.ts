@@ -336,9 +336,9 @@ type Query {
   alpha_pool_holders(netuid: Int!, hotkey: String!): AlphaPoolHolders!
 
   """
-  All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
+  All recorded epochs of one subnet registration for one hotkey, newest first, the newest registration unless registration names an earlier one from registrations. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
   """
-  alpha_pool_history(netuid: Int!, hotkey: String!, include_performance: Boolean, before: Int, limit: Int): AlphaPoolHistory!
+  alpha_pool_history(netuid: Int!, hotkey: String!, include_performance: Boolean, before: Int, registration: Int, limit: Int): AlphaPoolHistory!
 
   """
   One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
@@ -374,6 +374,16 @@ type Query {
   One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: the fund summary and holdings, its trading status and its beta pricing (null with the block set is the runtime's None). GET /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Mirrors GET /api/v1/validators/{hotkey}/basket/live.
   """
   validator_basket_live(hotkey: String!): ValidatorBasketLive!
+
+  """
+  One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/lending.
+  """
+  subnet_lending(netuid: Int!): SubnetLending!
+
+  """
+  One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Mirrors GET /api/v1/accounts/{ss58}/lending.
+  """
+  account_lending(ss58: String!): AccountLendingRates!
 
   """
   One subnet's on-chain service-URL registry (#13164): each hotkey's published service URL (SubtensorModule.Services; events ServiceSet / ServiceRemoved) with the block it was set at and its capture stamp, ordered by hotkey. A subnet the last whole read found no binding for is a measured service_count 0; with no whole read observed this resolves to the schema-stable decline -- an empty services array with service_count NULL, never 0 from absence. Mirrors GET /api/v1/subnets/{netuid}/services.
@@ -1189,6 +1199,11 @@ type Query {
   Recorded UTC balance changes in TAO and exact rao. Pass next_before as before for earlier observations. A carried value retains its original source_day and block. The table start does not certify continuous coverage. Mirrors GET /api/v1/accounts/{ss58}/balance/history.
   """
   account_balance_history(ss58: String!, before: String, window: String): AccountBalanceHistory!
+
+  """
+  How and why one account's value changed over 7d, 30d (default) or 90d, reconciled from beginning to ending value with the unexplained residual shown. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Mirrors GET /api/v1/accounts/{ss58}/performance.
+  """
+  account_performance(ss58: String!, window: String): AccountPerformance!
 
   """
   Earliest indexed Finney evidence, first native TAO funders and recent recipients. Amounts are decimal rao strings. Coverage marks incomplete history. Account links do not establish identity. Mirrors GET /api/v1/accounts/{ss58}/funding.
@@ -4299,6 +4314,16 @@ type SubnetAlphaPools {
   captured_at: String
 
   """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
+
+  """
   Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families.
   """
   pool_count: Int
@@ -4347,6 +4372,16 @@ type AlphaPoolHolders {
   hotkey: String!
   observed_block: Int
   captured_at: String
+
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
 
   """
   The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families.
@@ -4400,7 +4435,7 @@ type AlphaPoolHolder {
 }
 
 """
-All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.
+The recorded epochs of one registration of a subnet for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.
 """
 type AlphaPoolHistory {
   schema_version: Int!
@@ -4408,15 +4443,32 @@ type AlphaPoolHistory {
   hotkey: String!
   limit: Int
 
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
+
+  """
+  Every recorded registration of this netuid, newest first. Pass a registered_at_block as registration to read that subnet's history.
+  """
+  registrations: [SubnetRegistration!]!
+
   """Last completed finalized hotkey alpha pass."""
   observed_block: Int
 
   """
-  Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage.
+  Earliest stored observation block for this registration, including epochs without this hotkey. Storage bounds do not certify continuous coverage.
   """
   oldest_block: Int
 
-  """Latest stored observation block for this subnet across all pages."""
+  """
+  Latest stored observation block for this registration across all pages.
+  """
   newest_block: Int
 
   """
@@ -4433,6 +4485,14 @@ type AlphaPoolHistory {
 
   """Null unless requested and available."""
   performance: PoolPerformance
+}
+
+"""One registration of a netuid."""
+type SubnetRegistration {
+  registered_at_block: Int!
+
+  """First block it was seen gone at. Null while it is active."""
+  ended_at_block: Int
 }
 
 """
@@ -5151,6 +5211,209 @@ type LiveBetaPricing {
 
   """U64F64, exact."""
   display_shares: String!
+}
+
+"""
+What borrowing costs on one subnet at the finalized head, from LendingRuntimeApi (runtime 508+). Rates are yearly, in basis points. Mainnet only.
+"""
+type SubnetLending {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+
+  """Null with the block set means the subnet does not exist."""
+  market: SubnetLendingMarket
+}
+
+"""One subnet's Lending market."""
+type SubnetLendingMarket {
+  """Whether the subnet is being dissolved. Its positions settle."""
+  dissolving: Boolean!
+
+  """The pool's TAO, in rao."""
+  pool_tao_rao: String!
+
+  """The pool's alpha, in raw units."""
+  pool_alpha_rao: String!
+  shorts: SubnetShortMarket!
+  longs: SubnetLongMarket!
+}
+
+"""What shorts cost on one subnet."""
+type SubnetShortMarket {
+  """Whether shorts may open on Finney."""
+  enabled: Boolean!
+
+  """
+  The measured yearly staker yield, or the short yield multiplier times the root proportion until a yield is measured.
+  """
+  staker_yield_bps: Int!
+
+  """
+  The rate of an empty book: the staker yield, up to the cap. Shorts have no APR floor since runtime 508.
+  """
+  base_rate_bps: Int!
+
+  """
+  The subnet rate: base_rate_bps raised toward the cap in proportion to open_interest_rao over open_interest_limit_rao. A position whose alpha debt is worth more than its collateral and proceeds pays more.
+  """
+  rate_bps: Int!
+
+  """The most any short pays."""
+  rate_cap_bps: Int!
+  open_interest_rao: String
+  open_interest_limit_rao: String
+
+  """
+  The largest principal in rao one more short can add. It also leaves room for short covers that are still maturing.
+  """
+  room_rao: String!
+}
+
+"""What longs and buy longs cost on one subnet."""
+type SubnetLongMarket {
+  """Whether longs may open on Finney."""
+  enabled: Boolean!
+
+  """Whether buy longs may open on Finney."""
+  buy_longs_enabled: Boolean!
+
+  """The configured APR floor."""
+  apr_floor_bps: Int!
+
+  """The long yield multiplier times the subnet's root proportion."""
+  staker_yield_bps: Int!
+
+  """
+  The subnet rate: the greater of the floor and the staker yield, up to the cap. Utilization does not change it. A position whose collateral would sell for less than its lifted TAO pays more.
+  """
+  rate_bps: Int!
+
+  """The most any long or buy long pays."""
+  rate_cap_bps: Int!
+
+  """TAO lifted by open longs and buy longs, in rao."""
+  lifted_tao_rao: String!
+
+  """The most TAO in rao one more long can lift."""
+  room_rao: String!
+}
+
+"""
+One account's open Lending positions at the finalized head with the yearly rate each accrues at, from LendingRuntimeApi (runtime 508+). Empty lists with the block set mean no open position. Mainnet only.
+"""
+type AccountLendingRates {
+  schema_version: Int!
+
+  """The account asked about."""
+  ss58: String!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+  shorts: [LendingShortRate!]
+
+  """The holder receives the lifted TAO."""
+  longs: [LendingLongRate!]
+
+  """The lifted TAO buys alpha that is locked with the holder's collateral."""
+  buy_longs: [LendingLongRate!]
+}
+
+"""One open short and the rate it accrues at."""
+type LendingShortRate {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Funding method at open."""
+  funding: String!
+  owed_alpha_rao: String!
+  proceeds_tao_rao: String!
+
+  """
+  Includes root stake securing this short. Do not add the same amount again from short_root_collateral.
+  """
+  collateral_tao_rao: String!
+
+  """TAO reserved for return to the pool. Zero for minted shorts."""
+  lifted_tao_rao: String!
+
+  """
+  Frozen interest base at open. Older shorts use proceeds_tao_rao when this is null.
+  """
+  interest_base_tao_rao: String
+
+  """The yearly rate this position accrues at now."""
+  rate_bps: Int!
+  subnet_rate_bps: Int
+
+  """
+  First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.
+  """
+  ends_from_block: Int!
+
+  """Last block of the end window under the duration in force."""
+  ends_by_block: Int!
+
+  """What the owed alpha is worth at spot, in rao."""
+  debt_value_tao_rao: String!
+
+  """Interest charged that the collateral could not pay, in rao."""
+  interest_due_tao_rao: String!
+}
+
+"""One open long or buy long and the rate it accrues at."""
+type LendingLongRate {
+  netuid: Int!
+  opened_at_block: Int!
+
+  """
+  Last block of the next interest charge window, not the scheduled charge block.
+  """
+  charge_by_block: Int!
+
+  """Hotkey where the collateral was staked."""
+  hotkey: String!
+  collateral_alpha_rao: String!
+  lifted_tao_rao: String!
+  lifted_alpha_rao: String!
+
+  """The yearly rate this position accrues at now."""
+  rate_bps: Int!
+  subnet_rate_bps: Int
+
+  """
+  First block of the end window under the maximum duration in force. The chain ends the position at a random block of that window.
+  """
+  ends_from_block: Int!
+
+  """Last block of the end window under the duration in force."""
+  ends_by_block: Int!
+
+  """What the pool would pay for the collateral now."""
+  sale_value_tao_rao: String!
 }
 
 """
@@ -6279,6 +6542,24 @@ type SubnetTreasuryReading {
   Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
   """
   miner_payouts: TreasuryMinerPayouts
+
+  """
+  What the source itself calls the recipient. It need not be a treasury: this card records where a published policy sends miner weight, under the source's own name for it.
+  """
+  source_label: String
+  recipients: [TreasuryRecipient!]
+
+  """
+  When or under which conditions the source says the share applies, where it does not always apply.
+  """
+  scope_note: String
+  observed_changes: [TreasuryObservedChange!]
+
+  """
+  For this reading alone: the declared share against the recipients' observed share of miner incentive in the listed epochs, within one percentage point. Null unless a reviewer found the two comparable: the same recipients and the same base.
+  """
+  declared_matches_observed: Boolean
+  unsupported_reason: String
 }
 
 """
@@ -6312,7 +6593,8 @@ type SubnetTreasuryEvidence {
 }
 
 type TreasuryWeightPolicy {
-  recipient_uid: Int!
+  """Absent when the policy names several; see \`recipients\`."""
+  recipient_uid: Int
   fallback_share: Float!
   unallocated_weight_returns_to_treasury: Boolean!
   policy_path: String!
@@ -6323,7 +6605,10 @@ type TreasuryWeightPolicy {
 Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
 """
 type TreasuryMinerPayouts {
-  recipient_uid: Int!
+  """Absent when the policy names several; see \`recipients\`."""
+  recipient_uid: Int
+
+  """Every recipient's, summed."""
   recipient_alpha_raw: String!
   total_miner_alpha_raw: String!
   share: Float!
@@ -6334,6 +6619,26 @@ type TreasuryMinerPayoutEpoch {
   block_number: Int!
   block_hash: String!
   event_index: Int!
+}
+
+"""
+One recipient the source names, matched on chain by hotkey, with its part of the miner incentive in the listed epochs.
+"""
+type TreasuryRecipient {
+  uid: Int!
+  hotkey: String!
+  coldkey: String!
+  uid_registered_at_block: Int!
+  alpha_raw: String!
+  share: Float!
+}
+
+"""
+The first epoch read at a new level of the recipients' share. Found by sampling finalized epochs, so an earlier brief change can be missed.
+"""
+type TreasuryObservedChange {
+  block_number: Int!
+  share: Float!
 }
 
 """
@@ -6638,6 +6943,16 @@ type SubnetHolders {
   The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at.
   """
   observed_block: Int
+
+  """
+  Block of the registration this answer is about. A netuid can be reused. Null when no registration is recorded for it.
+  """
+  registered_at_block: Int
+
+  """
+  First block that registration was seen gone at. The subnet no longer exists and these are its last readings. Null while it is active.
+  """
+  registration_ended_at_block: Int
 
   """The time of observed_block, which every row was valued at."""
   captured_at: String
@@ -13879,6 +14194,329 @@ type AccountBalanceHistoryPoint {
   True only on the first point when it is the newest row from before the window, placed at the window's first day; every other point is false.
   """
   carried: Boolean!
+}
+
+"""
+How and why one account's value changed, reconciled from beginning to ending value with the unexplained residual shown.
+"""
+type AccountPerformance {
+  schema_version: Int!
+  ss58: String!
+  window: String!
+  status: String!
+
+  """Why nothing could be measured; null when measured."""
+  reason: String
+  coverage: AccountPerformanceCoverage
+  begin: AccountPerformancePoint
+  end: AccountPerformancePoint
+  reconciliation: AccountPerformanceReconciliation
+  benchmark: AccountPerformanceBenchmark
+  gains: AccountPerformanceGains
+  exit_estimate: AccountPerformanceExit
+  delegated_by_others: AccountPerformanceDelegated
+
+  """Marks at UTC day closes and the newest block, oldest first."""
+  points: [AccountPerformancePoint!]!
+  position_count: Int
+  positions: [AccountPerformancePosition!]!
+
+  """Every movement in the measured range, listed or not."""
+  transaction_count: Int
+
+  """Newest first, at most 1,000."""
+  transactions: [AccountPerformanceTransaction!]!
+  reward_count: Int
+
+  """Newest first, at most 1,000."""
+  rewards: [AccountPerformanceReward!]!
+}
+
+"""The measured range and what it rests on."""
+type AccountPerformanceCoverage {
+  """Where the requested window starts."""
+  requested_from: String!
+  from_block: Int!
+  from: String!
+  to_block: Int!
+  to: String!
+
+  """
+  True when the measured range starts after the requested one, because an earlier mark is not held or could not be valued.
+  """
+  truncated: Boolean!
+
+  """First block whose stake shares are held. No earlier mark is measured."""
+  stake_history_from_block: Int
+
+  """The account's events are complete through this block."""
+  events_through_block: Int!
+
+  """
+  The oldest stake-pool observation the ending value rests on. Null when the account holds no stake.
+  """
+  oldest_pool_block: Int
+
+  """Account events read."""
+  event_count: Int!
+}
+
+"""The account's value and exposure at one historical block."""
+type AccountPerformancePoint {
+  block: Int!
+  at: String!
+
+  """
+  Free and reserved TAO plus the account's own stake at the pool's spot price in this block.
+  """
+  value_tao: Float
+
+  """
+  The TAO/USD index at or up to two hours before this block; null without one.
+  """
+  tao_usd: Float
+  value_usd: Float
+  balance_tao: Float
+  root_tao: Float
+  alpha_tao: Float
+  subnet_count: Int
+
+  """The subnet holding the most value, root excluded."""
+  largest_netuid: Int
+  largest_share: Float
+
+  """
+  Herfindahl index of the value across the TAO balance, root and each subnet: 1 is a single holding.
+  """
+  hhi: Float
+
+  """What kept this mark from being valued."""
+  unavailable: String
+}
+
+"""
+Beginning value plus every signed component, residual included, equals ending value.
+"""
+type AccountPerformanceReconciliation {
+  begin_tao: Float!
+
+  """TAO received from other accounts."""
+  deposits_tao: Float!
+
+  """TAO sent to other accounts, negative."""
+  withdrawals_tao: Float!
+
+  """
+  Stake another account transferred in, at the TAO value the chain recorded.
+  """
+  stake_received_tao: Float!
+
+  """
+  Stake transferred to another account, negative, at the chain's recorded value.
+  """
+  stake_sent_tao: Float!
+
+  """
+  Rewards from staking: growth in alpha per share of the pools the account held.
+  """
+  pool_growth_tao: Float!
+
+  """Root rewards claimed into root stake."""
+  root_claims_tao: Float!
+
+  """
+  Alpha credited to hotkeys this account owns beyond pool growth and recorded stake events: miner incentive, validator take or owner cut. Measured by difference, since the chain credits it without a stake event.
+  """
+  own_hotkey_tao: Float!
+
+  """
+  Miner emission staked to other hotkeys, bounded by the AutoStakeAdded events.
+  """
+  auto_staked_tao: Float!
+
+  """
+  Price change on stake held, and on stake traded from its execution price.
+  """
+  market_tao: Float!
+
+  """Pool fees paid on swaps, negative."""
+  swap_fees_tao: Float!
+
+  """
+  Withdrawn less returned TAO in the account's transactions, negative. Transaction fees, and any charge the chain takes the same way.
+  """
+  transaction_fees_tao: Float!
+
+  """
+  TAO credited without a transfer, such as the fees a block author collects.
+  """
+  other_credits_tao: Float!
+
+  """
+  TAO exchanged with subnet accounts without a stake event, such as a registration or a removed subnet's refund.
+  """
+  protocol_payments_tao: Float!
+
+  """
+  Stake lost with a subnet that was deregistered between two marks, negative, at its last mark.
+  """
+  removed_subnets_tao: Float!
+
+  """Ending value less everything above: what the records do not explain."""
+  residual_tao: Float!
+  end_tao: Float!
+
+  """
+  Absolute residual over the larger of the beginning and ending value; null when both are 0.
+  """
+  residual_share: Float
+}
+
+"""The account against holding TAO over the same range."""
+type AccountPerformanceBenchmark {
+  """
+  Beginning value held as TAO, plus the same external TAO and stake flows.
+  """
+  held_tao: Float!
+
+  """Ending value less held_tao."""
+  difference_tao: Float!
+  held_usd: Float
+  difference_usd: Float
+
+  """
+  TAO return chained across marks with external flows removed at each mark. Null when a mark held nothing.
+  """
+  time_weighted_return: Float
+}
+
+type AccountPerformanceGains {
+  """
+  Sales consume purchased lots oldest first, across the account's hotkeys on a subnet. A move within a subnet is not a sale. Alpha sold past the last lot is outside the gain.
+  """
+  lot_method: String!
+
+  """Sum over the subnets, null when any of them is unknown."""
+  realized_tao: Float
+  unrealized_tao: Float
+  subnets: [AccountPerformanceGain!]!
+}
+
+"""Gains on one subnet's purchased alpha, first in, first out."""
+type AccountPerformanceGain {
+  netuid: Int!
+
+  """Proceeds less cost of purchased alpha sold in the measured range."""
+  realized_tao: Float
+
+  """Ending value less cost of the purchased alpha still held."""
+  unrealized_tao: Float
+
+  """TAO paid for the purchased alpha still held."""
+  cost_tao: Float
+  purchased_alpha: Float
+
+  """
+  Alpha held beyond the purchased lots, such as rewards. It has no cost here and is left out of both gains.
+  """
+  unpurchased_alpha: Float
+  unavailable: String
+}
+
+"""What selling now might return, apart from the historical marks."""
+type AccountPerformanceExit {
+  """
+  TAO balance, root stake and every alpha holding sold into its pool now. Null when a pool cannot fill its sale.
+  """
+  value_tao: Float
+  value_usd: Float
+
+  """value_tao less the ending value at historical marks."""
+  price_impact_tao: Float
+
+  """The oldest pool reading used; null without alpha."""
+  pools_observed_at: String
+
+  """
+  One sale a subnet against the pool's newest reserves, after its fee. An estimate, not a quote.
+  """
+  basis: String!
+}
+
+"""
+Stake delegated by others. It is not the account's and is in no other figure here.
+"""
+type AccountPerformanceDelegated {
+  """Hotkeys counted: this address and those it owns."""
+  hotkey_count: Int!
+
+  """
+  Stake other accounts hold with those hotkeys, at the daily pool price. Null when a pool has no price.
+  """
+  delegated_tao: Float
+  captured_at: String
+}
+
+"""
+The account's own stake with one validator on one subnet. Stake others delegated to that validator is never included.
+"""
+type AccountPerformancePosition {
+  netuid: Int!
+  hotkey: String!
+
+  """Whether this account owns the hotkey now."""
+  own_hotkey: Boolean!
+  begin_alpha: Float!
+  begin_tao: Float!
+  end_alpha: Float!
+  end_tao: Float!
+
+  """Stake added less removed, moves included, at execution value."""
+  net_flow_tao: Float!
+  rewards_alpha: Float!
+  rewards_tao: Float!
+  market_tao: Float!
+  swap_fees_tao: Float!
+
+  """
+  Change no pool growth, claim or stake event explains, including emission auto-staked to this hotkey.
+  """
+  unattributed_tao: Float!
+}
+
+"""One recorded movement of the account's TAO or stake."""
+type AccountPerformanceTransaction {
+  block: Int!
+  event_index: Int!
+  extrinsic_index: Int
+  at: String!
+  kind: String!
+  netuid: Int
+  hotkey: String
+  counterparty: String
+
+  """
+  Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer.
+  """
+  tao: Float!
+
+  """Signed change in stake, in alpha."""
+  alpha: Float
+  source_url: String!
+}
+
+"""One reward measured between two consecutive marks."""
+type AccountPerformanceReward {
+  from_block: Int!
+  to_block: Int!
+  to: String!
+  kind: String!
+  netuid: Int!
+  hotkey: String!
+  alpha: Float!
+
+  """At the spot price in to_block."""
+  tao: Float!
 }
 
 """
