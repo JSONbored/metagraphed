@@ -945,7 +945,7 @@ describe("createStateInsiderSignalsStore", () => {
       [MINER_A, OWNER].sort(),
     );
     assert.equal(
-      funders.values![3],
+      funders.values![4],
       Math.floor((HEAD - FUNDING_WINDOW_BLOCKS) / 1000),
     );
     assert.match(funders.text, /y\.recipient <> y\.sender/);
