@@ -9597,9 +9597,24 @@ async function dispatchProjectionRoute(
       () => handleBlocksSummary(request, env, url, chain),
     );
   }
+  if (METERED_PROJECTION_ROUTES.has(pathname)) {
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      pathname.slice(pathname.lastIndexOf("/") + 1),
+    );
+    if (limited) return limited;
+  }
   const handler = PROJECTION_ROUTE_HANDLERS[pathname];
   return handler ? handler(request, env, url, ctx, chain) : null;
 }
+
+/** The live reads among them whose answer depends on what the caller names, so
+ * the edge cache alone does not bound them. */
+const METERED_PROJECTION_ROUTES: ReadonlySet<string> = new Set([
+  "/api/v1/chain/delegation-returns",
+]);
 
 /**
  * Path -> handler for the twelve `/chain/*` projection routes.

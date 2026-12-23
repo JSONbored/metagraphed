@@ -125,7 +125,9 @@ export async function readPoolPerformance(
 // pool, subnet and generation passes all completed, then one epoch row per
 // target day. Each row's arrays are read whole, so the work is the number of
 // subnets times the number of days, whatever the chain's age. A re-registered
-// netuid whose first epoch has not been recorded has no row here.
+// netuid whose first epoch has not been recorded has no row here. A hotkey
+// alone reaches only the subnets where somebody holds its shares, so an
+// address without a pool costs one index probe a subnet and reads no epoch.
 const POOLS = `
 WITH tip AS (
   SELECT min(block_number) AS block FROM observations
@@ -140,7 +142,11 @@ WITH tip AS (
     ORDER BY block_number DESC LIMIT 1
   ) e
   WHERE s.netuid > 0 AND e.block_number >= s.registered_at_block
-    AND s.netuid = coalesce(?::integer, s.netuid)
+    AND CASE WHEN ?::integer IS NOT NULL THEN s.netuid = ?
+      WHEN ?::text IS NOT NULL THEN EXISTS (
+        SELECT 1 FROM stake_shares h WHERE h.hotkey = decode(?, 'hex')
+          AND h.netuid = s.netuid AND h.valid_to IS NULL)
+      ELSE true END
 ), permits AS (
   SELECT a.netuid, array_agg(n.hotkey) AS hotkeys
   FROM anchor a
@@ -181,11 +187,14 @@ export async function readDelegationReturns(
 ): Promise<DelegationRead> {
   const rows = await state.query<PoolEpoch>(POOLS, [
     netuid,
+    netuid,
+    hotkey,
+    hotkey,
     hotkey,
     hotkey,
     days,
   ]);
-  // One account's read keeps only the subnets where it holds a pool now.
+  // Shares newer than the last epoch have no pool in it yet.
   const held = new Set(
     rows.filter((r) => r.days_ago === 0 && r.pools).map((r) => r.netuid),
   );

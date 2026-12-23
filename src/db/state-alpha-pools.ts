@@ -28,6 +28,7 @@ import {
   type AlphaPoolsStore,
 } from "../alpha-pools-store.ts";
 import type { DelegationQuery } from "../delegation-returns.ts";
+import { heldRead } from "../held-read.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -163,10 +164,22 @@ type HistoryRow = {
   shares: string | null;
 };
 
+/** Every subnet's validators at a window's ends, the same for every caller. */
+const NETWORK_RETURNS_HELD_MS = 60_000;
+
 export function createStateAlphaPoolsStore(
   state: Query,
   market?: Query,
 ): AlphaPoolsStore {
+  const network = heldRead(
+    (days: string) =>
+      readDelegationReturns(state, market!, {
+        netuid: null,
+        hotkey: null,
+        days: days.split(",").map(Number),
+      }),
+    NETWORK_RETURNS_HELD_MS,
+  );
   return Object.freeze({
     async pools(netuid: number) {
       checkNetuid(netuid);
@@ -289,10 +302,13 @@ export function createStateAlphaPoolsStore(
         const hotkey = query.hotkey === null ? null : hotkeyHex(query.hotkey);
         return {
           hotkey,
-          epochs: await readDelegationReturns(state, market, {
-            ...query,
-            hotkey,
-          }),
+          epochs:
+            query.netuid === null && hotkey === null
+              ? await network(query.days.join(","))
+              : await readDelegationReturns(state, market, {
+                  ...query,
+                  hotkey,
+                }),
         };
       },
     }),

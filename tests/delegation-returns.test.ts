@@ -15,6 +15,7 @@ import {
 import { createStateAlphaPoolsStore } from "../src/db/state-alpha-pools.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
+import { heldRead } from "../src/held-read.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { handleRequest } from "../workers/api.ts";
@@ -349,6 +350,61 @@ test("REST, GraphQL and MCP answer the same comparison and refuse the same input
   assert.match(refused.content[0].text, /window/);
 });
 
+test("a held read is shared, then asked again after its time, a failure or a null", async () => {
+  let clock = 0;
+  const answers: unknown[] = ["a", "b", null, "c", new Error("down"), "d"];
+  let asked = 0;
+  const read = heldRead(
+    async () => {
+      const answer = answers[asked++];
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    10,
+    () => clock,
+  );
+  assert.deepEqual(await Promise.all([read(1), read(1)]), ["a", "a"]);
+  assert.equal(await read(2), "b");
+  clock = 10;
+  assert.equal(await read(1), null);
+  assert.equal(await read(1), "c");
+  assert.equal(await read(1), "c");
+  clock = 20;
+  await assert.rejects(read(1));
+  assert.equal(await read(1), "d");
+  // An answer that outlived its time does not drop the one that replaced it.
+  const slow: ((value: null) => void)[] = [];
+  const late = heldRead(
+    () => new Promise<null>((resolve) => slow.push(resolve)),
+    10,
+    () => clock,
+  );
+  const first = late(1);
+  clock = 40;
+  const second = late(1);
+  slow[0]!(null);
+  await first;
+  assert.equal(late(1), second);
+});
+
+test("REST meters the read before the store is asked", async () => {
+  const queries: DelegationQuery[] = [];
+  const res = await handleRequest(
+    new Request(
+      "https://api.metagraph.sh/api/v1/chain/delegation-returns?netuid=7",
+      { headers: { "cf-connecting-ip": "203.0.113.7" } },
+    ),
+    {
+      ...createLocalArtifactEnv(),
+      ...env(WEEK, queries),
+      DATA_RATE_LIMITER: { limit: async () => ({ success: false }) },
+    } as never,
+    { waitUntil() {}, passThroughOnException() {} } as never,
+  );
+  assert.equal(res.status, 429);
+  assert.deepEqual(queries, []);
+});
+
 test("the store reads whole epochs behind every pass, by registration and permit", async () => {
   const db = new PGlite();
   try {
@@ -421,7 +477,11 @@ test("the store reads whole epochs behind every pass, by registration and permit
     assert.equal(one.epochs[0]!.usd_per_tao, "210");
     assert.equal(one.epochs[1]!.usd_per_tao, null);
 
-    // A hotkey needs no permit. Root and the re-registered 9 have no row.
+    // A hotkey needs no permit. Root and the re-registered 9 have no row, and
+    // without shares anywhere there is no epoch to read.
+    await db.exec(`INSERT INTO stake_shares
+      SELECT decode('${C}', 'hex'), decode('${B}', 'hex'), n, 10, NULL, 5
+      FROM (VALUES (7), (8), (9)) v(n)`);
     const key = await store.returns!({
       netuid: null,
       hotkey: ss58(2),
@@ -445,6 +505,20 @@ test("the store reads whole epochs behind every pass, by registration and permit
     );
     const named = await store.returns!({ netuid: 8, ...absent });
     assert.equal(named.epochs[0]!.pools, null);
+
+    // The network's answer is one read for everyone who asks within a minute.
+    const network = { netuid: null, hotkey: null, days: [0, 1] };
+    const all = await store.returns!(network);
+    assert.deepEqual(
+      all.epochs.map((row) => [row.netuid, row.days_ago]),
+      [
+        [7, 0],
+        [7, 1],
+        [8, 0],
+        [8, 1],
+      ],
+    );
+    assert.equal((await store.returns!(network)).epochs, all.epochs);
 
     // Before every pass has completed once there is nothing to compare at.
     await db.exec("DELETE FROM observations WHERE family = 'subnets'");

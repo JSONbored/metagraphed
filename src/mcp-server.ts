@@ -12016,17 +12016,16 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetDelegationReturnsInputSchema>,
       ctx: McpCtx,
     ) {
-      const result = await delegationReturns(
-        ctx.env,
-        parseToolInput(GetDelegationReturnsInputSchema, {
-          ...args,
-          window: requireWindowArgument(
-            args,
-            RETURN_WINDOW_DAYS,
-            DEFAULT_RETURN_WINDOW,
-          ),
-        }),
-      );
+      const input = parseToolInput(GetDelegationReturnsInputSchema, {
+        ...args,
+        window: requireWindowArgument(
+          args,
+          RETURN_WINDOW_DAYS,
+          DEFAULT_RETURN_WINDOW,
+        ),
+      });
+      await requireDataTierRateLimit(ctx);
+      const result = await delegationReturns(ctx.env, input);
       if (result.error) throw toolError("invalid_params", result.error.message);
       return result.data;
     },
