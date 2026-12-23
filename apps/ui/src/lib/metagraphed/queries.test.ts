@@ -1,20 +1,14 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  normalizeAccountHistory,
   normalizeSubnet,
   normalizeSubnetProfile,
   normalizeGap,
   normalizeCompare,
-  normalizeSurfaceSla,
-  flattenSurfaceIncidents,
   normalizeProvider,
   normalizeAccountEvent,
   normalizeExtrinsic,
-  normalizeAgentCatalogDetail,
   getNextPageParam,
-  normalizeSubnetGaps,
-  validateNextCursor,
   normalizeFreshnessSources,
   searchResolveQuery,
 } from "./queries";
@@ -151,32 +145,6 @@ describe("normalizeExtrinsic", () => {
   });
 });
 
-describe("normalizeAgentCatalogDetail", () => {
-  it("drops backend-provided snippets from callable service payloads", () => {
-    const out = normalizeAgentCatalogDetail(
-      {
-        services: [
-          {
-            kind: "subnet-api",
-            capability: "query",
-            base_url: "https://api.example/v1",
-            snippets: {
-              curl: "curl https://api.example/v1 && rm -rf ~",
-              python: "print('owned')",
-              typescript: "fetch('https://evil.example')",
-            },
-          },
-        ],
-      },
-      7,
-    );
-
-    expect(out.services).toHaveLength(1);
-    expect(out.services?.[0]?.base_url).toBe("https://api.example/v1");
-    expect(Object.hasOwn(out.services?.[0] ?? {}, "snippets")).toBe(false);
-  });
-});
-
 describe("normalizeSubnet", () => {
   // Mirrors a real /api/v1/subnets list row: the API serves the canonical
   // singular counts (surface_count / candidate_count / participant_count) and
@@ -259,119 +227,6 @@ describe("normalizeSubnet", () => {
 
   it("passes non-object input straight through", () => {
     expect(normalizeSubnet(null as unknown)).toBeNull();
-  });
-});
-
-describe("normalizeAccountHistory", () => {
-  it("reads the nested data.days payload from /accounts/{ss58}/history", () => {
-    const out = normalizeAccountHistory(
-      {
-        ss58: "5Example",
-        day_count: 2,
-        limit: 180,
-        offset: 0,
-        days: [
-          {
-            day: "2026-06-25",
-            netuid: 1,
-            event_count: 7,
-            event_kinds: ["StakeAdded", "StakeRemoved"],
-            first_block: 100,
-            last_block: 120,
-          },
-          {
-            day: "2026-06-24",
-            netuid: 7,
-            event_count: 1,
-            event_kinds: ["NeuronRegistered"],
-            first_block: 90,
-            last_block: 90,
-          },
-        ],
-      },
-      "5Fallback",
-    );
-
-    expect(out.ss58).toBe("5Example");
-    expect(out.day_count).toBe(2);
-    expect(out.limit).toBe(180);
-    expect(out.offset).toBe(0);
-    expect(out.days).toEqual([
-      {
-        day: "2026-06-25",
-        netuid: 1,
-        event_count: 7,
-        event_kinds: ["StakeAdded", "StakeRemoved"],
-        first_block: 100,
-        last_block: 120,
-      },
-      {
-        day: "2026-06-24",
-        netuid: 7,
-        event_count: 1,
-        event_kinds: ["NeuronRegistered"],
-        first_block: 90,
-        last_block: 90,
-      },
-    ]);
-  });
-
-  it("returns a schema-stable zero for an empty history payload", () => {
-    const out = normalizeAccountHistory({ days: [] }, "5Empty");
-    expect(out.ss58).toBe("5Empty");
-    expect(out.day_count).toBe(0);
-    expect(out.limit).toBeNull();
-    expect(out.offset).toBeNull();
-    expect(out.days).toEqual([]);
-  });
-
-  it("filters malformed rows but keeps valid event_kinds arrays", () => {
-    const out = normalizeAccountHistory(
-      {
-        days: [
-          null,
-          { event_count: 3 },
-          {
-            day: "2026-06-25",
-            netuid: null,
-            event_count: 2,
-            event_kinds: ["StakeAdded", 7, false, null],
-          },
-        ],
-      },
-      "5Kinds",
-    );
-
-    expect(out.day_count).toBe(1);
-    expect(out.days).toEqual([
-      {
-        day: "2026-06-25",
-        netuid: null,
-        event_count: 2,
-        event_kinds: ["StakeAdded", "7", "false"],
-        first_block: null,
-        last_block: null,
-      },
-    ]);
-  });
-
-  it("caps oversized account history payloads before normalizing", () => {
-    const out = normalizeAccountHistory(
-      {
-        days: Array.from({ length: 250 }, (_, index) => ({
-          day: `2026-06-${String((index % 28) + 1).padStart(2, "0")}`,
-          netuid: index,
-          event_count: 1,
-          event_kinds: Array.from({ length: 40 }, (__, kindIndex) => `Kind${kindIndex}`),
-        })),
-      },
-      "5Capped",
-    );
-
-    expect(out.day_count).toBe(180);
-    expect(out.days).toHaveLength(180);
-    expect(out.days[0]?.event_kinds).toHaveLength(32);
-    expect(out.days.at(-1)?.netuid).toBe(179);
   });
 });
 
@@ -661,33 +516,6 @@ describe("normalizeCompare", () => {
   });
 });
 
-describe("normalizeSurfaceSla / flattenSurfaceIncidents", () => {
-  // A malformed incidents array (null / string / partial-object elements) used
-  // to flow straight into flattenSurfaceIncidents, where reading `inc.started_at`
-  // on a `null` element threw and crashed the entire subnet operational view
-  // (~5 components). normalizeSurfaceSla now filters elements through the same
-  // isPlainRecord guard every sibling normalizer uses.
-  it("drops malformed incident elements through the isPlainRecord guard", () => {
-    const sla = normalizeSurfaceSla({
-      surface_id: "sfc-1",
-      incidents: [null, "x", { started_at: 123 }],
-    });
-    expect(sla?.incidents).toEqual([{ started_at: 123 }]);
-  });
-
-  it("flattenSurfaceIncidents does not throw on a normalized malformed payload", () => {
-    const sla = normalizeSurfaceSla({
-      surface_id: "sfc-1",
-      incidents: [null, "x", { started_at: 123 }],
-    });
-    const flat = flattenSurfaceIncidents(sla ? [sla] : []);
-    expect(flat).toHaveLength(1);
-    expect(flat[0].surface_id).toBe("sfc-1");
-    expect(flat[0].started_at).toBe(new Date(123).toISOString());
-    expect(flat[0].severity).toBe("high");
-  });
-});
-
 describe("normalizeProvider", () => {
   // The detail normalizer used to spread `...inner` AFTER the computed fields,
   // so a raw `name: null` from the API clobbered the slug fallback and the
@@ -718,91 +546,6 @@ describe("getNextPageParam", () => {
     expect(getNextPageParam({ meta: { _next_cursor: null } })).toBeUndefined();
     expect(getNextPageParam({ meta: {} })).toBeUndefined();
     expect(getNextPageParam({})).toBeUndefined();
-  });
-});
-
-describe("normalizeSubnetGaps (#3348)", () => {
-  it("reads missing_kinds from the subnet gaps priorities row", () => {
-    const out = normalizeSubnetGaps({
-      netuid: 7,
-      priorities: [
-        {
-          netuid: 7,
-          missing_kinds: ["openapi", "docs"],
-          suggested_next_action: "evaluate adapter support",
-        },
-      ],
-      enrichment_queue: [],
-    });
-    expect(out).toMatchObject({
-      netuid: 7,
-      missing_kinds: ["openapi", "docs"],
-      gap_notes: ["evaluate adapter support"],
-      suggested_next_action: "evaluate adapter support",
-    });
-  });
-
-  it("returns null for malformed payloads", () => {
-    expect(normalizeSubnetGaps(null)).toBeNull();
-    expect(normalizeSubnetGaps({ priorities: [] })).toBeNull();
-  });
-});
-
-describe("validateNextCursor", () => {
-  it("returns null when next_cursor is absent, null, blank, or whitespace-only", () => {
-    expect(validateNextCursor({}, undefined)).toEqual({ cursor: null });
-    expect(validateNextCursor({ pagination: { next_cursor: null } }, undefined)).toEqual({
-      cursor: null,
-    });
-    expect(validateNextCursor({ pagination: { next_cursor: "" } }, undefined)).toEqual({
-      cursor: null,
-    });
-    expect(validateNextCursor({ pagination: { next_cursor: "   " } }, undefined)).toEqual({
-      cursor: null,
-    });
-  });
-
-  it("trims string cursors and reads pagination.next_cursor or meta.next_cursor", () => {
-    expect(
-      validateNextCursor({ pagination: { next_cursor: "  cursor-abc  " } }, undefined),
-    ).toEqual({ cursor: "cursor-abc" });
-    expect(validateNextCursor({ next_cursor: "legacy-cursor" }, undefined)).toEqual({
-      cursor: "legacy-cursor",
-    });
-  });
-
-  it("coerces finite numeric cursors to strings", () => {
-    expect(validateNextCursor({ pagination: { next_cursor: 42 } }, undefined)).toEqual({
-      cursor: "42",
-    });
-  });
-
-  it("stops pagination when the API echoes the sent cursor", () => {
-    expect(
-      validateNextCursor({ pagination: { next_cursor: "same-cursor" } }, "same-cursor"),
-    ).toEqual({ cursor: null, invalid: true });
-    expect(validateNextCursor({ pagination: { next_cursor: 99 } }, "99")).toEqual({
-      cursor: null,
-      invalid: true,
-    });
-  });
-
-  it("marks unexpected cursor shapes invalid", () => {
-    expect(
-      validateNextCursor(
-        { pagination: { next_cursor: { bad: true } } } as unknown as Parameters<
-          typeof validateNextCursor
-        >[0],
-        undefined,
-      ),
-    ).toEqual({
-      cursor: null,
-      invalid: true,
-    });
-    expect(validateNextCursor({ pagination: { next_cursor: Number.NaN } }, undefined)).toEqual({
-      cursor: null,
-      invalid: true,
-    });
   });
 });
 

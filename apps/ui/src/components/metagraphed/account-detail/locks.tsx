@@ -6,6 +6,7 @@ import { useNearViewport } from "@/hooks/use-near-viewport";
 import { isValidSs58 } from "@/lib/metagraphed/accounts";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { formatAbsoluteTime, formatNumber, joinAmountUnit } from "@/lib/metagraphed/format";
+import { accountLendingQuery } from "@/lib/metagraphed/lending-queries";
 import { accountLocksQuery } from "@/lib/metagraphed/queries";
 import type { ApiSchema } from "@/lib/metagraphed/types";
 import { asRao, parseUnsignedDecimal, raoToTao, u64f64ToNumber } from "@/lib/metagraphed/units";
@@ -267,6 +268,14 @@ export function AccountLocks({ ss58 }: { ss58: string }) {
   const { ref, nearViewport } = useNearViewport<HTMLDivElement>("320px 0px");
   const query = useQuery({ ...accountLocksQuery(ss58), enabled: nearViewport, retry: 0 });
   const card = query.data?.data?.ss58 === ss58 ? query.data.data : undefined;
+  const held = card?.lending_positions;
+  // The rate is asked of the runtime only for an account that has one to pay.
+  const rates = useQuery({
+    ...accountLendingQuery(ss58),
+    enabled:
+      nearViewport && !!(held?.shorts?.length || held?.longs?.length || held?.buy_longs?.length),
+    retry: 0,
+  });
   return (
     <div
       id="account-locks"
@@ -287,7 +296,7 @@ export function AccountLocks({ ss58 }: { ss58: string }) {
       ) : card || !query.isError ? (
         <>
           {query.isError && <p className="mg-section-note">Showing the last recorded response.</p>}
-          <LendingPositions data={card?.lending_positions} />
+          <LendingPositions data={card?.lending_positions} rates={rates.data?.data} />
           <LendingEvidence lending={card?.lending} />
           <ConvictionEvidence card={card} />
         </>

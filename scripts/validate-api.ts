@@ -2094,6 +2094,24 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/1/lending",
+    (body) => {
+      // SN1 exists, so its market is null only on the decline.
+      assert.equal(body.data.netuid, 1);
+      assert.equal(body.data.block_number === null, body.data.market === null);
+    },
+  ],
+  [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/lending",
+    (body) => {
+      assert.equal(
+        body.data.ss58,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+      assert.equal(body.data.block_number === null, body.data.shorts === null);
+    },
+  ],
+  [
     "/api/v1/subnets/64/swap",
     (body) => {
       // #13165: no swap store is bound in this harness, so the one honest

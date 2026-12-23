@@ -22,6 +22,7 @@
     "account-holder-directory",
     "account-identity",
     "account-identity-history",
+    "account-lending",
     "account-locks",
     "account-multisigs",
     "account-parents",

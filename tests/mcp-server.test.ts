@@ -16049,12 +16049,14 @@ describe("MCP account tools (get_account + events + subnets)", () => {
         ],
         ["get_account_baskets", { ss58: SS58 }],
         ["get_validator_basket_live", { hotkey: SS58 }],
+        ["get_subnet_lending", { netuid: 1 }],
+        ["get_account_lending", { ss58: SS58 }],
       ] as const) {
         const res = await callTool(tool, args, { env });
         assert.equal(res.body.result.isError, true, tool);
         assert.match(res.body.result.content[0].text, /rate_limited/, tool);
       }
-      assert.deepEqual(keys, Array(4).fill("runtime-api:mcp:anonymous"));
+      assert.deepEqual(keys, Array(6).fill("runtime-api:mcp:anonymous"));
       assert.equal(fetchCalled, false);
       // A refused argument spends nothing from the budget.
       const res = await callTool(
@@ -16063,7 +16065,7 @@ describe("MCP account tools (get_account + events + subnets)", () => {
         { env },
       );
       assert.equal(res.body.result.isError, true);
-      assert.equal(keys.length, 4);
+      assert.equal(keys.length, 6);
     } finally {
       globalThis.fetch = orig;
     }
@@ -16084,6 +16086,9 @@ describe("MCP account tools (get_account + events + subnets)", () => {
       BetaBasketRuntimeApi_get_basket_trading_status:
         "0x0100201c00000000000000000000000000000000000000000000",
       BetaBasketRuntimeApi_get_beta_pricing: "0x00",
+      LendingRuntimeApi_positions_of: "0x00",
+      LendingRuntimeApi_longs_of: "0x00",
+      LendingRuntimeApi_buy_longs_of: "0x00",
     };
     type Rpc = { id: number; method: string; params: unknown[] };
     globalThis.fetch = (async (_url: string, init: RequestInit) => {
@@ -16143,6 +16148,20 @@ describe("MCP account tools (get_account + events + subnets)", () => {
       );
       assert.equal(live.body.result.structuredContent.block_number, 9_631_906);
       assert.equal(live.body.result.structuredContent.pricing, null);
+      const held = await callTool(
+        "get_account_lending",
+        { ss58: SS58 },
+        { env },
+      );
+      assert.deepEqual(held.body.result.structuredContent.shorts, []);
+      // The chain above answers no Lending market, which is a failed read.
+      const lending = await callTool(
+        "get_subnet_lending",
+        { netuid: 1 },
+        { env },
+      );
+      assert.equal(lending.body.result.structuredContent.netuid, 1);
+      assert.equal(lending.body.result.structuredContent.block_number, null);
       // An account that is not one is refused before the chain is asked.
       const refused = await callTool(
         "get_account_baskets",

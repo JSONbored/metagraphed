@@ -15,7 +15,7 @@ import { SWAP_DIRECTIONS } from "../route-queries.ts";
 const amount = (description: string) => z.string().describe(description);
 const fixed = (description: string) => z.string().describe(description);
 
-const READ_FIELDS = {
+export const READ_FIELDS = {
   block_number: z
     .int()
     .min(0)

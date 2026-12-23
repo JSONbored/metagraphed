@@ -549,7 +549,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "alpha-pool-history",
     returns: "AlphaPoolHistory!",
     description:
-      "All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
+      "All recorded epochs of one subnet registration for one hotkey, newest first, the newest registration unless registration names an earlier one from registrations. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
   },
   {
     field: "subnet_pool",
@@ -599,6 +599,20 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     returns: "ValidatorBasketLive!",
     description:
       "One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: the fund summary and holdings, its trading status and its beta pricing (null with the block set is the runtime's None). GET /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Mirrors GET /api/v1/validators/{hotkey}/basket/live.",
+  },
+  {
+    field: "subnet_lending",
+    operation: "subnet-lending",
+    returns: "SubnetLending!",
+    description:
+      "One subnet's borrowing rates at the finalized head, live from LendingRuntimeApi (runtime 508+). Shorts: the measured staker yield, the base rate it gives, the open interest against its limit, and the subnet rate utilization raises toward the cap. Longs and buy longs: the configured APR floor, the staker yield and the subnet rate, with the TAO already lifted. Rates are yearly, in basis points, and are the runtime's own integers. A single position can pay more than the subnet rate: /api/v1/accounts/{ss58}/lending gives each position's own rate. market is null when the subnet does not exist. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/lending.",
+  },
+  {
+    field: "account_lending",
+    operation: "account-lending",
+    returns: "AccountLendingRates!",
+    description:
+      "One account's open shorts, longs and buy longs at the finalized head, live from LendingRuntimeApi (runtime 508+). Each position carries the yearly rate it accrues at now, in basis points, beside the subnet rate it starts from. A position pays more than the subnet rate when its debt is worth more than what backs it, up to the cap. Each also carries its debt or sale value and the window in which the chain ends it. Empty lists with the block set mean no open position. A failed read is the decline: block_number null and every list null. Mirrors GET /api/v1/accounts/{ss58}/lending.",
   },
   {
     field: "subnet_services",

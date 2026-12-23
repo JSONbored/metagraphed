@@ -69,13 +69,15 @@ beforeAll(async () => {
       (${hex(ME)}, ${hex(V)}, 5, 5000, NULL, 150),
       (${hex(ME)}, ${hex(W)}, 0, 900, 8000, 40),
       (${hex(ME)}, ${hex(MINE)}, 5, 8500, NULL, 7),
-      (${hex(11)}, ${hex(V)}, 5, 900, NULL, 999);
+      (${hex(11)}, ${hex(V)}, 5, 900, NULL, 999),
+      (${hex(12)}, ${hex(V)}, 7, 8500, NULL, 10);
     INSERT INTO hotkey_owners (hotkey, valid_from, valid_to, coldkey) VALUES
       (${hex(MINE)}, 1, NULL, ${hex(ME)}), (${hex(V)}, 1, 50, ${hex(ME)});
     INSERT INTO hotkey_alpha_epochs
       (netuid, block_number, block_time, epoch_block, hotkeys, total_alpha, total_shares) VALUES
       (5, 990, now(), 980, ARRAY[${hex(V)}], ARRAY[2000], ARRAY[1000]),
       (5, 8100, now(), 8090, ARRAY[${hex(V)}, ${hex(MINE)}], ARRAY[3000, 9], ARRAY[1000, 0]),
+      (7, 8100, now(), 8090, ARRAY[${hex(V)}], ARRAY[900], ARRAY[1]),
       (0, 990, now(), 980, ARRAY[${hex(W)}], ARRAY[40], ARRAY[40]);
     INSERT INTO balance_days (account, day, free, reserved, frozen, block_number) VALUES
       (${hex(ME)}, '2026-12-01', 5, 1, 0, 10), (${hex(ME)}, '2026-12-04', 9, 0, 0, 7000);
@@ -91,7 +93,8 @@ beforeAll(async () => {
   await db.query(
     `INSERT INTO subnets (netuid, valid_from, valid_to, registered_at_block, owner_hotkey, owner_coldkey)
      VALUES (5, 900, 950, 100, ${hex(V)}, ${hex(1)}), (5, 950, NULL, 100, ${hex(V)}, ${hex(2)}),
-       (6, 900, 990, 50, ${hex(V)}, ${hex(1)})`,
+       (6, 900, 990, 50, ${hex(V)}, ${hex(1)}), (7, 900, 8300, 900, ${hex(V)}, ${hex(1)}),
+       (7, 8500, NULL, 8500, ${hex(V)}, ${hex(1)})`,
   );
 });
 afterAll(() => db.close());
@@ -160,6 +163,21 @@ test("each mark reads the shares, the rate, the balance and the prices of its ow
       observed_ms: at("2026-12-05T02:30:00Z"),
     },
   ]);
+});
+
+test("a subnet registered again has no rate until its own first epoch", async () => {
+  const read = () =>
+    createStateAccountPerformance(query, query).read(ss58(12), MARKS, []);
+  assert.deepEqual((await read()).rates, [
+    { position: 0, mark: 1, block: 8100, rate: 900 },
+  ]);
+  await db.exec(`INSERT INTO hotkey_alpha_epochs
+    (netuid, block_number, block_time, epoch_block, hotkeys, total_alpha, total_shares)
+    VALUES (7, 8900, now(), 8890, ARRAY[decode('${key(V)}', 'hex')], ARRAY[20], ARRAY[10])`);
+  assert.deepEqual(
+    (await read()).rates.find((row) => row.mark === 2),
+    { position: 0, mark: 2, block: 8900, rate: 2 },
+  );
 });
 
 test("the first held block is read once an hour, and again after a failure", async () => {

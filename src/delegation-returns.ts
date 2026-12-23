@@ -185,8 +185,11 @@ function subnetReturns(
       usd_return: period!.usd_return,
       excess_usd_return: period!.excess_usd_return,
       daily_tao_risk: period!.daily_tao_risk,
-      samples_observed: samples.filter((sample) => sample.alpha !== null)
-        .length,
+      samples_observed: samples.filter(
+        (sample) =>
+          sample.alpha !== null &&
+          sample.block_number >= end.registered_at_block,
+      ).length,
       reasons: period!.reasons.map((reason) =>
         reason === "insufficient_daily_marks" && !daily && days > 1
           ? "daily_marks_not_read"
@@ -201,7 +204,9 @@ function subnetReturns(
       registered_at_block: end.registered_at_block,
       start: start && mark(start),
       end: mark(end),
-      samples_observed: epochs.length,
+      samples_observed: epochs.filter(
+        (epoch) => epoch.block_number >= end.registered_at_block,
+      ).length,
       alpha_price_return: spot,
       tao_usd_return: usd,
       validators: hotkey === null ? aggregateReturns(rows, spot, usd) : null,

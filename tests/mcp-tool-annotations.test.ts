@@ -111,8 +111,9 @@ describe("MCP tool annotations", () => {
     // Both discovery bridges may contact external services; only invoke_tool permits writes.
     // 30 since get_swap_quote, get_stake_fee, get_account_baskets and
     // get_validator_basket_live read the runtime APIs live over RPC, the same
-    // reason get_account_balance carries the annotation.
-    assert.equal(OPEN_WORLD_TOOL_NAMES.length, 30);
+    // reason get_account_balance carries the annotation. 32 since
+    // get_subnet_lending and get_account_lending read theirs the same way.
+    assert.equal(OPEN_WORLD_TOOL_NAMES.length, 32);
     assert.ok(
       definitions.length > 200,
       `expected the full catalogue, saw ${definitions.length}`,

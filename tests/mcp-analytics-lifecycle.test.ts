@@ -2109,10 +2109,10 @@ describe("handled and unhandled exception semantics", () => {
 });
 
 describe("shared dispatch coverage for the full catalogue", () => {
-  test("all 301 registered tools stay on the shared analytics argument contract", () => {
+  test("all 303 registered tools stay on the shared analytics argument contract", () => {
     const tools = listToolDefinitions("full") as Row[];
-    assert.equal(tools.length, 301);
-    assert.equal(new Set(tools.map((tool) => tool.name)).size, 301);
+    assert.equal(tools.length, 303);
+    assert.equal(new Set(tools.map((tool) => tool.name)).size, 303);
     for (const tool of tools) {
       const properties = ((tool.inputSchema as Row)?.properties ?? {}) as Row;
       for (const argument of ["context", "conversation_id", "llm_model"]) {

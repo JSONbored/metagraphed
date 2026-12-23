@@ -135,7 +135,8 @@ describe("checkQueryArguments", () => {
     // subnet_owner_cut takes the netuid path argument.
     // delegation_returns takes the netuid, hotkey and window its route does.
     // account_performance takes ss58 and window.
-    assert.equal(report.exact, 256);
+    // subnet_lending and account_lending take their one path argument.
+    assert.equal(report.exact, 258);
     assert.equal(report.skipped, 0);
   });
 

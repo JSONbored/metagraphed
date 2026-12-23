@@ -138,6 +138,9 @@ test.describe("Settings record states", () => {
         expect(
           await page.evaluate(() => sessionStorage.getItem("fixture:signature-requested")),
         ).toBeNull();
+        // Some of the page's reads start once an earlier one answers. Let the
+        // ones being replayed finish before the page they belong to closes.
+        await page.unrouteAll({ behavior: "wait" });
       });
     }
   });

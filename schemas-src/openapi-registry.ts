@@ -415,6 +415,15 @@ import {
   ValidatorBasketLiveArtifactSchema,
 } from "./routes/runtime-api-reads.ts";
 import {
+  AccountLendingRatesArtifactSchema,
+  LendingLongRateSchema,
+  LendingShortRateSchema,
+  SubnetLendingArtifactSchema,
+  SubnetLendingMarketSchema,
+  SubnetLongMarketSchema,
+  SubnetShortMarketSchema,
+} from "./routes/lending.ts";
+import {
   CommitmentFieldSchema,
   CommitmentRevealSchema,
   CommitmentSchema,
@@ -435,6 +444,7 @@ import {
   PoolReturnWindowSchema,
   SubnetAlphaPoolSchema,
   SubnetAlphaPoolsArtifactSchema,
+  SubnetRegistrationSchema,
 } from "./routes/subnet-alpha-pools.ts";
 import {
   OwnerChildKeySchema,
@@ -1216,6 +1226,13 @@ register(LiveBasketSummarySchema, "LiveBasketSummary");
 register(BasketTradingStatusSchema, "BasketTradingStatus");
 register(LiveBetaPricingSchema, "LiveBetaPricing");
 register(ValidatorBasketLiveArtifactSchema, "ValidatorBasketLiveArtifact");
+register(SubnetShortMarketSchema, "SubnetShortMarket");
+register(SubnetLongMarketSchema, "SubnetLongMarket");
+register(SubnetLendingMarketSchema, "SubnetLendingMarket");
+register(SubnetLendingArtifactSchema, "SubnetLendingArtifact");
+register(LendingShortRateSchema, "LendingShortRate");
+register(LendingLongRateSchema, "LendingLongRate");
+register(AccountLendingRatesArtifactSchema, "AccountLendingRatesArtifact");
 register(CommitmentFieldSchema, "CommitmentField");
 register(CommitmentRevealSchema, "CommitmentReveal");
 register(CommitmentSchema, "Commitment");
@@ -1233,6 +1250,7 @@ register(PoolPerformanceSampleSchema, "PoolPerformanceSample");
 register(PoolDailyRiskSchema, "PoolDailyRisk");
 register(PoolReturnWindowSchema, "PoolReturnWindow");
 register(PoolPerformanceSchema, "PoolPerformance");
+register(SubnetRegistrationSchema, "SubnetRegistration");
 register(AlphaPoolHistoryArtifactSchema, "AlphaPoolHistoryArtifact");
 register(OwnerLinkHotkeySchema, "OwnerLinkHotkey");
 register(OwnerLinkSchema, "OwnerLink");

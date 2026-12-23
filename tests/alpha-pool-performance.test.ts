@@ -98,6 +98,13 @@ test("daily risk requires every mark, endpoint returns do not bridge a reset", (
     assert.ok(window.reasons.includes("registration_unconfirmed"));
     assert.equal(window.tao_return, null);
   }
+  // An earlier registration's epochs are nobody's samples here.
+  const reused = poolPerformance({
+    samples: rows,
+    registered_at_block: 999_995,
+  });
+  assert.deepEqual(reused.samples, rows.slice(0, 1));
+  assert.equal(reused.windows[3]!.samples_observed, 1);
   for (const missing of [
     { generation: null },
     { alpha: null },
