@@ -166,7 +166,7 @@ test("a take change below where the takes are whole is not listed", async () => 
   );
   try {
     assert.deepEqual(
-      (await store().takes(range))!.rows.map((row) => row.block),
+      (await store().takes(range, 10))!.rows.map((row) => row.block),
       [260],
     );
   } finally {
