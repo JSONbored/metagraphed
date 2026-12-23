@@ -162,11 +162,13 @@ export const ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS = 3000;
 // is never recorded would be sent twice.
 export const SUBNET_CHANGE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 export const SUBNET_CHANGE_READ_TIMEOUT_MS = 12_000;
-/** When a ping stops starting deliveries. The last one begun may take
- * ALERT_DELIVERY_TIMEOUT_MS and its outcome
- * ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS, all before the ping is abandoned.
- * The rest go out on the pings after it. */
-export const SUBNET_CHANGE_DELIVERY_BUDGET_MS = 3000;
+/** When a ping stops starting deliveries, from its own start. The last one
+ * begun may take 3 s to look its name up and ALERT_DELIVERY_TIMEOUT_MS to send
+ * before the ping is abandoned at 15 s. The rest go out on the pings after. */
+export const SUBNET_CHANGE_DELIVERY_BUDGET_MS = 2000;
+/** The most times a delivery waits for what it needs to be read before it
+ * counts as an attempt. */
+export const SUBNET_CHANGE_LOOKUPS_MAX = 3;
 
 // The I/O shell around src/alert-delivery.ts's pure request builders --
 // constructor-injectable (see AlerterHub below) rather than a hardcoded
@@ -188,6 +190,8 @@ export interface AlertDeliveryOutcome {
   success: boolean;
   statusCode: number | null;
   responseSnippet: string | null;
+  /** Nothing was sent: what the delivery needs could not be read just now. */
+  unread?: true;
 }
 
 // #5023 contract: resolves `true` on a CONFIRMED 2xx delivery, `false` in
@@ -213,13 +217,14 @@ export interface AlertDeliveryOutcome {
 // the SAME internal service-binding + token pattern refreshTriggers() uses,
 // rather than giving this Worker its own database handle.
 //
-// Returns null on any failure (unprovisioned, network, pruned device, bad
-// shape) so the caller records a delivery failure instead of throwing into
+// Returns null where there is none to send to (unprovisioned, pruned device,
+// bad shape) and "unread" where the read itself failed and may work later, so
+// the caller records a delivery failure instead of throwing into
 // ChainFirehoseHub's ingest path.
 async function loadPushSubscription(
   env: AlerterHubEnv,
   endpoint: string,
-): Promise<PushSubscriptionKeys | null> {
+): Promise<PushSubscriptionKeys | null | "unread"> {
   if (!env.DATA_API || !env.ALERT_TRIGGERS_INTERNAL_TOKEN) return null;
   try {
     const upstream = await env.DATA_API.fetch(
@@ -231,7 +236,7 @@ async function loadPushSubscription(
         signal: AbortSignal.timeout(ALERT_TRIGGER_REFRESH_TIMEOUT_MS),
       },
     );
-    if (!upstream.ok) return null;
+    if (!upstream.ok) return "unread";
     // PARSED, NOT CAST (#11194). The three-field truthiness check this
     // replaced enforced the same rule the schema now declares, but stated it
     // here rather than where the shape is owned -- and it could not tell a
@@ -239,12 +244,12 @@ async function loadPushSubscription(
     // carrying no subscription. Both are `null` to this function, which is
     // right, but only one of them was ever intended.
     const parsed = AlerterPushSubscriptionResponseSchema.safeParse(
-      await upstream.json(),
+      await upstream.json().catch(() => null),
     );
     return parsed.success ? (parsed.data.subscription ?? null) : null;
   } catch (error) {
     if (error instanceof AlertNotSentError) throw error;
-    return null;
+    return "unread";
   }
 }
 
@@ -288,8 +293,11 @@ export async function deliverAlertMatch(
   {
     resolveHostnames,
     onOutcome,
+    timeoutMillis = ALERT_DELIVERY_TIMEOUT_MS,
   }: {
     resolveHostnames?: (host: string) => Promise<string[]>;
+    /** Null where the transport bounds each send itself. */
+    timeoutMillis?: number | null;
     onOutcome?: (outcome: AlertDeliveryOutcome) => void;
   } = {},
 ): Promise<boolean> {
@@ -379,6 +387,15 @@ export async function deliverAlertMatch(
         env,
         alertTrigger.destination,
       );
+      if (subscription === "unread") {
+        onOutcome?.({
+          success: false,
+          statusCode: null,
+          responseSnippet: "the device could not be looked up",
+          unread: true,
+        });
+        return false;
+      }
       if (!subscription) {
         // The device was pruned (or never existed) -- a terminal state for
         // this trigger, recorded so the Alert Center can show why.
@@ -451,7 +468,9 @@ export async function deliverAlertMatch(
   const response = await fetchFn(request.url, {
     ...request.init,
     redirect: "manual",
-    signal: AbortSignal.timeout(ALERT_DELIVERY_TIMEOUT_MS),
+    ...(timeoutMillis === null
+      ? {}
+      : { signal: AbortSignal.timeout(timeoutMillis) }),
   });
   if (!response.ok) {
     // Never throw for a non-2xx response -- evaluate()'s own wrapping only
@@ -512,10 +531,14 @@ export class AlerterHub implements DurableObject {
   loadingPromise: Promise<void> | null;
   lastDeliveredAt: Map<string, number>;
   changesReadAt: number;
-  owedChanges: { trigger: Trigger; payload: Record<string, unknown> }[];
+  owedChanges: {
+    trigger: Trigger;
+    payload: Record<string, unknown>;
+    lookups?: number;
+  }[];
   sendingChanges: boolean;
-  /** Outcomes the data tier has not recorded yet. */
-  unrecorded: { triggerId: string; delivered: boolean }[];
+  /** Triggers whose delivery the data tier has not recorded yet. */
+  unrecorded: string[];
   concurrency: number;
 
   constructor(
@@ -524,7 +547,12 @@ export class AlerterHub implements DurableObject {
     {
       deliver = deliverAlertMatch,
       concurrency = ALERT_DELIVERY_CONCURRENCY,
-    }: { deliver?: typeof deliverAlertMatch; concurrency?: number } = {},
+      unrecorded = [],
+    }: {
+      deliver?: typeof deliverAlertMatch;
+      concurrency?: number;
+      unrecorded?: string[];
+    } = {},
   ) {
     this.state = state;
     this.env = env;
@@ -553,7 +581,7 @@ export class AlerterHub implements DurableObject {
     this.changesReadAt = 0;
     this.owedChanges = [];
     this.sendingChanges = false;
-    this.unrecorded = [];
+    this.unrecorded = unrecorded;
     this.concurrency = concurrency;
   }
 
@@ -1026,7 +1054,10 @@ export class AlerterHub implements DurableObject {
   // is owed, then on the next ping send it. What was sent is remembered by the
   // data tier (src/alert-changes.ts), never here, so a restart between the two
   // steps only reads again.
-  async sweepSubnetChanges(payload: unknown): Promise<void> {
+  async sweepSubnetChanges(
+    payload: unknown,
+    startedAt = Date.now(),
+  ): Promise<void> {
     const table = (payload as { table?: unknown } | null)?.table;
     if (
       table !== "blocks" ||
@@ -1040,7 +1071,7 @@ export class AlerterHub implements DurableObject {
     if (this.owedChanges.length > 0 || this.unrecorded.length > 0) {
       this.sendingChanges = true;
       try {
-        await this.deliverSubnetChanges();
+        await this.deliverSubnetChanges(startedAt);
       } finally {
         this.sendingChanges = false;
       }
@@ -1086,28 +1117,30 @@ export class AlerterHub implements DurableObject {
 
   /** Record what is not recorded yet, then send what is owed, in turn and no
    * more at once than the evaluator may. What this ping has no time for, and
-   * what this process refused to send, stays owed as it was: only a delivery
-   * that was tried is an attempt. */
-  private async deliverSubnetChanges(): Promise<void> {
-    const startedAt = Date.now();
-    const unrecorded = this.unrecorded.splice(0);
-    await mapBounded(unrecorded, this.concurrency, ({ triggerId, delivered }) =>
-      this.settleSubnetChange(triggerId, delivered),
+   * what this process did not send, stays owed as it was: only a delivery that
+   * left is an attempt. */
+  private async deliverSubnetChanges(startedAt: number): Promise<void> {
+    await mapBounded(
+      this.unrecorded.splice(0),
+      this.concurrency,
+      (triggerId: string) => this.settleSubnetChange(triggerId, true),
     );
-    if (this.unrecorded.length > 0) return;
     const records: ({
       triggerId: string;
       deliveredAt: number;
     } & AlertDeliveryOutcome)[] = [];
-    const refused: AlerterHub["owedChanges"] = [];
+    const kept: AlerterHub["owedChanges"] = [];
+    // One that is kept, or not recorded, ends the ping: what stopped it would
+    // stop the next as well, and more sent without a record could all repeat.
     while (
       this.owedChanges.length > 0 &&
-      refused.length === 0 &&
+      kept.length === 0 &&
+      this.unrecorded.length === 0 &&
       Date.now() - startedAt < SUBNET_CHANGE_DELIVERY_BUDGET_MS
     ) {
       const batch = this.owedChanges.splice(0, this.concurrency);
       await mapBounded(batch, this.concurrency, async (owed) => {
-        const { trigger, payload } = owed;
+        const { trigger, payload, lookups = 0 } = owed;
         let outcome: AlertDeliveryOutcome = {
           success: false,
           statusCode: null,
@@ -1121,20 +1154,24 @@ export class AlerterHub implements DurableObject {
           });
         } catch (error) {
           if (error instanceof AlertNotSentError) {
-            refused.push(owed);
+            kept.push(owed);
             return;
           }
           // No response arrived: the outcome above, and another attempt later.
         }
+        if (outcome.unread && lookups + 1 < SUBNET_CHANGE_LOOKUPS_MAX) {
+          kept.push({ ...owed, lookups: lookups + 1 });
+          return;
+        }
         await this.settleSubnetChange(trigger.id, outcome.success);
         records.push({
           triggerId: trigger.id,
-          deliveredAt: startedAt,
+          deliveredAt: Date.now(),
           ...outcome,
         });
       });
     }
-    this.owedChanges.unshift(...refused);
+    this.owedChanges.unshift(...kept);
     await Promise.all([
       this.writeBackDeliveryLog(records),
       this.writeBackMatchCounts(
@@ -1144,13 +1181,16 @@ export class AlerterHub implements DurableObject {
   }
 
   /** Tell the data tier what became of one delivery. Until it is told, the
-   * change is owed there, and would be sent again: an outcome it did not take
-   * is told again before anything else is read or sent. */
+   * change is owed there. One that was sent is told again before anything else
+   * is read or sent, or it would be sent twice; telling it twice changes
+   * nothing. One that failed is not: each telling is an attempt, and left
+   * untold it is only owed again. */
   private async settleSubnetChange(
     triggerId: string,
     delivered: boolean,
   ): Promise<void> {
     let failure: unknown;
+    let final = false;
     try {
       const response = await this.env.DATA_API!.fetch(
         "https://data-api.internal/api/v1/internal/alert-triggers/changes",
@@ -1167,11 +1207,13 @@ export class AlerterHub implements DurableObject {
       );
       if (response.ok) return;
       failure = new Error(`HTTP ${response.status}`);
+      // The data tier will never take this one, and it must not hold the rest.
+      final = response.status === 400;
     } catch (error) {
       failure = error;
     }
-    this.unrecorded.push({ triggerId, delivered });
-    console.error("subnet-change outcome not recorded yet:", failure);
+    if (delivered && !final) this.unrecorded.push(triggerId);
+    console.error("subnet-change outcome not recorded:", failure);
   }
 
   /**
@@ -1198,6 +1240,7 @@ export class AlerterHub implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/evaluate" && request.method === "POST") {
+      const startedAt = Date.now();
       let payload: unknown;
       try {
         payload = await request.json();
@@ -1218,7 +1261,7 @@ export class AlerterHub implements DurableObject {
       // what the firehose does about it, which must not change.
       try {
         const result = await this.evaluate(payload);
-        await this.sweepSubnetChanges(payload);
+        await this.sweepSubnetChanges(payload, startedAt);
         return new Response(JSON.stringify(result), {
           status: 200,
           headers: { "content-type": "application/json" },

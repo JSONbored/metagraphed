@@ -7,6 +7,8 @@ import { test, vi } from "vitest";
 import {
   ALERTER_HUB_TRIGGER_CACHE_TTL_MS,
   AlerterHub,
+  SUBNET_CHANGE_DELIVERY_BUDGET_MS,
+  SUBNET_CHANGE_LOOKUPS_MAX,
   SUBNET_CHANGE_SWEEP_INTERVAL_MS,
   deliverAlertMatch,
 } from "../workers/alerter-hub.ts";
@@ -1897,7 +1899,15 @@ test("deliverAlertMatch: webpush survives a DATA_API lookup that throws or 500s"
       { onOutcome: (o: Row) => outcomes.push(o) },
     );
     assert.equal(ok, false);
-    assert.equal(outcomes[0]!.responseSnippet, "device expired");
+    // The device may be there: what was not looked up was not sent.
+    assert.deepEqual(outcomes, [
+      {
+        success: false,
+        statusCode: null,
+        responseSnippet: "the device could not be looked up",
+        unread: true,
+      },
+    ]);
   }
 });
 
@@ -2675,7 +2685,7 @@ test("subnet changes: read on one block, sent and recorded on the next", async (
   assert.equal(calls.length, 5);
 });
 
-test("subnet changes: a failed delivery is recorded as failed, and an unrecorded one is only logged", async () => {
+test("subnet changes: a failed delivery is recorded as failed, and an unrecorded one is logged", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     const offline = async () => {
@@ -2759,7 +2769,7 @@ test("subnet changes: an outcome that was not recorded is told again before anyt
     // The data tier still holds it owed: a read now would send it again.
     hub.changesReadAt = 0;
     await hub.sweepSubnetChanges(block);
-    assert.deepEqual(hub.unrecorded, [{ triggerId: "1", delivered: true }]);
+    assert.deepEqual(hub.unrecorded, ["1"]);
     await hub.sweepSubnetChanges(block);
     assert.deepEqual(hub.unrecorded, []);
     assert.equal(deliver.mock.calls.length, 1);
@@ -2773,6 +2783,95 @@ test("subnet changes: an outcome that was not recorded is told again before anyt
   } finally {
     logged.mockRestore();
   }
+});
+
+test("subnet changes: a failed delivery that was not recorded is told once, and one never accepted holds nothing back", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (const [deliver, status] of [
+      // Each telling of a failure is an attempt, even one that seems lost.
+      [async () => Promise.reject(new Error("unreachable")), 503],
+      [confirmed, 400],
+    ] as const) {
+      const { hub, calls } = changeHub(deliver, (_path, init) =>
+        init?.method === "POST"
+          ? new Response(null, { status })
+          : Response.json({ due: [owed("1")] }),
+      );
+      for (let ping = 0; ping < 4; ping += 1)
+        await hub.sweepSubnetChanges(block);
+      assert.deepEqual(hub.unrecorded, []);
+      assert.equal(
+        calls.filter(
+          ({ path, method }) => path === "changes" && method === "POST",
+        ).length,
+        1,
+      );
+    }
+  } finally {
+    logged.mockRestore();
+  }
+});
+
+test("subnet changes: nothing more is sent while a delivery is not recorded", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const deliver = vi.fn(confirmed);
+    const { hub } = changeHub(
+      deliver,
+      (_path, init) =>
+        init?.method === "POST"
+          ? new Response(null, { status: 503 })
+          : Response.json({ due: [owed("1"), owed("2")] }),
+      { concurrency: 1 },
+    );
+    for (let ping = 0; ping < 4; ping += 1) await hub.sweepSubnetChanges(block);
+    assert.equal(deliver.mock.calls.length, 1);
+    assert.equal(hub.owedChanges.length, 1);
+  } finally {
+    logged.mockRestore();
+  }
+});
+
+test("subnet changes: a device that cannot be looked up is tried again, and in the end is an attempt", async () => {
+  const deliver = vi.fn(
+    async (...args: Parameters<typeof confirmed>): Promise<boolean> => {
+      args[4].onOutcome({
+        success: false,
+        statusCode: null,
+        responseSnippet: null,
+        unread: true,
+      });
+      return false;
+    },
+  );
+  const { hub, calls } = changeHub(deliver, () =>
+    Response.json({ due: [owed("1")] }),
+  );
+  const recorded = () =>
+    calls.flatMap(({ path, body }) =>
+      path === "changes" && body ? [body] : [],
+    );
+  for (let ping = 0; ping < SUBNET_CHANGE_LOOKUPS_MAX; ping += 1)
+    await hub.sweepSubnetChanges(block);
+  assert.deepEqual(recorded(), []);
+  await hub.sweepSubnetChanges(block);
+  assert.equal(deliver.mock.calls.length, SUBNET_CHANGE_LOOKUPS_MAX);
+  assert.deepEqual(recorded(), [{ trigger_id: "1", delivered: false }]);
+  assert.deepEqual(hub.owedChanges, []);
+});
+
+test("subnet changes: a ping that is already late sends nothing", async () => {
+  const deliver = vi.fn(confirmed);
+  const { hub } = changeHub(deliver);
+  await hub.sweepSubnetChanges(block);
+  await hub.sweepSubnetChanges(
+    block,
+    Date.now() - SUBNET_CHANGE_DELIVERY_BUDGET_MS,
+  );
+  assert.equal(deliver.mock.calls.length, 0);
+  await hub.sweepSubnetChanges(block);
+  assert.equal(deliver.mock.calls.length, 1);
 });
 
 test("subnet changes: slow receivers leave the rest for the next block, and no read comes between", async () => {

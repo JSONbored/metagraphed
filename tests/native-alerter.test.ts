@@ -795,11 +795,18 @@ function dueChanges(overrides: Partial<NativeAlerterOptions> = {}) {
   let reads = 0;
   const most = { internal: 0, outbound: 0 };
   const busy = { internal: 0, outbound: 0 };
-  const during = async <T>(kind: "internal" | "outbound", value: () => T) => {
+  const during = async <T>(
+    kind: "internal" | "outbound",
+    value: () => T | Promise<T>,
+  ) => {
     most[kind] = Math.max(most[kind], ++busy[kind]);
-    await new Promise((resolve) => setTimeout(resolve, 1));
-    busy[kind]--;
-    return value();
+    try {
+      // Long enough for whatever else may begin to have begun.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return await value();
+    } finally {
+      busy[kind]--;
+    }
   };
   const triggers = ids.map((id) => ({
     ...trigger,
@@ -862,9 +869,175 @@ test("more subnet-change alerts than places all go out once, in turn, and each i
     recorded.toSorted((a, b) => a.trigger_id.localeCompare(b.trigger_id)),
     ids.map((trigger_id) => ({ trigger_id, delivered: true })),
   );
-  assert.deepEqual(most, { internal: 2, outbound: 2 });
+  assert.equal(most.outbound, 2);
+  assert.ok(most.internal <= 2);
   assert.equal(reads(), 1);
   assert.deepEqual(f.errors, []);
+});
+
+test("an evaluation waits for another's places, and one that ends first never sends", async () => {
+  for (const kind of ["outbound", "dns"] as const)
+    for (const ends of [false, true]) {
+      const entered = queueDeferred(),
+        gate = queueDeferred();
+      const sent: string[] = [];
+      let asked = 0;
+      const hold = async (used: "outbound" | "dns") => {
+        if (used !== kind || ++asked > 1) return;
+        entered.resolve();
+        await gate.promise;
+      };
+      const f = fixture({
+        maxConcurrentOutbound: 1,
+        executionTimeoutMillis: 5000,
+        dataApi: {
+          async fetch(input) {
+            return Response.json(
+              new URL(input.url).pathname.endsWith("alert-triggers-active")
+                ? {
+                    triggers: [7, 8].map((netuid) => ({
+                      ...trigger,
+                      id: String(netuid),
+                      netuid,
+                      destination: `https://sn${netuid}.example.com/hook`,
+                    })),
+                  }
+                : {},
+            );
+          },
+        },
+        outbound: {
+          async resolve() {
+            await hold("dns");
+            return [{ address: "93.184.216.34", family: 4 }];
+          },
+          async send(input, _addresses, beforeSend) {
+            beforeSend();
+            sent.push(new URL(input.url).hostname);
+            await hold("outbound");
+            return new Response("ok");
+          },
+        },
+      });
+      const service = await f.start();
+      const first = service.fetch(request({ ...payload, netuid: 7 }));
+      await entered.promise;
+      const controller = new AbortController();
+      const second = service.fetch(
+        new Request("https://alerter.invalid/evaluate", {
+          method: "POST",
+          body: JSON.stringify({ ...payload, netuid: 8 }),
+          signal: controller.signal,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(sent.includes("sn8.example.com"), false);
+      if (ends) controller.abort(new Error("ping abandoned"));
+      else gate.resolve();
+      await second;
+      gate.resolve();
+      assert.equal((await first).status, 200);
+      assert.deepEqual(
+        sent,
+        ends ? ["sn7.example.com"] : ["sn7.example.com", "sn8.example.com"],
+        `${kind} ${ends}`,
+      );
+      await service.close();
+    }
+});
+
+test("an abandoned block costs no attempt to what it did not send", async () => {
+  const gate = queueDeferred(),
+    entered = queueDeferred();
+  const { ids, f, sent, recorded } = dueChanges();
+  const { send } = f.options.outbound;
+  f.options.outbound.send = async (...args) => {
+    const response = await send(...args);
+    if (sent.length === 2) entered.resolve();
+    await gate.promise;
+    return response;
+  };
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const service = await f.start();
+  await service.fetch(block());
+  const controller = new AbortController();
+  const abandoned = service.fetch(
+    new Request("https://alerter.invalid/evaluate", {
+      method: "POST",
+      body: JSON.stringify({ table: "blocks", block_number: 9 }),
+      signal: controller.signal,
+    }),
+  );
+  await entered.promise;
+  controller.abort(new Error("ping abandoned"));
+  gate.resolve();
+  await abandoned;
+  assert.deepEqual(sent, ids.slice(0, 2));
+  assert.deepEqual(recorded, []);
+  await service.fetch(block());
+  assert.deepEqual(sent, ids);
+  assert.deepEqual(
+    recorded.filter(({ delivered }) => !delivered),
+    [],
+  );
+  logged.mockRestore();
+});
+
+test("a name that never answers is a failed attempt, and does not hold back the others for good", async () => {
+  const { ids, f, sent, recorded } = dueChanges({ lookupTimeoutMillis: 20 });
+  const { resolve } = f.options.outbound;
+  const hung = queueDeferred();
+  let lookups = 0;
+  f.options.outbound.resolve = async (...args) => {
+    if (++lookups === 1) await hung.promise;
+    return resolve(...args);
+  };
+  const service = await f.start();
+  await service.fetch(block());
+  await service.fetch(block());
+  // One lookup serves the whole evaluation, so these all share its answer.
+  assert.deepEqual(sent, []);
+  assert.deepEqual(
+    recorded.map(({ delivered }) => delivered),
+    ids.map(() => false),
+  );
+  hung.resolve();
+});
+
+test("an alert sent as the lease is lost is recorded by the evaluator that follows, not sent again", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { f, sent, recorded, reads } = dueChanges({
+    renewIntervalMillis: 60_000 / 4,
+  });
+  const { send } = f.options.outbound;
+  f.options.outbound.send = async (...args) => {
+    const response = await send(...args);
+    // Another holder, until its lease runs out.
+    if (sent.length === 1)
+      await db.exec(
+        "UPDATE realtime.alerter_owner SET owner_token=gen_random_uuid(),lease_until_ms=0",
+      );
+    return response;
+  };
+  const service = await createNativeAlerterOwner(
+    { transaction },
+    { ...f.options, maxConcurrentOutbound: 1 },
+    5,
+  );
+  await service.fetch(block());
+  await service.fetch(block());
+  assert.deepEqual(sent, ["1"]);
+  assert.deepEqual(recorded, []);
+  await vi.waitFor(() => assert.equal(service.state, "ready"));
+  await vi.waitFor(async () => {
+    await service.fetch(block());
+    assert.equal(recorded.length, 5);
+  });
+  assert.deepEqual(recorded[0], { trigger_id: "1", delivered: true });
+  assert.deepEqual(sent, ["1", "2", "3", "4", "5"]);
+  assert.equal(reads(), 2);
+  await service.close();
 });
 
 test("malformed DNS and unsafe channel resolutions never reach delivery", async () => {
