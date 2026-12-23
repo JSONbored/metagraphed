@@ -39,7 +39,7 @@ const OBSERVED =
 /** The network the relations are read for. */
 const NETWORK = "finney";
 
-/** The block spec 498 went live at: GammaBalances is empty before it. */
+/** The block that applied spec 498: GammaBalances is empty before it. */
 export const GAMMA_BALANCES_FIRST_BLOCK = 9_638_795;
 
 /** The most movements one subnet's balance history is summed from. Past it

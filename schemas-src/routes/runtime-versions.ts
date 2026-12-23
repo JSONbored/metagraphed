@@ -74,7 +74,7 @@ const RuntimeVersionTransitionSchema = z
       .int()
       .min(0)
       .describe(
-        "The first block this version executed: the one after the block that applied the upgrade.",
+        "The first block this version executed: the one after the block that applied the upgrade, or 0 for the genesis version.",
       ),
     observed_at: z.string().nullable(),
     ended_block: z

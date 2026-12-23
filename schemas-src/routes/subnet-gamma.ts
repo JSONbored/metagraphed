@@ -143,7 +143,7 @@ export const SubnetGammaDepositHistorySchema = z
       .int()
       .min(0)
       .describe(
-        "The block GammaDeposits was read at to start the series: spec 498's first block, 9,638,795.",
+        "The block GammaDeposits was read at to start the series: the block that applied the upgrade to spec 498, 9,638,795.",
       ),
     through_block: z
       .int()

@@ -14,6 +14,9 @@
 -- the first of them: an upgrade above 602 that such a producer wrote before it
 -- was replaced is corrected too.
 SET LOCAL lock_timeout = '2s';
+-- A generic plan of the loop's update would lock every chunk of chain.events
+-- (migration 0099).
+SET LOCAL plan_cache_mode = force_custom_plan;
 
 -- One block at a time, each read by its own number: joined to the events, the
 -- whole range's would be read for their kind, which no index of a compressed
@@ -26,7 +29,8 @@ BEGIN
     SELECT b.block_number, before.spec_version AS executed_with
     FROM chain.blocks b
     JOIN chain.blocks before ON before.network_id = b.network_id AND before.block_number = b.block_number - 1
-    WHERE b.network_id = 'finney' AND b.block_number > 9600000 AND before.spec_version < b.spec_version
+    WHERE b.network_id = 'finney' AND b.block_number > 9600000
+      AND before.block_number >= 9600000 AND before.spec_version < b.spec_version
   LOOP
     UPDATE chain.blocks SET spec_version = upgrade.executed_with
     WHERE network_id = 'finney' AND block_number = upgrade.block_number
