@@ -50,6 +50,8 @@ function fixture({
         observed_block: 100,
         epoch_block: 99,
         captured_at,
+        registered_at_block: 10,
+        registration_ended_at_block: null,
         pool_count: 1,
         subnet_alpha: pool.alpha,
         pools: [{ hotkey, holder_count: 1, share_of_subnet: 1, ...pool }],
@@ -63,6 +65,8 @@ function fixture({
         hotkey,
         observed_block: 100,
         captured_at,
+        registered_at_block: 10,
+        registration_ended_at_block: null,
         pool,
         holder_count: unmeasured ? null : 1,
         holders: [
