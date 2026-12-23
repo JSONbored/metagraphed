@@ -1093,6 +1093,18 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
           409,
           /is live from 100000/,
         );
+        // The refusal keeps the subnets' floors, so the same post again reads
+        // no table for them.
+        assert.deepEqual(
+          await h.sql(
+            "SELECT scope, floor::integer AS floor FROM history_floors " +
+              "WHERE family = 'metagraph' AND scope <> '' ORDER BY scope",
+          ),
+          [
+            { scope: "1", floor: FLOOR },
+            { scope: "2", floor: FLOOR },
+          ],
+        );
         await refused(h, close("metagraph", past, 0), 409, /live from 100000/);
         // A row outside its own segment is no row of it.
         await refused(

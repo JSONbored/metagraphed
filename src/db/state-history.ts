@@ -757,22 +757,34 @@ async function floorOf(
 }
 
 /** Fix the floor of each subnet a body names: its first live row, or the
- * family's where the live lane holds none of it. */
-async function fixSubnetFloors(
-  tx: StateSyncQuery,
+ * family's where the live lane holds none of it. As settledFloor does, in a
+ * transaction of its own: a subnet's rows are read whole for it, and a post
+ * refused later must not leave them to be read again. */
+async function settleSubnetFloors(
+  database: StateSyncDatabase,
   family: StateHistoryEpochFamily,
   floor: number,
   scopes: readonly number[],
 ) {
-  const { table, scope } = EPOCHS[family];
-  await tx.query(
-    "INSERT INTO history_floors (family, scope, floor, complete_from) " +
-      "SELECT ?, n.id::text, f.floor, f.floor FROM unnest(?::integer[]) AS n(id) CROSS JOIN LATERAL (" +
-      `SELECT COALESCE((SELECT min(t.block_number) FROM ${table} t WHERE t.${scope} = n.id), ?::bigint) AS floor) f ` +
-      "WHERE NOT EXISTS (SELECT 1 FROM history_floors h WHERE h.family = ? AND h.scope = n.id::text) " +
-      "ON CONFLICT DO NOTHING",
-    [family, [...new Set(scopes)], floor, family],
+  const held = await database.read.query<{ scope: string }>(
+    "SELECT scope FROM history_floors WHERE family = ? AND scope = ANY(?::text[])",
+    [family, scopes.map(String)],
   );
+  const known = new Set(held.map((row) => Number(row.scope)));
+  const missing = [...new Set(scopes)].filter((id) => !known.has(id));
+  if (missing.length === 0) return;
+  const { table, scope } = EPOCHS[family];
+  await database.transaction(async (tx) => {
+    await lockHistory(tx, family);
+    await tx.query(
+      "INSERT INTO history_floors (family, scope, floor, complete_from) " +
+        "SELECT ?, n.id::text, f.floor, f.floor FROM unnest(?::integer[]) AS n(id) CROSS JOIN LATERAL (" +
+        `SELECT COALESCE((SELECT min(t.block_number) FROM ${table} t WHERE t.${scope} = n.id), ?::bigint) AS floor) f ` +
+        "WHERE NOT EXISTS (SELECT 1 FROM history_floors h WHERE h.family = ? AND h.scope = n.id::text) " +
+        "ON CONFLICT DO NOTHING",
+      [family, missing, floor, family],
+    );
+  });
 }
 
 interface SegmentRow {
@@ -1134,12 +1146,14 @@ async function landEpochs(
   return { written: written + noted, joined: 0 };
 }
 
-async function landEpochBody(
-  tx: StateSyncQuery,
+/** The subnets a body's epochs belong to, once its block and each epoch's
+ * registration are known to be right, with every one's floor fixed. */
+async function epochScopes(
+  database: StateSyncDatabase,
   chain: StateSyncQuery,
   body: Post<"epochs">,
   subnets: SubnetRegistrations,
-): Promise<StateHistoryReceipt> {
+): Promise<number[]> {
   const { family, block_number: block } = body;
   // Epoch 0 is a subnet that has run none, and holds none to record.
   if (
@@ -1162,7 +1176,7 @@ async function landEpochBody(
       STATE_SYNC_CONFLICT,
       `block ${block} has another hash or time in the chain core`,
     );
-  const floor = await floorOf(tx, family, "");
+  const floor = await floorOf(database.read, family, "");
   const scopes = body.subnets.map((subnet) =>
     Number(subnet[EPOCHS[family].scope]),
   );
@@ -1176,7 +1190,16 @@ async function landEpochBody(
         `subnet ${netuid} at ${block} was ${held ? `registered at ${held.from}, after epoch ${subnet.epoch_block}` : "not registered"}`,
       );
   });
-  await fixSubnetFloors(tx, family, floor, scopes);
+  await settleSubnetFloors(database, family, floor, scopes);
+  return scopes;
+}
+
+async function landEpochBody(
+  tx: StateSyncQuery,
+  body: Post<"epochs">,
+  scopes: readonly number[],
+): Promise<StateHistoryReceipt> {
+  const { family, block_number: block } = body;
   const [live] = await tx.query<{ scope: string; floor: string }>(
     "SELECT scope, floor::text AS floor FROM history_floors " +
       "WHERE family = ? AND scope = ANY(?::text[]) AND floor <= ? LIMIT 1",
@@ -1315,6 +1338,10 @@ export async function writeStateHistory(
   const last = body.kind === "epochs" ? body.block_number : body.segment.to - 1;
   if (subnets.through < last)
     fail(STATE_SYNC_BUSY, `subnets are observed through ${subnets.through}`);
+  const scopes =
+    body.kind === "epochs"
+      ? await epochScopes(database, chain, body, subnets)
+      : [];
   return database.transaction(async (tx) => {
     await lockHistory(tx, body.family);
     switch (body.kind) {
@@ -1322,7 +1349,7 @@ export async function writeStateHistory(
       case "roots":
         return landChunk(tx, chain, body, subnets);
       case "epochs":
-        return landEpochBody(tx, chain, body, subnets);
+        return landEpochBody(tx, body, scopes);
       case "close":
         return closeSegment(tx, chain, body);
       case "drop":
