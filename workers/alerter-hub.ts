@@ -23,10 +23,12 @@
 import {
   ALERT_DELIVERY_RESPONSE_SNIPPET_MAX_BYTES,
   isSubnetChangeCondition,
+  takesAccountEvents,
   triggerMatchesEvent,
   type AlertConditionInput,
 } from "../src/alert-triggers.ts";
 import { subnetChangePayload } from "../src/alert-change-payload.ts";
+import { accountEventsPayload } from "../src/alert-event-payload.ts";
 import {
   recordExceptionEvent,
   recordUsageEvent,
@@ -45,6 +47,7 @@ import {
 } from "../src/web-push.ts";
 import { buildPushNotificationPayload } from "../src/web-push-payload.ts";
 import { AlertChangesDueResponseSchema } from "../schemas-src/alert-change-wire.ts";
+import { AlertEventsDueResponseSchema } from "../schemas-src/alert-event-wire.ts";
 import {
   AlertTriggerRowSchema,
   AlertTriggersActiveResponseSchema,
@@ -57,6 +60,7 @@ import {
   buildTelegramDeliveryRequest,
   buildWebhookDeliveryRequest,
   AlertNotSentError,
+  AlertUnresolvedError,
   isDeliveryRateLimited,
   type AlertTrigger,
 } from "../src/alert-delivery.ts";
@@ -170,6 +174,67 @@ export const SUBNET_CHANGE_DELIVERY_BUDGET_MS = 2000;
  * counts as an attempt. */
 export const SUBNET_CHANGE_LOOKUPS_MAX = 3;
 
+// Account-event alerts (src/alert-events.ts): claimed once a minute. A sweep is
+// its own request (/account-events), which the native application's own loop
+// makes (src/native-background-loops.ts): no block waits for it.
+export const ACCOUNT_EVENT_SWEEP_INTERVAL_MS = 60 * 1000;
+/** Longer than a claim may take from its arrival (ALERT_EVENT_CLAIM_MAX_MS),
+ * so none is saved after this stopped waiting for it. */
+export const ACCOUNT_EVENT_READ_TIMEOUT_MS = 12_000;
+/** The most tries at an alert that was refused or never left. */
+export const ACCOUNT_EVENT_ATTEMPTS = 3;
+/** The most alerts owed before a sweep claims no more until some are gone. */
+export const ACCOUNT_EVENT_OWED_MAX = 1000;
+/** The most alerts owed to a receiver that does not answer: its newest. */
+export const ACCOUNT_EVENT_SILENT_OWED_MAX = 3;
+/** An alert owed for longer is given up: another process may have held the
+ * lease for hours meanwhile. */
+export const ACCOUNT_EVENT_OWED_MAX_AGE_MS = 30 * 60_000;
+/** How long a receiver that did not answer is not tried, by how many times in a
+ * row that was; the last from then on. Each try holds one of the evaluator's
+ * few places until it times out. */
+export const ACCOUNT_EVENT_SILENT_WAITS_MS = [
+  60_000,
+  5 * 60_000,
+  15 * 60_000,
+] as const;
+
+/** What the account-event sweeps carry from one to the next. The process owns
+ * it, not one evaluator: a claim is final, so what the evaluator before a lost
+ * lease had claimed is sent by the one after it. */
+export interface AccountEventQueue {
+  owed: {
+    trigger: Trigger;
+    payload: Record<string, unknown>;
+    attempts: number;
+    claimedAt: number;
+  }[];
+  /** The receivers that did not answer: how many times in a row, and when each
+   * is next tried. */
+  silent: Map<string, { times: number; until: number }>;
+}
+export const createAccountEventQueue = (): AccountEventQueue => ({
+  owed: [],
+  silent: new Map(),
+});
+/** Where an alert goes: several may share a receiver, and one may be given
+ * another. */
+const receiverOf = ({ channel, destination }: Trigger) =>
+  `${String(channel)} ${String(destination)}`;
+/** When a sweep stops starting deliveries. The last one begun may take 3 s to
+ * look its name up, ALERT_DELIVERY_TIMEOUT_MS to send and
+ * ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS to record, and the sweep has
+ * ACCOUNT_EVENT_SWEEP_TIMEOUT_MS. */
+export const ACCOUNT_EVENT_DELIVERY_BUDGET_MS = 10_000;
+/** How long a sweep sends before it records what it has sent so far. */
+export const ACCOUNT_EVENT_RECORD_INTERVAL_MS = 2_000;
+/** When a sweep is abandoned: under the native evaluator's own limit of 30 s
+ * (executionTimeoutMillis). */
+export const ACCOUNT_EVENT_SWEEP_TIMEOUT_MS = 25_000;
+/** The most bytes of delivery records one write carries, under what the data
+ * tier accepts (ALERT_TRIGGER_MAX_BODY_BYTES, 8 KiB). */
+const DELIVERY_LOG_BYTES = 8_000;
+
 // The I/O shell around src/alert-delivery.ts's pure request builders --
 // constructor-injectable (see AlerterHub below) rather than a hardcoded
 // call inside evaluate(), so tests can substitute a spy/failing stub
@@ -192,6 +257,8 @@ export interface AlertDeliveryOutcome {
   responseSnippet: string | null;
   /** Nothing was sent: what the delivery needs could not be read just now. */
   unread?: true;
+  /** Nothing was sent: the receiver's name could not be resolved just now. */
+  unresolved?: true;
 }
 
 // #5023 contract: resolves `true` on a CONFIRMED 2xx delivery, `false` in
@@ -455,7 +522,12 @@ export async function deliverAlertMatch(
     // A lookup this process had no place for says nothing about the name.
     if (refused) throw refused;
     if (urlStatus !== "ok") {
-      onOutcome?.({ success: false, statusCode: null, responseSnippet: null });
+      onOutcome?.({
+        success: false,
+        statusCode: null,
+        responseSnippet: null,
+        ...(urlStatus === "resolve-error" ? { unresolved: true } : {}),
+      });
       return false;
     }
   }
@@ -540,6 +612,10 @@ export class AlerterHub implements DurableObject {
   /** Triggers whose delivery the data tier has not recorded yet. */
   unrecorded: string[];
   concurrency: number;
+  eventsReadAt: number;
+  sweepingEvents: boolean;
+  endingSweep: boolean;
+  accountEvents: AccountEventQueue;
 
   constructor(
     state: AlerterHubState,
@@ -548,10 +624,12 @@ export class AlerterHub implements DurableObject {
       deliver = deliverAlertMatch,
       concurrency = ALERT_DELIVERY_CONCURRENCY,
       unrecorded = [],
+      accountEvents = createAccountEventQueue(),
     }: {
       deliver?: typeof deliverAlertMatch;
       concurrency?: number;
       unrecorded?: string[];
+      accountEvents?: AccountEventQueue;
     } = {},
   ) {
     this.state = state;
@@ -583,6 +661,10 @@ export class AlerterHub implements DurableObject {
     this.sendingChanges = false;
     this.unrecorded = unrecorded;
     this.concurrency = concurrency;
+    this.eventsReadAt = 0;
+    this.sweepingEvents = false;
+    this.endingSweep = false;
+    this.accountEvents = accountEvents;
   }
 
   isTriggerCacheStale(): boolean {
@@ -663,6 +745,10 @@ export class AlerterHub implements DurableObject {
             this.lastDeliveredAt.delete(triggerId);
           }
         }
+        const receivers = new Set(this.triggers.map(receiverOf));
+        for (const receiver of this.accountEvents.silent.keys())
+          if (!receivers.has(receiver))
+            this.accountEvents.silent.delete(receiver);
       }
     } catch {
       // Best-effort refresh -- keep serving the stale cache rather than
@@ -864,25 +950,43 @@ export class AlerterHub implements DurableObject {
     ) {
       return;
     }
+    const encoder = new TextEncoder();
+    let body: string[] = [];
+    let bytes = 0;
+    const flush = async () => {
+      const rows = body;
+      body = [];
+      bytes = 0;
+      await this.postDeliveryLog(`{"records":[${rows.join()}]}`);
+    };
+    for (const r of records) {
+      const row = JSON.stringify({
+        trigger_id: r.triggerId,
+        delivered_at: r.deliveredAt,
+        success: r.success,
+        status_code: r.statusCode,
+        response_snippet: r.responseSnippet,
+      });
+      const size = encoder.encode(row).length + 1;
+      if (body.length > 0 && bytes + size > DELIVERY_LOG_BYTES) await flush();
+      body.push(row);
+      bytes += size;
+    }
+    await flush();
+  }
+
+  private async postDeliveryLog(body: string): Promise<void> {
     try {
-      const response = await this.env.DATA_API.fetch(
+      const response = await this.env.DATA_API!.fetch(
         "https://data-api.internal/api/v1/internal/alert-triggers/deliveries",
         {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "x-alert-triggers-internal-token":
-              this.env.ALERT_TRIGGERS_INTERNAL_TOKEN,
+            "x-alert-triggers-internal-token": this.env
+              .ALERT_TRIGGERS_INTERNAL_TOKEN as string,
           },
-          body: JSON.stringify({
-            records: records.map((r) => ({
-              trigger_id: r.triggerId,
-              delivered_at: r.deliveredAt,
-              success: r.success,
-              status_code: r.statusCode,
-              response_snippet: r.responseSnippet,
-            })),
-          }),
+          body,
           signal: AbortSignal.timeout(ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS),
         },
       );
@@ -891,8 +995,9 @@ export class AlerterHub implements DurableObject {
           `alert delivery-log write-back failed: HTTP ${response.status}`,
         );
       }
-    } catch {
-      // Best-effort -- see header comment above.
+    } catch (error) {
+      // Best-effort -- see writeBackDeliveryLog's header comment.
+      console.error("alert delivery-log write-back failed:", error);
     }
   }
 
@@ -1066,8 +1171,10 @@ export class AlerterHub implements DurableObject {
     )
       return;
     // One ping sends at a time: a read in the middle of it would find the
-    // changes being sent still owed.
-    if (this.sendingChanges) return;
+    // changes being sent still owed. Nor does it send beside a sweep of the
+    // account events, whose places it would only wait for: what is owed goes
+    // out with the next block.
+    if (this.sendingChanges || this.sweepingEvents) return;
     if (this.owedChanges.length > 0 || this.unrecorded.length > 0) {
       this.sendingChanges = true;
       try {
@@ -1113,6 +1220,225 @@ export class AlerterHub implements DurableObject {
         durationMs: Date.now() - this.changesReadAt,
       });
     }
+  }
+
+  // The account-event alerts: once a minute claim what is owed, and send it.
+  // The claim is final (src/alert-events.ts): what this process still holds
+  // when it stops is lost, and never sent twice. What a sweep had no time for
+  // waits for the next one. New alerts are claimed all the same, or a slow
+  // hour would leave them too old to send.
+  async sweepAccountEvents(): Promise<void> {
+    if (this.sweepingEvents || this.sendingChanges || this.endingSweep) return;
+    this.sweepingEvents = true;
+    try {
+      const startedAt = Date.now();
+      const { owed } = this.accountEvents;
+      await this.ensureTriggersLoaded();
+      if (!this.endingSweep && owed.length < ACCOUNT_EVENT_OWED_MAX)
+        await this.claimAccountEvents();
+      if (owed.length > 0) await this.deliverAccountEvents(startedAt);
+    } finally {
+      this.sweepingEvents = false;
+      if (this.endingSweep) this.dropOwedEvents();
+    }
+  }
+
+  /** The process is stopping: a sweep under way finishes the deliveries it has
+   * begun and records them, and begins no more. */
+  endSweep(): void {
+    this.endingSweep = true;
+    if (!this.sweepingEvents) this.dropOwedEvents();
+  }
+
+  private dropOwedEvents(): void {
+    const alerts = this.accountEvents.owed.splice(0).length;
+    if (alerts > 0)
+      console.warn(
+        JSON.stringify({ event: "account-event-alerts-dropped", alerts }),
+      );
+  }
+
+  private async claimAccountEvents(): Promise<void> {
+    if (
+      !this.env.DATA_API ||
+      !this.env.ALERT_TRIGGERS_INTERNAL_TOKEN ||
+      Date.now() - this.eventsReadAt < ACCOUNT_EVENT_SWEEP_INTERVAL_MS ||
+      !this.triggers.some((trigger) =>
+        takesAccountEvents({
+          condition: trigger.condition,
+          tableFilter: trigger.tableFilter ?? null,
+          netuid: trigger.netuid ?? null,
+          eventKind: trigger.eventKind ?? null,
+          account: trigger.account ?? null,
+          minAmountTao: trigger.minAmountTao ?? null,
+        }),
+      )
+    )
+      return;
+    this.eventsReadAt = Date.now();
+    try {
+      const response = await this.env.DATA_API.fetch(
+        "https://data-api.internal/api/v1/internal/alert-triggers/events",
+        {
+          method: "POST",
+          headers: {
+            "x-alert-triggers-internal-token":
+              this.env.ALERT_TRIGGERS_INTERNAL_TOKEN,
+          },
+          signal: AbortSignal.timeout(ACCOUNT_EVENT_READ_TIMEOUT_MS),
+        },
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { due } = AlertEventsDueResponseSchema.parse(await response.json());
+      const { owed, silent } = this.accountEvents;
+      for (const one of due) {
+        const receiver = receiverOf(one.trigger);
+        // Known to the data tier from before this process: tried, but last.
+        if (one.unanswered && !silent.has(receiver))
+          silent.set(receiver, { times: 1, until: 0 });
+        owed.push({
+          trigger: one.trigger,
+          payload: accountEventsPayload(one),
+          attempts: 0,
+          claimedAt: Date.now(),
+        });
+      }
+    } catch (error) {
+      console.error("account-event alerts read failed:", error);
+      this.emitTelemetry({
+        route: "alerter-hub:account-events",
+        ok: false,
+        durationMs: Date.now() - this.eventsReadAt,
+      });
+    }
+  }
+
+  private async deliverAccountEvents(startedAt: number): Promise<void> {
+    const { owed, silent } = this.accountEvents;
+    const again: AccountEventQueue["owed"] = [];
+    const records: ({
+      triggerId: string;
+      deliveredAt: number;
+    } & AlertDeliveryOutcome)[] = [];
+    const matched: string[] = [];
+    // Given up, and counted as matched where no try of it was.
+    let skipped = 0;
+    const skip = ({ trigger, attempts }: AccountEventQueue["owed"][number]) => {
+      skipped += 1;
+      if (attempts === 0) matched.push(trigger.id);
+    };
+    /** Not to be tried yet. */
+    const waiting = (receiver: string) =>
+      Date.now() < (silent.get(receiver)?.until ?? 0);
+    // Receivers that answer come first. The others keep a few alerts each, so
+    // that what they are owed does not fill the queue and stop the claims.
+    const first: AccountEventQueue["owed"] = [];
+    const last: AccountEventQueue["owed"] = [];
+    const kept = new Map<string, number>();
+    for (const one of owed.splice(0).reverse()) {
+      const receiver = receiverOf(one.trigger);
+      const held = kept.get(receiver) ?? 0;
+      if (startedAt - one.claimedAt > ACCOUNT_EVENT_OWED_MAX_AGE_MS) skip(one);
+      else if (!silent.has(receiver)) first.unshift(one);
+      else if (waiting(receiver) || held >= ACCOUNT_EVENT_SILENT_OWED_MAX)
+        skip(one);
+      else {
+        kept.set(receiver, held + 1);
+        last.unshift(one);
+      }
+    }
+    owed.push(...first, ...last);
+    // One place stays free for the alerts of the blocks, where there are two.
+    const places = Math.max(1, this.concurrency - 1);
+    const record = () =>
+      Promise.all([
+        this.writeBackDeliveryLog(records.splice(0)),
+        this.writeBackMatchCounts(matched.splice(0)),
+      ]);
+    let recordedAt = startedAt;
+    // What this process itself did not let begin would not begin next either.
+    let refused = false;
+    while (
+      owed.length > 0 &&
+      !refused &&
+      !this.endingSweep &&
+      Date.now() - startedAt < ACCOUNT_EVENT_DELIVERY_BUDGET_MS
+    ) {
+      const batch = owed.splice(0, places);
+      await mapBounded(batch, places, async (one) => {
+        const { trigger, payload } = one;
+        // It did not answer the alert before this one.
+        if (waiting(receiverOf(trigger))) {
+          skip(one);
+          return;
+        }
+        let outcome: AlertDeliveryOutcome = {
+          success: false,
+          statusCode: null,
+          responseSnippet: null,
+        };
+        let silence = false;
+        try {
+          await this.deliver(trigger, payload, this.env, undefined, {
+            onOutcome: (result) => {
+              outcome = result;
+            },
+          });
+        } catch (error) {
+          if (error instanceof AlertNotSentError) {
+            // No attempt: it stays owed as it was.
+            refused = true;
+            again.push(one);
+            return;
+          }
+          if (error instanceof AlertUnresolvedError)
+            outcome = { ...outcome, unresolved: true };
+          else silence = true;
+        }
+        const attempts = one.attempts + 1;
+        // Only what cannot have arrived is sent again: a refusal (429), or what
+        // could not be looked up. A 5xx may come from in front of a receiver
+        // that took it, and no answer says nothing.
+        const receiver = receiverOf(trigger);
+        if (
+          (outcome.unread ||
+            outcome.unresolved ||
+            outcome.statusCode === 429) &&
+          attempts < ACCOUNT_EVENT_ATTEMPTS
+        )
+          again.push({ ...one, attempts });
+        else if (silence || outcome.unresolved) {
+          const times = silent.get(receiver)?.times ?? 0;
+          silent.set(receiver, {
+            times: times + 1,
+            until:
+              Date.now() +
+              (ACCOUNT_EVENT_SILENT_WAITS_MS[times] ??
+                ACCOUNT_EVENT_SILENT_WAITS_MS.at(-1)!),
+          });
+        }
+        if (outcome.statusCode !== null) silent.delete(receiver);
+        if (one.attempts === 0) matched.push(trigger.id);
+        records.push({
+          triggerId: trigger.id,
+          deliveredAt: Date.now(),
+          ...outcome,
+        });
+      });
+      if (Date.now() - recordedAt >= ACCOUNT_EVENT_RECORD_INTERVAL_MS) {
+        await record();
+        recordedAt = Date.now();
+      }
+    }
+    owed.push(...again);
+    if (skipped > 0)
+      console.warn(
+        JSON.stringify({
+          event: "account-event-alerts-skipped",
+          alerts: skipped,
+        }),
+      );
+    await record();
   }
 
   /** Record what is not recorded yet, then send what is owed, in turn and no
@@ -1274,6 +1600,10 @@ export class AlerterHub implements DurableObject {
         }).catch(() => false);
         throw error;
       }
+    }
+    if (url.pathname === "/account-events" && request.method === "POST") {
+      await this.sweepAccountEvents();
+      return new Response(null, { status: 204 });
     }
     return new Response("not found", { status: 404 });
   }

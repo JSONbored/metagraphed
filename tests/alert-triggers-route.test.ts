@@ -1402,6 +1402,116 @@ test("subnet changes: read and recorded with the internal token and a control st
   assert.deepEqual(await recorded.json(), { recorded: true });
 });
 
+// --- POST /api/v1/internal/alert-triggers/events (account-event alerts) ------
+
+test("account events: off until the daily limit is set, then claimed with the internal token", async () => {
+  const path = "/api/v1/internal/alert-triggers/events";
+  const headers = { "x-alert-triggers-internal-token": INTERNAL_TOKEN };
+  const held = new Map<string, string>();
+  const METAGRAPH_CONTROL = {
+    get: async (key: string) => held.get(key) ?? null,
+    put: async (key: string, value: string) => void held.set(key, value),
+    delete: async (key: string) => void held.delete(key),
+  };
+  const now = Date.now();
+  const reached: number[] = [];
+  let head = 10;
+  const ALERT_EVENT_STORE = {
+    reach: async (sinceMs: number) => {
+      reached.push(sinceMs);
+      return { head, fresh: 9 };
+    },
+    wholeRun: async (from: number, to: number) => ({ from, to, ms: now }),
+    events: async () => [
+      {
+        block: 11,
+        event: 1,
+        extrinsic: 1,
+        ms: now,
+        pallet: "SubtensorModule",
+        kind: "StakeAdded",
+        hotkey: null,
+        coldkey: "COLD",
+        netuid: 7,
+        tao: 1,
+        alpha: null,
+      },
+    ],
+  };
+  const bindings = { ...env, METAGRAPH_CONTROL, ALERT_EVENT_STORE };
+  const off = dataApiEnv(bindings);
+  const on = dataApiEnv({ ...off, ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: "50" });
+  const post = (bound: DataApiWorkerEnv, given = headers) =>
+    fetch(req(path, { method: "POST", headers: given }), bound);
+  for (const missing of [
+    dataApiEnv({ ...on, METAGRAPH_CONTROL: undefined }),
+    dataApiEnv({
+      ...on,
+      METAGRAPH_CONTROL: { ...METAGRAPH_CONTROL, delete: undefined },
+    }),
+    dataApiEnv({ ...on, ALERT_TRIGGERS_INTERNAL_TOKEN: undefined }),
+  ])
+    assert.equal((await post(missing)).status, 503);
+  for (const wrong of [{}, { "x-alert-triggers-internal-token": "no" }])
+    assert.equal((await post(on, wrong as typeof headers)).status, 401);
+
+  assert.deepEqual(await (await post(off)).json(), { due: [] });
+  assert.deepEqual([reached, sqlCalls.length, held.size], [[], 0, 0]);
+
+  // Each claim reads the alerts, then which of them last got no answer.
+  mockQueue.current.push([row()], [], [row()], [{ id: 1 }]);
+  assert.deepEqual(await (await post(on)).json(), { due: [] });
+  head = 11;
+  const { due } = (await (await post(on)).json()) as {
+    due: { trigger: Row; event_count: number; unanswered: boolean }[];
+  };
+  assert.deepEqual(
+    due.map(({ trigger, event_count, unanswered }) => [
+      trigger.id,
+      trigger.destination,
+      event_count,
+      unanswered,
+    ]),
+    [["1", "a@b.com", 1, true]],
+  );
+});
+
+test("a kind the feeds do not index is refused where it is set, and nowhere else", async () => {
+  const body = {
+    channel: "email",
+    destination: "a@b.com",
+    event_kind: "WeightsSet",
+  };
+  const created = await fetch(
+    req("/api/v1/alerts/triggers", {
+      method: "POST",
+      headers: { "x-alert-trigger-create-token": CREATE_TOKEN },
+      body,
+    }),
+  );
+  assert.equal(created.status, 400);
+  assert.match(
+    String(((await created.json()) as Row).error),
+    /not indexed in this feed/,
+  );
+  assert.equal(sqlCalls.length, 0);
+
+  const patch = (update: Row) =>
+    fetch(
+      req("/api/v1/alerts/triggers/1", {
+        method: "PATCH",
+        headers: { "x-alert-trigger-owner-token": "correct-token" },
+        body: update,
+      }),
+    );
+  const old = row({ owner_token: "correct-token", event_kind: "WeightsSet" });
+  // One made before is still its owner's to pause.
+  mockQueue.current.push([old], [{ ...old, active: false }]);
+  assert.equal((await patch({ active: false })).status, 200);
+  mockQueue.current.push([old]);
+  assert.equal((await patch({ event_kind: "NetworkAdded" })).status, 400);
+});
+
 // --- POST /api/v1/internal/alert-triggers/matched (#5022 write-back) ---------
 
 test("matched writeback: 503 when ALERT_TRIGGERS_INTERNAL_TOKEN is not configured", async () => {

@@ -32,6 +32,11 @@ import { selectedDailyQuotaStore } from "../src/daily-quota-store.ts";
 import { appKv, type AppKv } from "../src/app-kv.ts";
 import { dueSubnetChanges, settleSubnetChanges } from "../src/alert-changes.ts";
 import {
+  accountEventDailyLimit,
+  claimAccountEvents,
+} from "../src/alert-events.ts";
+import { eventKindRefusal } from "../src/unindexed-event-kinds.ts";
+import {
   selectedAccountStateStore,
   type AccountStateStore,
 } from "../src/account-state-store.ts";
@@ -502,6 +507,7 @@ import {
 } from "../src/alert-triggers.ts";
 import {
   activeAlertTriggers,
+  unansweredAlertTriggers,
   alertTriggerDeliveries,
   appendAlertDeliveries,
   countActiveAlertTriggers,
@@ -2975,6 +2981,8 @@ async function handleAlertTriggerCreate(
   if (!validated.ok) {
     return writeJson({ error: validated.error }, 400);
   }
+  const refusal = eventKindRefusal(validated.value.eventKind);
+  if (refusal) return writeJson({ error: refusal }, 400);
 
   return withAlertTriggersSql(env, ctx, async (sql) => {
     if (ownerSs58) {
@@ -3087,11 +3095,24 @@ function mergeAlertTriggerUpdateBody(existing: Row, body: Row): Row {
   };
 }
 
-async function runAlertTriggerUpdate(sql: PgSql, id: string, merged: Row) {
-  const validated = validateAlertTriggerInput(merged);
+async function runAlertTriggerUpdate(
+  sql: PgSql,
+  id: string,
+  existing: Row,
+  body: Row,
+) {
+  const validated = validateAlertTriggerInput(
+    mergeAlertTriggerUpdateBody(existing, body),
+  );
   if (!validated.ok) {
     return writeJson({ error: validated.error }, 400);
   }
+  // Only a kind this update brings: an alert made before the feeds refused its
+  // kind can still be paused, renamed or sent elsewhere.
+  const { eventKind } = validated.value;
+  const refusal =
+    eventKind === existing.event_kind ? null : eventKindRefusal(eventKind);
+  if (refusal) return writeJson({ error: refusal }, 400);
   const row = await updateAlertTrigger(sql, id, validated.value, Date.now());
   return writeJson(ownerAlertTriggerView(row));
 }
@@ -3118,8 +3139,7 @@ async function handleAlertTriggerUpdate(
       existing.owner_token_sha256,
     );
     if (authError) return authError;
-    const merged = mergeAlertTriggerUpdateBody(existing, body);
-    return runAlertTriggerUpdate(sql, id, merged);
+    return runAlertTriggerUpdate(sql, id, existing, body);
   });
 }
 
@@ -3286,6 +3306,59 @@ async function handleAlertTriggerChanges(
   );
 }
 
+// Internal-only: the account-event alerts' claim (src/alert-events.ts). What
+// it answers is never answered again, so it is a POST. Off, and answering that
+// nothing is owed, until ALERT_ACCOUNT_EVENTS_DAILY_LIMIT is set.
+async function handleAlertTriggerEvents(
+  request: Request,
+  env: DataApiEnv,
+  ctx: AppExecutionContext,
+) {
+  const arrivedAt = Date.now();
+  const configured = env.ALERT_TRIGGERS_INTERNAL_TOKEN;
+  const kv = appKv(env);
+  if (!configured || !kv?.get || !kv.put || !kv.delete) {
+    return writeJson(
+      { error: "account-event alerts are not provisioned here" },
+      503,
+    );
+  }
+  const provided =
+    request.headers.get(ALERT_TRIGGERS_INTERNAL_TOKEN_HEADER) || "";
+  if (!provided || !timingSafeEqual(provided, configured)) {
+    return writeJson(
+      {
+        error: `provide a valid ${ALERT_TRIGGERS_INTERNAL_TOKEN_HEADER} header`,
+      },
+      401,
+    );
+  }
+  const dailyLimit = accountEventDailyLimit(
+    env.ALERT_ACCOUNT_EVENTS_DAILY_LIMIT,
+  );
+  if (dailyLimit === null) return writeJson({ due: [] });
+  const store = kv as AppKv;
+  return withAlertTriggersSql(env, ctx, async (sql) => {
+    const triggers = await activeAlertTriggers(sql);
+    // Before the claim: nothing may fail between it and its answer.
+    const unanswered = await unansweredAlertTriggers(sql);
+    const due = await claimAccountEvents(
+      env,
+      store,
+      triggers,
+      dailyLimit,
+      Date.now,
+      arrivedAt,
+    );
+    return writeJson({
+      due: due.map((one) => ({
+        ...one,
+        unanswered: unanswered.has(one.trigger.id),
+      })),
+    });
+  });
+}
+
 // Internal-only: the #8375 evaluator write-back for the Alert Center's
 // delivery history. AlerterHub.evaluate() (workers/alerter-hub.ts) POSTs one
 // record per delivery ATTEMPT (not per match -- a rate-limited match never
@@ -3294,8 +3367,9 @@ async function handleAlertTriggerChanges(
 // active-list/matched-writeback/dereg-risk routes above (same
 // ALERT_TRIGGERS_INTERNAL_TOKEN secret).
 //
-// One record is one attempt: delivery is never retried (src/alert-delivery.ts),
-// so the log has no retry count and every record reads back with 0. Each
+// One record is one attempt. Only an account-event alert that cannot have
+// arrived is tried again, and each of its tries is a record of its own, so the
+// log has no retry count and every record reads back with 0. Each
 // trigger keeps its newest ALERT_DELIVERY_LOG_RETAIN records -- #8375's "last
 // 20 deliveries" -- pruned after the batch lands, so a request never leaves a
 // trigger's history over the bound.
@@ -3485,8 +3559,7 @@ async function handleWatchTriggerUpdate(
     if (!existing || existing.owner_ss58 !== auth.ss58) {
       return writeJson({ error: "no such trigger" }, 404);
     }
-    const merged = mergeAlertTriggerUpdateBody(existing, body);
-    return runAlertTriggerUpdate(sql, id, merged);
+    return runAlertTriggerUpdate(sql, id, existing, body);
   });
 }
 
@@ -8698,6 +8771,12 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/alert-triggers/changes"
     ) {
       return handleAlertTriggerChanges(request, env, ctx);
+    }
+    if (
+      request.method === "POST" &&
+      url.pathname === "/api/v1/internal/alert-triggers/events"
+    ) {
+      return handleAlertTriggerEvents(request, env, ctx);
     }
     // #8375: the evaluator's own delivery-history write-back -- see
     // handleAlertTriggersDeliveryLogWrite's own header comment.

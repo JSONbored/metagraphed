@@ -1,3 +1,4 @@
+import { ACCOUNT_EVENT_SWEEP_TIMEOUT_MS } from "../workers/alerter-hub.ts";
 import type {
   NativeSource,
   NativeExecutionContext,
@@ -161,6 +162,19 @@ export async function createNativeActorBindings(
       },
       chain: {
         runDueAlarm: () => background("api", () => chain.runDueAlarm()),
+      },
+      alerts: {
+        // A process standing by for the lease answers 503: its holder sweeps.
+        sweepAccountEvents: () =>
+          background("api", () =>
+            alerter.fetch(
+              new Request("https://alerter-hub.internal/account-events", {
+                method: "POST",
+                signal: AbortSignal.timeout(ACCOUNT_EVENT_SWEEP_TIMEOUT_MS),
+              }),
+            ),
+          ),
+        endSweep: () => alerter.endSweep(),
       },
     },
   };
