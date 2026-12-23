@@ -77,7 +77,7 @@ export const CAPITAL_POOLS =
   "past AS (SELECT o.* FROM newest w CROSS JOIN LATERAL (SELECT netuid, block_number, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = w.netuid " +
   "AND x.block_time <= w.block_time - make_interval(days => ?::integer) " +
-  `ORDER BY x.block_time DESC LIMIT 1) o WHERE o.block_number >= ${registrationFloor("w")}), ` +
+  `ORDER BY x.block_time DESC LIMIT 1) o WHERE o.block_number >= ${registrationFloor("w.netuid", "w.block_number")}), ` +
   `${POOL}, ` +
   "before AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM past w " +
   "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +

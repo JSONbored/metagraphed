@@ -45,8 +45,8 @@ export const activeEpoch = (e: string) =>
   "OR NOT EXISTS (SELECT 1 FROM observations o WHERE o.family = 'subnets' " +
   `AND o.block_number >= ${e}.block_number))`;
 
-/** The first block of the registration an epoch row `e` belongs to. 0 when
- * none is recorded, which bounds nothing. */
-export const registrationFloor = (e: string) =>
-  `COALESCE((SELECT max(r.registered_at_block) FROM subnets r WHERE r.netuid = ${e}.netuid ` +
-  `AND r.registered_at_block <= ${e}.block_number), 0)`;
+/** The first block of the registration a netuid had at a block, both named as
+ * SQL. 0 when none is recorded, which bounds nothing. */
+export const registrationFloor = (netuid: string, block: string) =>
+  `COALESCE((SELECT max(r.registered_at_block) FROM subnets r WHERE r.netuid = ${netuid} ` +
+  `AND r.registered_at_block <= ${block}), 0)`;
