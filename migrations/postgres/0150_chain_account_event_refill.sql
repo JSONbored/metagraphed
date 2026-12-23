@@ -170,7 +170,8 @@ BEGIN
     coldkey := p_origin;
     RETURN NEXT;
     RETURN;
-  ELSIF p_pallet IN ('SubtensorModule', 'System', 'Balances', 'Commitments', 'Registry')
+  ELSIF p_pallet IN ('System', 'Balances', 'Commitments', 'Registry')
+    OR (p_pallet = 'SubtensorModule' AND p_name NOT IN ('sudo', 'sudo_unchecked_weight'))
     OR (p_pallet = 'Proxy' AND p_name NOT IN ('proxy', 'proxy_announced'))
     OR (p_pallet = 'Multisig' AND p_name IN ('approve_as_multi', 'cancel_as_multi'))
   THEN
