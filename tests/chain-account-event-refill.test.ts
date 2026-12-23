@@ -268,14 +268,14 @@ async function refilled(base: number, blocks: Block[], slice = 250) {
   return older;
 }
 
-/** Every kind the refill reads that no decoder did, in each layout its runtimes
- * gave it, with the row the poller's decoder makes of it. */
+/** Every kind the refill reads that no decoder did, with the row the poller's decoder makes of it. */
 const UNREAD_KINDS: Event[] = (
   [
     [
       "AddStakeBurn",
       { netuid: [19], hotkey: raw(1), amount: [3e9], alpha: [4e9] },
-      { hotkey: 1, netuid: 19, amount_tao: "3", alpha_amount: "4" },
+      // StakeAdded and AlphaBurned before it state both amounts.
+      { hotkey: 1, netuid: 19 },
     ],
     [
       "AllBalanceUnstakedAndTransferredToNewColdkey",
@@ -522,7 +522,8 @@ const UNREAD_KINDS: Event[] = (
     [
       "TransactionFeePaidWithAlpha",
       { who: raw(1), netuid: [19], alpha_fee: [4e9], tao_amount: [3e9] },
-      { coldkey: 1, netuid: 19, amount_tao: "3", alpha_amount: "4" },
+      // A fee is no trade, and two amounts would be read as one.
+      { coldkey: 1, netuid: 19 },
     ],
     [
       "WeightsBatchRevealed",
@@ -1150,7 +1151,17 @@ describe("the account events an older decoder passed by", () => {
     });
   });
 
-  test("their rows change no stake flow, holder flow or watched trade", async () => {
+  test("a kind the live decoder wrote before the refill reached it keeps its one row", async () => {
+    const [burned, forgotten] = UNREAD_KINDS.filter(({ method }) =>
+      ["AlphaBurned", "SetChildren"].includes(method),
+    );
+    const { db } = await refilled(9_450_000, [
+      { events: [{ ...burned!, posted: burned!.row }, forgotten!] },
+    ]);
+    assert.equal(((await progress(db)) as { added: number }).added, 1);
+  });
+
+  test("their rows change no stake flow and no holder flow", async () => {
     const stake = (method: string, tao: number): Event => ({
       method,
       args: [raw(1), raw(2), tao * 1e9, 2e9, [19]],
@@ -1197,7 +1208,7 @@ describe("the account events an older decoder passed by", () => {
     };
     const now = T0 + 60_000;
     const read = async () => {
-      // Each read is memoized; the second must ask the database again.
+      // Neither read may be answered from what the first one kept.
       resetModuleState();
       const flow = await loadChainCoreStakeFlow(env, DEFAULT_CHAIN_NETWORK, T0);
       const holders = await loadChainCoreTopHolderFlows(

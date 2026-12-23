@@ -51,7 +51,11 @@
 --                               kind below itself: from the newest block held
 --                               then, to genesis. What it writes later is above
 --                               it. Taking the job off the schedule stops the
---                               refill after a slice; put back, it goes on.
+--                               refill after a slice; put back, it goes on. If
+--                               an older producer ever writes above last_block,
+--                               what it missed there is refilled by setting
+--                               last_block and pending_through to the newest
+--                               such block: a row already held is passed over.
 --   fill_account_event_refill   one slice of 250 blocks: it adds the rows the
 --                               index lacks and never changes one it has, but
 --                               for the netuid of a second mechanism's row.
@@ -356,7 +360,9 @@ INSERT INTO chain.account_event_refill_kinds
   ('LimitOrders', 'OrderApproved', 0, 9686000, 'signer|1', NULL, NULL, NULL, NULL);
 
 -- The 43 kinds no decoder read before, in the roles of the pallet's Event enum
--- and its emit sites in every tagged release from spec 121 to 602. Field names
+-- in every tagged release from spec 121 to 602. Twelve more kinds of specs
+-- 273-277 (Aggregated* and FailedTo*Aggregated*) name an account and are left
+-- out: every emit of theirs is commented out. Field names
 -- never changed within a kind; GammaSpent changed its fields at spec 493, from
 -- (netuid, coldkey, hotkey, spender, amount, reference) to (netuid, hotkey,
 -- service, amount), and is stored by name, so its names alone are asked for.
@@ -368,13 +374,16 @@ INSERT INTO chain.account_event_refill_kinds
 -- GammaMoved, the old hotkey of HotkeySwappedOnSubnet, the new one of
 -- HotkeySwapStakeRetained, SetChildren's children, SenateAdjusted's old member,
 -- MechWeightDelegateSet's delegate, and gamma's spenders and services.
--- An amount is kept where it is TAO or alpha the event moved. A cost, a cap, an
--- escrow, gamma, and GammaEmissionMinted's four legs are not.
+-- An amount is kept where it is TAO or alpha the event moved and no other event
+-- of its extrinsic states. A fee, a cost, a cap, an escrow, gamma, and
+-- GammaEmissionMinted's four legs are not, nor what AddStakeBurn repeats of the
+-- StakeAdded and AlphaBurned before it. As for the four older weights kinds, no
+-- column keeps the mechanism a weights commit or reveal was for.
 INSERT INTO chain.account_event_refill_kinds
   (pallet, name, first_block, coldkey_arg, hotkey_arg, netuid_arg, amount_arg, alpha_arg, netuid_is_index)
 SELECT 'SubtensorModule', v.name, 0, v.coldkey, v.hotkey, v.netuid, v.amount, v.alpha, v.is_index
 FROM (VALUES
-  ('AddStakeBurn', NULL, 'hotkey|1', 'netuid|0', 'amount|2', 'alpha|3', false),
+  ('AddStakeBurn', NULL, 'hotkey|1', 'netuid|0', NULL, NULL, false),
   ('AllBalanceUnstakedAndTransferredToNewColdkey', 'current_coldkey|0', 'new_coldkey|1', NULL, 'total_balance|2', NULL,
     false),
   ('AlphaBurned', '0', '1', '3', NULL, '2', false),
@@ -414,7 +423,7 @@ FROM (VALUES
   ('SubnetOwnerChanged', 'old_coldkey|1', 'new_coldkey|2', 'netuid|0', NULL, NULL, false),
   ('SubnetOwnerHotkeySet', NULL, '1', '0', NULL, NULL, false),
   ('SubnetOwnerRemark', 'owner|1', NULL, 'netuid|0', NULL, NULL, false),
-  ('TransactionFeePaidWithAlpha', 'who|0', NULL, 'netuid|1', 'tao_amount|3', 'alpha_fee|2', false),
+  ('TransactionFeePaidWithAlpha', 'who|0', NULL, 'netuid|1', NULL, NULL, false),
   ('WeightsBatchRevealed', NULL, '0', '1', NULL, NULL, true),
   ('WeightsCommitted', NULL, '0', '1', NULL, NULL, true),
   ('WeightsRevealed', NULL, '0', '1', NULL, NULL, true)

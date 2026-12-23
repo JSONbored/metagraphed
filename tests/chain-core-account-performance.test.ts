@@ -239,9 +239,10 @@ describe("loadAccountPerformance", () => {
       return (await load(environment().env)).gains!.subnets[0]!.unavailable;
     };
     assert.equal(await reason(undefined), "history_unavailable");
-    // A swap on one subnet moves a position the same way (indexed since 0150).
-    for (const swap of ["ColdkeySwapped", "HotkeySwappedOnSubnet"])
+    for (const swap of ["ColdkeySwapped", "HotkeySwapped"])
       assert.equal(await reason([group(swap, 1)]), "keys_were_swapped");
+    // One on a single subnet keeps the coldkey and the subnet (0150).
+    assert.equal(await reason([group("HotkeySwappedOnSubnet", 1)]), null);
     assert.equal(
       await reason([group("StakeAdded", PERFORMANCE_GAIN_EVENTS + 1)]),
       "too_many_stake_events",

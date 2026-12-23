@@ -182,9 +182,11 @@ async function readGainHistory(
   );
   if (!groups) return { unavailable: "history_unavailable" };
   // A swap moves whole positions with no stake event, so their cost is lost.
+  // One on a single subnet (HotkeySwappedOnSubnet) is not: the position keeps
+  // its coldkey and its subnet, which are what a gain is reckoned by.
   if (
     groups.some((group) =>
-      /^(Coldkey|Hotkey)Swapped/.test(String(group.event_kind)),
+      /^(Coldkey|Hotkey)Swapped$/.test(String(group.event_kind)),
     )
   )
     return { unavailable: "keys_were_swapped" };
