@@ -10,6 +10,7 @@ import { decodeChainEventArgs } from "../chain-event-args.ts";
 import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetTimelineRead } from "../subnet-state-store.ts";
 import { timelineEntries, type TimelineEntry } from "../subnet-timeline.ts";
+import { armReads, armsOf } from "./block-arms.ts";
 
 interface Query {
   query<T>(text: string, values: unknown[]): Promise<T[]>;
@@ -28,24 +29,40 @@ interface Evidence {
 /** The owner and token events of exact blocks already read, by block. */
 export type HeldEvents = Map<number, Evidence[]>;
 
-const SQL =
-  "SELECT w.seen::text, e.block_number::text AS block, e.event_index, e.extrinsic_index, " +
+/** The events of one window that are read. */
+const WINDOW_EVENTS = 65;
+
+// The windows can overlap, so each arm names its own. At 65 events a window
+// says no more than that it holds too many to tell the one apart.
+const WINDOW_ARM =
+  "(SELECT ?::bigint AS seen, block_number, event_index, extrinsic_index, kind, args " +
+  "FROM events WHERE network_id = 'finney' AND block_number BETWEEN ? AND ? " +
+  "AND kind = ANY(ARRAY(SELECT kind FROM event_kinds WHERE pallet = 'SubtensorModule' AND name IN " +
+  "('ColdkeySwapped','SubnetOwnerChanged','SubnetOwnerHotkeySet','SymbolUpdated'," +
+  "'NetworkRemoved','SubnetIdentitySet','SubnetIdentityRemoved')))" +
+  ` LIMIT ${WINDOW_EVENTS})`;
+
+/** (an observed block and its window's two ends an arm) */
+const windowSql = (read: readonly number[]) =>
+  "SELECT e.seen::text, e.block_number::text AS block, e.event_index, e.extrinsic_index, " +
   "k.name AS method, e.args, " +
   "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS ms " +
-  "FROM unnest(?::bigint[]) AS w(seen) " +
+  `FROM (${armsOf(read, WINDOW_ARM)}) e ` +
   "JOIN coverage c ON c.network_id = 'finney' AND c.family = 'events' " +
-  "AND c.complete_from <= GREATEST(w.seen - 63, 0) AND c.complete_through >= w.seen " +
-  "JOIN event_kinds k ON k.pallet = 'SubtensorModule' AND k.name IN " +
-  "('ColdkeySwapped','SubnetOwnerChanged','SubnetOwnerHotkeySet','SymbolUpdated'," +
-  "'NetworkRemoved','SubnetIdentitySet','SubnetIdentityRemoved') " +
-  "JOIN LATERAL (SELECT block_number, event_index, extrinsic_index, args FROM events " +
-  "WHERE network_id = 'finney' AND kind = k.kind " +
-  "AND block_number BETWEEN w.seen - 63 AND w.seen LIMIT 65) e ON true " +
+  "AND c.complete_from <= GREATEST(e.seen - 63, 0) AND c.complete_through >= e.seen " +
+  "JOIN event_kinds k ON k.kind = e.kind " +
   "JOIN blocks b ON b.network_id = 'finney' AND b.block_number = e.block_number";
 
 // One lookup per block, every kind at once: a compressed batch is read by
 // its blocks, so a lookup per kind would decompress the same batch each time.
-const EXACT_SQL =
+const EXACT_ARM =
+  "SELECT block_number, kind, event_index, extrinsic_index, args FROM events " +
+  "WHERE network_id = 'finney' AND block_number = ? AND kind = ANY(ARRAY(" +
+  "SELECT kind FROM event_kinds WHERE pallet = 'SubtensorModule' AND name IN " +
+  "('ColdkeySwapped','SubnetOwnerChanged','SubnetOwnerHotkeySet','SymbolUpdated')))";
+
+/** (the blocks, then a block an arm) */
+const exactSql = (read: readonly number[]) =>
   "SELECT w.seen::text, w.seen::text AS block, e.event_index, e.extrinsic_index, " +
   "k.name AS method, e.args, " +
   "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS ms " +
@@ -53,10 +70,7 @@ const EXACT_SQL =
   "JOIN coverage c ON c.network_id = 'finney' AND c.family = 'events' " +
   "AND c.complete_from <= w.seen AND c.complete_through >= w.seen " +
   "JOIN blocks b ON b.network_id = 'finney' AND b.block_number = w.seen " +
-  "LEFT JOIN LATERAL (SELECT kind, event_index, extrinsic_index, args FROM events " +
-  "WHERE network_id = 'finney' AND block_number = w.seen AND kind = ANY(ARRAY(" +
-  "SELECT kind FROM event_kinds WHERE pallet = 'SubtensorModule' AND name IN " +
-  "('ColdkeySwapped','SubnetOwnerChanged','SubnetOwnerHotkeySet','SymbolUpdated')))) e ON true " +
+  `LEFT JOIN (${armsOf(read, EXACT_ARM)}) e ON e.block_number = w.seen ` +
   "LEFT JOIN event_kinds k ON k.kind = e.kind";
 
 type Args = Record<string, unknown>;
@@ -174,11 +188,13 @@ export async function confirmSubnetChanges(
       pending.set(seen, group);
     }
   }
-  const windows = [...pending.keys()];
-  for (let i = 0; i < windows.length; i += 32) {
+  for (const windows of armReads(pending.keys())) {
     // A missing event source must not take the underlying observations down.
     const rows = await chain
-      .query<Evidence>(SQL, [windows.slice(i, i + 32).map(String)])
+      .query<Evidence>(
+        windowSql(windows),
+        windows.flatMap((seen) => [seen, seen - 63, seen]),
+      )
       .catch(() => []);
     const groups = new Map<number, Evidence[]>();
     for (const event of rows) {
@@ -188,8 +204,8 @@ export async function confirmSubnetChanges(
       groups.set(seen, group);
     }
     for (const [seen, events] of groups) {
-      // The per-kind read stopped before it could establish uniqueness.
-      if (events.length >= 65) continue;
+      // The read stopped before it could establish uniqueness.
+      if (events.length >= WINDOW_EVENTS) continue;
       for (const { netuid, entry, after } of pending.get(seen)!) {
         const candidates = events.filter(
           (event) =>
@@ -213,12 +229,12 @@ export async function confirmSubnetChanges(
       }
     }
   }
-  const unread = [
-    ...new Set(exact.map(({ entry }) => entry.block_number)),
-  ].filter((block) => !held.has(block));
-  for (let i = 0; i < unread.length; i += 128) {
+  const unread = exact
+    .map(({ entry }) => entry.block_number)
+    .filter((block) => !held.has(block));
+  for (const blocks of armReads(unread)) {
     const rows = await chain
-      .query<Evidence>(EXACT_SQL, [unread.slice(i, i + 128).map(String)])
+      .query<Evidence>(exactSql(blocks), [blocks.map(String), ...blocks])
       .catch(() => []);
     // A covered block with no such event still returns a row, so "none" is
     // kept and a block outside coverage is asked for again.

@@ -26,6 +26,7 @@ import type {
   SubnetTimelineRead,
   SubnetTimelineSubnetRow,
 } from "../subnet-state-store.ts";
+import { armReads, armsOf } from "./block-arms.ts";
 
 type Row = Record<string, unknown>;
 
@@ -37,13 +38,19 @@ interface Query {
  * of blocks. A cleanup queue takes minutes. */
 const QUEUE_BLOCKS = 7 * 7_200;
 
-const ADDED_SQL =
+const ADDED_ARM =
+  "SELECT block_number, event_index, extrinsic_index, kind, args FROM events " +
+  "WHERE network_id = 'finney' AND block_number = ? AND kind = ANY(ARRAY(" +
+  "SELECT kind FROM event_kinds WHERE (pallet, name) IN " +
+  "(('SubtensorModule', 'NetworkAdded'), ('Multisig', 'MultisigExecuted'))))";
+
+/** (a block an arm) */
+const addedSql = (read: readonly number[]) =>
   "SELECT b.block_number::text AS block, '0x' || encode(b.block_hash, 'hex') AS hash, " +
   "e.event_index, e.extrinsic_index, k.name AS method, e.args " +
-  "FROM blocks b JOIN events e ON e.network_id = b.network_id AND e.block_number = b.block_number " +
-  "JOIN event_kinds k ON k.kind = e.kind AND (k.pallet, k.name) IN " +
-  "(('SubtensorModule', 'NetworkAdded'), ('Multisig', 'MultisigExecuted')) " +
-  "WHERE b.network_id = 'finney' AND b.block_number = ANY(?::bigint[]) " +
+  `FROM (${armsOf(read, ADDED_ARM)}) e ` +
+  "JOIN blocks b ON b.network_id = 'finney' AND b.block_number = e.block_number " +
+  "JOIN event_kinds k ON k.kind = e.kind " +
   "ORDER BY e.block_number, e.event_index";
 
 const QUEUED_SQL =
@@ -155,11 +162,9 @@ export async function readSubnetOpenings(
   read: SubnetTimelineRead,
 ): Promise<SubnetOpening[]> {
   const rows = openingRows(read);
-  const events = rows.length
-    ? await chain.query<EventRow>(ADDED_SQL, [
-        rows.map((row) => String(row.registered_at_block)),
-      ])
-    : [];
+  const events: EventRow[] = [];
+  for (const blocks of armReads(rows.map((row) => row.registered_at_block)))
+    events.push(...(await chain.query<EventRow>(addedSql(blocks), blocks)));
 
   /** The extrinsic's signer and the registration calls it holds. */
   async function extrinsic(
