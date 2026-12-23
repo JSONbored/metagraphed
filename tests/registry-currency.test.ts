@@ -157,6 +157,16 @@ describe("the subnet list", () => {
     assert.deepEqual((data.registry_state as Row).removed, []);
   });
 
+  test("a row that names no block is as old as the rest of the build", async () => {
+    const rows = [built(1, 10, { block: undefined }), built(2, 20)];
+    const { data } = await serve(LIST, ok({ subnets: rows }));
+    assert.equal((data.registry_state as Row).built_at_block, 1000);
+    assert.deepEqual(
+      (data.subnets as Row[]).slice(0, 3).map((row) => row.registry_status),
+      ["pending", "current", "identity-changed"],
+    );
+  });
+
   test("an older, failed or absent chain read is unknown and claims no birth", async () => {
     const older = await serve(
       LIST,
@@ -282,6 +292,23 @@ describe("one subnet's documents", () => {
     const bare = await serve("/metagraph/subnets/1.json", ok({}));
     assert.equal((bare.data.registry_state as Row).status, "unknown");
   });
+
+  test("a failed chain read keeps the record and says its age is unknown", async () => {
+    const { data } = await serve(
+      "/metagraph/subnets/1.json",
+      ok({ subnet: built(1, 10), surfaces: [{ id: "kept" }] }),
+      envOf(async () => null),
+    );
+    assert.deepEqual(data.surfaces, [{ id: "kept" }]);
+    assert.deepEqual(SubnetRegistryStateSchema.parse(data.registry_state), {
+      status: "unknown",
+      registered_at_block: 10,
+      identity_changed_at_block: null,
+      built_at_block: 1000,
+      checked_at_block: null,
+      checked_at: null,
+    });
+  });
 });
 
 test("REST, GraphQL and MCP name the same birth", async () => {
@@ -391,6 +418,23 @@ test("REST, GraphQL and MCP name the same birth", async () => {
   assert.equal(
     ((await call("get_subnet", { netuid: 9999 })).registry_state as Row).status,
     "pending",
+  );
+
+  // A built overview names no block of its own: both read it off the list.
+  const known = listed.find(
+    (row) =>
+      row.status === "active" &&
+      Number.isInteger(row.block) &&
+      Number.isInteger(row.registered_at_block),
+  )!;
+  const overview = await rest(`/api/v1/subnets/${known.netuid}/overview`, env);
+  assert.equal(overview.status, 200);
+  const overviewState = (overview.body.data as Row).registry_state as Row;
+  assert.equal(overviewState.status, "current");
+  assert.equal(overviewState.built_at_block, known.block);
+  assert.deepEqual(
+    (await call("get_subnet", { netuid: known.netuid })).registry_state,
+    overviewState,
   );
 });
 

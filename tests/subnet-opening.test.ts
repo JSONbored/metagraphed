@@ -273,6 +273,12 @@ describe("readSubnetOpenings", () => {
       via: ["Proxy.proxy"],
       effective_coldkey: ss58(OWNER),
     });
+    // The event states the accepted origin even where its extrinsic is gone.
+    await db.exec("DELETE FROM chain.extrinsics");
+    const [bare] = await open(row(100));
+    assert.equal(bare!.status, "confirmed");
+    assert.equal(bare!.request!.signer, null);
+    assert.deepEqual(bare!.request!.via, []);
   });
 
   test("a different origin, a missing extrinsic and a missing event stay apart", async () => {
@@ -303,6 +309,9 @@ describe("readSubnetOpenings", () => {
     );
     assert.equal(both[1]!.block_hash, null);
     assert.equal(both[1]!.observed_at, null);
+    // An event whose arguments name no netuid is not this subnet's.
+    await event(400, 9, "SubtensorModule", "NetworkAdded", {});
+    assert.equal((await open(row(400)))[0]!.status, "not-held");
     assert.deepEqual(await open(), []);
   });
 
@@ -410,12 +419,19 @@ test("the store serves openings, the registry and the change made at a recorded 
     },
   ]);
 
+  // A name in force, and one its owner removed at block 150.
+  await db.exec(`
+    INSERT INTO state.subnet_identities (netuid, valid_from, valid_to, subnet_name)
+    VALUES (7, 100, 160, 'Old'), (7, 160, NULL, 'New'), (8, 100, 150, 'Gone')`);
   assert.deepEqual(await store.registry!(), {
     observed_block: 300,
     observed_ms: 300_000,
     identities_block: null,
     subnets: [{ netuid: 7, registered_at_block: 100, token_symbol: "a" }],
-    identities: [],
+    identities: [
+      { netuid: 7, since_block: 160, name: "New" },
+      { netuid: 8, since_block: 150, name: null },
+    ],
   });
   assert.deepEqual(await store.receiptMismatches!(), []);
   await event(250, 1, "SubtensorModule", "NetworkRemoved", [[7]]);

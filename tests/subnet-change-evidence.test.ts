@@ -91,6 +91,7 @@ test("ambiguous, stale, malformed or contradictory evidence stays observed", asy
   );
   for (const candidate of [
     event("SubnetOwnerHotkeySet", [[7]]),
+    event("SubnetOwnerHotkeySet", { netuid: 7 }),
     event("SubnetOwnerHotkeySet", [[7], []]),
     event("SubnetOwnerHotkeySet", [[7], [[0]]]),
     event("SubnetOwnerChanged", { netuid: 7, ...keys }),
@@ -171,6 +172,29 @@ test("a reassignment's hotkey and owner events are one change, in that order", a
       "unmatched",
     );
   }
+  // At a block the walk recorded, outside any extrinsic.
+  const walked = read();
+  walked.walk = {
+    complete_from: 0,
+    exact_from: 0,
+    subnets_floor: 300,
+    identities_floor: 300,
+  };
+  assert.deepEqual(
+    await resolve(
+      [
+        at("SubnetOwnerHotkeySet", [[7], [bytes]], 209, 200),
+        at("SubnetOwnerChanged", changed, 210, 200),
+      ],
+      walked,
+    ),
+    [["owner_changed", 200]],
+  );
+  const [recorded] = timelineEntries(walked).filter((row) => row.event_method);
+  assert.equal(recorded!.cause, "owner-reassigned");
+  assert.equal(recorded!.event_index, 210);
+  assert.equal(recorded!.extrinsic_index, null);
+  assert.equal(recorded!.first_observed_block, undefined);
 });
 
 test("a missing event source leaves the state answer unchanged", async () => {

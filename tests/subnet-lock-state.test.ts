@@ -177,7 +177,7 @@ describe("loadSubnetConvictionChainTier", () => {
     ) {
       const c = chain({
         values: {
-          [nk("SubnetOwnerHotkey")]: id("11"),
+          [nk("SubnetOwnerHotkey")]: mode === "unowned" ? null : id("11"),
           [active]: LIVE_OWNER_LOCK,
           [other]: LIVE_OWNER_LOCK,
         },
@@ -245,7 +245,7 @@ describe("loadSubnetConvictionChainTier", () => {
         spec_version: spec,
       });
     }
-    for (const mode of ["missing", "failed", "changed"]) {
+    for (const mode of ["missing", "failed", "changed", "unowned"]) {
       assert.equal(await read({}, mode), null);
       assert.deepEqual(withheld, {
         reason: "evidence-unread",
