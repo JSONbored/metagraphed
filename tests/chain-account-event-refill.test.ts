@@ -178,9 +178,19 @@ function rows(base: number, blocks: Block[], decoder: "older" | "whole") {
   return out;
 }
 
-async function world(): Promise<{ db: PGlite; core: ChainCoreStore }> {
+let migrated: ReturnType<PGlite["dumpDataDir"]> | undefined;
+/** The migrations are most of a chain core's cost: run once, then copied. */
+async function migrate() {
   const db = new PGlite();
   for (const sql of MIGRATIONS) await db.exec(sql);
+  const files = await db.dumpDataDir("none");
+  await db.close();
+  return files;
+}
+
+async function world(): Promise<{ db: PGlite; core: ChainCoreStore }> {
+  migrated ??= migrate();
+  const db = await PGlite.create({ loadDataDir: await migrated });
   const core = createPgChainCore(
     {
       transaction: (callback) =>
