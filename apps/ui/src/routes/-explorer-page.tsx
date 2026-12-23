@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AddressDisplay } from "@/components/metagraphed/address-display";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
@@ -28,15 +29,6 @@ import { ChainNavigation } from "@/components/metagraphed/family-nav/family-navi
 import { HubSections } from "@/components/metagraphed/hub-prose";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
-import { GammaDetails } from "@/components/metagraphed/chain-hub/gamma";
-import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
-import { ChainSupplyEvidence } from "@/components/metagraphed/chain-hub/supply";
-import { PoolTaxEvidence } from "@/components/metagraphed/chain-hub/pool-tax";
-import { ChainLendingEvidence } from "@/components/metagraphed/chain-hub/lending";
-import {
-  ChainHoldersEvidence,
-  ChainYieldEvidence,
-} from "@/components/metagraphed/chain-hub/ownership";
 import { EvmTransactionsTable } from "@/components/metagraphed/chain-hub/evm-transactions";
 import {
   CHAIN_WINDOWS,
@@ -64,6 +56,7 @@ import {
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
+import { useSubnetNames } from "@/hooks/use-subnet-names";
 import { useRefetchInterval } from "@/hooks/use-refetch-interval";
 import {
   blocksQuery,
@@ -75,7 +68,6 @@ import {
   chainTransfersDailyQuery,
   chainEmissionSplitsQuery,
   chainStakeFlowQuery,
-  economicsQuery,
   emissionPipelineQuery,
   governanceConfigChangesQuery,
   runtimeVersionHistoryQuery,
@@ -107,15 +99,22 @@ const API_PATHS = [
   "/api/v1/chain/concentration",
   "/api/v1/chain/emission-pipeline",
   "/api/v1/chain/emission-splits",
-  "/api/v1/chain/tokenomics",
-  "/api/v1/chain/economics",
-  "/api/v1/chain/gamma",
-  "/api/v1/gamma/deposits",
-  "/api/v1/gamma/spends",
   "/api/v1/runtime",
   "/api/v1/sudo",
   "/api/v1/governance/config-changes",
 ];
+
+const ECONOMICS_LINKS = [
+  ["chain-supply", "Supply and halving"],
+  ["chain-yield", "Emission yield"],
+  ["chain-holders", "Alpha ownership"],
+  ["pool-tax", "Pool tax"],
+  ["lending", "Lending"],
+  ["chain-economics", "Stake and baskets"],
+  ["gamma", "Gamma"],
+  ["gamma-deposits", "Gamma deposits"],
+  ["gamma-spends", "Gamma spends"],
+] as const;
 
 function ApiSources() {
   useRegisterApiSource(API_PATHS);
@@ -133,7 +132,6 @@ export function ExplorerPage() {
   const { ref: concentrationRef, nearViewport: concentrationNearViewport } =
     useNearViewport("0px 0px");
   const { ref: emissionRef, nearViewport: emissionNearViewport } = useNearViewport("0px 0px");
-  const { ref: lendingRef, nearViewport: lendingNearViewport } = useNearViewport("0px 0px");
   const { ref: governanceRef, nearViewport: governanceNearViewport } = useNearViewport("0px 0px");
   const { ref: splitsRef, nearViewport: splitsNearViewport } = useNearViewport("0px 0px");
   const [splitScope, setSplitScope] = useState<"custom" | "all">("custom");
@@ -189,14 +187,10 @@ export function ExplorerPage() {
   });
   const pipeline = useQuery({
     ...emissionPipelineQuery(),
-    enabled: emissionNearViewport || lendingNearViewport,
+    enabled: emissionNearViewport,
     retry: 0,
   });
-  const economics = useQuery({
-    ...economicsQuery({ fields: "identity" }),
-    enabled: emissionNearViewport || flowNearViewport || splitsNearViewport,
-    retry: 0,
-  });
+  const nameOf = useSubnetNames(emissionNearViewport || flowNearViewport || splitsNearViewport);
   // The split each subnet's emission is DECLARED to follow (MET-7365): the
   // owner's cut is per subnet since runtime 497, not a fixed 18%.
   const splits = useQuery({
@@ -204,14 +198,6 @@ export function ExplorerPage() {
     enabled: splitsNearViewport,
     retry: 0,
   });
-
-  const nameOf = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const row of economics.data?.data ?? []) {
-      map.set(row.netuid, row.name ?? `Subnet ${row.netuid}`);
-    }
-    return (netuid: number) => map.get(netuid) ?? `SN${netuid}`;
-  }, [economics.data]);
 
   const days = activity.data?.data.days ?? [];
   const latest = lastCompleteDay(days);
@@ -773,7 +759,6 @@ export function ExplorerPage() {
                       )} (fewest UIDs above 50% combined). Root stake can contribute on multiple subnets.`
                     : "No concentration reading is published for this window · chain-direct"
           }
-          after={<ChainHoldersEvidence nameOf={nameOf} />}
         />
         <AnalyticsSection
           id="emission"
@@ -856,17 +841,22 @@ export function ExplorerPage() {
                         tally.zeroWeighted,
                       )} enabled with zero share`
           }
+          // Each id is the anchor its evidence had here, so an old link still
+          // lands on the way to it.
           after={
-            <>
-              <ChainSupplyEvidence />
-              <ChainYieldEvidence />
-              <PoolTaxEvidence pending={pipeline.isPending} state={sample?.chain_state} />
-              <ChainLendingEvidence
-                sectionRef={lendingRef}
-                pending={pipeline.isPending}
-                state={sample?.chain_state}
-              />
-            </>
+            <ul className="flex flex-wrap gap-x-4 gap-y-2 text-13" aria-label="Chain economics">
+              {ECONOMICS_LINKS.map(([id, label]) => (
+                <li key={id} id={id}>
+                  <Link
+                    to="/chain/economics"
+                    hash={id}
+                    className="text-ink-strong underline underline-offset-4"
+                  >
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           }
         />
         <AnalyticsSection
@@ -926,12 +916,6 @@ export function ExplorerPage() {
                   )} route emission to gamma · block ${formatNumber(
                     splits.data.data.observed_block,
                   )} · chain-direct`
-          }
-          after={
-            <>
-              <ChainEconomicsEvidence />
-              <GammaDetails nameOf={nameOf} />
-            </>
           }
         />
         <AnalyticsSection

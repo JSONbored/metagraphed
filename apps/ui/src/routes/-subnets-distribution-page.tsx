@@ -406,7 +406,9 @@ export function SubnetDistributionPage() {
                   key: String(neuron.uid),
                   label: `UID ${neuron.uid}`,
                   value: share,
-                  href: neuron.hotkey ? `/accounts/${neuron.hotkey}` : undefined,
+                  href: neuron.hotkey
+                    ? `/${neuron.validator_permit === true ? "validators" : "accounts"}/${neuron.hotkey}`
+                    : undefined,
                   detail: [
                     { key: "value", label: meta.label, value: format(v) },
                     { key: "hotkey", label: "Hotkey", value: shortKey(neuron.hotkey) },

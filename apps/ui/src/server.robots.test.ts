@@ -75,6 +75,7 @@ describe("apex robots.txt withholds only the unbounded spaces (#11002)", () => {
   it("leaves the hub indexes and the accounts index itself crawlable", () => {
     for (const path of [
       "/chain",
+      "/chain/economics",
       "/chain/blocks",
       "/chain/extrinsics",
       "/chain/events",

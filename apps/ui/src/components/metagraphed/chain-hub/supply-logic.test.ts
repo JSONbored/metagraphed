@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChainTokenomics } from "@/lib/metagraphed/types";
 import {
-  blockEmissionOf,
   halvingRows,
   removalNote,
   supplyFacts,
@@ -49,28 +48,6 @@ function tokenomics(overrides: Partial<ChainTokenomics> = {}): ChainTokenomics {
     ...overrides,
   };
 }
-
-describe("blockEmissionOf", () => {
-  it("halves at each threshold, exactly at the rao", () => {
-    expect(blockEmissionOf("0")).toBe(1);
-    expect(blockEmissionOf("10499999999999999")).toBe(1);
-    expect(blockEmissionOf("10500000000000000")).toBe(0.5);
-    expect(blockEmissionOf("11804036499813387")).toBe(0.5);
-    expect(blockEmissionOf("15750000000000000")).toBe(0.25);
-  });
-
-  it("reads nothing it cannot", () => {
-    expect(blockEmissionOf(null)).toBeNull();
-    expect(blockEmissionOf(undefined)).toBeNull();
-    expect(blockEmissionOf("1.5")).toBeNull();
-    expect(blockEmissionOf("-1")).toBeNull();
-    expect(blockEmissionOf("21000000000000000")).toBeNull();
-  });
-
-  it("reaches zero rather than looping past the curve's end", () => {
-    expect(blockEmissionOf("20999999999999999")).toBe(0);
-  });
-});
 
 describe("supply", () => {
   it("states the supply, emission and next halving", () => {

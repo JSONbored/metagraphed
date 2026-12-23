@@ -1,4 +1,3 @@
-import type { Ref } from "react";
 import { FactStrip, SectionHead } from "@jsonbored/ui-kit";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { formatNumber, formatPct } from "@/lib/metagraphed/format";
@@ -81,23 +80,16 @@ function LendingTerms({
 }
 
 export function ChainLendingEvidence({
-  sectionRef,
   pending,
   state,
 }: {
-  sectionRef?: Ref<HTMLElement>;
   pending: boolean;
   state?: EmissionPipelineChainState;
 }) {
   const lending = state?.lending;
   const block = state?.block;
   return (
-    <section
-      id="lending"
-      className="mg-section-evidence"
-      aria-labelledby="lending-heading"
-      ref={sectionRef}
-    >
+    <section id="lending" className="mg-section-evidence" aria-labelledby="lending-heading">
       <SectionHead
         id="lending-heading"
         name="Lending"

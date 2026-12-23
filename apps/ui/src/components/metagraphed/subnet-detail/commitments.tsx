@@ -86,10 +86,8 @@ function CommitmentHistory({ netuid, hotkey }: { netuid: number; hotkey: string 
  * chain has revealed. A table, because the reading is a lookup: which hotkey
  * said what, and since when.
  *
- * Evidence under Surfaces, not an eighth page question: it is the other half
- * of what a subnet publishes (#11604's page-shape rule, held by
- * tests/e2e/token-inventory.spec.ts). Same shape as the revenue evidence under
- * Value flow, and addressable on its own anchor.
+ * Evidence on the metagraph page, which lists those hotkeys, and addressable
+ * on its own anchor.
  */
 export function CommitmentsEvidence({ netuid }: { netuid: number }) {
   // The table's pages count from one.

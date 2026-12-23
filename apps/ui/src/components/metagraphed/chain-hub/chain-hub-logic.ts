@@ -596,33 +596,6 @@ function wholeOf(text: string | null | undefined): number | null {
   return Number(text) / 1e9;
 }
 
-/** The supply the halving curve approaches, in rao: the runtime constant. */
-const HALVING_SUPPLY_RAO = 21_000_000_000_000_000n;
-
-/**
- * TAO emitted per block at an issuance given in rao, by the runtime's halving
- * rule: halving n begins when issuance reaches 21M x (1 - 2^-n), and each
- * halves the 1 TAO block emission. Exact in bigint, since the rule is a step
- * and a double cannot resolve its edge. Null for an unreadable or out-of-range
- * issuance.
- *
- * The sample's own `block_emission` is the `BlockEmission` storage item, which
- * the runtime stopped writing at the first halving and still reads 1 TAO, so
- * it is never what a block emits.
- */
-export function blockEmissionOf(issuance: string | null | undefined): number | null {
-  if (issuance == null || !/^[0-9]+$/.test(issuance)) return null;
-  const rao = BigInt(issuance);
-  if (rao >= HALVING_SUPPLY_RAO) return null;
-  let halvings = 0n;
-  while (halvings < 64n) {
-    const pow = 1n << (halvings + 1n);
-    if (rao * pow < HALVING_SUPPLY_RAO * (pow - 1n)) break;
-    halvings += 1n;
-  }
-  return Number(1_000_000_000n >> halvings) / 1e9;
-}
-
 /** The chain's economics at its newest sample, as two strips of facts. Empty
  * before one. */
 export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefined): FactCells[] {
@@ -632,13 +605,11 @@ export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefi
     text == null || !/^[0-9]+(\.[0-9]+)?$/.test(text) ? "—" : formatPct(Number(text) / scale, 2);
   return [
     [
-      { label: "Issued", value: formatAmount(wholeOf(v.total_issuance), "τ") },
       { label: "Staked", value: formatAmount(wholeOf(v.total_stake), "τ") },
-      { label: "Block emission", value: formatAmount(blockEmissionOf(v.total_issuance), "τ") },
       { label: "TAO weight", value: share(v.tao_weight, 2 ** 64) },
+      { label: "Moving alpha", value: share(v.moving_alpha, 1) },
     ],
     [
-      { label: "Moving alpha", value: share(v.moving_alpha, 1) },
       { label: "Root basket NAV", value: formatAmount(wholeOf(v.root_basket_nav), "τ") },
       {
         label: "Registration cost",
