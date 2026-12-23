@@ -170,18 +170,6 @@ const SPANS_SQL =
   `ORDER BY s.span DESC LIMIT ${OWNER_LINK_TRANSFER_SPAN_CAP}) t ` +
   "JOIN chain.accounts a ON a.account = t.recipient GROUP BY t.recipient, a.public_key) r ON p.account IS NOT NULL";
 
-/** (recipient ids, first blocks, network, owner id, network): each kept
- * funding path's first transfer, its event and its block's time. */
-const FIRST_TRANSFERS_SQL =
-  "SELECT k.recipient::text AS recipient_id, e.event_index, " +
-  `${ms("b.produced_at")} AS produced ` +
-  "FROM unnest(?::bigint[], ?::bigint[]) AS k(recipient, block) " +
-  "LEFT JOIN LATERAL (SELECT e.event_index FROM chain.account_events e " +
-  "WHERE e.network_id = ? AND e.block_number = k.block AND e.hotkey = ?::bigint " +
-  "AND e.coldkey = k.recipient AND e.kind = ANY(chain.transfer_kinds()) " +
-  "ORDER BY e.event_index LIMIT 1) e ON true " +
-  "LEFT JOIN chain.blocks b ON b.network_id = ? AND b.block_number = k.block";
-
 type OwnerRow = {
   hotkey: string;
   coldkey: string;
@@ -262,6 +250,60 @@ const hotkeyList = (byHotkey: Map<string, number[]> | undefined) =>
   [...(byHotkey ?? new Map<string, number[]>())]
     .map(([hotkey, uids]) => ({ hotkey: ss58(hotkey), uids }))
     .sort((a, b) => a.uids[0]! - b.uids[0]!);
+
+/** The first blocks one citation read holds an arm for. */
+export const OWNER_LINK_CITED_BLOCKS_PER_READ = 16;
+
+/** Each kept funding path's first transfer, its event and its block's time.
+ *
+ * Every first block is an arm of its own, so it reaches the planner as a
+ * constant and the plan holds that block's chunk alone. Joined to a list of
+ * blocks instead, the plan held every chunk of the account index, as the first
+ * funders' did (src/chain-core-account-funding.ts). An owner can have paid many
+ * participants, so the arms are read a bounded number at a time. */
+export async function readFirstTransfers(
+  chain: Query,
+  owner: string | null,
+  paths: readonly { recipient_id: string | null; first_block: string | null }[],
+): Promise<FirstTransferRow[]> {
+  const byBlock = new Map<string, string[]>();
+  for (const { recipient_id, first_block } of paths)
+    byBlock.set(first_block!, [
+      ...(byBlock.get(first_block!) ?? []),
+      recipient_id!,
+    ]);
+  const blocks = [...byBlock];
+  const arm =
+    "SELECT e.block_number AS block, e.coldkey AS recipient, min(e.event_index) AS event_index " +
+    "FROM chain.account_events e WHERE e.network_id = ? AND e.block_number = ? " +
+    "AND e.hotkey = ?::bigint AND e.coldkey = ANY(?::bigint[]) " +
+    "AND e.kind = ANY(chain.transfer_kinds()) GROUP BY e.block_number, e.coldkey";
+  const found: FirstTransferRow[] = [];
+  for (let at = 0; at < blocks.length; at += OWNER_LINK_CITED_BLOCKS_PER_READ) {
+    const read = blocks.slice(at, at + OWNER_LINK_CITED_BLOCKS_PER_READ);
+    const rows = await chain.query<FirstTransferRow>(
+      "SELECT k.recipient::text AS recipient_id, e.event_index, " +
+        `${ms("b.produced_at")} AS produced ` +
+        "FROM unnest(?::bigint[], ?::bigint[]) AS k(recipient, block) " +
+        `LEFT JOIN (${read.map(() => arm).join(" UNION ALL ")}) e ` +
+        "ON e.block = k.block AND e.recipient = k.recipient " +
+        "LEFT JOIN chain.blocks b ON b.network_id = ? AND b.block_number = k.block",
+      [
+        read.flatMap(([, recipients]) => recipients),
+        read.flatMap(([block, recipients]) => recipients.map(() => block)),
+        ...read.flatMap(([block, recipients]) => [
+          NETWORK,
+          block,
+          owner,
+          recipients,
+        ]),
+        NETWORK,
+      ],
+    );
+    found.push(...rows);
+  }
+  return found;
+}
 
 export function createStateOwnerLinksStore(
   state: Query,
@@ -354,17 +396,12 @@ export function createStateOwnerLinksStore(
         byColdkey.has(hex) || stakers.has(hex);
 
       const kept = recipients.filter((row) => participates(row.recipient!));
-      const firsts =
-        kept.length === 0
-          ? []
-          : await chain.query<FirstTransferRow>(FIRST_TRANSFERS_SQL, [
-              kept.map((row) => row.recipient_id),
-              kept.map((row) => row.first_block),
-              NETWORK,
-              // A recipient row exists only beside the owner's account id.
-              window!.account,
-              NETWORK,
-            ]);
+      // A recipient row exists only beside the owner's account id.
+      const firsts = await readFirstTransfers(
+        chain,
+        window?.account ?? null,
+        kept,
+      );
       const first = new Map(firsts.map((row) => [row.recipient_id, row]));
 
       const links = new Map<string, OwnerLinkEvent[]>();
