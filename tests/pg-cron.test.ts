@@ -131,6 +131,8 @@ test("requires explicit immutable registration and refuses foreign or incomplete
 });
 
 test("registration retires a schedule its inventory no longer names, with its history", async () => {
+  // Two plans of one minute: a turn between them would make a slot due.
+  pinMinute(1_000);
   const retired = { owner: "data", cron: "* * * * *" } as const;
   const before = await createPgCronScheduler(
     f.runtime,
@@ -162,6 +164,8 @@ test("registration retires a schedule its inventory no longer names, with its hi
 });
 
 test("coalesces missed slots with exact skipped ranges and lifetime counts, without replaying probes", async () => {
+  // Two plans of one minute: a turn between them would make a slot due.
+  pinMinute(1_000);
   const planned = await ready();
   const expected = parseNativeCron("* * * * *").window(-1, planned.throughMs);
   assert.deepEqual(planned.planned, [
