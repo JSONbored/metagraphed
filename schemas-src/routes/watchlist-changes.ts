@@ -79,11 +79,11 @@ export const WatchChangeSchema = z
     account: z
       .string()
       .nullable()
-      .describe("The coldkey that moved stake, or the validator's hotkey."),
+      .describe("The account that moved stake, or the validator's hotkey."),
     counterparty: z
       .string()
       .nullable()
-      .describe("The coldkey that received transferred stake."),
+      .describe("The account that received transferred stake."),
     amount_tao: z
       .number()
       .nullable()
