@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type {
-  EmissionSplitPoint,
   SubnetEconomics,
   SubnetGammaState,
   SubnetMechanisms,
@@ -26,16 +25,12 @@ import {
   mechanismShareRows,
   mechanismsNote,
   servicesNote,
-  declaredSplitRows,
   activityKindRail,
   categoryTotals,
   changeOver,
   closePoints,
-  emissionColumns,
-  type EmissionColumn,
   emissionNeighbours,
   emissionRank,
-  emissionTotals,
   domainPeers,
   surfaceRail,
   subnetUptimePct,
@@ -143,84 +138,6 @@ describe("trailing", () => {
   it("sorts by day and keeps the tail", () => {
     const points = [{ snapshot_date: "2026-01-03" }, { snapshot_date: "2026-01-01" }];
     expect(trailing(points, 1)).toEqual([{ snapshot_date: "2026-01-03" }]);
-  });
-});
-
-describe("emissionColumns", () => {
-  // A day of 7200 α with an 18% owner cut: 1296 α to the owner, 5904 α to
-  // the UID set. The *_alpha sums are ONE TEMPO (here 1/20th of the day) and
-  // must not reach the chart.
-  const point = (over: Partial<EmissionSplitPoint>): EmissionSplitPoint => ({
-    snapshot_date: "2026-08-01",
-    total_alpha: 7200,
-    owner_alpha: 1296,
-    removed_alpha: 0,
-    gamma_alpha: 0,
-    validator_share_of_uid: 0.5,
-    miner_share_of_uid: 0.4,
-    burned_share_of_uid: 0.1,
-    validator_alpha: 147.6,
-    miner_alpha: 118.08,
-    burned_alpha: 29.52,
-    ...over,
-  });
-  const value = (column: EmissionColumn | undefined, key: string) =>
-    column?.segments.find((s) => s.key === key)?.value;
-
-  it("draws a day's legs: the owner's cut and the UID shares of what it leaves", () => {
-    const [column] = emissionColumns([point({})]);
-    expect(column?.segments.map((s) => s.key)).toEqual([
-      "owner",
-      "validators",
-      "miners",
-      "burned",
-      "gamma",
-    ]);
-    expect(value(column, "owner")).toBe(1296);
-    expect(value(column, "validators")).toBeCloseTo(2952);
-    expect(value(column, "miners")).toBeCloseTo(2361.6);
-    expect(value(column, "burned")).toBeCloseTo(590.4);
-    // The whole day, not a tempo of it beside a day of the owner.
-    expect(column?.total).toBeCloseTo(7200);
-    expect(column?.axisLabel).toBe("08-01");
-  });
-
-  it("takes the declared burn/recycle as burned and gamma as its own leg", () => {
-    const [column] = emissionColumns([point({ removed_alpha: 720, gamma_alpha: 360 })]);
-    // 7200 - 1296 - 720 - 360 = 4824 distributable.
-    expect(value(column, "validators")).toBeCloseTo(2412);
-    expect(value(column, "burned")).toBeCloseTo(482.4 + 720);
-    expect(value(column, "gamma")).toBe(360);
-    expect(column?.total).toBeCloseTo(7200);
-  });
-
-  it("drops a day with no daily total or owner leg rather than guessing one", () => {
-    expect(emissionColumns([point({ total_alpha: null })])).toEqual([]);
-    expect(emissionColumns([point({ owner_alpha: null })])).toEqual([]);
-  });
-
-  it("drops a day that paid nothing rather than drawing an empty column", () => {
-    // An all-zero column reads as "this subnet paid nobody" -- a different
-    // claim from "we have no reading for that day".
-    expect(emissionColumns([point({ total_alpha: 0, owner_alpha: 0 })])).toEqual([]);
-  });
-
-  it("treats a missing share as zero within a day that did measure", () => {
-    const [column] = emissionColumns([point({ burned_share_of_uid: null })]);
-    expect(value(column, "burned")).toBe(0);
-    expect(value(column, "validators")).toBeCloseTo(2952);
-  });
-
-  it("totals across days, shares them to one, and lists gamma only when paid", () => {
-    const totals = emissionTotals(
-      emissionColumns([point({}), point({ snapshot_date: "2026-08-02" })]),
-    );
-    expect(totals[0]).toMatchObject({ key: "validators" });
-    expect(totals[0]?.value).toBeCloseTo(5904);
-    expect(totals.map((t) => t.key)).not.toContain("gamma");
-    expect(totals.reduce((acc, t) => acc + t.share, 0)).toBeCloseTo(1);
-    const withGamma = emissionTotals(emissionColumns([point({ gamma_alpha: 360 })]));
-    expect(withGamma.map((t) => t.key)).toContain("gamma");
   });
 });
 
@@ -391,34 +308,6 @@ describe("withoutSubnetPrefix", () => {
   it("leaves a label that does not start with the name, and needs a name to act", () => {
     expect(withoutSubnetPrefix("Grafana dashboard", "Apex")).toBe("Grafana dashboard");
     expect(withoutSubnetPrefix("Apex docs")).toBe("Apex docs");
-  });
-});
-
-describe("declaredSplitRows", () => {
-  const split = {
-    burn: 0,
-    recycle: 0,
-    owner: 0.18,
-    validator: 0.36,
-    miner: 0.36,
-    gamma_shares: [{ target_netuid: 51, share: 0.1 }],
-    is_default: false,
-    valid_from: 9_602_145,
-  };
-
-  it("is one row a recipient the subnet uses, largest first, gamma named by its target", () => {
-    expect(declaredSplitRows(split).map((row) => [row.label, row.share])).toEqual([
-      ["Validators", 0.36],
-      ["Miners", 0.36],
-      ["Owner", 0.18],
-      ["Gamma, SN51", 0.1],
-    ]);
-  });
-
-  it("folds burn and recycle into one row, and draws no split it was not given", () => {
-    const burning = { ...split, burn: 0.11, recycle: 0.01, gamma_shares: [] };
-    expect(declaredSplitRows(burning).find((row) => row.key === "burn")?.share).toBeCloseTo(0.12);
-    expect(declaredSplitRows(null)).toEqual([]);
   });
 });
 
@@ -907,6 +796,8 @@ describe("emissionSplitEmptyReason (#12026)", () => {
   });
 
   it("reports an empty window for any other subnet", () => {
-    expect(emissionSplitEmptyReason(19)).toBe("No emission recorded in this window.");
+    expect(emissionSplitEmptyReason(19)).toBe(
+      "No epoch of this subnet could be read for this period.",
+    );
   });
 });

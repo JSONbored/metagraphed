@@ -15,7 +15,8 @@ export const RECIPIENT_WINDOWS = Object.keys(RECIPIENT_WINDOW_DAYS) as [
 ];
 export const DEFAULT_RECIPIENT_WINDOW: RecipientWindow = "7d";
 
-/** Every part, with the part it divides. */
+/** Every part, with the part it divides, in the order a slot is drawn: what
+ * touches the owner stands together, after the miners nothing else names. */
 export const RECIPIENT_PARTS = {
   owner: null,
   validators: null,
@@ -27,10 +28,10 @@ export const RECIPIENT_PARTS = {
   other_validators: "validators",
   validators_not_attributed: "validators",
   treasury: "miners",
-  same_owner: "miners",
-  paid_by_owner: "miners",
   largest_miners: "miners",
   other_miners: "miners",
+  same_owner: "miners",
+  paid_by_owner: "miners",
   withheld: "miners",
   miners_not_attributed: "miners",
 } as const;

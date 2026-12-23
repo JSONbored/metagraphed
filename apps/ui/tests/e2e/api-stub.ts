@@ -32,6 +32,7 @@ import { buildValidatorOperatorDirectory } from "../../../../src/validator-opera
 import { HAR_DIR, DATED_ENDPOINT_PATTERNS } from "./har-path.ts";
 import { matchedCatalogFixture } from "./catalog-fixture.ts";
 import { measured } from "./fixtures/account-performance.ts";
+import { emissionRecipients } from "./fixtures/emission-recipients.ts";
 
 const port = Number(process.argv[2] ?? 8081);
 // `--record` fills gaps from live production and writes them to the
@@ -691,6 +692,17 @@ const server = createServer((req, res) => {
       status: 200,
       contentType: "application/json",
       body: Buffer.from(JSON.stringify({ ok: true, data: measured })),
+    });
+    return;
+  }
+  const recipientsOf = /^\/api\/v1\/subnets\/(\d+)\/emission-recipients$/.exec(url.pathname);
+  if (!recording && recipientsOf) {
+    serve({
+      status: 200,
+      contentType: "application/json",
+      body: Buffer.from(
+        JSON.stringify({ ok: true, data: emissionRecipients(Number(recipientsOf[1])) }),
+      ),
     });
     return;
   }

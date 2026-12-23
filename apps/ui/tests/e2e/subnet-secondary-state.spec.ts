@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { emissionRecipients } from "./fixtures/emission-recipients.ts";
 import { gotoThroughRestart } from "./server-restart.ts";
 
 const DELAYED_READS = [
@@ -8,7 +9,7 @@ const DELAYED_READS = [
   "**/api/v1/subnets/19/validators*",
   "**/api/v1/subnets/19/surfaces*",
   "**/api/v1/subnets/19/uptime*",
-  "**/api/v1/subnets/19/emission-split/history*",
+  "**/api/v1/subnets/19/emission-recipients*",
   "**/api/v1/economics*",
   "**/api/v1/domains*",
 ];
@@ -115,67 +116,92 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(chart.locator(".mg-line-hit")).toHaveCount(3);
   });
 
-  test("links the subnet's emission chart and legend without changing series colors", async ({
+  test("draws where the emission goes, and links its bars, table, days and evidence", async ({
     page,
   }) => {
-    const first = {
-      snapshot_date: "2026-12-07",
-      total_alpha: 100,
-      owner_alpha: 20,
-      validator_share_of_uid: 0.6,
-      miner_share_of_uid: 0.4,
-    };
-    const missing = { ...first, snapshot_date: "2026-12-08", total_alpha: null };
-    const last = { ...first, snapshot_date: "2026-12-09", total_alpha: 180 };
-    await page.route("**/api/v1/subnets/19/emission-split/history*", (route) => {
-      const period = new URL(route.request().url()).searchParams.get("window");
-      return route.fulfill({
-        json: {
-          ok: true,
-          data: { netuid: 19, points: period === "7d" ? [last] : [first, missing, last] },
-        },
-      });
-    });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await gotoThroughRestart(page, "/subnets/19");
     const section = page.locator("#emission-split");
-    const chart = section.locator("[data-mg-stack]");
-    const columns = chart.locator(".mg-stack-col");
-    const legend = section.locator('.mg-rank-grid-row[data-entity="validators"]');
-    const validatorSegment = 'i[data-entity="validators"]';
-    const firstColumn = columns.first();
-    const firstSegment = firstColumn.locator(validatorSegment);
-    const activeSegments = chart.locator(`${validatorSegment}[data-active="true"]`);
-    const tooltip = chart.locator(".mg-chart-tooltip");
-    const plotSwatch = () => firstSegment.evaluate((el) => el.style.getPropertyValue("--swatch"));
-    const legendSwatch = () =>
-      legend.locator(".mg-swatch").evaluate((el) => el.style.getPropertyValue("--swatch"));
+    await expect(
+      section.getByText(/^Of every 100 alpha this subnet emits, 41 go to validators/),
+    ).toBeVisible();
 
-    await expect(columns).toHaveCount(2);
-    await expect(chart.locator('[data-entity="2026-12-08"]')).toHaveCount(0);
-    await expect(tooltip).toHaveCount(0);
-    await chart.evaluate((element) => element.scrollIntoView({ block: "center" }));
-    await firstColumn.hover({ timeout: 6_000 });
-    await expect(tooltip.locator("strong")).toHaveText("2026-12-07");
-    await firstSegment.hover();
-    await expect(tooltip.locator("strong")).toHaveText("2026-12-07");
-    await expect(tooltip.locator('[data-current="true"]')).toContainText("Validators");
-    await expect(legend).toHaveAttribute("data-active", "true");
+    const whole = section.getByRole("img", { name: /^Subnet 19 emission by recipient: / });
+    const miners = section.getByRole("img", { name: /^Subnet 19 miners by recipient: Treasury / });
+    await expect(whole.locator("i")).toHaveCount(3);
+    await expect(miners.locator("i")).toHaveCount(9);
 
-    await legend.hover();
-    await expect(activeSegments).toHaveCount(2);
-    await expect(chart.locator('i[data-entity="miners"][data-dim="true"]')).toHaveCount(2);
-    const swatch = await plotSwatch();
-    expect(swatch).toMatch(/^var\(--chart-\d+\)$/);
-    expect(await legendSwatch()).toBe(swatch);
+    // One part has one colour in the bar, its row and every day.
+    const segment = miners.locator('i[data-entity="treasury"]');
+    const row = section.locator('tr.mg-dt-row[data-entity="treasury"]');
+    const days = section.locator('.mg-stack-stack i[data-entity="treasury"]');
+    await expect(days).toHaveCount(2);
+    const swatch = (locator: typeof segment) =>
+      locator.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--swatch"));
+    const color = await swatch(segment);
+    expect(color).toBe("var(--chart-10)");
+    expect(await swatch(row.locator(".mg-swatch"))).toBe(color);
+    expect(await swatch(days.first())).toBe(color);
+    await segment.hover();
+    await expect(row).toHaveAttribute("data-active", "true");
+    await expect(section.locator("[data-mg-tooltip]")).toContainText("Treasury");
     await page.mouse.move(0, 0);
-    await expect(activeSegments).toHaveCount(0);
 
-    await page.locator("#momentum").getByRole("radio", { name: "7d" }).click();
-    await expect(columns).toHaveCount(1);
-    expect(await plotSwatch()).toBe(swatch);
-    expect(await legendSwatch()).toBe(swatch);
+    // A row opens what stands behind it, and a transfer claims only itself.
+    await row.getByRole("button", { name: "Treasury", exact: true }).click();
+    await expect(section.getByText(/Received 20\.0% of the emission in this period/)).toBeVisible();
+    await section
+      .getByRole("button", { name: "Received TAO or stake from the owner", exact: true })
+      .click();
+    await expect(section.getByText(/A transfer proves only itself/)).toBeVisible();
+    await expect(section.getByText(/2 direct TAO transfers from the owner/)).toBeVisible();
+
+    await section.getByRole("radio", { name: "Validators" }).click();
+    await expect(
+      section.getByRole("img", { name: /^Subnet 19 validators by recipient: / }).locator("i"),
+    ).toHaveCount(2);
+    await expect(miners).toHaveCount(0);
+
+    const month = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return (
+        url.pathname === "/api/v1/subnets/19/emission-recipients" &&
+        url.searchParams.get("window") === "30d"
+      );
+    });
+    await section.getByRole("radio", { name: "30d" }).click();
+    await month;
+    await expect(whole).toBeVisible();
+
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const width of [375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(whole).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+      }
+    }
+  });
+
+  test("says a period with no epoch is unread instead of drawing it", async ({ page }) => {
+    await page.route("**/api/v1/subnets/19/emission-recipients*", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          ok: true,
+          data: { ...emissionRecipients(19), epochs: null, parts: [], accounts: [], points: [] },
+        },
+      }),
+    );
+    await gotoThroughRestart(page, "/subnets/19");
+    const section = page.locator("#emission-split");
+    await expect(
+      section.getByText("No epoch of this subnet could be read for this period."),
+    ).toBeVisible();
+    await expect(section.locator(".mg-composition-bar")).toHaveCount(0);
   });
 
   test("keeps below-fold evidence off the cold first read", async ({ page }) => {
@@ -248,8 +274,7 @@ test.describe("Subnet detail secondary query states", () => {
     const activity = page.getByRole("group", { name: "Subnet 19 events by kind, 30 days" });
     const activityCategories = page.getByRole("group", { name: "Events by category" });
     const momentum = page.locator("#sn-19-price .mg-line-plot");
-    const emission = page.getByRole("group", { name: "Subnet 19 daily emission by recipient" });
-    const emissionLegend = page.getByRole("group", { name: "Emission by recipient class" });
+    const emission = page.getByRole("status", { name: "Loading where emission goes" });
     const validators = page.getByRole("group", { name: "Subnet 19 validators by stake" });
     const surfaces = page.getByRole("group", { name: "Subnet 19 surface uptime over 90 days" });
     const peers = page.getByRole("group", { name: "Loading subnet peer comparison" });
@@ -258,16 +283,13 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(activity).toHaveAttribute("aria-busy", "true");
     await expect(activityCategories).toHaveAttribute("aria-busy", "true");
     await expect(momentum).toHaveAttribute("aria-busy", "true");
-    await expect(emission).toHaveAttribute("aria-busy", "true");
-    await expect(emissionLegend).toHaveAttribute("aria-busy", "true");
+    await expect(emission).toBeVisible();
     await expect(validators).toHaveAttribute("aria-busy", "true");
     await expect(surfaces).toHaveAttribute("aria-busy", "true");
     await expect(peers).toHaveAttribute("aria-busy", "true");
     await expect(comparable).toHaveAttribute("aria-busy", "true");
     await expect(activity.locator(".mg-rails-row--skeleton")).toHaveCount(10);
     await expect(activityCategories.locator(".mg-rank-grid-row--skeleton")).toHaveCount(4);
-    await expect(emission.locator(".mg-stack-col--skeleton")).toHaveCount(30);
-    await expect(emissionLegend.locator(".mg-rank-grid-row--skeleton")).toHaveCount(4);
     await expect(validators.locator(".mg-rails-row--skeleton")).toHaveCount(10);
     await expect(surfaces.locator(".mg-rails-row--skeleton")).toHaveCount(8);
     await expect(peers.locator(".mg-rank-grid-row--skeleton")).toHaveCount(5);
@@ -276,7 +298,6 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(
       page.getByText("Loading 30d price and stake readings · chain-direct"),
     ).toBeVisible();
-    await expect(page.getByText("Loading 30d emission recipients · chain-direct")).toBeVisible();
     await expect(page.getByText("Loading validator records · chain-direct")).toBeVisible();
     await expect(page.getByText("Loading surfaces and 90d uptime · registry")).toBeVisible();
     await expect(page.getByText("loading subnet peer context", { exact: true })).toBeVisible();
@@ -299,8 +320,7 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(activity).not.toHaveAttribute("aria-busy", "true");
     await expect(activityCategories).not.toHaveAttribute("aria-busy", "true");
     await expect(momentum).not.toHaveAttribute("aria-busy", "true");
-    await expect(emission).not.toHaveAttribute("aria-busy", "true");
-    await expect(emissionLegend).not.toHaveAttribute("aria-busy", "true");
+    await expect(emission).toHaveCount(0);
     await expect(validators).not.toHaveAttribute("aria-busy", "true");
     await expect(surfaces).not.toHaveAttribute("aria-busy", "true");
     await expect(peers).toHaveCount(0);
@@ -378,7 +398,7 @@ test.describe("Subnet detail secondary query states", () => {
     const failedRecords = [
       "**/api/v1/subnets/19/event-summary*",
       "**/api/v1/subnets/19/validators*",
-      "**/api/v1/subnets/19/emission-split/history*",
+      "**/api/v1/subnets/19/emission-recipients*",
     ];
     for (const pattern of failedRecords) {
       await page.route(pattern, async (route) => {
@@ -412,7 +432,7 @@ test.describe("Subnet detail secondary query states", () => {
     const emissionError = page.locator("#emission-split").getByRole("alert");
     await expect(activityError).toContainText("Couldn't load 30-day subnet event activity");
     await expect(validatorsError).toContainText("Couldn't load subnet validator records");
-    await expect(emissionError).toContainText("Couldn't load 30d emission recipients");
+    await expect(emissionError).toContainText("Couldn't load 7d emission recipients");
     await expect(page.getByText(/temporarily unavailable · (chain-direct|registry)/)).toHaveCount(
       0,
     );

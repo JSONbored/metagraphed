@@ -169,6 +169,10 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // each was only ever the prefix of another route the UI renders.
   "/api/v1/search",
   "/api/v1/subnets/{netuid}/burn",
+  // The subnet page draws /emission-recipients instead, which names who was
+  // paid inside each slot. This route stays the daily series behind it, up to
+  // 90 days, for API and MCP callers. Remove the entry when a page reads it.
+  "/api/v1/subnets/{netuid}/emission-split/history",
 ];
 
 /** Feed routes: consumed by feed readers, not by our UI. */
