@@ -4120,7 +4120,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
     "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
-    "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
+    "Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first. A reused netuid answers for its newest registration; registrations lists the earlier ones, and registration=<registered_at_block> reads one. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
     "short",
     ["subnets", "analytics"],
     [],

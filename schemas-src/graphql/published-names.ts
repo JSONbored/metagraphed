@@ -610,6 +610,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   AlphaPoolHolder: "AlphaPoolHolder",
   AlphaPoolHistoryArtifact: "AlphaPoolHistory",
   AlphaPoolHistoryPoint: "AlphaPoolHistoryPoint",
+  SubnetRegistration: "SubnetRegistration",
   PoolDailyRisk: "PoolDailyRisk",
   PoolPerformance: "PoolPerformance",
   PoolPerformanceSample: "PoolPerformanceSample",

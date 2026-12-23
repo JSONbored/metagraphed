@@ -4326,6 +4326,7 @@ export async function handleAlphaPoolHistory(
   if ("error" in performance) return analyticsQueryError(performance.error);
   const read = await loadAlphaPoolHistory(env, netuid, hotkey, {
     include_performance: performance.value,
+    registration: routeInt(url, "registration"),
     before: routeInt(url, "before"),
     limit: pageLimit(url),
   });

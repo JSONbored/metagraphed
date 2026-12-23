@@ -435,6 +435,7 @@ import {
   PoolReturnWindowSchema,
   SubnetAlphaPoolSchema,
   SubnetAlphaPoolsArtifactSchema,
+  SubnetRegistrationSchema,
 } from "./routes/subnet-alpha-pools.ts";
 import {
   OwnerChildKeySchema,
@@ -1233,6 +1234,7 @@ register(PoolPerformanceSampleSchema, "PoolPerformanceSample");
 register(PoolDailyRiskSchema, "PoolDailyRisk");
 register(PoolReturnWindowSchema, "PoolReturnWindow");
 register(PoolPerformanceSchema, "PoolPerformance");
+register(SubnetRegistrationSchema, "SubnetRegistration");
 register(AlphaPoolHistoryArtifactSchema, "AlphaPoolHistoryArtifact");
 register(OwnerLinkHotkeySchema, "OwnerLinkHotkey");
 register(OwnerLinkSchema, "OwnerLink");

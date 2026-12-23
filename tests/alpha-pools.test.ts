@@ -40,7 +40,10 @@ const ss58 = (hex: string) =>
 const HOTKEY = ss58(HOTKEY_HEX);
 const COLDKEY = ss58(COLDKEY_HEX);
 
+const REGISTRATION = { registered_at_block: 5_000_000, ended_at_block: null };
+
 const POOLS: AlphaPoolsRead = {
+  registration: REGISTRATION,
   block_number: 7_200_100,
   epoch_block: 7_200_000,
   captured_ms: CAPTURED_MS,
@@ -53,6 +56,7 @@ const POOLS: AlphaPoolsRead = {
 };
 
 const HOLDERS: AlphaPoolHoldersRead = {
+  registration: REGISTRATION,
   block_number: 7_200_100,
   captured_ms: CAPTURED_MS,
   pool: { alpha: "3000", shares: "1500" },
@@ -98,6 +102,8 @@ function store(overrides: Partial<AlphaPoolsStore> = {}): AlphaPoolsStore {
             }
           : null,
         limit,
+        registration: REGISTRATION,
+        registrations: [REGISTRATION],
         observed_block: 7_200_120,
         oldest_block: 7_199_740,
         newest_block: 7_200_100,
@@ -139,6 +145,27 @@ describe("the alpha-pool builders", () => {
     const history = buildAlphaPoolHistory(null, 7, HOTKEY);
     assert.equal(history.epoch_count, null);
     assert.deepEqual(history.history, []);
+    assert.deepEqual(history.registrations, []);
+    for (const card of [pools, holders, history]) {
+      assert.equal(card.registered_at_block, null);
+      assert.equal(card.registration_ended_at_block, null);
+    }
+  });
+
+  test("a dissolved subnet's last pools say the subnet is gone", () => {
+    const registration = {
+      registered_at_block: 5_000_000,
+      ended_at_block: 7_200_200,
+    };
+    const pools = buildSubnetAlphaPools({ ...POOLS, registration }, 7);
+    assert.equal(pools.registered_at_block, 5_000_000);
+    assert.equal(pools.registration_ended_at_block, 7_200_200);
+    const holders = buildAlphaPoolHolders(
+      { ...HOLDERS, registration },
+      7,
+      HOTKEY,
+    );
+    assert.equal(holders.registration_ended_at_block, 7_200_200);
   });
 
   test("a capture with no usable time has no captured_at, and an unreadable share no fraction", () => {
@@ -303,6 +330,8 @@ describe("createStateAlphaPoolsStore", () => {
       calls,
       query: async <T>(text: string, values?: unknown[]) => {
         calls.push({ text, values });
+        if (text.startsWith("SELECT r.registered_at_block"))
+          return [REGISTRATION] as T[];
         if (text.includes("FROM observations o"))
           return families.includes("hotkey_alpha")
             ? ([{ observed: "7200120", oldest: null, newest: null }] as T[])
@@ -343,6 +372,7 @@ describe("createStateAlphaPoolsStore", () => {
     ]);
     const read = await createStateAlphaPoolsStore(state).pools(7);
     assert.deepEqual(read, {
+      registration: REGISTRATION,
       block_number: 7_200_100,
       epoch_block: 7_200_000,
       captured_ms: CAPTURED_MS,
@@ -407,7 +437,7 @@ describe("createStateAlphaPoolsStore", () => {
     );
     const read = await createStateAlphaPoolsStore(state).holders(7, HOTKEY);
     assert.deepEqual(read, HOLDERS);
-    const holders = state.calls[2]!;
+    const holders = state.calls[3]!;
     assert.deepEqual(holders.values, ["3000", "1500", "1500", HOTKEY_HEX, 7]);
     assert.match(holders.text, /s\.valid_to IS NULL/);
     assert.match(holders.text, new RegExp(`LIMIT ${ALPHA_POOL_HOLDER_CAP}$`));
@@ -424,13 +454,14 @@ describe("createStateAlphaPoolsStore", () => {
     ]);
     const read = await createStateAlphaPoolsStore(state).holders(7, HOTKEY);
     assert.deepEqual(read, {
+      registration: REGISTRATION,
       block_number: 7_200_100,
       captured_ms: CAPTURED_MS,
       pool: null,
       holder_count: 0,
       rows: [],
     });
-    assert.equal(state.calls.length, 2);
+    assert.equal(state.calls.length, 3);
   });
 
   test("history reads only the hotkey's element of each bounded epoch row", async () => {
@@ -456,10 +487,11 @@ describe("createStateAlphaPoolsStore", () => {
         shares: "1500",
       },
     ]);
-    const select = state.calls[1]!;
+    const select = state.calls[2]!;
     assert.deepEqual(select.values, [
       HOTKEY_HEX,
       7,
+      5_000_000,
       7_200_120,
       ALPHA_POOL_HISTORY_CAP,
     ]);
@@ -738,6 +770,55 @@ describe("the GraphQL and MCP mirrors", () => {
       const [error] = refused.errors as Row[];
       assert.equal((error!.extensions as Row).code, "BAD_USER_INPUT", field);
     }
+  });
+
+  test("REST, GraphQL and MCP each read the registration asked for", async () => {
+    const asked: unknown[] = [];
+    const env = {
+      ...boundEnv(),
+      ALPHA_POOLS_STORE: store({
+        history: async (_netuid, _key, query) => {
+          asked.push(query?.registration);
+          return null;
+        },
+      }),
+    } as never;
+    const ctx = { waitUntil() {}, passThroughOnException() {} } as never;
+    const post = (path: string, body: unknown) =>
+      new Request(`https://api.metagraph.sh${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const path = `/api/v1/subnets/7/alpha-pools/${HOTKEY}/history`;
+    const get = (query: string) =>
+      handleRequest(
+        new Request(`https://api.metagraph.sh${path}?${query}`),
+        env,
+        ctx,
+      );
+    assert.equal((await get("registration=100")).status, 200);
+    assert.equal((await get("registration=x")).status, 400);
+    await handleGraphQLRequest(
+      post("/api/v1/graphql", {
+        query: `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}", registration: 100) { registrations { ended_at_block } } }`,
+      }),
+      env,
+    );
+    await handleMcpRequest(
+      post("/mcp", {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "get_alpha_pool_history",
+          arguments: { netuid: 7, hotkey: HOTKEY, registration: 100 },
+        },
+      }),
+      env,
+      ctx,
+    );
+    assert.deepEqual(asked, [100, 100, 100]);
   });
 
   test("get_alpha_pool_history answers the same reading", async () => {

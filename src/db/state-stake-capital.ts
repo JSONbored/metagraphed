@@ -4,9 +4,10 @@
 // carrying its pool's value-per-share yield. The meanings, and why they are
 // kept apart, are the seam's.
 //
-// Every subnet's newest epoch row and its newest row at least the yield window
-// earlier are found per subnet through the primary key and the (netuid,
-// block_time) index, then unnested once each and joined by (netuid, hotkey).
+// Every active subnet's newest epoch row, and its newest row at least the yield
+// window earlier in the same registration, are found per subnet through the
+// primary key and the (netuid, block_time) index, then unnested once each and
+// joined by (netuid, hotkey). A dissolved subnet's last row holds no capital.
 // Root (netuid 0) is read like any subnet: its alpha is TAO.
 //
 // The price table and the network's total are the same for every caller, so
@@ -15,6 +16,7 @@
 
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
+import { activeEpoch, registrationFloor } from "./registrations.ts";
 import { memo } from "./state-stake-reads.ts";
 import {
   annualizedYield,
@@ -56,24 +58,26 @@ const SUBNETS =
   "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
   "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL)";
 const NEWEST =
-  "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_time, hotkeys, " +
+  "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_number, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid " +
-  "ORDER BY x.block_number DESC LIMIT 1) e)";
+  `ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeEpoch("e")})`;
 const POOL =
   "pool AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM newest w " +
   "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
   "WHERE p.shares > 0)";
 
-/** Every subnet's newest pools. */
+/** Every active subnet's newest pools. */
 export const NEWEST_POOLS = `${SUBNETS}, ${NEWEST}, ${POOL}`;
 
-/** (window days): every subnet's newest pools and its pools a window earlier. */
+/** (window days): every active subnet's newest pools and its pools a window
+ * earlier. The floor is applied to the one row the window finds, so a netuid
+ * registered again inside it has no earlier pools, never the old subnet's. */
 export const CAPITAL_POOLS =
   `${SUBNETS}, ${NEWEST}, ` +
-  "past AS (SELECT o.* FROM newest w CROSS JOIN LATERAL (SELECT netuid, block_time, hotkeys, " +
+  "past AS (SELECT o.* FROM newest w CROSS JOIN LATERAL (SELECT netuid, block_number, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = w.netuid " +
   "AND x.block_time <= w.block_time - make_interval(days => ?::integer) " +
-  "ORDER BY x.block_time DESC LIMIT 1) o), " +
+  `ORDER BY x.block_time DESC LIMIT 1) o WHERE o.block_number >= ${registrationFloor("w")}), ` +
   `${POOL}, ` +
   "before AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM past w " +
   "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
@@ -157,14 +161,14 @@ export const HOTKEY_POOLS_SQL =
   "WHERE p.hotkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
   "ORDER BY p.hotkey, p.netuid";
 
-/** Every subnet's pools summed, for the dominance denominator. */
+/** Every active subnet's pools summed, for the dominance denominator. */
 export const SUBNET_POOL_TOTALS_SQL =
   "WITH RECURSIVE n AS ((SELECT netuid FROM hotkey_alpha_epochs ORDER BY netuid LIMIT 1) " +
   "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
   "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL) " +
-  "SELECT e.netuid, e.alpha FROM n CROSS JOIN LATERAL (SELECT x.netuid, " +
+  "SELECT e.netuid, e.alpha FROM n CROSS JOIN LATERAL (SELECT x.netuid, x.block_number, " +
   "(SELECT sum(a) FROM unnest(x.total_alpha) a)::float8 / 1e9 AS alpha FROM hotkey_alpha_epochs x " +
-  "WHERE x.netuid = n.netuid ORDER BY x.block_number DESC LIMIT 1) e";
+  `WHERE x.netuid = n.netuid ORDER BY x.block_number DESC LIMIT 1) e WHERE ${activeEpoch("e")}`;
 
 /** Each subnet's newest positive daily price and its stamp: the subnets are
  * walked through pool_days' primary key (netuid, day), and each one's newest
