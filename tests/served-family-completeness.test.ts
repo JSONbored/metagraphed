@@ -853,6 +853,17 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // What registering and mining on each subnet depends on, at the pool
+  // sample's own block: columns of market.pool_samples and
+  // market.chain_samples, for the one-block market snapshot (#14377).
+  "0143_market_registration_samples.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/market-capture.ts", symbol: "MechanismEmissionSplit" },
+      { file: "src/pg-market.ts", symbol: "absent_items" },
+      { file: "schemas-src/market-sync.ts", symbol: "total_networks" },
+    ],
+  },
   "0081_market_registration_cost.sql": {
     tables: [],
     anchors: [

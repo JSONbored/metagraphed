@@ -14,6 +14,12 @@
 //   Swap.BalancerAlphaReservoir      Twox64Concat(NetUid) -> AlphaBalance
 //   AlphaAssets.TotalAlphaIssuance,  Twox64Concat(NetUid) -> AlphaBalance
 //     AlphaBurned, AlphaRecycled
+//   SubtensorModule.Burn             Identity(NetUid) -> TaoBalance
+//   SubtensorModule.SubnetworkN      Identity(NetUid) -> u16
+//   SubtensorModule.NetworksAdded    Identity(NetUid) -> bool
+//   SubtensorModule.MechanismCountCurrent  Twox64Concat(NetUid) -> u8
+//   SubtensorModule.MechanismEmissionSplit Twox64Concat(NetUid)
+//                                      -> Option<Vec<u16>>
 //
 // and the spot price from the runtime itself, since the balancer's price
 // depends on its weights: `SwapRuntimeApi_current_alpha_price_all`, a
@@ -21,7 +27,9 @@
 //
 // Every map is a ValueQuery, so a key the block does not hold is the runtime's
 // default and is captured as one; NULL is left for a value that does not
-// decode, counted, never guessed.
+// decode, counted, never guessed. The items of ABSENCE_KEPT also name
+// themselves in `absent_items` where the block holds no key, because a reader
+// must tell the runtime's default from a stored value.
 
 import {
   bytesToHex,
@@ -84,11 +92,26 @@ export interface PoolSample {
   recycled_for_registration: string | null;
   balancer_quote: string | null;
   scrap_alpha: string | null;
+  // Migration 0143's columns.
+  burn: string | null;
+  slots: number | null;
+  network_added: boolean | null;
+  mechanism_count: number | null;
+  /** One part of 65,535 for each mechanism, as stored. */
+  mechanism_split: number[] | null;
+  /** The items of ABSENCE_KEPT the block held no key for; null in a sample
+   * that did not record it. */
+  absent_items: string[] | null;
 }
 
 const u64 = (hex: string) => decode(hex, (s) => s.uint(8)).toString();
 const u128 = (hex: string) => decode(hex, (s) => s.uint(16)).toString();
 const u16 = (hex: string) => decode(hex, (s) => Number(s.uint(2)));
+const u8 = (hex: string) => decode(hex, (s) => Number(s.uint(1)));
+const u16List = (hex: string) =>
+  decode(hex, (s) =>
+    Array.from({ length: s.length(256) }, () => Number(s.uint(2))),
+  );
 const i64 = (hex: string) =>
   decode(hex, (s) => BigInt.asIntN(64, s.uint(8))).toString();
 const bool = (hex: string) => decode(hex, (s) => s.bool());
@@ -153,7 +176,7 @@ export function decodeSubnetPrices(hex: string): Map<number, string> {
   });
 }
 
-type Scalar = string | number;
+type Scalar = string | number | boolean | number[];
 type Column = Exclude<
   keyof PoolSample,
   | "netuid"
@@ -162,6 +185,7 @@ type Column = Exclude<
   | "ema_tao_flow_block"
   | "ema_protocol_flow"
   | "ema_protocol_flow_block"
+  | "absent_items"
 >;
 
 /** One per-subnet storage item: its column, where it lives, how it decodes
@@ -234,6 +258,25 @@ const POOL_ITEMS: readonly PoolItem[] = Object.freeze([
   twox("alpha_issuance", "AlphaAssets", "TotalAlphaIssuance"),
   twox("alpha_burned", "AlphaAssets", "AlphaBurned"),
   twox("alpha_recycled", "AlphaAssets", "AlphaRecycled"),
+  // Burn's default is runtime configuration, so an absent one is no value.
+  subtensor("burn", "Burn", u64, null),
+  subtensor("slots", "SubnetworkN", u16, 0),
+  subtensor("network_added", "NetworksAdded", bool, false),
+  twox("mechanism_count", "SubtensorModule", "MechanismCountCurrent", u8, null),
+  twox(
+    "mechanism_split",
+    "SubtensorModule",
+    "MechanismEmissionSplit",
+    u16List,
+    null,
+  ),
+]);
+/** The items whose absence a sample records (migration 0143). */
+const ABSENCE_KEPT: ReadonlySet<Column> = new Set<Column>([
+  "alpha_out_emission",
+  "burn",
+  "mechanism_count",
+  "mechanism_split",
 ]);
 const EMA = Object.freeze([
   ["ema_tao_flow", "SubnetEmaTaoFlow"],
@@ -284,11 +327,15 @@ export async function loadPoolSamples(
       price: prices?.get(netuid) ?? null,
     } as PoolSample;
     const items: Record<Column, Scalar | null> = sample;
+    const absent: string[] = [];
     for (const item of POOL_ITEMS) {
       const value = values.get(itemKey(item, netuid).toLowerCase());
       items[item.column] =
         value === undefined ? item.fallback : decoded(value, item.read, miss);
+      if (value === undefined && ABSENCE_KEPT.has(item.column))
+        absent.push(item.column);
     }
+    sample.absent_items = absent;
     for (const [column, item] of EMA) {
       const value = values.get(itemKey({ item }, netuid).toLowerCase());
       const ema =
@@ -330,6 +377,8 @@ export interface ChainSample {
   basket_trade_refill_blocks: string | null;
   basket_trade_price_reference_mode: string | null;
   next_subnet_lease_id: string | null;
+  // Migration 0143: the active subnets, root included.
+  total_networks: string | null;
 }
 
 const priceReferenceMode = (hex: string) =>
@@ -368,6 +417,7 @@ const GLOBALS: readonly (readonly [
     priceReferenceMode,
   ],
   ["next_subnet_lease_id", "NextSubnetLeaseId", u32Text],
+  ["total_networks", "TotalNetworks", u16Text],
 ]);
 
 /** The StorageValues that are counters, with their ValueQuery default: a
@@ -484,6 +534,7 @@ export async function loadChainSample(
       "basket_trade_price_reference_mode",
     ),
     next_subnet_lease_id: text("next_subnet_lease_id"),
+    total_networks: text("total_networks"),
   };
 }
 

@@ -91,6 +91,13 @@ const ECONOMICS_COLUMNS = [
   "recycled_for_registration",
   "balancer_quote",
   "scrap_alpha",
+  // Migration 0143's.
+  "burn",
+  "slots",
+  "network_added",
+  "mechanism_count",
+  "mechanism_split",
+  "absent_items",
 ] as const;
 const ECONOMICS = Object.fromEntries(
   ECONOMICS_COLUMNS.map((column) => [column, null]),
@@ -180,6 +187,7 @@ beforeEach(async () => {
     "0080_market_pool_days.sql",
     "0081_market_registration_cost.sql",
     "0088_market_chain_params.sql",
+    "0143_market_registration_samples.sql",
     "0103_basket_holdings_subnet_index.sql",
     "0104_basket_capture_receipts.sql",
     "0125_market_candles_5m.sql",
@@ -503,6 +511,53 @@ describe("the capture's writes", () => {
     ).rows;
     assert.equal(held.moving_price, sample.moving_price);
     assert.equal(held.gamma_price, sample.gamma_price);
+
+    // Migration 0143's items keep a stored value, a stored zero and an absent
+    // item apart, and a split's parts as the chain holds them.
+    const registration = {
+      burn: "500000",
+      slots: 256,
+      network_added: true,
+      mechanism_count: 2,
+      mechanism_split: [46_812, 18_723],
+      absent_items: ["alpha_out_emission"],
+    };
+    assert.equal(
+      await market.writePoolSamples(9_626_001, T, [
+        { ...sample, ...registration },
+      ]),
+      1,
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT burn::text AS burn, slots, network_added, mechanism_count, " +
+            "mechanism_split, absent_items FROM market.pool_samples " +
+            "ORDER BY block_number",
+        )
+      ).rows,
+      [
+        {
+          burn: null,
+          slots: null,
+          network_added: null,
+          mechanism_count: null,
+          mechanism_split: null,
+          absent_items: null,
+        },
+        registration,
+      ],
+    );
+    for (const refused of [
+      { mechanism_split: [65_536] },
+      { absent_items: ["price"] },
+    ])
+      await assert.rejects(
+        market.writePoolSamples(9_626_002, T, [{ ...sample, ...refused }]),
+      );
+    await db.query(
+      "DELETE FROM market.pool_samples WHERE block_number = 9626001",
+    );
 
     const row = {
       block_number: 23_000_000,
@@ -1256,6 +1311,7 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
     basket_trade_refill_blocks: "7200",
     basket_trade_price_reference_mode: "StrictestEmaAndSpot",
     next_subnet_lease_id: null,
+    total_networks: "143",
   };
   const key = (byte: number) =>
     encodeAccountId32(new Uint8Array(32).fill(byte))!;
@@ -1972,6 +2028,7 @@ describe("migration 0080: the pool half of the daily snapshots", () => {
       "0074_market.sql",
       "0078_market_economics.sql",
       "0133_basket_targets_count.sql",
+      "0143_market_registration_samples.sql",
       "0080_market_pool_days.sql",
     ])
       await fresh.exec(migration(file));
@@ -2088,6 +2145,7 @@ describe("migration 0085: the rest of the daily snapshots, typed", () => {
       "0074_market.sql",
       "0078_market_economics.sql",
       "0133_basket_targets_count.sql",
+      "0143_market_registration_samples.sql",
       "0080_market_pool_days.sql",
       "0085_subnet_days.sql",
     ])
@@ -2288,6 +2346,7 @@ describe("migration 0087: app.subnet_snapshots, a view of its typed tables", () 
       "0074_market.sql",
       "0078_market_economics.sql",
       "0133_basket_targets_count.sql",
+      "0143_market_registration_samples.sql",
       "0080_market_pool_days.sql",
       "0085_subnet_days.sql",
     ])

@@ -104,6 +104,28 @@ const PoolSampleRowSchema = z.strictObject({
   recycled_for_registration: rao,
   balancer_quote: unsigned(1_000_000_000_000_000_000n),
   scrap_alpha: rao,
+  // Migration 0143; a producer that does not read them sends none.
+  burn: rao,
+  slots: z.int().min(0).max(65_535).nullable().default(null),
+  network_added: flag,
+  mechanism_count: z.int().min(0).max(255).nullable().default(null),
+  mechanism_split: z
+    .array(z.int().min(0).max(65_535))
+    .max(256)
+    .nullable()
+    .default(null),
+  absent_items: z
+    .array(
+      z.enum([
+        "alpha_out_emission",
+        "burn",
+        "mechanism_count",
+        "mechanism_split",
+      ]),
+    )
+    .max(4)
+    .nullable()
+    .default(null),
 });
 
 const PoolSamplesSyncSchema = z.strictObject({
@@ -145,6 +167,8 @@ const ChainSampleSyncSchema = z.strictObject({
       .nullable()
       .default(null),
     next_subnet_lease_id: unsigned(4_294_967_295n),
+    // Migration 0143; a producer that does not read it sends none.
+    total_networks: unsigned(65_535n),
   }),
 });
 
