@@ -448,10 +448,7 @@ describe("readFirstFunders", () => {
     const read = await readFirstFunders(store, keys, 1_000_000);
     assert.deepEqual(
       read.map((row) => [row.funder, row.funder_recipients]),
-      [
-        [ss58(hex("2b")), 2],
-        ...keys.slice(1).map(() => [ss58(hex("2a")), 1]),
-      ],
+      [[ss58(hex("2b")), 2], ...keys.slice(1).map(() => [ss58(hex("2a")), 1])],
     );
     const ties = store.calls.filter((call) => TIES.test(call.text));
     assert.deepEqual(
