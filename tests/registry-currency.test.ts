@@ -393,3 +393,43 @@ test("REST, GraphQL and MCP name the same birth", async () => {
     "pending",
   );
 });
+
+test("one GraphQL document reads the built list once for all its subnets", async () => {
+  const reads: string[] = [];
+  const env = {
+    ...envOf(async () => chainRead()),
+    METAGRAPH_R2_LATEST_PREFIX: "latest/",
+    METAGRAPH_ARCHIVE: {
+      async get(key: string) {
+        reads.push(key);
+        const body = key.endsWith("/subnets.json")
+          ? LISTED
+          : { schema_version: 1, name: key };
+        return { json: async () => body, text: async () => "" };
+      },
+    },
+  } as unknown as Env;
+  const response = await handleGraphQLRequest(
+    new Request("https://api.metagraph.sh/api/v1/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query: `{
+          a: subnet_overview(netuid: 0)
+          b: subnet_overview(netuid: 1)
+          c: subnet_overview(netuid: 2)
+        }`,
+      }),
+    }),
+    env,
+  );
+  const body = (await response.json()) as Row;
+  assert.equal(body.errors, undefined);
+  const data = body.data as Record<string, Row>;
+  assert.deepEqual(
+    ["a", "b", "c"].map((alias) => (data[alias]!.registry_state as Row).status),
+    ["current", "current", "identity-changed"],
+  );
+  assert.equal(reads.filter((key) => key.endsWith("/subnets.json")).length, 1);
+  assert.equal(reads.filter((key) => key.includes("/overview/")).length, 3);
+});

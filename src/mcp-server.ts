@@ -3409,7 +3409,8 @@ async function loadArtifactData(ctx: McpCtx, artifactPath: string) {
     ctx.env,
     artifactPath,
     await ctx.readArtifact!(ctx.env, artifactPath),
-    () => ctx.readArtifact!(ctx.env, "/metagraph/subnets.json"),
+    () =>
+      ctx.readArtifact!(ctx.env, "/metagraph/subnets.json", { shared: true }),
   );
   if (!result || !result.ok) {
     const code = result?.code || "artifact_unavailable";

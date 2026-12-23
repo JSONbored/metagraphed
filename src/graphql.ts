@@ -1652,7 +1652,11 @@ function loadArtifact<T = Row>(
       context.env,
       path,
       await readArtifact(context.env, path),
-      () => readArtifact(context.env, ARTIFACT.subnets),
+      // The list as built, read once however many subnets a document names.
+      () =>
+        once(context, `${ARTIFACT.subnets}#built`, () =>
+          readArtifact(context.env, ARTIFACT.subnets, { shared: true }),
+        ),
     );
     return res.ok ? (res.data as T) : null;
   });
