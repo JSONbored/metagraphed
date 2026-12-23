@@ -51,7 +51,9 @@ WHERE s.valid_to IS NULL AND s.netuid > 0
 ORDER BY s.netuid`;
 
 /** How the permitted voting weight was spread at the newest epoch and at the
- * window's start, over the validators permitted at each. */
+ * window's start, over the validators permitted at each. An older epoch is read
+ * only from where the neuron history is whole, and one without permits or
+ * stakes is not an epoch without validators. */
 const CONCENTRATION = `
 SELECT s.netuid, d.days_ago, v.validators, v.hhi, v.top_share
 FROM subnets s
@@ -63,6 +65,8 @@ CROSS JOIN unnest(?::integer[]) AS d(days_ago)
 CROSS JOIN LATERAL (
   SELECT epoch_block, validator_permit, total_stake FROM metagraph_epochs
   WHERE netuid = s.netuid
+    AND block_time >= (SELECT served_time FROM neuron_history_start)
+    AND validator_permit IS NOT NULL AND total_stake IS NOT NULL
     AND block_time BETWEEN a.block_time - d.days_ago * interval '24 hours' - interval '8 hours'
       AND a.block_time - d.days_ago * interval '24 hours'
   ORDER BY block_time DESC, block_number DESC LIMIT 1
