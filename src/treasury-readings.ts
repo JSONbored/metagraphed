@@ -47,9 +47,13 @@ import {
   TREASURY_REVIEW_STATES,
   TREASURY_APPLIES_TO_VALUES,
   TreasuryMinerPayoutsSchema,
+  TreasuryUnsupportedReasonSchema,
   TreasuryWeightPolicySchema,
 } from "../schemas-src/treasury.ts";
-import type { ReviewedTreasurySource } from "./treasury-reviewed-sources.ts";
+import type {
+  ReviewedTreasurySource,
+  TreasuryCandidate,
+} from "./treasury-reviewed-sources.ts";
 
 type Row = Record<string, unknown>;
 
@@ -143,9 +147,14 @@ function readingRow(row: Row): Row {
   const minerPayouts = publishedFinding
     ? TreasuryMinerPayoutsSchema.safeParse(row.miner_payouts)
     : null;
+  const unsupported = TreasuryUnsupportedReasonSchema.safeParse(
+    row.unsupported_reason,
+  );
   return {
     review_state: state,
     evidence,
+    // About the source and the read, so public like the read status.
+    ...(unsupported.success ? { unsupported_reason: unsupported.data } : {}),
     // Read status is public at every state; the finding is not.
     found: published ? Boolean(row?.found) : null,
     declared_share: published ? finite(row?.declared_share) : null,
@@ -153,7 +162,26 @@ function readingRow(row: Row): Row {
     applies_to: published ? appliesTo(row?.applies_to) : null,
     ...(weightPolicy?.success ? { weight_policy: weightPolicy.data } : {}),
     ...(minerPayouts?.success ? { miner_payouts: minerPayouts.data } : {}),
+    // Validated with the record they belong to, and served only with it.
+    ...(minerPayouts?.success ? reviewedDetail(row, minerPayouts.data.share) : {}),
   };
+}
+
+/** What a reviewed record adds where it holds it. */
+function reviewedDetail(row: Row, observed: number): Row {
+  const detail: Row = {};
+  for (const field of [
+    "source_label",
+    "recipients",
+    "scope_note",
+    "observed_changes",
+  ])
+    if (row[field] !== undefined) detail[field] = row[field];
+  if (row.comparable !== undefined)
+    detail.declared_matches_observed = row.comparable
+      ? declaredMatchesObserved(finite(row.declared_share), observed)
+      : null;
+  return detail;
 }
 
 /**
@@ -184,22 +212,34 @@ export function buildSubnetTreasury(
   {
     observed_share,
     reviewedSources = [],
+    candidates = [],
     registeredAtBlock = null,
   }: {
     observed_share?: number | null;
     reviewedSources?: readonly ReviewedTreasurySource[];
+    /** Sources read and not reviewed: their read status alone. */
+    candidates?: readonly TreasuryCandidate[];
     registeredAtBlock?: number | null;
   } = {},
 ): Row {
   const list: Row[] = Array.isArray(rows) ? (rows as Row[]) : [];
   const storedSourceUrls = new Set(list.map((row) => row.source_url));
-  const approved = reviewedSources.filter(
-    (row) =>
-      row.netuid === netuid &&
-      row.registered_at_block === registeredAtBlock &&
-      !storedSourceUrls.has(row.source_url),
+  // One registration's sources, each once: a stored review decides first, then
+  // a reviewed record, then a candidate.
+  const current = <T extends TreasuryCandidate | ReviewedTreasurySource>(
+    rows: readonly T[],
+  ) =>
+    rows.filter(
+      (row) =>
+        row.netuid === netuid &&
+        row.registered_at_block === registeredAtBlock &&
+        !storedSourceUrls.has(row.source_url),
+    );
+  const approved = current(reviewedSources);
+  for (const row of approved) storedSourceUrls.add(row.source_url);
+  const readings = [...list, ...approved, ...current(candidates)].map(
+    readingRow,
   );
-  const readings = [...list, ...approved].map(readingRow);
   const reviewed = readings.filter((r) => r.review_state === "reviewed");
 
   // The headline declared share is the sum of REVIEWED findings that apply to

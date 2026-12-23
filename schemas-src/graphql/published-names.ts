@@ -769,6 +769,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetTreasuryArtifactReadingsMinerPayouts: "TreasuryMinerPayouts",
   SubnetTreasuryArtifactReadingsMinerPayoutsEpochs: "TreasuryMinerPayoutEpoch",
   SubnetTreasuryArtifactReadingsWeightPolicy: "TreasuryWeightPolicy",
+  SubnetTreasuryArtifactReadingsRecipients: "TreasuryRecipient",
+  SubnetTreasuryArtifactReadingsObservedChanges: "TreasuryObservedChange",
   SubnetOwnerCaptureArtifact: "SubnetOwnerCapture",
   SubnetOwnerCaptureArtifactPoints: "SubnetOwnerCapturePoint",
   SubnetOwnerCaptureArtifactOwnerUids: "SubnetOwnerCaptureUid",

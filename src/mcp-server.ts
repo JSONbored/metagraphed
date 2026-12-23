@@ -9190,6 +9190,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "a repo nobody opened. Readings still marked `candidate` publish their " +
       "read status only -- their findings are withheld because a machine's " +
       "summary of source code is not evidence, and you must not infer one. " +
+      "`unsupported_reason` on a reading says why its source supports no " +
+      "share; the share stays unknown, which is neither a cut nor its " +
+      "absence. A reviewed reading may name several `recipients`, the " +
+      "source's own name for them, the condition the share applies under and " +
+      "where the observed share changed. " +
       "Mirrors GET /api/v1/subnets/{netuid}/treasury.",
     inputSchema: inputJsonSchema(GetSubnetTreasuryInputSchema),
     async handler(
