@@ -84,8 +84,8 @@ function Labels({ rows }: { rows: RecipientRow[] }) {
         .map((row) => (
           <span
             key={row.key}
-            className="min-w-0 truncate"
-            style={{ flex: `${row.share / whole} 1 0%` }}
+            className="min-w-0 flex-[var(--weight)_1_0%] truncate"
+            style={{ "--weight": String(row.share / whole) } as CSSProperties}
           >
             {row.share / whole >= LABELLED ? `${row.short} ${formatPct(row.share)}` : null}
           </span>
@@ -553,7 +553,7 @@ export function EmissionRecipientsSection({
             context={`${window} emission recipients`}
           />
         ) : data && sentence ? (
-          <div className="grid min-w-0 gap-5">
+          <div className="grid min-w-0 gap-6">
             <p className="text-16 text-ink-strong">{sentence}</p>
             <Picture
               rows={rows}
