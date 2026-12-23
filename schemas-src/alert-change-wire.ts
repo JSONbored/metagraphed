@@ -31,7 +31,8 @@ const DueSubnetChangesSchema = z.object({
   until: z.string(),
   change_count: z.number(),
   changes: z.array(WatchChangeSchema),
-  // Time no longer readable when the evaluator came back.
+  // Time with changes that may not be listed: too old to read when the
+  // evaluator came back, or holding more of them than one read returns.
   missed: z.object({ from: z.string(), to: z.string() }).nullable(),
 });
 export type DueSubnetChanges = z.infer<typeof DueSubnetChangesSchema>;

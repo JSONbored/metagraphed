@@ -23,8 +23,6 @@ interface Query {
 }
 
 const HOUR_MS = 3_600_000;
-/** The most take changes one read returns. */
-export const WATCH_TAKE_CAP = 1_000;
 
 const ms = (column: string) => `(extract(epoch FROM ${column}) * 1000)::float8`;
 
@@ -131,7 +129,7 @@ export function createStateWatchChanges(
       };
     },
 
-    async takes(range: WatchRange) {
+    async takes(range: WatchRange, limit: number) {
       const [[mark], held] = await Promise.all([
         state.query<{ ms: number }>(
           `SELECT ${ms("observed_at")} AS ms FROM observations WHERE family = 'takes'`,
@@ -143,7 +141,7 @@ export function createStateWatchChanges(
         range.netuids,
         held.low,
         held.high,
-        WATCH_TAKE_CAP,
+        limit,
       ]);
       const times = new Map(
         (

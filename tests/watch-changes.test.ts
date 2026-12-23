@@ -12,6 +12,7 @@ import {
   registryChanges,
   watchlistChanges,
   WATCH_MOVE_CAP,
+  WATCH_TAKE_CAP,
   WATCH_RUNNING,
   WATCH_WAITING,
   type WatchQuery,
@@ -332,19 +333,43 @@ describe("watchlistChanges", () => {
     const many = await ask(
       watchEnv({
         moves: async () => ({
-          rows: Array.from({ length: WATCH_MOVE_CAP + 1 }, (_, i) =>
-            move("StakeAdded", i * 2),
-          ),
+          // The cap falls between the two events of one transfer.
+          rows: [
+            ...Array.from({ length: WATCH_MOVE_CAP - 1 }, (_, i) =>
+              move("StakeAdded", 1, { block: 999 - i, ms: at(999 - i) }),
+            ),
+            move("StakeAdded", 2, { block: 0, ms: at(0), coldkey: "L" }),
+            move("StakeRemoved", 1, { block: 0, ms: at(0) }),
+          ],
           from: 0,
+          through: NOW,
+        }),
+        takes: async () => ({
+          rows: Array.from({ length: WATCH_TAKE_CAP + 1 }, (_, i) => ({
+            netuid: 7,
+            hotkey: `H${i}`,
+            block: 2000 - i,
+            ms: null,
+            before: 0.1,
+            after: 0.2,
+          })),
           through: NOW,
         }),
       }),
     );
-    assert.match(source(many, "stake_events").note!, /Only the newest/);
+    const count = (kind: string) =>
+      many.by_kind.find((row) => row.kind === kind)!.count;
     assert.equal(
-      many.by_kind.find((row) => row.kind === "holder_moved")!.count,
-      WATCH_MOVE_CAP,
+      source(many, "stake_events").note,
+      `Only the newest movements, after ${new Date(at(0)).toISOString()}.`,
     );
+    assert.equal(count("holder_moved"), WATCH_MOVE_CAP - 1);
+    // The first change left out has no time yet, so none is claimed for it.
+    assert.equal(
+      source(many, "validator_takes").note,
+      `Only the newest take changes, after ${many.until}.`,
+    );
+    assert.equal(count("take_changed"), WATCH_TAKE_CAP);
   });
 
   test("nothing read is unknown, never nothing changed", async () => {

@@ -57,6 +57,8 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 /** The most stake movements one read returns. */
 export const WATCH_MOVE_CAP = 1_000;
+/** The most take changes one read returns, one for each subnet it is on. */
+export const WATCH_TAKE_CAP = 1_000;
 /** How far behind the range's end a source may stop and still be whole. */
 export const WATCH_LAG_MS = 2 * HOUR_MS;
 
@@ -317,7 +319,33 @@ function poolChanges(
 export interface WatchRead {
   entries: WatchChange[];
   sources: WatchSource[];
+  /** The kinds with more changes than one read returns, each with the instant
+   * up to which some were left out. */
+  cut: { kind: WatchKind; at: number }[];
 }
+
+/** The newest rows within a cap, of a read that asked for one more. The block
+ * the cap falls in is left out whole, so one movement's two events are never
+ * parted. */
+function newestRows<T extends { block: number; ms: number | null }>(
+  rows: readonly T[],
+  cap: number,
+  untilMs: number,
+): { rows: readonly T[]; cut: number | null } {
+  const next = rows[cap];
+  return next
+    ? {
+        rows: rows.filter((row) => row.block > next.block),
+        cut: next.ms ?? untilMs,
+      }
+    : { rows, cut: null };
+}
+
+/** Every subnet's registry history, or null when it cannot be read. */
+export const readTimelines = async (env: unknown) =>
+  (await selectedSubnetStateStore(env)
+    ?.timelines?.()
+    .catch(() => null)) ?? null;
 
 const UNAVAILABLE = {
   status: "unavailable",
@@ -344,10 +372,12 @@ function sourceOf(
 }
 
 /** Every change of the range at the lowest thresholds the caller needs. A
- * source that fails is unavailable, and never takes the others down. */
+ * source that fails is unavailable, and never takes the others down. A caller
+ * with several ranges reads the registry once for all of them. */
 export async function readWatchChanges(
   env: unknown,
   range: WatchRange,
+  registry: ReturnType<typeof readTimelines> = readTimelines(env),
 ): Promise<WatchRead> {
   const { netuids, sinceMs, untilMs } = range;
   const store = selectedWatchChangeStore(env);
@@ -364,16 +394,15 @@ export async function readWatchChanges(
     }
   };
   const [timelines, moves, takes, flows, pools] = await Promise.all([
-    selectedSubnetStateStore(env)
-      ?.timelines?.()
-      .catch(() => null),
+    registry,
     ask("events", (from) => from.moves(range, WATCH_MOVE_CAP + 1)),
-    ask("events", (from) => from.takes(range)),
+    ask("events", (from) => from.takes(range, WATCH_TAKE_CAP + 1)),
     ask("measured", (from) => from.flows(range)),
     ask("measured", (from) => from.pools(range)),
   ]);
   const entries: WatchChange[] = [];
   const sources: WatchSource[] = [];
+  const cut: WatchRead["cut"] = [];
   const tenure = (netuid: number, block: number) =>
     tenureOf(timelines?.reads.get(netuid), block);
   /** Whether both readings are known to belong to one registration. */
@@ -403,16 +432,16 @@ export async function readWatchChanges(
   } else sources.push({ source: "registry", ...UNAVAILABLE });
 
   if (moves) {
-    entries.push(
-      ...movementChanges(moves.rows.slice(0, WATCH_MOVE_CAP), tenure),
-    );
+    const kept = newestRows(moves.rows, WATCH_MOVE_CAP, untilMs);
+    entries.push(...movementChanges(kept.rows, tenure));
+    if (kept.cut !== null) cut.push({ kind: "holder_moved", at: kept.cut });
     sources.push(
       sourceOf(
         "stake_events",
         moves.through,
         untilMs,
-        moves.rows.length > WATCH_MOVE_CAP
-          ? `Only the newest ${WATCH_MOVE_CAP} movements.`
+        kept.cut !== null
+          ? `Only the newest movements, after ${iso(kept.cut)}.`
           : moves.from > sinceMs
             ? `Read from ${iso(moves.from)}.`
             : null,
@@ -421,7 +450,9 @@ export async function readWatchChanges(
   } else sources.push({ source: "stake_events", ...UNAVAILABLE });
 
   if (takes) {
-    for (const row of takes.rows)
+    const kept = newestRows(takes.rows, WATCH_TAKE_CAP, untilMs);
+    if (kept.cut !== null) cut.push({ kind: "take_changed", at: kept.cut });
+    for (const row of kept.rows)
       entries.push({
         ...BLANK,
         id: `${row.netuid}-take_changed-${row.block}-${row.hotkey}`,
@@ -442,7 +473,16 @@ export async function readWatchChanges(
         ],
         source_url: `${SITE_ORIGIN}/validators/${row.hotkey}`,
       });
-    sources.push(sourceOf("validator_takes", takes.through, untilMs, null));
+    sources.push(
+      sourceOf(
+        "validator_takes",
+        takes.through,
+        untilMs,
+        kept.cut === null
+          ? null
+          : `Only the newest take changes, after ${iso(kept.cut)}.`,
+      ),
+    );
   } else sources.push({ source: "validator_takes", ...UNAVAILABLE });
 
   const RESET =
@@ -503,7 +543,7 @@ export async function readWatchChanges(
       ),
     );
   } else sources.push({ source: "daily_pools", ...UNAVAILABLE });
-  return { entries, sources };
+  return { entries, sources, cut };
 }
 
 /** How long one read serves every request for the same subnets and range. */
@@ -547,6 +587,7 @@ async function requestWatchChanges(
         ...UNAVAILABLE,
         note: "Too many watchlists are being read. Try again shortly.",
       })),
+      cut: [],
     }
   );
 }

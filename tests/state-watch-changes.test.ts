@@ -134,7 +134,8 @@ test("movements are the range's large stakes on the named subnets", async () => 
 });
 
 test("a take change is listed where its validator holds a permit", async () => {
-  const read = await store().takes(range);
+  assert.equal((await store().takes(range, 1))!.rows.length, 1);
+  const read = await store().takes(range, 10);
   assert.deepEqual(read, {
     through: NOW - 60_000,
     rows: [
@@ -200,7 +201,7 @@ test("pools are the stored day at each end, never one too old", async () => {
 test("without coverage or an observation each read declines", async () => {
   await db.exec("DELETE FROM market.coverage; DELETE FROM state.observations");
   assert.equal(await store().flows(range), null);
-  assert.equal(await store().takes(range), null);
+  assert.equal(await store().takes(range, 10), null);
   await db.exec("DELETE FROM chain.coverage");
   assert.equal(await store().moves(range, 10), null);
 });

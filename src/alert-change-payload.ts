@@ -48,7 +48,11 @@ export function subnetChangePayload(
 ): Record<string, unknown> {
   const netuids = [...new Set(due.changes.map((change) => change.netuid))];
   const noun = due.change_count === 1 ? "change" : "changes";
-  const sentence = `${due.change_count} ${noun} on ${netuids.map((id) => `SN${id}`).join(", ")}`;
+  const sentence =
+    netuids.length === 0
+      ? "Some changes could not be read"
+      : `${due.change_count} ${noun} on ${netuids.map((id) => `SN${id}`).join(", ")}` +
+        (due.missed ? "; some may be missing" : "");
   return {
     table: "subnet_changes",
     event_kind: "subnet_change",
@@ -62,6 +66,11 @@ export function subnetChangePayload(
     // The count first: a message lists only the newest.
     lines: [
       sentence,
+      ...(due.missed
+        ? [
+            `Changes from ${due.missed.from} to ${due.missed.to} may be missing: too many or too old to read.`,
+          ]
+        : []),
       ...due.changes.slice(0, ALERT_CHANGE_LINES_MAX).map(line),
     ],
   };

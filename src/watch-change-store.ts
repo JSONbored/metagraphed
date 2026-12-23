@@ -58,10 +58,11 @@ export interface WatchChangeStore {
     range: WatchRange,
     limit: number,
   ): Promise<{ rows: WatchMove[]; through: number; from: number } | null>;
-  /** Take changes of each subnet's permitted validators; null before the
-   * producer has observed them. */
+  /** Take changes of each subnet's permitted validators, newest first and at
+   * most `limit`; null before the producer has observed them. */
   takes(
     range: WatchRange,
+    limit: number,
   ): Promise<{ rows: WatchTake[]; through: number } | null>;
   /** Net stake flow over the range's whole hours; null without coverage. */
   flows(
