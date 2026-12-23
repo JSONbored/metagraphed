@@ -852,7 +852,9 @@ jobs:
   # and the shared pass is sliced by file. A slice's files share one module
   # registry per worker and many hold their own in-memory PostgreSQL, so memory
   # grows with the slice: at three slices the last one exhausted the runner near
-  # its 400th file, which GitHub reports as "received a shutdown signal". Codecov merges every leg's upload by
+  # its 400th file, which GitHub reports as "received a shutdown signal", and at
+  # four, of 313 files each, the last one did so again or stopped moving (#14453).
+  # Codecov merges every leg's upload by
   # commit SHA exactly as it already merged the two passes' separate reports,
   # so the denominator is unchanged -- see `Verify coverage reports exist`,
   # which still refuses an empty report rather than uploading a partial one.
@@ -868,24 +870,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: shared 1/4
+          - name: shared 1/6
             id: shared-1
-            args: --pass=shared --shard=1/4
+            args: --pass=shared --shard=1/6
             cov: coverage
             junit: ""
-          - name: shared 2/4
+          - name: shared 2/6
             id: shared-2
-            args: --pass=shared --shard=2/4
+            args: --pass=shared --shard=2/6
             cov: coverage
             junit: ""
-          - name: shared 3/4
+          - name: shared 3/6
             id: shared-3
-            args: --pass=shared --shard=3/4
+            args: --pass=shared --shard=3/6
             cov: coverage
             junit: ""
-          - name: shared 4/4
+          - name: shared 4/6
             id: shared-4
-            args: --pass=shared --shard=4/4
+            args: --pass=shared --shard=4/6
+            cov: coverage
+            junit: ""
+          - name: shared 5/6
+            id: shared-5
+            args: --pass=shared --shard=5/6
+            cov: coverage
+            junit: ""
+          - name: shared 6/6
+            id: shared-6
+            args: --pass=shared --shard=6/6
             cov: coverage
             junit: ""
           - name: mocked 1/2
@@ -973,6 +985,10 @@ jobs:
       # merge without an accurate coverage report. It's also not the wall-clock
       # long pole when it does run alongside a fast `checks` job.
       - name: Test (split passes, with coverage gate)
+        # A shard takes 3-9 minutes. One that hangs is stopped here, not at the
+        # job's own limit: GitHub keeps no log of a job it ends there, so the
+        # test that hung could not be found.
+        timeout-minutes: 15
         env:
           VITEST_JUNIT_PATH: reports/junit/vitest.xml
         run: node scripts/run-ci-tests.ts ${{ matrix.args }}
@@ -995,7 +1011,7 @@ jobs:
       # ONCE over the whole merged set, so `after_n_builds` stops being coupled
       # to how many shards happen to exist.
       #
-      # Staged into a flat directory with per-leg names because the four shared
+      # Staged into a flat directory with per-leg names because the six shared
       # shards all write `coverage/lcov.info` and `reports/junit/vitest.xml` --
       # identical paths on different runners, which merge-multiple would
       # collapse into whichever landed last.
@@ -1050,7 +1066,7 @@ jobs:
       # failure this check has always existed to prevent.
       - name: Verify every leg's report arrived
         run: |
-          for f in lcov-shared-1 lcov-shared-2 lcov-shared-3 lcov-shared-4 lcov-mocked-1 lcov-mocked-2; do
+          for f in lcov-shared-1 lcov-shared-2 lcov-shared-3 lcov-shared-4 lcov-shared-5 lcov-shared-6 lcov-mocked-1 lcov-mocked-2; do
             test -s "cov/$f.info" || { echo "missing or empty: cov/$f.info"; exit 1; }
           done
 
@@ -1104,7 +1120,7 @@ jobs:
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./cov/lcov-shared-1.info,./cov/lcov-shared-2.info,./cov/lcov-shared-3.info,./cov/lcov-shared-4.info,./cov/lcov-mocked-1.info,./cov/lcov-mocked-2.info
+          files: ./cov/lcov-shared-1.info,./cov/lcov-shared-2.info,./cov/lcov-shared-3.info,./cov/lcov-shared-4.info,./cov/lcov-shared-5.info,./cov/lcov-shared-6.info,./cov/lcov-mocked-1.info,./cov/lcov-mocked-2.info
           disable_search: true
           version: v11.3.1
           override_branch: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
@@ -1123,7 +1139,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]') }}
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         with:
-          files: ./cov/lcov-shared-1.info,./cov/lcov-shared-2.info,./cov/lcov-shared-3.info,./cov/lcov-shared-4.info,./cov/lcov-mocked-1.info,./cov/lcov-mocked-2.info
+          files: ./cov/lcov-shared-1.info,./cov/lcov-shared-2.info,./cov/lcov-shared-3.info,./cov/lcov-shared-4.info,./cov/lcov-shared-5.info,./cov/lcov-shared-6.info,./cov/lcov-mocked-1.info,./cov/lcov-mocked-2.info
           disable_search: true
           version: v11.3.1
           override_branch: ${{ github.event.pull_request.head.repo.owner.login }}:${{ github.event.pull_request.head.ref }}
@@ -1136,7 +1152,7 @@ jobs:
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./cov/vitest-shared-1.xml,./cov/vitest-shared-2.xml,./cov/vitest-shared-3.xml,./cov/vitest-shared-4.xml,./cov/vitest-mocked-1.xml,./cov/vitest-mocked-2.xml
+          files: ./cov/vitest-shared-1.xml,./cov/vitest-shared-2.xml,./cov/vitest-shared-3.xml,./cov/vitest-shared-4.xml,./cov/vitest-shared-5.xml,./cov/vitest-shared-6.xml,./cov/vitest-mocked-1.xml,./cov/vitest-mocked-2.xml
           report_type: test_results
           disable_search: true
           version: v11.3.1
@@ -1149,7 +1165,7 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]') }}
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         with:
-          files: ./cov/vitest-shared-1.xml,./cov/vitest-shared-2.xml,./cov/vitest-shared-3.xml,./cov/vitest-shared-4.xml,./cov/vitest-mocked-1.xml,./cov/vitest-mocked-2.xml
+          files: ./cov/vitest-shared-1.xml,./cov/vitest-shared-2.xml,./cov/vitest-shared-3.xml,./cov/vitest-shared-4.xml,./cov/vitest-shared-5.xml,./cov/vitest-shared-6.xml,./cov/vitest-mocked-1.xml,./cov/vitest-mocked-2.xml
           report_type: test_results
           disable_search: true
           version: v11.3.1
