@@ -174,7 +174,7 @@ vi.mock("../src/pg-subnet-status-hub.ts", () => ({
   },
 }));
 vi.mock("../src/native-alerter.ts", () => ({
-  createNativeAlerter: async () => ({
+  createNativeAlerterOwner: async () => ({
     fetch: async () => new Response("alerter"),
     close: close("alerter"),
   }),

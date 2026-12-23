@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, test, vi } from "vitest";
 import {
   createNativeAlerter,
+  createNativeAlerterOwner,
   type NativeAlerterOptions,
 } from "../src/native-alerter.ts";
 import { createPgAlerterOwner } from "../src/pg-alerter-owner.ts";
@@ -823,4 +824,120 @@ test("malformed DNS and unsafe channel resolutions never reach delivery", async 
     assert.equal(sends, 0);
     await service.close();
   }
+});
+
+const owner = () =>
+  db
+    .query<{ token: string | null }>(
+      "SELECT owner_token::text AS token FROM realtime.alerter_owner",
+    )
+    .then(({ rows }) => rows[0]?.token ?? null);
+
+test("an alerter that starts beside the lease's holder stands by, then takes over", async () => {
+  const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+  const old = await fixture().start();
+  const held = await owner();
+  const f = fixture();
+  let failing = false;
+  const next = await createNativeAlerterOwner(
+    {
+      transaction: (callback, options) => {
+        if (failing) {
+          failing = false;
+          return Promise.reject(new Error("storage unavailable"));
+        }
+        return transaction(callback, options);
+      },
+    },
+    f.options,
+    5,
+  );
+  assert.equal(next.state, "closing");
+  assert.equal((await next.fetch(request())).status, 503);
+  assert.equal(await owner(), held);
+  assert.equal((await old.fetch(request())).status, 200);
+  // Another fault is reported and does not end the wait.
+  failing = true;
+  await vi.waitFor(() => assert.equal(f.errors.length, 1));
+  assert.match(String(f.errors[0]), /storage unavailable/);
+  await old.close();
+  await vi.waitFor(() => assert.equal(next.state, "ready"));
+  assert.equal((await next.fetch(request())).status, 200);
+  assert.notEqual(await owner(), held);
+  assert.equal(f.errors.length, 1);
+  await next.close();
+  assert.equal(next.state, "closed");
+  assert.equal(await owner(), null);
+  assert.deepEqual(
+    logged.mock.calls.map(([line]) => JSON.parse(line as string).event),
+    ["native-alerter-standby", "native-alerter-taken-over"],
+  );
+});
+
+test("a standing-by alerter whose reporter throws keeps asking", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const old = await fixture().start();
+  let calls = 0,
+    failing = false;
+  const next = await createNativeAlerterOwner(
+    {
+      transaction: (callback, options) =>
+        failing
+          ? Promise.reject(new Error("storage unavailable"))
+          : transaction(callback, options),
+    },
+    fixture({
+      onBackgroundError() {
+        calls++;
+        failing = false;
+        throw new Error("reporter unavailable");
+      },
+    }).options,
+    5,
+  );
+  failing = true;
+  await vi.waitFor(() => assert.equal(calls, 1));
+  await old.close();
+  await vi.waitFor(() => assert.equal(next.state, "ready"));
+  await next.close();
+});
+
+test("closing a standing-by alerter leaves the holder its lease, and other first-start faults still fail", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const old = await fixture().start();
+  const held = await owner();
+  const next = await createNativeAlerterOwner(
+    { transaction },
+    fixture().options,
+    60000,
+  );
+  await next.close();
+  assert.equal(next.state, "closed");
+  assert.equal(await owner(), held);
+  await old.close();
+  await assert.rejects(
+    createNativeAlerterOwner(
+      { transaction: () => Promise.reject(new Error("storage unavailable")) },
+      fixture().options,
+    ),
+    /storage unavailable/,
+  );
+  // With nobody holding it, the lease is taken at once, and a close whose
+  // release fails can be tried again.
+  let refuse = false;
+  const alone = await createNativeAlerterOwner(
+    {
+      transaction: (callback, options) =>
+        refuse
+          ? Promise.reject(new Error("release failed"))
+          : transaction(callback, options),
+    },
+    fixture().options,
+  );
+  assert.equal(alone.state, "ready");
+  refuse = true;
+  await assert.rejects(alone.close(), /release failed/);
+  refuse = false;
+  await alone.close();
+  assert.equal(alone.state, "closed");
 });

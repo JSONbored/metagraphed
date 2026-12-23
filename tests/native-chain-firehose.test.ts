@@ -10,6 +10,7 @@ import {
   type NativeChainSocket,
 } from "../src/native-chain-firehose.ts";
 import { PgRuntimeAtCapacityError } from "../src/pg-admission.ts";
+import { ChainFirehoseUnavailableError } from "../src/chain-firehose-service.ts";
 import {
   chainFixture,
   chainStateLimits,
@@ -1142,6 +1143,79 @@ test("closing stops a pending replacement, and a failed close can be retried", a
   assert.equal(await idle.close(), undefined);
   assert.equal(idle.state, "closed");
   assert.equal(await leaseToken(), null);
+});
+
+test("a process that starts beside the lease's holder stands by, then takes over", async () => {
+  const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+  const errors: unknown[] = [];
+  const old = await replaceable();
+  const held = await leaseToken();
+  const next = await replaceable({
+    onBackgroundError: (error) => errors.push(error),
+  });
+  assert.equal(next.state, "closing");
+  assert.equal(next.maxMessageBytes, options.maxSocketMessageBytes);
+  assert.equal(next.activeGraphqlSubscriptions, 0);
+  assert.equal(await next.runDueAlarm(), "skipped");
+  await assert.rejects(
+    next.fetch(request("/latest")),
+    ChainFirehoseUnavailableError,
+  );
+  await assert.rejects(
+    next.openSocket(request("/subscribe"), async () => new Socket()),
+    ChainFirehoseUnavailableError,
+  );
+  // The holder is undisturbed while the other asks.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(await leaseToken(), held);
+  assert.equal((await old.fetch(request("/latest"))).status, 200);
+  await old.close();
+  await vi.waitFor(() => assert.equal(next.state, "ready"));
+  assert.equal((await next.fetch(request("/latest"))).status, 200);
+  const taken = await leaseToken();
+  assert.ok(taken && taken !== held);
+  // A held lease is the expected answer while standing by, never an error.
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    logged.mock.calls.map(([line]) => JSON.parse(line as string).event),
+    ["native-chain-standby", "native-chain-taken-over"],
+  );
+});
+
+test("closing while standing by leaves the holder its lease", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const old = await replaceable();
+  const held = await leaseToken();
+  const next = await replaceable({}, { minMillis: 60000, maxMillis: 60000 });
+  await next.close();
+  assert.equal(next.state, "closed");
+  assert.equal(await leaseToken(), held);
+  assert.equal(old.state, "ready");
+});
+
+test("standing by reports a fault that is not the held lease and keeps asking; a first start with one fails", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const errors: unknown[] = [];
+  const old = await replaceable();
+  const next = await replaceable({
+    onBackgroundError: (error) => errors.push(error),
+  });
+  vi.spyOn(f.runtime, "transaction").mockRejectedValueOnce(
+    new Error("storage unavailable"),
+  );
+  await vi.waitFor(() => assert.equal(errors.length, 1));
+  assert.match(String(errors[0]), /storage unavailable/);
+  await old.close();
+  await vi.waitFor(() => assert.equal(next.state, "ready"));
+  assert.equal(errors.length, 1);
+  await next.close();
+  vi.spyOn(f.runtime, "transaction").mockRejectedValueOnce(
+    new Error("storage unavailable"),
+  );
+  await assert.rejects(
+    createNativeChainOwner(f.runtime, options),
+    /storage unavailable/,
+  );
 });
 
 const alarmAt = async () =>

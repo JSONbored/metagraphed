@@ -15,6 +15,10 @@ import {
 import { resolveUrlSafety, type ResolvedAddress } from "./native-url-safety.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { SubnetStatusService } from "./subnet-status-service.ts";
+import {
+  NativeLeaseHeldError,
+  STANDBY_RETRY_MAX_MILLIS,
+} from "./native-lease-held.ts";
 
 export interface NativeAlertOutbound {
   resolve(hostname: string, signal: AbortSignal): Promise<ResolvedAddress[]>;
@@ -57,6 +61,12 @@ interface EvaluationContext {
   signal: AbortSignal;
   addresses: Map<string, Promise<ResolvedAddress[]>>;
 }
+
+const unavailable = () =>
+  new Response(JSON.stringify({ error: "alerter unavailable" }), {
+    status: 503,
+    headers: { "content-type": "application/json" },
+  });
 
 /** A single leased source evaluator with bounded explicit I/O. Its source
  * caches and optimistic rate reservations remain process-local, just as they
@@ -131,7 +141,10 @@ export async function createNativeAlerter(
   const started = performance.now(),
     lease = await store.acquire(),
     acquired = performance.now();
-  if (!lease) throw new Error("Native alerter is owned by another process");
+  if (!lease)
+    throw new NativeLeaseHeldError(
+      "Native alerter is owned by another process",
+    );
   const context = new AsyncLocalStorage<EvaluationContext>();
   const ownerAbort = new AbortController();
   let state: "ready" | "closing" | "closed" = "ready",
@@ -358,11 +371,6 @@ export async function createNativeAlerter(
     await store.release(lease);
     throw error;
   }
-  const unavailable = () =>
-    new Response(JSON.stringify({ error: "alerter unavailable" }), {
-      status: 503,
-      headers: { "content-type": "application/json" },
-    });
   return {
     get state() {
       return state;
@@ -424,6 +432,76 @@ export async function createNativeAlerter(
         await store.release(lease);
         state = "closed";
         context.disable();
+      })();
+      void closing.catch(() => {
+        closing = undefined;
+      });
+      return closing;
+    },
+  };
+}
+
+type NativeAlerter = Awaited<ReturnType<typeof createNativeAlerter>>;
+
+/**
+ * The process's alerter. When another process still holds the lease at start,
+ * it stands by: an evaluation is answered 503, as by an alerter that is
+ * closing, and the lease is asked for every `retryMillis` until it is free.
+ * Any other failure of the first start is thrown.
+ */
+export async function createNativeAlerterOwner(
+  runtime: Pick<PgStoreRuntime, "transaction">,
+  options: NativeAlerterOptions,
+  retryMillis = STANDBY_RETRY_MAX_MILLIS,
+) {
+  let current: NativeAlerter | undefined,
+    taking: Promise<void> | undefined,
+    closing: Promise<void> | undefined;
+  let stopped = false,
+    timer: ReturnType<typeof setTimeout> | undefined,
+    wake: (() => void) | undefined;
+  const takeOver = async () => {
+    for (;;) {
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        timer = setTimeout(resolve, retryMillis);
+      });
+      if (stopped) return;
+      try {
+        current = await createNativeAlerter(runtime, options);
+        console.log(JSON.stringify({ event: "native-alerter-taken-over" }));
+        return;
+      } catch (error) {
+        if (error instanceof NativeLeaseHeldError) continue;
+        try {
+          options.onBackgroundError(error);
+        } catch {
+          /* Reporting never owns the lease. */
+        }
+      }
+    }
+  };
+  try {
+    current = await createNativeAlerter(runtime, options);
+  } catch (error) {
+    if (!(error instanceof NativeLeaseHeldError)) throw error;
+    console.log(JSON.stringify({ event: "native-alerter-standby" }));
+    taking = takeOver();
+  }
+  return {
+    get state(): NativeAlerter["state"] {
+      return current?.state ?? (stopped ? "closed" : "closing");
+    },
+    fetch: async (request: Request): Promise<Response> =>
+      current ? current.fetch(request) : unavailable(),
+    close(): Promise<void> {
+      stopped = true;
+      clearTimeout(timer);
+      wake?.();
+      // A lease taken while the close was on its way is released with the rest.
+      closing ??= (async () => {
+        await taking;
+        await current?.close();
       })();
       void closing.catch(() => {
         closing = undefined;
