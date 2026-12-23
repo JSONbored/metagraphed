@@ -8,7 +8,11 @@
 import { z } from "zod";
 import { ObservedHistoryWindowFields } from "../shared.ts";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
-import { InsiderScoreBandSchema } from "./subnet-insider-score.ts";
+import {
+  INSIDER_SCORE_METHOD,
+  InsiderScoreBandSchema,
+  InsiderScoreNoticesSchema,
+} from "./subnet-insider-score.ts";
 
 export const InsiderScoreHistoryPointSchema = z
   .object({
