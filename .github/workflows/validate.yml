@@ -973,6 +973,10 @@ jobs:
       # merge without an accurate coverage report. It's also not the wall-clock
       # long pole when it does run alongside a fast `checks` job.
       - name: Test (split passes, with coverage gate)
+        # A shard takes 3-9 minutes. One that hangs is stopped here, not at the
+        # job's own limit: GitHub keeps no log of a job it ends there, so the
+        # test that hung could not be found.
+        timeout-minutes: 15
         env:
           VITEST_JUNIT_PATH: reports/junit/vitest.xml
         run: node scripts/run-ci-tests.ts ${{ matrix.args }}
