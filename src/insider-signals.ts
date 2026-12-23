@@ -668,10 +668,7 @@ function preparedEntrySignal(
   } as const;
   const found = preparedEntry(read, changes, funderOf, paid);
   if (!found) return signal({ ...fields, value: 0, figures: [eased] });
-  const newest = (read.days[0]?.neurons ?? []).reduce(
-    (sum, n) => sum + paid(n),
-    0,
-  );
+  const newest = read.days[0]!.neurons.reduce((sum, n) => sum + paid(n), 0);
   const named = found.changes
     .slice(0, EASED_NAMED)
     .map(

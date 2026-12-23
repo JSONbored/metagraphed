@@ -656,7 +656,7 @@ export function createStateInsiderSignalsStore(
       );
       const paid = new Map<string, HolderRow>();
       for (const row of holders)
-        if ((incentiveAt.get(row.block)?.[row.uid] ?? 0) > 0)
+        if (Number(incentiveAt.get(row.block)![row.uid]) > 0)
           paid.set(`${row.uid}:${row.registered}`, row);
       const slots = [...paid.values()];
       const arrivals = new Map<string, boolean | null>(

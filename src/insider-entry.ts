@@ -90,7 +90,6 @@ export function preparedEntry(
     let whole = 0;
     for (const neuron of day.neurons) {
       const pay = paid(neuron);
-      if (pay === 0) continue;
       whole += pay;
       const group = groupOf(neuron.coldkey);
       if (group !== null) byGroup.set(group, (byGroup.get(group) ?? 0) + pay);
@@ -106,7 +105,6 @@ export function preparedEntry(
           row.block_number > change.block_number &&
           row.block_number <= change.block_number + INSIDER_BLOCKS_PER_DAY,
       );
-      if (rows.length < INSIDER_BURST_ACCOUNTS) continue;
       const accounts = accountsOf(rows);
       if (accounts.length < INSIDER_BURST_ACCOUNTS) continue;
       // The registrants arrive oldest first.

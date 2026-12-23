@@ -337,6 +337,38 @@ describe("subnets that share a step and not the whole", () => {
       funder_recipients: FUNDING_HUB_RECIPIENTS,
     }));
     assert.equal(signalOf("D6", { ...SN114, funders }, SN114_LEVERS).value, 0);
+    // A payer whose recipients were not counted is not called an exchange.
+    const uncounted = SN114.funders!.map((row) => ({
+      ...row,
+      funder_recipients: null,
+    }));
+    assert.equal(
+      signalOf("D6", { ...SN114, funders: uncounted }, SN114_LEVERS).value,
+      1,
+    );
+  });
+
+  test("a burst that earned nothing holds nothing, and three accounts must take part in it", () => {
+    const rest = [miner(200, 300, 100)];
+    const unpaid = read(9_728_633, rest, NINE, (account) =>
+      account === 300 ? null : FUNDER,
+    );
+    const d6 = signalOf("D6", unpaid, SN114_LEVERS);
+    assert.equal(d6.value, 0);
+    assert.deepEqual(d6.evidence, []);
+    // The group's third account registered weeks earlier.
+    const early = NINE.map((entrant, i) => ({
+      ...entrant,
+      account: i === 0 ? 100 : 101 + (i % 2),
+      block: i === 0 ? 9_600_000 : entrant.block,
+    }));
+    const two = read(
+      9_728_633,
+      early.map((entrant) => miner(entrant.uid, entrant.account, 1)),
+      early,
+      () => FUNDER,
+    );
+    assert.equal(signalOf("D6", two, SN114_LEVERS).detail, null);
   });
 
   test("the group with the larger share is the one named", () => {
