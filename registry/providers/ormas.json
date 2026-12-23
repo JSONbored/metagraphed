@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/heroncovelabs",
+  "id": "ormas",
+  "kind": "subnet-team",
+  "name": "Ormas",
+  "public_notes": "Team behind SN76 Ormas, an outcomes API for coding work.",
+  "schema_version": 1,
+  "website_url": "https://ormas.ai/"
+}
