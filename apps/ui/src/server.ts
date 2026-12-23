@@ -119,6 +119,7 @@ const SITEMAP_STATIC_PATHS = [
   "/apis",
   "/apis/endpoints",
   "/chain",
+  "/chain/economics",
   "/chain/blocks",
   "/chain/extrinsics",
   "/chain/events",
@@ -725,6 +726,11 @@ export const OG_SECTIONS: Record<string, OgCopy> = {
   "/chain": {
     title: "Chain",
     subtitle: "Live Bittensor base-layer activity, blocks and economics",
+    eyebrow: "Explorer",
+  },
+  "/chain/economics": {
+    title: "Chain economics",
+    subtitle: "TAO supply, halving, emission yield, lending and gamma",
     eyebrow: "Explorer",
   },
   "/chain/blocks": {

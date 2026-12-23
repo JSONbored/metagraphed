@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import { useHashAnchor } from "@/hooks/use-hash-anchor";
 import {
   AnalyticsPage,
   AnalyticsSection,
@@ -118,6 +119,7 @@ const CHANGE_COLUMNS: DataTableColumn<HyperparameterChange & { id: string }>[] =
 ];
 
 export function SubnetStatisticsPage() {
+  useHashAnchor();
   const { netuid } = Route.useParams();
   const { window, metric } = Route.useSearch();
   const navigate = Route.useNavigate();

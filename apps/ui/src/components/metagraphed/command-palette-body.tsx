@@ -207,6 +207,13 @@ const STATIC_ROUTES_TAIL: RouteEntry[] = [
     scope: "route",
   },
   {
+    label: "Chain economics",
+    to: "/chain/economics",
+    hint: "Supply, halving, yield, lending & gamma",
+    icon: GitBranch,
+    scope: "route",
+  },
+  {
     label: "Blocks",
     to: "/chain/blocks",
     hint: "Chain block explorer",

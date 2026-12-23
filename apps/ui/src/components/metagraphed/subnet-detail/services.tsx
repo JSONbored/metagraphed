@@ -59,9 +59,8 @@ const COLUMNS: DataTableColumn<SubnetService>[] = [
  * the surfaces the registry probes. A table only when something is bound; the
  * note keeps "nothing bound at the last whole read" apart from "not read".
  *
- * Evidence under Surfaces, not an eighth page question (#11604's page-shape
- * rule), and addressable on its own anchor. Nothing is fetched until the
- * block nears the viewport.
+ * Evidence on the metagraph page, which lists those hotkeys, and addressable
+ * on its own anchor. Nothing is fetched until the block nears the viewport.
  */
 export function ServicesEvidence({ netuid }: { netuid: number }) {
   const { ref, nearViewport } = useNearViewport<HTMLElement>();

@@ -36,7 +36,7 @@ export function WeightDelegatesEvidence({ netuid }: { netuid: number }) {
       kind: "link",
       value: (row) => row.hotkey,
       format: (_, row) => shortHash(row.hotkey) ?? row.hotkey,
-      href: (row) => `/accounts/${row.hotkey}`,
+      href: (row) => `/validators/${row.hotkey}`,
     },
     {
       key: "delegate",

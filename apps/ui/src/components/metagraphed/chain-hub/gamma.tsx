@@ -57,6 +57,7 @@ export function GammaDetails({ nameOf }: { nameOf: NameOf }) {
 
   return (
     <details
+      id="gamma-details"
       ref={panel}
       className="mt-2 min-w-0 border-t border-rule"
       onToggle={(event) => setOpen(event.currentTarget.open)}

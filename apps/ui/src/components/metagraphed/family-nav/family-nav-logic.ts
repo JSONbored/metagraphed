@@ -8,7 +8,7 @@ export interface FamilyNavItem {
 /**
  * Sibling destinations for the two page families that had none (#14231).
  *
- * A subnet has eight pages and the chain has four, and each was reachable
+ * A subnet has eight pages and the chain has five, and each was reachable
  * only from links inside the overview's body -- so a reader on Holders who
  * wanted Weights went back to the overview and hunted for the link. The APIs
  * family already answers this with `apisNav`; these are the same shape so one
@@ -49,6 +49,7 @@ export function subnetNav(netuid: number, pathname: string): FamilyNavItem[] {
 
 const CHAIN_PAGES = [
   { id: "chain-overview", name: "Overview", href: "/chain" },
+  { id: "chain-economics", name: "Economics", href: "/chain/economics" },
   { id: "chain-blocks", name: "Blocks", href: "/chain/blocks" },
   { id: "chain-extrinsics", name: "Extrinsics", href: "/chain/extrinsics" },
   { id: "chain-events", name: "Events", href: "/chain/events" },
