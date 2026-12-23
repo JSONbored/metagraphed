@@ -204,7 +204,7 @@ DECLARE
   wanted smallint[];
   stakes smallint[];
   weights smallint[];
-  found chain.account_event_refill_row[];
+  missed chain.account_event_refill_row[];
   moved chain.account_events[];
   n_added bigint := 0;
   n_unread bigint;
