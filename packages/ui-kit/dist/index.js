@@ -3350,14 +3350,15 @@ function windowDelta(points, window2) {
       state: end > 0 ? "positive" : "flat"
     };
   const ratio = (end - start) / Math.abs(start);
-  const pct = Math.round(ratio * 100);
-  const label = pct === 0 ? "0%" : pct > 0 ? `+${pct}%` : `\u2212${Math.abs(pct)}%`;
+  const size = Math.abs(Math.round(ratio * 100)) || Math.abs(ratio * 100);
+  const amount = size >= 1 ? `${size}%` : size < 5e-3 ? "<0.01%" : `${size.toFixed(2)}%`;
+  const label = ratio === 0 ? "0%" : ratio > 0 ? `+${amount}` : `\u2212${amount}`;
   return {
     start,
     end,
     ratio,
     label,
-    state: pct > 0 ? "positive" : pct < 0 ? "negative" : "flat"
+    state: ratio > 0 ? "positive" : ratio < 0 ? "negative" : "flat"
   };
 }
 function monthTicks(points) {

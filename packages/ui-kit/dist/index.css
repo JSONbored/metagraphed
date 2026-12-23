@@ -2849,6 +2849,8 @@
     min-width: 0;
   }
   .mg-stack-scroll {
+    margin-inline: calc(var(--mg-stack-gap) / -2);
+    padding-inline: calc(var(--mg-stack-gap) / 2);
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
