@@ -6,6 +6,7 @@
 // carries an empty list with the count null -- so 0 is a MEASURED zero.
 import { z } from "zod";
 import {
+  TIMELINE_CAUSES,
   TIMELINE_IDENTITY_FIELDS,
   TIMELINE_KINDS,
 } from "../../src/subnet-timeline.ts";
@@ -33,6 +34,14 @@ export const SubnetTimelineEntrySchema = z
       .describe("The state pass that first observed a confirmed change."),
     event_method: z.string().optional(),
     event_index: z.int().min(0).optional(),
+    extrinsic_index: z
+      .int()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "The extrinsic that emitted the matched event; null when the runtime emitted it outside any extrinsic.",
+      ),
     block_number: block.describe(
       "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
     ),
@@ -56,10 +65,10 @@ export const SubnetTimelineEntrySchema = z
         "The registration the entry belongs to; null for an identity change while the netuid was not registered.",
       ),
     cause: z
-      .enum(["registration", "transfer"])
+      .enum(TIMELINE_CAUSES)
       .nullable()
       .describe(
-        "For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null.",
+        "What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the coldkey unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold.",
       ),
     owner_coldkey: z
       .string()

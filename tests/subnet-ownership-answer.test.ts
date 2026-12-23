@@ -14,7 +14,12 @@ import {
   subnetOwnershipHistoryNode,
 } from "../src/subnet-ownership-answer.ts";
 import { loadSubnetOwnerObservations } from "../src/subnet-ownership-cold-tier.ts";
+import type {
+  SubnetOpening,
+  SubnetStateStore,
+} from "../src/subnet-state-store.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import { mockEnv } from "./row-type.ts";
 import type { Row } from "./row-type.ts";
 
@@ -104,6 +109,34 @@ describe("answerSubnetOwnershipHistory", () => {
       await answerSubnetOwnershipHistory(TOKEN, 7, {
         coldTier: async () => ({ count: 3 }) as never,
       }),
+      { count: 3, registrations: null },
+    );
+  });
+  test("a failed opening read leaves the recorded changes standing", async () => {
+    const coldTier = async () => ({ count: 3 }) as never;
+    const env = (openings: SubnetStateStore["openings"]) =>
+      mockEnv({ SUBNET_STATE_STORE: subnetStateStub({ openings }) });
+    const opening = { registered_at_block: 5 } as SubnetOpening;
+    assert.deepEqual(
+      await answerSubnetOwnershipHistory(
+        env(async () => [opening]),
+        7,
+        { coldTier },
+      ),
+      { count: 3, registrations: [opening] },
+    );
+    assert.deepEqual(
+      await answerSubnetOwnershipHistory(
+        env(async () => {
+          throw new Error("unavailable");
+        }),
+        7,
+        { coldTier },
+      ),
+      { count: 3, registrations: null },
+    );
+    assert.deepEqual(
+      await answerSubnetOwnershipHistory(TOKEN, "eighteen", { coldTier }),
       { count: 3 },
     );
   });

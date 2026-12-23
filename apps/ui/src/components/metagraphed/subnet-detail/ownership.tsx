@@ -22,6 +22,13 @@ const statusLabel = {
   threshold_exceeded: "Threshold exceeded · transfer unconfirmed",
 } satisfies Record<SubnetControl["status"], string>;
 
+/** Why no standing is shown, in the API's terms. */
+function withheldText(withheld: SubnetConviction["ownership_withheld"]) {
+  return withheld?.reason === "unreviewed-runtime"
+    ? `The chain runs runtime ${withheld.spec_version ?? "unknown"}, whose ownership rule has not been reviewed here yet. No standing is shown until it is. The timeline lists recorded changes.`
+    : "Ownership evidence is incomplete. Check the timeline for recorded changes.";
+}
+
 function exactAlpha(raw: string) {
   const digits = raw.padStart(10, "0");
   return `${digits.slice(0, -9)}.${digits.slice(-9)} α`;
@@ -250,9 +257,7 @@ export function OwnershipSection({ netuid }: { netuid: number }) {
         ) : board && control && Object.hasOwn(statusLabel, control.status) ? (
           <Standing board={board} control={control} />
         ) : (
-          <p className="mg-section-empty">
-            Ownership evidence is incomplete. Check the timeline for recorded changes.
-          </p>
+          <p className="mg-section-empty">{withheldText(board?.ownership_withheld)}</p>
         )}
         <LockActions netuid={netuid} registeredAt={control?.registered_at} />
       </div>

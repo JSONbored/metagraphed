@@ -169,10 +169,11 @@ describe("loadSubnetConvictionChainTier", () => {
       u64(unit),
       id("66"),
     ];
+    let withheld: unknown;
     async function read(
       overrides: Record<number, string | null> = {},
       mode = "live",
-      specVersion = 502,
+      specVersion: number | null = 502,
     ) {
       const c = chain({
         values: {
@@ -205,11 +206,13 @@ describe("loadSubnetConvictionChainTier", () => {
         if (mode === "missing") changes.pop();
         return [{ block, changes }];
       };
-      return (await loadSubnetConvictionChainTier(7, { rpc }))!
-        .ownership as Record<string, unknown> | null;
+      const board = (await loadSubnetConvictionChainTier(7, { rpc }))!;
+      withheld = board.ownership_withheld;
+      return board.ownership as Record<string, unknown> | null;
     }
     const result = await read();
     assert.equal(result!.spec_version, 502);
+    assert.equal(withheld, null);
     for (const spec of [506, 507, 508, 509, 600, 601, 602]) {
       assert.deepEqual(await read({}, "live", spec), {
         ...result,
@@ -237,9 +240,30 @@ describe("loadSubnetConvictionChainTier", () => {
     assert.equal(empty!.gap_alpha, null);
     for (const spec of [503, 603]) {
       assert.equal(await read({}, "live", spec), null);
+      assert.deepEqual(withheld, {
+        reason: "unreviewed-runtime",
+        spec_version: spec,
+      });
     }
-    for (const mode of ["missing", "failed", "changed"])
+    for (const mode of ["missing", "failed", "changed"]) {
       assert.equal(await read({}, mode), null);
+      assert.deepEqual(withheld, {
+        reason: "evidence-unread",
+        spec_version: 502,
+      });
+    }
+    assert.equal(await read({}, "live", null), null);
+    assert.deepEqual(withheld, {
+      reason: "evidence-unread",
+      spec_version: null,
+    });
+    const root = (await loadSubnetConvictionChainTier(0, {
+      rpc: chain().rpc,
+    }))!;
+    assert.equal(
+      (root.ownership_withheld as Record<string, unknown>).reason,
+      "root-subnet",
+    );
     assert.equal(await read({ 1: null }), null);
     assert.equal(await read({ 5: id("00") }), null);
     assert.equal(await read({ 0: u64(9_000_000n) }), null);

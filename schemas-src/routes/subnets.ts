@@ -26,6 +26,7 @@ import {
   SubnetTypeSchema,
 } from "../shared.ts";
 import { NATIVE_NAME_QUALITY_VALUES } from "../shared.ts";
+import { RegistryStateSchema, RegistryStatusSchema } from "../registry-state.ts";
 
 export const SubnetIndexEntrySchema = z
   .object({
@@ -102,6 +103,7 @@ export const SubnetIndexEntrySchema = z
     probed_surface_count: z.int().min(0).optional(),
     registered_at_block: z.int().min(0).optional(),
     registry_observed_count: z.int().min(0).optional(),
+    registry_status: RegistryStatusSchema.optional(),
     slug: z.string(),
     social: SocialLinksSchema.nullable().optional(),
     source_repo: z.url().nullable().optional(),
@@ -137,6 +139,7 @@ export const SubnetsArtifactSchema = ArtifactBaseSchema.extend({
     .describe(
       "Capture stamp of the native (SDK) snapshot the identity overlay was merged onto.",
     ),
+  registry_state: RegistryStateSchema.nullable().optional(),
   source: NativeSnapshotSourceSchema,
   subnets: z.array(SubnetIndexEntrySchema),
 });

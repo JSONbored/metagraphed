@@ -19,10 +19,18 @@
 // (state.subnet_history, migration 0128) and the time of each boundary
 // block; src/subnet-timeline.ts turns them into entries.
 
-import { confirmSubnetChanges } from "./subnet-change-evidence.ts";
+import {
+  confirmSubnetChanges,
+  type HeldEvents,
+} from "./subnet-change-evidence.ts";
+import { readSubnetOpenings } from "./subnet-opening.ts";
+import { readReceiptMismatches } from "./subnet-receipts.ts";
 import { walkFirstRegistrations } from "./subnet-first-registration.ts";
 import { encodeAccountId32 } from "../ss58.ts";
-import type { SubnetTimelineRead } from "../subnet-state-store.ts";
+import type {
+  SubnetRegistryRead,
+  SubnetTimelineRead,
+} from "../subnet-state-store.ts";
 import { SUBNET_IDENTITY_FIELDS } from "./state-sync-sql.ts";
 
 type Row = Record<string, unknown>;
@@ -118,6 +126,8 @@ export function createSubnetHistoryReads(
   chain: Query,
   observed: (family: string) => Promise<{ block: number; ms: number } | null>,
 ) {
+  const heldEvents: HeldEvents = new Map();
+
   async function all(families: readonly string[]) {
     const marks = await Promise.all(families.map(observed));
     return marks.every((mark) => mark !== null);
@@ -269,11 +279,18 @@ export function createSubnetHistoryReads(
     }
     for (const [height, time] of await times([...blocks]))
       timesAt[height] = time;
-    await confirmSubnetChanges(chain, reads);
+    await confirmSubnetChanges(chain, reads, heldEvents);
     // An unavailable coverage proof leaves the first observation intact.
     await walkFirstRegistrations(state, chain, reads).catch(() => undefined);
     return { observed_block: common.block, observed_ms: common.ms, reads };
   }
+
+  /** Each current registration's block, by netuid. */
+  const registrations = () =>
+    state.query<{ netuid: number; registered: string; symbol: string | null }>(
+      "SELECT netuid, registered_at_block::text AS registered, token_symbol AS symbol " +
+        "FROM subnets WHERE valid_to IS NULL ORDER BY netuid",
+    );
 
   return {
     async burnHistory(
@@ -395,6 +412,59 @@ export function createSubnetHistoryReads(
     },
 
     timelines: () => histories(null),
+
+    async openings(netuid: number) {
+      const read = (await histories(netuid))?.reads.get(netuid);
+      return read ? readSubnetOpenings(chain, netuid, read) : null;
+    },
+
+    async receiptMismatches() {
+      const mark = await observed("subnets");
+      if (!mark) return null;
+      const rows = await registrations();
+      return readReceiptMismatches(
+        chain,
+        new Map(
+          rows
+            .filter((row) => Number(row.netuid) !== 0)
+            .map((row) => [Number(row.netuid), Number(row.registered)]),
+        ),
+        mark.block,
+      );
+    },
+
+    async registry(): Promise<SubnetRegistryRead | null> {
+      const [mark, named] = await Promise.all([
+        observed("subnets"),
+        observed("subnet_identities"),
+      ]);
+      if (!mark) return null;
+      const [subnets, identities] = await Promise.all([
+        registrations(),
+        state.query<{ netuid: number; since: string; name: string | null }>(
+          // The newest row, open or closed: a removed identity is a change.
+          "SELECT DISTINCT ON (i.netuid) i.netuid, " +
+            "COALESCE(i.valid_to, i.valid_from)::text AS since, " +
+            "CASE WHEN i.valid_to IS NULL THEN i.subnet_name END AS name " +
+            "FROM subnet_identities i ORDER BY i.netuid, i.valid_from DESC",
+        ),
+      ]);
+      return {
+        observed_block: mark.block,
+        observed_ms: mark.ms,
+        identities_block: named?.block ?? null,
+        subnets: subnets.map((row) => ({
+          netuid: Number(row.netuid),
+          registered_at_block: Number(row.registered),
+          token_symbol: row.symbol,
+        })),
+        identities: identities.map((row) => ({
+          netuid: Number(row.netuid),
+          since_block: Number(row.since),
+          name: row.name,
+        })),
+      };
+    },
 
     async deregistrationDays(sinceDay: string, beforeDay?: string) {
       if (!(await all(["subnets", "subnet_values", "chain_params"])))

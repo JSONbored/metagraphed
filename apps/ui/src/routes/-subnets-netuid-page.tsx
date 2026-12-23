@@ -43,6 +43,7 @@ import { ParticipationSection } from "@/components/metagraphed/subnet-detail/par
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
 import { SubnetTimelineSection } from "@/components/metagraphed/subnet-detail/timeline";
 import { OwnershipSection } from "@/components/metagraphed/subnet-detail/ownership";
+import { Openings } from "@/components/metagraphed/subnet-detail/openings";
 import {
   emissionNotStarted,
   emissionRank,
@@ -141,9 +142,11 @@ function OwnershipHistory({ netuid }: { netuid: number }) {
     retry: 0,
   });
   const changes = ownership.data?.data.ownership_changes ?? [];
+  const openings = ownership.data?.data.registrations ?? [];
 
   return (
     <div ref={ref}>
+      <Openings openings={openings} />
       {!nearViewport || ownership.isPending ? (
         <DataTable
           rows={[]}

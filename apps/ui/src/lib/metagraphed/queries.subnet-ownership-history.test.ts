@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "./client";
 import { apiFetch } from "./client";
 import {
+  normalizeSubnetOpening,
   normalizeSubnetOwnershipChange,
   normalizeSubnetOwnershipHistory,
   subnetOwnershipHistoryQuery,
@@ -115,5 +116,47 @@ describe("subnetOwnershipHistoryQuery", () => {
     resolveWith({ ownership_changes: [RAW_CHANGE] });
     const res = await runQuery(subnetOwnershipHistoryQuery(7));
     expect(res.data.ownership_changes).toEqual([RAW_CHANGE]);
+  });
+});
+
+describe("normalizeSubnetOpening", () => {
+  const opening = {
+    registered_at_block: 9_771_191,
+    observed_at: "2026-12-21T13:12:24.000Z",
+    owner_coldkey: "5Multisig",
+    owner_hotkey: "5Hot",
+    status: "confirmed",
+    reason: null,
+    request: {
+      block_number: 9_771_191,
+      extrinsic_index: 9,
+      signer: "5Approver",
+      via: ["Multisig.as_multi_safe"],
+    },
+  };
+
+  it("keeps the opening owner apart from the changes", () => {
+    const history = normalizeSubnetOwnershipHistory(142, { registrations: [opening, {}] });
+    expect(history.registrations).toEqual([opening]);
+    expect(history.ownership_changes).toEqual([]);
+  });
+
+  it("never reads a missing status as confirmed, and drops a row with no owner", () => {
+    expect(normalizeSubnetOpening({ registered_at_block: 5, owner_coldkey: "5Own" })).toEqual({
+      registered_at_block: 5,
+      observed_at: null,
+      owner_coldkey: "5Own",
+      owner_hotkey: null,
+      status: "unresolved",
+      reason: null,
+      request: null,
+    });
+    expect(
+      normalizeSubnetOpening({ ...opening, request: { block_number: 1, extrinsic_index: 2 } })
+        ?.request,
+    ).toEqual({ block_number: 1, extrinsic_index: 2, signer: null, via: [] });
+    for (const raw of [null, {}, { registered_at_block: 5 }, { owner_coldkey: "5Own" }]) {
+      expect(normalizeSubnetOpening(raw)).toBeNull();
+    }
   });
 });

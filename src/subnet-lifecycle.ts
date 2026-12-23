@@ -263,10 +263,21 @@ export async function runSubnetLifecycleLane(
     }
 
     const detail = lifecycleDetail(diff, observed.size);
-    await record("ok", detail);
+    // The registrations against the chain's own add and remove events. The
+    // events above are already written: this reports a disagreement between
+    // two sources and changes neither.
+    const mismatches =
+      (await state?.receiptMismatches?.().catch(() => null)) ?? [];
+    if (mismatches.length > 0)
+      await record(
+        "stale",
+        `${detail}; registrations and events disagree: ${mismatches.slice(0, 10).join("; ")}`,
+      );
+    else await record("ok", detail);
     return {
       ok: true,
-      alerted: false,
+      alerted: mismatches.length > 0,
+      ...(mismatches.length > 0 ? { mismatches: mismatches.length } : {}),
       seeded: diff.seeded,
       events: diff.events.length,
       observed: observed.size,

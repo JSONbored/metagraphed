@@ -217,6 +217,7 @@ function mergeOwnershipSources(
         new_coldkey: owner,
         block_number: blockOrNull(row.block_number),
         observed_at: isoOrNull(row.captured_at),
+        ...matchedEvent(row),
         source:
           row.event_method === "ColdkeySwapped"
             ? "coldkey-swap"
@@ -228,13 +229,35 @@ function mergeOwnershipSources(
     previous = owner;
     previousRegistration = registration;
   }
-  if (derived.length === 0) return events;
+  // The event stream names a block and no index; the matched observation of
+  // the same change holds where in the block it was.
+  const placed = events.map((change) => {
+    const match = observations.find(
+      (row) =>
+        row.event_method === OWNERSHIP_CHANGE_EVENT_METHOD &&
+        row.block_number === change.block_number &&
+        row.owner_coldkey === change.new_coldkey,
+    );
+    return match ? { ...change, ...matchedEvent(match) } : change;
+  });
+  if (derived.length === 0) return placed;
   // Ascending by time, the order the event stream already arrives in. A record
   // with no readable timestamp sorts last rather than to the epoch, so an
   // unstamped row cannot claim to be the oldest transfer on record.
-  return [...events, ...derived].sort(
+  return [...placed, ...derived].sort(
     (a, b) => sortKey(a.observed_at) - sortKey(b.observed_at),
   );
+}
+
+/** Where the event that made a change is, when one was matched. */
+function matchedEvent(row: Row): Row {
+  return row.event_method
+    ? {
+        event_method: row.event_method,
+        event_index: row.event_index ?? null,
+        extrinsic_index: row.extrinsic_index ?? null,
+      }
+    : {};
 }
 
 function sortKey(observedAt: unknown): number {

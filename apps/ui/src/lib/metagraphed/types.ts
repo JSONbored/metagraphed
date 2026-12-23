@@ -2534,6 +2534,8 @@ export interface SubnetConviction {
   king: string | null;
   owner_hotkey: string | null;
   ownership: SubnetControl | null;
+  /** Why `ownership` is null, when the API said. */
+  ownership_withheld?: { reason: string; spec_version: number | null };
   count: number;
   leaderboard: SubnetConvictionEntry[];
 }
@@ -2604,6 +2606,25 @@ export interface SubnetOwnershipHistory {
   event_method: string;
   count: number;
   ownership_changes: SubnetOwnershipChange[];
+  /** The owner each registration opened with, oldest first; absent when the
+   * API did not read them. */
+  registrations?: SubnetOpening[];
+}
+
+/** The owner one registration opened with, and how that was established. */
+export interface SubnetOpening {
+  registered_at_block: number;
+  observed_at: string | null;
+  owner_coldkey: string;
+  owner_hotkey: string | null;
+  status: string;
+  reason: string | null;
+  request: {
+    block_number: number;
+    extrinsic_index: number;
+    signer: string | null;
+    via: string[];
+  } | null;
 }
 
 /**

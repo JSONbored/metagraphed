@@ -116,6 +116,18 @@ describe("normalizeSubnetConviction", () => {
     expect(normalizeSubnetConviction(7, empty).ownership?.status).toBe("no_locks");
   });
 
+  it("carries why no standing was given", () => {
+    const withheld = { reason: "unreviewed-runtime", spec_version: 603 };
+    expect(normalizeSubnetConviction(7, { ownership_withheld: withheld }).ownership_withheld).toEqual(
+      withheld,
+    );
+    expect(
+      normalizeSubnetConviction(7, { ownership_withheld: { reason: "evidence-unread" } })
+        .ownership_withheld,
+    ).toEqual({ reason: "evidence-unread", spec_version: null });
+    expect(normalizeSubnetConviction(7, {}).ownership_withheld).toBeUndefined();
+  });
+
   it("passes a well-formed response through", () => {
     const raw = {
       schema_version: 1,

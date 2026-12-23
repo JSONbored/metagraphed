@@ -18,6 +18,7 @@ import { API_QUERY_COLLECTIONS } from "../../src/contracts.ts";
 // (#10131) -- importing that from here is the edge that broke the data-api
 // build on #10121.
 import { QUERY_ENUMS } from "../query-enums.ts";
+import { RegistryStateSchema, RegistryStatusSchema } from "../registry-state.ts";
 import {
   limitSchema,
   netuidSchema,
@@ -294,6 +295,7 @@ const ListSubnetsRowSchema = z
     title: z.string().nullable().optional(),
     subnet_type: z.string().nullable().optional(),
     status: z.string().nullable().optional(),
+    registry_status: RegistryStatusSchema.nullable().optional(),
     integration_readiness: z.number().nullable().optional(),
     surface_count: z.int().nullable().optional(),
   })
@@ -308,6 +310,7 @@ export const ListSubnetsOutputSchema = z
     sort: z.string().nullable().optional(),
     order: z.string().nullable().optional(),
     next_cursor: z.int().nullable(),
+    registry_state: RegistryStateSchema.nullable().optional(),
     subnets: z.array(ListSubnetsRowSchema),
   })
   .strict();

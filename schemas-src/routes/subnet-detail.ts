@@ -43,6 +43,7 @@ import { SurfaceAuthSchemeSchema } from "../shared.ts";
 // The evidence-class vocabulary is owned by the route that publishes the
 // coverage ratio it gates (#10447). Restating it here is how the two drift.
 import { RevenueProvenanceSchema } from "./revenue-coverage.ts";
+import { SubnetRegistryStateSchema } from "../registry-state.ts";
 
 const HttpOrWssUrlSchema = z
   .string()
@@ -769,6 +770,7 @@ export const SubnetDetailArtifactSchema = ArtifactBaseSchema.extend({
   economics: SubnetEconomicsSchema.optional(),
   endpoints: z.array(EndpointResourceSchema).optional(),
   gaps: GapsSchema,
+  registry_state: SubnetRegistryStateSchema.optional(),
   subnet: SubnetDetailSchema,
   surfaces: z.array(SurfaceSchema),
   verified_surfaces: z.array(SurfaceSchema).optional(),

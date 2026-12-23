@@ -66,6 +66,18 @@ const OwnershipAssessmentSchema = z
 
 export type OwnershipAssessment = z.infer<typeof OwnershipAssessmentSchema>;
 
+const OwnershipWithheldSchema = z
+  .object({
+    reason: z.enum(["root-subnet", "unreviewed-runtime", "evidence-unread"]),
+    spec_version: z.int().nullable(),
+  })
+  .strict()
+  .describe(
+    "Why `ownership` is null. `root-subnet`: root has no owner contest. `unreviewed-runtime`: the chain runs a runtime whose ownership rule has not been reviewed. `evidence-unread`: a required value could not be read at the finalized block.",
+  );
+
+export type OwnershipWithheld = z.infer<typeof OwnershipWithheldSchema>;
+
 export const SubnetConvictionArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -84,6 +96,7 @@ export const SubnetConvictionArtifactSchema = z
     count: z.int().min(0),
     leaderboard: z.array(SubnetConvictionEntrySchema),
     ownership: OwnershipAssessmentSchema.nullable().optional(),
+    ownership_withheld: OwnershipWithheldSchema.nullable().optional(),
     // #9108. Every leaderboard row is an extrapolation to `queried_at_block`,
     // not a reading at it -- this is where the response says so.
     field_sources: FieldSourcesSchema,

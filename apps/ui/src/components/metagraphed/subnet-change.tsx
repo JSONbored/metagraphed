@@ -12,6 +12,13 @@ const labels: Record<string, string> = {
   identity_changed: "Identity",
 };
 
+const ownerCauses: Record<string, string> = {
+  registration: "Owner at registration",
+  "coldkey-swap": "Owner account moved to a new coldkey",
+  "owner-hotkey-set": "Owner hotkey changed · same coldkey",
+  "owner-reassigned": "Runtime reassigned the owner",
+};
+
 const fields: Record<string, string> = {
   subnet_name: "Name",
   description: "Description",
@@ -82,13 +89,7 @@ function ChangeBody({ entry }: { entry: SubnetTimelineEntry }) {
       return (
         <>
           <p>
-            {entry.cause === "registration"
-              ? "Owner at registration"
-              : entry.event_method === "ColdkeySwapped"
-                ? "Owner coldkey swapped"
-                : entry.event_method === "SubnetOwnerChanged"
-                  ? "Subnet ownership transferred"
-                  : "Owner keys changed"}
+            {ownerCauses[entry.cause ?? ""] ?? "Owner keys changed · no matching event found"}
           </p>
           {[
             ["Coldkey", entry.previous_owner_coldkey, entry.owner_coldkey],

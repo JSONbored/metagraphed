@@ -121,6 +121,53 @@ test("a coldkey change requires both keys and does not prove a hotkey change", a
   );
 });
 
+test("a reassignment's hotkey and owner events are one change, in that order", async () => {
+  const changed = { netuid: [7], ...keys };
+  const at = (method: string, args: unknown, event_index: number, block = 195) => ({
+    ...event(method, args, 200, block),
+    event_index,
+    extrinsic_index: null,
+  });
+  const read = () => {
+    const one = history();
+    one.subnets[1]!.owner_coldkey = "B";
+    one.subnets[1]!.token_symbol = "a";
+    return one;
+  };
+  const set = at("SubnetOwnerHotkeySet", [[7], [bytes]], 209);
+  const one = read();
+  assert.deepEqual(
+    await resolve([at("SubnetOwnerChanged", changed, 210), set], one),
+    [["owner_changed", 195]],
+  );
+  const [entry] = timelineEntries(one).filter((row) => row.event_method);
+  assert.equal(entry!.cause, "owner-reassigned");
+  assert.equal(entry!.event_index, 210);
+  assert.equal(entry!.extrinsic_index, null);
+  assert.equal(entry!.first_observed_block, 200);
+  for (const pair of [
+    // The owner event first, another block, another hotkey, the same event twice.
+    [at("SubnetOwnerChanged", changed, 208), set],
+    [at("SubnetOwnerChanged", changed, 1, 196), set],
+    [
+      at("SubnetOwnerChanged", changed, 210),
+      at("SubnetOwnerHotkeySet", [[7], [Array(32).fill(9)]], 209),
+    ],
+    [
+      at("SubnetOwnerChanged", changed, 210),
+      at("SubnetOwnerChanged", changed, 211),
+    ],
+  ]) {
+    const unmatched = read();
+    assert.deepEqual(await resolve(pair, unmatched), []);
+    assert.equal(
+      timelineEntries(unmatched).find((row) => row.kind === "owner_changed")!
+        .cause,
+      "unmatched",
+    );
+  }
+});
+
 test("a missing event source leaves the state answer unchanged", async () => {
   const read = history();
   const prior = timelineEntries(read);
