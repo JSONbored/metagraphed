@@ -179,7 +179,7 @@ describe("loadChainCoreStakeFlow", () => {
     const { db, store, env, seen } = await fixture();
     await loadChainCoreStakeFlow(env, "mainnet", CUTOFF);
     const ours = seen.at(-1)!;
-    assert.match(ours.text, /GROUP BY e\.netuid, k\.name\) g$/);
+    assert.match(ours.text, /GROUP BY 1, 2\) g$/);
     assert.equal(
       noEventMeetsBlocks(await plan(db, ours.text, ours.values)),
       true,
@@ -200,6 +200,49 @@ describe("loadChainCoreStakeFlow", () => {
       noEventMeetsBlocks(await plan(db, rows.text, rows.values)),
       false,
     );
+    await db.close();
+  });
+
+  test("stake that moved within one subnet is no flow of it; a move between subnets is", async () => {
+    const { db, env } = await fixture();
+    const read = async () =>
+      new Map(
+        (await loadChainCoreStakeFlow(env, "mainnet", CUTOFF))!.map((row) => [
+          `${row.netuid} ${row.event_kind}`,
+          [Number(row.total_tao), Number(row.event_count)],
+        ]),
+      );
+    const add = (at: number, index: number, kind: string, netuid: number) =>
+      db.query(
+        `INSERT INTO chain.account_events (network_id, block_number, event_index, kind,
+           hotkey, netuid, amount_rao, alpha_rao)
+         SELECT 'finney', $1, $2, kind, 1, $3, 7000000000, 9 FROM chain.event_kinds WHERE name = $4`,
+        [FIRST + COUNT - at, index, netuid, kind],
+      );
+    const before = await read();
+    // One subnet, neighbouring events, the same alpha and TAO: a move.
+    await add(1, 10, "StakeRemoved", 1);
+    await add(1, 11, "StakeAdded", 1);
+    assert.deepEqual(await read(), before);
+    // Two subnets, and one subnet with an event between the halves.
+    await add(2, 10, "StakeRemoved", 1);
+    await add(2, 11, "StakeAdded", 2);
+    await add(3, 10, "StakeRemoved", 3);
+    await add(3, 12, "StakeAdded", 3);
+    const after = await read();
+    for (const [group, [tao, count]] of before) {
+      const moved = [
+        "1 StakeRemoved",
+        "2 StakeAdded",
+        "3 StakeRemoved",
+        "3 StakeAdded",
+      ].includes(group);
+      assert.deepEqual(
+        after.get(group),
+        moved ? [tao! + 7, count! + 1] : [tao, count],
+        group,
+      );
+    }
     await db.close();
   });
 

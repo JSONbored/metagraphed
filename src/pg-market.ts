@@ -7,6 +7,7 @@
 // own tables are named unqualified; the chain core it builds from is named
 // `chain.` in full. The trusted process that runs the builds reads both.
 
+import { withoutWithinSubnetMoves } from "./within-subnet-move.ts";
 import type { MarketMarks } from "../schemas-src/market-sync.ts";
 import type { TaoUsdIndexRow } from "./tao-usd-ingest.ts";
 import type {
@@ -277,7 +278,8 @@ async function blockSpan(
 }
 
 /** Rebuild one grain's candles of the hours [fromMs, untilMs) from the chain
- * core: every bucket's row is replaced, and a bucket with no trade has none. */
+ * core: every bucket's row is replaced, and a bucket with no trade has none.
+ * Stake that moved within one subnet is no trade. */
 async function buildHours(
   tx: Transaction,
   fromMs: number,
@@ -292,26 +294,29 @@ async function buildHours(
   );
   if (!span) return { rows: 0, first: null, last: null };
   const price = "round(e.amount_rao::numeric / e.alpha_rao, 18)";
-  const added = "k.name = 'StakeAdded'";
-  const inserted = await tx.query<{ n: number }>(
-    `WITH built AS (INSERT INTO ${grain.table} (netuid, bucket, first_block, last_block, open, high, low, ` +
-      "close, buy_tao, buy_alpha, sell_tao, sell_alpha, buys, sells) " +
-      `SELECT e.netuid, date_bin('${grain.bin}', b.produced_at, ${EPOCH}), min(e.block_number), ` +
-      `max(e.block_number), (array_agg(${price} ORDER BY e.block_number, e.event_index))[1], ` +
-      `max(${price}), min(${price}), ` +
-      `(array_agg(${price} ORDER BY e.block_number DESC, e.event_index DESC))[1], ` +
-      `coalesce(sum(e.amount_rao) FILTER (WHERE ${added}), 0), ` +
-      `coalesce(sum(e.alpha_rao) FILTER (WHERE ${added}), 0), ` +
-      `coalesce(sum(e.amount_rao) FILTER (WHERE NOT ${added}), 0), ` +
-      `coalesce(sum(e.alpha_rao) FILTER (WHERE NOT ${added}), 0), ` +
-      `count(*) FILTER (WHERE ${added}), count(*) FILTER (WHERE NOT ${added}) ` +
+  const trades = withoutWithinSubnetMoves(
+    "SELECT e.block_number, e.event_index, e.extrinsic_index, e.netuid, e.alpha_rao, " +
+      "e.amount_rao, k.name = 'StakeAdded' AS added, b.produced_at " +
       "FROM chain.account_events e JOIN chain.blocks b ON b.network_id = e.network_id " +
       "AND b.block_number = e.block_number JOIN chain.event_kinds k ON k.kind = e.kind " +
       `WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? AND e.kind IN (${TRADE_KINDS}) ` +
       "AND e.netuid IS NOT NULL AND e.alpha_rao > 0 AND e.amount_rao >= 0 " +
       "AND b.produced_at >= to_timestamp(?::double precision / 1000) " +
-      "AND b.produced_at < to_timestamp(?::double precision / 1000) " +
-      "GROUP BY 1, 2 RETURNING 1) SELECT count(*)::integer AS n FROM built",
+      "AND b.produced_at < to_timestamp(?::double precision / 1000)",
+  );
+  const inserted = await tx.query<{ n: number }>(
+    `WITH built AS (INSERT INTO ${grain.table} (netuid, bucket, first_block, last_block, open, high, low, ` +
+      "close, buy_tao, buy_alpha, sell_tao, sell_alpha, buys, sells) " +
+      `SELECT e.netuid, date_bin('${grain.bin}', e.produced_at, ${EPOCH}), min(e.block_number), ` +
+      `max(e.block_number), (array_agg(${price} ORDER BY e.block_number, e.event_index))[1], ` +
+      `max(${price}), min(${price}), ` +
+      `(array_agg(${price} ORDER BY e.block_number DESC, e.event_index DESC))[1], ` +
+      `coalesce(sum(e.amount_rao) FILTER (WHERE e.added), 0), ` +
+      `coalesce(sum(e.alpha_rao) FILTER (WHERE e.added), 0), ` +
+      `coalesce(sum(e.amount_rao) FILTER (WHERE NOT e.added), 0), ` +
+      `coalesce(sum(e.alpha_rao) FILTER (WHERE NOT e.added), 0), ` +
+      `count(*) FILTER (WHERE e.added), count(*) FILTER (WHERE NOT e.added) ` +
+      `FROM ${trades} e GROUP BY 1, 2 RETURNING 1) SELECT count(*)::integer AS n FROM built",
     [NETWORK, span.first, span.last, fromMs, untilMs],
   );
   return { rows: inserted[0].n, first: span.first, last: span.last };
@@ -321,29 +326,48 @@ async function setCoverage(
   tx: Transaction,
   family: string,
   range: { from: number; through: number },
-  hours: { from: number; until: number } | null,
+  hours: { from: number; until: number; rule: number } | null,
 ): Promise<void> {
   await tx.query(
-    "INSERT INTO coverage (family, complete_from, complete_through, from_time, until_time, updated_at) " +
-      "VALUES (?, ?, ?, to_timestamp(?::double precision / 1000), " +
+    "INSERT INTO coverage (family, complete_from, complete_through, from_time, until_time, " +
+      "rule_from, updated_at) VALUES (?, ?, ?, to_timestamp(?::double precision / 1000), " +
+      "to_timestamp(?::double precision / 1000), " +
       "to_timestamp(?::double precision / 1000), transaction_timestamp()) " +
       "ON CONFLICT (family) DO UPDATE SET complete_from = EXCLUDED.complete_from, " +
       "complete_through = EXCLUDED.complete_through, from_time = EXCLUDED.from_time, " +
-      "until_time = EXCLUDED.until_time, updated_at = EXCLUDED.updated_at",
+      "until_time = EXCLUDED.until_time, rule_from = EXCLUDED.rule_from, " +
+      "updated_at = EXCLUDED.updated_at",
     [
       family,
       range.from,
       range.through,
       hours?.from ?? null,
       hours?.until ?? null,
+      hours?.rule ?? null,
     ],
   );
 }
 
+/** Where a candle family's bins begin to follow the trade rule: every bin
+ * from here to the end of its coverage does (migration 0144). Null before the
+ * first bin was built under it. */
+async function ruleFrom(
+  tx: Transaction,
+  family: CandleGrain["family"],
+): Promise<number | null> {
+  const [row] = await tx.query<{ rule_ms: string | null }>(
+    "SELECT (extract(epoch FROM rule_from) * 1000)::bigint::text AS rule_ms " +
+      "FROM coverage WHERE family = ?",
+    [family],
+  );
+  return row?.rule_ms ? Number(row.rule_ms) : null;
+}
+
 /**
  * One slice of a candle build: the newest whole bins past what the table
- * covers first (a slice spans `sliceHours`), then the bins before it, back
- * toward the chain core's first whole bin. Each slice is one transaction
+ * covers first (a slice spans `sliceHours`), then the bins it holds from
+ * before the trade rule, newest first, built again in place, then the bins
+ * before it, back toward the chain core's first whole bin. Each slice is one transaction
  * under the family's lock, so a stopped run resumes from the committed
  * coverage it had.
  */
@@ -383,26 +407,37 @@ async function buildCandleSlice(
     held.until_ms !== null &&
     held.until_ms >= whole.from &&
     held.from_ms <= whole.until;
+  // Bins built before the rule was recorded end where the table does.
+  const rule = meets
+    ? ((await ruleFrom(tx, grain.family)) ?? held.until_ms!)
+    : null;
   let slice: { from: number; until: number };
-  if (!meets) {
+  if (rule === null) {
     slice = {
       from: Math.max(whole.from, whole.until - span),
       until: whole.until,
     };
-  } else if (held.until_ms! < whole.until) {
+  } else if (held!.until_ms! < whole.until) {
     slice = {
-      from: held.until_ms!,
-      until: Math.min(whole.until, held.until_ms! + span),
+      from: held!.until_ms!,
+      until: Math.min(whole.until, held!.until_ms! + span),
     };
-  } else if (held.from_ms! > whole.from) {
+  } else if (rule > Math.max(held!.from_ms!, whole.from)) {
+    // Never below what the source holds: a bin built again from nothing would
+    // be a held candle lost.
     slice = {
-      from: Math.max(whole.from, held.from_ms! - span),
-      until: held.from_ms!,
+      from: Math.max(held!.from_ms!, whole.from, rule - span),
+      until: rule,
+    };
+  } else if (held!.from_ms! > whole.from) {
+    slice = {
+      from: Math.max(whole.from, held!.from_ms! - span),
+      until: held!.from_ms!,
     };
   } else {
     const coverage = {
-      from: Number(held.complete_from),
-      through: Number(held.complete_through),
+      from: Number(held!.complete_from),
+      through: Number(held!.complete_through),
     };
     return { built: 0, rows: 0, coverage, done: true };
   }
@@ -411,8 +446,9 @@ async function buildCandleSlice(
     ? {
         from: Math.min(held.from_ms!, slice.from),
         until: Math.max(held.until_ms!, slice.until),
+        rule: Math.min(rule!, slice.from),
       }
-    : slice;
+    : { ...slice, rule: slice.from };
   // The block range the hours make up. Hours a stalled chain made no block in
   // are covered all the same: the range keeps the ends it had, so the build
   // moves past them instead of rebuilding the same empty slice forever.

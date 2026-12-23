@@ -1219,6 +1219,7 @@
   {"schema":"market","table":"coverage","column":"complete_through","udt":"int8","nullable":false},
   {"schema":"market","table":"coverage","column":"family","udt":"text","nullable":false},
   {"schema":"market","table":"coverage","column":"from_time","udt":"timestamptz","nullable":true},
+  {"schema":"market","table":"coverage","column":"rule_from","udt":"timestamptz","nullable":true},
   {"schema":"market","table":"coverage","column":"until_time","udt":"timestamptz","nullable":true},
   {"schema":"market","table":"coverage","column":"updated_at","udt":"timestamptz","nullable":false},
   {"schema":"market","table":"pool_days","column":"alpha_in","udt":"int8","nullable":true},
