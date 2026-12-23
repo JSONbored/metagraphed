@@ -1011,7 +1011,7 @@ jobs:
       # ONCE over the whole merged set, so `after_n_builds` stops being coupled
       # to how many shards happen to exist.
       #
-      # Staged into a flat directory with per-leg names because the four shared
+      # Staged into a flat directory with per-leg names because the six shared
       # shards all write `coverage/lcov.info` and `reports/junit/vitest.xml` --
       # identical paths on different runners, which merge-multiple would
       # collapse into whichever landed last.

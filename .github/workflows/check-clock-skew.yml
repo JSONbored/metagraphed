@@ -69,10 +69,12 @@ jobs:
         days: [30, 90]
         # validate.yml's `test` matrix, shard for shard.
         shard:
-          - { name: "shared 1/4", args: "--pass=shared --shard=1/4" }
-          - { name: "shared 2/4", args: "--pass=shared --shard=2/4" }
-          - { name: "shared 3/4", args: "--pass=shared --shard=3/4" }
-          - { name: "shared 4/4", args: "--pass=shared --shard=4/4" }
+          - { name: "shared 1/6", args: "--pass=shared --shard=1/6" }
+          - { name: "shared 2/6", args: "--pass=shared --shard=2/6" }
+          - { name: "shared 3/6", args: "--pass=shared --shard=3/6" }
+          - { name: "shared 4/6", args: "--pass=shared --shard=4/6" }
+          - { name: "shared 5/6", args: "--pass=shared --shard=5/6" }
+          - { name: "shared 6/6", args: "--pass=shared --shard=6/6" }
           - { name: "mocked 1/2", args: "--pass=mocked --shard=1/2" }
           - { name: "mocked 2/2", args: "--pass=mocked --shard=2/2" }
     name: suite at +${{ matrix.days }}d (${{ matrix.shard.name }})
