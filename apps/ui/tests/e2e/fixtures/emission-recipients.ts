@@ -2,7 +2,7 @@
 // browser sweep, whose recordings predate the route. The slots sum to one and
 // the parts of the miner and validator slots sum to theirs. The addresses are
 // repeated bytes, so they belong to nobody.
-import type { ApiSchema } from "../../../src/lib/metagraphed/types";
+import type { ApiSchema, SubnetTreasury } from "../../../src/lib/metagraphed/types";
 
 type Answer = ApiSchema<"SubnetEmissionRecipientsArtifact">;
 type Part = Answer["parts"][number]["part"];
@@ -188,3 +188,70 @@ export const fewRecipients = (netuid: number): Answer => {
     })),
   };
 };
+
+/** Subnet 66's shape: most of it burned, nothing for miners, and a published
+ * treasury that is paid nothing although it still holds incentive. */
+export const burnedEmission = (netuid: number): Answer => {
+  const full = emissionRecipients(netuid);
+  const shares: Partial<Record<Part, number>> = {
+    validators: 0.056,
+    burned: 0.944,
+    other_validators: 0.056,
+  };
+  return {
+    ...full,
+    miners_paid: 0,
+    parts: full.parts.map((row) => part(row.part, row.of, shares[row.part] ?? 0)),
+    accounts: [],
+    owner_validator_split: null,
+    splits: [
+      {
+        valid_from: 9_730_643,
+        owner: 0,
+        validators: 0.056,
+        miners: 0,
+        burned: 0.944,
+        recycled: 0,
+        gamma: 0,
+      },
+    ],
+    points: full.points.map((point) => ({
+      ...point,
+      parts: point.parts.map((row) => ({ ...row, share: shares[row.part] ?? 0 })),
+    })),
+  };
+};
+
+/** One reviewed policy. Subnet 25's record holds the source's word for its
+ * recipient, and subnet 66's holds none. */
+export const reviewedTreasury = (netuid: number, sourceLabel?: string): SubnetTreasury => ({
+  netuid,
+  repos_read: 1,
+  reviewed_count: 1,
+  pending_review_count: 0,
+  readings: [
+    {
+      review_state: "reviewed",
+      evidence: { source_url: "https://github.com/example/subnet", read_at_sha: "a".repeat(40) },
+      declared_share: 0.8,
+      ...(sourceLabel ? { source_label: sourceLabel } : {}),
+      weight_policy: {
+        recipient_uid: 121,
+        fallback_share: 1,
+        unallocated_weight_returns_to_treasury: true,
+        policy_path: "policy.py",
+        fallback_path: "fallback.py",
+      },
+      miner_payouts: {
+        recipient_uid: 121,
+        recipient_alpha_raw: "1",
+        total_miner_alpha_raw: "1",
+        share: 1,
+        epochs: [
+          { block_number: 9_713_921, block_hash: `0x${"a".repeat(64)}`, event_index: 1 },
+          { block_number: 9_716_081, block_hash: `0x${"b".repeat(64)}`, event_index: 1 },
+        ],
+      },
+    },
+  ],
+});
