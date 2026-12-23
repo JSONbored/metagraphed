@@ -113,10 +113,13 @@ const u64 = decimal(U64_MAX);
 /** A rao or alpha-rao amount: bounded by supply, so it fits a bigint. */
 const amount = decimal(9_223_372_036_854_775_807n);
 /** A share count, exact: a SafeFloat's mantissa (a u128) times a power of
- * ten, as a positive decimal. */
+ * ten, as a positive decimal. The exponent falls as a pool's shares shrink
+ * against its alpha, and one value past the bound refuses the whole pass, so
+ * the bound sits far beyond what a pool reaches (101 places near finney
+ * block 9,783,000, #14381). The columns are unconstrained `numeric`. */
 const shares = z
   .string()
-  .regex(/^(0|[1-9][0-9]{0,59})(\.[0-9]{1,100})?$/)
+  .regex(/^(0|[1-9][0-9]{0,199})(\.[0-9]{1,1000})?$/)
   .refine((value) => /[1-9]/.test(value), "shares are positive");
 /** Chain text the producer decoded as UTF-8, bounded in bytes. Its NULs,
  * which PostgreSQL text cannot hold, are removed rather than refused: the

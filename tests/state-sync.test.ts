@@ -1232,6 +1232,36 @@ describe("the writer lands passes in the state schema", () => {
     );
   });
 
+  test("a share count far below one is kept to its last digit, and one past the bound is refused", async () => {
+    // SN24's most precise pool near finney block 9,783,000: a mantissa of
+    // 261377835205146000000 times 10^-107 (#14381).
+    const shares = `0.${"0".repeat(86)}261377835205146`;
+    const pool = (total: string) => ({
+      family: "hotkey-alpha",
+      ...read(700),
+      range: whole,
+      subnets: [
+        {
+          netuid: 24,
+          epoch_block: 690,
+          hotkeys: [k(9)],
+          total_alpha: ["1"],
+          total_shares: [total],
+        },
+      ],
+    });
+    assert.equal((await write(pool(shares))).written, 1);
+    assert.deepEqual(
+      await sql(
+        "SELECT total_shares[1]::text AS s FROM hotkey_alpha_epochs WHERE netuid = 24",
+      ),
+      [{ s: shares }],
+    );
+    const refused = pool(`0.${"0".repeat(1000)}1`);
+    assert.equal(StateSyncSchema.safeParse(pool(shares)).success, true);
+    assert.equal(StateSyncSchema.safeParse(refused).success, false);
+  });
+
   test("a completed empty epoch keeps former pools out of current stake", async () => {
     const netuid = 109;
     const key = k(1);

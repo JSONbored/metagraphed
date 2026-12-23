@@ -87,17 +87,17 @@ test("the runtime check reads the exact observed hash and both versions", async 
     });
   const reviewed = {
     specName: "node-subtensor",
-    specVersion: 600,
+    specVersion: 602,
     transactionVersion: 3,
   };
-  assert.match(await read(reviewed), /Finney 64 .*spec 600, transaction 3/);
+  assert.match(await read(reviewed), /Finney 64 .*spec 602, transaction 3/);
   await assert.rejects(read({ ...reviewed, specVersion: 599 }), /spec 599/);
-  await assert.rejects(read({ ...reviewed, specVersion: 601 }), /spec 601/);
+  await assert.rejects(read({ ...reviewed, specVersion: 603 }), /spec 603/);
   await assert.rejects(
     read({ ...reviewed, transactionVersion: 4 }),
     /transaction 4/,
   );
-  for (const result of [null, {}, { ...reviewed, specVersion: "600" }]) {
+  for (const result of [null, {}, { ...reviewed, specVersion: "602" }]) {
     await assert.rejects(read(result), /unreadable/i);
   }
 });

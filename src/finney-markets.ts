@@ -10,11 +10,12 @@ import {
 // 506 storage layout is present in the upgrade block's post-state; the first
 // coinbase executed by a new runtime comes one block later.
 //
-// 508, 509 and 600 are listed because every item read here was checked
+// 508 to 602 are listed because every item read here was checked
 // against them: the same Lending settings and per-subnet maps exist, with the
-// same widths and field order, in Finney's metadata and stored bytes at 600.
+// same widths and field order, in Finney's metadata, and in its stored bytes at 600.
 // What those upgrades added (root-collateral shorts, the pool liquidity tax,
-// credited flow) lives in other items and is not read here. A runtime that is
+// credited flow, locked buy-long collateral) lives in other items and is not
+// read here. A runtime that is
 // not listed is still refused.
 const REVIEWED_STATES = [
   [9_729_425, 506],
@@ -22,6 +23,8 @@ const REVIEWED_STATES = [
   [9_737_440, 508],
   [9_750_433, 509],
   [9_751_811, 600],
+  [9_773_892, 601],
+  [9_781_144, 602],
 ] as const;
 const SETTINGS = {
   shorting_enabled: "IsShortingEnabled",
