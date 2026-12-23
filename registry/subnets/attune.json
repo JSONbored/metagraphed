@@ -1,0 +1,34 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Attune",
+  "netuid": 58,
+  "registered_at_block": 8511017,
+  "schema_version": 1,
+  "slug": "sn-58",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-58-robotensor-subnet-api",
+      "kind": "subnet-api",
+      "name": "Attune prices API",
+      "notes": "Current champion models and prices. The operator's pricing page reads this API, whose service listing names netuid 58 as publisher.",
+      "provider": "robotensor",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://www.robotensor.ai/pricing",
+        "https://api.robotensor.ai/v1/services.json"
+      ],
+      "url": "https://api.robotensor.ai/v1/prices"
+    }
+  ]
+}
