@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/pocketerlily",
+  "id": "pocket",
+  "kind": "subnet-team",
+  "name": "Pocket",
+  "public_notes": "Team behind SN26 Pocket, personal AI agents with their own cloud computer.",
+  "schema_version": 1,
+  "website_url": "https://usepocket.fun/"
+}
