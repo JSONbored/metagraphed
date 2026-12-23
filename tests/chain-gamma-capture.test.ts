@@ -272,6 +272,19 @@ const ECONOMIC_DEFAULTS = {
   ema_tao_flow_block: null,
   ema_protocol_flow: null,
   ema_protocol_flow_block: null,
+  // Migration 0143's: a default the chain applies is named as absent, and an
+  // item whose default is runtime configuration has no value at all.
+  burn: null,
+  slots: 0,
+  network_added: false,
+  mechanism_count: null,
+  mechanism_split: null,
+  absent_items: [
+    "alpha_out_emission",
+    "burn",
+    "mechanism_count",
+    "mechanism_split",
+  ],
 };
 
 test("one finalized block's state, read whole and decoded", async () => {
@@ -340,6 +353,9 @@ test("one finalized block's state, read whole and decoded", async () => {
     alpha_burned: "0",
     alpha_recycled: "0",
     ...ECONOMIC_DEFAULTS,
+    mechanism_count: 2,
+    mechanism_split: [46_812, 18_723],
+    absent_items: ["alpha_out_emission", "burn"],
   });
   // The chain-wide sample and the (empty) baskets and delegates, read at the
   // same block.
@@ -377,10 +393,12 @@ test("one finalized block's state, read whole and decoded", async () => {
 });
 
 test("an undecodable mechanism value leaves every subnet's mechanisms unwritten", async () => {
-  for (const [item, value] of [
-    ["MechanismCountCurrent", "0x0201"],
-    ["MechanismCountCurrent", "0x00"],
-    ["MechanismEmissionSplit", "0x08dcb6"],
+  // The pool sample reads the same two items, so it counts a value that does
+  // not decode as well. A stored count of 0 does decode there.
+  for (const [item, value, undecoded] of [
+    ["MechanismCountCurrent", "0x0201", 2],
+    ["MechanismCountCurrent", "0x00", 1],
+    ["MechanismEmissionSplit", "0x08dcb6", 2],
   ] as const) {
     const storage = storageFixture();
     storage.set(mechanismKey(item, 1), value);
@@ -389,7 +407,7 @@ test("an undecodable mechanism value leaves every subnet's mechanisms unwritten"
       chain(storage).rpc,
     );
     assert.equal(snapshot.mechanisms, null, `${item} ${value}`);
-    assert.equal(snapshot.undecoded, 1);
+    assert.equal(snapshot.undecoded, undecoded);
     // The rest of the capture is unaffected.
     assert.equal(snapshot.services?.length, 1);
   }

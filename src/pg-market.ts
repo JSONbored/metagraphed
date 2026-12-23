@@ -631,6 +631,13 @@ const SAMPLE_COLUMNS = [
   ["recycled_for_registration", "bigint"],
   ["balancer_quote", "bigint"],
   ["scrap_alpha", "bigint"],
+  // Migration 0143's columns.
+  ["burn", "bigint"],
+  ["slots", "integer"],
+  ["network_added", "boolean"],
+  ["mechanism_count", "integer"],
+  ["mechanism_split", "integer[]"],
+  ["absent_items", "text[]"],
 ] as const;
 /** Migration 0080's daily series: one block's samples become each subnet's
  * row for the sample's UTC day when the day holds no newer sampled block. A
@@ -683,6 +690,8 @@ const CHAIN_SAMPLE_COLUMNS = [
   ["basket_trade_refill_blocks", "bigint"],
   ["basket_trade_price_reference_mode", "text"],
   ["next_subnet_lease_id", "bigint"],
+  // Migration 0143.
+  ["total_networks", "bigint"],
 ] as const;
 const BASKET_COLUMNS = [
   ["nav_tao", "bigint"],
@@ -710,7 +719,9 @@ const castTo = (name: string, type: string, alias = "r") =>
     ? `${alias}.${name}::${type}`
     : `${alias}.${name}`;
 const recordType = (type: string) =>
-  type === "integer" || type === "boolean" ? type : "text";
+  type === "integer" || type === "boolean" || type.endsWith("[]")
+    ? type
+    : "text";
 
 export interface MarketStore {
   writePoolSamples(

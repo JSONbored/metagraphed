@@ -12,7 +12,11 @@ import {
   taoUsdArchiveAnchor,
 } from "../src/market-capture.ts";
 import { gammaSpentKey } from "../src/chain-gamma-capture.ts";
-import { bytesToHex, storageMapPrefix } from "../src/twox-storage-key.ts";
+import {
+  bytesToHex,
+  storageMapPrefix,
+  twox64ConcatU16StorageKey,
+} from "../src/twox-storage-key.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -175,6 +179,68 @@ describe("the pool reads' edges", () => {
         [1, null, "0", 33],
       ],
     );
+    assert.equal(miss.undecoded, 1);
+  });
+
+  test("a stored zero, an absent item and an unreadable one stay three different answers", async () => {
+    const { loadPoolSamples } = await import("../src/market-capture.ts");
+    const miss = { undecoded: 0 };
+    const plain = (item: string, netuid: string) =>
+      bytesToHex(storageMapPrefix("SubtensorModule", item)).toLowerCase() +
+      netuid;
+    const hashed = (item: string, netuid: number) =>
+      twox64ConcatU16StorageKey("SubtensorModule", item, netuid).toLowerCase();
+    const [held, absent, broken] = await loadPoolSamples(
+      async (method) =>
+        method === "state_queryStorageAt"
+          ? [
+              {
+                changes: [
+                  [plain("Burn", "0100"), "0x0000000000000000"],
+                  [
+                    plain("SubnetAlphaOutEmission", "0100"),
+                    "0x0000000000000000",
+                  ],
+                  [plain("SubnetworkN", "0100"), "0x0001"],
+                  [plain("NetworksAdded", "0100"), "0x01"],
+                  [hashed("MechanismCountCurrent", 1), "0x02"],
+                  // An empty stored split is held, unlike one never set.
+                  [hashed("MechanismEmissionSplit", 1), "0x00"],
+                  [plain("Burn", "0300"), "0x00"],
+                ],
+              },
+            ]
+          : "0x00",
+      "0xh",
+      [1, 2, 3],
+      miss,
+    );
+    const registration = (sample: typeof held) => [
+      sample.burn,
+      sample.alpha_out_emission,
+      sample.slots,
+      sample.network_added,
+      sample.mechanism_count,
+      sample.mechanism_split,
+      sample.absent_items,
+    ];
+    assert.deepEqual(registration(held), ["0", "0", 256, true, 2, [], []]);
+    assert.deepEqual(registration(absent), [
+      null,
+      "0",
+      0,
+      false,
+      null,
+      null,
+      ["alpha_out_emission", "burn", "mechanism_count", "mechanism_split"],
+    ]);
+    // A price that does not decode is unknown, and is not called absent.
+    assert.equal(broken.burn, null);
+    assert.deepEqual(broken.absent_items, [
+      "alpha_out_emission",
+      "mechanism_count",
+      "mechanism_split",
+    ]);
     assert.equal(miss.undecoded, 1);
   });
 
@@ -426,6 +492,7 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       // TaoFlowCutoff, an I64F64: -0.5.
       [key("TaoFlowCutoff")]: "0x" + "0000000000000080" + "ff".repeat(8),
       [key("EmissionBarRank")]: "0x3000",
+      [key("TotalNetworks")]: "0x8f00",
       [key("BasketTradeMaxSlippageBps")]: "0xf401",
       [key("BasketTradePriceReferenceMode")]: "0x00",
       [key("TaoInRefundDeploymentBlock")]: "0x722c7f0000000000",
@@ -481,6 +548,7 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       basket_trade_price_reference_mode: "SpotOnly",
       // The counter's ValueQuery default: no lease ever opened.
       next_subnet_lease_id: "0",
+      total_networks: "143",
     });
     const empty = await loadChainSample(
       async (method) =>
