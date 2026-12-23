@@ -17,7 +17,7 @@
     "read_at_sha": "8298fa92086c66c80b9a7804b5064ab60e54fb12",
     "observed_at": "2026-12-23T06:03:53Z",
     "evidence_path": "README.md#L515",
-    "note": "The named coldkey is weighted only while the mining_stop setting of an API is on. The state and history of that setting were not read.",
+    "note": "The named account is weighted only while the mining_stop setting of an API is on. The state and history of that setting were not read.",
     "unsupported_reason": "mutable-condition",
     "finding": null
   },
