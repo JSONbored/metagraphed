@@ -52,7 +52,7 @@ describe("GET /api/v1/subnets/{netuid}/emission-split/history", () => {
     const sources = data.field_sources as Row;
     assert.ok(sources, "field_sources must be published");
     assert.equal(
-      (sources["points.validator_alpha"] as Row).kind,
+      (sources["points.uid_alpha"] as Row).kind,
       "measured",
       "the measured half must say so",
     );

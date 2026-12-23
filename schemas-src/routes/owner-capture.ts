@@ -48,7 +48,7 @@ const OwnerCapturePointSchema = z
     }),
     owner_uid_alpha: z.number().nullable().optional().meta({
       description:
-        "L2 — emission that landed on UIDs held by the `owner_coldkey`. MEASURED from neuron_daily. Alpha-denominated: comparable within one subnet, never across subnets without the price join.",
+        "L2 — dividends paid to UIDs held by the `owner_coldkey` over ONE TEMPO: `uid_alpha x owner_attributed_share_of_uid`. They reach those validators and their stakers. The UIDs' miner incentive is not in it, because the runtime burns or recycles it (`owner_withheld_share`). Null when the owner or the day's split is unknown, or the day emitted nothing. Alpha-denominated: comparable within one subnet, never across subnets without the price join.",
     }),
     uid_alpha: z.number().nullable().optional().meta({
       description:
@@ -60,11 +60,15 @@ const OwnerCapturePointSchema = z
     }),
     owner_attributed_share_of_uid: z.number().nullable().optional().meta({
       description:
-        "`owner_uid_alpha / uid_alpha`. MEASURED and parameter-free — a ratio of two observed sums this response also publishes, carrying no owner-cut assumption. Null when the day emitted nothing to any UID, never 0.",
+        "The owner UIDs' part of the day's dividends times the validators' part of what the UID set was paid. Who earned the dividends is measured; the validators' part is the day's split. Null when the day emitted nothing to any UID or its split is unobserved, never 0.",
     }),
     owner_attributed_share: z.number().nullable().optional().meta({
       description:
-        "L2 as a share of the WHOLE day: `owner_attributed_share_of_uid` times what of the day the UID set was paid (its split's validator and miner slots). RECONSTRUCTED, because that factor is. Not `owner_uid_alpha / total_alpha`: the rows sum one tempo's emission and `total_alpha` is the whole day's, which understated this share by the tempos in a day until MET-7385. ATTRIBUTED, NOT CAPTURED: this is emission that landed on owner-held UIDs, not what the owner ultimately keeps — the stake behind those UIDs (L3) and any application-layer treasury cut (L4) are outside what the chain shows. See `blind_spots`.",
+        "L2 as a share of the WHOLE day: the day's validator slot times the owner UIDs' part of its dividends. RECONSTRUCTED, because the slot is. ATTRIBUTED, NOT CAPTURED: these are dividends paid to owner-held validators, most of which go to the stake behind them (L3), and any application-layer treasury cut (L4) is outside what the chain shows. See `blind_spots`.",
+    }),
+    owner_withheld_share: z.number().nullable().optional().meta({
+      description:
+        "Share of the WHOLE day that was miner incentive on UIDs held by the `owner_coldkey`. The runtime burns or recycles it instead of paying it, so it reaches nobody and is in no other owner figure here.",
     }),
     owner_combined_share: z.number().nullable().optional().meta({
       description:

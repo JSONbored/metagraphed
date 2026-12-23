@@ -147,10 +147,12 @@ import {
 } from "../src/subnet-yield.ts";
 import {
   buildSubnetEmissionSplitHistory,
+  currentPay,
   EMISSION_SPLIT_HISTORY_ROW_CAP,
 } from "../src/emission-split.ts";
 import {
   selectedSubnetEmissionStore,
+  type SubnetEmissionCurrent,
   type SubnetEmissionHistory,
 } from "../src/subnet-emission-store.ts";
 import {
@@ -7772,14 +7774,20 @@ async function readNativeNeuronView(
         "coldkey",
         "hotkey",
         "validator_permit",
+        "incentive",
+        "dividends",
         "netuid",
         "captured_at",
       ],
     };
     build = async (rows) => {
-      const burning = await selectedSubnetStateStore(env)?.burnOwners();
+      const [burning, split] = await Promise.all([
+        selectedSubnetStateStore(env)?.burnOwners(),
+        currentSplits(env),
+      ]);
       return buildSubnetConcentrationRanking(rows, {
         ...ranking,
+        payByNetuid: currentPay(split),
         ...(burning
           ? {
               burnOwnerByNetuid: new Map(
@@ -7887,6 +7895,19 @@ async function subnetSplitHistory(
   }
 }
 
+/** Every subnet's current split and lifecycle, or null when the state store is
+ * unbound or unreadable. */
+async function currentSplits(
+  env: unknown,
+): Promise<SubnetEmissionCurrent | null> {
+  try {
+    return (await selectedSubnetEmissionStore(env)?.current()) ?? null;
+  } catch (error) {
+    console.error("subnet emission store read failed:", error);
+    return null;
+  }
+}
+
 async function readNativeSubnetEnrichmentRoutes(
   url: URL,
   env: DataApiEnv,
@@ -7956,11 +7977,21 @@ async function readNativeSubnetEnrichmentRoutes(
           | "coldkey"
           | "emission_tao"
           | "validator_permit"
+          | "incentive"
+          | "dividends"
         >
       >(
         netuid,
         defaultCutoff,
-        ["snapshot_date", "uid", "coldkey", "emission_tao", "validator_permit"],
+        [
+          "snapshot_date",
+          "uid",
+          "coldkey",
+          "emission_tao",
+          "validator_permit",
+          "incentive",
+          "dividends",
+        ],
         MINER_FAIRNESS_ROW_CAP,
       );
       return json(
@@ -7968,6 +7999,7 @@ async function readNativeSubnetEnrichmentRoutes(
           minerFairness: buildSubnetMinerFairness(fairnessRows, netuid, {
             window: DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
             capped: fairnessRows.length >= MINER_FAIRNESS_ROW_CAP,
+            splits: await subnetSplitHistory(env, netuid),
           }),
         }),
       );
@@ -8007,6 +8039,8 @@ async function readNativeSubnetEnrichmentRoutes(
           "hotkey",
           "validator_permit",
           "emission_tao",
+          "incentive",
+          "dividends",
         ],
         limit: MINER_FAIRNESS_ROW_CAP,
       });
@@ -8030,6 +8064,7 @@ async function readNativeSubnetEnrichmentRoutes(
           capped: rows.length >= MINER_FAIRNESS_ROW_CAP,
           liveRows,
           burnOwner,
+          splits: await subnetSplitHistory(env, netuid),
         }),
       );
     }

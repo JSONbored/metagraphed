@@ -87,8 +87,8 @@ describe("GET /api/v1/subnets/{netuid}/owner-capture", () => {
     assert.ok(sources, "field_sources must be published");
     assert.equal(
       (sources["points.owner_attributed_share_of_uid"] as Row).kind,
-      "measured",
-      "the parameter-free ratio is a reading",
+      "reconstructed",
+      "the validators' part of the UID set is the day's split",
     );
     assert.equal(
       (sources["points.owner_attributed_share"] as Row).kind,
