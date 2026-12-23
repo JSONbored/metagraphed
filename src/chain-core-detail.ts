@@ -715,21 +715,42 @@ export async function loadChainEventsHeadHotTier(
     where.push("(block_number < ? OR event_index < ?)");
     params.push(options.ceiling, index);
   }
+  const named: ("pallet" | "name")[] = [];
+  const names: string[] = [];
   for (const [value, column] of [
     [options.pallet, "pallet"],
-    [options.method, "method"],
-  ] as [unknown, string][]) {
+    [options.method, "name"],
+  ] as [unknown, "pallet" | "name"][]) {
     if (value == null) continue;
     if (typeof value !== "string" || value === "") return null;
     // BOUND, not interpolated: this store speaks parameters, unlike R2 SQL --
     // see `safeNameLiteral`'s existence on the lakehouse side for what the
     // absence of them costs.
-    where.push(`${column} = ?`);
-    params.push(value);
+    named.push(column);
+    names.push(value);
   }
-  return read(env, {
-    sql: CHAIN_CORE_DETAIL.chainEventFeed(CHAIN_EVENT_COLUMNS, where),
-    params: [chainCoreNetwork(network), ...params, need],
+  const core = chainCoreNetwork(network);
+  if (named.length === 0)
+    return read(env, {
+      sql: CHAIN_CORE_DETAIL.chainEventFeed(CHAIN_EVENT_COLUMNS, where),
+      params: [core, ...params, need],
+    });
+  return read(env, async (store) => {
+    // The kinds' ids first, so each reaches the page's plan as a constant.
+    const found = await store.query<{ kind: unknown }>(
+      CHAIN_CORE_DETAIL.chainEventKinds(named),
+      names,
+    );
+    // A name the core has never decoded has no event: a measured empty page.
+    if (found.length === 0) return [];
+    const kinds = found.map((row) => Number(row.kind));
+    const sql = CHAIN_CORE_DETAIL.chainEventKindFeed(
+      CHAIN_EVENT_COLUMNS,
+      kinds.length,
+      where,
+    );
+    const kind = kinds.length === 1 ? kinds[0] : `{${kinds.join(",")}}`;
+    return store.query<Row>(sql, [core, kind, ...params, need]);
   });
 }
 

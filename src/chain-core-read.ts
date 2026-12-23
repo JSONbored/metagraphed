@@ -270,6 +270,35 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
     `SELECT ${columns} FROM chain.chain_event_rows WHERE ` +
     ["network_id = ?", ...where].join(" AND ") +
     " ORDER BY block_number DESC, event_index DESC LIMIT ?",
+  /** (...the names given): the ids of the event kinds a feed's filters name. */
+  chainEventKinds: (names: readonly ("pallet" | "name")[]) =>
+    "SELECT kind FROM chain.event_kinds WHERE " +
+    names.map((name) => `${name} = ?`).join(" AND "),
+  /** (network, kind or kinds, ...the where's own values, limit): the feed
+   * filtered by pallet or method, chain_event_rows' own rows. The view finds a
+   * kind by joining its name, which no index of the events can answer: the
+   * plan walked every event of the window, a million and more on finney, to
+   * find a rare one (6.9 s, 2026-12-23). By its id the page is read from the
+   * events' own kind index, newest first, and only its rows are rendered. */
+  chainEventKindFeed: (
+    columns: string,
+    kinds: number,
+    where: readonly string[],
+  ) =>
+    `SELECT ${columns} FROM (SELECT e.block_number, e.event_index, k.pallet, ` +
+    "k.name AS method, e.args::text AS args, CASE e.phase WHEN 0 THEN 'Initialization' " +
+    "WHEN 1 THEN 'ApplyExtrinsic' ELSE 'Finalization' END AS phase, e.extrinsic_index, " +
+    "b.observed_at FROM (SELECT * FROM chain.events WHERE " +
+    [
+      "network_id = ?",
+      kinds === 1 ? "kind = ?::smallint" : "kind = ANY(?::smallint[])",
+      ...where,
+    ].join(" AND ") +
+    " ORDER BY block_number DESC, event_index DESC LIMIT ?) e " +
+    "CROSS JOIN LATERAL (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS observed_at " +
+    "FROM chain.blocks b WHERE b.network_id = e.network_id AND b.block_number = e.block_number LIMIT 1) b " +
+    "JOIN chain.event_kinds k ON k.kind = e.kind) r " +
+    "ORDER BY block_number DESC, event_index DESC",
   /** (network, first, last): the pallet.method distribution over a block window, busiest first. Grouped on the base
    * table's event kind before the join, so the aggregate counts one integer a row instead of rendering each through
    * chain_event_rows. */
