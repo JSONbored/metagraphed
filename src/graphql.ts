@@ -699,6 +699,7 @@ import {
 } from "./subnet-ohlc.ts";
 import { answerSubnetOhlc } from "./subnet-ohlc-answer.ts";
 import { answerSubnetEvents } from "./subnet-events-answer.ts";
+import { eventKindRefusal } from "./unindexed-event-kinds.ts";
 import {
   answerChainIdentityHistory,
   answerSubnetIdentityHistory,
@@ -4643,6 +4644,7 @@ const rootValue = {
     context: GqlContext,
   ) {
     assertNetuidArgument(netuid);
+    assertAnswerableEventKind(kind);
     // Same FEED_PAGINATION bounds the /events route's parsePagination applies, so
     // a GraphQL caller cannot request a wider page than REST allows;
     // kind/block_start/block_end are forwarded verbatim for the route to
@@ -8063,6 +8065,7 @@ const rootValue = {
         extensions: { code: "BAD_USER_INPUT" },
       });
     }
+    assertAnswerableEventKind(kind);
     // Same FEED_PAGINATION bounds the /events route's clampEventsLimit applies,
     // so a GraphQL caller cannot request a wider page than REST allows;
     // kind/netuid/cursor/block_start/block_end are forwarded verbatim for the
@@ -11325,4 +11328,11 @@ export async function handleGraphQLRequest(
       ...(errorCode ? { "x-metagraph-error-code": errorCode } : {}),
     }),
   });
+}
+
+// The REST event feeds' own refusal of a ?kind= they cannot answer for.
+function assertAnswerableEventKind(kind: unknown) {
+  const refusal = eventKindRefusal(kind);
+  if (refusal)
+    throw new GraphQLError(refusal, { extensions: { code: "BAD_USER_INPUT" } });
 }

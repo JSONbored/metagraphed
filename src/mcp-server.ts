@@ -353,6 +353,7 @@ import {
 import { loadAccountPositionsFromStore } from "./nominator-positions-hot-tier.ts";
 import { loadAccountEventsColdTier } from "./events-cold-tier.ts";
 import { answerSubnetEvents } from "./subnet-events-answer.ts";
+import { eventKindRefusal } from "./unindexed-event-kinds.ts";
 import { mcpBatchCostUnits } from "./mcp-tool-cost.ts";
 import {
   answerChainIdentityHistory,
@@ -1840,7 +1841,6 @@ import {
 } from "./account-relations.ts";
 import { RELATION_FAMILIES } from "./relations-store.ts";
 import {
-  INGESTED_EVENT_KINDS,
   buildAccountSummary,
   buildAccountEvents,
   buildAccountSubnets,
@@ -5365,16 +5365,11 @@ function optionalDayArg(args: Row, key: string) {
   return value;
 }
 
-// Reject unknown event-kind filters before D1, parity with the REST event feeds
+// Reject an event-kind filter the feeds cannot answer for, parity with the REST event feeds
 // (handleSubnetEvents / handleAccountEvents) so a typo cannot force a scan.
 function requireKnownEventKind(kind: unknown) {
-  if (kind == null) return;
-  if (!INGESTED_EVENT_KINDS.includes(kind as string)) {
-    throw toolError(
-      "invalid_params",
-      `"${kind}" is not a supported event kind. Supported: ${INGESTED_EVENT_KINDS.join(", ")}.`,
-    );
-  }
+  const refusal = eventKindRefusal(kind);
+  if (refusal) throw toolError("invalid_params", refusal);
 }
 
 // Require a bare SS58 address (hotkey or coldkey) — the same verdict the REST
@@ -11998,7 +11993,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the paginated first-party chain-event stream for one subnet by its " +
       "netuid, newest first: each event's kind, block, UID, hot/cold keys, " +
       "amount, and timestamp. Optionally filter by event kind (e.g. StakeAdded, " +
-      "NeuronRegistered, AxonServed, WeightsSet) and page with limit (1-1000, " +
+      "NeuronRegistered, AxonServed, StakeMoved) and page with limit (1-1000, " +
       "default 100) / offset, or follow next_cursor for stable keyset pagination. " +
       "Optionally constrain block height with block_start/block_end (inclusive). " +
       "Use it to watch what is happening on one subnet right now. Events are " +
@@ -13663,7 +13658,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the paginated first-party chain-event history for one account by its " +
       "SS58 address (hotkey OR coldkey), newest first: each event's kind, block, " +
       "Subnet, UID, amount, and timestamp. Optionally filter by event kind (e.g. " +
-      "StakeAdded, StakeRemoved, NeuronRegistered, AxonServed, WeightsSet) or scope " +
+      "StakeAdded, StakeRemoved, NeuronRegistered, AxonServed, StakeMoved) or scope " +
       "to one subnet with netuid. Optionally constrain block height with " +
       "block_start/block_end (inclusive). Page with limit (1-1000, default 100) / " +
       "offset, or follow next_cursor for stable keyset pagination. Mirrors " +

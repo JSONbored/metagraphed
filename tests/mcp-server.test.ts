@@ -19265,7 +19265,7 @@ describe("MCP parity tools — subnet history / events (store-backed)", () => {
   test("get_subnet_events accepts kind and echoes the limit with an empty feed", async () => {
     const res = await callTool("get_subnet_events", {
       netuid: 1,
-      kind: "WeightsSet",
+      kind: "StakeAdded",
       limit: 1,
     });
     const out = res.body.result.structuredContent;
