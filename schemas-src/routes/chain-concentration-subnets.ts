@@ -35,11 +35,11 @@ export const SubnetConcentrationRowSchema = z
       .describe(UIDS_PER_ENTITY_DESCRIPTION),
     miner_uid_count: z.int().min(0).optional().meta({
       description:
-        "Non-validator UIDs on this subnet's current metagraph, the burn sink excluded (#11094/#11098). The number every leaderboard calls 'miners'.",
+        "Miner UIDs on this subnet's current metagraph: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive (#11094/#11098). Close to the number every leaderboard calls 'miners'.",
     }),
     earning_miner_count: z.int().min(0).optional().meta({
       description:
-        "How many of them carry emission right now. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in `miner_earnings.earning_miner_count` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now.",
+        "How many of them are paid miner incentive right now; 0 where the subnet's split gives miners nothing. Against miner_uid_count this is the screening fact a count alone hides -- and this bulk row is the LIVE grain, read off the current snapshot. The windowed answer is /subnets/{netuid}/emission-split/history -- per day on each point, and over the whole window in `miner_earnings.earning_miner_count` -- and it is the larger number, because it counts miners that earned earlier in the window and do not now.",
     }),
     holders: z
       .int()

@@ -342,6 +342,58 @@ describe("buildSubnetConcentrationRanking", () => {
   });
 });
 
+describe("miners are counted by what they were paid for", () => {
+  const paid = (coldkey: string, over: Row = {}) =>
+    neuron({
+      netuid: 25,
+      coldkey,
+      hotkey: `hk-${coldkey}`,
+      incentive: 0,
+      dividends: 0,
+      emission_tao: 0,
+      ...over,
+    });
+  const rows = [
+    paid("shared", { validator_permit: 1, incentive: 0.9, emission_tao: 90 }),
+    paid("solo", { incentive: 0.1, emission_tao: 10 }),
+    paid("idle"),
+    paid("idle-validator", { validator_permit: 1 }),
+    paid("ck-owner", {
+      validator_permit: 1,
+      dividends: 0.5,
+      emission_tao: 50,
+    }),
+    paid("validator", {
+      validator_permit: 1,
+      dividends: 0.5,
+      emission_tao: 50,
+    }),
+  ];
+  const ranked = (minersPaid: boolean) =>
+    buildSubnetConcentrationRanking(rows, {
+      limit: 1,
+      burnOwnerByNetuid: new Map([
+        [25, { hotkey: "hk-ck-owner", coldkey: "ck-owner" }],
+      ]),
+      payByNetuid: new Map([[25, { validatorPart: 0.5, minersPaid }]]),
+    }).subnets[0] as unknown as Row;
+
+  test("a permit holder paid incentive is a miner, and the owner's dividends stay in the lens", () => {
+    const row = ranked(true);
+    assert.equal(row.miner_uid_count, 3);
+    assert.equal(row.earning_miner_count, 2);
+    // The owner hotkey's validator is paid its dividends: four holders.
+    assert.equal(row.holders, 4);
+    assert.equal(row.total, 200);
+  });
+
+  test("nobody earns from a miner slot of zero", () => {
+    const row = ranked(false);
+    assert.equal(row.miner_uid_count, 3);
+    assert.equal(row.earning_miner_count, 0);
+  });
+});
+
 describe("parseConcentrationRankingQuery", () => {
   const BOUNDS = { limitDefault: 20, limitMax: 512 };
   const parse = (qs: string) =>

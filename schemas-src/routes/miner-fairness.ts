@@ -31,11 +31,11 @@ const MinerFairnessPointSchema = z
     snapshot_date: z.string(),
     miner_count: z.int().min(0).meta({
       description:
-        "Non-validator UIDs registered on this day. This is the number every leaderboard publishes as 'miners'.",
+        "Miner UIDs registered on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. This is close to the number every leaderboard publishes as 'miners'.",
     }),
     earning_miner_count: z.int().min(0).meta({
       description:
-        "How many of them recorded emission above zero. Against `miner_count` this is the fact a miner count alone hides — on the median subnet almost none of the registered miners earn on a given day.",
+        "How many of them were paid miner incentive; 0 on a day whose split gives miners nothing. Against `miner_count` this is the fact a miner count alone hides — on the median subnet almost none of the registered miners earn on a given day.",
     }),
     zero_emission_pct: z.number().nullable().optional().meta({
       description:
@@ -66,7 +66,7 @@ const FairnessConcentrationSchema = z
   .object({
     entity: ConcentrationMetricsSchema.optional().meta({
       description:
-        "THE HEADLINE LENS: emission concentration across controlling entities (coldkeys), with each entity's UIDs summed. A subnet with three operators behind 256 UIDs is not diverse, and the per-UID lens alone hides exactly that. The distribution is each entity's miner emission summed across the window's `days_covered` days, where each day contributes that day's captured PER-TEMPO alpha rate (the `emission_tao` convention) -- so `total` is a within-subnet ranking mass, not a window payout total, and never TAO.",
+        "THE HEADLINE LENS: emission concentration across controlling entities (coldkeys), with each entity's UIDs summed. A subnet with three operators behind 256 UIDs is not diverse, and the per-UID lens alone hides exactly that. The distribution is each entity's miner pay summed across the window's `days_covered` days, where each day contributes that day's captured PER-TEMPO alpha rate (the `emission_tao` convention) -- so `total` is a within-subnet ranking mass, not a window payout total, and never TAO.",
     }),
     uid: ConcentrationMetricsSchema.optional().meta({
       description:
@@ -85,7 +85,7 @@ export const SubnetMinerFairnessArtifactSchema = subnetHistoryArtifactSchema(
     }),
     miner_uid_count: z.int().min(0).meta({
       description:
-        "Distinct non-validator UIDs seen anywhere in the window — the denominator for the persistence block.",
+        "Distinct miner UIDs, as `miner_count` counts them, seen anywhere in the window — the denominator for the persistence block.",
     }),
     persistence: PersistenceSchema.optional(),
     entity_count: z.int().min(0).meta({

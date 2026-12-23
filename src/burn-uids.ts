@@ -37,7 +37,11 @@ export function burnOwner(hotkey: unknown, coldkey: unknown): BurnOwner | null {
 }
 
 /** Whether the runtime withholds this row's incentive: its hotkey is the
- * owner hotkey, or the owner coldkey owns it. False without an owner. */
+ * owner hotkey, or the owner coldkey owns it. False without an owner. The
+ * runtime withholds only incentive: an owner's validator UID keeps its
+ * dividends (10 of the 32 extra owner UIDs on 2026-12-03 were validators with
+ * incentive 0 and dividends up to 0.68), so what of its emission is burned is
+ * its miner pay alone (src/uid-pay.ts). */
 export function isBurnUid(
   row: { hotkey?: unknown; coldkey?: unknown } | null | undefined,
   owner: BurnOwner | null | undefined,
@@ -47,21 +51,4 @@ export function isBurnUid(
     (owner.hotkey !== null && row.hotkey === owner.hotkey) ||
     (owner.coldkey !== null && row.coldkey === owner.coldkey)
   );
-}
-
-/** Whether a row's EMISSION is the chain's burn rather than earnings: a burn
- * UID that is the owner hotkey, or that holds no validator permit. The runtime
- * withholds only incentive, so an owner hotkey's validator UID keeps its
- * dividends (10 of the 32 extra owner UIDs on 2026-12-03 were validators with
- * incentive 0 and dividends up to 0.68) -- its emission is paid, not burned. */
-export function isBurnSink(
-  row:
-    | { hotkey?: unknown; coldkey?: unknown; validator_permit?: unknown }
-    | null
-    | undefined,
-  owner: BurnOwner | null | undefined,
-): boolean {
-  if (!row || !owner || !isBurnUid(row, owner)) return false;
-  if (owner.hotkey !== null && row.hotkey === owner.hotkey) return true;
-  return !(row.validator_permit === true || Number(row.validator_permit) === 1);
 }

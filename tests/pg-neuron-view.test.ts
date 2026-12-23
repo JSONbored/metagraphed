@@ -411,6 +411,51 @@ test("the subnet concentration ranking is served from the native neuron view, wi
   ).subnets.find((subnet) => subnet.netuid === 2);
   expect(withBurn).not.toEqual(withoutBurn);
 
+  // The current splits say which subnets pay their miners at all, and an
+  // unreadable split store leaves the counts on the rows alone.
+  type Counted = { netuid: number; earning_miner_count: number };
+  const earning = async () =>
+    ((await (await ranked()).json()) as { subnets: Counted[] }).subnets.find(
+      (subnet) => subnet.netuid === 1,
+    )!.earning_miner_count;
+  const all = await earning();
+  expect(all).toBeGreaterThan(0);
+  const splitStore = {
+    write: async () => {},
+    subnet: async () => null,
+    current: async () => ({
+      observation: null,
+      lifecycle: [],
+      splits: [
+        {
+          netuid: 1,
+          burn_parts: "18446744073709551615",
+          recycle_parts: "0",
+          owner_parts: "0",
+          validator_parts: "0",
+          miner_parts: "0",
+          gamma_shares: [],
+          valid_from: "1",
+          valid_to: null,
+        },
+      ],
+    }),
+  };
+  Object.assign(env, { SUBNET_EMISSION_STORE: splitStore });
+  expect(await earning()).toBe(0);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  Object.assign(env, {
+    SUBNET_EMISSION_STORE: {
+      ...splitStore,
+      current: async () => {
+        throw new Error("down");
+      },
+    },
+  });
+  expect(await earning()).toBe(all);
+  expect(logged).toHaveBeenCalledOnce();
+  logged.mockRestore();
+
   // A bad query is refused before any read.
   queries.length = 0;
   expect((await ranked("?limit=0")).status).toBe(400);

@@ -5,12 +5,13 @@
 // distribution yields a schema-stable `null` block (never throws), matching the
 // live metagraph tiers the entity handlers already own.
 
-import { type BurnOwner, isBurnSink } from "./burn-uids.ts";
+import { type BurnOwner, isBurnUid } from "./burn-uids.ts";
 import { raoBigToTao, toRaoBig } from "./lib/rao.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 import { roundDpOrNull } from "./lib/stats.ts";
 import { captureStamp, type CaptureStamp } from "./lib/capture-stamp.ts";
 import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
+import { uidPay, uidRole } from "./uid-pay.ts";
 
 // The neurons-tier columns the concentration handler reads — the store read contract
 // for buildConcentration (mirrors BLOCK_READ_COLUMNS / EXTRINSIC_READ_COLUMNS). Kept
@@ -612,6 +613,7 @@ export function buildSubnetConcentrationRanking(
     order,
     limit,
     burnOwnerByNetuid,
+    payByNetuid,
   }: {
     lens?: ConcentrationLens;
     sort?: ConcentrationRankingSort;
@@ -620,6 +622,11 @@ export function buildSubnetConcentrationRanking(
     /** netuid -> the subnet owner's keys, which decide its burn UIDs
      * (#11098, #13609; src/burn-uids.ts). */
     burnOwnerByNetuid?: ReadonlyMap<number, BurnOwner>;
+    /** netuid -> how its current split pays the UID set (currentPay). */
+    payByNetuid?: ReadonlyMap<
+      number,
+      { validatorPart: number; minersPaid: boolean }
+    >;
   },
 ): SubnetConcentrationRankingResult {
   const list = Array.isArray(rows) ? rows : [];
@@ -645,25 +652,30 @@ export function buildSubnetConcentrationRanking(
 
   const subnets = [...byNetuid.entries()].map(([netuid, group]) => {
     // #11098: the fairness scalars the screening question needs beside the
-    // lens, and #11094's burn discipline applied in bulk -- the burn sink is
-    // excluded from the EMISSION-reading lenses (its incentive is the chain's
-    // burn, not a holder's earnings) and from the miner counts; stake lenses
-    // keep it, since its stake is real.
+    // lens, and #11094's burn discipline applied in bulk -- the incentive the
+    // runtime withholds from the owner's UIDs is the chain's burn, not a
+    // holder's earnings, so the EMISSION-reading lenses take those UIDs at
+    // their dividends alone; stake lenses keep them whole, since their stake
+    // is real. Miners are counted by what each UID was paid for, never by its
+    // permit (src/uid-pay.ts), and nobody earns from a miner slot of zero.
     const burnOwner = burnOwnerByNetuid?.get(netuid) ?? null;
     const emissionLens = lens === "emission" || lens === "entity_emission";
-    const withoutBurn =
-      burnOwner === null
-        ? group
-        : group.filter((row) => !isBurnSink(row, burnOwner));
+    const split = payByNetuid?.get(netuid);
+    const pays = uidPay(group, split?.validatorPart);
+    const withoutBurn = group.flatMap((row, index) => {
+      if (!isBurnUid(row, burnOwner)) return [row];
+      const { validator } = pays[index]!;
+      return validator > 0 ? [{ ...row, emission_tao: validator }] : [];
+    });
     let minerUidCount = 0;
     let earningMinerCount = 0;
-    for (const row of withoutBurn) {
-      if (row?.validator_permit === true || Number(row?.validator_permit) === 1)
-        continue;
+    group.forEach((row, index) => {
+      const pay = pays[index]!;
+      if (uidRole(row, pay) === "validator" && pay.miner === 0) return;
+      if (isBurnUid(row, burnOwner)) return;
       minerUidCount += 1;
-      const emission = Number(row?.emission_tao);
-      if (Number.isFinite(emission) && emission > 0) earningMinerCount += 1;
-    }
+      if (pay.miner > 0 && split?.minersPaid !== false) earningMinerCount += 1;
+    });
     return Object.assign(
       rankingRow(
         buildConcentration(emissionLens ? withoutBurn : group, netuid),

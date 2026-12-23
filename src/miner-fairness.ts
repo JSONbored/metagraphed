@@ -43,6 +43,7 @@ import {
   groupByEntity,
   type ConcentrationScorecard,
 } from "./concentration.ts";
+import { resolveDaySplits } from "./emission-split.ts";
 import {
   nonNegativeCellOrNull,
   raoBigToTao,
@@ -53,6 +54,9 @@ import {
   DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
   SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
 } from "./route-limits.ts";
+import { OWNER_CUT } from "./revenue-coverage.ts";
+import type { SubnetEmissionHistory } from "./subnet-emission-store.ts";
+import { holdsPermit, uidPay, uidRole } from "./uid-pay.ts";
 
 type Row = Record<string, unknown>;
 
@@ -87,11 +91,29 @@ export const SUBNET_MINER_FAIRNESS_FIELD_SOURCES = {
   uids_per_entity: { kind: "measured", storage: "neuron_daily" },
 } as const;
 
-/** Postgres `true` vs the SQLite double's `1`. Same coercion and same reason as
- * src/emission-split.ts: a `validator_permit` misread moves a UID between the
- * two populations this module exists to separate. */
-function isValidator(value: unknown): boolean {
-  return value === true || Number(value) === 1;
+/**
+ * What each row's UID was paid as a miner, by row, and only for the rows that
+ * count as miners: a UID paid miner incentive, or paid nothing and holding no
+ * validator permit. A permit does not make a paid miner a validator, and a
+ * UID paid only dividends is no miner. A day whose split gives miners nothing
+ * pays nobody, whatever incentive its UIDs hold.
+ */
+function minerPay(
+  days: readonly (readonly [string, Row[]])[],
+  splits: SubnetEmissionHistory | null | undefined,
+): Map<Row, number> {
+  const paid = new Map<Row, number>();
+  const daySplits = resolveDaySplits(days, splits, OWNER_CUT);
+  days.forEach(([, dayRows], index) => {
+    const split = daySplits[index]!;
+    const pays = uidPay(dayRows, split?.validatorPart);
+    dayRows.forEach((row, i) => {
+      const pay = pays[i]!;
+      if (pay.miner > 0 || uidRole(row, pay) === "miner")
+        paid.set(row, split?.miner === 0 ? 0 : pay.miner);
+    });
+  });
+  return paid;
 }
 
 /** Parse `?window`. Shares the emission-split vocabulary because it is the same
@@ -146,17 +168,17 @@ function median(values: number[]): number | null {
 /**
  * One day's miner population and how much of it earned.
  *
- * MINERS ONLY. A validator-permit UID earns dividends by a different mechanism
- * and including them would dilute exactly the rate this card exists to show.
+ * MINERS ONLY. Dividends are paid by a different mechanism, and counting them
+ * would dilute exactly the rate this card exists to show.
  */
-function fairnessPoint(date: string, dayRows: Row[]): Row {
-  let minerCount = 0;
-  let earningCount = 0;
-  for (const row of dayRows) {
-    if (isValidator(row?.validator_permit)) continue;
-    minerCount += 1;
-    if ((nonNegativeCellOrNull(row?.emission_tao) ?? 0) > 0) earningCount += 1;
-  }
+function fairnessPoint(
+  date: string,
+  dayRows: Row[],
+  paid: ReadonlyMap<Row, number>,
+): Row {
+  const miners = dayRows.filter((row) => paid.has(row));
+  const minerCount = miners.length;
+  const earningCount = miners.filter((row) => paid.get(row)! > 0).length;
   return {
     snapshot_date: date,
     miner_count: minerCount,
@@ -192,7 +214,11 @@ function fairnessPoint(date: string, dayRows: Row[]): Row {
  */
 function liveConcentration(liveRows: Row[] | null | undefined): Row | null {
   const list = Array.isArray(liveRows) ? liveRows : [];
-  const miners = list.filter((row) => !isValidator(row?.validator_permit));
+  // Incentive is miner pay whoever holds it; a UID without any is a miner
+  // when it holds no validator permit.
+  const miners = list.filter(
+    (row) => Number(row?.incentive) > 0 || !holdsPermit(row),
+  );
   if (miners.length === 0) return null;
   const minerRows = miners.map((row) => ({
     coldkey: row?.coldkey,
@@ -230,11 +256,15 @@ export function buildSubnetMinerFairness(
     capped,
     liveRows,
     burnOwner,
+    splits,
   }: {
     window?: string;
     capped?: boolean;
     liveRows?: Row[] | null;
     burnOwner?: BurnOwner | null;
+    /** The subnet's split validity ranges, from the state store: which days
+     * paid miners, and how each day's emission was weighed. */
+    splits?: SubnetEmissionHistory | null;
   } = {},
 ): Row {
   const raw = Array.isArray(rows) ? rows : [];
@@ -267,18 +297,27 @@ export function buildSubnetMinerFairness(
   // covered even when only burn UIDs sat on it (zero miners, not no day).
   const burnSet = new Set(burnRows);
   const byDate = new Map<string, Row[]>();
+  const wholeDays = new Map<string, Row[]>();
   for (const row of raw) {
     const date = row?.snapshot_date;
     if (typeof date !== "string" || !date) continue;
-    if (!byDate.has(date)) byDate.set(date, []);
-    if (!burnSet.has(row)) byDate.get(date)?.push(row);
+    if (!byDate.has(date)) {
+      byDate.set(date, []);
+      wholeDays.set(date, []);
+    }
+    wholeDays.get(date)!.push(row);
+    if (!burnSet.has(row)) byDate.get(date)!.push(row);
   }
+  // Pay is read off each day's whole UID set, the burn UIDs included.
+  const paid = minerPay([...wholeDays], splits);
   let days = [...byDate.entries()];
   // The cap truncated the oldest day mid-population, so its miner count is
   // short and every rate derived from it is wrong in the flattering direction.
   if (capped && days.length > 1) days = days.slice(0, -1);
 
-  const points = days.map(([date, dayRows]) => fairnessPoint(date, dayRows));
+  const points = days.map(([date, dayRows]) =>
+    fairnessPoint(date, dayRows, paid),
+  );
 
   // ── Persistence: the fact a snapshot cannot report ──────────────────────
   // How many DAYS each miner UID earned on, keyed by uid. A UID that earned
@@ -296,15 +335,15 @@ export function buildSubnetMinerFairness(
     // Respect the dropped capped day: a UID seen only there would report a
     // denominator the points array does not contain.
     if (!dayKeys.has(row.snapshot_date)) continue;
-    if (isValidator(row?.validator_permit)) continue;
+    const pay = paid.get(row);
+    if (pay === undefined) continue;
     const uid = Number(row?.uid);
     if (!Number.isFinite(uid)) continue;
     seenDays.set(uid, (seenDays.get(uid) ?? 0) + 1);
     coldkeyByUid.set(uid, row?.coldkey);
-    const emission = nonNegativeCellOrNull(row?.emission_tao) ?? 0;
-    if (emission > 0) {
+    if (pay > 0) {
       earningDays.set(uid, (earningDays.get(uid) ?? 0) + 1);
-      uidRao.set(uid, (uidRao.get(uid) ?? 0n) + toRaoBig(emission));
+      uidRao.set(uid, (uidRao.get(uid) ?? 0n) + toRaoBig(pay));
     }
   }
 

@@ -32,17 +32,19 @@
 //
 // ## WHAT IS MEASURED AND WHAT IS RECONSTRUCTED
 //
-// The SHARES between validator and miner are exact and parameter-free: they are
-// ratios of observed per-UID sums. The owner share, and every absolute
-// alpha/TAO figure, are RECONSTRUCTED -- they apply the effective owner cut and
-// the day's `alpha_out_emission`. `field_sources` says so per field rather than
-// leaving a reader to assume the whole card is a reading.
+// What validators and miners are paid is the split's own slot for each, and who
+// inside a side was paid is measured from the rows: a UID's dividends are
+// validator pay and its incentive is miner pay, whatever permit it holds
+// (src/uid-pay.ts). Every share, and every absolute alpha/TAO figure, applies
+// the day's split or its `alpha_out_emission` and is RECONSTRUCTED;
+// `field_sources` says so per field rather than leaving a reader to assume the
+// whole card is a reading.
 //
 // Pure shaping only. The rows arrive from workers/data-api.ts (the DATA_API
 // tier owns the SQL for every neuron_daily-derived series); this module never
 // touches a store, so the same rows always produce the same payload.
 
-import { type BurnOwner, isBurnSink } from "./burn-uids.ts";
+import { type BurnOwner, isBurnUid } from "./burn-uids.ts";
 import {
   nonNegativeCellOrNull,
   raoBigToTao,
@@ -51,11 +53,15 @@ import {
 } from "./lib/rao.ts";
 import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import { BLOCKS_PER_DAY, OWNER_CUT } from "./revenue-coverage.ts";
-import type { SubnetEmissionHistory } from "./subnet-emission-store.ts";
+import type {
+  SubnetEmissionCurrent,
+  SubnetEmissionHistory,
+} from "./subnet-emission-store.ts";
 import {
   DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
   SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
 } from "./route-limits.ts";
+import { uidPay, uidRole, YUMA_VALIDATOR_PART } from "./uid-pay.ts";
 
 type Row = Record<string, unknown>;
 
@@ -78,17 +84,6 @@ export const EMISSION_SPLIT_HISTORY_ROW_CAP = 50_000;
 // A finite, non-negative numeric cell, or null when absent/blank/non-numeric.
 // Blank cells coerce via Number("") -> 0, and a fabricated zero is a
 // measurement this module must never invent.
-
-/**
- * Postgres and the SQLite double answer booleans differently (`true` vs `1`),
- * and a `validator_permit` misread flips a UID between the two legs it is the
- * whole point of this module to separate. Mirrors the `Number(...) === 1`
- * coercion src/subnet-yield.ts uses on the same column, widened to accept the
- * boolean Postgres actually returns.
- */
-function isValidator(value: unknown): boolean {
-  return value === true || Number(value) === 1;
-}
 
 // ## THE SPLIT IS PER SUBNET SINCE v497 (MET-7385)
 //
@@ -131,6 +126,11 @@ export interface DaySplit {
   gamma: number;
   /** Validators plus miners: what the UID set is paid. */
   uid: number;
+  validator: number;
+  miner: number;
+  /** Validator pay's part of the UID set's `Emission` that day, which null
+   * consensus takes from the slots and Yuma does not. */
+  validatorPart: number;
   source: Exclude<SplitSource, "unobserved">;
 }
 
@@ -139,8 +139,11 @@ const partsShare = (value: unknown): number | null =>
     ? Number(value) / PARTS_ONE
     : null;
 
+/** The slots of a split, before the day's consensus is known. */
+type Slots = Omit<DaySplit, "source" | "validatorPart">;
+
 /** A stored split row as fractions, or null when it does not read whole. */
-export function splitOfRow(row: Row): Omit<DaySplit, "source"> | null {
+export function splitOfRow(row: Row): Slots | null {
   const [burn, recycle, owner, validator, miner] = [
     "burn_parts",
     "recycle_parts",
@@ -163,8 +166,21 @@ export function splitOfRow(row: Row): Omit<DaySplit, "source"> | null {
     if (share === null) return null;
     gamma += share;
   }
-  return { owner, removed: burn + recycle, gamma, uid: validator + miner };
+  return {
+    owner,
+    removed: burn + recycle,
+    gamma,
+    uid: validator + miner,
+    validator,
+    miner,
+  };
 }
+
+/** Validator pay's part of a UID set's `Emission` under a split. */
+const validatorPartOf = (split: Slots, nullConsensus: boolean) =>
+  nullConsensus && split.uid > 0
+    ? split.validator / split.uid
+    : YUMA_VALIDATOR_PART;
 
 /** The runtime's default split: the owner's cut, the rest to the UID set. */
 const defaultSplit = (
@@ -175,13 +191,24 @@ const defaultSplit = (
   removed: 0,
   gamma: 0,
   uid: 1 - ownerCut,
+  validator: (1 - ownerCut) / 2,
+  miner: (1 - ownerCut) / 2,
+  validatorPart: YUMA_VALIDATOR_PART,
   source,
 });
 
-const isDefaultSplit = (split: Omit<DaySplit, "source">) =>
+/** What each side takes of the UID set's part of a split: nothing of a split
+ * that pays the set nothing. */
+export function sidesOfUid(split: DaySplit) {
+  const uid = split.uid > 0 ? split.uid : 1;
+  return { validator: split.validator / uid, miner: split.miner / uid };
+}
+
+const isDefaultSplit = (split: Slots) =>
   split.removed === 0 &&
   split.gamma === 0 &&
-  Math.abs(split.owner - OWNER_CUT) < 1e-9;
+  Math.abs(split.owner - OWNER_CUT) < 1e-9 &&
+  Math.abs(split.validator - split.miner) < 1e-9;
 
 /** Which split a day was paid under, as splitForDay finds it. */
 export type DaySplitResolution =
@@ -221,6 +248,12 @@ export function splitForDay(
     Date.parse(`${date}T00:00:00Z`) + DAY_MS - 1,
     observedAt,
   );
+  // Newest first: the consensus in force at the day's end, or the first
+  // observed on a day before it.
+  const lifecycle =
+    history.lifecycle.find((row) => timeOf(row.valid_from) <= end) ??
+    history.lifecycle.at(-1);
+  const nullConsensus = lifecycle?.epoch_consensus === "null";
   const ranges: {
     from: number;
     to: number;
@@ -232,7 +265,10 @@ export function splitForDay(
     ranges.push({
       from: timeOf(row.valid_from),
       to: row.valid_to === null ? Infinity : timeOf(row.valid_to),
-      split,
+      split: {
+        ...split,
+        validatorPart: validatorPartOf(split, nullConsensus),
+      },
     });
   }
   // Newest first, so the last is the first observed.
@@ -247,6 +283,36 @@ export function splitForDay(
   }
   if (first && end < first.from) return { kind: "gap", candidate: first.split };
   return { kind: "none" };
+}
+
+/** How each subnet's current split pays its UID set, for a read of the current
+ * metagraph across subnets. */
+export function currentPay(
+  current: Pick<SubnetEmissionCurrent, "splits" | "lifecycle"> | null,
+): Map<number, { validatorPart: number; minersPaid: boolean }> {
+  const nullConsensus = new Set(
+    (current?.lifecycle ?? [])
+      .filter((row) => row.epoch_consensus === "null")
+      .map((row) => row.netuid),
+  );
+  return new Map(
+    (current?.splits ?? []).flatMap((row) => {
+      const slots = splitOfRow(row as Row);
+      if (slots === null) return [];
+      return [
+        [
+          row.netuid,
+          {
+            validatorPart: validatorPartOf(
+              slots,
+              nullConsensus.has(row.netuid),
+            ),
+            minersPaid: slots.miner > 0,
+          },
+        ] as const,
+      ];
+    }),
+  );
 }
 
 /** A day's UID emission per unit of alpha out: the UID set's share of the
@@ -345,19 +411,12 @@ export function emissionSplitWindowLabel(
   return window ?? DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW;
 }
 
-/** Per-field provenance. The shares between validator and miner are ratios of
- * observed sums; everything carrying a day's split or its
- * `alpha_out_emission` is a reconstruction over the split `split_source`
- * names for that day (MET-7385). */
+/** Per-field provenance. The counts and `uid_alpha` are readings; everything
+ * carrying a day's split or its `alpha_out_emission` is a reconstruction over
+ * the split `split_source` names for that day (MET-7385). */
 export const SUBNET_EMISSION_SPLIT_FIELD_SOURCES = {
-  "points.validator_alpha": {
-    kind: "measured",
-    storage: "neuron_daily.emission_tao",
-  },
-  "points.burned_alpha": {
-    kind: "measured",
-    storage: "SubtensorModule.SubnetOwnerHotkey",
-  },
+  "points.validator_alpha": { kind: "reconstructed", storage: null },
+  "points.burned_alpha": { kind: "reconstructed", storage: null },
   "points.burned_share_of_uid": { kind: "reconstructed", storage: null },
   "points.tao_usd": { kind: "measured", storage: "tao_usd_index" },
   "points.total_usd_day": { kind: "reconstructed", storage: null },
@@ -371,16 +430,13 @@ export const SUBNET_EMISSION_SPLIT_FIELD_SOURCES = {
   },
   "miner_earnings.p50_usd_day": { kind: "reconstructed", storage: null },
   "miner_earnings.top_usd_day": { kind: "reconstructed", storage: null },
-  "points.miner_alpha": {
-    kind: "measured",
-    storage: "neuron_daily.emission_tao",
-  },
+  "points.miner_alpha": { kind: "reconstructed", storage: null },
   "points.uid_alpha": {
     kind: "measured",
     storage: "neuron_daily.emission_tao",
   },
-  "points.validator_share_of_uid": { kind: "measured", storage: null },
-  "points.miner_share_of_uid": { kind: "measured", storage: null },
+  "points.validator_share_of_uid": { kind: "reconstructed", storage: null },
+  "points.miner_share_of_uid": { kind: "reconstructed", storage: null },
   "points.owner_alpha": { kind: "reconstructed", storage: null },
   "points.removed_alpha": { kind: "reconstructed", storage: null },
   "points.gamma_alpha": { kind: "reconstructed", storage: null },
@@ -392,8 +448,39 @@ export const SUBNET_EMISSION_SPLIT_FIELD_SOURCES = {
   "points.owner_share": { kind: "reconstructed", storage: null },
   "points.validator_share": { kind: "reconstructed", storage: null },
   "points.miner_share": { kind: "reconstructed", storage: null },
+  "points.burned_share": { kind: "reconstructed", storage: null },
   "points.total_tao": { kind: "reconstructed", storage: null },
 } as const;
+
+/** The UID set's own emission in one epoch, by what it was paid for. */
+interface DayPay {
+  /** Validator pay, whoever holds the UID: the runtime pays an owner's
+   * validator its dividends. */
+  validator: number;
+  /** Miner pay, without what the runtime withholds. */
+  miner: number;
+  /** Miner pay of the UIDs the owner's keys hold, which it burns or
+   * recycles (src/burn-uids.ts). */
+  burned: number;
+}
+
+/**
+ * Each side of the UID set's emission as a fraction of it: the split's slot
+ * for the side, divided by who was paid inside it. A slot nobody was paid
+ * from is in none of the three, and an unknown split leaves all three
+ * unknown, because the rows alone cannot say how the sides were weighed.
+ */
+function sharesOfUid(pay: DayPay, split: DaySplit | null) {
+  const mined = pay.miner + pay.burned;
+  if (split === null || pay.validator + mined <= 0) return null;
+  const side = sidesOfUid(split);
+  const perMined = mined > 0 ? side.miner / mined : 0;
+  return {
+    validator: pay.validator > 0 ? side.validator : 0,
+    miner: pay.miner * perMined,
+    burned: pay.burned * perMined,
+  };
+}
 
 /**
  * One day's rows projected to a flat, chartable point.
@@ -401,11 +488,8 @@ export const SUBNET_EMISSION_SPLIT_FIELD_SOURCES = {
  * Flat rather than nested, because the CSV column list and a chart both consume
  * it flat -- the same reason yieldHistoryPoint is flat.
  *
- * A day whose `alpha_out_emission` is unknown still publishes the MEASURED
- * legs and their exact ratio, with every reconstructed field null. A subnet's
- * validator/miner split is a real answer even when the day's total is not
- * known, and nulling the measured half to match would discard a reading we
- * have.
+ * A day whose `alpha_out_emission` is unknown still publishes who the UID set
+ * paid and in what proportion, with every figure of the whole day null.
  */
 function emissionSplitPoint(
   date: string,
@@ -414,60 +498,55 @@ function emissionSplitPoint(
   burnOwner?: BurnOwner | null,
   usdPerTao?: number | null,
 ): Row {
-  let validatorRao = 0n;
-  let minerRao = 0n;
-  let burnedRao = 0n;
+  let uidRao = 0n;
+  const paid: DayPay = { validator: 0, miner: 0, burned: 0 };
   let validatorCount = 0;
   let minerCount = 0;
   let earningValidatorCount = 0;
   let earningMinerCount = 0;
   let alphaOutPerBlock: number | null = null;
   let alphaPriceTao: number | null = null;
+  // A miner slot of zero pays nobody, whatever incentive its UIDs hold.
+  const minersPaid = split === null || split.miner > 0;
 
-  for (const row of dayRows) {
+  const pays = uidPay(dayRows, split?.validatorPart);
+  for (const [index, row] of dayRows.entries()) {
+    const pay = pays[index]!;
     // Carried on every row of the day by the join; take the first non-null
     // rather than assuming row order.
     alphaOutPerBlock ??= nonNegativeCellOrNull(row?.alpha_out_emission);
     alphaPriceTao ??= nonNegativeCellOrNull(row?.alpha_price_tao);
 
-    const emission = nonNegativeCellOrNull(row?.emission_tao);
     // A row with no emission cell is still a registered UID -- it counts toward
     // the population, and toward "earning zero", which is the fact #10931
     // reads off this. Skipping it would shrink the denominator and overstate
     // how many UIDs earn.
-    const rao = emission === null ? 0n : toRaoBig(emission);
-    // #11094, #13609: the burn sink is not a miner. The runtime withholds the
-    // incentive of every UID the owner's keys hold, so folding them into the
-    // miner leg overstated what miners receive. Their own leg, beside the two
-    // real ones -- and they count toward neither population. An owner
-    // validator's dividends are paid, so it stays a validator (isBurnSink).
-    if (isBurnSink(row, burnOwner)) {
-      burnedRao += rao;
-      continue;
-    }
-    if (isValidator(row?.validator_permit)) {
-      validatorCount += 1;
-      validatorRao += rao;
-      if (rao > 0n) earningValidatorCount += 1;
-    } else {
-      minerCount += 1;
-      minerRao += rao;
-      if (rao > 0n) earningMinerCount += 1;
-    }
+    uidRao += toRaoBig(nonNegativeCellOrNull(row?.emission_tao) ?? 0);
+    paid.validator += pay.validator;
+    // #11094, #13609: the runtime withholds the incentive of every UID the
+    // owner's keys hold, so folding it into the miner leg overstated what
+    // miners receive. Such a UID counts toward neither population unless it
+    // was paid as a validator.
+    const burns = isBurnUid(row, burnOwner);
+    if (burns) paid.burned += pay.miner;
+    else paid.miner += pay.miner;
+    if (pay.validator > 0) earningValidatorCount += 1;
+    if (pay.miner > 0 && !burns && minersPaid) earningMinerCount += 1;
+    if (uidRole(row, pay) === "validator") validatorCount += 1;
+    else if (!burns) minerCount += 1;
   }
 
-  const validatorAlpha = raoBigToTao(validatorRao);
-  const minerAlpha = raoBigToTao(minerRao);
-  const burnedAlpha = raoBigToTao(burnedRao);
-  const uidAlpha = raoBigToTao(validatorRao + minerRao + burnedRao);
-
-  // Exact and parameter-free: the split of what was observed. Null rather than
-  // 0/0 when the day emitted nothing -- a subnet the gate is emitting nothing
-  // to has no split, and 0 would read as "validators got none of it".
-  const validatorShareOfUid =
-    uidAlpha > 0 ? round9(validatorAlpha / uidAlpha) : null;
-  const minerShareOfUid = uidAlpha > 0 ? round9(minerAlpha / uidAlpha) : null;
-  const burnedShareOfUid = uidAlpha > 0 ? round9(burnedAlpha / uidAlpha) : null;
+  const uidAlpha = raoBigToTao(uidRao);
+  const shares = sharesOfUid(paid, split);
+  const rounded = (value: number | null | undefined) =>
+    value == null ? null : round9(value);
+  const validatorShareOfUid = rounded(shares?.validator);
+  const minerShareOfUid = rounded(shares?.miner);
+  const burnedShareOfUid = rounded(shares?.burned);
+  // One tempo's alpha to each side. Nothing was paid to any side of a UID set
+  // that emitted nothing, whatever its split.
+  const tempoAlpha = (share: number | null | undefined) =>
+    uidAlpha <= 0 ? 0 : share == null ? null : round9(uidAlpha * share);
 
   // The reconstructed half. `alpha_out_emission` is alpha per block and a day
   // is BLOCKS_PER_DAY of them; the day's split then says what of it the owner
@@ -512,9 +591,9 @@ function emissionSplitPoint(
     miner_count: minerCount,
     earning_validator_count: earningValidatorCount,
     earning_miner_count: earningMinerCount,
-    validator_alpha: round9(validatorAlpha),
-    miner_alpha: round9(minerAlpha),
-    burned_alpha: round9(burnedAlpha),
+    validator_alpha: tempoAlpha(shares?.validator),
+    miner_alpha: tempoAlpha(shares?.miner),
+    burned_alpha: tempoAlpha(shares?.burned),
     uid_alpha: round9(uidAlpha),
     validator_share_of_uid: validatorShareOfUid,
     miner_share_of_uid: minerShareOfUid,
@@ -525,8 +604,8 @@ function emissionSplitPoint(
     owner_alpha: legs === null ? null : round9(legs.owner),
     removed_alpha: legs === null ? null : round9(legs.removed),
     gamma_alpha: legs === null ? null : round9(legs.gamma),
-    // Shares OF THE WHOLE DAY: owner, removed, gamma, validator and miner
-    // sum to 1.
+    // Shares OF THE WHOLE DAY: owner, removed, gamma, validator, miner and
+    // burned sum to 1, less any slot that paid nobody.
     owner_share: legs === null ? null : round9(legs.split.owner),
     removed_share: legs === null ? null : round9(legs.split.removed),
     gamma_share: legs === null ? null : round9(legs.split.gamma),
@@ -538,6 +617,10 @@ function emissionSplitPoint(
       legs === null || minerShareOfUid === null
         ? null
         : round9(legs.split.uid * minerShareOfUid),
+    burned_share:
+      legs === null || burnedShareOfUid === null
+        ? null
+        : round9(legs.split.uid * burnedShareOfUid),
     tao_usd: usdPerTao == null ? null : round9(usdPerTao),
     total_usd_day: usdDay(total),
     owner_usd_day: usdDay(legs?.owner),
@@ -628,29 +711,41 @@ export function buildSubnetEmissionSplitHistory(
   );
   // ── Per-UID miner earnings distribution (#11096) ─────────────────────────
   // "What does a miner here make" -- the most common revenue question, derived
-  // wrong twice in a real research session before validation. Shares come from
-  // each MINER UID's window-summed emission samples (validators and the burn
-  // sink excluded); the money comes from the NEWEST point's own per-day legs,
-  // so the distribution and its pricing basis are one object.
-  const uidRao = new Map<number, bigint>();
+  // wrong twice in a real research session before validation. Each UID's mass
+  // is its miner pay over the window (dividends and the owner's withheld
+  // incentive excluded), a day whose miner slot was zero adding nothing; the
+  // money comes from the NEWEST point's own per-day legs, so the distribution
+  // and its pricing basis are one object.
+  const uidMass = new Map<number, number>();
   const seenUids = new Set<number>();
-  // An uncapped read still describes undated UID shares without a monetary
-  // basis. A capped read can use only the retained, complete days.
-  const earningsGroups = capped ? days.map(([, dayRows]) => dayRows) : [list];
-  for (const dayRows of earningsGroups) {
-    for (const row of dayRows) {
-      if (isValidator(row?.validator_permit)) continue;
-      if (isBurnSink(row, burnOwner)) continue;
+  const collect = (dayRows: readonly Row[], split: DaySplit | null) => {
+    const pays = uidPay(dayRows, split?.validatorPart);
+    // Under Yuma a side's emission is half of the set's whatever its slot
+    // is, so the day's miner pay is weighed to what the slot paid.
+    const weight =
+      split === null
+        ? 1
+        : sidesOfUid(split).miner / (1 - split.validatorPart || 1);
+    for (const [index, row] of dayRows.entries()) {
+      const pay = pays[index]!;
+      if (uidRole(row, pay) === "validator" && pay.miner === 0) continue;
+      if (isBurnUid(row, burnOwner)) continue;
       const uid = nonNegativeCellOrNull(row?.uid);
       if (uid === null) continue;
       seenUids.add(uid);
-      const emission = nonNegativeCellOrNull(row?.emission_tao);
-      if (emission !== null && emission > 0) {
-        uidRao.set(uid, (uidRao.get(uid) ?? 0n) + toRaoBig(emission));
-      }
+      const mass = pay.miner * weight;
+      if (mass > 0) uidMass.set(uid, (uidMass.get(uid) ?? 0) + mass);
     }
-  }
-  const masses = [...uidRao.values()].map(raoBigToTao).sort((a, b) => a - b);
+  };
+  days.forEach(([, dayRows], index) => collect(dayRows, daySplits[index]!));
+  // An uncapped read still describes undated UID shares without a monetary
+  // basis. A capped read can use only the retained, complete days.
+  if (!capped)
+    collect(
+      list.filter((row) => !byDate.has(row?.snapshot_date as string)),
+      null,
+    );
+  const masses = [...uidMass.values()].sort((a, b) => a - b);
   const massTotal = masses.reduce((sum, v) => sum + v, 0);
   const newest = points[0] as Row | undefined;
   // miner_share is only ever a number when the point's `totals` object was

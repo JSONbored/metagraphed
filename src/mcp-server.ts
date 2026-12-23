@@ -9026,12 +9026,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the per-day split of one subnet's emission by recipient class " +
       "over a 7d, 30d, or 90d window (default 30d): how much went to the " +
       "owner, to validators, and to miners, plus how many validator and miner " +
-      "UIDs actually earned anything that day. The validator/miner split is " +
-      "MEASURED from the per-UID neuron_daily rows and is exact. The owner leg " +
-      "and every absolute alpha/TAO figure are RECONSTRUCTED: the owner's cut " +
-      "is paid OUTSIDE the UID set, so summing the rows alone yields 82% of " +
-      "the emission rather than all of it, and SubnetOwnerCut is unset on " +
-      "chain so the 18% is a runtime default. Read `field_sources` before " +
+      "UIDs actually earned anything that day. Each side's share is the " +
+      "subnet's own split that day. Which UIDs were paid as miners and which " +
+      "as validators is read from their incentive and dividends, never from " +
+      "the validator permit, and incentive the runtime withholds from the " +
+      "owner's UIDs is its own leg. Every share and absolute alpha/TAO figure " +
+      "is RECONSTRUCTED over that split, because the owner's cut is paid " +
+      "OUTSIDE the UID set. Read `field_sources` before " +
       "quoting an absolute figure, and never present a reconstructed leg as a " +
       "reading. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history.",
     inputSchema: inputJsonSchema(GetSubnetEmissionSplitHistoryInputSchema),
@@ -9224,10 +9225,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "Measure how much of one subnet's emission reaches its OWNER, per day " +
       "over a 7d, 30d or 90d window (default 30d). Publishes the two layers " +
-      "the chain actually shows: the protocol owner cut (L1, 18%, identical " +
-      "for every subnet) and emission landing on UIDs held by the declared " +
-      "`owner_coldkey` (L2, which varies enormously -- the network median sits " +
-      "far above 18%). Also lists those UIDs, each validator's take, and the " +
+      "the chain actually shows: the protocol owner cut (L1, the owner slot of " +
+      "the subnet's own split) and dividends paid to UIDs held by the declared " +
+      "`owner_coldkey` (L2, which varies enormously and mostly goes to those " +
+      "validators' stakers). Miner incentive on those UIDs is burned or " +
+      "recycled by the runtime and is reported apart. Also lists those UIDs, each validator's take, and the " +
       "MEASURED fraction of stake behind them that is not the owner's. " +
       "THIS IS NOT `WHAT THE OWNER TAKES`. Who those nominators are (L3) and " +
       "any treasury cut inside the subnet's own code (L4) are not observable " +

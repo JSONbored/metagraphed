@@ -3,7 +3,7 @@
 // SubnetOwnerHotkey one, and not gated on MinerBurned.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { burnOwner, isBurnSink, isBurnUid } from "../src/burn-uids.ts";
+import { burnOwner, isBurnUid } from "../src/burn-uids.ts";
 
 const owner = { hotkey: "5OwnerHot", coldkey: "5OwnerCold" };
 
@@ -45,31 +45,5 @@ describe("isBurnUid", () => {
     assert.equal(isBurnUid(null, owner), false);
     assert.equal(isBurnUid({ hotkey: "5OwnerHot" }, null), false);
     assert.equal(isBurnUid({ hotkey: "5OwnerHot" }, undefined), false);
-  });
-});
-
-describe("isBurnSink", () => {
-  test("an owner validator keeps its dividends; the owner hotkey and owner miners burn", () => {
-    const val = { hotkey: "5Val", coldkey: "5OwnerCold" };
-    assert.equal(isBurnSink({ ...val, validator_permit: true }, owner), false);
-    assert.equal(isBurnSink({ ...val, validator_permit: 1 }, owner), false);
-    assert.equal(isBurnSink({ ...val, validator_permit: false }, owner), true);
-    assert.equal(isBurnSink({ ...val, validator_permit: 0 }, owner), true);
-    assert.equal(
-      isBurnSink(
-        { hotkey: "5OwnerHot", coldkey: "5X", validator_permit: true },
-        owner,
-      ),
-      true,
-    );
-  });
-
-  test("a row outside the owner's keys, or no owner, is never a sink", () => {
-    assert.equal(
-      isBurnSink({ hotkey: "5Other", validator_permit: false }, owner),
-      false,
-    );
-    assert.equal(isBurnSink({ hotkey: "5OwnerHot" }, null), false);
-    assert.equal(isBurnSink(undefined, owner), false);
   });
 });

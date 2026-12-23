@@ -46,14 +46,21 @@ function row(over: Row = {}): Row {
   };
 }
 
-describe("L2 — emission on owner-held UIDs", () => {
-  test("is the owner's share of the observed per-UID emission", () => {
-    // 30 of 100 alpha across the UID set landed on the owner's UID.
+/** A validator's day: paid `dividends` of the epoch's. */
+const validator = (dividends: number, over: Row = {}) =>
+  row({ validator_permit: true, dividends, incentive: 0, ...over });
+/** A miner's day: paid `incentive` of the epoch's. */
+const miner = (incentive: number, over: Row = {}) =>
+  row({ dividends: 0, incentive, ...over });
+
+describe("L2 — dividends of owner-held UIDs", () => {
+  test("is the owner's part of the dividends, over what the UID set was paid", () => {
+    // 30 of the 50 alpha paid as dividends went to the owner's validator.
     const out = buildSubnetOwnerCapture(
       [
-        row({ uid: 0, coldkey: OWNER, emission_tao: 30 }),
-        row({ uid: 1, emission_tao: 40 }),
-        row({ uid: 2, emission_tao: 30 }),
+        validator(0.6, { uid: 0, coldkey: OWNER, emission_tao: 30 }),
+        validator(0.4, { uid: 1, emission_tao: 20 }),
+        miner(1, { uid: 2, emission_tao: 50 }),
       ],
       74,
       { ownerColdkey: OWNER },
@@ -62,8 +69,37 @@ describe("L2 — emission on owner-held UIDs", () => {
     assert.equal(p.uid_alpha, 100);
     assert.equal(p.owner_uid_alpha, 30);
     assert.equal(p.owner_uid_count, 1);
-    // MEASURED and parameter-free — no owner-cut assumption in this one.
     assert.equal(p.owner_attributed_share_of_uid, 0.3);
+    assert.equal(p.owner_withheld_share, 0);
+  });
+
+  test("an owner UID's miner incentive is withheld, never attributed", () => {
+    // SN1's shape on 2026-12-23: the owner's one UID holds 55% of incentive
+    // and earns no dividends. The runtime burns or recycles it.
+    const p = (
+      buildSubnetOwnerCapture(
+        [
+          miner(0.55, {
+            uid: 248,
+            coldkey: OWNER,
+            validator_permit: true,
+            emission_tao: 55,
+          }),
+          miner(0.45, { uid: 182, emission_tao: 45 }),
+          validator(1, { uid: 252, emission_tao: 100 }),
+        ],
+        1,
+        { ownerColdkey: OWNER },
+      ).points as Row[]
+    )[0];
+    assert.equal(p.owner_uid_count, 1);
+    assert.equal(p.owner_uid_alpha, 0);
+    assert.equal(p.owner_attributed_share, 0);
+    assert.equal(p.owner_combined_share, CUT);
+    assert.equal(
+      p.owner_withheld_share,
+      round9(((0.5 * 55) / 100) * (1 - OWNER_CUT)),
+    );
   });
 
   test("L2 OF THE WHOLE DAY IS ITS SHARE OF THE UID SET TIMES THE UID SLOTS", () => {
@@ -75,8 +111,9 @@ describe("L2 — emission on owner-held UIDs", () => {
     // 20x on a 360-block tempo, which is what MET-7385 found published.
     const out = buildSubnetOwnerCapture(
       [
-        row({ uid: 0, coldkey: OWNER, emission_tao: 30 }),
-        row({ uid: 1, emission_tao: 70 }),
+        validator(0.6, { uid: 0, coldkey: OWNER, emission_tao: 30 }),
+        validator(0.4, { uid: 1, emission_tao: 20 }),
+        miner(1, { uid: 2, emission_tao: 50 }),
       ],
       74,
       { ownerColdkey: OWNER },
@@ -95,12 +132,20 @@ describe("L2 — emission on owner-held UIDs", () => {
   });
 
   test("SN64's owner, measured: 11% of the UID set is 9% of the day, not 0.45%", () => {
-    // SN64 2026-11-28 under the default split: the owner's UIDs took
+    // SN64 2026-11-28 under the default split: the owner's validator took
     // 32.61 of the 295.20 the UID set was paid in one tempo.
     const out = buildSubnetOwnerCapture(
       [
-        row({ uid: 0, coldkey: OWNER, emission_tao: 32.612259769 }),
-        row({ uid: 1, emission_tao: 295.201646457 - 32.612259769 }),
+        validator(32.612259769, {
+          uid: 0,
+          coldkey: OWNER,
+          emission_tao: 32.612259769,
+        }),
+        validator(147.6008232285 - 32.612259769, {
+          uid: 1,
+          emission_tao: 147.6008232285 - 32.612259769,
+        }),
+        miner(1, { uid: 2, emission_tao: 147.6008232285 }),
       ],
       64,
       { ownerColdkey: OWNER },
@@ -117,11 +162,13 @@ describe("L2 — emission on owner-held UIDs", () => {
   });
 
   test("owner_combined_share is L1 + L2, and says so arithmetically", () => {
-    // The owner's UID took a tenth of the UID set's emission.
+    // The owner's validator took a fifth of the dividends, a tenth of what
+    // the UID set was paid.
     const out = buildSubnetOwnerCapture(
       [
-        row({ uid: 0, coldkey: OWNER, emission_tao: 720 }),
-        row({ uid: 1, emission_tao: 6480 }),
+        validator(0.2, { uid: 0, coldkey: OWNER, emission_tao: 720 }),
+        validator(0.8, { uid: 1, emission_tao: 2880 }),
+        miner(1, { uid: 2, emission_tao: 3600 }),
       ],
       74,
       { ownerColdkey: OWNER },
@@ -160,13 +207,18 @@ describe("L2 — emission on owner-held UIDs", () => {
     } as unknown as SubnetEmissionHistory;
     const out = buildSubnetOwnerCapture(
       [
-        row({
+        validator(0.2, {
           snapshot_date: "2026-11-28",
           uid: 0,
           coldkey: OWNER,
           emission_tao: 25.92,
         }),
-        row({ snapshot_date: "2026-11-28", uid: 1, emission_tao: 233.28 }),
+        validator(0.8, {
+          snapshot_date: "2026-11-28",
+          uid: 1,
+          emission_tao: 103.68,
+        }),
+        miner(1, { snapshot_date: "2026-11-28", uid: 2, emission_tao: 129.6 }),
       ],
       3,
       { ownerColdkey: OWNER, splits },
@@ -195,7 +247,11 @@ describe("L2 — emission on owner-held UIDs", () => {
     assert.equal(unknown.owner_cut_share, null);
     assert.equal(unknown.owner_attributed_share, null);
     assert.equal(unknown.owner_combined_share, null);
-    assert.equal(unknown.owner_attributed_share_of_uid, 1);
+    // How the UID set was paid is the split's to say.
+    assert.equal(unknown.owner_attributed_share_of_uid, null);
+    assert.equal(unknown.owner_uid_alpha, null);
+    assert.equal(unknown.owner_uid_count, 1);
+    assert.equal(unknown.uid_alpha, 1);
   });
 
   test("the owner cut is the runtime default, not 1/6", () => {
@@ -633,8 +689,12 @@ describe("shaping", () => {
     assert.equal(
       SUBNET_OWNER_CAPTURE_FIELD_SOURCES["points.owner_attributed_share_of_uid"]
         .kind,
+      "reconstructed",
+      "the validators' part of the UID set is the day's split",
+    );
+    assert.equal(
+      SUBNET_OWNER_CAPTURE_FIELD_SOURCES["points.owner_uid_count"].kind,
       "measured",
-      "the parameter-free ratio is a reading and must not be labelled otherwise",
     );
   });
 });

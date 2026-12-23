@@ -46,6 +46,9 @@ export function createPgSubnetEnrichmentStore(
               "hotkey",
               "validator_permit",
               "emission_tao",
+              // What the UID was paid for (src/uid-pay.ts).
+              "incentive",
+              "dividends",
               // The burn rule matches the owner coldkey (src/burn-uids.ts).
               "coldkey",
               ...(kind === "owner" ? ["take"] : []),

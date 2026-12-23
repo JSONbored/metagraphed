@@ -1914,7 +1914,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-emission-split-history",
     "/metagraph/subnets/{netuid}/emission-split/history.json",
-    `Per-day split of one subnet's emission by recipient class -- owner, validators, miners -- over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/emission-split/history; pass ?format=csv to download the per-day series as CSV (no static file). The validator/miner split is MEASURED from the per-UID rows; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and SubnetOwnerCut is unset on chain. The recipient-class companion to /yield/history. ${MECHANISM_EMISSION_STEP}`,
+    `Per-day split of one subnet's emission by recipient class -- owner, validators, miners -- over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/emission-split/history; pass ?format=csv to download the per-day series as CSV (no static file). Each side's share is the subnet's own split; which UIDs were paid as miners and which as validators is MEASURED from their incentive and dividends, never from the validator permit, and incentive the runtime withholds from the owner's UIDs is its own leg. Every share and absolute figure is RECONSTRUCTED over the day's split. The recipient-class companion to /yield/history. ${MECHANISM_EMISSION_STEP}`,
     "SubnetEmissionSplitHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -1942,7 +1942,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-owner-capture",
     "/metagraph/subnets/{netuid}/owner-capture.json",
-    "How much of one subnet's emission reaches its owner over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/owner-capture. Publishes the two CHAIN-VISIBLE layers only: the protocol owner cut (L1) and emission landing on UIDs the `owner_coldkey` holds (L2). What the owner ultimately keeps is NOT published -- that depends on the stake behind those validators (L3) and on any application-layer treasury cut (L4), and the payload states both as blind spots. Every other stakeholder address reports verdict `unresolved`.",
+    "How much of one subnet's emission reaches its owner over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/owner-capture. Publishes the two CHAIN-VISIBLE layers only: the protocol owner cut (L1) and dividends paid to UIDs the `owner_coldkey` holds (L2). Miner incentive on those UIDs is burned or recycled by the runtime and is reported apart. What the owner ultimately keeps is NOT published -- that depends on the stake behind those validators (L3) and on any application-layer treasury cut (L4), and the payload states both as blind spots. Every other stakeholder address reports verdict `unresolved`.",
     "SubnetOwnerCaptureArtifact",
     COMPUTED_LIVE,
   ),
@@ -4511,7 +4511,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/emission-split/history",
     "/metagraph/subnets/{netuid}/emission-split/history.json",
-    "Fetch the per-day split of one subnet's emission by recipient class over a 7d/30d/90d window: how much went to the owner, to validators, and to miners, one point per day (computed live from the neuron_daily rollup). The validator/miner split is measured from the per-UID rows and is exact; the owner leg and every absolute alpha/TAO figure are reconstructed, because the owner's cut is paid OUTSIDE the UID set -- summing the rows alone yields 82% of the emission, not all of it. Each point also reports how many validator and miner UIDs actually earned anything. Pass ?format=csv to download the per-day series as CSV.",
+    "Fetch the per-day split of one subnet's emission by recipient class over a 7d/30d/90d window: how much went to the owner, to validators, and to miners, one point per day (computed live from the neuron_daily rollup). Each side's share is the subnet's own split that day. Which UIDs were paid as miners and which as validators is read from their incentive and dividends, never from the validator permit, and incentive the runtime withholds from the owner's UIDs is its own leg. The owner's cut is paid OUTSIDE the UID set, so the per-UID rows alone are not all of the emission. Each point also reports how many validator and miner UIDs actually earned anything. Pass ?format=csv to download the per-day series as CSV.",
     "short",
     ["subnets", "analytics"],
     csvRouteQuery([]),

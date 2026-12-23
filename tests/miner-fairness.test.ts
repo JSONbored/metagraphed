@@ -17,6 +17,7 @@ import {
   parseMinerFairnessWindow,
   SUBNET_MINER_FAIRNESS_FIELD_SOURCES,
 } from "../src/miner-fairness.ts";
+import type { SubnetEmissionHistory } from "../src/subnet-emission-store.ts";
 import { SubnetMinerFairnessArtifactSchema } from "../schemas-src/routes/miner-fairness.ts";
 
 type Row = Record<string, unknown>;
@@ -86,6 +87,75 @@ describe("the number every dashboard publishes", () => {
     )[0];
     assert.equal(p.miner_count, 0);
     assert.equal(p.zero_emission_pct, null);
+  });
+});
+
+describe("a miner is a UID paid miner incentive, whatever permit it holds", () => {
+  const paid = (uid: number, incentive: number, over: Row = {}) =>
+    row({
+      snapshot_date: "2026-12-22",
+      uid,
+      coldkey: `5C${uid}`,
+      incentive,
+      dividends: 0,
+      emission_tao: incentive * 100,
+      ...over,
+    });
+  const rows = [
+    paid(170, 0.45, { coldkey: "5Shared", validator_permit: true }),
+    paid(250, 0.45, { coldkey: "5Shared", validator_permit: true }),
+    paid(61, 0.1),
+    paid(9, 0),
+    paid(204, 0, { validator_permit: true, dividends: 1, emission_tao: 100 }),
+    paid(10, 0, { validator_permit: true }),
+  ];
+  const split = (miner_parts: string, burn_parts: string) =>
+    ({
+      observation: {
+        block_number: "9784033",
+        observed_at_ms: String(Date.parse("2026-12-23T08:01:24Z")),
+      },
+      splits: [
+        {
+          netuid: 25,
+          burn_parts,
+          recycle_parts: "0",
+          owner_parts: "0",
+          validator_parts: "9223372036854775807",
+          miner_parts,
+          gamma_shares: [],
+          valid_from: "9604739",
+          valid_to: null,
+        },
+      ],
+      lifecycle: [],
+    }) as SubnetEmissionHistory;
+
+  test("SN25: the two permit holders paid 90% of incentive are in every lens", () => {
+    const out = buildSubnetMinerFairness(rows, 25, {
+      splits: split("9223372036854775808", "0"),
+      liveRows: rows,
+    });
+    const p = (out.points as Row[])[0]!;
+    assert.equal(p.miner_count, 4);
+    assert.equal(p.earning_miner_count, 3);
+    assert.equal(out.miner_uid_count, 4);
+    assert.equal((out.persistence as Row).never_earned_count, 1);
+    const entity = (out.concentration as Row).entity as Row;
+    assert.equal(entity.holders, 2, "two UIDs under one account, and one more");
+    assert.equal(entity.nakamoto_coefficient, 1);
+    assert.equal(((out.live as Row).entity as Row).holders, 2);
+  });
+
+  test("a day whose split gives miners nothing pays none of them", () => {
+    const out = buildSubnetMinerFairness(rows, 66, {
+      splits: split("0", "9223372036854775808"),
+    });
+    const p = (out.points as Row[])[0]!;
+    assert.equal(p.miner_count, 4);
+    assert.equal(p.earning_miner_count, 0);
+    assert.equal(p.zero_emission_pct, 1);
+    assert.equal((out.concentration as Row).uid, null);
   });
 });
 
@@ -438,7 +508,8 @@ describe("the live lens — the capture tripwire (#11091)", () => {
         uid: 2,
         coldkey: "5Val",
         validator_permit: true,
-        incentive: 1,
+        incentive: 0,
+        dividends: 1,
       }),
     ];
     const out = buildSubnetMinerFairness(day("2026-08-12", 2, 2), 7, {

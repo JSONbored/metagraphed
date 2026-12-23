@@ -15,7 +15,8 @@
 // ## THE LAYERS, AND WHERE THIS ONE STOPS
 //
 //   L1  protocol owner cut, 18%                     chain-visible   -- here
-//   L2  emission on UIDs held by the `owner_coldkey`  chain-visible   -- here
+//   L2  dividends of UIDs held by the `owner_coldkey` chain-visible   -- here
+//       (their miner incentive is withheld, never paid: src/burn-uids.ts)
 //   L3  self-stake vs nominator stake behind those  needs judgement -- NOT here
 //   L4  application-layer treasury allocation       not on chain    -- NOT here
 //   L5  root delegation                             not on this     -- stated
@@ -38,7 +39,7 @@
 // ## NAMING CARRIES THE EPISTEMICS
 //
 // `owner_attributed_share`, not `owner_captured_share` and not `owner_takes`.
-// The measurement is "emission landed on UIDs whose coldkey is the declared
+// The measurement is "dividends were paid to UIDs whose coldkey is the declared
 // owner's". What the owner ultimately KEEPS depends on L3 and L4, which this
 // module cannot see. A field named for the stronger claim would be quoted as
 // the stronger claim.
@@ -57,12 +58,17 @@ import {
   toRaoBig,
 } from "./lib/rao.ts";
 import { BLOCKS_PER_DAY, OWNER_CUT } from "./revenue-coverage.ts";
-import { type DaySplit, resolveDaySplits } from "./emission-split.ts";
+import {
+  type DaySplit,
+  resolveDaySplits,
+  sidesOfUid,
+} from "./emission-split.ts";
 import type { SubnetEmissionHistory } from "./subnet-emission-store.ts";
 import {
   DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
   SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
 } from "./route-limits.ts";
+import { holdsPermit, uidPay } from "./uid-pay.ts";
 
 type Row = Record<string, unknown>;
 
@@ -97,14 +103,15 @@ export const SUBNET_OWNER_CAPTURE_FIELD_SOURCES = {
   },
   "points.owner_cut_share": { kind: "reconstructed", storage: null },
   "points.owner_uid_count": { kind: "measured", storage: "neuron_daily" },
-  "points.owner_uid_alpha": { kind: "measured", storage: "neuron_daily" },
+  "points.owner_uid_alpha": { kind: "reconstructed", storage: null },
   "points.uid_alpha": { kind: "measured", storage: "neuron_daily" },
   "points.owner_attributed_share_of_uid": {
-    kind: "measured",
-    storage: "neuron_daily",
+    kind: "reconstructed",
+    storage: null,
   },
   "points.total_alpha": { kind: "reconstructed", storage: null },
   "points.owner_attributed_share": { kind: "reconstructed", storage: null },
+  "points.owner_withheld_share": { kind: "reconstructed", storage: null },
   "points.owner_combined_share": { kind: "reconstructed", storage: null },
   "owner_uids.emission_tao": { kind: "measured", storage: "neuron_daily" },
   "owner_uids.take": {
@@ -147,13 +154,6 @@ export const OWNER_CAPTURE_BLIND_SPOTS = [
       "Root delegation. Stake the owner holds on netuid 0 is not visible to this subnet's metagraph, so emission reaching them that way is out of frame.",
   },
 ] as const;
-
-/** Postgres `true` vs the SQLite double's `1`. Same coercion, same reason, as
- * src/emission-split.ts: a `validator_permit` misread moves a UID between the
- * two legs the surface exists to separate. */
-function isValidator(value: unknown): boolean {
-  return value === true || Number(value) === 1;
-}
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
@@ -212,34 +212,47 @@ function ownerCapturePoint(
   split: DaySplit | null,
 ): Row {
   let uidRao = 0n;
-  let ownerRao = 0n;
   let ownerUidCount = 0;
   let alphaOutPerBlock: number | null = null;
+  // What each side was paid, and the part of it on the owner's UIDs.
+  const paid = { validator: 0, miner: 0 };
+  const owned = { validator: 0, miner: 0 };
 
-  for (const row of dayRows) {
+  const pays = uidPay(dayRows, split?.validatorPart);
+  for (const [index, row] of dayRows.entries()) {
     alphaOutPerBlock ??= nonNegativeCellOrNull(row?.alpha_out_emission);
-    const emission = nonNegativeCellOrNull(row?.emission_tao);
     // A row with no emission cell is still a registered UID. Same rule as the
     // emission split: it counts toward the population and toward "earning
     // zero"; skipping it would shrink the denominator.
-    const rao = emission === null ? 0n : toRaoBig(emission);
-    uidRao += rao;
+    uidRao += toRaoBig(nonNegativeCellOrNull(row?.emission_tao) ?? 0);
+    const pay = pays[index]!;
+    paid.validator += pay.validator;
+    paid.miner += pay.miner;
     if (ownerColdkey !== null && text(row?.coldkey) === ownerColdkey) {
       ownerUidCount += 1;
-      ownerRao += rao;
+      owned.validator += pay.validator;
+      owned.miner += pay.miner;
     }
   }
 
   const uidAlpha = raoBigToTao(uidRao);
-  const ownerUidAlpha = raoBigToTao(ownerRao);
-
-  // MEASURED and parameter-free: a ratio of two observed sums. Null rather than
-  // 0/0 on a day that emitted nothing to any UID -- 0 would read as "the owner
-  // received none of it", which is a claim about a day with nothing to receive.
-  const attributedShareOfUid =
-    ownerColdkey === null || uidAlpha <= 0
+  // Null rather than 0 on a day that emitted nothing to any UID -- 0 would
+  // read as "the owner received none of it", which is a claim about a day
+  // with nothing to receive -- and where the owner or the split is unknown.
+  const sides =
+    ownerColdkey === null || split === null || uidAlpha <= 0
       ? null
-      : round9(ownerUidAlpha / uidAlpha);
+      : sidesOfUid(split);
+  // The owner's part of each side, over what the UID set was paid. Validator
+  // pay reaches the UID and its stakers. Miner pay on an owner's UID is
+  // burned or recycled by the runtime and reaches nobody, so it is its own
+  // figure and never part of what is attributed to the owner.
+  const attributedShareOfUid =
+    sides === null
+      ? null
+      : (sides.validator * owned.validator) / (paid.validator || 1);
+  const withheldShareOfUid =
+    sides === null ? null : (sides.miner * owned.miner) / (paid.miner || 1);
 
   // The RECONSTRUCTED half, over the day's split (MET-7385): the runtime
   // default before runtime 497, the subnet's own since -- the same split
@@ -248,16 +261,13 @@ function ownerCapturePoint(
   const total =
     alphaOutPerBlock === null ? null : alphaOutPerBlock * BLOCKS_PER_DAY;
 
-  // L2 as a share of the WHOLE day: the owner's share of the UID set's
-  // emission times what of the day the UID set was paid. The rows sum ONE
-  // TEMPO's emission (alpha out x tempo x the UID slots), never the day's, so
-  // dividing them by the day's total understated this share by the tempos in
-  // a day -- 20x on a 360-block tempo: measured on SN64 2026-11-28, 0.45%
-  // published where its owner's UIDs took 11.05% of a UID set paid 82%.
-  const attributedShare =
-    split === null || attributedShareOfUid === null
-      ? null
-      : round9(attributedShareOfUid * split.uid);
+  // Each as a share of the WHOLE day: its share of what the UID set was paid
+  // times what of the day the set was paid. The rows sum ONE TEMPO's emission
+  // (alpha out x tempo x the UID slots), never the day's, so dividing them by
+  // the day's total understated this share by the tempos in a day.
+  const ofDay = (share: number | null) =>
+    split === null || share === null ? null : round9(share * split.uid);
+  const attributedShare = ofDay(attributedShareOfUid);
 
   return {
     snapshot_date: date,
@@ -268,13 +278,18 @@ function ownerCapturePoint(
     owner_cut_share: split === null ? null : round9(split.owner),
     owner_cut_alpha:
       total === null || split === null ? null : round9(total * split.owner),
-    // L2. Emission that landed on UIDs the `owner_coldkey` holds.
+    // L2. Dividends paid to UIDs the `owner_coldkey` holds.
     owner_uid_count: ownerColdkey === null ? null : ownerUidCount,
-    owner_uid_alpha: ownerColdkey === null ? null : round9(ownerUidAlpha),
+    owner_uid_alpha:
+      attributedShareOfUid === null
+        ? null
+        : round9(uidAlpha * attributedShareOfUid),
     uid_alpha: round9(uidAlpha),
     total_alpha: total === null ? null : round9(total),
-    owner_attributed_share_of_uid: attributedShareOfUid,
+    owner_attributed_share_of_uid:
+      attributedShareOfUid === null ? null : round9(attributedShareOfUid),
     owner_attributed_share: attributedShare,
+    owner_withheld_share: ofDay(withheldShareOfUid),
     // L1 + L2 over one denominator. Named for the arithmetic it is, not for
     // what the owner ends up keeping -- that is L3/L4 and out of frame.
     owner_combined_share:
@@ -350,7 +365,7 @@ function ownerUidRows(
   for (const row of dayRows) {
     if (text(row?.coldkey) !== ownerColdkey) continue;
     const hotkey = text(row?.hotkey);
-    const isVali = isValidator(row?.validator_permit);
+    const isVali = holdsPermit(row);
     out.push({
       uid: finiteCellOrNull(row?.uid),
       hotkey,
