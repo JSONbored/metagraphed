@@ -4,6 +4,12 @@
  * figure comes from the read's parts, so the words and the drawing cannot
  * disagree.
  */
+import {
+  formatAbsoluteTime,
+  formatNumber,
+  formatTaoPerAlpha,
+  formatUsd,
+} from "@/lib/metagraphed/format";
 import type { ApiSchema } from "@/lib/metagraphed/types";
 
 export type EmissionRecipients = ApiSchema<"SubnetEmissionRecipientsArtifact">;
@@ -309,4 +315,33 @@ export function slotSpan(rows: readonly RecipientRow[], slot: OpenSlot) {
 export function openingSlot(data: EmissionRecipients): OpenSlot {
   const miners = data.parts.find((row) => row.part === "miners");
   return miners && miners.share > 0 ? "miners" : "validators";
+}
+
+/** How many accounts the miner slot paid. A UID can hold incentive while the
+ * split pays miners nothing, so this counts pay and says nothing of incentive. */
+export function minersPaidNote({ miners_paid }: Pick<EmissionRecipients, "miners_paid">): string {
+  const paid =
+    miners_paid === null
+      ? "How many accounts were paid in this period is not known."
+      : miners_paid === 0
+        ? "No account was paid in this period."
+        : `${formatNumber(miners_paid)} ${miners_paid === 1 ? "account was" : "accounts were"} paid in this period.`;
+  return `${paid} Incentive on the owner's own UIDs is burned or recycled, so it is not counted.`;
+}
+
+/** Whose word "treasury" is: the source's only where the record holds it. */
+export function treasuryNameNote(sourceLabel: string | null | undefined): string {
+  return sourceLabel
+    ? `The source calls this recipient “${sourceLabel}”.`
+    : "The record holds no name from the source for this recipient. “Treasury” is this site's word.";
+}
+
+/** The prices behind the TAO and USD columns. The time belongs to the pool's
+ * price alone: the USD price is another reading, and the answer has no time
+ * for it. */
+export function priceNote(price: NonNullable<EmissionRecipients["price"]>): string {
+  const alpha = `An alpha is valued at ${formatTaoPerAlpha(price.alpha_price_tao)}, its pool's price at ${formatAbsoluteTime(price.observed_at)}.`;
+  return price.tao_usd === null
+    ? `${alpha} No current USD price is held.`
+    : `${alpha} A TAO is valued at ${formatUsd(price.tao_usd)}, the newest USD price held when this was read.`;
 }

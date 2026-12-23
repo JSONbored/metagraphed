@@ -26,7 +26,6 @@ import {
   formatPct,
   formatSignedPct,
   formatTao,
-  formatTaoPerAlpha,
   formatUsd,
 } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -34,7 +33,9 @@ import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import { ErrorState } from "@/components/metagraphed/states";
 import { Account, Block } from "../subnet-change";
 import {
+  minersPaidNote,
   openingSlot,
+  priceNote,
   recipientColumns,
   recipientRows,
   recipientSentence,
@@ -308,8 +309,7 @@ function Evidence({ row, data }: { row: RecipientRow; data: EmissionRecipients }
         <>
           <p>
             The miner slot of the subnet&apos;s split, divided by each UID&apos;s incentive over
-            every mechanism. {formatNumber(data.miners_paid)} accounts besides the owner&apos;s hold
-            incentive.
+            every mechanism. {minersPaidNote(data)}
             {split && split.miners === 0 ? (
               <>
                 {" The split has paid miners nothing since "}
@@ -327,7 +327,7 @@ function Evidence({ row, data }: { row: RecipientRow; data: EmissionRecipients }
             {row.share > 0
               ? `Received ${formatPct(row.share)} of the emission in this period.`
               : "Receives nothing in this period, because the split pays miners nothing or no incentive reached it."}{" "}
-            The name is the project&apos;s own, from a reviewed record of its published policy.
+            This recipient is in a reviewed record of the subnet&apos;s published policy.
           </p>
           <Accounts accounts={listed} />
           <TreasuryPolicy netuid={data.netuid} />
@@ -491,15 +491,7 @@ function Basis({ data }: { data: EmissionRecipients }) {
             : ""}
         </p>
       ) : null}
-      {price ? (
-        <p>
-          TAO and USD are at the prices of {formatAbsoluteTime(price.observed_at)}:{" "}
-          {formatTaoPerAlpha(price.alpha_price_tao)} an alpha
-          {price.tao_usd === null
-            ? ". No current USD price is held."
-            : ` and ${formatUsd(price.tao_usd)} a TAO.`}
-        </p>
-      ) : null}
+      {price ? <p>{priceNote(price)}</p> : null}
     </div>
   );
 }

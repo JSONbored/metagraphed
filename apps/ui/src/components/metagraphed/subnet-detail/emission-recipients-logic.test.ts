@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { emissionRecipients, LARGEST } from "../../../../tests/e2e/fixtures/emission-recipients";
+import { formatAbsoluteTime } from "@/lib/metagraphed/format";
 import {
+  burnedEmission,
+  emissionRecipients,
+  LARGEST,
+} from "../../../../tests/e2e/fixtures/emission-recipients";
+import {
+  minersPaidNote,
   openingSlot,
   partLabel,
   per100,
+  priceNote,
   recipientColumns,
   recipientRows,
   recipientSentence,
   SERIES_KEYS,
   slotSpan,
   SWATCH,
+  treasuryNameNote,
   type EmissionRecipients,
 } from "./emission-recipients-logic";
 
@@ -27,25 +35,7 @@ function withShares(
     ...over,
   };
 }
-/** Subnet 66's split: most of it burned, and nothing for miners. */
-const burning = withShares(
-  {
-    owner: 0,
-    validators: 0.056,
-    miners: 0,
-    burned: 0.944,
-    owner_validators: 0,
-    other_validators: 0.056,
-    treasury: 0,
-    largest_miners: 0,
-    other_miners: 0,
-    same_owner: 0,
-    paid_by_owner: 0,
-    withheld: 0,
-    miners_not_attributed: 0,
-  },
-  { accounts: [] },
-);
+const burning = burnedEmission(66);
 
 describe("the rows of the emission table", () => {
   it("puts each part under its slot, names the largest miners and keeps one order", () => {
@@ -250,5 +240,39 @@ describe("the slot the second bar opens", () => {
     expect(openingSlot(data)).toBe("miners");
     expect(openingSlot(burning)).toBe("validators");
     expect(openingSlot({ ...data, parts: [] })).toBe("validators");
+  });
+});
+
+describe("what the evidence claims", () => {
+  it("counts who was paid, never who holds incentive", () => {
+    // Subnet 66: its treasury holds most of the incentive and is paid nothing.
+    expect(minersPaidNote(burning)).toBe(
+      "No account was paid in this period. Incentive on the owner's own UIDs is burned or " +
+        "recycled, so it is not counted.",
+    );
+    // Subnet 25.
+    expect(minersPaidNote({ miners_paid: 30 })).toContain("30 accounts were paid in this period.");
+    expect(minersPaidNote({ miners_paid: 1 })).toContain("1 account was paid in this period.");
+    expect(minersPaidNote({ miners_paid: null })).toContain("is not known");
+    for (const miners_paid of [null, 0, 1, 30])
+      expect(minersPaidNote({ miners_paid })).not.toMatch(/holds? incentive/);
+  });
+
+  it("gives the source a word only where the reviewed record holds it", () => {
+    expect(treasuryNameNote("treasury")).toBe("The source calls this recipient “treasury”.");
+    for (const none of [undefined, null, ""])
+      expect(treasuryNameNote(none)).toBe(
+        "The record holds no name from the source for this recipient. “Treasury” is this site's word.",
+      );
+  });
+
+  it("dates the alpha price alone", () => {
+    const alpha = `An alpha is valued at 0.01τ, its pool's price at ${formatAbsoluteTime(data.price!.observed_at)}.`;
+    expect(priceNote(data.price!)).toBe(
+      `${alpha} A TAO is valued at $200, the newest USD price held when this was read.`,
+    );
+    expect(priceNote({ ...data.price!, tao_usd: null })).toBe(
+      `${alpha} No current USD price is held.`,
+    );
   });
 });

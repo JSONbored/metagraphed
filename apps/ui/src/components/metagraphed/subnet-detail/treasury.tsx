@@ -3,6 +3,7 @@ import { formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { subnetTreasuryQuery } from "@/lib/metagraphed/queries";
 import type { TreasuryReading } from "@/lib/metagraphed/types";
 import { Account, Block } from "../subnet-change";
+import { treasuryNameNote } from "./emission-recipients-logic";
 
 /** Each reason is about the source that was read, not about the subnet. */
 const unsupported: Record<string, string> = {
@@ -94,9 +95,7 @@ export function TreasuryPolicy({ netuid }: { netuid: number }) {
             ? " Unused competition weight returns to the same recipient."
             : null}
         </dd>
-        {review.source_label ? (
-          <dd>The source calls this recipient “{review.source_label}”.</dd>
-        ) : null}
+        <dd>{treasuryNameNote(review.source_label)}</dd>
         {review.scope_note ? <dd>{review.scope_note}</dd> : null}
         {pinnedSource ? (
           <dd>
