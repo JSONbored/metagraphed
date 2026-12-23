@@ -70,7 +70,12 @@ export const RuntimeChangeCountsSchema = z
 const RuntimeVersionTransitionSchema = z
   .object({
     spec_version: z.int().min(0),
-    block_number: z.int().min(0),
+    block_number: z
+      .int()
+      .min(0)
+      .describe(
+        "The first block this version executed: the one after the block that applied the upgrade.",
+      ),
     observed_at: z.string().nullable(),
     ended_block: z
       .int()

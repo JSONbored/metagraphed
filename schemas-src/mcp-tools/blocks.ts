@@ -41,7 +41,7 @@ export const ListBlocksInputSchema = z
       .min(0)
       .optional()
       .describe(
-        "Restrict to blocks running this runtime spec version — the number that changes at a runtime upgrade.",
+        "Restrict to blocks this runtime spec version executed — the number that changes at the block after a runtime upgrade.",
       )
       .meta({ examples: [441] }),
     block_start: blockBoundSchema("first").optional(),

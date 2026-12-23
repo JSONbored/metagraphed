@@ -1529,6 +1529,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
     ],
   },
+  "0151_chain_upgrade_block_version.sql": {
+    // Corrects the version ten upgrade blocks are held under; no relation.
+    tables: [],
+    anchors: [],
+  },
   "0141_finney_509_post_state.sql": {
     // One finalized header correction, no new relations.
     tables: [],
