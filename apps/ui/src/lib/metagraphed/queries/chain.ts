@@ -257,6 +257,7 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
   const flowGate = chainState.emission_flow_gate_enabled;
   const maturity = chainState.emission_price_maturity_lambda;
   const halfLife = unsignedText(chainState.staker_yield_half_life_blocks);
+  const flow = isRecord(chainState.flow_params) ? chainState.flow_params : {};
   const aggregate = isRecord(d.aggregate) ? d.aggregate : {};
   const verification = isRecord(d.verification) ? d.verification : {};
   return {
@@ -277,6 +278,7 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
           ? maturity
           : null,
       lending: normalizeChainLending(chainState.lending),
+      short_min_hold_blocks: unsignedText(flow.short_min_hold),
       staker_yield_half_life_blocks: halfLife && /^[1-9]/.test(halfLife) ? halfLife : null,
       staker_yield_half_life_defaulted:
         typeof chainState.staker_yield_half_life_defaulted === "boolean"

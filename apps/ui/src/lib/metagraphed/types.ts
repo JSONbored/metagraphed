@@ -3741,6 +3741,8 @@ export interface EmissionPipelineChainState {
   emission_price_maturity_lambda?: number | null;
   pool_liquidity_tax_bps?: number | null;
   lending?: ChainLending | null;
+  /** Blocks of interest a short pays at least when its holder closes it (runtime 509+). */
+  short_min_hold_blocks?: string | null;
   block: number | null;
   block_hash: string | null;
   emission_bar_quantile: number | null;

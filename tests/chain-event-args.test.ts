@@ -497,6 +497,37 @@ describe("decodeChainEventArgs", () => {
     assert.deepEqual(decodeChainEventArgs(args, {}), { extra_data: [1, 2, 3] });
   });
 
+  test("decodes both coldkeys of a moved Lending position (real Lending.PositionRekeyed, block 9765436/399)", () => {
+    const args = {
+      old: [
+        [
+          10, 74, 86, 191, 191, 240, 232, 232, 21, 250, 222, 187, 15, 231, 87,
+          167, 24, 133, 201, 75, 64, 56, 17, 42, 174, 222, 169, 122, 75, 251,
+          85, 174,
+        ],
+      ],
+      new: [
+        [
+          87, 149, 155, 170, 66, 208, 195, 255, 252, 65, 188, 39, 81, 147, 192,
+          170, 145, 31, 149, 205, 83, 176, 0, 161, 127, 251, 18, 249, 148, 45,
+          85, 25,
+        ],
+      ],
+      netuid: [66],
+    };
+    const ctx = { pallet: "Lending", method: "PositionRekeyed" };
+    assert.deepEqual(decodeChainEventArgs(args, ctx), {
+      old: "5CJCRGep3iyMUoaRb1FVNqXSuU8bcijfDBwVvZiQHSmGPTjT",
+      new: "5E3YTyuXqFzgh7iLNau6TNQTmUGpGkerr5Fqm4EEfsJG5TRV",
+      netuid: [66],
+    });
+    // The names say nothing alone: anywhere else 32 bytes stay a hash.
+    for (const other of [{ ...ctx, method: "Other" }, {}, null])
+      assert.deepEqual(decodeChainEventArgs({ old: args.old }, other), {
+        old: "0x0a4a56bfbff0e8e815fadebb0fe757a71885c94b4038112aaedea97a4bfb55ae",
+      });
+  });
+
   test("decodes the expanded ACCOUNT_KEYS entries to SS58 (real Proxy.RealPaysFeeSet, block 8602853/169)", () => {
     const args = {
       real: [
