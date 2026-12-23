@@ -8,10 +8,10 @@ import { chainEconomicsQuery } from "@/lib/metagraphed/queries";
 import { chainEconomicsFacts, chainEconomicsNote } from "./chain-hub-logic";
 
 /**
- * The chain's economics as sampled at a block: issuance, stake, the block
- * emission, the TAO weight, the moving alpha and the beta baskets' root NAV
- * and trading switch. Evidence under Emission splits, beside the emission it
- * sizes. Nothing is fetched until the block nears the viewport.
+ * The chain's economics as sampled at a block: stake, the TAO weight, the
+ * moving alpha, the registration cost and the beta baskets' root NAV and
+ * trading switch. Issuance and block emission are the supply section's.
+ * Nothing is fetched until the block nears the viewport.
  */
 export function ChainEconomicsEvidence() {
   const { ref, nearViewport } = useNearViewport<HTMLElement>();
@@ -34,8 +34,8 @@ export function ChainEconomicsEvidence() {
     >
       <SectionHead
         id="chain-economics-heading"
-        name="Chain economics"
-        question="How much TAO is issued and staked, what a block emits, and where the beta baskets stand."
+        name="Stake and baskets"
+        question="How much TAO is staked, how the chain weighs it, and where the beta baskets stand."
       />
       {nearViewport && isError ? (
         <div className="mg-section-visual">

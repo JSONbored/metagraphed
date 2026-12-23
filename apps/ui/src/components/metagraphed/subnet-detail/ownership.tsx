@@ -107,7 +107,15 @@ function Wallet({ label, address }: { label: string; address: string }) {
   );
 }
 
-function Standing({ board, control }: { board: SubnetConviction; control: SubnetControl }) {
+function Standing({
+  netuid,
+  board,
+  control,
+}: {
+  netuid: number;
+  board: SubnetConviction;
+  control: SubnetControl;
+}) {
   const leader = board.leaderboard[0];
   const challenger = control.leader_coldkey && control.leader_coldkey !== control.owner_coldkey;
   const gap = control.gap_alpha;
@@ -213,9 +221,14 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
       </details>
       <p className="mg-section-note">
         Finalized · <Block height={board.queried_at_block!} /> ·{" "}
-        <a href="#timeline" className="underline underline-offset-2">
+        <Link
+          to="/subnets/$netuid/registrations"
+          params={{ netuid }}
+          hash="timeline"
+          className="underline underline-offset-2"
+        >
           See recorded ownership changes
-        </a>
+        </Link>
       </p>
     </div>
   );
@@ -248,7 +261,7 @@ export function OwnershipSection({ netuid }: { netuid: number }) {
             context="ownership"
           />
         ) : board && control && Object.hasOwn(statusLabel, control.status) ? (
-          <Standing board={board} control={control} />
+          <Standing netuid={netuid} board={board} control={control} />
         ) : (
           <p className="mg-section-empty">
             Ownership evidence is incomplete. Check the timeline for recorded changes.

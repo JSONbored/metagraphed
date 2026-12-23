@@ -62,6 +62,7 @@ export const ROUTES = [
   // measurement change, not a fix -- whatever violations these reveal get
   // recorded in the baseline (like the existing entries), never fixed here.
   "/chain",
+  "/chain/economics",
   "/chain/blocks",
   "/chain/events",
   "/chain/extrinsics",
