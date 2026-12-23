@@ -14,6 +14,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
+import { DelegationReturns } from "@/components/metagraphed/delegation-returns";
 import { PoolHistory, PoolLookup } from "./pool-history";
 import { isDataTierUnavailable } from "./subnet-detail-logic";
 import type { AlphaPoolRow } from "@/lib/metagraphed/types";
@@ -149,6 +150,9 @@ export function AlphaPoolsEvidence({
       />
       <div className="mg-section-visual" ref={ref}>
         {nearViewport ? <PoolLookup key={netuid} netuid={netuid} /> : null}
+        {nearViewport && netuid > 0 && !unformed ? (
+          <DelegationReturns key={`returns-${netuid}`} subject={{ netuid }} />
+        ) : null}
         {!nearViewport ? null : unformed ? (
           <p className="mg-section-empty">
             SN{netuid} has not started emission, so it has run no epoch and no alpha pool has formed

@@ -317,6 +317,13 @@ import {
 } from "./routes/subnet-hyperparameters.ts";
 import { ChainSubnetChangesArtifactSchema } from "./routes/chain-subnet-changes.ts";
 import {
+  DelegationMarkSchema,
+  DelegationReturnSchema,
+  DelegationReturnsArtifactSchema,
+  DelegationSubnetSchema,
+  SubnetDelegationReturnSchema,
+} from "./routes/delegation-returns.ts";
+import {
   ChainSubnetLifecycleArtifactSchema,
   SubnetLifecycleArtifactSchema,
 } from "./routes/subnet-lifecycle.ts";
@@ -1125,6 +1132,11 @@ register(
 );
 register(SubnetLifecycleArtifactSchema, "SubnetLifecycleArtifact");
 register(ChainSubnetChangesArtifactSchema, "ChainSubnetChangesArtifact");
+register(DelegationMarkSchema, "DelegationMark");
+register(SubnetDelegationReturnSchema, "SubnetDelegationReturn");
+register(DelegationSubnetSchema, "DelegationSubnet");
+register(DelegationReturnSchema, "DelegationReturn");
+register(DelegationReturnsArtifactSchema, "DelegationReturnsArtifact");
 register(ChainSubnetLifecycleArtifactSchema, "ChainSubnetLifecycleArtifact");
 register(SubnetPerformanceArtifactSchema, "SubnetPerformanceArtifact");
 register(

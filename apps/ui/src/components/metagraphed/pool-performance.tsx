@@ -15,7 +15,7 @@ type Performance = ApiSchema<"PoolPerformance">;
 type Subject = { hotkey: string; netuid: number; block: number | null };
 const control =
   "mg-focus-ring min-h-11 rounded border border-rule-strong px-3 text-13 hover:bg-layer";
-const reasons: Record<string, string> = {
+export const reasons: Record<string, string> = {
   missing_start: "No observation near the start of this period.",
   registration_unconfirmed: "The two observations may belong to different subnet registrations.",
   empty_or_absent_pool: "The pool was absent or empty at a sampled observation.",
@@ -23,6 +23,7 @@ const reasons: Record<string, string> = {
   generation_changed: "The pool reset during this period.",
   spot_unavailable: "A usable alpha spot price is missing.",
   usd_unavailable: "A recent TAO/USD reading with sufficient sources is missing.",
+  daily_marks_not_read: "Risk is measured when one subnet is compared.",
   insufficient_daily_marks: "Risk needs at least two daily returns and every daily price.",
 };
 

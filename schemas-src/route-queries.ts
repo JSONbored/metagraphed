@@ -63,6 +63,10 @@ import { lazySchemaMap } from "./lazy-schema-map.ts";
 // worth guessing now. The gate compares `properties`, so this does not affect
 // what 3/5 publishes either way.
 import { ALPHA_POOL_HISTORY_CAP } from "../src/alpha-pools-store.ts";
+import {
+  DEFAULT_RETURN_WINDOW,
+  RETURN_WINDOWS,
+} from "../src/delegation-returns.ts";
 import { CHANGE_LIMIT, CHANGE_MAX } from "../src/subnet-changes.ts";
 import { TIMELINE_KINDS } from "../src/subnet-timeline.ts";
 import { z } from "zod";
@@ -239,6 +243,7 @@ import { TOP_HOLDERS_SORTS } from "../src/top-holders.ts";
 import { NOMINATOR_LIMIT_DEFAULT } from "../src/validator-nominators.ts";
 import { VALIDATOR_ECONOMICS_SORTS } from "../src/validator-economics.ts";
 import {
+  accountKeySchema,
   blockBoundSchema,
   blockEventCursorSchema,
   observedAtBoundSchema,
@@ -2064,6 +2069,12 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         CHAIN_DEREGISTRATIONS_LIMIT_DEFAULT,
       ).optional(),
       format: formatSchema().optional(),
+    }),
+  "/api/v1/chain/delegation-returns": () =>
+    z.object({
+      netuid: netuidSchema().optional(),
+      hotkey: accountKeySchema("hotkey").optional(),
+      window: windowSchema(RETURN_WINDOWS, DEFAULT_RETURN_WINDOW).optional(),
     }),
   "/api/v1/chain/subnet-changes": () =>
     z.object({

@@ -2678,6 +2678,7 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // The owner links live in the same unstood state store.
   ["get_subnet_owner_links", HARNESS_SERVES_NO_ROWS],
   // The timeline reads the same unstood state store.
+  ["get_delegation_returns", HARNESS_SERVES_NO_ROWS],
   ["get_chain_subnet_changes", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_timeline", HARNESS_SERVES_NO_ROWS],
   // The insider score rests on the same unstood state store.

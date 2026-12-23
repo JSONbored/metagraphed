@@ -16,7 +16,10 @@
 
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
-import { readPoolPerformance } from "./alpha-pool-performance.ts";
+import {
+  readDelegationReturns,
+  readPoolPerformance,
+} from "./alpha-pool-performance.ts";
 import {
   ALPHA_POOL_HISTORY_CAP,
   ALPHA_POOL_HOLDER_CAP,
@@ -24,6 +27,7 @@ import {
   type AlphaPoolHistoryQuery,
   type AlphaPoolsStore,
 } from "../alpha-pools-store.ts";
+import type { DelegationQuery } from "../delegation-returns.ts";
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -278,5 +282,19 @@ export function createStateAlphaPoolsStore(
         })),
       };
     },
+
+    ...(market && {
+      async returns(query: DelegationQuery) {
+        if (query.netuid !== null) checkNetuid(query.netuid);
+        const hotkey = query.hotkey === null ? null : hotkeyHex(query.hotkey);
+        return {
+          hotkey,
+          epochs: await readDelegationReturns(state, market, {
+            ...query,
+            hotkey,
+          }),
+        };
+      },
+    }),
   });
 }

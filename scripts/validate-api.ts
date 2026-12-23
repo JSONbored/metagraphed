@@ -730,6 +730,16 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/chain/delegation-returns?netuid=7&window=30d",
+    (body) => {
+      assert.equal(body.data.netuid, 7);
+      assert.equal(body.data.window_days, 30);
+      assert.equal(Array.isArray(body.data.returns), true);
+      // No store is bound in this harness, so the count declines to null.
+      assert.equal(body.data.count, null);
+    },
+  ],
+  [
     "/api/v1/chain/subnet-changes?limit=5",
     (body) => {
       assert.equal(Array.isArray(body.data.entries), true);

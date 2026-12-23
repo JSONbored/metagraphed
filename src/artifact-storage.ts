@@ -119,6 +119,7 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // publishes a stale committed copy of a live route.
   /^subnets\/(?:\d+|\{netuid\})\/lifecycle\.json$/,
   // The network-wide counterpart, same table, same reasoning.
+  /^chain\/delegation-returns\.json$/,
   /^chain\/subnet-changes\.json$/,
   /^chain\/subnet-lifecycle\.json$/,
   // One subnet's alpha holder leaderboard (#9557), computed live from the D1
