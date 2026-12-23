@@ -84041,7 +84041,7 @@
         "description": "One change on one watched subnet.",
         "properties": {
           "account": {
-            "description": "The coldkey that moved stake, or the validator's hotkey.",
+            "description": "The account that moved stake, or the validator's hotkey.",
             "type": [
               "string",
               "null"
@@ -84084,7 +84084,7 @@
             "type": "array"
           },
           "counterparty": {
-            "description": "The coldkey that received transferred stake.",
+            "description": "The account that received transferred stake.",
             "type": [
               "string",
               "null"

@@ -20200,7 +20200,7 @@ export interface components {
         };
         /** @description One change on one watched subnet. */
         WatchChange: {
-            /** @description The coldkey that moved stake, or the validator's hotkey. */
+            /** @description The account that moved stake, or the validator's hotkey. */
             account: string | null;
             /** @description Signed: positive into the subnet's stake. */
             amount_tao: number | null;
@@ -20210,7 +20210,7 @@ export interface components {
             /** @description Percent change of a measured value; null from 0. */
             change_pct: number | null;
             changes: components["schemas"]["WatchChangeField"][];
-            /** @description The coldkey that received transferred stake. */
+            /** @description The account that received transferred stake. */
             counterparty: string | null;
             /**
              * @description exact: this block. first_observed: seen changed by this block. measured: the difference between two readings.

@@ -12698,7 +12698,7 @@ export type ValidatorTakeDistribution = {
 /** One change on one watched subnet. */
 export type WatchChange = {
   __typename?: 'WatchChange';
-  /** The coldkey that moved stake, or the validator's hotkey. */
+  /** The account that moved stake, or the validator's hotkey. */
   account?: Maybe<Scalars['String']['output']>;
   /** Signed: positive into the subnet's stake. */
   amount_tao?: Maybe<Scalars['Float']['output']>;
@@ -12708,7 +12708,7 @@ export type WatchChange = {
   /** Percent change of a measured value; null from 0. */
   change_pct?: Maybe<Scalars['Float']['output']>;
   changes: Array<WatchChangeField>;
-  /** The coldkey that received transferred stake. */
+  /** The account that received transferred stake. */
   counterparty?: Maybe<Scalars['String']['output']>;
   /** exact: this block. first_observed: seen changed by this block. measured: the difference between two readings. */
   evidence: Scalars['String']['output'];

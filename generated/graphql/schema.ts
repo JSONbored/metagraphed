@@ -2402,10 +2402,10 @@ type WatchChange {
   from_block: Int
   from_at: String
 
-  """The coldkey that moved stake, or the validator's hotkey."""
+  """The account that moved stake, or the validator's hotkey."""
   account: String
 
-  """The coldkey that received transferred stake."""
+  """The account that received transferred stake."""
   counterparty: String
 
   """Signed: positive into the subnet's stake."""
