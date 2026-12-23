@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { findOverflowViolations } from "./find-overflow-violations.ts";
 import { gotoThroughRestart } from "./server-restart.ts";
 
 const hotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
@@ -346,16 +347,15 @@ test.describe("pool history of a reused netuid", () => {
         const target = page.locator(
           anchor === "history" ? 'section[aria-label="Pool epoch history"]' : "#alpha-pools",
         );
-        const overflow = await target.evaluate((node) => {
+        await target.evaluate((node) => {
           node.scrollIntoView({ block: "start" });
           window.scrollBy(0, -140);
-          return node.scrollWidth - node.clientWidth;
         });
-        expect(overflow).toBeLessThanOrEqual(1);
         await page.screenshot({
           path: info.outputPath(`pool-${name}-${theme}-${width}.png`),
           animations: "disabled",
         });
+        expect(await page.evaluate(findOverflowViolations, width)).toEqual([]);
       }
     };
 
