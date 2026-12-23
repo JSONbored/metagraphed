@@ -84,7 +84,7 @@ test.describe("subnet activity", () => {
       await activity.getByRole("radio", { name: "Churn", exact: true }).press("ArrowRight");
       await expect(activity.getByRole("radio", { name: "Changes" })).toBeChecked();
       await expect(activity).toContainText("SubnetIdentitySet · event 178");
-      await expect(activity.locator('a[href="/subnets/19#timeline"]')).toBeVisible();
+      await expect(activity.locator('a[href="/subnets/19/registrations#timeline"]')).toBeVisible();
       await expect(activity.getByLabel("Date (UTC)")).toHaveCSS("color-scheme", theme);
       await capture("churn");
       await activity.getByRole("button", { name: "Older changes" }).click();
@@ -114,7 +114,7 @@ test.describe("subnet activity", () => {
       await expect(activity).toContainText("Example Network");
       await expect(activity.getByLabel("Subnet number")).toHaveValue("");
 
-      await gotoThroughRestart(page, "/subnets/19#timeline");
+      await gotoThroughRestart(page, "/subnets/19/registrations#timeline");
       await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
       await page.locator("#timeline").scrollIntoViewIfNeeded();
       await expect(page.locator("#timeline")).toContainText("Example Network");

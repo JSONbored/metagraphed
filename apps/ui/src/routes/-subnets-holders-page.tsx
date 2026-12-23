@@ -18,6 +18,8 @@ import {
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
+import { AlphaPoolsEvidence } from "@/components/metagraphed/subnet-detail/alpha-pools";
+import { BasketsEvidence } from "@/components/metagraphed/subnet-detail/baskets";
 import { OwnerInsidersEvidence } from "@/components/metagraphed/subnet-detail/owner-insiders";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
@@ -45,6 +47,8 @@ const SECTIONS = [
   { id: "holders", name: "Holders" },
   { id: "concentration", name: "Concentration" },
   { id: "drift", name: "Drift" },
+  { id: "alpha-pools", name: "Alpha pools" },
+  { id: "baskets", name: "Root baskets" },
   { id: "owner-insiders", name: "Owner & insiders" },
 ] as const;
 
@@ -415,6 +419,8 @@ export function SubnetHoldersPage() {
           }
           footnote={`voting weight Gini by UID, one reading a day · ${formatNumber(points.length)} days`}
         />
+        <AlphaPoolsEvidence netuid={netuid} />
+        <BasketsEvidence netuid={netuid} />
         <OwnerInsidersEvidence netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} holder API`} />
       </AnalyticsPage>

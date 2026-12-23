@@ -9,8 +9,6 @@ const DELAYED_READS = [
   "**/api/v1/subnets/19/surfaces*",
   "**/api/v1/subnets/19/uptime*",
   "**/api/v1/subnets/19/emission-split/history*",
-  "**/api/v1/subnets/19/registrations*",
-  "**/api/v1/subnets/19/deregistrations*",
   "**/api/v1/economics*",
   "**/api/v1/domains*",
 ];
@@ -18,7 +16,7 @@ const DELAYED_READS = [
 test.describe("Subnet detail secondary query states", () => {
   test("groups subnet work and preserves evidence links across navigation", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 900 });
-    await gotoThroughRestart(page, "/subnets/19#participation");
+    await gotoThroughRestart(page, "/subnets/19#activity");
     await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
 
     const navigation = page.getByRole("navigation", { name: "Sections", exact: true });
@@ -39,14 +37,11 @@ test.describe("Subnet detail secondary query states", () => {
       "emission-split",
       "peers",
       "validators",
-      "participation",
       "activity",
       "ownership",
-      "timeline",
       "surfaces",
     ]);
     await expect(page.locator("#pool")).toHaveCount(1);
-    await expect(page.locator("#baskets")).toHaveCount(1);
 
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
@@ -63,13 +58,20 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(page).toHaveURL(/#surfaces$/);
     await expect(page.locator("#surfaces-heading")).toBeInViewport();
     await page.goBack();
-    await expect(page).toHaveURL(/#participation$/);
+    await expect(page).toHaveURL(/#activity$/);
     await navigation.getByRole("link", { name: "Overview" }).click();
     await expect(page).toHaveURL(/#overview$/);
     await expect(page.locator("#overview h1")).toBeInViewport();
   });
 
   test("links overview evidence to the matching section of its topic page", async ({ page }) => {
+    // The fixtures hold no metagraph for this subnet, and that page needs one.
+    await page.route("**/api/v1/subnets/19/metagraph*", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: { ok: true, data: { netuid: 19, neuron_count: 1, neurons: [{ uid: 0 }] } },
+      }),
+    );
     await gotoThroughRestart(page, "/subnets/19#weight-similarity");
     await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
     for (const [id, topic] of [
@@ -78,6 +80,12 @@ test.describe("Subnet detail secondary query states", () => {
       ["mechanisms", "statistics"],
       ["gamma", "statistics"],
       ["owner-insiders", "holders"],
+      ["alpha-pools", "holders"],
+      ["baskets", "holders"],
+      ["participation", "registrations"],
+      ["timeline", "registrations"],
+      ["services", "metagraph"],
+      ["commitments", "metagraph"],
     ]) {
       const link = page.locator(`#${id} a`);
       const target = `/subnets/19/${topic}#${id}`;
@@ -191,7 +199,6 @@ test.describe("Subnet detail secondary query states", () => {
 
     await expect(page.locator("#surfaces .mg-rails-row--skeleton")).toHaveCount(8);
     await expect(page.locator("#activity .mg-rails-row--skeleton")).toHaveCount(10);
-    await expect(page.locator("#participation .mg-rails-row--skeleton")).toHaveCount(3);
     await expect(page.getByText("published surfaces · 90d probe uptime · registry")).toBeVisible();
     expect(prematureReads).toEqual([]);
   });
@@ -218,7 +225,6 @@ test.describe("Subnet detail secondary query states", () => {
 
     await expect(page.locator("#surfaces .mg-rails-row--skeleton")).toHaveCount(8);
     await expect(page.locator("#activity .mg-rails-row--skeleton")).toHaveCount(10);
-    await expect(page.locator("#participation .mg-rails-row--skeleton")).toHaveCount(3);
     await expect(page.locator("#peers .mg-rank-grid-row--skeleton")).toHaveCount(5);
     await expect(
       page.getByText("registry domain when available · otherwise neighboring emission rank"),
@@ -231,7 +237,6 @@ test.describe("Subnet detail secondary query states", () => {
     for (const [section, path] of [
       ["#surfaces", "/api/v1/subnets/19/surfaces"],
       ["#activity", "/api/v1/subnets/19/event-summary"],
-      ["#participation", "/api/v1/subnets/19/registrations"],
       ["#peers", "/api/v1/domains"],
     ] as const) {
       await page
@@ -247,7 +252,6 @@ test.describe("Subnet detail secondary query states", () => {
     const emissionLegend = page.getByRole("group", { name: "Emission by recipient class" });
     const validators = page.getByRole("group", { name: "Subnet 19 validators by stake" });
     const surfaces = page.getByRole("group", { name: "Subnet 19 surface uptime over 90 days" });
-    const churn = page.getByRole("group", { name: "Subnet 19 slot movement over 30 days" });
     const peers = page.getByRole("group", { name: "Loading subnet peer comparison" });
     const comparable = page.getByRole("group", { name: "Loading comparable subnets" });
 
@@ -258,7 +262,6 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(emissionLegend).toHaveAttribute("aria-busy", "true");
     await expect(validators).toHaveAttribute("aria-busy", "true");
     await expect(surfaces).toHaveAttribute("aria-busy", "true");
-    await expect(churn).toHaveAttribute("aria-busy", "true");
     await expect(peers).toHaveAttribute("aria-busy", "true");
     await expect(comparable).toHaveAttribute("aria-busy", "true");
     await expect(activity.locator(".mg-rails-row--skeleton")).toHaveCount(10);
@@ -267,7 +270,6 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(emissionLegend.locator(".mg-rank-grid-row--skeleton")).toHaveCount(4);
     await expect(validators.locator(".mg-rails-row--skeleton")).toHaveCount(10);
     await expect(surfaces.locator(".mg-rails-row--skeleton")).toHaveCount(8);
-    await expect(churn.locator(".mg-rails-row--skeleton")).toHaveCount(3);
     await expect(peers.locator(".mg-rank-grid-row--skeleton")).toHaveCount(5);
     await expect(comparable.locator("li[aria-hidden='true']")).toHaveCount(4);
     await expect(page.getByText("Loading 30d event activity · chain-direct")).toBeVisible();
@@ -277,7 +279,6 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(page.getByText("Loading 30d emission recipients · chain-direct")).toBeVisible();
     await expect(page.getByText("Loading validator records · chain-direct")).toBeVisible();
     await expect(page.getByText("Loading surfaces and 90d uptime · registry")).toBeVisible();
-    await expect(page.getByText("Loading 30d registration activity · chain-direct")).toBeVisible();
     await expect(page.getByText("loading subnet peer context", { exact: true })).toBeVisible();
     await expect(page.getByText(/0 events across 0 kinds/)).toHaveCount(0);
     await expect(page.getByText(/0 with a permit/)).toHaveCount(0);
@@ -302,7 +303,6 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(emissionLegend).not.toHaveAttribute("aria-busy", "true");
     await expect(validators).not.toHaveAttribute("aria-busy", "true");
     await expect(surfaces).not.toHaveAttribute("aria-busy", "true");
-    await expect(churn).not.toHaveAttribute("aria-busy", "true");
     await expect(peers).toHaveCount(0);
     await expect(comparable).toHaveCount(0);
     await expect(page.locator("#peers .mg-rank-grid")).not.toHaveAttribute("aria-busy", "true");
@@ -431,18 +431,13 @@ test.describe("Subnet detail secondary query states", () => {
     expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
   });
 
-  test("keeps independent surface, participation, and momentum failures distinguishable", async ({
-    page,
-  }) => {
+  test("keeps independent surface and momentum failures distinguishable", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
 
     let failReads = true;
     const failedRecords = [
       "**/api/v1/subnets/19/surfaces*",
       "**/api/v1/subnets/19/uptime*",
-      "**/api/v1/subnets/19/cost-to-participate*",
-      "**/api/v1/subnets/19/registrations*",
-      "**/api/v1/subnets/19/deregistrations*",
       "**/api/v1/subnets/19/ohlc*",
       "**/api/v1/subnets/19/history*",
     ];
@@ -473,39 +468,58 @@ test.describe("Subnet detail secondary query states", () => {
       .locator("#surfaces")
       .evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(page.locator("#surfaces").getByRole("alert")).toBeVisible();
-    await page
-      .locator("#participation")
-      .evaluate((element) => element.scrollIntoView({ block: "center" }));
 
     const surfaceError = page.locator("#surfaces").getByRole("alert");
-    const participationErrors = page.locator("#participation").getByRole("alert");
     const priceError = page.locator("#momentum").getByRole("alert").first();
     const historyError = page.locator("#momentum").getByRole("alert").last();
     await expect(surfaceError).toContainText("Couldn't load published subnet surfaces");
-    await expect(participationErrors).toHaveCount(2);
-    await expect(participationErrors.first()).toContainText(
-      "Couldn't load subnet participation floors",
-    );
-    await expect(participationErrors.last()).toContainText(
-      "Couldn't load 30-day registration activity",
-    );
     await expect(priceError).toContainText("Couldn't load 30d alpha price history");
     await expect(historyError).toContainText("Couldn't load 30d subnet stake and emission history");
 
     failReads = false;
-    await participationErrors.first().getByRole("button", { name: "Retry", exact: true }).click();
-    await expect(
-      page
-        .locator("#participation")
-        .getByRole("alert")
-        .filter({ hasText: "Couldn't load subnet participation floors" }),
-    ).toHaveCount(0);
-    await expect(page.locator("#participation .mg-facts")).toBeVisible();
+    await surfaceError.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(surfaceError).toHaveCount(0);
 
     const dimensions = await page.evaluate(() => ({
       document: document.documentElement.scrollWidth,
       viewport: window.innerWidth,
     }));
     expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+  });
+
+  test("states participation once beside the registration costs and retries it alone", async ({
+    page,
+  }) => {
+    let fail = true;
+    await page.route("**/api/v1/subnets/19/cost-to-participate*", async (route) => {
+      if (!fail) {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: false,
+          error: { code: "fixture_failure", message: "Subnet record fixture failed" },
+        }),
+      });
+    });
+    await gotoThroughRestart(page, "/subnets/19/registrations");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    const section = page.locator("#participation");
+    await section.scrollIntoViewIfNeeded();
+    const error = section.getByRole("alert");
+    await expect(error).toContainText("Couldn't load subnet participation floors");
+
+    fail = false;
+    await error.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(error).toHaveCount(0);
+    await expect(section.locator(".mg-fact dt")).toHaveText([
+      /Permit floor/,
+      /Earning floor/,
+      /Slots/,
+      /Miners earning nothing/,
+    ]);
   });
 });

@@ -80,6 +80,7 @@ const MUST_BE_200 = [
   "/apis/endpoints",
   "/apis/schemas",
   "/chain",
+  "/chain/economics",
   "/chain/blocks",
   "/chain/extrinsics",
   "/chain/events",

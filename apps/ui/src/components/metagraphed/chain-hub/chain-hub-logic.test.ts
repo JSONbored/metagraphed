@@ -705,10 +705,10 @@ describe("chain economics", () => {
         .flat()
         .map((f) => [f.label, f.value]),
     );
-    expect(facts["Issued"]).toBe("11.70Mτ");
+    // The supply section on the same page states issuance and block emission.
+    expect(facts).not.toHaveProperty("Issued");
+    expect(facts).not.toHaveProperty("Block emission");
     expect(facts["Staked"]).toBe("—");
-    // Derived from the issuance, never the stale BlockEmission item.
-    expect(facts["Block emission"]).toBe("0.5000τ");
     expect(facts["TAO weight"]).toBe("100.00%");
     expect(facts["Moving alpha"]).toBe("50.00%");
     expect(facts["Root basket NAV"]).toBe("—");

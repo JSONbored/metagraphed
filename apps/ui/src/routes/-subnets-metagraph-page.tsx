@@ -21,6 +21,8 @@ import {
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { RouterLink } from "@/components/metagraphed/router-link";
+import { CommitmentsEvidence } from "@/components/metagraphed/subnet-detail/commitments";
+import { ServicesEvidence } from "@/components/metagraphed/subnet-detail/services";
 import { EmptyState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
 import {
@@ -44,6 +46,8 @@ const SECTIONS = [
   { id: "neurons", name: "Neurons" },
   { id: "incentive", name: "Incentive" },
   { id: "owners", name: "Owners" },
+  { id: "services", name: "Services" },
+  { id: "commitments", name: "Commitments" },
 ] as const;
 
 function ApiSources({ paths }: { paths: string[] }) {
@@ -427,6 +431,8 @@ export function SubnetMetagraphPage() {
           }
           footnote={`${formatNumber(summary.coldkeys)} distinct coldkeys over ${formatNumber(summary.uids)} UIDs`}
         />
+        <ServicesEvidence netuid={netuid} />
+        <CommitmentsEvidence netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} metagraph API`} />
       </AnalyticsPage>
     </AppShell>
