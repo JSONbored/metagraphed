@@ -2373,7 +2373,7 @@ export interface paths {
         };
         /**
          * List every subnet's insider score
-         * @description List every subnet's insider score, the highest first. Every subnet's insider score on the newest UTC day the insider daily lane wrote, under method insider-v1, the highest score first. Each day's stored signal values are scored on read under the current method, so the ranking follows the published weights. rank counts the scored subnets only: a subnet whose score is withheld (under 70% of the method's weight measured) has rank null and sorts last. subnet_count is how many subnets the day holds and scored_count how many have a score; the lane writes a day only when it read at least 100 subnets. The score measures how much of a subnet's control, pay and exits its owner-linked set holds, never intent. Mainnet only.
+         * @description List every subnet's insider score, the highest first. Every subnet's insider score on the newest UTC day the insider daily lane wrote, under method insider-v2, the highest score first. Each day's stored signal values are scored on read under the current method, so the ranking follows the published weights. rank counts the scored subnets only: a subnet whose score is withheld (under 70% of the method's weight measured) has rank null and sorts last. subnet_count is how many subnets the day holds and scored_count how many have a score; the lane writes a day only when it read at least 100 subnets. The score measures how much of a subnet's control, pay and exits its owner-linked set holds, never intent. Mainnet only.
          */
         get: operations["chainInsiderScores"];
         put?: never;
@@ -5657,7 +5657,7 @@ export interface paths {
         };
         /**
          * Fetch a subnet's insider score and the factors behind it
-         * @description Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set holds, not intent. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.
+         * @description Fetch a subnet's insider score under method insider-v2: the measured insider signals weighted into one number from 0 to 100 -- control 27 (C1 11, C2 9, C3 7), self-dealing 40 (D1 11, D2 6, D3 5, D4 8, D6 10), exit 21 (E1 15, E2 6), levers 8 (G2 2, G3 2, G4 4) and ownership 4 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set or one group of accounts holds, not intent. `notices` states, whatever the band, when one miner account or one group sharing a first funder holds 90% or more of the miner incentive. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.
          */
         get: operations["subnetInsiderScore"];
         put?: never;
@@ -5677,7 +5677,7 @@ export interface paths {
         };
         /**
          * Fetch a subnet's insider score by day
-         * @description Fetch a subnet's insider score by day. A subnet's insider score by UTC day under method insider-v1. A daily lane stores each subnet's measured insider signal values -- the same reads /subnets/{netuid}/insider-signals serves -- never a score; each day is scored on read under the current method, so a change to the weights or anchors reaches the whole series. Each point carries the day's score, band, the share of the method's weight measured, whether the subnet was under 60 days old, and every signal's value by id, so the score can be recomputed or reweighted. observed_block is the newest epoch the day's signals were read at; repeats_previous_observation marks a day carrying the previous day's block, and distinct_observations counts the distinct blocks, the denominator for any claim that the score moved. ?window= is 30d, 90d (default), 180d or 365d; oldest_day and newest_day are the depth found, not the window asked for. An empty series is a measurement, not an error; a read that cannot be made returns degraded. Mainnet only: the daily table carries no network dimension.
+         * @description Fetch a subnet's insider score by day. A subnet's insider score by UTC day under method insider-v2. A daily lane stores each subnet's measured insider signal values -- the same reads /subnets/{netuid}/insider-signals serves -- never a score; each day is scored on read under the current method, so a change to the weights or anchors reaches the whole series. Each point carries the day's score, band, the share of the method's weight measured, whether the subnet was under 60 days old, and every signal's value by id, so the score can be recomputed or reweighted. observed_block is the newest epoch the day's signals were read at; repeats_previous_observation marks a day carrying the previous day's block, and distinct_observations counts the distinct blocks, the denominator for any claim that the score moved. ?window= is 30d, 90d (default), 180d or 365d; oldest_day and newest_day are the depth found, not the window asked for. An empty series is a measurement, not an error; a read that cannot be made returns degraded. Mainnet only: the daily table carries no network dimension.
          */
         get: operations["subnetInsiderScoreHistory"];
         put?: never;
@@ -5697,7 +5697,7 @@ export interface paths {
         };
         /**
          * Fetch measured shares of a subnet held by its owner-linked set
-         * @description Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. E1 the owner-linked net alpha unstaked over 7 days beyond what its UIDs earned, as a share of its holdings, E2 lock events over 30 days (a lock starting to decay, locked alpha shrinking by a tenth), E3 TAO sent outside the set over 30 days (shown only), E4 owner-linked admin calls within a day of an owner-linked unstake (shown only), G1 owner-linked registration, burn, immunity, UID-limit or commit-reveal calls within 7 days after an owner-linked registration, G2 the owner's cut plus the set's take of the validator and miner parts, G3 dividends kept by burn UIDs, and O1 owner-key changes and coldkey-swap events naming the owner account in 90 days. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.
+         * @description Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), D4 the largest group of miners sharing a first funder, by incentive, D5 the miner incentive of UIDs first paid within two epochs of registering (30 days, shown only: normal where a subnet pays for service, and the chain does not say which a subnet is), and D6 the share of miner incentive held by one group of accounts sharing a first funder that registered within a day after the owner made entry cheaper or easier (90 days). E1 the owner-linked net alpha unstaked over 7 days beyond what its UIDs earned, as a share of its holdings, E2 lock events over 30 days (a lock starting to decay, locked alpha shrinking by a tenth), E3 TAO sent outside the set over 30 days (shown only), E5 the owner's admin calls, direct or through its proxy or multisig, within a day of an owner-linked unstake (shown only), G2 the owner's cut plus the set's take of the validator and miner parts, G3 dividends kept by burn UIDs, G4 the owner's registration, burn, immunity, UID-limit or commit-reveal calls within 7 days after an owner-linked registration, and O1 owner-key changes and coldkey-swap events naming the owner account in 90 days. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.
          */
         get: operations["subnetInsiderSignals"];
         put?: never;
@@ -10042,6 +10042,8 @@ export interface components {
             /** @description The share of the method's weight measured. */
             coverage: number;
             netuid: number;
+            /** @description Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
+            notices: string[];
             observed_block: number;
             /** @description Position among the scored subnets, 1 the highest; null when the score is withheld. */
             rank: number | null;
@@ -10056,7 +10058,7 @@ export interface components {
             day: string | null;
             degraded?: components["schemas"]["UnavailableDegraded"];
             /** @constant */
-            method: "insider-v1";
+            method: "insider-v2";
             schema_version: number;
             /** @description Subnets whose score is not withheld; null on a decline. */
             scored_count: number | null;
@@ -13171,6 +13173,8 @@ export interface components {
         };
         /** @description One scored signal of the method. */
         InsiderScoreFactor: {
+            /** @description The measured facts behind the value in one sentence, where the signal states them; else null. */
+            detail: string | null;
             group: ("control" | "self-dealing" | "exit" | "levers" | "ownership") | null;
             /** @description The anchor at or above which the factor scores 1. */
             high: number;
@@ -13192,6 +13196,8 @@ export interface components {
             /** @description The share of the method's weight measured that day. */
             coverage: number;
             day: string;
+            /** @description Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
+            notices: string[];
             /** @description The newest epoch the day's signals were read at. */
             observed_block: number;
             /** @description True when the day carries the previous day's block: not an independent reading, so an unchanged score may simply not have been re-measured. */
@@ -13212,9 +13218,11 @@ export interface components {
             basis: string;
             /** @description The newest epoch's figure when the value is a window's; else null. */
             current: number | null;
+            /** @description The measured facts behind the value in one sentence, where the signal states them; else null. */
+            detail: string | null;
             /** @description True for a signal the method shows but never scores. */
             display_only: boolean;
-            /** @description The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20. */
+            /** @description The accounts behind the value at the newest epoch, the largest part first; at most 20. Owner-linked, except for D4, D5 and D6, whose accounts need no link to the owner. */
             evidence: components["schemas"]["InsiderSignalEvidence"][];
             /** @description Supporting measurements, each with its unit. */
             figures: components["schemas"]["InsiderSignalFigure"][];
@@ -13232,7 +13240,7 @@ export interface components {
             /** @description The days the value is read over; null for a current reading. */
             window_days: number | null;
         };
-        /** @description One owner-linked account behind a signal's value. */
+        /** @description One account behind a signal's value. */
         InsiderSignalEvidence: {
             coldkey: string;
             hotkey: string | null;
@@ -13244,7 +13252,7 @@ export interface components {
         InsiderSignalFigure: {
             key: string;
             /** @enum {string} */
-            unit: "share" | "alpha" | "tao" | "count";
+            unit: "share" | "alpha" | "tao" | "count" | "block";
             /** @description Signed where it is a net figure; null when unmeasured. */
             value: number | null;
         };
@@ -16867,7 +16875,7 @@ export interface components {
             updated_at?: string | null;
             website_url?: string | null;
         };
-        /** @description A subnet's insider score under method insider-v1, with every factor behind it. */
+        /** @description A subnet's insider score under method insider-v2, with every factor behind it. */
         SubnetInsiderScoreArtifact: {
             /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
             band: ("low" | "moderate" | "elevated" | "high") | null;
@@ -16877,8 +16885,10 @@ export interface components {
             coverage: number | null;
             factors: components["schemas"]["InsiderScoreFactor"][];
             /** @constant */
-            method: "insider-v1";
+            method: "insider-v2";
             netuid: number;
+            /** @description Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
+            notices: string[];
             observed_block: number | null;
             schema_version: number;
             /** @description The weight-averaged points of the measured factors times 100; null when withheld. */
@@ -16896,7 +16906,7 @@ export interface components {
             /** @description Distinct observed blocks among the points: the denominator for any claim that the score moved. */
             distinct_observations: number | null;
             /** @constant */
-            method: "insider-v1";
+            method: "insider-v2";
             netuid: number;
             newest_day: string | null;
             oldest_day: string | null;
@@ -36225,6 +36235,7 @@ export interface operations {
                      *           "reason": "catalog_changed"
                      *         },
                      *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
                      *         "generated_at": "2026-06-01T00:00:00.000Z",
                      *         "observed_through": "2026-06-01T00:00:00.000Z",
                      *         "pagination": {
@@ -38119,7 +38130,7 @@ export interface operations {
                      *         "degraded": {
                      *           "reason": "unavailable"
                      *         },
-                     *         "method": "insider-v1",
+                     *         "method": "insider-v2",
                      *         "schema_version": 1,
                      *         "scored_count": 1,
                      *         "subnet_count": 1,
@@ -38128,6 +38139,9 @@ export interface operations {
                      *             "band": "low",
                      *             "coverage": 0.5,
                      *             "netuid": 7,
+                     *             "notices": [
+                     *               "example"
+                     *             ],
                      *             "observed_block": 5000000,
                      *             "rank": 1,
                      *             "score": 100,
@@ -59433,6 +59447,7 @@ export interface operations {
                      *         "coverage": 0.5,
                      *         "factors": [
                      *           {
+                     *             "detail": "example",
                      *             "group": "control",
                      *             "high": 0.5,
                      *             "id": "C1",
@@ -59443,8 +59458,11 @@ export interface operations {
                      *             "weight": 0.5
                      *           }
                      *         ],
-                     *         "method": "insider-v1",
+                     *         "method": "insider-v2",
                      *         "netuid": 7,
+                     *         "notices": [
+                     *           "example"
+                     *         ],
                      *         "observed_block": 5000000,
                      *         "schema_version": 1,
                      *         "score": 100,
@@ -59566,7 +59584,7 @@ export interface operations {
                      *       "data": {
                      *         "captured_from": "2026-06-01",
                      *         "distinct_observations": 1,
-                     *         "method": "insider-v1",
+                     *         "method": "insider-v2",
                      *         "netuid": 7,
                      *         "newest_day": "2026-06-01",
                      *         "oldest_day": "2026-06-01",
@@ -59577,6 +59595,9 @@ export interface operations {
                      *             "captured_at": "2026-06-01T00:00:00.000Z",
                      *             "coverage": 0.5,
                      *             "day": "2026-06-01",
+                     *             "notices": [
+                     *               "example"
+                     *             ],
                      *             "observed_block": 5000000,
                      *             "repeats_previous_observation": false,
                      *             "score": 100,
@@ -59722,6 +59743,7 @@ export interface operations {
                      *           {
                      *             "basis": "example",
                      *             "current": 0.5,
+                     *             "detail": "example",
                      *             "display_only": false,
                      *             "evidence": [
                      *               {
