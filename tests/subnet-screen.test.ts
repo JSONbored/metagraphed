@@ -680,6 +680,9 @@ describe("the reads behind the screen", () => {
         "0074_market.sql",
         "0078_market_economics.sql",
         "0089_state_param_scopes.sql",
+        "0122_metagraph_day_passes.sql",
+        "0145_state_history.sql",
+        "0146_state_history_metagraph.sql",
       ])
         await db.exec(
           readFileSync(
@@ -807,8 +810,22 @@ describe("the reads behind the screen", () => {
       assert.equal(month.flow, null);
       assert.deepEqual(month.flows, []);
 
+      // A start in history that is not whole yet, or without its permits, is
+      // no start. It is never a day with no validators.
+      const days = async () => {
+        clock += 60_000;
+        return (await store.read(1))!.concentration.map((row) => row.days_ago);
+      };
+      assert.deepEqual((await days()).sort(), [0, 1]);
+      await db.exec(`INSERT INTO history_floors (family, floor, floor_time, complete_from)
+        VALUES ('metagraph', 30000, '2026-10-05 00:00Z', 30000)`);
+      assert.deepEqual(await days(), [0]);
+      await db.exec(`DELETE FROM history_floors;
+        UPDATE metagraph_epochs SET validator_permit = NULL WHERE block_number = 22800`);
+      assert.deepEqual(await days(), [0]);
+
       await db.exec("DELETE FROM pool_samples");
-      clock = 200_000;
+      clock = 400_000;
       assert.equal(await store.read(1), null);
       down = true;
       const after = asked;
