@@ -193,7 +193,7 @@ function overlayList(data: Row, chain: Chain | null): Row {
   let known = chain !== null;
   const blocks = rows.flatMap((row) => whole(row.block) ?? []);
   const builtAt = blocks.length > 0 ? Math.max(...blocks) : null;
-  const next = rows.map((row) => {
+  const next = rows.map((row): Row => {
     const netuid = Number(row.netuid);
     listed.add(netuid);
     const { status } = standing(chain, netuid, builtOf(row, builtAt))!;
