@@ -93,8 +93,10 @@ test("the data tier dispatches a chunk to its family's writer", async () => {
   assert.equal((await worker.fetch(post(), failing, ctx)).status, 503);
 });
 
-test("the api leaves a chunk's rate limit to the data tier, which holds its token", async () => {
+test("the api takes one per-client total before a chunk is read or forwarded", async () => {
   const seen: string[] = [];
+  const spent: unknown[] = [];
+  let allow = true;
   const env = {
     DATA_API: {
       async fetch(request: Request) {
@@ -110,21 +112,54 @@ test("the api leaves a chunk's rate limit to the data tier, which holds its toke
     },
     INTERNAL_SYNC_RATE_LIMITER: {
       limit: async () => {
-        throw new Error("the api takes no state-sync limit");
+        throw new Error("the data tier takes the live bucket");
+      },
+    },
+    STATE_SYNC_RATE_LIMITER: {
+      limit: async (options: object) => {
+        spent.push(options);
+        return { success: allow };
       },
     },
   } as unknown as Env;
-  const refused = await handleRequest(post(), env, {});
+  const numbers = (response: Response) => [
+    response.status,
+    response.headers.get("retry-after"),
+    response.headers.get("x-ratelimit-limit"),
+  ];
   assert.deepEqual(
-    [
-      refused.status,
-      refused.headers.get("retry-after"),
-      refused.headers.get("x-ratelimit-limit"),
-    ],
+    numbers(await handleRequest(post(), env, {})),
     [429, "2", "300"],
-    "the data tier's refusal keeps its numbers",
+    "the data tier's own refusal keeps its numbers",
   );
   assert.deepEqual(seen, ["POST /api/v1/internal/state-sync/takes"]);
+  // Past the total, whatever the body claims and whoever sent it, nothing is
+  // forwarded and the body is never read.
+  allow = false;
+  for (const body of [
+    BODY,
+    JSON.stringify({ family: "takes", historical: true }),
+  ]) {
+    const request = post(body);
+    assert.deepEqual(numbers(await handleRequest(request, env, {})), [
+      429,
+      "60",
+      "900",
+    ]);
+    assert.equal(request.bodyUsed, false);
+  }
+  assert.equal(
+    (await handleRequest(new Request(ROUTE, { method: "POST" }), env, {}))
+      .status,
+    429,
+    "an unauthenticated flood stops here",
+  );
+  assert.equal(seen.length, 1);
+  assert.deepEqual(
+    new Set(spent.map((options) => JSON.stringify(options))),
+    new Set(['{"key":"state-sync-total:anonymous"}']),
+  );
+  allow = true;
   assert.equal((await handleRequest(new Request(ROUTE), env, {})).status, 405);
   assert.equal((await handleRequest(post(), {} as Env, {})).status, 503);
 });

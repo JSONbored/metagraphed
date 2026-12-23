@@ -14,7 +14,9 @@
 //     never is.
 //
 // The mark is in the body, which is read only after the token matched: an
-// unverified post always spends the live bucket. Each bound is a setting of
+// unverified post always spends the live bucket. Every request spends one
+// per-client total before that (STATE_SYNC_RATE_LIMITER), so naming both kinds
+// adds nothing past it. Each bound is a setting of
 // the data role, with the default beside it here.
 
 import type { StateSyncStore } from "./state-sync-store.ts";
@@ -25,10 +27,20 @@ export const STATE_SYNC_BUCKET = "internal-sync";
 /** INTERNAL_SYNC_RATE_LIMITER's native policy. */
 export const STATE_SYNC_RATE_LIMIT = { limit: 300, windowSeconds: 60 };
 export const STATE_HISTORY_BUCKET = "state-history";
-/** STATE_HISTORY_RATE_LIMITER's native policy, the most a deployment may set.
- * A stored policy never changes, so a lower setting costs each post more of
- * it instead. */
+/** STATE_HISTORY_RATE_LIMITER's native policy, in units. A stored policy never
+ * changes, so the setting decides how many units each post costs. */
 export const STATE_HISTORY_RATE_CEILING = { limit: 6000, windowSeconds: 60 };
+/** The most history posts a minute a deployment may set. */
+export const STATE_HISTORY_MAX_POSTS_PER_MINUTE = 600;
+export const STATE_SYNC_TOTAL_BUCKET = "state-sync-total";
+/** STATE_SYNC_RATE_LIMITER's native policy: every request one client makes to
+ * the route, whatever it says it is, taken by the api before the body is
+ * read. The live bucket and the most history may be set to both fit in it, so
+ * neither can use up the other's share. */
+export const STATE_SYNC_TOTAL_RATE_LIMIT = {
+  limit: STATE_SYNC_RATE_LIMIT.limit + STATE_HISTORY_MAX_POSTS_PER_MINUTE,
+  windowSeconds: 60,
+};
 /** The seconds a history post over that rate waits before it is resent: the
  * window rolls by the second, so room returns well before it has passed. */
 export const STATE_HISTORY_RATE_RETRY_SECONDS = 5;
@@ -83,7 +95,7 @@ export function stateHistoryLimits(env: StateHistoryEnv): StateHistoryLimits {
     env,
     "STATE_HISTORY_POSTS_PER_MINUTE",
     300,
-    STATE_HISTORY_RATE_CEILING.limit,
+    STATE_HISTORY_MAX_POSTS_PER_MINUTE,
   );
   const postCost = Math.ceil(STATE_HISTORY_RATE_CEILING.limit / posts);
   return {

@@ -1047,6 +1047,10 @@ import {
 
 import { coalescedReadMemo } from "../src/coalesced-read-memo.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
+import {
+  STATE_SYNC_TOTAL_BUCKET,
+  STATE_SYNC_TOTAL_RATE_LIMIT,
+} from "../src/state-history.ts";
 import { withAlphaUsdEconomics } from "../src/alpha-usd-overlay.ts";
 import { readTaoUsdCurrentKv } from "./tao-usd-current.ts";
 import { runSafeModeWatchdog } from "../src/safe-mode-watchdog.ts";
@@ -4834,9 +4838,11 @@ async function internalSyncRateLimited(
   request: Request,
   env: Env,
   bucket = "internal-sync",
+  limiter = env.INTERNAL_SYNC_RATE_LIMITER,
+  policy = INTERNAL_SYNC_RATE_LIMIT,
 ) {
-  if (!env.INTERNAL_SYNC_RATE_LIMITER?.limit) return null;
-  const { success } = await env.INTERNAL_SYNC_RATE_LIMITER.limit({
+  if (!limiter?.limit) return null;
+  const { success } = await limiter.limit({
     key: `${bucket}:${resolveClientIp(request)}`,
   });
   if (success) return null;
@@ -4846,9 +4852,9 @@ async function internalSyncRateLimited(
     429,
     {},
     {
-      "retry-after": String(INTERNAL_SYNC_RATE_LIMIT.windowSeconds),
-      "x-ratelimit-limit": String(INTERNAL_SYNC_RATE_LIMIT.limit),
-      "x-ratelimit-policy": `${INTERNAL_SYNC_RATE_LIMIT.limit};w=${INTERNAL_SYNC_RATE_LIMIT.windowSeconds}`,
+      "retry-after": String(policy.windowSeconds),
+      "x-ratelimit-limit": String(policy.limit),
+      "x-ratelimit-policy": `${policy.limit};w=${policy.windowSeconds}`,
       "x-ratelimit-remaining": "0",
     },
   );
@@ -6410,15 +6416,23 @@ async function dispatchRequest(
       method: request.method === "GET" ? "GET" : "POST",
     });
   }
-  // State passes share the snapshot route's token. The data role takes their
-  // rate limit after that token, because only an authenticated body says
-  // whether a post is history, which has a bucket of its own
-  // (src/state-history.ts). Only the subnets family exposes a read, its next
-  // covered change blocks.
+  // State passes share the snapshot route's token. Every request spends one
+  // per-client total here, before its body is read or forwarded; the data
+  // role then takes the live or the history bucket after the token, because
+  // only an authenticated body says which it is (src/state-history.ts). Only
+  // the subnets family exposes a read, its next covered change blocks.
   if (url.pathname.startsWith("/api/v1/internal/state-sync/")) {
     const plan =
       request.method === "GET" &&
       url.pathname === "/api/v1/internal/state-sync/subnets";
+    const limited = await internalSyncRateLimited(
+      request,
+      env,
+      STATE_SYNC_TOTAL_BUCKET,
+      env.STATE_SYNC_RATE_LIMITER,
+      STATE_SYNC_TOTAL_RATE_LIMIT,
+    );
+    if (limited) return limited;
     return proxyToDataApi(request, env, {
       method: plan ? "GET" : "POST",
       preserveResponse: plan,

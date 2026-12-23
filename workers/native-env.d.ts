@@ -239,7 +239,7 @@ interface RuntimeSecretEnv {
   /** What bounds history posts to the state-sync route (src/state-history.ts):
    * the database size, in bytes, past which they are refused (800 GB when
    * unset), the writes a process runs at once (2) and the posts a client may
-   * send a minute (300, at most 6000). */
+   * send a minute (300, at most 600). */
   STATE_HISTORY_MAX_DATABASE_BYTES?: string;
   STATE_HISTORY_MAX_WRITERS?: string;
   STATE_HISTORY_POSTS_PER_MINUTE?: string;
@@ -437,6 +437,7 @@ interface NativeRateLimiterEnv {
   STATE_QUERY_RATE_LIMITER_COMMUNITY: RateLimit;
   STATE_QUERY_RATE_LIMITER_KEYED: RateLimit;
   STATE_QUERY_RATE_LIMITER_PAID: RateLimit;
+  STATE_SYNC_RATE_LIMITER: RateLimit;
   WALLET_AUTH_RATE_LIMITER: RateLimit;
   WEBHOOK_SUBSCRIPTION_RATE_LIMITER: RateLimit;
   WEBHOOK_SUBSCRIPTION_RATE_LIMITER_COMMUNITY: RateLimit;

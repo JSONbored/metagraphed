@@ -79,16 +79,16 @@ describe("history's bounds", () => {
       stateHistoryLimits({
         STATE_HISTORY_MAX_DATABASE_BYTES: "5",
         STATE_HISTORY_MAX_WRITERS: "4",
-        STATE_HISTORY_POSTS_PER_MINUTE: "700",
+        STATE_HISTORY_POSTS_PER_MINUTE: "350",
       }),
-      // 700 does not divide the ceiling, so the rate rounds down, never up.
-      { maxBytes: 5, maxWriters: 4, postCost: 9, postsPerMinute: 666 },
+      // 350 does not divide the ceiling, so the rate rounds down, never up.
+      { maxBytes: 5, maxWriters: 4, postCost: 18, postsPerMinute: 333 },
     );
     for (const [name, value] of [
       ["STATE_HISTORY_MAX_DATABASE_BYTES", "800GB"],
       ["STATE_HISTORY_MAX_WRITERS", "33"],
       ["STATE_HISTORY_MAX_WRITERS", "0"],
-      ["STATE_HISTORY_POSTS_PER_MINUTE", "6001"],
+      ["STATE_HISTORY_POSTS_PER_MINUTE", "601"],
     ])
       assert.throws(
         () => stateHistoryLimits({ [name]: value }),
