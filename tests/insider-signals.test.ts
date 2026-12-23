@@ -881,12 +881,23 @@ describe("createStateInsiderSignalsStore", () => {
         () => [
           {
             key: MINER_A,
-            funder: FUNDER,
+            account: "11",
+            sender: "21",
             first_block: "40",
-            recipients: "2",
+            tied: false,
           },
-          { key: OWNER, funder: null, first_block: null, recipients: null },
+          {
+            key: OWNER,
+            account: null,
+            sender: null,
+            first_block: null,
+            tied: null,
+          },
         ],
+      ],
+      [
+        /AS d\(sender\)/,
+        () => [{ sender: "21", funder: FUNDER, recipients: "2" }],
       ],
     ]);
     const read = await createStateInsiderSignalsStore(
@@ -975,11 +986,15 @@ describe("createStateInsiderSignalsStore", () => {
       JSON.parse(funders.values![0] as string).sort(),
       [MINER_A, OWNER].sort(),
     );
-    assert.equal(
-      funders.values![4],
+    const recipients = chain.calls.find((call) =>
+      /AS d\(sender\)/.test(call.text),
+    )!;
+    assert.deepEqual(recipients.values, [
+      ["21"],
+      "finney",
       Math.floor((HEAD - FUNDING_WINDOW_BLOCKS) / 1000),
-    );
-    assert.match(funders.text, /y\.recipient <> y\.sender/);
+    ]);
+    assert.match(recipients.text, /y\.recipient <> y\.sender/);
   });
 
   test("without account-event coverage or weights those inputs are null", async () => {
