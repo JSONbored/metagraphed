@@ -257,12 +257,12 @@ test("the payload names every change it lists and how many it does not", async (
   assert.equal(payload.action_sentence, "22 changes on SN7, SN9");
   assert.equal("netuid" in payload, false);
   assert.equal(lines.length, 11);
+  assert.equal(lines[0], payload.action_sentence);
   assert.match(
-    lines[0]!,
-    /^SN7 liquidity changed · -20% · liquidity_tao 100 -> 80 · https:/,
+    lines[1]!,
+    /^SN7 liquidity changed · -20% · liquidity_tao `100` -> `80` · https:/,
   );
-  assert.match(lines[1]!, /^SN7 large stake movement · 500\.00 TAO · https:/);
-  assert.equal(lines.at(-1), "and 12 more");
+  assert.match(lines[2]!, /^SN7 large stake movement · 500\.00 TAO · https:/);
 
   const one = subnetChangePayload({
     ...all!,
@@ -282,6 +282,32 @@ test("the payload names every change it lists and how many it does not", async (
   });
   assert.equal(one.netuid, 7);
   assert.equal(one.action_sentence, "1 change on SN7");
-  assert.match((one.lines as string[])[0]!, /registered_at_block 9 -> none/);
-  assert.match((one.lines as string[])[1]!, /owner_coldkey none -> A/);
+  assert.match((one.lines as string[])[1]!, /registered_at_block `9` -> none/);
+  assert.match((one.lines as string[])[2]!, /owner_coldkey none -> `A`/);
+});
+
+test("a value set on chain stays inert text on one line", () => {
+  const change = {
+    netuid: 7,
+    kind: "rebranded",
+    amount_tao: null,
+    change_pct: null,
+    changes: [
+      {
+        field: "subnet_name",
+        before: "`@everyone`\n[claim](https://example.com)",
+        after: "x".repeat(200),
+      },
+    ],
+    source_url: "https://metagraph.sh/blocks/9",
+  };
+  const { lines } = subnetChangePayload({
+    trigger_id: "1",
+    change_count: 1,
+    changes: [change],
+  });
+  assert.equal(
+    (lines as string[])[1],
+    `SN7 rebranded · subnet_name \` @everyone [claim](https://example.com)\` -> \`${"x".repeat(59)}…\` · https://metagraph.sh/blocks/9`,
+  );
 });
