@@ -1023,6 +1023,7 @@ import {
 } from "./config.ts";
 import { evaluateUpgradeRadarScan } from "../src/upgrade-radar.ts";
 import { RUNTIME_METADATA_SYNC_PATH } from "../src/runtime-metadata-receiver.ts";
+import { CHAIN_BLOBS_SYNC_PATH } from "../src/chain-blobs-receiver.ts";
 import { evaluateFreshness, shouldReport } from "../src/freshness-watchdog.ts";
 import { answerNetworks, NETWORKS } from "../src/networks-answer.ts";
 import { sharedFeedLoad } from "../src/feed-source-memo.ts";
@@ -6455,6 +6456,17 @@ async function dispatchRequest(
       notBoundMessage: "The runtime metadata writer is not bound.",
       unreadableMessage:
         "The runtime metadata writer returned an unreadable response.",
+      method: request.method === "GET" ? "GET" : "POST",
+    });
+  }
+  // Call arguments too long for their row, the same way: a GET for the ones
+  // still missing, a POST for one (src/chain-blobs-sync.ts).
+  if (url.pathname === CHAIN_BLOBS_SYNC_PATH) {
+    return proxyToDataApi(request, env, {
+      code: "chain_blobs_sync_unavailable",
+      notBoundMessage: "The chain blob writer is not bound.",
+      unreadableMessage:
+        "The chain blob writer returned an unreadable response.",
       method: request.method === "GET" ? "GET" : "POST",
     });
   }

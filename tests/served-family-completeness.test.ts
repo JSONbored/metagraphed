@@ -923,6 +923,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-history.ts", symbol: "INSERT INTO block_roots" },
     ],
   },
+  // Call arguments too long for their row, posted by the producer.
+  "0152_chain_blobs.sql": {
+    tables: ["chain.blobs", "chain.blob_uses", "chain.blob_scans"],
+    anchors: [
+      { file: "src/chain-core-blobs.ts", symbol: "INSERT INTO blobs" },
+      { file: "src/chain-core-blobs.ts", symbol: "chain.blob_uses" },
+      { file: "src/chain-core-blobs.ts", symbol: "blob_scans" },
+    ],
+  },
   // Each runtime's metadata, posted by the producer, and its comparison with
   // the version before it, on the upgrade timeline.
   "0149_chain_runtime_metadata.sql": {

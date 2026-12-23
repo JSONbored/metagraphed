@@ -159,6 +159,8 @@ describe("data-api's bundle boundary", () => {
     "src/runtime-metadata.ts",
     "src/runtime-metadata-sync.ts",
     "src/chain-core-runtime-metadata.ts",
+    "src/chain-blobs-sync.ts",
+    "src/chain-core-blobs.ts",
     "schemas-src/routes/runtime-versions.ts",
   ]) {
     test(`does not bundle ${forbidden}`, () => {
@@ -672,11 +674,16 @@ describe("data-api's bundle boundary", () => {
     // src/account-portfolio.ts, src/metagraph-neurons.ts and
     // src/validator-operator-directory.ts with its schema. No new module. The
     // ceiling rises by the same 4,633.
+    // The route for call arguments too long for their row (#14536): +1,337
+    // source bytes, its lookup in src/chain-blobs-receiver.ts (+1,047, one new
+    // module) and its dispatch in workers/data-api.ts (+290). The receiver and
+    // its store stay out, and are named above. The ceiling rises by the same
+    // 1,337.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_345_260,
+      firstParty < 5_346_597,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
