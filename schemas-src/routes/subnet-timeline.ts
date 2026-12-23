@@ -68,7 +68,7 @@ export const SubnetTimelineEntrySchema = z
       .enum(TIMELINE_CAUSES)
       .nullable()
       .describe(
-        "What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the coldkey unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold.",
+        "What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold.",
       ),
     owner_coldkey: z
       .string()

@@ -10514,7 +10514,7 @@ export interface components {
                 block_exact: boolean;
                 /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
                 block_number: number;
-                /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the coldkey unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
+                /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
                 cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
                 /** @description An identity change's fields, each from and to; empty for every other kind. */
                 changes: components["schemas"]["SubnetTimelineChange"][];
@@ -18319,7 +18319,7 @@ export interface components {
             block_exact: boolean;
             /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
             block_number: number;
-            /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the coldkey unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
+            /** @description What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
             cause: ("registration" | "coldkey-swap" | "owner-hotkey-set" | "owner-reassigned" | "symbol-updated" | "unmatched") | null;
             /** @description An identity change's fields, each from and to; empty for every other kind. */
             changes: components["schemas"]["SubnetTimelineChange"][];
