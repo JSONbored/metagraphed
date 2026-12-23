@@ -26,6 +26,7 @@
     "account-multisigs",
     "account-parents",
     "account-parents-by-network",
+    "account-performance",
     "account-portfolio",
     "account-positions",
     "account-prometheus",

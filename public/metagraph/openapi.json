@@ -1450,6 +1450,208 @@
           "schema_version": 1
         }
       },
+      "AccountPerformanceArtifactResponse": {
+        "value": {
+          "data": {
+            "begin": {
+              "alpha_tao": 0.5,
+              "at": "2026-06-01T00:00:00.000Z",
+              "balance_tao": 0.5,
+              "block": 5000000,
+              "hhi": 0.5,
+              "largest_netuid": 7,
+              "largest_share": 0.5,
+              "root_tao": 0.5,
+              "subnet_count": 1,
+              "tao_usd": 0.5,
+              "unavailable": "balance_ahead_of_events",
+              "value_tao": 0.5,
+              "value_usd": 0.5
+            },
+            "benchmark": {
+              "difference_tao": 0.5,
+              "difference_usd": 0.5,
+              "held_tao": 0.5,
+              "held_usd": 0.5,
+              "time_weighted_return": 0.5
+            },
+            "coverage": {
+              "event_count": 1,
+              "events_through_block": 5000000,
+              "from": "2026-06-01T00:00:00.000Z",
+              "from_block": 5000000,
+              "oldest_pool_block": 5000000,
+              "requested_from": "2026-06-01T00:00:00.000Z",
+              "stake_history_from_block": 5000000,
+              "to": "2026-06-01T00:00:00.000Z",
+              "to_block": 5000000,
+              "truncated": false
+            },
+            "delegated_by_others": {
+              "captured_at": "2026-06-01T00:00:00.000Z",
+              "delegated_tao": 0.5,
+              "hotkey_count": 1
+            },
+            "end": {
+              "alpha_tao": 0.5,
+              "at": "2026-06-01T00:00:00.000Z",
+              "balance_tao": 0.5,
+              "block": 5000000,
+              "hhi": 0.5,
+              "largest_netuid": 7,
+              "largest_share": 0.5,
+              "root_tao": 0.5,
+              "subnet_count": 1,
+              "tao_usd": 0.5,
+              "unavailable": "balance_ahead_of_events",
+              "value_tao": 0.5,
+              "value_usd": 0.5
+            },
+            "exit_estimate": {
+              "basis": "constant_product_pool",
+              "pools_observed_at": "2026-06-01T00:00:00.000Z",
+              "price_impact_tao": 0.5,
+              "value_tao": 0.5,
+              "value_usd": 0.5
+            },
+            "gains": {
+              "lot_method": "fifo_purchased_first",
+              "realized_tao": 0.5,
+              "subnets": [
+                {
+                  "cost_tao": 0.5,
+                  "netuid": 7,
+                  "purchased_alpha": 0.5,
+                  "realized_tao": 0.5,
+                  "unavailable": "root_is_tao",
+                  "unpurchased_alpha": 0.5,
+                  "unrealized_tao": 0.5
+                }
+              ],
+              "unrealized_tao": 0.5
+            },
+            "points": [
+              {
+                "alpha_tao": 0.5,
+                "at": "2026-06-01T00:00:00.000Z",
+                "balance_tao": 0.5,
+                "block": 5000000,
+                "hhi": 0.5,
+                "largest_netuid": 7,
+                "largest_share": 0.5,
+                "root_tao": 0.5,
+                "subnet_count": 1,
+                "tao_usd": 0.5,
+                "unavailable": "balance_ahead_of_events",
+                "value_tao": 0.5,
+                "value_usd": 0.5
+              }
+            ],
+            "position_count": 1,
+            "positions": [
+              {
+                "begin_alpha": 0.5,
+                "begin_tao": 0.5,
+                "end_alpha": 0.5,
+                "end_tao": 0.5,
+                "hotkey": "example",
+                "market_tao": 0.5,
+                "net_flow_tao": 0.5,
+                "netuid": 7,
+                "own_hotkey": false,
+                "rewards_alpha": 0.5,
+                "rewards_tao": 0.5,
+                "swap_fees_tao": 0.5,
+                "unattributed_tao": 0.5
+              }
+            ],
+            "reason": "store_unavailable",
+            "reconciliation": {
+              "auto_staked_tao": 0.5,
+              "begin_tao": 0.5,
+              "deposits_tao": 0.5,
+              "end_tao": 0.5,
+              "market_tao": 0.5,
+              "other_credits_tao": 0.5,
+              "own_hotkey_tao": 0.5,
+              "pool_growth_tao": 0.5,
+              "protocol_payments_tao": 0.5,
+              "removed_subnets_tao": 0.5,
+              "residual_share": 0.5,
+              "residual_tao": 0.5,
+              "root_claims_tao": 0.5,
+              "stake_received_tao": 0.5,
+              "stake_sent_tao": 0.5,
+              "swap_fees_tao": 0.5,
+              "transaction_fees_tao": 0.5,
+              "withdrawals_tao": 0.5
+            },
+            "reward_count": 1,
+            "rewards": [
+              {
+                "alpha": 0.5,
+                "from_block": 5000000,
+                "hotkey": "example",
+                "kind": "pool_growth",
+                "netuid": 7,
+                "tao": 0.5,
+                "to": "2026-06-01T00:00:00.000Z",
+                "to_block": 5000000
+              }
+            ],
+            "schema_version": 1,
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+            "status": "measured",
+            "transaction_count": 1,
+            "transactions": [
+              {
+                "alpha": 0.5,
+                "at": "2026-06-01T00:00:00.000Z",
+                "block": 5000000,
+                "counterparty": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy",
+                "event_index": 1,
+                "extrinsic_index": 1,
+                "hotkey": "example",
+                "kind": "deposit",
+                "netuid": 7,
+                "source_url": "https://api.metagraph.sh/example",
+                "tao": 0.5
+              }
+            ],
+            "window": "30d"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountPortfolioArtifactResponse": {
         "value": {
           "data": {
@@ -23508,6 +23710,977 @@
           "schema_version",
           "account",
           "field_sources"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceArtifact": {
+        "additionalProperties": false,
+        "description": "How and why one account's value changed, reconciled from beginning to ending value with the unexplained residual shown.",
+        "properties": {
+          "begin": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformancePoint" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "benchmark": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceBenchmark" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceCoverage" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delegated_by_others": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceDelegated" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformancePoint" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exit_estimate": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceExit" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gains": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceGains" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "description": "Marks at UTC day closes and the newest block, oldest first.",
+            "items": { "$ref": "#/components/schemas/AccountPerformancePoint" },
+            "type": "array"
+          },
+          "position_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "positions": {
+            "items": { "$ref": "#/components/schemas/AccountPerformancePosition" },
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "store_unavailable",
+                  "read_failed",
+                  "busy",
+                  "history_incomplete",
+                  "too_many_positions",
+                  "too_many_events",
+                  "no_valued_marks"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why nothing could be measured; null when measured."
+          },
+          "reconciliation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AccountPerformanceReconciliation" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reward_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rewards": {
+            "description": "Newest first, at most 1,000.",
+            "items": { "$ref": "#/components/schemas/AccountPerformanceReward" },
+            "type": "array"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "ss58": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "measured",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "transaction_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every movement in the measured range, listed or not."
+          },
+          "transactions": {
+            "description": "Newest first, at most 1,000.",
+            "items": { "$ref": "#/components/schemas/AccountPerformanceTransaction" },
+            "type": "array"
+          },
+          "window": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ss58",
+          "window",
+          "status",
+          "reason",
+          "coverage",
+          "begin",
+          "end",
+          "reconciliation",
+          "benchmark",
+          "gains",
+          "exit_estimate",
+          "delegated_by_others",
+          "points",
+          "position_count",
+          "positions",
+          "transaction_count",
+          "transactions",
+          "reward_count",
+          "rewards"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceBenchmark": {
+        "additionalProperties": false,
+        "description": "The account against holding TAO over the same range.",
+        "properties": {
+          "difference_tao": {
+            "description": "Ending value less held_tao.",
+            "type": "number"
+          },
+          "difference_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "held_tao": {
+            "description": "Beginning value held as TAO, plus the same external TAO and stake flows.",
+            "type": "number"
+          },
+          "held_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "time_weighted_return": {
+            "description": "TAO return chained across marks with external flows removed at each mark. Null when a mark held nothing.",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "held_tao",
+          "difference_tao",
+          "held_usd",
+          "difference_usd",
+          "time_weighted_return"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceCoverage": {
+        "additionalProperties": false,
+        "description": "The measured range and what it rests on.",
+        "properties": {
+          "event_count": {
+            "description": "Account events read.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "events_through_block": {
+            "description": "The account's events are complete through this block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "from_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "oldest_pool_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest stake-pool observation the ending value rests on. Null when the account holds no stake."
+          },
+          "requested_from": {
+            "description": "Where the requested window starts.",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "stake_history_from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block whose stake shares are held. No earlier mark is measured."
+          },
+          "to": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "to_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when the measured range starts after the requested one, because an earlier mark is not held or could not be valued.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requested_from",
+          "from_block",
+          "from",
+          "to_block",
+          "to",
+          "truncated",
+          "stake_history_from_block",
+          "events_through_block",
+          "oldest_pool_block",
+          "event_count"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceDelegated": {
+        "additionalProperties": false,
+        "description": "Stake delegated by others. It is not the account's and is in no other figure here.",
+        "properties": {
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delegated_tao": {
+            "description": "Stake other accounts hold with those hotkeys, at the daily pool price. Null when a pool has no price.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hotkey_count": {
+            "description": "Hotkeys counted: this address and those it owns.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hotkey_count",
+          "delegated_tao",
+          "captured_at"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceExit": {
+        "additionalProperties": false,
+        "description": "What selling now might return, apart from the historical marks.",
+        "properties": {
+          "basis": {
+            "const": "constant_product_pool",
+            "description": "One sale a subnet against the pool's newest reserves, after its fee. An estimate, not a quote.",
+            "type": "string"
+          },
+          "pools_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest pool reading used; null without alpha."
+          },
+          "price_impact_tao": {
+            "description": "value_tao less the ending value at historical marks.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_tao": {
+            "description": "TAO balance, root stake and every alpha holding sold into its pool now. Null when a pool cannot fill its sale.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "value_tao",
+          "value_usd",
+          "price_impact_tao",
+          "pools_observed_at",
+          "basis"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceGain": {
+        "additionalProperties": false,
+        "description": "Gains on one subnet's purchased alpha, first in, first out.",
+        "properties": {
+          "cost_tao": {
+            "description": "TAO paid for the purchased alpha still held.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "purchased_alpha": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "realized_tao": {
+            "description": "Proceeds less cost of purchased alpha sold in the measured range.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "enum": [
+                  "root_is_tao",
+                  "history_unavailable",
+                  "too_many_stake_events",
+                  "keys_were_swapped",
+                  "received_stake_basis_unknown",
+                  "purchase_amount_unknown",
+                  "history_exceeds_holding"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unpurchased_alpha": {
+            "description": "Alpha held beyond the purchased lots, such as rewards. It has no cost here and is left out of both gains.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unrealized_tao": {
+            "description": "Ending value less cost of the purchased alpha still held.",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "netuid",
+          "realized_tao",
+          "unrealized_tao",
+          "cost_tao",
+          "purchased_alpha",
+          "unpurchased_alpha",
+          "unavailable"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceGains": {
+        "additionalProperties": false,
+        "properties": {
+          "lot_method": {
+            "const": "fifo_purchased_first",
+            "description": "Sales consume purchased lots oldest first, across the account's hotkeys on a subnet. A move within a subnet is not a sale. Alpha sold past the last lot is outside the gain.",
+            "type": "string"
+          },
+          "realized_tao": {
+            "description": "Sum over the subnets, null when any of them is unknown.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "subnets": {
+            "items": { "$ref": "#/components/schemas/AccountPerformanceGain" },
+            "type": "array"
+          },
+          "unrealized_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "lot_method",
+          "realized_tao",
+          "unrealized_tao",
+          "subnets"
+        ],
+        "type": "object"
+      },
+      "AccountPerformancePoint": {
+        "additionalProperties": false,
+        "description": "The account's value and exposure at one historical block.",
+        "properties": {
+          "alpha_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "balance_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hhi": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Herfindahl index of the value across the TAO balance, root and each subnet: 1 is a single holding."
+          },
+          "largest_netuid": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnet holding the most value, root excluded."
+          },
+          "largest_share": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "root_tao": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "subnet_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tao_usd": {
+            "description": "The TAO/USD index at or up to two hours before this block; null without one.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "enum": [
+                  "balance_ahead_of_events",
+                  "pool_observation_missing",
+                  "price_missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What kept this mark from being valued."
+          },
+          "value_tao": {
+            "description": "Free and reserved TAO plus the account's own stake at the pool's spot price in this block.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "block",
+          "at",
+          "value_tao",
+          "tao_usd",
+          "value_usd",
+          "balance_tao",
+          "root_tao",
+          "alpha_tao",
+          "subnet_count",
+          "largest_netuid",
+          "largest_share",
+          "hhi",
+          "unavailable"
+        ],
+        "type": "object"
+      },
+      "AccountPerformancePosition": {
+        "additionalProperties": false,
+        "description": "The account's own stake with one validator on one subnet. Stake others delegated to that validator is never included.",
+        "properties": {
+          "begin_alpha": {
+            "type": "number"
+          },
+          "begin_tao": {
+            "type": "number"
+          },
+          "end_alpha": {
+            "type": "number"
+          },
+          "end_tao": {
+            "type": "number"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "market_tao": {
+            "type": "number"
+          },
+          "net_flow_tao": {
+            "description": "Stake added less removed, moves included, at execution value.",
+            "type": "number"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "own_hotkey": {
+            "description": "Whether this account owns the hotkey now.",
+            "type": "boolean"
+          },
+          "rewards_alpha": {
+            "type": "number"
+          },
+          "rewards_tao": {
+            "type": "number"
+          },
+          "swap_fees_tao": {
+            "type": "number"
+          },
+          "unattributed_tao": {
+            "description": "Change no pool growth, claim or stake event explains, including emission auto-staked to this hotkey.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "netuid",
+          "hotkey",
+          "own_hotkey",
+          "begin_alpha",
+          "begin_tao",
+          "end_alpha",
+          "end_tao",
+          "net_flow_tao",
+          "rewards_alpha",
+          "rewards_tao",
+          "market_tao",
+          "swap_fees_tao",
+          "unattributed_tao"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceReconciliation": {
+        "additionalProperties": false,
+        "description": "Beginning value plus every signed component, residual included, equals ending value.",
+        "properties": {
+          "auto_staked_tao": {
+            "description": "Miner emission staked to other hotkeys, bounded by the AutoStakeAdded events.",
+            "type": "number"
+          },
+          "begin_tao": {
+            "type": "number"
+          },
+          "deposits_tao": {
+            "description": "TAO received from other accounts.",
+            "type": "number"
+          },
+          "end_tao": {
+            "type": "number"
+          },
+          "market_tao": {
+            "description": "Price change on stake held, and on stake traded from its execution price.",
+            "type": "number"
+          },
+          "other_credits_tao": {
+            "description": "TAO credited without a transfer, such as the fees a block author collects.",
+            "type": "number"
+          },
+          "own_hotkey_tao": {
+            "description": "Alpha credited to hotkeys this account owns beyond pool growth and recorded stake events: miner incentive, validator take or owner cut. Measured by difference, since the chain credits it without a stake event.",
+            "type": "number"
+          },
+          "pool_growth_tao": {
+            "description": "Rewards from staking: growth in alpha per share of the pools the account held.",
+            "type": "number"
+          },
+          "protocol_payments_tao": {
+            "description": "TAO exchanged with subnet accounts without a stake event, such as a registration or a removed subnet's refund.",
+            "type": "number"
+          },
+          "removed_subnets_tao": {
+            "description": "Stake lost with a subnet that was deregistered between two marks, negative, at its last mark.",
+            "type": "number"
+          },
+          "residual_share": {
+            "description": "Absolute residual over the larger of the beginning and ending value; null when both are 0.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "residual_tao": {
+            "description": "Ending value less everything above: what the records do not explain.",
+            "type": "number"
+          },
+          "root_claims_tao": {
+            "description": "Root rewards claimed into root stake.",
+            "type": "number"
+          },
+          "stake_received_tao": {
+            "description": "Stake another account transferred in, at the TAO value the chain recorded.",
+            "type": "number"
+          },
+          "stake_sent_tao": {
+            "description": "Stake transferred to another account, negative, at the chain's recorded value.",
+            "type": "number"
+          },
+          "swap_fees_tao": {
+            "description": "Pool fees paid on swaps, negative.",
+            "type": "number"
+          },
+          "transaction_fees_tao": {
+            "description": "Withdrawn less returned TAO in the account's transactions, negative. Transaction fees, and any charge the chain takes the same way.",
+            "type": "number"
+          },
+          "withdrawals_tao": {
+            "description": "TAO sent to other accounts, negative.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "begin_tao",
+          "deposits_tao",
+          "withdrawals_tao",
+          "stake_received_tao",
+          "stake_sent_tao",
+          "pool_growth_tao",
+          "root_claims_tao",
+          "own_hotkey_tao",
+          "auto_staked_tao",
+          "market_tao",
+          "swap_fees_tao",
+          "transaction_fees_tao",
+          "other_credits_tao",
+          "protocol_payments_tao",
+          "removed_subnets_tao",
+          "residual_tao",
+          "end_tao",
+          "residual_share"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceReward": {
+        "additionalProperties": false,
+        "description": "One reward measured between two consecutive marks.",
+        "properties": {
+          "alpha": {
+            "type": "number"
+          },
+          "from_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pool_growth",
+              "root_claim",
+              "own_hotkey"
+            ],
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tao": {
+            "description": "At the spot price in to_block.",
+            "type": "number"
+          },
+          "to": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "to_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_block",
+          "to_block",
+          "to",
+          "kind",
+          "netuid",
+          "hotkey",
+          "alpha",
+          "tao"
+        ],
+        "type": "object"
+      },
+      "AccountPerformanceTransaction": {
+        "additionalProperties": false,
+        "description": "One recorded movement of the account's TAO or stake.",
+        "properties": {
+          "alpha": {
+            "description": "Signed change in stake, in alpha.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "counterparty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_index": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "extrinsic_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hotkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "deposit",
+              "withdrawal",
+              "buy",
+              "sell",
+              "move_in",
+              "move_out",
+              "stake_received",
+              "stake_sent",
+              "root_claim",
+              "protocol_payment",
+              "fee",
+              "credit"
+            ],
+            "type": "string"
+          },
+          "netuid": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "tao": {
+            "description": "Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "block",
+          "event_index",
+          "extrinsic_index",
+          "at",
+          "kind",
+          "netuid",
+          "hotkey",
+          "counterparty",
+          "tao",
+          "alpha",
+          "source_url"
         ],
         "type": "object"
       },
@@ -90110,6 +91283,163 @@
           "mainnet",
           "test",
           "testnet"
+        ]
+      }
+    },
+    "/api/v1/accounts/{ss58}/performance": {
+      "get": {
+        "description": "How and why one account's value changed over a window, from public chain records. Values the TAO balance and the account's own stake at the pool's spot price at each UTC day close and the newest block, then reconciles beginning to ending value with deposits, withdrawals, stake transfers, rewards, price change and fees. residual_tao is what the records do not explain. Includes a holding-TAO comparison, concentration over time, first-in first-out gains where the cost is known, an estimated value if sold now, and movements and rewards for export. Stake others delegated is reported apart. A figure without enough evidence is null with a reason. Served live (no static file). Mainnet only. Choose a window of 7d, 30d (default) or 90d.",
+        "operationId": "accountPerformance",
+        "parameters": [
+          {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "30d",
+              "enum": [
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountPerformanceArtifactResponse": { "$ref": "#/components/examples/AccountPerformanceArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/AccountPerformanceArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "payment-response": { "$ref": "#/components/headers/X402PaymentResponse" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/X402PaymentRequired" }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": { "$ref": "#/components/headers/X402PaymentRequired" }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": { "$ref": "#/components/headers/X402RetryAfter" }
+            }
+          }
+        },
+        "summary": "Read how one account's value changed",
+        "tags": [
+          "accounts",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
         ]
       }
     },

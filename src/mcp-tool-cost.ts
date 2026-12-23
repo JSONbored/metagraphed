@@ -41,6 +41,7 @@ export const MCP_TOOL_COST_PATHS: Record<string, string> = {
   semantic_search: "/api/v1/search/semantic",
 
   // deep-history (5) -- connection-pool/scan bound. Mirrored, test-enforced.
+  get_account_performance: "/api/v1/accounts/{ss58}/performance",
   get_account_transfers: "/api/v1/accounts/{ss58}/transfers",
   get_block_chain_events: "/api/v1/blocks/{block_number}/chain-events",
   get_block_events: "/api/v1/blocks/{ref}/events",
