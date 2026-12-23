@@ -48,6 +48,13 @@
   line-height: 1.5;
 }
 
+/* Fumadocs sets the contents list ("On this page") at 14px, which is not one
+   of the site's seven sizes. Its links keep the article's 16px. */
+a.prose-sm {
+  font-size: 16px;
+  line-height: 1.75;
+}
+
 .mg-prose :where(td) {
   font-size: 13px;
   line-height: 1.5;
@@ -78,4 +85,10 @@
    four-corner radius rather than introducing a compound token. */
 .mg-prose figure.shiki {
   border-radius: var(--radius);
+}
+
+/* A code sample's copy button carries a visually hidden label, which would
+   take its size from whichever panel holds the sample. */
+figure.shiki button {
+  font-size: 13px;
 }

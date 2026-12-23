@@ -13,10 +13,16 @@ import { HUB_COPY, HUB_DESCRIPTION_MAX, HUB_TITLE_MAX } from "../../src/lib/meta
 for (const timezoneId of ["America/Phoenix", "Asia/Tokyo"]) {
   test.describe(`entity hydration in ${timezoneId}`, () => {
     test.use({ timezoneId, locale: "de-DE" });
-    for (const route of [
-      "/subnets/19?tab=validators",
-      "/validators/5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u?window=30d&sort=net_staked&limit=20&offset=0&coldkey=",
-    ]) {
+    for (const [route, evidence] of [
+      ["/subnets/19?tab=validators", "section#validators"],
+      [
+        "/validators/5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u?window=30d&sort=net_staked&limit=20&offset=0&coldkey=",
+        "section#memberships",
+      ],
+      // Its renderer hydrates after the page does. Only the browser highlights
+      // a code sample, so a highlighted one means that part is done.
+      ["/docs/api-reference/subnets/subnets-by-network", "figure.shiki-themes"],
+    ] as const) {
       test(`${route} retains its server-rendered entity without hydration recovery`, async ({
         page,
       }) => {
@@ -30,9 +36,7 @@ for (const timezoneId of ["America/Phoenix", "Asia/Tokyo"]) {
         await gotoThroughRestart(page, route);
         await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
         await expect(page.locator("h1")).toBeVisible();
-        await expect(
-          page.locator("section#" + (route.startsWith("/subnets") ? "validators" : "memberships")),
-        ).toBeAttached();
+        await expect(page.locator(evidence).first()).toBeAttached();
         await page.evaluate(
           () =>
             new Promise<void>((resolve) =>
@@ -815,7 +819,14 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // Still 762: the runtime timeline (#14439) adds 1.9 KiB, the definitions of
     // its three routes and its links in the shell, and 34 glossary terms that
     // no page wrote any more left with 3.7. The entry stood at 761.8 before.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(762);
+    // 762 -> 782: dependency updates, 20.2 kB on one build against its base
+    // (761.8 KiB before, 781.5 after).
+    // Radix 1.3 is 12.6 kB of it, net of the aria-hidden package it replaces:
+    // fumadocs-ui 16.20 requires it, so an older copy here would ship beside
+    // it. Then seroval 1.9.4 (3.7 kB, four security fixes), tailwind-merge
+    // 3.7 (2.6 kB, Tailwind 4.3's classes) and sonner 2.0.8 (1.1 kB). React
+    // stays on 19.2: 19.3 adds 29 kB here for features this app does not use.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(782);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw
@@ -825,7 +836,8 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // gzip 244 -> 246: the heatmap, the raw 758 -> 761 above, compressed, by
     // the same estimate.
     // gzip 246 -> 245: the hub prose, the raw 767 -> 762 above, compressed.
-    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(245);
+    // gzip 245 -> 251: the dependency updates, the raw 762 -> 782 above.
+    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(251);
     const source = entry.toString("utf8");
     expect(source, "the global entry includes the runtime summary table").not.toContain(
       "AdminUtils.FlowBurnBonusBpsSet",

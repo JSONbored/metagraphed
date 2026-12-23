@@ -216,6 +216,15 @@ function contentServerChunk(id: string): string | undefined {
   ) {
     return "_content/news";
   }
+  // Every compiled page imports fumadocs' Markdown helper. Without a chunk of
+  // its own, Rollup folds it into whichever content chunk it meets first, and
+  // the other collection then loads all of that content to reach it.
+  if (
+    /\/fumadocs-core\/dist\/(?:server|mdx-plugins\/remark-llms\.runtime)\.js$/.test(normalizedId) ||
+    normalizedId.includes("/assets/_content-runtime/")
+  ) {
+    return "_content-runtime/markdown";
+  }
   return undefined;
 }
 
@@ -404,6 +413,10 @@ export default defineConfig(async ({ command, mode }) => {
         "react/jsx-dev-runtime",
         "@tanstack/react-query",
         "@tanstack/query-core",
+        // Nitro bundles one lucide-react for the server: the root copy. The
+        // browser has to draw fumadocs' icons from that same copy, or a changed
+        // icon fails hydration on every API reference page.
+        "lucide-react",
       ],
     },
     optimizeDeps: {

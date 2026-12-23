@@ -7,6 +7,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import type * as SourceConfig from "../../source.config";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { DocsPageContainer } from "@/components/metagraphed/docs-page-container";
 import { getMDXComponents } from "@/components/metagraphed/mdx";
 import type { DigestEntry } from "@/lib/metagraphed/digest-feed";
 import { baseOptions } from "@/lib/docs-layout-shared";
@@ -51,7 +52,7 @@ function IndexDigestFeed() {
 const clientLoader = newsCollection.createClientLoader({
   component({ toc, frontmatter, default: MDX }) {
     return (
-      <DocsPage toc={toc}>
+      <DocsPage toc={toc} slots={{ container: DocsPageContainer }}>
         <DocsTitle>{frontmatter.title}</DocsTitle>
         <DocsDescription>{frontmatter.description}</DocsDescription>
         <IndexDigestFeed />
