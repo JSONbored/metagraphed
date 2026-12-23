@@ -93,30 +93,38 @@ test("the data tier dispatches a chunk to its family's writer", async () => {
   assert.equal((await worker.fetch(post(), failing, ctx)).status, 503);
 });
 
-test("the api proxies a chunk to the data tier under the per-IP speed bump", async () => {
+test("the api leaves a chunk's rate limit to the data tier, which holds its token", async () => {
   const seen: string[] = [];
-  let allow = true;
-  let limiterCalls = 0;
   const env = {
     DATA_API: {
       async fetch(request: Request) {
         seen.push(`${request.method} ${new URL(request.url).pathname}`);
-        return Response.json({ ok: true }, { status: 200 });
+        return Response.json(
+          { error: "slow down" },
+          {
+            status: 429,
+            headers: { "retry-after": "2", "x-ratelimit-limit": "300" },
+          },
+        );
       },
     },
     INTERNAL_SYNC_RATE_LIMITER: {
       limit: async () => {
-        limiterCalls += 1;
-        return { success: allow };
+        throw new Error("the api takes no state-sync limit");
       },
     },
   } as unknown as Env;
-  assert.equal((await handleRequest(post(), env, {})).status, 200);
+  const refused = await handleRequest(post(), env, {});
+  assert.deepEqual(
+    [
+      refused.status,
+      refused.headers.get("retry-after"),
+      refused.headers.get("x-ratelimit-limit"),
+    ],
+    [429, "2", "300"],
+    "the data tier's refusal keeps its numbers",
+  );
   assert.deepEqual(seen, ["POST /api/v1/internal/state-sync/takes"]);
-  assert.equal(limiterCalls, 1);
-  allow = false;
-  assert.equal((await handleRequest(post(), env, {})).status, 429);
-  assert.equal(seen.length, 1, "a limited chunk never reaches the data tier");
   assert.equal((await handleRequest(new Request(ROUTE), env, {})).status, 405);
   assert.equal((await handleRequest(post(), {} as Env, {})).status, 503);
 });

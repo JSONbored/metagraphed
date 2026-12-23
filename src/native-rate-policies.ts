@@ -120,6 +120,14 @@ const policies: readonly NativeRateLimitDefinition[] = [
     period: 60,
   },
   {
+    // The state-sync route's history posts (src/state-history.ts), apart from
+    // the bucket its live lanes share. This is the ceiling: a post costs as
+    // much of it as STATE_HISTORY_POSTS_PER_MINUTE asks.
+    binding: "STATE_HISTORY_RATE_LIMITER",
+    limit: 6000,
+    period: 60,
+  },
+  {
     binding: "CHAIN_FIREHOSE_INGEST_RATE_LIMITER",
     limit: 1200,
     period: 60,

@@ -6410,8 +6410,11 @@ async function dispatchRequest(
       method: request.method === "GET" ? "GET" : "POST",
     });
   }
-  // State passes share the snapshot route's token and rate limit. Only
-  // the subnets family exposes a read, its next covered change blocks.
+  // State passes share the snapshot route's token. The data role takes their
+  // rate limit after that token, because only an authenticated body says
+  // whether a post is history, which has a bucket of its own
+  // (src/state-history.ts). Only the subnets family exposes a read, its next
+  // covered change blocks.
   if (url.pathname.startsWith("/api/v1/internal/state-sync/")) {
     const plan =
       request.method === "GET" &&
@@ -6419,6 +6422,7 @@ async function dispatchRequest(
     return proxyToDataApi(request, env, {
       method: plan ? "GET" : "POST",
       preserveResponse: plan,
+      rateLimited: false,
       code: "state_sync_unavailable",
       notBoundMessage: "The state sync writer is not bound.",
       unreadableMessage:
