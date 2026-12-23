@@ -726,6 +726,15 @@ import {
   GetDelegationReturnsOutputSchema,
 } from "../schemas-src/mcp-tools/get-delegation-returns.ts";
 import {
+  GetSubnetEmissionRecipientsInputSchema,
+  GetSubnetEmissionRecipientsOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-emission-recipients.ts";
+import { emissionRecipients } from "./emission-recipients.ts";
+import {
+  DEFAULT_RECIPIENT_WINDOW,
+  RECIPIENT_WINDOW_DAYS,
+} from "./emission-recipients-store.ts";
+import {
   DEFAULT_RETURN_WINDOW,
   delegationReturns,
   RETURN_WINDOW_DAYS,
@@ -12172,6 +12181,26 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_emission_recipients",
+    title: "Get where a subnet's emission goes",
+    description:
+      "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients.",
+    inputSchema: inputJsonSchema(GetSubnetEmissionRecipientsInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetEmissionRecipientsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      const window = requireWindowArgument(
+        args,
+        RECIPIENT_WINDOW_DAYS,
+        DEFAULT_RECIPIENT_WINDOW,
+      );
+      await requireDataTierRateLimit(ctx);
+      return (await emissionRecipients(ctx.env, netuid, window)).data;
+    },
+  },
+  {
     name: "get_delegation_returns",
     title: "Compare delegation returns by validator or subnet",
     description:
@@ -17812,6 +17841,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetHyperparamsOutputSchema),
   get_subnet_lifecycle: () => outputJsonSchema(GetSubnetLifecycleOutputSchema),
   screen_subnets: () => outputJsonSchema(ScreenSubnetsOutputSchema),
+  get_subnet_emission_recipients: () =>
+    outputJsonSchema(GetSubnetEmissionRecipientsOutputSchema),
   get_delegation_returns: () =>
     outputJsonSchema(GetDelegationReturnsOutputSchema),
   get_chain_subnet_changes: () =>

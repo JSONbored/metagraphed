@@ -73,8 +73,10 @@ export interface NativeBackgroundOptions {
   >;
   /** The account-event alerts (src/alert-events.ts), in the process that owns
    * the alerter. A loop of their own: they read and send for longer than the
-   * chain alarm may wait, and need an invocation that lasts as long. */
-  alerts?: { sweepAccountEvents(): Promise<unknown> };
+   * chain alarm may wait, and need an invocation that lasts as long. Stopping
+   * the loops ends a sweep after the deliveries it has begun, which leaves the
+   * rest of the process its share of the time it has to stop. */
+  alerts?: { sweepAccountEvents(): Promise<unknown>; endSweep(): void };
   /** `watch` judges the writer whose counters this process holds -- the
    * serving side's, since that is the process the proxy records into. */
   rpc: Pick<ReturnType<typeof createPgRpcUsageStore>, "flush" | "prune"> & {
@@ -456,6 +458,7 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
         clearTimeout(loop.timer);
         loop.timer = undefined;
       }
+      if (servingSide) options.alerts?.endSweep();
       draining ??= (async () => {
         while (active.size) await Promise.allSettled([...active]);
         state = "stopped";

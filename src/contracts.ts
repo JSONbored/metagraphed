@@ -1660,6 +1660,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-emission-recipients",
+    "/metagraph/subnets/{netuid}/emission-recipients.json",
+    "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Computed live at /api/v1/subnets/{netuid}/emission-recipients (no static file). Before any epoch is observed the parts are empty and observed_block is null.",
+    "SubnetEmissionRecipientsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-emission-splits",
     "/metagraph/chain/emission-splits.json",
     "Every subnet's current emission split and lifecycle state from chain storage (MET-7365, runtime spec 497), with how many carry a split other than the runtime's default and how many route emission to gamma. Served live from the state store at /api/v1/chain/emission-splits (no static file). With no capture observed, the list is empty and every count null.",
@@ -4077,6 +4084,17 @@ export const API_ROUTES = [
     "/api/v1/subnets/{netuid}/emission-split",
     "/metagraph/subnets/{netuid}/emission-split.json",
     "Fetch one subnet's emission split as the chain declares it (MET-7365, runtime spec 497): where its emission goes across the five fixed slots SubtensorModule.SubnetEmissionWeights holds — burn, recycle, owner, validator and miner — and the gamma shares SubnetGammaEmission routes to other subnets' gamma, each as a fraction of the subnet's emission and in the runtime's exact u64 parts; with its lifecycle stage (SubnetState: registered, started, pending_dissolution, dissolving), its epoch consensus (yuma or null) and whether it was created through a lease. `history` and `lifecycle_history` are the validity ranges since the capture began, newest first. The owner's cut is per subnet since v497, from 0% to 33%: never assume 18%. With no capture observed, observed_block is null and there is no split.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
+    "subnet-emission-recipients",
+    "GET",
+    "/api/v1/subnets/{netuid}/emission-recipients",
+    "/metagraph/subnets/{netuid}/emission-recipients.json",
+    "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices.",
     "short",
     ["subnets", "analytics"],
     [],
@@ -6716,6 +6734,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // MET-7365: state.subnet_emission_splits / state.subnet_lifecycle_states
   // carry no network dimension.
   "/api/v1/subnets/{netuid}/emission-split",
+  "/api/v1/subnets/{netuid}/emission-recipients",
   "/api/v1/chain/emission-splits",
   // market.pool_samples, market.chain_samples and
   // state.mech_weight_delegates carry no network dimension.
@@ -7682,6 +7701,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-limit-orders": "Fetch one subnet's limit-order book",
   "subnet-emission-split":
     "Fetch one subnet's emission split and lifecycle state",
+  "subnet-emission-recipients": "Fetch where one subnet's emission goes",
   "chain-emission-splits": "Fetch every subnet's emission split",
   "subnet-commitments": "Fetch one subnet's on-chain commitments",
   "subnet-hotkey-commitment": "Fetch one hotkey's commitment on a subnet",

@@ -3,7 +3,7 @@ title: Subnets
 description: Every Subnets endpoint in the metagraphed API, with its method and path.
 ---
 
-96 endpoints.
+97 endpoints.
 
 - [Alpha Pool History](/docs/api-reference/subnets/alpha-pool-history) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history`\
   Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first.
@@ -61,6 +61,8 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
   Network-scoped form of /api/v1/subnets/\{netuid} — prefix the route with a network to choose which chain answers it.
 - [Subnet Emission Pipeline History](/docs/api-reference/subnets/subnet-emission-pipeline-history) — `GET /api/v1/subnets/{netuid}/emission-pipeline/history`\
   Fetch one subnet's emission-pipeline series.
+- [Subnet Emission Recipients](/docs/api-reference/subnets/subnet-emission-recipients) — `GET /api/v1/subnets/{netuid}/emission-recipients`\
+  Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid.
 - [Subnet Emission Split](/docs/api-reference/subnets/subnet-emission-split) — `GET /api/v1/subnets/{netuid}/emission-split`\
   Fetch one subnet's emission split as the chain declares it (MET-7365, runtime spec 497): where its emission goes across the five fixed slots SubtensorModule.SubnetEmissionWeights holds — burn, recycle, owner, validator and miner — and the gamma shares SubnetGammaEmission routes to other subnets' gamma, each as a fraction of the subnet's emission and in the runtime's exact u64 parts; with its lifecycle stage (SubnetState: registered, started, pending_dissolution, dissolving), its epoch consensus (yuma or null) and whether it was created through a lease.
 - [Subnet Emission Split History](/docs/api-reference/subnets/subnet-emission-split-history) — `GET /api/v1/subnets/{netuid}/emission-split/history`\

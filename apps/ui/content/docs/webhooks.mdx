@@ -56,7 +56,7 @@ curl -s https://api.metagraph.sh/api/v1/webhooks/subscriptions/<id>
 
 ## How delivery works
 
-Delivery isn't a fixed interval — it fires from the publish pipeline itself, right after a build's R2/KV upload completes. Every subscription whose `filters` match the resulting change event gets an HMAC-SHA256-signed POST, headers:
+A scheduled check runs twice an hour and compares the published registry snapshot with the one it last announced. When it has changed, every subscription whose `filters` match the resulting change event gets an HMAC-SHA256-signed POST, with these headers:
 
 | Header                        | Content                                                                                                                                                                                              |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -64,7 +64,7 @@ Delivery isn't a fixed interval — it fires from the publish pipeline itself, r
 | `x-metagraph-event-id`        | Stable across every subscriber and redelivery of the same event content.                                                                                                                             |
 | `x-metagraph-idempotency-key` | Stable per (subscriber, event) pair across retries — dedupe on this, not the event id alone.                                                                                                         |
 
-Delivery is **at-least-once**: up to 3 fresh attempts with exponential backoff, then a failure is parked and swept on later publish runs with backoff up to 12h, dead-lettering after 8 rounds. A non-retryable failure (any 4xx other than a timeout, or a redirect — redirects aren't followed) fails immediately without parking; a 5xx, 429, network error, or timeout retries.
+Delivery is **at-least-once**: a failed delivery is tried again after 5 minutes, then after twice as long each time, up to 12 hours apart, and is dead-lettered after 8 attempts. A 5xx, a 429, a network error or a timeout is retried. Any other 4xx, or a redirect (redirects aren't followed), is dead-lettered at once.
 
 <Callout title="Two different 503s, two different causes">
   If the subscription store itself isn't configured, every route 503s `webhooks_unavailable` — the

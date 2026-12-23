@@ -221,6 +221,7 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
     operation: "subnet-hyperparameters-history",
   },
   get_subnet_lifecycle: { operation: "subnet-lifecycle" },
+  get_subnet_emission_recipients: { operation: "subnet-emission-recipients" },
   get_delegation_returns: { operation: "chain-delegation-returns" },
   screen_subnets: { operation: "chain-subnet-screener" },
   get_chain_subnet_changes: { operation: "chain-subnet-changes" },

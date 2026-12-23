@@ -130,6 +130,9 @@ const ALERT_TRIGGER_REFRESH_TIMEOUT_MS = 4000;
 // src/webhooks.ts's own fan-out default, which has since been deleted along
 // with that fan-out (metagraphed-infra#354) -- so this is now the only place it
 // is stated, rather than a copy of a live constant.
+//
+// The default: an evaluator that may send fewer at once says so (the native
+// one's maxConcurrentOutbound), and what is past that limit waits there.
 const ALERT_DELIVERY_CONCURRENCY = 8;
 
 // AlerterHub.evaluate() is awaited by ChainFirehoseHub.broadcast() (see that
@@ -162,20 +165,34 @@ export const ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS = 3000;
 // is never recorded would be sent twice.
 export const SUBNET_CHANGE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 export const SUBNET_CHANGE_READ_TIMEOUT_MS = 12_000;
+/** When a ping stops starting deliveries, from its own start. The last one
+ * begun may take 3 s to look its name up and ALERT_DELIVERY_TIMEOUT_MS to send
+ * before the ping is abandoned at 15 s. The rest go out on the pings after. */
+export const SUBNET_CHANGE_DELIVERY_BUDGET_MS = 2000;
+/** The most times a delivery waits for what it needs to be read before it
+ * counts as an attempt. */
+export const SUBNET_CHANGE_LOOKUPS_MAX = 3;
 
-// Account-event alerts (src/alert-events.ts): claimed once a minute, which is
-// also the most often one alert sends. A sweep is its own request
-// (/account-events), which the native application's own loop makes
-// (src/native-background-loops.ts): no block waits for it.
+// Account-event alerts (src/alert-events.ts): claimed once a minute. A sweep is
+// its own request (/account-events), which the native application's own loop
+// makes (src/native-background-loops.ts): no block waits for it.
 export const ACCOUNT_EVENT_SWEEP_INTERVAL_MS = 60 * 1000;
 /** Longer than a claim may take from its arrival (ALERT_EVENT_CLAIM_MAX_MS),
  * so none is saved after this stopped waiting for it. */
 export const ACCOUNT_EVENT_READ_TIMEOUT_MS = 12_000;
 /** The most tries at an alert that was refused or never left. */
 export const ACCOUNT_EVENT_ATTEMPTS = 3;
-/** No more at once than the native evaluator sends (maxConcurrentOutbound):
- * it refuses the rest. */
-export const ACCOUNT_EVENT_DELIVERY_CONCURRENCY = 2;
+/** The most alerts owed before a sweep claims no more until some are gone. */
+export const ACCOUNT_EVENT_OWED_MAX = 1000;
+/** How long an alert is not tried after its receiver did not answer, by how
+ * many times in a row that was; the last from then on. Each try holds one of
+ * the evaluator's few places until it times out. */
+export const ACCOUNT_EVENT_SILENT_WAITS_MS = [
+  60_000,
+  5 * 60_000,
+  20 * 60_000,
+  60 * 60_000,
+] as const;
 /** When a sweep stops starting deliveries. The last one begun has
  * ALERT_DELIVERY_TIMEOUT_MS, and the sweep ACCOUNT_EVENT_SWEEP_TIMEOUT_MS. */
 export const ACCOUNT_EVENT_DELIVERY_BUDGET_MS = 12_000;
@@ -206,8 +223,10 @@ export interface AlertDeliveryOutcome {
   success: boolean;
   statusCode: number | null;
   responseSnippet: string | null;
-  /** The request never left, for a reason that may pass. */
-  unsent?: true;
+  /** Nothing was sent: what the delivery needs could not be read just now. */
+  unread?: true;
+  /** Nothing was sent: the receiver's name could not be resolved just now. */
+  unresolved?: true;
 }
 
 // #5023 contract: resolves `true` on a CONFIRMED 2xx delivery, `false` in
@@ -263,7 +282,8 @@ async function loadPushSubscription(
       await upstream.json().catch(() => null),
     );
     return parsed.success ? (parsed.data.subscription ?? null) : null;
-  } catch {
+  } catch (error) {
+    if (error instanceof AlertNotSentError) throw error;
     return "unread";
   }
 }
@@ -308,8 +328,11 @@ export async function deliverAlertMatch(
   {
     resolveHostnames,
     onOutcome,
+    timeoutMillis = ALERT_DELIVERY_TIMEOUT_MS,
   }: {
     resolveHostnames?: (host: string) => Promise<string[]>;
+    /** Null where the transport bounds each send itself. */
+    timeoutMillis?: number | null;
     onOutcome?: (outcome: AlertDeliveryOutcome) => void;
   } = {},
 ): Promise<boolean> {
@@ -404,7 +427,7 @@ export async function deliverAlertMatch(
           success: false,
           statusCode: null,
           responseSnippet: "the device could not be looked up",
-          unsent: true,
+          unread: true,
         });
         return false;
       }
@@ -453,18 +476,25 @@ export async function deliverAlertMatch(
     return false;
   }
   if (trigger.channel === "webhook") {
-    const urlStatus = await resolvedWebhookUrlStatus(
-      request.url,
+    const resolve =
       resolveHostnames ||
-        ((host: string) =>
-          resolveWebhookHostnamesWithDoh(host, { fetchImpl: fetchFn })),
+      ((host: string) =>
+        resolveWebhookHostnamesWithDoh(host, { fetchImpl: fetchFn }));
+    let refused: AlertNotSentError | undefined;
+    const urlStatus = await resolvedWebhookUrlStatus(request.url, (host) =>
+      resolve(host).catch((error: unknown) => {
+        if (error instanceof AlertNotSentError) refused = error;
+        throw error;
+      }),
     );
+    // A lookup this process had no place for says nothing about the name.
+    if (refused) throw refused;
     if (urlStatus !== "ok") {
       onOutcome?.({
         success: false,
         statusCode: null,
         responseSnippet: null,
-        ...(urlStatus === "resolve-error" ? { unsent: true } : {}),
+        ...(urlStatus === "resolve-error" ? { unresolved: true } : {}),
       });
       return false;
     }
@@ -478,7 +508,9 @@ export async function deliverAlertMatch(
   const response = await fetchFn(request.url, {
     ...request.init,
     redirect: "manual",
-    signal: AbortSignal.timeout(ALERT_DELIVERY_TIMEOUT_MS),
+    ...(timeoutMillis === null
+      ? {}
+      : { signal: AbortSignal.timeout(timeoutMillis) }),
   });
   if (!response.ok) {
     // Never throw for a non-2xx response -- evaluate()'s own wrapping only
@@ -539,22 +571,39 @@ export class AlerterHub implements DurableObject {
   loadingPromise: Promise<void> | null;
   lastDeliveredAt: Map<string, number>;
   changesReadAt: number;
-  owedChanges: { trigger: Trigger; payload: Record<string, unknown> }[];
+  owedChanges: {
+    trigger: Trigger;
+    payload: Record<string, unknown>;
+    lookups?: number;
+  }[];
+  sendingChanges: boolean;
+  /** Triggers whose delivery the data tier has not recorded yet. */
+  unrecorded: string[];
+  concurrency: number;
   eventsReadAt: number;
   sweepingEvents: boolean;
-  sendingChanges: boolean;
+  endingSweep: boolean;
   owedEvents: {
     trigger: Trigger;
     payload: Record<string, unknown>;
     attempts: number;
   }[];
+  /** The alerts whose receivers did not answer: how many times in a row, and
+   * when each is next tried. */
+  silent: Map<string, { times: number; until: number }>;
 
   constructor(
     state: AlerterHubState,
     env: AlerterHubEnv,
     {
       deliver = deliverAlertMatch,
-    }: { deliver?: typeof deliverAlertMatch } = {},
+      concurrency = ALERT_DELIVERY_CONCURRENCY,
+      unrecorded = [],
+    }: {
+      deliver?: typeof deliverAlertMatch;
+      concurrency?: number;
+      unrecorded?: string[];
+    } = {},
   ) {
     this.state = state;
     this.env = env;
@@ -582,10 +631,14 @@ export class AlerterHub implements DurableObject {
     this.lastDeliveredAt = new Map();
     this.changesReadAt = 0;
     this.owedChanges = [];
+    this.sendingChanges = false;
+    this.unrecorded = unrecorded;
+    this.concurrency = concurrency;
     this.eventsReadAt = 0;
     this.sweepingEvents = false;
-    this.sendingChanges = false;
+    this.endingSweep = false;
     this.owedEvents = [];
+    this.silent = new Map();
   }
 
   isTriggerCacheStale(): boolean {
@@ -978,7 +1031,7 @@ export class AlerterHub implements DurableObject {
     // failures internally), so allSettled is defensive, not load-bearing.
     const deliveryPromise = mapBounded(
       toDeliver,
-      ALERT_DELIVERY_CONCURRENCY,
+      this.concurrency,
       async (trigger: Trigger) => {
         // #5023: capture success/failure instead of relying on the old
         // implicit "resolved == succeeded" convention -- a REJECTED
@@ -1075,7 +1128,10 @@ export class AlerterHub implements DurableObject {
   // is owed, then on the next ping send it. What was sent is remembered by the
   // data tier (src/alert-changes.ts), never here, so a restart between the two
   // steps only reads again.
-  async sweepSubnetChanges(payload: unknown): Promise<void> {
+  async sweepSubnetChanges(
+    payload: unknown,
+    startedAt = Date.now(),
+  ): Promise<void> {
     const table = (payload as { table?: unknown } | null)?.table;
     if (
       table !== "blocks" ||
@@ -1083,16 +1139,15 @@ export class AlerterHub implements DurableObject {
       !this.env.ALERT_TRIGGERS_INTERNAL_TOKEN
     )
       return;
-    if (this.owedChanges.length > 0) {
-      // One of the two sends at a time: the native evaluator refuses what is
-      // past its limit, and a refusal is a failed attempt. These wait for the
-      // next block.
-      if (this.sweepingEvents) return;
-      const owed = this.owedChanges;
-      this.owedChanges = [];
+    // One ping sends at a time: a read in the middle of it would find the
+    // changes being sent still owed. Nor does it send beside a sweep of the
+    // account events, whose places it would only wait for: what is owed goes
+    // out with the next block.
+    if (this.sendingChanges || this.sweepingEvents) return;
+    if (this.owedChanges.length > 0 || this.unrecorded.length > 0) {
       this.sendingChanges = true;
       try {
-        await this.deliverSubnetChanges(owed);
+        await this.deliverSubnetChanges(startedAt);
       } finally {
         this.sendingChanges = false;
       }
@@ -1139,19 +1194,37 @@ export class AlerterHub implements DurableObject {
   // The account-event alerts: once a minute claim what is owed, and send it.
   // The claim is final (src/alert-events.ts): what this process still holds
   // when it stops is lost, and never sent twice. What a sweep had no time for
-  // waits for the next one, and nothing is claimed until it is gone.
+  // waits for the next one. New alerts are claimed all the same, or a slow
+  // hour would leave them too old to send.
   async sweepAccountEvents(): Promise<void> {
-    if (this.sweepingEvents || this.sendingChanges) return;
+    if (this.sweepingEvents || this.sendingChanges || this.endingSweep) return;
     this.sweepingEvents = true;
     try {
       const startedAt = Date.now();
       await this.ensureTriggersLoaded();
-      if (this.owedEvents.length === 0) await this.claimAccountEvents();
+      if (!this.endingSweep && this.owedEvents.length < ACCOUNT_EVENT_OWED_MAX)
+        await this.claimAccountEvents();
       if (this.owedEvents.length > 0)
         await this.deliverAccountEvents(startedAt);
     } finally {
       this.sweepingEvents = false;
+      if (this.endingSweep) this.dropOwedEvents();
     }
+  }
+
+  /** The process is stopping: a sweep under way finishes the deliveries it has
+   * begun and records them, and begins no more. */
+  endSweep(): void {
+    this.endingSweep = true;
+    if (!this.sweepingEvents) this.dropOwedEvents();
+  }
+
+  private dropOwedEvents(): void {
+    const alerts = this.owedEvents.splice(0).length;
+    if (alerts > 0)
+      console.warn(
+        JSON.stringify({ event: "account-event-alerts-dropped", alerts }),
+      );
   }
 
   private async claimAccountEvents(): Promise<void> {
@@ -1210,21 +1283,39 @@ export class AlerterHub implements DurableObject {
       deliveredAt: number;
     } & AlertDeliveryOutcome)[] = [];
     const matched: string[] = [];
+    // Receivers that answer go first. Of the others, those not to be tried yet
+    // cost nothing, and the rest take what time is left.
+    const last = ({ trigger }: { trigger: Trigger }) => {
+      const silent = this.silent.get(trigger.id);
+      return silent ? (startedAt < silent.until ? 1 : 2) : 0;
+    };
+    this.owedEvents.sort((a, b) => last(a) - last(b));
     while (
       this.owedEvents.length > 0 &&
+      !this.endingSweep &&
       Date.now() - startedAt < ACCOUNT_EVENT_DELIVERY_BUDGET_MS
     ) {
-      const batch = this.owedEvents.splice(
-        0,
-        ACCOUNT_EVENT_DELIVERY_CONCURRENCY,
-      );
-      await mapBounded(batch, batch.length, async (owed) => {
+      const batch = this.owedEvents.splice(0, this.concurrency);
+      await mapBounded(batch, this.concurrency, async (owed) => {
+        const silent = this.silent.get(owed.trigger.id);
+        if (silent && Date.now() < silent.until) {
+          if (owed.attempts === 0) matched.push(owed.trigger.id);
+          records.push({
+            triggerId: owed.trigger.id,
+            deliveredAt: Date.now(),
+            success: false,
+            statusCode: null,
+            responseSnippet: "not sent: the receiver has not been answering",
+          });
+          return;
+        }
         let outcome: AlertDeliveryOutcome = {
           success: false,
           statusCode: null,
           responseSnippet: null,
         };
         let unsent = false;
+        let silence = false;
         try {
           await this.deliver(owed.trigger, owed.payload, this.env, undefined, {
             onOutcome: (result) => {
@@ -1233,16 +1324,29 @@ export class AlerterHub implements DurableObject {
           });
         } catch (error) {
           unsent = error instanceof AlertNotSentError;
+          silence = !unsent;
         }
         const attempts = owed.attempts + 1;
         // Only what cannot have arrived is sent again: a refusal (429), or a
         // request that never left. A 5xx may come from in front of a receiver
         // that took it, and no answer says nothing.
         if (
-          (unsent || outcome.unsent || outcome.statusCode === 429) &&
+          (unsent ||
+            outcome.unread ||
+            outcome.unresolved ||
+            outcome.statusCode === 429) &&
           attempts < ACCOUNT_EVENT_ATTEMPTS
         )
           again.push({ ...owed, attempts });
+        else if (silence || outcome.unresolved)
+          this.silent.set(owed.trigger.id, {
+            times: (silent?.times ?? 0) + 1,
+            until:
+              Date.now() +
+              (ACCOUNT_EVENT_SILENT_WAITS_MS[silent?.times ?? 0] ??
+                ACCOUNT_EVENT_SILENT_WAITS_MS.at(-1)!),
+          });
+        if (outcome.statusCode !== null) this.silent.delete(owed.trigger.id);
         if (owed.attempts === 0) matched.push(owed.trigger.id);
         records.push({
           triggerId: owed.trigger.id,
@@ -1256,14 +1360,32 @@ export class AlerterHub implements DurableObject {
     await this.writeBackMatchCounts(matched);
   }
 
-  private async deliverSubnetChanges(
-    owed: AlerterHub["owedChanges"],
-  ): Promise<void> {
-    const deliveredAt = Date.now();
-    const records = await mapBounded(
-      owed,
-      ALERT_DELIVERY_CONCURRENCY,
-      async ({ trigger, payload }) => {
+  /** Record what is not recorded yet, then send what is owed, in turn and no
+   * more at once than the evaluator may. What this ping has no time for, and
+   * what this process did not send, stays owed as it was: only a delivery that
+   * left is an attempt. */
+  private async deliverSubnetChanges(startedAt: number): Promise<void> {
+    await mapBounded(
+      this.unrecorded.splice(0),
+      this.concurrency,
+      (triggerId: string) => this.settleSubnetChange(triggerId, true),
+    );
+    const records: ({
+      triggerId: string;
+      deliveredAt: number;
+    } & AlertDeliveryOutcome)[] = [];
+    const kept: AlerterHub["owedChanges"] = [];
+    // One that is kept, or not recorded, ends the ping: what stopped it would
+    // stop the next as well, and more sent without a record could all repeat.
+    while (
+      this.owedChanges.length > 0 &&
+      kept.length === 0 &&
+      this.unrecorded.length === 0 &&
+      Date.now() - startedAt < SUBNET_CHANGE_DELIVERY_BUDGET_MS
+    ) {
+      const batch = this.owedChanges.splice(0, this.concurrency);
+      await mapBounded(batch, this.concurrency, async (owed) => {
+        const { trigger, payload, lookups = 0 } = owed;
         let outcome: AlertDeliveryOutcome = {
           success: false,
           statusCode: null,
@@ -1275,13 +1397,26 @@ export class AlerterHub implements DurableObject {
               outcome = result;
             },
           });
-        } catch {
+        } catch (error) {
+          if (error instanceof AlertNotSentError) {
+            kept.push(owed);
+            return;
+          }
           // No response arrived: the outcome above, and another attempt later.
         }
+        if (outcome.unread && lookups + 1 < SUBNET_CHANGE_LOOKUPS_MAX) {
+          kept.push({ ...owed, lookups: lookups + 1 });
+          return;
+        }
         await this.settleSubnetChange(trigger.id, outcome.success);
-        return { triggerId: trigger.id, deliveredAt, ...outcome };
-      },
-    );
+        records.push({
+          triggerId: trigger.id,
+          deliveredAt: Date.now(),
+          ...outcome,
+        });
+      });
+    }
+    this.owedChanges.unshift(...kept);
     await Promise.all([
       this.writeBackDeliveryLog(records),
       this.writeBackMatchCounts(
@@ -1290,14 +1425,19 @@ export class AlerterHub implements DurableObject {
     ]);
   }
 
-  /** Tell the data tier what became of one delivery. Unrecorded, it is owed
-   * again: a repeat with the same change ids, never a lost one. */
+  /** Tell the data tier what became of one delivery. Until it is told, the
+   * change is owed there. One that was sent is told again before anything else
+   * is read or sent, or it would be sent twice; telling it twice changes
+   * nothing. One that failed is not: each telling is an attempt, and left
+   * untold it is only owed again. */
   private async settleSubnetChange(
     triggerId: string,
     delivered: boolean,
   ): Promise<void> {
+    let failure: unknown;
+    let final = false;
     try {
-      await this.env.DATA_API!.fetch(
+      const response = await this.env.DATA_API!.fetch(
         "https://data-api.internal/api/v1/internal/alert-triggers/changes",
         {
           method: "POST",
@@ -1310,9 +1450,15 @@ export class AlerterHub implements DurableObject {
           signal: AbortSignal.timeout(ALERT_TRIGGER_MATCH_WRITEBACK_TIMEOUT_MS),
         },
       );
+      if (response.ok) return;
+      failure = new Error(`HTTP ${response.status}`);
+      // The data tier will never take this one, and it must not hold the rest.
+      final = response.status === 400;
     } catch (error) {
-      console.error("subnet-change outcome not recorded:", error);
+      failure = error;
     }
+    if (delivered && !final) this.unrecorded.push(triggerId);
+    console.error("subnet-change outcome not recorded:", failure);
   }
 
   /**
@@ -1339,6 +1485,7 @@ export class AlerterHub implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/evaluate" && request.method === "POST") {
+      const startedAt = Date.now();
       let payload: unknown;
       try {
         payload = await request.json();
@@ -1359,7 +1506,7 @@ export class AlerterHub implements DurableObject {
       // what the firehose does about it, which must not change.
       try {
         const result = await this.evaluate(payload);
-        await this.sweepSubnetChanges(payload);
+        await this.sweepSubnetChanges(payload, startedAt);
         return new Response(JSON.stringify(result), {
           status: 200,
           headers: { "content-type": "application/json" },

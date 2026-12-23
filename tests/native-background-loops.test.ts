@@ -627,6 +627,7 @@ test("only serving loops sweep the account-event alerts, one sweep at a time", a
   let end!: () => void;
   const callers: string[] = [];
   const alerts = {
+    endSweep: vi.fn(() => end()),
     sweepAccountEvents: () => {
       callers.push(pgCaller());
       return new Promise<void>((resolve) => {
@@ -654,8 +655,11 @@ test("only serving loops sweep the account-event alerts, one sweep at a time", a
   await settle();
   await vi.advanceTimersByTimeAsync(ACCOUNT_EVENT_LOOP_INTERVAL_MS);
   assert.equal(callers.length, 2);
-  end();
-  await Promise.all([serving.stop(), producer.stop()]);
+  // Told to end, the sweep under way is waited for like any other turn.
+  await producer.stop();
+  assert.equal(alerts.endSweep.mock.calls.length, 0);
+  await serving.stop();
+  assert.equal(alerts.endSweep.mock.calls.length, 1);
 });
 
 test("only serving loops refresh default account rankings within the short cache window", async () => {

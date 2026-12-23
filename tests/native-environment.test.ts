@@ -180,6 +180,9 @@ vi.mock("../src/native-alerter.ts", () => ({
       state.alerterRequests.push(`${request.method} ${request.url}`);
       return new Response("alerter");
     },
+    endSweep: () => {
+      state.alerterRequests.push("end");
+    },
     close: close("alerter"),
   }),
 }));
@@ -306,8 +309,10 @@ test("constructs a fixed complete environment and keeps internal owners guarded 
   const swept = await state.loops!.alerts!.sweepAccountEvents();
   assert.equal(await (swept as Response).text(), "alerter");
   assert.deepEqual(state.background.mock.calls, [["api"], ["api"], ["api"]]);
+  state.loops!.alerts!.endSweep();
   assert.deepEqual(state.alerterRequests, [
     "POST https://alerter-hub.internal/account-events",
+    "end",
   ]);
   // The writer watchdog judges this process's own store, on the api owner:
   // nothing served yet, so a healthy idle tick.

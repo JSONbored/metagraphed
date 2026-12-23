@@ -41,6 +41,7 @@ export const STATE_HISTORY_MIGRATIONS = [
   "0145_state_history.sql",
   "0146_state_history_metagraph.sql",
   "0147_state_history_columns.sql",
+  "0148_state_registration_rewrites.sql",
 ] as const;
 
 /** The live lanes' first block, and their second. */

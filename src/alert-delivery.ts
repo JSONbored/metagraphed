@@ -40,8 +40,9 @@ export function isDeliveryRateLimited(
   return nowMs - lastDeliveredAtMs < minIntervalMs;
 }
 
-/** A delivery that failed before its request left this process, so sending it
- * again cannot repeat it. Any other failure may have arrived. */
+/** An alert, or a call it needs, that this process itself did not let begin:
+ * nothing left it, so the same alert can be sent later and is not a failed
+ * attempt. Any other failure may have reached the receiver. */
 export class AlertNotSentError extends Error {
   constructor(cause: unknown) {
     super("the alert was not sent", { cause });

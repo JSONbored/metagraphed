@@ -5156,9 +5156,11 @@
 .mg-live-meta-refresh,
 .mg-rails-more,
 .mg-definition-button,
-.mg-definition-trigger,
-button[aria-label="Back to top"] {
+.mg-definition-trigger {
   position: relative;
+}
+button[aria-label="Back to top"] {
+  background: var(--canvas);
 }
 .mg-tap-target::after,
 .mg-dt-disclosure::after,

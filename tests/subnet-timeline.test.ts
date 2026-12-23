@@ -28,6 +28,7 @@ import {
 import { handleRequest } from "../workers/api.ts";
 import { handleSubnetTimeline } from "../workers/request-handlers/entities.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
+import { withRegistrations } from "./helpers/registration-events.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
 
@@ -509,7 +510,7 @@ describe("the state store's read (PGlite)", () => {
             callback({ query: run(tx as unknown as PGlite) }),
           ),
       },
-      { query: async <T>() => [] as T[] },
+      withRegistrations({ query: async <T>() => [] as T[] }, [[1, 500]]),
     ).write(StateSyncSchema.parse(body));
   const store = () =>
     createPgSubnetStateStore(
@@ -527,6 +528,7 @@ describe("the state store's read (PGlite)", () => {
       "0089_state_param_scopes.sql",
       "0128_state_subnet_history.sql",
       "0145_state_history.sql",
+      "0148_state_registration_rewrites.sql",
     ])
       await db.exec(
         readFileSync(

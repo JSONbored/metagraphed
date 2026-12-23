@@ -91,6 +91,11 @@ type Query {
   subnet_screener(window: String, exit_tao: Float, netuids: String, filter: String, sort: String, order: String, limit: Int, cursor: String): SubnetScreener!
 
   """
+  Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients.
+  """
+  subnet_emission_recipients(netuid: Int!, window: String): SubnetEmissionRecipients!
+
+  """
   Constant-share delegation returns over 1, 7, 30 or 90 days, best TAO return first. Pass netuid for every permitted validator of a subnet, hotkey for every subnet where it holds a pool, or both. With neither, subnets alone compares every subnet's aggregate. Each row separates alpha growth per share, after validator take, from the alpha price in TAO and TAO in USD. subnets carries the exact start and end blocks, UTC times and prices, and how the validators aggregate to the subnet. Stake flows are not returns. A figure the observations cannot support is null with its reasons. Realized wallet gains are not measured. Mirrors GET /api/v1/chain/delegation-returns.
   """
   delegation_returns(netuid: Int, hotkey: String, window: String): DelegationReturns!
@@ -1983,7 +1988,7 @@ type SubnetTimelineEntry {
   extrinsic_index: Int
 
   """
-  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
 
@@ -2001,7 +2006,7 @@ type SubnetTimelineEntry {
   predates_capture: Boolean!
 
   """
-  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration.
   """
   registered_at_block: Int
 
@@ -2246,7 +2251,7 @@ type ChainSubnetChange {
   extrinsic_index: Int
 
   """
-  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.
   """
   block_number: Int!
 
@@ -2264,7 +2269,7 @@ type ChainSubnetChange {
   predates_capture: Boolean!
 
   """
-  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration.
   """
   registered_at_block: Int
 
@@ -2554,6 +2559,259 @@ type ScreenComparison {
 type ScreenMissing {
   reason: String!
   metrics: [String!]!
+}
+
+"""
+Where one subnet's emission goes over a window: the split's slots, and the parts of the miner and validator slots by who was paid. Every UID's pay is counted once.
+"""
+type SubnetEmissionRecipients {
+  schema_version: Int!
+  netuid: Int!
+  window: String!
+  window_days: Int!
+
+  """
+  The block the newest epoch was read at. Null when no epoch could be read.
+  """
+  observed_block: Int
+  captured_at: String
+  epochs: RecipientEpochs
+  owner_coldkey: String
+
+  """
+  The word the subnet's own source uses for the recipient its published policy names, or \`treasury\` where the reviewed record holds none. Null without a reviewed record for this registration, even while no miner pay reaches it.
+  """
+  treasury_label: String
+
+  """
+  False when the owner's links could not be read, so \`same_owner\` and \`paid_by_owner\` miners are among the others.
+  """
+  owner_links_read: Boolean!
+
+  """Accounts paid miner incentive, the owner's excluded."""
+  miners_paid: Int
+
+  """
+  Miners the owner's account paid directly in a period of 30 days in which it paid 25 accounts or more. Such a transfer says nothing about one of them, so they are counted among the other miners.
+  """
+  paid_beside_many: Int
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+  price: RecipientPrice
+
+  """
+  The splits in force during the epochs read, newest first. The first is in force now.
+  """
+  splits: [RecipientSplit!]!
+  parts: [RecipientShare!]!
+
+  """
+  The accounts under each named part, best paid first, at most 20 a part.
+  """
+  accounts: [RecipientAccount!]!
+
+  """
+  Null when the owner's keys hold no paid validator, or when one's take or stake is not recorded.
+  """
+  owner_validator_split: OwnerValidatorSplit
+
+  """Newest day first."""
+  points: [RecipientPoint!]!
+}
+
+"""
+The epochs every share is a mean of. An epoch from an earlier registration, or from before the subnet's split was first captured, is not read.
+"""
+type RecipientEpochs {
+  count: Int!
+  first_block: Int!
+  last_block: Int!
+}
+
+"""The newest prices, to value an amount of alpha now."""
+type RecipientPrice {
+  block_number: Int!
+  observed_at: String!
+
+  """The alpha pool's spot price in TAO."""
+  alpha_price_tao: Float!
+
+  """
+  USD per TAO; null when the newest index reading is more than two hours older than the pool's, or has no quorum.
+  """
+  tao_usd: Float
+}
+
+"""One split the subnet declared on chain. Its slots sum to one."""
+type RecipientSplit {
+  """The first block the split held from."""
+  valid_from: Int!
+
+  """The owner's slot. A fraction of the whole emission."""
+  owner: Float!
+
+  """The validators' slot. A fraction of the whole emission."""
+  validators: Float!
+
+  """The miners' slot. A fraction of the whole emission."""
+  miners: Float!
+
+  """The burn slot. A fraction of the whole emission."""
+  burned: Float!
+
+  """The recycle slot. A fraction of the whole emission."""
+  recycled: Float!
+
+  """
+  The part converted into other subnets' gamma. A fraction of the whole emission.
+  """
+  gamma: Float!
+}
+
+"""
+One part of the emission. The slots sum to one, and the parts of a slot sum to it.
+"""
+type RecipientShare {
+  """
+  The slots are \`owner\`, \`validators\`, \`miners\`, \`burned\`, \`recycled\` and \`gamma\` (converted into other subnets' gamma). \`owner_validators\` is what validators the owner's keys hold were paid with their stakers. \`treasury\` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. \`same_owner\` is an account linked to the owner's by a coldkey swap. \`paid_by_owner\` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. \`largest_miners\` are the three best paid other miners and \`other_miners\` the rest. \`withheld\` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The \`not_attributed\` parts are what no registered account was seen to be paid.
+  """
+  part: String!
+
+  """The slot this part divides; null for a slot itself."""
+  of: String
+
+  """
+  The part's mean share over the window. A fraction of the whole emission.
+  """
+  share: Float!
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+}
+
+"""One account paid under a named part."""
+type RecipientAccount {
+  """
+  The slots are \`owner\`, \`validators\`, \`miners\`, \`burned\`, \`recycled\` and \`gamma\` (converted into other subnets' gamma). \`owner_validators\` is what validators the owner's keys hold were paid with their stakers. \`treasury\` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. \`same_owner\` is an account linked to the owner's by a coldkey swap. \`paid_by_owner\` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. \`largest_miners\` are the three best paid other miners and \`other_miners\` the rest. \`withheld\` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The \`not_attributed\` parts are what no registered account was seen to be paid.
+  """
+  part: String!
+  coldkey: String!
+
+  """The UIDs it was paid at in the window."""
+  uids: [Int!]!
+  hotkeys: [String!]!
+
+  """
+  The account's mean share over the window. A fraction of the whole emission.
+  """
+  share: Float!
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+
+  """
+  For \`same_owner\` and \`paid_by_owner\`, the events observed, newest first. Empty for every other part.
+  """
+  links: [RecipientOwnerLink!]!
+}
+
+"""
+One on-chain event between the owner's account and this one, directly. No path through a third account is read.
+"""
+type RecipientOwnerLink {
+  """
+  \`successor\`: the owner account swapped to this account. \`predecessor\`: this account swapped to the owner account. \`funded-by-owner\`: the owner account sent this account TAO. \`stake-from-owner\`: the owner account transferred stake to this account, on any subnet.
+  """
+  relation: String!
+
+  """
+  The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred.
+  """
+  method: String!
+
+  """
+  The event's block; for a funding or stake path, its first transfer read.
+  """
+  block_number: Int!
+
+  """
+  The event's index in its block; null when a funding path's first transfer could not be found in its block.
+  """
+  event_index: Int
+
+  """A funding or stake path's newest transfer read; null for a key swap."""
+  last_block: Int
+
+  """
+  How many transfers the funding or stake path holds; null for a key swap.
+  """
+  transfers: Int
+
+  """
+  The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount.
+  """
+  amount_rao: String
+
+  """
+  The explorer page of the event, or of its block when the event was not found in it.
+  """
+  source_url: String!
+
+  """The time of the event's block; null when it is not held."""
+  observed_at: String
+}
+
+"""
+How \`owner_validators\` divides, by each validator's take and stake now.
+"""
+type OwnerValidatorSplit {
+  """
+  Paid to the owner's validators as their take. A fraction of the whole emission.
+  """
+  take: Float!
+
+  """
+  Paid to the owner's own stake behind them. A fraction of the whole emission.
+  """
+  own_stake: Float!
+
+  """
+  Paid to everybody else staked behind them. A fraction of the whole emission.
+  """
+  stakers: Float!
+}
+
+"""
+One UTC day. \`largest_miners\` is not in it: \`other_miners\` holds every miner no other part names.
+"""
+type RecipientPoint {
+  day: String!
+
+  """Epochs read on this UTC day."""
+  epochs: Int!
+
+  """
+  Mean alpha a day over the window. Null when the subnet's emission rate is not recorded.
+  """
+  alpha_day: Float
+  parts: [RecipientPointPart!]!
+}
+
+type RecipientPointPart {
+  """
+  The slots are \`owner\`, \`validators\`, \`miners\`, \`burned\`, \`recycled\` and \`gamma\` (converted into other subnets' gamma). \`owner_validators\` is what validators the owner's keys hold were paid with their stakers. \`treasury\` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. \`same_owner\` is an account linked to the owner's by a coldkey swap. \`paid_by_owner\` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. \`largest_miners\` are the three best paid other miners and \`other_miners\` the rest. \`withheld\` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The \`not_attributed\` parts are what no registered account was seen to be paid.
+  """
+  part: String!
+
+  """The part's share that day. A fraction of the whole emission."""
+  share: Float!
 }
 
 """
@@ -6367,8 +6625,20 @@ type SubnetEmissionSplitHistory {
 
 type SubnetEmissionSplitHistoryPoint {
   snapshot_date: String!
+
+  """
+  UIDs in \`validator_count\` or \`miner_count\`, each once: a UID paid for both is in both of those counts.
+  """
   neuron_count: Int
+
+  """
+  Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit.
+  """
   validator_count: Int
+
+  """
+  Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive.
+  """
   miner_count: Int
 
   """UIDs that were paid dividends on this day."""

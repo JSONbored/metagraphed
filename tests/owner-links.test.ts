@@ -66,6 +66,7 @@ const READ: OwnerLinksRead = {
       hotkeys: [{ hotkey: ss58(FUNDED_HOTKEY), uids: [1] }],
       holds_uid: true,
       holds_stake: false,
+      payees: null,
       links: [
         {
           relation: "funded-by-owner",
@@ -84,6 +85,7 @@ const READ: OwnerLinksRead = {
       hotkeys: [],
       holds_uid: false,
       holds_stake: false,
+      payees: null,
       links: [
         {
           relation: "predecessor",
@@ -240,6 +242,7 @@ describe("buildSubnetOwnerLinks", () => {
       hotkeys: [],
       holds_uid: false,
       holds_stake: true,
+      payees: null,
       links: [
         {
           relation: "stake-from-owner",
@@ -634,6 +637,11 @@ describe("createStateOwnerLinksStore", () => {
     });
     // A swap is listed whatever the account holds.
     assert.equal(predecessor!.holds_uid, false);
+    // Five accounts were paid TAO or stake in the 30 days up to the newest
+    // transfer to the first, participants or not, and one up to block 950.
+    assert.equal(funded!.payees, 5);
+    assert.equal(successor!.payees, 1);
+    assert.equal(predecessor!.payees, null);
     assert.equal(predecessor!.holds_stake, false);
     assert.equal(predecessor!.links[0]!.produced_ms, null);
 

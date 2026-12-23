@@ -47,6 +47,8 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
   // ai (25): one embedding call.
   semantic_search: "/api/v1/search/semantic",
   subnet_conviction: "/api/v1/subnets/1/conviction",
+  // Every epoch of the window, unnested by UID.
+  subnet_emission_recipients: "/api/v1/subnets/1/emission-recipients",
   subnet_lease: "/api/v1/subnets/1/lease",
   // The uncached owner projection reads the registration's stake flow.
   subnet_owner_cut: "/api/v1/subnets/1/stake-flow",

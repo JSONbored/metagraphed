@@ -43,9 +43,6 @@ async function run(
       captured_at: "captured-at",
     }),
   }));
-  vi.doMock("../scripts/lib/load-alpha-price-history.ts", () => ({
-    loadAlphaPriceHistoryByNetuid: async () => new Map(),
-  }));
   vi.doMock("../src/contracts.ts", () => ({ CONTRACT_VERSION: "contract" }));
   vi.doMock("../src/kv-keys.ts", () => ({
     KV_ECONOMICS_CURRENT: "economics:current",

@@ -173,6 +173,7 @@ export const subnetAlphaPoolsQuery = (netuid: number) =>
           epoch_block: firstFiniteNumber(d.epoch_block) ?? null,
           pool_count: firstFiniteNumber(d.pool_count) ?? null,
           subnet_alpha: coerceString(d.subnet_alpha) ?? null,
+          registration_ended_at_block: firstFiniteNumber(d.registration_ended_at_block) ?? null,
           rows,
         },
         meta: res.meta,
@@ -214,18 +215,40 @@ export const alphaPoolDetailQuery = (netuid: number, hotkey: string) =>
     staleTime: STALE_MED,
   });
 
-export const alphaPoolHistoryQuery = (netuid: number, hotkey: string, before: number | null) =>
+/** `registration` is the registered_at_block of an earlier subnet that used the
+ * netuid. Null reads the newest. */
+export const alphaPoolHistoryQuery = (
+  netuid: number,
+  hotkey: string,
+  before: number | null,
+  registration: number | null,
+) =>
   queryOptions({
-    queryKey: k("alpha-pool-history", netuid, hotkey, before),
+    queryKey: k("alpha-pool-history", netuid, hotkey, before, registration),
     queryFn: async ({ signal }) => {
       const key = ss58PathSegment(hotkey);
       const params = new URLSearchParams({ limit: "20" });
       if (before !== null) params.set("before", String(before));
+      if (registration !== null) params.set("registration", String(registration));
       const res = await apiFetch<Record<string, unknown>>(
         `/api/v1/subnets/${netuid}/alpha-pools/${key}/history?${params}`,
         { signal },
       );
       const p = isRecord(res.data) ? res.data : {};
+      const registered = firstFiniteNumber(p.registered_at_block) ?? null;
+      const registrations = (Array.isArray(p.registrations) ? p.registrations : []).flatMap(
+        (raw) => {
+          const from = isRecord(raw) ? firstFiniteNumber(raw.registered_at_block) : undefined;
+          return from === undefined
+            ? []
+            : [
+                {
+                  registered_at_block: from,
+                  ended_at_block: firstFiniteNumber(raw.ended_at_block) ?? null,
+                },
+              ];
+        },
+      );
       const history = (Array.isArray(p.history) ? p.history : []).flatMap((raw) => {
         if (!isRecord(raw)) return [];
         const block = firstFiniteNumber(raw.block_number);
@@ -246,7 +269,13 @@ export const alphaPoolHistoryQuery = (netuid: number, hotkey: string, before: nu
       const next = firstFiniteNumber(p.next_before);
       return {
         data: {
-          epoch_count: count === history.length ? count : null,
+          // Another registration's epochs are never shown as the asked one's.
+          epoch_count:
+            count === history.length && (registration === null || registration === registered)
+              ? count
+              : null,
+          registered_at_block: registered,
+          registrations,
           oldest_block: firstFiniteNumber(p.oldest_block) ?? null,
           newest_block: firstFiniteNumber(p.newest_block) ?? null,
           next_before:

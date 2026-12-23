@@ -36,6 +36,7 @@ import { createStateWeightVectorsStore } from "./db/state-weight-vectors.ts";
 import { createStateAlphaPoolsStore } from "./db/state-alpha-pools.ts";
 import { createSubnetScreenStore } from "./db/subnet-screen.ts";
 import { createStateOwnerLinksStore } from "./db/state-owner-links.ts";
+import { createStateEmissionRecipientsStore } from "./db/state-emission-recipients.ts";
 import { createStateInsiderSignalsStore } from "./db/state-insider-signals.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
 import { createStateAccountPerformance } from "./db/state-account-performance.ts";
@@ -253,6 +254,11 @@ export function createNativeStateBindings(
       state.read,
       stateViews.read,
       chain.read,
+    ),
+    // Who each epoch's emission was paid to (src/db/state-emission-recipients.ts).
+    EMISSION_RECIPIENTS_STORE: createStateEmissionRecipientsStore(
+      state.read,
+      market.read,
     ),
     // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).
     UID_HOTKEYS_STORE: createStateUidHotkeysStore(state.read),

@@ -3515,7 +3515,7 @@ export type ChainSubnetChange = {
   __typename?: 'ChainSubnetChange';
   /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
   block_exact: Scalars['Boolean']['output'];
-  /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+  /** The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
   block_number: Scalars['Int']['output'];
   /** What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
   cause?: Maybe<Scalars['String']['output']>;
@@ -3541,7 +3541,7 @@ export type ChainSubnetChange = {
   previous_owner_coldkey?: Maybe<Scalars['String']['output']>;
   previous_owner_hotkey?: Maybe<Scalars['String']['output']>;
   previous_token_symbol?: Maybe<Scalars['String']['output']>;
-  /** The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+  /** The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
   registered_at_block?: Maybe<Scalars['Int']['output']>;
   token_symbol?: Maybe<Scalars['String']['output']>;
 };
@@ -6522,6 +6522,17 @@ export type OwnerStakeActivity = {
   unstaked_alpha: Scalars['Float']['output'];
 };
 
+/** How `owner_validators` divides, by each validator's take and stake now. */
+export type OwnerValidatorSplit = {
+  __typename?: 'OwnerValidatorSplit';
+  /** Paid to the owner's own stake behind them. A fraction of the whole emission. */
+  own_stake: Scalars['Float']['output'];
+  /** Paid to everybody else staked behind them. A fraction of the whole emission. */
+  stakers: Scalars['Float']['output'];
+  /** Paid to the owner's validators as their take. A fraction of the whole emission. */
+  take: Scalars['Float']['output'];
+};
+
 /** The stored child-key detail beside the live parents graph (#13166): the account's takes and its child-keyed capture history. The pending queue and threshold bookkeeping are parent-keyed state and live on the children surface. */
 export type ParentKeyDetail = {
   __typename?: 'ParentKeyDetail';
@@ -7158,6 +7169,8 @@ export type Query = {
   subnet_deregistrations: SubnetDeregistrations;
   /** One subnet's stored pipeline inputs and legacy price share OVER TIME: emission share, the TAO split (pool-liquidity injection vs chain buys), alpha in/out emission, miner burned fraction and whether emission is enabled, one point per day, each pinned to the block it was captured at. chain_emission_pipeline answers ONE BLOCK for every subnet; this answers one subnet across days. READ THE DEPTH: the pipeline columns began on 2026-08-02, so a wide window returns the days that EXIST -- first_captured_day says where the series starts. READ distinct_observations, NOT point_count, when claiming a value moved: the snapshot writer carries the last capture forward when a fresh one has not landed, so two consecutive points can be THE SAME OBSERVATION, flagged per point as repeats_previous_observation. Treating one as an independent sample reports a value as FLAT when it was simply not re-measured. window is 7d, 30d (default), 90d or 180d. An empty series is a measurement. Mainnet only. Mirrors GET /api/v1/subnets/{netuid}/emission-pipeline/history. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   subnet_emission_pipeline_history: SubnetPipelineHistory;
+  /** Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices. Mirrors GET /api/v1/subnets/{netuid}/emission-recipients. */
+  subnet_emission_recipients: SubnetEmissionRecipients;
   /** One subnet's emission split as the chain declares it (MET-7365, runtime spec 497): the five fixed slots SubtensorModule.SubnetEmissionWeights holds -- burn, recycle, owner, validator, miner -- and the gamma shares SubnetGammaEmission routes to other subnets' gamma, as fractions and exact u64 parts, with its lifecycle stage, epoch consensus and lease origin and the validity-range history of both. The owner's cut is per subnet since v497: never assume 18%. With no capture observed, observed_block is null and there is no split. Mirrors GET /api/v1/subnets/{netuid}/emission-split. */
   subnet_emission_split: SubnetEmissionSplit;
   /** Per-subnet per-day emission split by recipient class from the neuron_daily rollup over a 7d/30d/90d window (default 30d): the owner, validator and miner legs, and how many UIDs of each class actually earned, newest first; each side's share is the subnet's own split, and which UIDs were paid as miners is read from their incentive, never from the validator permit; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. The owner leg and every absolute figure are reconstructed — the owner cut is paid outside the UID set. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
@@ -8603,6 +8616,12 @@ export type QuerySubnet_Emission_Pipeline_HistoryArgs = {
 };
 
 
+export type QuerySubnet_Emission_RecipientsArgs = {
+  netuid: Scalars['Int']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type QuerySubnet_Emission_SplitArgs = {
   netuid: Scalars['Int']['input'];
 };
@@ -9239,6 +9258,116 @@ export type QueryWatchlist_ChangesArgs = {
   netuids: Scalars['String']['input'];
   since?: InputMaybe<Scalars['String']['input']>;
   until?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** One account paid under a named part. */
+export type RecipientAccount = {
+  __typename?: 'RecipientAccount';
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  coldkey: Scalars['String']['output'];
+  hotkeys: Array<Scalars['String']['output']>;
+  /** For `same_owner` and `paid_by_owner`, the events observed, newest first. Empty for every other part. */
+  links: Array<RecipientOwnerLink>;
+  /** The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid. */
+  part: Scalars['String']['output'];
+  /** The account's mean share over the window. A fraction of the whole emission. */
+  share: Scalars['Float']['output'];
+  /** The UIDs it was paid at in the window. */
+  uids: Array<Scalars['Int']['output']>;
+};
+
+/** The epochs every share is a mean of. An epoch from an earlier registration, or from before the subnet's split was first captured, is not read. */
+export type RecipientEpochs = {
+  __typename?: 'RecipientEpochs';
+  count: Scalars['Int']['output'];
+  first_block: Scalars['Int']['output'];
+  last_block: Scalars['Int']['output'];
+};
+
+/** One on-chain event between the owner's account and this one, directly. No path through a third account is read. */
+export type RecipientOwnerLink = {
+  __typename?: 'RecipientOwnerLink';
+  /** The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount. */
+  amount_rao?: Maybe<Scalars['String']['output']>;
+  /** The event's block; for a funding or stake path, its first transfer read. */
+  block_number: Scalars['Int']['output'];
+  /** The event's index in its block; null when a funding path's first transfer could not be found in its block. */
+  event_index?: Maybe<Scalars['Int']['output']>;
+  /** A funding or stake path's newest transfer read; null for a key swap. */
+  last_block?: Maybe<Scalars['Int']['output']>;
+  /** The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred. */
+  method: Scalars['String']['output'];
+  /** The time of the event's block; null when it is not held. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet. */
+  relation: Scalars['String']['output'];
+  /** The explorer page of the event, or of its block when the event was not found in it. */
+  source_url: Scalars['String']['output'];
+  /** How many transfers the funding or stake path holds; null for a key swap. */
+  transfers?: Maybe<Scalars['Int']['output']>;
+};
+
+/** One UTC day. `largest_miners` is not in it: `other_miners` holds every miner no other part names. */
+export type RecipientPoint = {
+  __typename?: 'RecipientPoint';
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  day: Scalars['String']['output'];
+  /** Epochs read on this UTC day. */
+  epochs: Scalars['Int']['output'];
+  parts: Array<RecipientPointPart>;
+};
+
+export type RecipientPointPart = {
+  __typename?: 'RecipientPointPart';
+  /** The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid. */
+  part: Scalars['String']['output'];
+  /** The part's share that day. A fraction of the whole emission. */
+  share: Scalars['Float']['output'];
+};
+
+/** The newest prices, to value an amount of alpha now. */
+export type RecipientPrice = {
+  __typename?: 'RecipientPrice';
+  /** The alpha pool's spot price in TAO. */
+  alpha_price_tao: Scalars['Float']['output'];
+  block_number: Scalars['Int']['output'];
+  observed_at: Scalars['String']['output'];
+  /** USD per TAO; null when the newest index reading is more than two hours older than the pool's, or has no quorum. */
+  tao_usd?: Maybe<Scalars['Float']['output']>;
+};
+
+/** One part of the emission. The slots sum to one, and the parts of a slot sum to it. */
+export type RecipientShare = {
+  __typename?: 'RecipientShare';
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  /** The slot this part divides; null for a slot itself. */
+  of?: Maybe<Scalars['String']['output']>;
+  /** The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid. */
+  part: Scalars['String']['output'];
+  /** The part's mean share over the window. A fraction of the whole emission. */
+  share: Scalars['Float']['output'];
+};
+
+/** One split the subnet declared on chain. Its slots sum to one. */
+export type RecipientSplit = {
+  __typename?: 'RecipientSplit';
+  /** The burn slot. A fraction of the whole emission. */
+  burned: Scalars['Float']['output'];
+  /** The part converted into other subnets' gamma. A fraction of the whole emission. */
+  gamma: Scalars['Float']['output'];
+  /** The miners' slot. A fraction of the whole emission. */
+  miners: Scalars['Float']['output'];
+  /** The owner's slot. A fraction of the whole emission. */
+  owner: Scalars['Float']['output'];
+  /** The recycle slot. A fraction of the whole emission. */
+  recycled: Scalars['Float']['output'];
+  /** The first block the split held from. */
+  valid_from: Scalars['Int']['output'];
+  /** The validators' slot. A fraction of the whole emission. */
+  validators: Scalars['Float']['output'];
 };
 
 /** Registry leaderboards over the operational + economic-opportunity boards. Mirrors GET /api/v1/registry/leaderboards. */
@@ -10972,6 +11101,40 @@ export type SubnetEmissionDecomposition = {
   weighted_share?: Maybe<Scalars['Float']['output']>;
 };
 
+/** Where one subnet's emission goes over a window: the split's slots, and the parts of the miner and validator slots by who was paid. Every UID's pay is counted once. */
+export type SubnetEmissionRecipients = {
+  __typename?: 'SubnetEmissionRecipients';
+  /** The accounts under each named part, best paid first, at most 20 a part. */
+  accounts: Array<RecipientAccount>;
+  /** Mean alpha a day over the window. Null when the subnet's emission rate is not recorded. */
+  alpha_day?: Maybe<Scalars['Float']['output']>;
+  captured_at?: Maybe<Scalars['String']['output']>;
+  epochs?: Maybe<RecipientEpochs>;
+  /** Accounts paid miner incentive, the owner's excluded. */
+  miners_paid?: Maybe<Scalars['Int']['output']>;
+  netuid: Scalars['Int']['output'];
+  /** The block the newest epoch was read at. Null when no epoch could be read. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  owner_coldkey?: Maybe<Scalars['String']['output']>;
+  /** False when the owner's links could not be read, so `same_owner` and `paid_by_owner` miners are among the others. */
+  owner_links_read: Scalars['Boolean']['output'];
+  /** Null when the owner's keys hold no paid validator, or when one's take or stake is not recorded. */
+  owner_validator_split?: Maybe<OwnerValidatorSplit>;
+  /** Miners the owner's account paid directly in a period of 30 days in which it paid 25 accounts or more. Such a transfer says nothing about one of them, so they are counted among the other miners. */
+  paid_beside_many?: Maybe<Scalars['Int']['output']>;
+  parts: Array<RecipientShare>;
+  /** Newest day first. */
+  points: Array<RecipientPoint>;
+  price?: Maybe<RecipientPrice>;
+  schema_version: Scalars['Int']['output'];
+  /** The splits in force during the epochs read, newest first. The first is in force now. */
+  splits: Array<RecipientSplit>;
+  /** The word the subnet's own source uses for the recipient its published policy names, or `treasury` where the reviewed record holds none. Null without a reviewed record for this registration, even while no miner pay reaches it. */
+  treasury_label?: Maybe<Scalars['String']['output']>;
+  window: Scalars['String']['output'];
+  window_days: Scalars['Int']['output'];
+};
+
 /** One subnet's emission split and lifecycle state from chain storage (runtime spec 497). Mirrors GET /api/v1/subnets/{netuid}/emission-split. */
 export type SubnetEmissionSplit = {
   __typename?: 'SubnetEmissionSplit';
@@ -11039,6 +11202,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   gamma_usd_day?: Maybe<Scalars['Float']['output']>;
   /** Alpha paid as miner incentive over ONE TEMPO, as `validator_alpha` is, without what the runtime withholds from the subnet owner's own UIDs (`burned_alpha`), so this is what miners actually receive. A UID with a validator permit that earns incentive is counted here. A day's miner leg is `miner_share` x `total_alpha`. */
   miner_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive. */
   miner_count?: Maybe<Scalars['Int']['output']>;
   /** Miner share of the whole day: the day's miner slot, less what the runtime withheld from the owner's UIDs (`burned_share`). 0 when the split gives miners nothing. Reconstructed. */
   miner_share?: Maybe<Scalars['Float']['output']>;
@@ -11046,6 +11210,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   miner_share_of_uid?: Maybe<Scalars['Float']['output']>;
   /** What the subnet's miners collectively received that day in USD: the distributable day total x miner_share_of_uid (the owner UIDs' withheld incentive excluded), priced through the day's alpha price and TAO/USD rate. THE figure a revenue screen wants, derived from the subnet's own split rather than an assumed constant. */
   miner_usd_day?: Maybe<Scalars['Float']['output']>;
+  /** UIDs in `validator_count` or `miner_count`, each once: a UID paid for both is in both of those counts. */
   neuron_count?: Maybe<Scalars['Int']['output']>;
   /** The owner leg, `total_alpha x owner_cut`. RECONSTRUCTED. It is NOT summed from the rows — the owner cut is paid outside the UID set, so no per-UID row carries it. */
   owner_alpha?: Maybe<Scalars['Float']['output']>;
@@ -11076,6 +11241,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   uid_alpha?: Maybe<Scalars['Float']['output']>;
   /** Alpha paid as dividends over ONE TEMPO (the subnet's `tempo` hyperparameter, +1 blocks), not the day's: `uid_alpha` x `validator_share_of_uid`. A day's validator leg is `validator_share` x `total_alpha`. Null when the day's split is unobserved. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
   validator_alpha?: Maybe<Scalars['Float']['output']>;
+  /** Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit. */
   validator_count?: Maybe<Scalars['Int']['output']>;
   /** Validator share of the WHOLE day: the day's validator slot, 0 where no UID earned dividends. Validators' stakers receive most of it. Reconstructed. */
   validator_share?: Maybe<Scalars['Float']['output']>;
@@ -12759,7 +12925,7 @@ export type SubnetTimelineEntry = {
   __typename?: 'SubnetTimelineEntry';
   /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
   block_exact: Scalars['Boolean']['output'];
-  /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+  /** The entry's block: where a registration began, a matching finalized event, or where the state row began or ended. */
   block_number: Scalars['Int']['output'];
   /** What made an owner or token change; null for every other kind. `registration`: a new registration of the netuid. Within one registration, the matched event: `coldkey-swap` (ColdkeySwapped: the owner account moved to a new coldkey), `owner-hotkey-set` (SubnetOwnerHotkeySet with the owner unchanged), `owner-reassigned` (SubnetOwnerChanged: the runtime gave the subnet another owner) or `symbol-updated` (SymbolUpdated). `unmatched`: the state changed and no single matching event was found. None of them says why, or that anything was sold. */
   cause?: Maybe<Scalars['String']['output']>;
@@ -12784,7 +12950,7 @@ export type SubnetTimelineEntry = {
   previous_owner_coldkey?: Maybe<Scalars['String']['output']>;
   previous_owner_hotkey?: Maybe<Scalars['String']['output']>;
   previous_token_symbol?: Maybe<Scalars['String']['output']>;
-  /** The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+  /** The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration. */
   registered_at_block?: Maybe<Scalars['Int']['output']>;
   token_symbol?: Maybe<Scalars['String']['output']>;
 };
@@ -14722,6 +14888,7 @@ export type ResolversTypes = ResolversObject<{
   OwnerLinkedAccount: ResolverTypeWrapper<OwnerLinkedAccount>;
   OwnerLinksCoverage: ResolverTypeWrapper<OwnerLinksCoverage>;
   OwnerStakeActivity: ResolverTypeWrapper<OwnerStakeActivity>;
+  OwnerValidatorSplit: ResolverTypeWrapper<OwnerValidatorSplit>;
   ParentKeyDetail: ResolverTypeWrapper<ParentKeyDetail>;
   PendingChildKeyEntry: ResolverTypeWrapper<PendingChildKeyEntry>;
   PendingColdkeySwaps: ResolverTypeWrapper<PendingColdkeySwaps>;
@@ -14736,6 +14903,14 @@ export type ResolversTypes = ResolversObject<{
   Provider: ResolverTypeWrapper<Provider>;
   ProviderList: ResolverTypeWrapper<ProviderList>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  RecipientAccount: ResolverTypeWrapper<RecipientAccount>;
+  RecipientEpochs: ResolverTypeWrapper<RecipientEpochs>;
+  RecipientOwnerLink: ResolverTypeWrapper<RecipientOwnerLink>;
+  RecipientPoint: ResolverTypeWrapper<RecipientPoint>;
+  RecipientPointPart: ResolverTypeWrapper<RecipientPointPart>;
+  RecipientPrice: ResolverTypeWrapper<RecipientPrice>;
+  RecipientShare: ResolverTypeWrapper<RecipientShare>;
+  RecipientSplit: ResolverTypeWrapper<RecipientSplit>;
   RegistryLeaderboards: ResolverTypeWrapper<RegistryLeaderboards>;
   RegistryState: ResolverTypeWrapper<RegistryState>;
   RelationCoverage: ResolverTypeWrapper<RelationCoverage>;
@@ -14845,6 +15020,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetEconomicsEmissionGate: ResolverTypeWrapper<SubnetEconomicsEmissionGate>;
   SubnetEconomicsPendingPoolTax: ResolverTypeWrapper<SubnetEconomicsPendingPoolTax>;
   SubnetEmissionDecomposition: ResolverTypeWrapper<SubnetEmissionDecomposition>;
+  SubnetEmissionRecipients: ResolverTypeWrapper<SubnetEmissionRecipients>;
   SubnetEmissionSplit: ResolverTypeWrapper<SubnetEmissionSplit>;
   SubnetEmissionSplitHistory: ResolverTypeWrapper<SubnetEmissionSplitHistory>;
   SubnetEmissionSplitHistoryPoint: ResolverTypeWrapper<SubnetEmissionSplitHistoryPoint>;
@@ -15485,6 +15661,7 @@ export type ResolversParentTypes = ResolversObject<{
   OwnerLinkedAccount: OwnerLinkedAccount;
   OwnerLinksCoverage: OwnerLinksCoverage;
   OwnerStakeActivity: OwnerStakeActivity;
+  OwnerValidatorSplit: OwnerValidatorSplit;
   ParentKeyDetail: ParentKeyDetail;
   PendingChildKeyEntry: PendingChildKeyEntry;
   PendingColdkeySwaps: PendingColdkeySwaps;
@@ -15499,6 +15676,14 @@ export type ResolversParentTypes = ResolversObject<{
   Provider: Provider;
   ProviderList: ProviderList;
   Query: Record<PropertyKey, never>;
+  RecipientAccount: RecipientAccount;
+  RecipientEpochs: RecipientEpochs;
+  RecipientOwnerLink: RecipientOwnerLink;
+  RecipientPoint: RecipientPoint;
+  RecipientPointPart: RecipientPointPart;
+  RecipientPrice: RecipientPrice;
+  RecipientShare: RecipientShare;
+  RecipientSplit: RecipientSplit;
   RegistryLeaderboards: RegistryLeaderboards;
   RegistryState: RegistryState;
   RelationCoverage: RelationCoverage;
@@ -15608,6 +15793,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetEconomicsEmissionGate: SubnetEconomicsEmissionGate;
   SubnetEconomicsPendingPoolTax: SubnetEconomicsPendingPoolTax;
   SubnetEmissionDecomposition: SubnetEmissionDecomposition;
+  SubnetEmissionRecipients: SubnetEmissionRecipients;
   SubnetEmissionSplit: SubnetEmissionSplit;
   SubnetEmissionSplitHistory: SubnetEmissionSplitHistory;
   SubnetEmissionSplitHistoryPoint: SubnetEmissionSplitHistoryPoint;
@@ -20454,6 +20640,12 @@ export type OwnerStakeActivityResolvers<ContextType = GqlContext, ParentType ext
   unstaked_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
+export type OwnerValidatorSplitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['OwnerValidatorSplit'] = ResolversParentTypes['OwnerValidatorSplit']> = ResolversObject<{
+  own_stake?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stakers?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  take?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type ParentKeyDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ParentKeyDetail'] = ResolversParentTypes['ParentKeyDetail']> = ResolversObject<{
   history?: Resolver<Array<ResolversTypes['ChildKeysHistoryEntry']>, ParentType, ContextType>;
   history_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -20824,6 +21016,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_deregistration_ranking_history?: Resolver<ResolversTypes['DeregistrationRankingHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Deregistration_Ranking_HistoryArgs, 'netuid'>>;
   subnet_deregistrations?: Resolver<ResolversTypes['SubnetDeregistrations'], ParentType, ContextType, RequireFields<QuerySubnet_DeregistrationsArgs, 'netuid'>>;
   subnet_emission_pipeline_history?: Resolver<ResolversTypes['SubnetPipelineHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_Pipeline_HistoryArgs, 'netuid'>>;
+  subnet_emission_recipients?: Resolver<ResolversTypes['SubnetEmissionRecipients'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_RecipientsArgs, 'netuid'>>;
   subnet_emission_split?: Resolver<ResolversTypes['SubnetEmissionSplit'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_SplitArgs, 'netuid'>>;
   subnet_emission_split_history?: Resolver<ResolversTypes['SubnetEmissionSplitHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Emission_Split_HistoryArgs, 'netuid'>>;
   subnet_endpoints?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, RequireFields<QuerySubnet_EndpointsArgs, 'netuid'>>;
@@ -20913,6 +21106,70 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   validator_nominators?: Resolver<ResolversTypes['NominatorList'], ParentType, ContextType, RequireFields<QueryValidator_NominatorsArgs, 'hotkey'>>;
   validators?: Resolver<ResolversTypes['ValidatorList'], ParentType, ContextType, Partial<QueryValidatorsArgs>>;
   watchlist_changes?: Resolver<ResolversTypes['WatchlistChanges'], ParentType, ContextType, RequireFields<QueryWatchlist_ChangesArgs, 'netuids'>>;
+}>;
+
+export type RecipientAccountResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientAccount'] = ResolversParentTypes['RecipientAccount']> = ResolversObject<{
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  hotkeys?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  links?: Resolver<Array<ResolversTypes['RecipientOwnerLink']>, ParentType, ContextType>;
+  part?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uids?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type RecipientEpochsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientEpochs'] = ResolversParentTypes['RecipientEpochs']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  first_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  last_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type RecipientOwnerLinkResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientOwnerLink'] = ResolversParentTypes['RecipientOwnerLink']> = ResolversObject<{
+  amount_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  last_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  relation?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transfers?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type RecipientPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientPoint'] = ResolversParentTypes['RecipientPoint']> = ResolversObject<{
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  epochs?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  parts?: Resolver<Array<ResolversTypes['RecipientPointPart']>, ParentType, ContextType>;
+}>;
+
+export type RecipientPointPartResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientPointPart'] = ResolversParentTypes['RecipientPointPart']> = ResolversObject<{
+  part?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type RecipientPriceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientPrice'] = ResolversParentTypes['RecipientPrice']> = ResolversObject<{
+  alpha_price_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tao_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type RecipientShareResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientShare'] = ResolversParentTypes['RecipientShare']> = ResolversObject<{
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  of?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  part?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type RecipientSplitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RecipientSplit'] = ResolversParentTypes['RecipientSplit']> = ResolversObject<{
+  burned?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  gamma?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  miners?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  owner?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  recycled?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  valid_from?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  validators?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type RegistryLeaderboardsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RegistryLeaderboards'] = ResolversParentTypes['RegistryLeaderboards']> = ResolversObject<{
@@ -22169,6 +22426,28 @@ export type SubnetEmissionDecompositionResolvers<ContextType = GqlContext, Paren
   tao_in_emission?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_total?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   weighted_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type SubnetEmissionRecipientsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionRecipients'] = ResolversParentTypes['SubnetEmissionRecipients']> = ResolversObject<{
+  accounts?: Resolver<Array<ResolversTypes['RecipientAccount']>, ParentType, ContextType>;
+  alpha_day?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  epochs?: Resolver<Maybe<ResolversTypes['RecipientEpochs']>, ParentType, ContextType>;
+  miners_paid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_links_read?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  owner_validator_split?: Resolver<Maybe<ResolversTypes['OwnerValidatorSplit']>, ParentType, ContextType>;
+  paid_beside_many?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  parts?: Resolver<Array<ResolversTypes['RecipientShare']>, ParentType, ContextType>;
+  points?: Resolver<Array<ResolversTypes['RecipientPoint']>, ParentType, ContextType>;
+  price?: Resolver<Maybe<ResolversTypes['RecipientPrice']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  splits?: Resolver<Array<ResolversTypes['RecipientSplit']>, ParentType, ContextType>;
+  treasury_label?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  window_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type SubnetEmissionSplitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionSplit'] = ResolversParentTypes['SubnetEmissionSplit']> = ResolversObject<{
@@ -24895,6 +25174,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   OwnerLinkedAccount?: OwnerLinkedAccountResolvers<ContextType>;
   OwnerLinksCoverage?: OwnerLinksCoverageResolvers<ContextType>;
   OwnerStakeActivity?: OwnerStakeActivityResolvers<ContextType>;
+  OwnerValidatorSplit?: OwnerValidatorSplitResolvers<ContextType>;
   ParentKeyDetail?: ParentKeyDetailResolvers<ContextType>;
   PendingChildKeyEntry?: PendingChildKeyEntryResolvers<ContextType>;
   PendingColdkeySwaps?: PendingColdkeySwapsResolvers<ContextType>;
@@ -24909,6 +25189,14 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   Provider?: ProviderResolvers<ContextType>;
   ProviderList?: ProviderListResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
+  RecipientAccount?: RecipientAccountResolvers<ContextType>;
+  RecipientEpochs?: RecipientEpochsResolvers<ContextType>;
+  RecipientOwnerLink?: RecipientOwnerLinkResolvers<ContextType>;
+  RecipientPoint?: RecipientPointResolvers<ContextType>;
+  RecipientPointPart?: RecipientPointPartResolvers<ContextType>;
+  RecipientPrice?: RecipientPriceResolvers<ContextType>;
+  RecipientShare?: RecipientShareResolvers<ContextType>;
+  RecipientSplit?: RecipientSplitResolvers<ContextType>;
   RegistryLeaderboards?: RegistryLeaderboardsResolvers<ContextType>;
   RegistryState?: RegistryStateResolvers<ContextType>;
   RelationCoverage?: RelationCoverageResolvers<ContextType>;
@@ -25017,6 +25305,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetEconomicsEmissionGate?: SubnetEconomicsEmissionGateResolvers<ContextType>;
   SubnetEconomicsPendingPoolTax?: SubnetEconomicsPendingPoolTaxResolvers<ContextType>;
   SubnetEmissionDecomposition?: SubnetEmissionDecompositionResolvers<ContextType>;
+  SubnetEmissionRecipients?: SubnetEmissionRecipientsResolvers<ContextType>;
   SubnetEmissionSplit?: SubnetEmissionSplitResolvers<ContextType>;
   SubnetEmissionSplitHistory?: SubnetEmissionSplitHistoryResolvers<ContextType>;
   SubnetEmissionSplitHistoryPoint?: SubnetEmissionSplitHistoryPointResolvers<ContextType>;

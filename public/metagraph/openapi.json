@@ -14016,6 +14016,129 @@
           "schema_version": 1
         }
       },
+      "SubnetEmissionRecipientsArtifactResponse": {
+        "value": {
+          "data": {
+            "accounts": [
+              {
+                "alpha_day": 0.5,
+                "coldkey": "example",
+                "hotkeys": [
+                  "example"
+                ],
+                "links": [
+                  {
+                    "amount_rao": "1250000000000",
+                    "block_number": 5000000,
+                    "event_index": 1,
+                    "last_block": 5000000,
+                    "method": "GET",
+                    "observed_at": "2026-06-01T00:00:00.000Z",
+                    "relation": "successor",
+                    "source_url": "https://api.metagraph.sh/example",
+                    "transfers": 1
+                  }
+                ],
+                "part": "owner",
+                "share": 0.5,
+                "uids": [
+                  1
+                ]
+              }
+            ],
+            "alpha_day": 0.5,
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "epochs": {
+              "count": 1,
+              "first_block": 5000000,
+              "last_block": 5000000
+            },
+            "miners_paid": 1,
+            "netuid": 7,
+            "observed_block": 5000000,
+            "owner_coldkey": "example",
+            "owner_links_read": false,
+            "owner_validator_split": {
+              "own_stake": 0.5,
+              "stakers": 0.5,
+              "take": 0.5
+            },
+            "paid_beside_many": 1,
+            "parts": [
+              {
+                "alpha_day": 0.5,
+                "of": "miners",
+                "part": "owner",
+                "share": 0.5
+              }
+            ],
+            "points": [
+              {
+                "alpha_day": 0.5,
+                "day": "2026-06-01",
+                "epochs": 1,
+                "parts": [
+                  {
+                    "part": "owner",
+                    "share": 0.5
+                  }
+                ]
+              }
+            ],
+            "price": {
+              "alpha_price_tao": 0.5,
+              "block_number": 5000000,
+              "observed_at": "2026-06-01T00:00:00.000Z",
+              "tao_usd": 0.5
+            },
+            "schema_version": 1,
+            "splits": [
+              {
+                "burned": 0.5,
+                "gamma": 0.5,
+                "miners": 0.5,
+                "owner": 0.5,
+                "recycled": 0.5,
+                "valid_from": 1,
+                "validators": 0.5
+              }
+            ],
+            "treasury_label": "example",
+            "window": "1d",
+            "window_days": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetEmissionSplitArtifactResponse": {
         "value": {
           "data": {
@@ -39653,7 +39776,7 @@
                   "type": "boolean"
                 },
                 "block_number": {
-                  "description": "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+                  "description": "The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -39785,7 +39908,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "The registration the entry belongs to; null for an identity change while the netuid was not registered."
+                  "description": "The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration."
                 },
                 "token_symbol": {
                   "type": [
@@ -55583,6 +55706,33 @@
         ],
         "type": "object"
       },
+      "OwnerValidatorSplit": {
+        "additionalProperties": false,
+        "description": "How `owner_validators` divides, by each validator's take and stake now.",
+        "properties": {
+          "own_stake": {
+            "description": "Paid to the owner's own stake behind them. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "stakers": {
+            "description": "Paid to everybody else staked behind them. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "take": {
+            "description": "Paid to the owner's validators as their take. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "take",
+          "own_stake",
+          "stakers"
+        ],
+        "type": "object"
+      },
       "PaginationMeta": {
         "additionalProperties": false,
         "properties": {
@@ -57230,6 +57380,443 @@
         "required": [
           "schema_version",
           "field_sources"
+        ],
+        "type": "object"
+      },
+      "RecipientAccount": {
+        "additionalProperties": false,
+        "description": "One account paid under a named part.",
+        "properties": {
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "coldkey": {
+            "type": "string"
+          },
+          "hotkeys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "For `same_owner` and `paid_by_owner`, the events observed, newest first. Empty for every other part.",
+            "items": { "$ref": "#/components/schemas/RecipientOwnerLink" },
+            "type": "array"
+          },
+          "part": {
+            "description": "The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.",
+            "enum": [
+              "owner",
+              "validators",
+              "miners",
+              "burned",
+              "recycled",
+              "gamma",
+              "owner_validators",
+              "other_validators",
+              "validators_not_attributed",
+              "treasury",
+              "largest_miners",
+              "other_miners",
+              "same_owner",
+              "paid_by_owner",
+              "withheld",
+              "miners_not_attributed"
+            ],
+            "type": "string"
+          },
+          "share": {
+            "description": "The account's mean share over the window. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "uids": {
+            "description": "The UIDs it was paid at in the window.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "part",
+          "coldkey",
+          "uids",
+          "hotkeys",
+          "share",
+          "alpha_day",
+          "links"
+        ],
+        "type": "object"
+      },
+      "RecipientEpochs": {
+        "additionalProperties": false,
+        "description": "The epochs every share is a mean of. An epoch from an earlier registration, or from before the subnet's split was first captured, is not read.",
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "first_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "first_block",
+          "last_block"
+        ],
+        "type": "object"
+      },
+      "RecipientOwnerLink": {
+        "additionalProperties": false,
+        "description": "One on-chain event between the owner's account and this one, directly. No path through a third account is read.",
+        "properties": {
+          "amount_rao": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount."
+          },
+          "block_number": {
+            "description": "The event's block; for a funding or stake path, its first transfer read.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "event_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event's index in its block; null when a funding path's first transfer could not be found in its block."
+          },
+          "last_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A funding or stake path's newest transfer read; null for a key swap."
+          },
+          "method": {
+            "description": "The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred.",
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "The time of the event's block; null when it is not held.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relation": {
+            "description": "`successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet.",
+            "enum": [
+              "successor",
+              "predecessor",
+              "funded-by-owner",
+              "stake-from-owner"
+            ],
+            "type": "string"
+          },
+          "source_url": {
+            "description": "The explorer page of the event, or of its block when the event was not found in it.",
+            "type": "string"
+          },
+          "transfers": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many transfers the funding or stake path holds; null for a key swap."
+          }
+        },
+        "required": [
+          "relation",
+          "method",
+          "block_number",
+          "event_index",
+          "last_block",
+          "transfers",
+          "amount_rao",
+          "source_url",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "RecipientPoint": {
+        "additionalProperties": false,
+        "description": "One UTC day. `largest_miners` is not in it: `other_miners` holds every miner no other part names.",
+        "properties": {
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "day": {
+            "type": "string"
+          },
+          "epochs": {
+            "description": "Epochs read on this UTC day.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "parts": {
+            "items": { "$ref": "#/components/schemas/RecipientPointPart" },
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "epochs",
+          "alpha_day",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "RecipientPointPart": {
+        "additionalProperties": false,
+        "properties": {
+          "part": {
+            "description": "The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.",
+            "enum": [
+              "owner",
+              "validators",
+              "miners",
+              "burned",
+              "recycled",
+              "gamma",
+              "owner_validators",
+              "other_validators",
+              "validators_not_attributed",
+              "treasury",
+              "largest_miners",
+              "other_miners",
+              "same_owner",
+              "paid_by_owner",
+              "withheld",
+              "miners_not_attributed"
+            ],
+            "type": "string"
+          },
+          "share": {
+            "description": "The part's share that day. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "part",
+          "share"
+        ],
+        "type": "object"
+      },
+      "RecipientPrice": {
+        "additionalProperties": false,
+        "description": "The newest prices, to value an amount of alpha now.",
+        "properties": {
+          "alpha_price_tao": {
+            "description": "The alpha pool's spot price in TAO.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "block_number": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "tao_usd": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "USD per TAO; null when the newest index reading is more than two hours older than the pool's, or has no quorum."
+          }
+        },
+        "required": [
+          "block_number",
+          "observed_at",
+          "alpha_price_tao",
+          "tao_usd"
+        ],
+        "type": "object"
+      },
+      "RecipientShare": {
+        "additionalProperties": false,
+        "description": "One part of the emission. The slots sum to one, and the parts of a slot sum to it.",
+        "properties": {
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "of": {
+            "anyOf": [
+              {
+                "enum": [
+                  "miners",
+                  "validators"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The slot this part divides; null for a slot itself."
+          },
+          "part": {
+            "description": "The slots are `owner`, `validators`, `miners`, `burned`, `recycled` and `gamma` (converted into other subnets' gamma). `owner_validators` is what validators the owner's keys hold were paid with their stakers. `treasury` is miner pay to a hotkey that a reviewed record of the subnet's published policy names. `same_owner` is an account linked to the owner's by a coldkey swap. `paid_by_owner` is an account the owner's account sent TAO or stake directly; a transfer proves only itself and can be an ordinary payment. `largest_miners` are the three best paid other miners and `other_miners` the rest. `withheld` is miner incentive on UIDs the owner's keys hold, which the runtime burns or recycles. The `not_attributed` parts are what no registered account was seen to be paid.",
+            "enum": [
+              "owner",
+              "validators",
+              "miners",
+              "burned",
+              "recycled",
+              "gamma",
+              "owner_validators",
+              "other_validators",
+              "validators_not_attributed",
+              "treasury",
+              "largest_miners",
+              "other_miners",
+              "same_owner",
+              "paid_by_owner",
+              "withheld",
+              "miners_not_attributed"
+            ],
+            "type": "string"
+          },
+          "share": {
+            "description": "The part's mean share over the window. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "part",
+          "of",
+          "share",
+          "alpha_day"
+        ],
+        "type": "object"
+      },
+      "RecipientSplit": {
+        "additionalProperties": false,
+        "description": "One split the subnet declared on chain. Its slots sum to one.",
+        "properties": {
+          "burned": {
+            "description": "The burn slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "gamma": {
+            "description": "The part converted into other subnets' gamma. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "miners": {
+            "description": "The miners' slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "owner": {
+            "description": "The owner's slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "recycled": {
+            "description": "The recycle slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "valid_from": {
+            "description": "The first block the split held from.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "validators": {
+            "description": "The validators' slot. A fraction of the whole emission.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "valid_from",
+          "owner",
+          "validators",
+          "miners",
+          "burned",
+          "recycled",
+          "gamma"
         ],
         "type": "object"
       },
@@ -67652,6 +68239,175 @@
         ],
         "type": "object"
       },
+      "SubnetEmissionRecipientsArtifact": {
+        "additionalProperties": false,
+        "description": "Where one subnet's emission goes over a window: the split's slots, and the parts of the miner and validator slots by who was paid. Every UID's pay is counted once.",
+        "properties": {
+          "accounts": {
+            "description": "The accounts under each named part, best paid first, at most 20 a part.",
+            "items": { "$ref": "#/components/schemas/RecipientAccount" },
+            "type": "array"
+          },
+          "alpha_day": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean alpha a day over the window. Null when the subnet's emission rate is not recorded."
+          },
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "epochs": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RecipientEpochs" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "miners_paid": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accounts paid miner incentive, the owner's excluded."
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block the newest epoch was read at. Null when no epoch could be read."
+          },
+          "owner_coldkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_links_read": {
+            "description": "False when the owner's links could not be read, so `same_owner` and `paid_by_owner` miners are among the others.",
+            "type": "boolean"
+          },
+          "owner_validator_split": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/OwnerValidatorSplit" },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the owner's keys hold no paid validator, or when one's take or stake is not recorded."
+          },
+          "paid_beside_many": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Miners the owner's account paid directly in a period of 30 days in which it paid 25 accounts or more. Such a transfer says nothing about one of them, so they are counted among the other miners."
+          },
+          "parts": {
+            "items": { "$ref": "#/components/schemas/RecipientShare" },
+            "type": "array"
+          },
+          "points": {
+            "description": "Newest day first.",
+            "items": { "$ref": "#/components/schemas/RecipientPoint" },
+            "type": "array"
+          },
+          "price": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RecipientPrice" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "splits": {
+            "description": "The splits in force during the epochs read, newest first. The first is in force now.",
+            "items": { "$ref": "#/components/schemas/RecipientSplit" },
+            "type": "array"
+          },
+          "treasury_label": {
+            "description": "The word the subnet's own source uses for the recipient its published policy names, or `treasury` where the reviewed record holds none. Null without a reviewed record for this registration, even while no miner pay reaches it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window": {
+            "enum": [
+              "1d",
+              "7d",
+              "30d"
+            ],
+            "type": "string"
+          },
+          "window_days": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "window",
+          "window_days",
+          "observed_block",
+          "captured_at",
+          "epochs",
+          "owner_coldkey",
+          "treasury_label",
+          "owner_links_read",
+          "miners_paid",
+          "paid_beside_many",
+          "alpha_day",
+          "price",
+          "splits",
+          "parts",
+          "accounts",
+          "owner_validator_split",
+          "points"
+        ],
+        "type": "object"
+      },
       "SubnetEmissionSplitArtifact": {
         "additionalProperties": false,
         "description": "One subnet's emission split and lifecycle state from chain storage (runtime spec 497). Mirrors GET /api/v1/subnets/{netuid}/emission-split.",
@@ -67998,6 +68754,7 @@
                   ]
                 },
                 "miner_count": {
+                  "description": "Miner UIDs on this day: every UID paid miner incentive, whatever permit it holds, and every UID paid nothing that holds no validator permit. The UIDs the subnet owner's keys hold are excluded, because the runtime withholds their incentive.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -68024,6 +68781,7 @@
                   ]
                 },
                 "neuron_count": {
+                  "description": "UIDs in `validator_count` or `miner_count`, each once: a UID paid for both is in both of those counts.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -68133,6 +68891,7 @@
                   ]
                 },
                 "validator_count": {
+                  "description": "Validator UIDs on this day: every UID paid dividends, and every UID paid nothing that holds a validator permit.",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -78543,7 +79302,7 @@
             "type": "boolean"
           },
           "block_number": {
-            "description": "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+            "description": "The entry's block: where a registration began, a matching finalized event, or where the state row began or ended.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -78670,7 +79429,7 @@
                 "type": "null"
               }
             ],
-            "description": "The registration the entry belongs to; null for an identity change while the netuid was not registered."
+            "description": "The block the registration the entry belongs to began at; null for an identity change while the netuid was not registered. It differs from NetworkRegisteredAt where a runtime upgrade rewrote that value under a living subnet, which is no registration."
           },
           "token_symbol": {
             "type": [
@@ -120767,6 +121526,164 @@
         "summary": "Fetch one subnet's emission-pipeline series",
         "tags": [
           "subnets"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/emission-recipients": {
+      "get": {
+        "description": "Where one subnet's emission goes over 1, 7 or 30 days, from its split down to the accounts paid. The slots are the owner's cut, validators, miners, burned, recycled and gamma. Miner pay divides into the treasury a reviewed record of the subnet's published policy names, accounts linked to the owner's by a coldkey swap, accounts the owner's account paid directly, the largest other miners, all other miners, and incentive the runtime withholds from the owner's UIDs. Validator pay divides into the owner's validators with their stakers, and the others. Every UID's pay is counted once over every epoch read and every mechanism, and a part no registered account was paid is not attributed. A direct transfer proves only itself and can be an ordinary payment: never report it as common ownership. Shares are fractions of the whole emission, with alpha a day and the newest prices.",
+        "operationId": "subnetEmissionRecipients",
+        "parameters": [
+          {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "7d",
+              "enum": [
+                "1d",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetEmissionRecipientsArtifactResponse": { "$ref": "#/components/examples/SubnetEmissionRecipientsArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/SubnetEmissionRecipientsArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "payment-response": { "$ref": "#/components/headers/X402PaymentResponse" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/X402PaymentRequired" }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": { "$ref": "#/components/headers/X402PaymentRequired" }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": { "$ref": "#/components/headers/X402RetryAfter" }
+            }
+          }
+        },
+        "summary": "Fetch where one subnet's emission goes",
+        "tags": [
+          "subnets",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

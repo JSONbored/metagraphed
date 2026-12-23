@@ -315,6 +315,18 @@ import {
   SubnetHyperparametersArtifactSchema,
   SubnetHyperparamsHistoryArtifactSchema,
 } from "./routes/subnet-hyperparameters.ts";
+import {
+  OwnerValidatorSplitSchema,
+  RecipientAccountSchema,
+  RecipientEpochsSchema,
+  RecipientOwnerLinkSchema,
+  RecipientPointPartSchema,
+  RecipientPointSchema,
+  RecipientPriceSchema,
+  RecipientShareSchema,
+  RecipientSplitSchema,
+  SubnetEmissionRecipientsArtifactSchema,
+} from "./routes/subnet-emission-recipients.ts";
 import { ChainSubnetChangesArtifactSchema } from "./routes/chain-subnet-changes.ts";
 import {
   ScreenComparisonSchema,
@@ -1048,6 +1060,19 @@ register(
   "SubnetEmissionSplitHistoryArtifact",
 );
 register(SubnetOwnerCaptureArtifactSchema, "SubnetOwnerCaptureArtifact");
+register(RecipientSplitSchema, "RecipientSplit");
+register(RecipientShareSchema, "RecipientShare");
+register(RecipientOwnerLinkSchema, "RecipientOwnerLink");
+register(RecipientAccountSchema, "RecipientAccount");
+register(RecipientPriceSchema, "RecipientPrice");
+register(OwnerValidatorSplitSchema, "OwnerValidatorSplit");
+register(RecipientPointPartSchema, "RecipientPointPart");
+register(RecipientPointSchema, "RecipientPoint");
+register(RecipientEpochsSchema, "RecipientEpochs");
+register(
+  SubnetEmissionRecipientsArtifactSchema,
+  "SubnetEmissionRecipientsArtifact",
+);
 register(SubnetTreasuryArtifactSchema, "SubnetTreasuryArtifact");
 register(
   SubnetCostToParticipateArtifactSchema,

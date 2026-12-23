@@ -174,6 +174,7 @@ export async function createNativeActorBindings(
               }),
             ),
           ),
+        endSweep: () => alerter.endSweep(),
       },
     },
   };

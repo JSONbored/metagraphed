@@ -83,6 +83,7 @@ const LINKS: OwnerLinksRead = {
       ],
       holds_uid: true,
       holds_stake: false,
+      payees: null,
       links: [
         {
           relation: "funded-by-owner",
