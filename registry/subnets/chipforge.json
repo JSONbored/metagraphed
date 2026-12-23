@@ -1,0 +1,53 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "ChipForge",
+  "netuid": 108,
+  "registered_at_block": 9111253,
+  "schema_version": 1,
+  "slug": "sn-108",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-108-chipforge-subnet-api",
+      "kind": "subnet-api",
+      "name": "ChipForge public snapshot",
+      "notes": "Active challenge, score to beat, winner and batch. Documented as a public endpoint without a key.",
+      "provider": "chipforge",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/TatsuProject/ChipForge_SN108/blob/535fa1e1a0ab4043af6a2b8789c5589687e0b8c9/README.md",
+        "https://docs.chipforge.io/api-reference/public.md"
+      ],
+      "url": "https://api.chipforge.io/api/v1/public/snapshot"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-108-chipforge-data-artifact",
+      "kind": "data-artifact",
+      "name": "ChipForge challenge history",
+      "notes": "Active and past challenges with their baselines. Documented as a public endpoint without a key.",
+      "provider": "chipforge",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/TatsuProject/ChipForge_SN108/blob/535fa1e1a0ab4043af6a2b8789c5589687e0b8c9/README.md",
+        "https://docs.chipforge.io/api-reference/public.md"
+      ],
+      "url": "https://api.chipforge.io/api/v1/public/challenges"
+    }
+  ]
+}
