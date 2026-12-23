@@ -23,7 +23,6 @@ import {
   repoRoot,
   stableStringify,
 } from "./lib.ts";
-import { loadAlphaPriceHistoryByNetuid } from "./lib/load-alpha-price-history.ts";
 import { CONTRACT_VERSION } from "../src/contracts.ts";
 import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
 import { shouldPublishEconomics } from "./economics-floor.ts";
@@ -49,10 +48,6 @@ for (const subnet of (native.subnets as Row[] | undefined) || []) {
   }
 }
 
-// #7227: bake alpha_price_change_* from subnet_snapshots in D1. Missing
-// Cloudflare credentials → null change fields (schema-stable).
-const priceHistoryByNetuid = await loadAlphaPriceHistoryByNetuid();
-
 const economics = buildEconomicsArtifact({
   subnets,
   economicsByNetuid,
@@ -67,7 +62,6 @@ const economics = buildEconomicsArtifact({
   // pin to a block. Same expression as build-artifacts.ts, reading the same
   // native snapshot, so the two writers can no longer disagree about it.
   chainState: (native.chain_state as Row | null) ?? null,
-  priceHistoryByNetuid,
 });
 // Match build-artifacts: economics.json carries the contract stamp, and
 // resolveLiveEconomics rejects an off-contract blob (→ R2 fallback).
