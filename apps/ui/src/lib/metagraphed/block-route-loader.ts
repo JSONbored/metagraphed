@@ -18,7 +18,7 @@ export async function startBlockRouteQueries(
 ) {
   // Keep the full query registry out of the generated route tree's global
   // client entry. Both reads still start together once the route chunk opens.
-  const { blockExtrinsicsInfiniteQuery, blockQuery } = await import("./queries");
+  const { blockExtrinsicsInfiniteQuery, blockQuery } = await import("./queries/blocks");
   const block = queryClient.ensureQueryData(blockQuery(ref));
   const extrinsics = prefetchExtrinsics
     ? queryClient

@@ -20,6 +20,11 @@ export const getRouter = () => {
     parseSearch: parseAppSearch,
     context: { queryClient },
     scrollRestoration: true,
+    // A sustained hover or focus on any link warms the destination's code and
+    // loader. The wait means a pointer crossing a table of links fetches
+    // nothing.
+    defaultPreload: "intent",
+    defaultPreloadDelay: 140,
     defaultPreloadStaleTime: 0,
     defaultErrorComponent: DefaultRouteError,
     defaultPendingComponent: DefaultRoutePending,

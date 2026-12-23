@@ -38,7 +38,7 @@ export const Route = createFileRoute("/events/$block/$index")({
   loader: async ({ context, params }) => {
     let result;
     try {
-      const { blockChainEventsQuery } = await import("@/lib/metagraphed/queries");
+      const { blockChainEventsQuery } = await import("@/lib/metagraphed/queries/blocks");
       result = await context.queryClient.ensureQueryData(blockChainEventsQuery(params.block));
     } catch (error) {
       const throttled = rateLimitedRouteData(error);

@@ -27,7 +27,7 @@ export const Route = createFileRoute("/providers/$slug")({
   // to the slug on any failure.
   loader: async ({ context, params }) => {
     try {
-      const { providerQuery } = await import("@/lib/metagraphed/queries");
+      const { providerQuery } = await import("@/lib/metagraphed/queries/registry");
       const { data, meta } = await context.queryClient.ensureQueryData(providerQuery(params.slug));
       return {
         // #11314: the record's publish timestamp -- see recordModifiedAt for why

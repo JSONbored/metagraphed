@@ -14,7 +14,8 @@ export const Route = createFileRoute("/subnets/$netuid_/holders")({
   loader: async ({ context, params }) => {
     if (!import.meta.env.SSR) return;
     const { prefetchOpeningQuery } = await import("@/lib/metagraphed/opening-query");
-    const { HOLDER_LIMIT, subnetHoldersQuery } = await import("@/lib/metagraphed/queries");
+    const { HOLDER_LIMIT, subnetHoldersQuery } =
+      await import("@/lib/metagraphed/queries/subnet-holders");
     const options = subnetHoldersQuery(params.netuid, HOLDER_LIMIT);
     await prefetchOpeningQuery(context.queryClient, options);
   },

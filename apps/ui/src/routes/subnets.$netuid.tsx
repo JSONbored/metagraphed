@@ -52,7 +52,8 @@ export const Route = createFileRoute("/subnets/$netuid")({
   // and the page's own useSuspenseQuery still drives the error/notFound path.
   loader: async ({ context, params }) => {
     try {
-      const { economicsQuery, subnetProfileQuery } = await import("@/lib/metagraphed/queries");
+      const { economicsQuery } = await import("@/lib/metagraphed/queries/economics");
+      const { subnetProfileQuery } = await import("@/lib/metagraphed/queries/subnet-overview");
       // Both queries are ones the page itself reads (SubnetMasthead uses
       // economicsQuery for its KPI band), so the shared react-query cache
       // makes this the requests moving earlier, not extra ones.

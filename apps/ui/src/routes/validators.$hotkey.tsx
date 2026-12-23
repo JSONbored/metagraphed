@@ -54,7 +54,7 @@ export const Route = createFileRoute("/validators/$hotkey")({
   // truncated-hotkey form.
   loader: async ({ context, params }) => {
     try {
-      const { validatorDetailQuery } = await import("@/lib/metagraphed/queries");
+      const { validatorDetailQuery } = await import("@/lib/metagraphed/queries/validator-detail");
       const { data, meta } = await context.queryClient.ensureQueryData(
         validatorDetailQuery(params.hotkey),
       );
