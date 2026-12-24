@@ -655,6 +655,18 @@ describe("buildAccountPerformance", () => {
     assert.deepEqual(answer.rewards, []);
   });
 
+  test("stake that arrives in a restarted pool earns nothing from the restart", () => {
+    // Dust was held at a rate the pool left behind; 10 alpha arrives after.
+    const given = position([100, 10, 10], [1e-9, 1, 1], [0.5, 0.5, 0.5]);
+    given.holdings![1]!.seen = 190;
+    given.holdings![2]!.seen = 290;
+    const answer = build(
+      input(given, { events: [added(150, 5, 10, { event: 900 })] }),
+    );
+    assert.equal(answer.reconciliation!.pool_growth_tao, 0);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+  });
+
   test("stake that left during a step earned what it gained, not the whole step's", () => {
     // 100 alpha earned 1 before 81 of it left; the rate then rose 10% in all.
     const given = position([100, 20 / 1.1, 20 / 1.1], [1, 1.1, 1.1], [1, 1, 1]);

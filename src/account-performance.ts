@@ -707,11 +707,10 @@ export function buildAccountPerformance(
         ? was * (after / before - 1)
         : 0;
     // Stake that left on the way earned for part of the step only, and a pool
-    // it emptied starts again at another rate: its growth is no more than what
-    // the position gained.
-    const growth = moves.some((move) => move.stake < 0)
-      ? Math.min(whole, Math.max(0, gained))
-      : whole;
+    // that was emptied starts again at another rate. So where stake moved, the
+    // growth is no more than what the position gained.
+    const growth =
+      moves.length > 0 ? Math.min(whole, Math.max(0, gained)) : whole;
     return { moves, removed, was, growth, credited: gained - growth };
   };
 
