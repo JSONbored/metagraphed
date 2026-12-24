@@ -260,6 +260,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0138_state_genesis_balances.sql"));
     await db.exec(migration("0143_market_registration_samples.sql"));
     await db.exec(migration("0145_state_history.sql"));
+    await db.exec(migration("0146_state_history_metagraph.sql"));
     await db.exec(migration("0148_state_registration_rewrites.sql"));
     await db.exec(migration("0154_metagraph_burn_u64.sql"));
     await db.exec("SET search_path TO state");
@@ -1067,7 +1068,9 @@ describe("the writer lands passes in the state schema", () => {
       `INSERT INTO market.pool_samples (netuid, block_number, observed_at, burn) VALUES (28, 4258440, now(), ${max})`,
     );
     assert.deepEqual(
-      await sql("SELECT burn::text AS burn FROM market.pool_samples WHERE netuid = 28"),
+      await sql(
+        "SELECT burn::text AS burn FROM market.pool_samples WHERE netuid = 28",
+      ),
       [{ burn: max }],
     );
     assert.equal(

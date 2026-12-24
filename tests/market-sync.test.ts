@@ -153,7 +153,12 @@ describe("market sync", () => {
       "pool-samples",
     );
     assert.equal(accepted.status, 200);
-    const [, , , rows] = env.written[0] as [string, number, number, Record<string, unknown>[]];
+    const [, , , rows] = env.written[0] as [
+      string,
+      number,
+      number,
+      Record<string, unknown>[],
+    ];
     assert.equal(rows[0].burn, burn);
     const refused = await handleMarketSync(
       post("pool-samples", {

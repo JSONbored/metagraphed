@@ -1,7 +1,4 @@
 -- Keep SubtensorModule.Burn over the chain's whole u64 range (issue #14547).
--- At finalized block 4,258,440 netuid 28 holds u64::MAX. The old signed-63-bit
--- amount contract and PostgreSQL bigints refused that real value. numeric(20,0)
--- holds every u64 exactly; all existing non-negative checks stay in place.
 SET LOCAL lock_timeout = '10s';
 
 DROP VIEW state.metagraph_history;

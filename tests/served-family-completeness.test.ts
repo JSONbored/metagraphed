@@ -940,6 +940,14 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Subnet registration cost over the chain's full u64 range, with no new relation.
+  "0154_metagraph_burn_u64.sql": {
+    tables: [],
+    anchors: [
+      { file: "schemas-src/state-sync.ts", symbol: "MetagraphSubnetSchema" },
+      { file: "schemas-src/market-sync.ts", symbol: "PoolSampleRowSchema" },
+    ],
+  },
   // Call arguments too long for their row, posted by the producer.
   "0152_chain_blobs.sql": {
     tables: ["chain.blobs", "chain.blob_uses", "chain.blob_scans"],
