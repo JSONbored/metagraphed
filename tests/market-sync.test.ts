@@ -144,6 +144,28 @@ describe("market sync", () => {
     assert.equal(sample.total_stake, null);
   });
 
+  test("a pool sample keeps a full u64 burn and refuses the next integer", async () => {
+    const env = { STATE_SNAPSHOT_SYNC_SECRET: TOKEN, ...store() };
+    const burn = "18446744073709551615";
+    const accepted = await handleMarketSync(
+      post("pool-samples", { ...POOL, rows: [{ ...POOL.rows[0], burn }] }),
+      env,
+      "pool-samples",
+    );
+    assert.equal(accepted.status, 200);
+    const [, , , rows] = env.written[0] as [string, number, number, Record<string, unknown>[]];
+    assert.equal(rows[0].burn, burn);
+    const refused = await handleMarketSync(
+      post("pool-samples", {
+        ...POOL,
+        rows: [{ ...POOL.rows[0], burn: "18446744073709551616" }],
+      }),
+      env,
+      "pool-samples",
+    );
+    assert.equal(refused.status, 400);
+  });
+
   test("a basket sample is written; a fund with no pricing yet has NULL marks", async () => {
     const env = { STATE_SNAPSHOT_SYNC_SECRET: TOKEN, ...store() };
     const response = await handleMarketSync(

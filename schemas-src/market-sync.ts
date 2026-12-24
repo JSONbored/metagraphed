@@ -105,7 +105,7 @@ const PoolSampleRowSchema = z.strictObject({
   balancer_quote: unsigned(1_000_000_000_000_000_000n),
   scrap_alpha: rao,
   // Migration 0143; a producer that does not read them sends none.
-  burn: rao,
+  burn: unsigned(U64),
   slots: z.int().min(0).max(65_535).nullable().default(null),
   network_added: flag,
   mechanism_count: z.int().min(0).max(255).nullable().default(null),

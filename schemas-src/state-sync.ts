@@ -344,8 +344,8 @@ export const MetagraphSubnetSchema = z
     netuid,
     /** The metagraph's last_step: the block its newest epoch ran at. */
     epoch_block: block,
-    /** The registration cost, in rao. */
-    burn: amount,
+    /** The registration cost in rao, over the chain's whole u64 range. */
+    burn: u64,
     /** SubnetMovingPrice, an I96F32, as an exact decimal. */
     moving_price: z.string().regex(/^-?(0|[1-9][0-9]{0,28})(\.[0-9]{1,32})?$/),
     hotkeys: list(key),
