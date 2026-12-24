@@ -214,6 +214,62 @@ describe("accountMovements", () => {
       );
   });
 
+  test("two sales on chain: the pool fee is alpha, beside the net amount", () => {
+    const SN1 = subnetAccountSs58(1)!;
+    const on = { netuid: 1, hotkey: V };
+    const moves = (events: PerformanceEvent[]) =>
+      accountMovements(events, ME).map(({ row, cash, external }) => [
+        row.kind,
+        row.hotkey,
+        row.alpha,
+        row.tao,
+        cash,
+        external,
+      ]);
+    // Extrinsic 9718676-4, an unstake_all: TAO in, 63.07 alpha swapped, and the
+    // event's sixth field taken as the fee.
+    assert.deepEqual(
+      moves([
+        event("Withdraw", 9_718_676, { tao: 0.000102109 }),
+        transfer(9_718_676, SN1, ME, 0.318115791),
+        removed(9_718_676, 0.318115791, 63.07135662, {
+          ...on,
+          fee: 0.031775438,
+        }),
+        event("Deposit", 9_718_676),
+      ]),
+      [
+        ["fee", null, null, -0.000102109, -0.000102109, 0],
+        ["sell", V, -63.103132058, 0.318115791, 0.318115791, 0],
+      ],
+    );
+    // Extrinsic 9629071-10, a batch: 49.999999992 alpha moved to another
+    // hotkey and sold there. The sale and its fee are exactly what arrived.
+    const batch = moves([
+      event("Withdraw", 9_629_071, { tao: 0.001039559, event: 185 }),
+      removed(9_629_071, 0.26494229, 49.999999992, { ...on, event: 186 }),
+      added(9_629_071, 0.26494229, 49.999999992, {
+        ...on,
+        hotkey: W,
+        event: 187,
+      }),
+      transfer(9_629_071, SN1, ME, 0.264805495, { event: 190 }),
+      removed(9_629_071, 0.264805495, 49.974822606, {
+        ...on,
+        hotkey: W,
+        event: 192,
+        fee: 0.025177386,
+      }),
+      event("Deposit", 9_629_071, { event: 195 }),
+    ]);
+    assert.deepEqual(batch, [
+      ["fee", null, null, -0.001039559, -0.001039559, 0],
+      ["move_out", V, -49.999999992, -0.26494229, 0, 0],
+      ["move_in", W, 49.999999992, 0.26494229, 0, 0],
+      ["sell", W, -49.999999992, 0.264805495, 0.264805495, 0],
+    ]);
+  });
+
   test("external transfers, stake transfers, claims, payments and credits", () => {
     assert.deepEqual(
       kinds([
