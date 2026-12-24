@@ -64,6 +64,8 @@ export default defineConfig({
     setupFiles: [
       "tests/setup/clock-skew.ts",
       "tests/setup/reset-module-state.ts",
+      // Lets a database no test refers to any more be collected.
+      "tests/setup/pglite-timer.ts",
       // Fails any test that reaches a host we do not operate. The convention
       // was already per-test fetch stubs; this makes it enforced rather than
       // remembered -- a live RPC read slipped into the suite and only surfaced
