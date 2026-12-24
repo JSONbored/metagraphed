@@ -804,6 +804,32 @@ describe("buildAccountPerformance", () => {
     assert.equal(lost.reconciliation!.residual_tao, -90);
   });
 
+  test("stake bought during a step earned from then, the step's rise at most", () => {
+    // Nothing held at the start; 100 alpha bought, and the rate rose 1%.
+    const bought = (alpha: number) => {
+      const given = position(
+        [0, alpha / 1.01, alpha / 1.01],
+        [1, 1.01, 1.01],
+        [1, 1, 1],
+      );
+      given.holdings![1]!.seen = 190;
+      given.holdings![2]!.seen = 290;
+      return build(
+        input(given, {
+          events: [added(150, 100, 100), transfer(150, ME, POOL, 100)],
+        }),
+      );
+    };
+    const half = bought(100.5);
+    assert.equal(half.reconciliation!.pool_growth_tao, 0.5);
+    assert.equal(half.reconciliation!.residual_tao, 0);
+    assert.equal(half.rewards[0]!.kind, "pool_growth");
+    // More than the pool could have paid it: the rest stays unexplained.
+    const more = bought(103);
+    assert.equal(more.reconciliation!.pool_growth_tao, 1);
+    assert.equal(more.reconciliation!.residual_tao, 2);
+  });
+
   test("a holding is never negative: what left beyond it had been earned", () => {
     // 100 was observed at the start; 130 has left since.
     const answer = build(
