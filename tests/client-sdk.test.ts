@@ -292,6 +292,8 @@ describe("createMetagraphedClient", () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 2000);
     } finally {
+      // Before the real timers: the spy puts back the fake it replaced.
+      vi.restoreAllMocks();
       vi.useRealTimers();
     }
   });
