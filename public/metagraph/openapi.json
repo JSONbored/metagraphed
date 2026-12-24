@@ -1672,6 +1672,7 @@
               "residual_share": 0.5,
               "residual_tao": 0.5,
               "root_claims_tao": 0.5,
+              "stake_burned_tao": 0.5,
               "stake_received_tao": 0.5,
               "stake_sent_tao": 0.5,
               "swap_fees_tao": 0.5,
@@ -25311,6 +25312,10 @@
             "description": "Root rewards claimed into root stake.",
             "type": "number"
           },
+          "stake_burned_tao": {
+            "description": "The account's own stake burned or recycled, negative, at the spot price. Minting gamma from stake burns it.",
+            "type": "number"
+          },
           "stake_received_tao": {
             "description": "Stake another account transferred in, at the TAO value the chain recorded.",
             "type": "number"
@@ -25338,6 +25343,7 @@
           "withdrawals_tao",
           "stake_received_tao",
           "stake_sent_tao",
+          "stake_burned_tao",
           "pool_growth_tao",
           "root_claims_tao",
           "own_hotkey_tao",
@@ -25469,6 +25475,7 @@
               "move_out",
               "stake_received",
               "stake_sent",
+              "stake_burned",
               "root_claim",
               "protocol_payment",
               "fee",
@@ -25492,7 +25499,7 @@
             "type": "string"
           },
           "tao": {
-            "description": "Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer.",
+            "description": "Signed effect in TAO on the balance, or on the stake for a claim, move, burn or stake transfer.",
             "type": "number"
           }
         },

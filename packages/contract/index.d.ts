@@ -8027,6 +8027,8 @@ export interface components {
             residual_tao: number;
             /** @description Root rewards claimed into root stake. */
             root_claims_tao: number;
+            /** @description The account's own stake burned or recycled, negative, at the spot price. Minting gamma from stake burns it. */
+            stake_burned_tao: number;
             /** @description Stake another account transferred in, at the TAO value the chain recorded. */
             stake_received_tao: number;
             /** @description Stake transferred to another account, negative, at the chain's recorded value. */
@@ -8064,10 +8066,10 @@ export interface components {
             extrinsic_index: number | null;
             hotkey: string | null;
             /** @enum {string} */
-            kind: "deposit" | "withdrawal" | "buy" | "sell" | "move_in" | "move_out" | "stake_received" | "stake_sent" | "root_claim" | "protocol_payment" | "fee" | "credit";
+            kind: "deposit" | "withdrawal" | "buy" | "sell" | "move_in" | "move_out" | "stake_received" | "stake_sent" | "stake_burned" | "root_claim" | "protocol_payment" | "fee" | "credit";
             netuid: number | null;
             source_url: string;
-            /** @description Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer. */
+            /** @description Signed effect in TAO on the balance, or on the stake for a claim, move, burn or stake transfer. */
             tao: number;
         };
         /** @description One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
@@ -30796,6 +30798,7 @@ export interface operations {
                      *           "residual_share": 0.5,
                      *           "residual_tao": 0.5,
                      *           "root_claims_tao": 0.5,
+                     *           "stake_burned_tao": 0.5,
                      *           "stake_received_tao": 0.5,
                      *           "stake_sent_tao": 0.5,
                      *           "swap_fees_tao": 0.5,

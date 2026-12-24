@@ -991,6 +991,8 @@ export type AccountPerformanceReconciliation = {
   residual_tao: Scalars['Float']['output'];
   /** Root rewards claimed into root stake. */
   root_claims_tao: Scalars['Float']['output'];
+  /** The account's own stake burned or recycled, negative, at the spot price. Minting gamma from stake burns it. */
+  stake_burned_tao: Scalars['Float']['output'];
   /** Stake another account transferred in, at the TAO value the chain recorded. */
   stake_received_tao: Scalars['Float']['output'];
   /** Stake transferred to another account, negative, at the chain's recorded value. */
@@ -1031,7 +1033,7 @@ export type AccountPerformanceTransaction = {
   kind: Scalars['String']['output'];
   netuid?: Maybe<Scalars['Int']['output']>;
   source_url: Scalars['String']['output'];
-  /** Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer. */
+  /** Signed effect in TAO on the balance, or on the stake for a claim, move, burn or stake transfer. */
   tao: Scalars['Float']['output'];
 };
 
@@ -16871,6 +16873,7 @@ export type AccountPerformanceReconciliationResolvers<ContextType = GqlContext, 
   residual_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   residual_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   root_claims_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stake_burned_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   stake_received_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   stake_sent_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   swap_fees_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
