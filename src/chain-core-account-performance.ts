@@ -82,23 +82,22 @@ const FEES_SQL =
   "CROSS JOIN LATERAL (SELECT args FROM chain.events WHERE network_id = ? " +
   "AND block_number = k.block AND event_index = k.event LIMIT 1) e";
 
-/** (blocks, event indexes, network, account): whether the same TAO amount left
- * another account's stake just before, or entered one's just after, in the
- * same extrinsic: stake transferred between accounts, not traded. */
-const TRANSFERRED_SQL =
-  "WITH me AS (SELECT account FROM chain.accounts WHERE ss58 = ?), " +
-  "own AS (SELECT e.block_number, e.event_index, e.extrinsic_index, e.amount_rao, t.name " +
-  "FROM unnest(?::bigint[], ?::integer[]) AS k(block, event) " +
-  "CROSS JOIN LATERAL (SELECT * FROM chain.account_events WHERE network_id = ? " +
-  "AND block_number = k.block AND event_index = k.event LIMIT 1) e " +
-  "JOIN chain.event_kinds t ON t.kind = e.kind) " +
-  "SELECT o.block_number::float8 AS block, o.event_index AS event FROM own o CROSS JOIN me " +
-  "WHERE EXISTS (SELECT FROM chain.account_events x JOIN chain.event_kinds t ON t.kind = x.kind " +
-  "WHERE x.network_id = ? AND x.block_number = o.block_number " +
-  "AND x.extrinsic_index = o.extrinsic_index AND x.amount_rao = o.amount_rao " +
-  "AND x.coldkey <> me.account AND CASE o.name WHEN 'StakeAdded' " +
-  "THEN t.name = 'StakeRemoved' AND x.event_index BETWEEN o.event_index - 6 AND o.event_index - 1 " +
-  "ELSE t.name = 'StakeAdded' AND x.event_index BETWEEN o.event_index + 1 AND o.event_index + 6 END)";
+/** (blocks, event indexes, extrinsics, rao, additions, network, account):
+ * whether the same TAO amount left another account's stake just before, or
+ * entered one's just after, in the same extrinsic: stake transferred between
+ * accounts, not traded. The LIMIT keeps this one step of the primary key per
+ * event: without it the planner may join every stake event of the network. */
+export const TRANSFERRED_SQL =
+  "SELECT o.block::float8 AS block, o.event FROM unnest(?::bigint[], ?::integer[], " +
+  "?::integer[], ?::bigint[], ?::boolean[]) AS o(block, event, extrinsic, rao, added) " +
+  "CROSS JOIN LATERAL (SELECT 1 FROM chain.account_events x " +
+  "JOIN chain.event_kinds t ON t.kind = x.kind WHERE x.network_id = ? " +
+  "AND x.block_number = o.block " +
+  "AND x.event_index BETWEEN CASE WHEN o.added THEN o.event - 6 ELSE o.event + 1 END " +
+  "AND CASE WHEN o.added THEN o.event - 1 ELSE o.event + 6 END " +
+  "AND x.extrinsic_index = o.extrinsic AND x.amount_rao = o.rao " +
+  "AND x.coldkey <> (SELECT account FROM chain.accounts WHERE ss58 = ?) " +
+  "AND t.name = CASE WHEN o.added THEN 'StakeRemoved' ELSE 'StakeAdded' END LIMIT 1) x";
 
 const eventKey = (block: number, event: number) => `${block}:${event}`;
 
@@ -224,11 +223,13 @@ async function readGainHistory(
     const rows = await chain.query<{ block: number; event: number }>(
       TRANSFERRED_SQL,
       [
-        account,
         batch.map((event) => event.block),
         batch.map((event) => event.event),
+        batch.map((event) => event.extrinsic),
+        batch.map((event) => Math.round(event.tao * 1e9)),
+        batch.map((event) => event.kind === "StakeAdded"),
         NETWORK,
-        NETWORK,
+        account,
       ],
     );
     for (const row of rows)

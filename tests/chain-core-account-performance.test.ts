@@ -217,10 +217,24 @@ describe("loadAccountPerformance", () => {
       ],
       partial: false,
     });
-    const sent = await load(
-      environment({ transferred: [{ block: BOUGHT + 1, event: 4 }] }).env,
-    );
+    const { env, calls } = environment({
+      transferred: [{ block: BOUGHT + 1, event: 4 }],
+    });
+    const sent = await load(env);
     assert.equal(sent.gains!.realized_tao, 0);
+    // Each event is looked up by its own block, amount and direction, one
+    // bounded step each: never a join over the network's stake events.
+    const lookup = calls.find((call) => call.text.includes("o.added"))!;
+    assert.match(lookup.text, /CROSS JOIN LATERAL .* LIMIT 1\) x$/);
+    assert.deepEqual(lookup.values, [
+      [BOUGHT, BOUGHT + 1],
+      [9, 4],
+      [2, 2],
+      [10e9, 1e9],
+      [true, false],
+      "finney",
+      ME,
+    ]);
     const received = await load(
       environment({ transferred: [{ block: BOUGHT, event: 9 }] }).env,
     );
