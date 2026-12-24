@@ -6,7 +6,8 @@
 // - the job commits each slice, sets its own range, and stops when done;
 // - its next run returns every chunk it passed to the columnstore whole, and
 //   the rows still read the same;
-// - 0155: a slice opens more compressed rows than TimescaleDB lets a statement.
+// - 0155: a slice opens more compressed rows than TimescaleDB lets a statement;
+// - 0156: two slices at once refill two ranges, and the totals they share add up.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
@@ -265,7 +266,10 @@ describe("the account event refill's job on TimescaleDB", () => {
     );
   });
 
-  it("adds and attributes rows in compressed chunks, folded into the rollups", async () => {
+  it("two slices at once take two ranges and share a day's totals", async () => {
+    const ranges = () =>
+      read(`SELECT first_block::int, last_block::int, pending_through::int
+        FROM chain.account_event_refill ORDER BY first_block`);
     assert.deepEqual(
       await chunks(),
       Array.from({ length: BLOCKS / CHUNK }, () => ({
@@ -273,6 +277,62 @@ describe("the account event refill's job on TimescaleDB", () => {
         partial: false,
       })),
     );
+    await client.query(migration("0156_chain_account_event_refill_ranges.sql"));
+    assert.deepEqual(await ranges(), [
+      { first_block: BASE, last_block: null, pending_through: null },
+    ]);
+    // The first slice sets the range; what is left is then cut at 40 blocks.
+    await client.query("SELECT chain.fill_account_event_refill(5)");
+    assert.deepEqual(
+      await read("SELECT chain.split_account_event_refill(40) AS added"),
+      [{ added: 1 }],
+    );
+    const top = BASE + BLOCKS - 1;
+    assert.deepEqual(await ranges(), [
+      {
+        first_block: BASE,
+        last_block: BASE + 39,
+        pending_through: BASE + 39,
+      },
+      { first_block: BASE + 40, last_block: top, pending_through: top - 5 },
+    ]);
+    const second = new Client({
+      connectionString: tsdbFixtureUrl().toString(),
+      connectionTimeoutMillis: 5000,
+    });
+    await second.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT chain.fill_account_event_refill(5)");
+      // Every block here is of one day, so the second slice waits for the
+      // first one's totals, and must then take its rows from what is left.
+      const other = second.query("SELECT chain.fill_account_event_refill(5)");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await client.query("COMMIT");
+      await other;
+    } finally {
+      await second.end();
+    }
+    assert.deepEqual(await ranges(), [
+      {
+        first_block: BASE,
+        last_block: BASE + 39,
+        pending_through: BASE + 34,
+      },
+      { first_block: BASE + 40, last_block: top, pending_through: top - 10 },
+    ]);
+    assert.deepEqual(
+      await read(`SELECT r.netuid, sum(r.events)::int AS events
+        FROM chain.account_event_rollups r JOIN chain.event_kinds k ON k.kind = r.kind
+        WHERE k.name = 'TimelockedWeightsRevealed' GROUP BY 1 ORDER BY 1`),
+      [
+        { netuid: -1, events: BLOCKS - 15 },
+        { netuid: 74, events: 15 },
+      ],
+    );
+  });
+
+  it("adds and attributes rows in compressed chunks, folded into the rollups", async () => {
     await client.query("CALL chain.run_account_event_refill(0, '{}')");
     assert.deepEqual(await summary(), EXPECTED);
     assert.ok(
@@ -280,7 +340,8 @@ describe("the account event refill's job on TimescaleDB", () => {
       "the refill's rows sit outside the columnstore until its next run",
     );
     assert.deepEqual(
-      await read(`SELECT last_block::int, pending_through::int, added::int, attributed::int, unread::int
+      await read(`SELECT max(last_block)::int AS last_block, min(pending_through)::int AS pending_through,
+          sum(added)::int AS added, sum(attributed)::int AS attributed, sum(unread)::int AS unread
         FROM chain.account_event_refill`),
       [
         {

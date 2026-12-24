@@ -42,6 +42,7 @@ const MIGRATIONS = [
   "0118_chain_core_evm_transactions.sql",
   "0150_chain_account_event_refill.sql",
   "0155_chain_account_event_refill_decompression.sql",
+  "0156_chain_account_event_refill_ranges.sql",
 ].map((name) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),

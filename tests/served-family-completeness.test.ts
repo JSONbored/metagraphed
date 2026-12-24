@@ -1578,6 +1578,13 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/chain-core-read.ts", symbol: "FROM chain.account_events" },
     ],
   },
+  // The refill's record as one row a range, with no new relation.
+  "0156_chain_account_event_refill_ranges.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/chain-core-read.ts", symbol: "FROM chain.account_events" },
+    ],
+  },
   "0142_storage_key_width.sql": {
     tables: [],
     anchors: [
