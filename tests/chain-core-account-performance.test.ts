@@ -348,8 +348,10 @@ describe("loadAccountPerformance", () => {
     assert.equal(answer.gains!.subnets[0]!.cost_tao, 10);
     const [, selectors] = events.mock.calls[1]!;
     assert.deepEqual(
-      selectors.map((selector) => selector.blockStart),
-      [BOUGHT, BOUGHT],
+      selectors.map((selector) => [selector.kind, selector.blockStart]),
+      ["StakeAdded", "StakeRemoved", "AlphaBurned", "AlphaRecycled"].map(
+        (kind) => [kind, BOUGHT],
+      ),
     );
   });
 
