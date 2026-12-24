@@ -725,15 +725,21 @@ export function buildAccountPerformance(
     const after = row.rate[b]!;
     const flow = moves.reduce((sum, move) => sum + move.stake, 0);
     const gained = row.alpha[b]! - was - flow;
-    const whole =
-      was !== 0 && before !== null && after !== null
-        ? was * (after / before - 1)
-        : 0;
+    // The pool's rise over the step, where it was read at both marks.
+    const rise = before && after !== null ? after / before - 1 : 0;
+    const whole = was * rise;
+    const arrived = moves.reduce(
+      (sum, move) => sum + Math.max(0, move.stake),
+      0,
+    );
     // Stake that left on the way earned for part of the step only, and a pool
     // that was emptied starts again at another rate. So where stake moved, the
-    // growth is no more than what the position gained.
+    // growth is no more than what the position gained. Stake that arrived on
+    // the way earned for part of the step too: the whole rise at most.
     const growth =
-      moves.length > 0 ? Math.min(whole, Math.max(0, gained)) : whole;
+      moves.length > 0
+        ? Math.min(Math.max(whole, (was + arrived) * rise), Math.max(0, gained))
+        : whole;
     return { moves, removed, was, growth, credited: gained - growth };
   };
 
