@@ -445,11 +445,26 @@ async function readAccountPerformance(
     );
     if (events === undefined) return decline("history_incomplete");
     if (events === null) return decline("too_many_events");
-    const state = await store.read(ss58, marks, [
-      ...new Set(
-        events.flatMap((event) => (event.netuid === null ? [] : event.netuid)),
-      ),
-    ]);
+    const state = await store.read(
+      ss58,
+      marks,
+      [
+        ...new Set(
+          events.flatMap((event) =>
+            event.netuid === null ? [] : event.netuid,
+          ),
+        ),
+      ],
+      // A Transfer's hotkey column is its sender, never a stake's hotkey.
+      [
+        ...new Set(
+          events
+            .filter((event) => event.kind !== "Transfer")
+            .map((event) => event.hotkey)
+            .filter((hotkey): hotkey is string => hotkey !== null),
+        ),
+      ],
+    );
     if (state.overflow) return decline("too_many_positions");
     const [autoStaked, gains, delegated] = await Promise.all([
       loadChainCoreAccountGroups(

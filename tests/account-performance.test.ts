@@ -98,6 +98,7 @@ function input(
       tenures: [{ netuid: 7, from: 10, to: null }],
       pools: [],
       owned_hotkeys: [],
+      owned_named: [],
       ...state,
     },
   };
@@ -816,6 +817,41 @@ describe("buildAccountPerformance", () => {
     assert.equal(answer.positions[0]!.end_alpha, 0);
     assert.equal(answer.reconciliation!.own_hotkey_tao, 15);
     assert.equal(answer.reconciliation!.residual_tao, 0);
+  });
+
+  test("an own miner's emission sold before a mark saw it is its reward", () => {
+    // No mark observed the hotkey holding: 16 alpha arrived and left, twice.
+    const sold = (owned_named: string[]) =>
+      build(
+        input(
+          {
+            prices: [0, 1, 2].map((mark) => ({ netuid: 7, mark, price: 0.5 })),
+            owned_named,
+          },
+          {
+            events: [150, 250].flatMap((block) => [
+              removed(block, 8, 16, { hotkey: MINE }),
+              transfer(block, POOL, ME, 8),
+            ]),
+          },
+        ),
+      );
+    const own = sold([MINE]);
+    assert.equal(own.positions[0]!.own_hotkey, true);
+    assert.equal(own.reconciliation!.own_hotkey_tao, 16);
+    assert.equal(own.reconciliation!.residual_tao, 0);
+    assert.deepEqual(
+      own.rewards.map((reward) => [reward.kind, reward.hotkey, reward.alpha]),
+      [
+        ["own_hotkey", MINE, 16],
+        ["own_hotkey", MINE, 16],
+      ],
+    );
+    // Another account's hotkey: the same sales stay unexplained.
+    const other = sold([]);
+    assert.equal(other.positions[0]!.own_hotkey, false);
+    assert.equal(other.reconciliation!.own_hotkey_tao, 0);
+    assert.equal(other.reconciliation!.residual_tao, 16);
   });
 
   test("a short's draw leaves the root stake it names", () => {

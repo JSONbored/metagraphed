@@ -109,6 +109,8 @@ test("each mark reads the shares, the rate, the balance and the prices of its ow
     ss58(ME),
     MARKS,
     [6],
+    // One it owns, twice; one it owned once; one no account owns; no address.
+    [ss58(MINE), ss58(V), ss58(MINE), ss58(W), "nope"],
   );
   assert.equal(read.stake_from, 900);
   assert.equal(read.overflow, false);
@@ -118,6 +120,7 @@ test("each mark reads the shares, the rate, the balance and the prices of its ow
     { hotkey: ss58(MINE), netuid: 5, owned: true },
   ]);
   assert.deepEqual(read.owned_hotkeys, [ss58(MINE)]);
+  assert.deepEqual(read.owned_named, [ss58(MINE)]);
   const by = <T extends { position?: number; mark: number }>(rows: T[]) =>
     [...rows].sort(
       (a, b) => (a.position ?? 0) - (b.position ?? 0) || a.mark - b.mark,
@@ -172,7 +175,7 @@ test("each mark reads the shares, the rate, the balance and the prices of its ow
 
 test("a subnet registered again has no rate until its own first epoch", async () => {
   const read = () =>
-    createStateAccountPerformance(query, query).read(ss58(12), MARKS, []);
+    createStateAccountPerformance(query, query).read(ss58(12), MARKS, [], []);
   assert.deepEqual((await read()).rates, [
     { position: 0, mark: 1, block: 8100, rate: 900 },
   ]);
@@ -213,6 +216,7 @@ test("an account held before and after the first live block reads one unbroken h
     const state = await createStateAccountPerformance(query, query).read(
       ss58(HOLDER),
       marks,
+      [],
       [],
     );
     // No scan for the oldest row: the floor's record names the block.
@@ -292,14 +296,14 @@ test("the first held block is read once an hour, and again after a failure", asy
     query,
     { now: () => now },
   );
-  await assert.rejects(store.read(ss58(ME), MARKS, []), /busy/);
+  await assert.rejects(store.read(ss58(ME), MARKS, [], []), /busy/);
   fail = false;
   const before = seen();
-  await store.read(ss58(ME), MARKS, []);
-  await store.read(ss58(ME), MARKS, []);
+  await store.read(ss58(ME), MARKS, [], []);
+  await store.read(ss58(ME), MARKS, [], []);
   assert.equal(seen(), before + 1);
   now = STAKE_FROM_TTL_MS;
-  await store.read(ss58(ME), MARKS, []);
+  await store.read(ss58(ME), MARKS, [], []);
   assert.equal(seen(), before + 2);
 });
 
@@ -324,9 +328,10 @@ test("too many positions stop the read before the marks", async () => {
     },
     query,
   );
-  assert.equal((await store.read(ss58(ME), MARKS, [])).overflow, true);
-  assert.equal(texts.length, 3);
-  await assert.rejects(store.read("nope", MARKS, []), TypeError);
+  assert.equal((await store.read(ss58(ME), MARKS, [], [])).overflow, true);
+  // The first held block, the pairs, the owned hotkeys and the named ones.
+  assert.equal(texts.length, 4);
+  await assert.rejects(store.read("nope", MARKS, [], []), TypeError);
 });
 
 test("the seam answers null until a store is bound", () => {

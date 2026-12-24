@@ -536,9 +536,16 @@ export function buildAccountPerformance(
   for (const row of state.rates)
     if (row.mark === last && read[row.position]!.alpha[last])
       oldestPool = Math.min(oldestPool ?? row.block, row.block);
+  // A position no mark observed is known by its movements alone: stake an
+  // owned hotkey earned and that left again between two marks.
+  const ownedNamed = new Set(state.owned_named);
   for (const move of movements)
     if (move.stake !== 0)
-      holding(move.row.netuid!, move.row.hotkey!, false).moves.push(move);
+      holding(
+        move.row.netuid!,
+        move.row.hotkey!,
+        ownedNamed.has(move.row.hotkey!),
+      ).moves.push(move);
   const seenAt = (row: Holding, mark: number) =>
     seen.get(`${mark}:${pairKey(row.netuid, row.hotkey)}`) ?? -1;
   // Under 100 rao is what a full exit leaves, not a holding.

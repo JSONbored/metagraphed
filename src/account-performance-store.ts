@@ -54,14 +54,18 @@ export interface PerformanceStateRead {
   }[];
   /** Hotkeys the account owns now, capped. */
   owned_hotkeys: string[];
+  /** Of the hotkeys asked about, the ones the account owns now. */
+  owned_named: string[];
 }
 
 export interface AccountPerformanceStore {
-  /** The account at each mark, with prices for its own and `netuids`. */
+  /** The account at each mark, with prices for its own and `netuids`, and
+   * which of `hotkeys` it owns. */
   read(
     account: string,
     marks: readonly PerformanceMark[],
     netuids: readonly number[],
+    hotkeys: readonly string[],
   ): Promise<PerformanceStateRead>;
 }
 
