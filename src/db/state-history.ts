@@ -23,8 +23,11 @@
 // live pass instead of waiting for it.
 
 import { createHash } from "node:crypto";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { keccak_256 } from "@noble/hashes/sha3.js";
 import {
   BLOCK_ROOTS_FAMILY,
+  CONTRACT_STATE_FAMILY,
   isStateHistoryFamily,
   type StateHistoryEpochFamily,
   type StateHistoryPost,
@@ -104,6 +107,11 @@ type Post<Kind extends StateHistoryPost["kind"]> = Extract<
   { kind: Kind }
 >;
 type Row = Record<string, unknown>;
+
+const HEAD_FAMILIES: ReadonlySet<string> = new Set([
+  BLOCK_ROOTS_FAMILY,
+  CONTRACT_STATE_FAMILY,
+]);
 
 /** A range table, and the list of the family's body it is read from. */
 interface HistoryTable extends RangeSource {
@@ -903,7 +911,7 @@ const digest = (body: StateHistoryPost) =>
 async function landChunk(
   tx: StateSyncQuery,
   chain: StateSyncQuery,
-  body: Post<"ranges"> | Post<"roots">,
+  body: Post<"ranges"> | Post<"roots"> | Post<"contracts">,
   subnets: SubnetRegistrations,
 ): Promise<StateHistoryReceipt> {
   const { family, scope, segment, chunk } = body;
@@ -940,6 +948,9 @@ async function landChunk(
   if (body.kind === "roots") {
     rows = body.rows.length;
     landed = await landRoots(tx, chain, body, Number(held?.row_count ?? 0));
+  } else if (body.kind === "contracts") {
+    rows = body.codes.length + body.assignments.length + body.storage.length;
+    landed = await landContracts(tx, body);
   } else {
     const floor = await floorOf(tx, family, scope);
     if (segment.to > floor)
@@ -1018,6 +1029,121 @@ async function landRoots(
       `block ${changed.block} is held with other roots`,
     );
   return { written: countOf(written), joined: 0 };
+}
+
+/** Contract code, its assignments, and storage changes in one chunk. Code is
+ * checked against its hash before any row is written. */
+async function landContracts(
+  tx: StateSyncQuery,
+  body: Post<"contracts">,
+): Promise<Landed> {
+  for (const code of body.codes) {
+    const hash = `0x${bytesToHex(keccak_256(hexToBytes(code.code.slice(2))))}`;
+    if (hash !== code.hash)
+      fail(STATE_SYNC_INVALID, `contract code ${code.hash} hashes to ${hash}`);
+  }
+  const named = new Set(body.codes.map((code) => code.hash));
+  for (const assignment of body.assignments) {
+    if (assignment.code_hash !== null && !named.has(assignment.code_hash))
+      fail(
+        STATE_SYNC_INVALID,
+        `code ${assignment.code_hash} is assigned but not carried by the chunk`,
+      );
+  }
+  const codes = JSON.stringify(body.codes);
+  const writtenCodes = await tx.query<Counted>(
+    "WITH written AS (INSERT INTO contract_codes (code_hash, code, first_block) " +
+      "SELECT decode(substr(r.hash, 3), 'hex'), decode(substr(r.code, 3), 'hex'), r.block_number " +
+      "FROM jsonb_to_recordset(?::jsonb) AS r(hash text, code text, block_number bigint) " +
+      "ON CONFLICT (code_hash) DO UPDATE SET first_block = LEAST(contract_codes.first_block, EXCLUDED.first_block) " +
+      "RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    [codes],
+  );
+  const [otherCode] = await tx.query<{ hash: string }>(
+    "SELECT i.hash FROM jsonb_to_recordset(?::jsonb) AS i(hash text, code text, block_number bigint) " +
+      "JOIN contract_codes c ON c.code_hash = decode(substr(i.hash, 3), 'hex') " +
+      "WHERE c.code <> decode(substr(i.code, 3), 'hex') LIMIT 1",
+    [codes],
+  );
+  if (otherCode)
+    fail(
+      STATE_SYNC_CONFLICT,
+      `contract code ${otherCode.hash} is held otherwise`,
+    );
+
+  const assignments = JSON.stringify(body.assignments);
+  const assignmentHash =
+    "CASE WHEN r.code_hash IS NULL THEN NULL ELSE decode(substr(r.code_hash, 3), 'hex') END";
+  const writtenAssignments = await tx.query<Counted>(
+    "WITH written AS (INSERT INTO contract_code_changes (account, code_hash, block_number) " +
+      "SELECT decode(substr(r.account, 3), 'hex'), " +
+      assignmentHash +
+      ", r.block_number FROM jsonb_to_recordset(?::jsonb) AS r(account text, code_hash text, block_number bigint) " +
+      "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    [assignments],
+  );
+  const [otherAssignment] = await tx.query<{
+    account: string;
+    block_number: number;
+  }>(
+    "SELECT i.account, i.block_number FROM jsonb_to_recordset(?::jsonb) AS i(account text, code_hash text, block_number bigint) " +
+      "JOIN contract_code_changes c ON c.account = decode(substr(i.account, 3), 'hex') " +
+      "AND c.block_number = i.block_number " +
+      "WHERE c.code_hash IS DISTINCT FROM " +
+      assignmentHash.replaceAll("r.", "i.") +
+      " LIMIT 1",
+    [assignments],
+  );
+  if (otherAssignment)
+    fail(
+      STATE_SYNC_CONFLICT,
+      `contract ${otherAssignment.account} at block ${otherAssignment.block_number} is held with other code`,
+    );
+
+  const storage = JSON.stringify(
+    body.storage.map((row) => ({
+      ...row,
+      value: row.value.replace(/^0x(?:00)+/, "0x"),
+    })),
+  );
+  const writtenStorage = await tx.query<Counted>(
+    "WITH written AS (INSERT INTO contract_storage_changes (account, slot, block_number, value) " +
+      "SELECT decode(substr(r.account, 3), 'hex'), decode(substr(r.slot, 3), 'hex'), r.block_number, " +
+      "decode(substr(r.value, 3), 'hex') " +
+      "FROM jsonb_to_recordset(?::jsonb) AS r(account text, slot text, block_number bigint, value text) " +
+      "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    [storage],
+  );
+  const [otherStorage] = await tx.query<{
+    account: string;
+    slot: string;
+    block_number: number;
+  }>(
+    "SELECT i.account, i.slot, i.block_number FROM jsonb_to_recordset(?::jsonb) " +
+      "AS i(account text, slot text, block_number bigint, value text) " +
+      "JOIN contract_storage_changes c ON c.account = decode(substr(i.account, 3), 'hex') " +
+      "AND c.slot = decode(substr(i.slot, 3), 'hex') AND c.block_number = i.block_number " +
+      "WHERE c.value <> decode(substr(i.value, 3), 'hex') LIMIT 1",
+    [storage],
+  );
+  if (otherStorage)
+    fail(
+      STATE_SYNC_CONFLICT,
+      `contract ${otherStorage.account} slot ${otherStorage.slot} at block ${otherStorage.block_number} is held with another value`,
+    );
+  return {
+    written:
+      countOf(writtenCodes) +
+      countOf(writtenAssignments) +
+      countOf(writtenStorage),
+    joined:
+      body.codes.length +
+      body.assignments.length +
+      body.storage.length -
+      countOf(writtenCodes) -
+      countOf(writtenAssignments) -
+      countOf(writtenStorage),
+  };
 }
 
 /** One epoch table's rows from a body, as its recordset takes them. */
@@ -1326,7 +1452,11 @@ export async function writeStateHistory(
   chain: StateSyncQuery,
   body: StateHistoryPost,
 ): Promise<StateHistoryReceipt> {
-  if (body.kind !== "roots" && body.kind !== "drop")
+  if (
+    body.kind !== "roots" &&
+    body.kind !== "contracts" &&
+    body.kind !== "drop"
+  )
     await settledFloor(
       database,
       chain,
@@ -1347,6 +1477,7 @@ export async function writeStateHistory(
     switch (body.kind) {
       case "ranges":
       case "roots":
+      case "contracts":
         return landChunk(tx, chain, body, subnets);
       case "epochs":
         return landEpochBody(tx, body, scopes);
@@ -1370,10 +1501,9 @@ export async function readStateHistory(
   after: number,
 ): Promise<StateHistoryCoverage | null> {
   if (!isStateHistoryFamily(family)) return null;
-  const floor =
-    family === BLOCK_ROOTS_FAMILY
-      ? null
-      : await settledFloor(database, chain, family, scope);
+  const floor = HEAD_FAMILIES.has(family)
+    ? null
+    : await settledFloor(database, chain, family, scope);
   const coverage = await database.read.query<{
     from: string;
     to: string;
@@ -1404,9 +1534,9 @@ export async function readStateHistory(
     : [];
   return {
     family,
-    // Block roots have no live lane to wait for; any other family is ready
-    // once its live lane has observed it.
-    ready: floor !== null || family === BLOCK_ROOTS_FAMILY,
+    // Block roots and contract state have no live lane to wait for; any other
+    // family is ready once its live lane has observed it.
+    ready: floor !== null || HEAD_FAMILIES.has(family),
     floor: floor?.floor ?? null,
     complete_from: floor?.complete_from ?? null,
     subnet_floors: Object.fromEntries(

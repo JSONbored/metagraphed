@@ -205,6 +205,9 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "coldkey_swap_announcements",
     "coldkey_swap_policy",
     "commitments",
+    "contract_code_changes",
+    "contract_codes",
+    "contract_storage_changes",
     "decaying_locks",
     "delegate_takes",
     "epoch_weight_commits",
@@ -285,6 +288,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // the metagraph's daily series, its epoch rows and day passes (0122).
   state_views: Object.freeze([
     "admin_action_rows",
+    "contract_code_ranges",
     "evm_association_rows",
     "metagraph_history",
     "neuron_history_start",

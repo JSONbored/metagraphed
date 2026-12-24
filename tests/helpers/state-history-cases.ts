@@ -3,6 +3,8 @@
 // and against PostgreSQL 18 itself (tests/state-history-mode.pg18.ts), so both
 // engines are held to the same answers. Every post goes through the route.
 import assert from "node:assert/strict";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { keccak_256 } from "@noble/hashes/sha3.js";
 import { encodeAccountId32 } from "../../src/ss58.ts";
 import { handleStateSync } from "../../src/state-sync-route.ts";
 import { createPgStateSyncStore } from "../../src/db/state-sync.ts";
@@ -42,6 +44,7 @@ export const STATE_HISTORY_MIGRATIONS = [
   "0146_state_history_metagraph.sql",
   "0147_state_history_columns.sql",
   "0148_state_registration_rewrites.sql",
+  "0153_chain_contract_state_history.sql",
 ] as const;
 
 /** The live lanes' first block, and their second. */
@@ -1979,6 +1982,191 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
           [1],
         );
         assert.equal((await stakes().subnetHolders(9, 5))!.block, null);
+      },
+    ],
+    [
+      "contract code and storage land by segment and stay private",
+      async (h) => {
+        const account = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+        const code = (n: number) => `0x600${n}600${n}`;
+        const codeHash = (bytes: string) =>
+          `0x${bytesToHex(keccak_256(hexToBytes(bytes.slice(2))))}`;
+        const segment = { from: 100, to: 110, interval: 1 };
+        const first = code(1);
+        const second = code(2);
+        const third = code(3);
+        const body = (
+          chunk: { index: number; count: number },
+          codes: object[],
+          assignments: object[],
+          storage: object[],
+          over: object = {},
+        ) => ({
+          family: "contract-state",
+          historical: true,
+          segment,
+          chunk,
+          codes,
+          assignments,
+          storage,
+          ...over,
+        });
+        const codeRow = (bytes: string, at: number) => ({
+          hash: codeHash(bytes),
+          code: bytes,
+          block_number: at,
+        });
+        const assign = (who: number, hash: string | null, at: number) => ({
+          account: account(who),
+          code_hash: hash,
+          block_number: at,
+        });
+        const slot = (
+          who: number,
+          what: number,
+          at: number,
+          value: string,
+        ) => ({
+          account: account(who),
+          slot: k(what),
+          block_number: at,
+          value,
+        });
+        const one = body(
+          { index: 0, count: 2 },
+          [codeRow(first, 100)],
+          [assign(1, codeHash(first), 100)],
+          [slot(1, 1, 100, "0x0001")],
+        );
+        assert.deepEqual(
+          await accepted(h, one).then((receipt) => [
+            receipt.complete,
+            receipt.written,
+          ]),
+          [false, 3],
+        );
+        const two = body(
+          { index: 1, count: 2 },
+          [codeRow(second, 101)],
+          [assign(1, codeHash(second), 105), assign(2, codeHash(second), 101)],
+          [slot(1, 1, 105, "0x")],
+        );
+        assert.deepEqual(
+          await accepted(h, two).then((receipt) => [
+            receipt.complete,
+            receipt.written,
+          ]),
+          [true, 4],
+        );
+        const replay = await accepted(h, one);
+        assert.deepEqual(
+          [replay.applied, replay.complete, replay.written],
+          [false, true, 0],
+        );
+        const ranges = await h.sql(
+          "SELECT encode(account, 'hex') AS account, encode(code_hash, 'hex') AS code_hash, " +
+            "valid_from::integer, valid_to::integer FROM contract_code_ranges ORDER BY account, valid_from",
+        );
+        assert.deepEqual(ranges, [
+          {
+            account: account(1).slice(2),
+            code_hash: codeHash(first).slice(2),
+            valid_from: 100,
+            valid_to: 105,
+          },
+          {
+            account: account(1).slice(2),
+            code_hash: codeHash(second).slice(2),
+            valid_from: 105,
+            valid_to: null,
+          },
+          {
+            account: account(2).slice(2),
+            code_hash: codeHash(second).slice(2),
+            valid_from: 101,
+            valid_to: null,
+          },
+        ]);
+        const stored = await h.sql(
+          "SELECT encode(account, 'hex') AS account, block_number::integer, " +
+            "encode(value, 'hex') AS value FROM contract_storage_changes ORDER BY block_number",
+        );
+        assert.deepEqual(stored, [
+          { account: account(1).slice(2), block_number: 100, value: "01" },
+          { account: account(1).slice(2), block_number: 105, value: "" },
+        ]);
+        const read = (await h.read("contract-state")).body;
+        assert.deepEqual(
+          [read.ready, read.floor, read.complete_from, read.coverage],
+          [true, null, null, [{ from: 100, to: 110, interval: 1 }]],
+        );
+        await refused(
+          h,
+          body(
+            { index: 0, count: 1 },
+            [{ hash: codeHash(second), code: first, block_number: 200 }],
+            [],
+            [],
+            { segment: { from: 200, to: 201, interval: 1 } },
+          ),
+          400,
+          /hashes to/,
+        );
+        await refused(
+          h,
+          body(
+            { index: 0, count: 1 },
+            [],
+            [assign(1, codeHash(first), 200)],
+            [],
+            { segment: { from: 200, to: 201, interval: 1 } },
+          ),
+          400,
+          /assigned but not carried/,
+        );
+        await h.sql(
+          "INSERT INTO contract_codes (code_hash, code, first_block) " +
+            "VALUES (decode($1, 'hex'), decode('00', 'hex'), 0)",
+          [codeHash(third).slice(2)],
+        );
+        await refused(
+          h,
+          body({ index: 0, count: 1 }, [codeRow(third, 200)], [], [], {
+            segment: { from: 200, to: 201, interval: 1 },
+          }),
+          409,
+          /held otherwise/,
+        );
+        await h.sql(
+          "INSERT INTO contract_code_changes (account, code_hash, block_number) " +
+            "VALUES (decode($1, 'hex'), decode($2, 'hex'), 300)",
+          [account(1).slice(2), codeHash(second).slice(2)],
+        );
+        await refused(
+          h,
+          body(
+            { index: 0, count: 1 },
+            [codeRow(first, 300)],
+            [assign(1, codeHash(first), 300)],
+            [],
+            { segment: { from: 300, to: 301, interval: 1 } },
+          ),
+          409,
+          /held with other code/,
+        );
+        await h.sql(
+          "INSERT INTO contract_storage_changes (account, slot, block_number, value) " +
+            "VALUES (decode($1, 'hex'), decode($2, 'hex'), 300, decode('02', 'hex'))",
+          [account(1).slice(2), k(1).slice(2)],
+        );
+        await refused(
+          h,
+          body({ index: 0, count: 1 }, [], [], [slot(1, 1, 300, "0x03")], {
+            segment: { from: 300, to: 301, interval: 1 },
+          }),
+          409,
+          /another value/,
+        );
       },
     ],
     [
