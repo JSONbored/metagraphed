@@ -19,7 +19,9 @@ import {
   type NativeExecutionContext,
   type NativeSource,
 } from "./native-api-process.ts";
+import { CALL_WAIT_MS, createCallAdmission } from "./native-call-admission.ts";
 import { bufferNativeRequest } from "./native-request.ts";
+import { capacityRefusal } from "./pg-admission.ts";
 import type { NativeOAuthModule } from "./native-oauth-provider.ts";
 import { createPgOAuthProvider } from "./pg-oauth-provider.ts";
 import { withClientCredentialsGrant } from "./oauth-client-credentials.ts";
@@ -249,7 +251,10 @@ export async function createNativeApplication(
     limits.maxBufferBytes
   )
     throw new RangeError("Native internal buffer budget is too small");
-  let activeInternal = 0;
+  const admission = createCallAdmission(
+    limits.maxConcurrent,
+    Math.min(CALL_WAIT_MS, limits.timeoutMillis),
+  );
   const scope = new AsyncLocalStorage<Invocation>();
   let environments: Environments;
   const inContext = <T>(
@@ -271,8 +276,7 @@ export async function createNativeApplication(
         return Promise.reject(parent.context.signal.reason);
       if (
         parent.depth >= limits.maxDepth ||
-        parent.calls.count >= limits.maxCalls ||
-        activeInternal >= limits.maxConcurrent
+        parent.calls.count >= limits.maxCalls
       )
         return Promise.reject(
           new Error("Native internal call admission is unavailable"),
@@ -285,54 +289,77 @@ export async function createNativeApplication(
       } catch (error) {
         return Promise.reject(error);
       }
-      activeInternal += 1;
-      const controller = new AbortController();
-      const signal = AbortSignal.any([
-        original.signal,
-        context.signal,
-        controller.signal,
-      ]);
-      const timer = setTimeout(
-        () =>
-          controller.abort(new Error("Native internal call deadline exceeded")),
-        limits.timeoutMillis,
-      );
-      let onAbort!: () => void;
-      const aborted = new Promise<never>((_resolve, reject) => {
-        onAbort = () => reject(signal.reason);
-        if (signal.aborted) onAbort();
-        else signal.addEventListener("abort", onAbort, { once: true });
-      });
-      const operation = (async () => {
-        const request = await bufferNativeRequest(
-          original,
-          signal,
-          limits.maxRequestBytes,
-        );
-        const response = await scope.run(
-          { ...parent, owner, depth: parent.depth + 1 },
+      const name = requestCaller(original);
+      const run = () => {
+        const controller = new AbortController();
+        const signal = AbortSignal.any([
+          original.signal,
+          context.signal,
+          controller.signal,
+        ]);
+        const timer = setTimeout(
           () =>
-            runAsPgCaller(requestCaller(request), () =>
-              owner === "data"
-                ? data.fetch(request, environments.data, context)
-                : registry.fetch(request, environments.registry),
+            controller.abort(
+              new Error("Native internal call deadline exceeded"),
             ),
+          limits.timeoutMillis,
         );
-        return responseBytes(response, signal, limits.maxResponseBytes);
-      })().finally(() => {
-        activeInternal -= 1;
-      });
-      // Track even an unawaited call; its caller still owns error semantics.
+        let onAbort!: () => void;
+        const aborted = new Promise<never>((_resolve, reject) => {
+          onAbort = () => reject(signal.reason);
+          if (signal.aborted) onAbort();
+          else signal.addEventListener("abort", onAbort, { once: true });
+        });
+        const operation = (async () => {
+          const request = await bufferNativeRequest(
+            original,
+            signal,
+            limits.maxRequestBytes,
+          );
+          const response = await scope.run(
+            { ...parent, owner, depth: parent.depth + 1 },
+            () =>
+              runAsPgCaller(name, () =>
+                owner === "data"
+                  ? data.fetch(request, environments.data, context)
+                  : registry.fetch(request, environments.registry),
+              ),
+          );
+          return responseBytes(response, signal, limits.maxResponseBytes);
+        })().finally(() => {
+          admission.release(name);
+        });
+        // Track even an unawaited call; its caller still owns error semantics.
+        context.waitUntil(
+          operation.then(
+            () => undefined,
+            () => undefined,
+          ),
+        );
+        return Promise.race([operation, aborted]).finally(() => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", onAbort);
+        });
+      };
+      const waitFor = AbortSignal.any([original.signal, context.signal]);
+      // A nested call's caller already holds a slot: were it to wait, enough
+      // of them would wait for each other.
+      const mayWait = parent.depth === 0 && !waitFor.aborted;
+      const admitted = admission.admit(name, waitFor, mayWait);
+      if (admitted === true) return run();
+      const answer = (async () => {
+        if (await admitted) return run();
+        waitFor.throwIfAborted();
+        return capacityRefusal();
+      })();
+      // Keep the invocation open while an unawaited call waits.
       context.waitUntil(
-        operation.then(
+        answer.then(
           () => undefined,
           () => undefined,
         ),
       );
-      return Promise.race([operation, aborted]).finally(() => {
-        clearTimeout(timer);
-        signal.removeEventListener("abort", onAbort);
-      });
+      return answer;
     },
   });
   const services = Object.freeze({

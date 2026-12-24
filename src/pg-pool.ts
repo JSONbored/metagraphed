@@ -3,6 +3,7 @@ import { toPositionalPlaceholders } from "./pg-sql.ts";
 import { PgRuntimeAtCapacityError } from "./pg-admission.ts";
 import { pgCaller, pgCallerIsBackground } from "./pg-caller.ts";
 import type { ProducerStatement, ProducerStore } from "./producer-store.ts";
+import { refusalLog, type RefusalBound } from "./refusal-log.ts";
 
 type QueryResult = { rows?: unknown[]; rowCount?: number | null };
 
@@ -37,55 +38,6 @@ export interface PooledPgOptions {
   backgroundMaxConnections?: number;
   /** The process owns reporting idle-connection errors without logging credentials. */
   onIdleError: (error: Error) => void;
-}
-
-/** At most one refusal line a second, carrying the refusals it stands for. */
-const REFUSAL_LOG_INTERVAL_MS = 1_000;
-/** Callers named on a refusal line, the most-holding first. */
-const REFUSAL_HOLDERS = 8;
-
-/** Which bound refused: the whole pool, the refused caller's own share, or
- * the background budget. */
-type RefusalBound = "pool" | "caller" | "background";
-
-/**
- * The line an admission refusal writes: how many operations were active of how
- * many allowed, which caller was refused and by which bound, and which callers
- * held the slots -- the refused caller is the victim of a full pool, its
- * holders the cause.
- */
-function refusalLog(capacity: number) {
-  let lastAt = -Infinity;
-  let unlogged = 0;
-  return (
-    active: ReadonlyMap<Promise<unknown>, { name: string }>,
-    bound: RefusalBound,
-  ) => {
-    unlogged += 1;
-    const at = Date.now();
-    if (at - lastAt < REFUSAL_LOG_INTERVAL_MS) return;
-    // Each caller's count, most first; equal counts stay in name order, as
-    // the sort is stable. At most `capacity` holders, so counting by filter
-    // is cheap.
-    const holders = [...active.values()].map((holder) => holder.name);
-    const held = [...new Set(holders)]
-      .sort()
-      .map((name) => [name, holders.filter((h) => h === name).length] as const)
-      .sort((a, b) => b[1] - a[1]);
-    console.warn(
-      JSON.stringify({
-        event: "pg-admission-refused",
-        active: active.size,
-        max: capacity,
-        route: pgCaller(),
-        bound,
-        refused: unlogged,
-        holders: Object.fromEntries(held.slice(0, REFUSAL_HOLDERS)),
-      }),
-    );
-    lastAt = at;
-    unlogged = 0;
-  };
 }
 
 export interface PooledPgRuntime {
@@ -152,15 +104,12 @@ export function createPooledPgRuntime(
   const capacity = options.maxConnections;
   const perCaller = options.maxPerCaller ?? capacity;
   const backgroundCapacity = options.backgroundMaxConnections ?? capacity;
-  // Each admitted operation's caller, so a refusal can say who held the pool;
-  // the counts beside it are what the two shares are judged on.
-  const active = new Map<
-    Promise<unknown>,
-    { name: string; background: boolean }
-  >();
+  // The counts beside the admitted operations are what the two shares are
+  // judged on, and how a refusal says who held the pool.
+  const active = new Set<Promise<unknown>>();
   const held = new Map<string, number>();
   let backgroundActive = 0;
-  const refusals = refusalLog(capacity);
+  const refusals = refusalLog("pg-admission-refused", capacity);
   let closing: Promise<void> | undefined;
   // A connection that ends after shutdown begins is the shutdown itself, not a
   // fault: pg-pool resolves end() before each removed socket has closed, and
@@ -187,11 +136,11 @@ export function createPooledPgRuntime(
             ? "background"
             : undefined;
     if (bound) {
-      refusals(active, bound);
+      refusals(name, active.size, held, bound);
       return Promise.reject(new PgRuntimeAtCapacityError());
     }
     const pending = (async () => operation())();
-    active.set(pending, { name, background });
+    active.add(pending);
     held.set(name, (held.get(name) ?? 0) + 1);
     if (background) backgroundActive += 1;
     const settle = () => {
@@ -343,7 +292,7 @@ export function createPooledPgRuntime(
     transaction,
     close() {
       closing ??= (async () => {
-        await Promise.allSettled([...active.keys()]);
+        await Promise.allSettled([...active]);
         await pool.end();
       })();
       return closing;

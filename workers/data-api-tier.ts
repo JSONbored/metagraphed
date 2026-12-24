@@ -36,6 +36,17 @@ export class DataApiTierCapacityError extends Error {
   }
 }
 
+/** Throw when `upstream` is the data tier refusing `request` for capacity: it
+ * did no work, whatever the route or method. */
+export async function rejectCapacityRefusal(
+  upstream: Response | undefined,
+  request: Request,
+): Promise<void> {
+  if (!upstream?.headers.get(CAPACITY_REFUSAL_HEADER)) return;
+  await upstream.body?.cancel();
+  throw new DataApiTierCapacityError(maskedPath(request));
+}
+
 export function markDataApiTierFallback(): null {
   postgresTierFallbackGeneration.increment();
   return null;
@@ -360,10 +371,7 @@ export async function tryDataApiTier(
     }
     // A capacity refusal is answered at once and never asked again: the
     // second ask lands on the same saturated pool (#13571).
-    if (upstream?.headers.get(CAPACITY_REFUSAL_HEADER)) {
-      await upstream.body?.cancel();
-      throw new DataApiTierCapacityError(path);
-    }
+    await rejectCapacityRefusal(upstream, request);
     // A transport failure and a 5xx are the same fault seen from two sides --
     // the binding could not reach a Worker that could answer -- so both get
     // the second ask, and anything else (2xx, or a 4xx we will not fix by

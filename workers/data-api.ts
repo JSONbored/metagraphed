@@ -91,7 +91,7 @@ import {
 } from "../schemas-src/sync-rows.ts";
 import { readJsonObjectBody } from "../schemas-src/json-request.ts";
 import {
-  CAPACITY_REFUSAL_HEADER,
+  capacityRefusal,
   PgRuntimeAtCapacityError,
 } from "../src/pg-admission.ts";
 import { spotPriceTao } from "../src/stake-quote.ts";
@@ -2731,11 +2731,7 @@ async function handlePollerLaneHealthSync(request: Request, env: DataApiEnv) {
 function queryFailed(error: unknown): Response {
   if (!(error instanceof PgRuntimeAtCapacityError))
     return json({ error: "data query failed" }, 502);
-  const refused = json({ error: "capacity" }, 503);
-  refused.headers.set("cache-control", "no-store");
-  refused.headers.set("retry-after", "1");
-  refused.headers.set(CAPACITY_REFUSAL_HEADER, "1");
-  return refused;
+  return capacityRefusal();
 }
 
 function json(data: unknown, status: number = 200) {

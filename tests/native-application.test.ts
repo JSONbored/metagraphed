@@ -813,11 +813,84 @@ describe("native application composition", () => {
         .fetch(new Request("https://fixture.invalid/test"))
         .then((response) => response.text());
     assert.match(await call(), /deadline/);
-    assert.match(await call(), /admission/);
+    assert.match(await call(), /capacity/);
     assert.equal(calls, 1);
     pending.resolve(new Response("late"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(await call(), "ok");
+    await app.close();
+  });
+
+  test("a call past the last slot waits for one, and is refused for capacity when none comes", async () => {
+    const f = fixture();
+    f.options.internal.maxConcurrent = 1;
+    // Longer than a wait, so the call that holds the slot outlasts one.
+    f.options.internal.timeoutMillis = 4_000;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const gates = [deferred<Response>(), deferred<Response>()];
+    let calls = 0;
+    vi.spyOn(data, "fetch").mockImplementation(
+      async () => gates[calls++]!.promise,
+    );
+    const aborting = new AbortController();
+    const refusals: (string | null)[] = [];
+    vi.spyOn(api, "fetch").mockImplementation(async (request, env) => {
+      const cancelled = request.url.endsWith("/cancelled");
+      try {
+        const response = await env.DATA_API.fetch(
+          "https://fixture.invalid/data",
+          cancelled ? { signal: aborting.signal } : undefined,
+        );
+        refusals.push(response.headers.get("x-metagraph-capacity-refusal"));
+        return new Response(await response.text(), { status: response.status });
+      } catch (error) {
+        return new Response(String(error));
+      }
+    });
+    const app = await f.create();
+    const call = (path: string) =>
+      app.fetch(new Request(`https://fixture.invalid/${path}`));
+    const first = call("first");
+    const second = call("second");
+    const cancelled = call("cancelled");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(calls, 1);
+    aborting.abort(new Error("caller left"));
+    assert.match(await (await cancelled).text(), /caller left/);
+    // Cancelled before it asked: it does not wait at all.
+    assert.match(await (await call("cancelled")).text(), /caller left/);
+    gates[0]!.resolve(new Response("one"));
+    assert.equal(await (await first).text(), "one");
+    // The slot stays the second call's; a third waits its whole time.
+    const third = await call("third");
+    assert.equal(third.status, 503);
+    assert.deepEqual(await third.json(), { error: "capacity" });
+    assert.equal(calls, 2);
+    gates[1]!.resolve(new Response("two"));
+    assert.equal(await (await second).text(), "two");
+    assert.deepEqual(refusals, [null, "1", null]);
+    await app.close();
+  });
+
+  test("a nested call is refused at once when its caller holds the last slot", async () => {
+    const f = fixture();
+    f.options.internal.maxConcurrent = 1;
+    f.options.internal.timeoutMillis = 1_000;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(api, "fetch").mockImplementation(async (_request, env) =>
+      env.DATA_API.fetch("https://fixture.invalid/data"),
+    );
+    vi.spyOn(data, "fetch").mockImplementation(async () => {
+      const started = Date.now();
+      const nested = await f
+        .services()
+        .registry.fetch("https://fixture.invalid/registry");
+      assert.ok(Date.now() - started < 500);
+      return new Response(`nested ${nested.status}`);
+    });
+    const app = await f.create();
+    const response = await app.fetch(new Request("https://fixture.invalid/a"));
+    assert.equal(await response.text(), "nested 503");
     await app.close();
   });
 

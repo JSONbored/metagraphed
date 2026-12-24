@@ -16,3 +16,16 @@ export class PgRuntimeAtCapacityError extends Error {
  * neither retries it nor serves a degraded body for it.
  */
 export const CAPACITY_REFUSAL_HEADER = "x-metagraph-capacity-refusal";
+
+/** The answer to an internal request refused for capacity: no work ran. */
+export function capacityRefusal(): Response {
+  return new Response(JSON.stringify({ error: "capacity" }), {
+    status: 503,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "retry-after": "1",
+      [CAPACITY_REFUSAL_HEADER]: "1",
+    },
+  });
+}

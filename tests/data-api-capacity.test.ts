@@ -161,3 +161,35 @@ test("the API answers a capacity refusal as a fast 503, not an empty 200", async
   assert.equal(body.error.code, "data_tier_at_capacity");
   assert.equal(calls, 1);
 });
+
+test.each([
+  ["POST", "/api/v1/internal/chain-detail-sync"],
+  ["GET", "/api/v1/internal/chain-detail-sync/head"],
+  ["POST", "/api/v1/internal/neurons-sync"],
+  ["POST", "/api/v1/watch/challenges"],
+])(
+  "%s %s passes a capacity refusal on as one to retry, not as a missing tier",
+  async (method, path) => {
+    let calls = 0;
+    const response = await handleRequest(
+      new Request(`https://api.metagraph.sh${path}`, {
+        method,
+        ...(method === "POST" ? { body: "{}" } : {}),
+      }),
+      mockEnv({
+        DATA_API: {
+          fetch: async () => {
+            calls += 1;
+            return capacityResponse();
+          },
+        },
+      }),
+      {},
+    );
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("retry-after"), "1");
+    const body = (await response.json()) as { error: { code: string } };
+    assert.equal(body.error.code, "data_tier_at_capacity");
+    assert.equal(calls, 1);
+  },
+);
