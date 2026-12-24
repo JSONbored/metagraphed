@@ -175,6 +175,15 @@ async function appSnapshots(target: PGlite) {
   await target.exec(table[0]);
 }
 
+/** Migration 0154's statement for pool samples; its others need the state schema. */
+async function poolSampleBurn(target: PGlite) {
+  const change = migration("0154_metagraph_burn_u64.sql").match(
+    /ALTER TABLE market\.pool_samples[\s\S]*?;/,
+  );
+  assert.ok(change);
+  await target.exec(change[0]);
+}
+
 beforeEach(async () => {
   db = new PGlite();
   await appSnapshots(db);
@@ -194,6 +203,7 @@ beforeEach(async () => {
     "0144_market_candle_rule.sql",
   ])
     await db.exec(migration(file));
+  await poolSampleBurn(db);
 });
 
 describe("market.candles, built from the chain core's trades", () => {
@@ -611,7 +621,7 @@ describe("the capture's writes", () => {
     // Migration 0143's items keep a stored value, a stored zero and an absent
     // item apart, and a split's parts as the chain holds them.
     const registration = {
-      burn: "500000",
+      burn: "18446744073709551615",
       slots: 256,
       network_added: true,
       mechanism_count: 2,
