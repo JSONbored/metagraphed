@@ -107,6 +107,7 @@ function environment({
   state = read(),
   fee = "[50000000]" as string | null,
   transferred = [] as Row[],
+  rao = 0,
   marks = undefined as Row[] | undefined,
   capital = undefined as unknown,
 } = {}) {
@@ -128,6 +129,12 @@ function environment({
         block,
         event: (values[1] as number[])[i],
         fee,
+      }));
+    if (text.includes("e.args ->> k.field"))
+      return (values[0] as number[]).map((block, i) => ({
+        block,
+        event: (values[1] as number[])[i],
+        rao,
       }));
     return transferred;
   };
@@ -202,6 +209,28 @@ describe("loadAccountPerformance", () => {
   test("a fee the event does not carry stays 0", async () => {
     const answer = await load(environment({ fee: null }).env);
     assert.equal(answer.reconciliation!.swap_fees_tao, 0);
+  });
+
+  test("a long's collateral is read from its own event", async () => {
+    events.mockResolvedValue({
+      rows: [row("BuyLongOpened", BOUGHT + 1, 4, { netuid: 7 }), ...purchase],
+      partial: false,
+    });
+    const { env, calls } = environment({ rao: 5e9 });
+    const answer = await load(env);
+    assert.equal(answer.reconciliation!.stake_sent_tao, -2.5);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    const lookup = calls.find((call) => call.text.includes("k.field"))!;
+    assert.match(lookup.text, /CROSS JOIN LATERAL .* LIMIT 1\) e$/);
+    assert.deepEqual(lookup.values, [
+      [BOUGHT + 1],
+      [4],
+      ["collateral_locked"],
+      "finney",
+    ]);
+    const kinds = events.mock.calls[0]![1].map((selector) => selector.kind);
+    for (const kind of ["LongOpened", "LongExpired", "BuyLongDefaulted"])
+      assert.ok(kinds.includes(kind));
   });
 
   test("stake another account sent has no cost, and stake sent is no sale", async () => {

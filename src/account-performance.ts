@@ -21,6 +21,12 @@
 // sent or moved, at the next mark's spot price; it is never a reward. An
 // emission credited between the swap and that mark is inside it.
 //
+// LENDING COLLATERAL IS A FLOW. A long takes its collateral out of the holder's
+// stake and puts back what is left when it ends, and a short backed by root
+// stake draws its costs from it, none of it with a stake event. The event has
+// the amount, so what the stake earned beside it stays a reward. A buying long
+// names no hotkey: the position on its subnet that shows the change is the one.
+//
 // SHARES ARE OBSERVED, EVENTS ARE EXACT. A mark's stake is the shares last
 // observed plus every stake event after that observation, so a pass that runs
 // behind the chain does not become an unexplained change.
@@ -231,6 +237,29 @@ export const KEY_SWAP_KINDS = [
 ] as const;
 const isKeySwap = (event: PerformanceEvent) =>
   (KEY_SWAP_KINDS as readonly string[]).includes(event.kind);
+
+/** Lending events that take alpha out of the holder's own stake or put it back,
+ * with the field that holds how much. `BuyLongOpened` locks what it bought too:
+ * the reader takes that off. A short's root collateral stays in the holder's
+ * stake; only what is drawn from it leaves. */
+export const LENDING_STAKE_FIELDS: Readonly<Record<string, string>> = {
+  BuyLongOpened: "collateral_locked",
+  LongOpened: "collateral",
+  ShortRootCollateralDrawn: "drawn",
+  BuyLongClosed: "collateral_returned",
+  LongClosed: "collateral_returned",
+  BuyLongDefaulted: "alpha_refunded",
+  LongDefaulted: "alpha_refunded",
+  BuyLongExpired: "alpha_refunded",
+  LongExpired: "alpha_refunded",
+};
+const LENDING_TAKES = [
+  "BuyLongOpened",
+  "LongOpened",
+  "ShortRootCollateralDrawn",
+];
+const isLending = (event: PerformanceEvent) =>
+  Object.hasOwn(LENDING_STAKE_FIELDS, event.kind);
 
 const pairKey = (netuid: number | null, hotkey: string | null) =>
   `${netuid}:${hotkey}`;
@@ -456,7 +485,7 @@ export function buildAccountPerformance(
 ): AccountPerformance {
   const { ss58, window, marks, state } = input;
   const movements = accountMovements(
-    input.events.filter((event) => !isKeySwap(event)),
+    input.events.filter((event) => !isKeySwap(event) && !isLending(event)),
     ss58,
   );
 
@@ -498,20 +527,21 @@ export function buildAccountPerformance(
   for (const move of movements)
     if (move.stake !== 0)
       holding(move.row.netuid!, move.row.hotkey!, false).moves.push(move);
+  const seenAt = (row: Holding, mark: number) =>
+    seen.get(`${mark}:${pairKey(row.netuid, row.hotkey)}`) ?? -1;
+  // Under 100 rao is what a full exit leaves, not a holding.
+  const settled = (alpha: number) => (Math.abs(alpha) < 1e-7 ? 0 : alpha);
   // Add what happened between a holding's observation and the mark.
-  for (const [key, held] of holdings)
+  for (const held of holdings.values())
     marks.forEach((mark, i) => {
-      const from = seen.get(`${i}:${key}`) ?? -1;
+      const from = seenAt(held, i);
       const later = held.moves.filter(
         (move) => move.row.block > from && move.row.block <= mark.block,
       );
       if (held.alpha[i] === null || later.length === 0) return;
-      const alpha = later.reduce(
-        (sum, move) => sum + move.stake,
-        held.alpha[i]!,
+      held.alpha[i] = settled(
+        later.reduce((sum, move) => sum + move.stake, held.alpha[i]!),
       );
-      // Under 100 rao is what a full exit leaves, not a holding.
-      held.alpha[i] = Math.abs(alpha) < 1e-7 ? 0 : alpha;
     });
   const balances = marks.map((mark, i) => {
     const row = state.balances.find((balance) => balance.mark === i);
@@ -527,6 +557,102 @@ export function buildAccountPerformance(
   );
   const priceAt = (netuid: number, mark: number) =>
     netuid === 0 ? 1 : (prices.get(`${netuid}:${mark}`) ?? null);
+
+  /** Stake that came to or left a position with no stake event, as a movement
+   * of it. `external` is what entered or left the account with it. */
+  const carry = (
+    row: Holding,
+    event: PerformanceEvent,
+    kind: Transaction["kind"],
+    stake: number,
+    tao: number,
+    external: number,
+    counterparty: string | null = null,
+  ) => {
+    const move: Movement = {
+      row: {
+        block: event.block,
+        event_index: event.event,
+        extrinsic_index: event.extrinsic,
+        at: new Date(event.ms).toISOString(),
+        kind,
+        netuid: row.netuid,
+        hotkey: row.hotkey,
+        counterparty,
+        tao: amount(tao),
+        alpha: amount(stake),
+        source_url: `${SITE_ORIGIN}/events/${event.block}/${event.event}`,
+      },
+      cash: 0,
+      stake,
+      fee: 0,
+      external,
+    };
+    row.moves.push(move);
+    movements.push(move);
+  };
+
+  // One subnet's lending between two marks went through one position: the one
+  // whose change it explains, else (none was observed since) the largest.
+  const lending = new Map<
+    string,
+    { netuid: number; mark: number; events: PerformanceEvent[] }
+  >();
+  for (const event of input.events.filter(isLending)) {
+    const mark = marks.findIndex((entry) => entry.block >= event.block);
+    if (mark < 0 || !event.alpha) continue;
+    // A draw names the subnet that was shorted; the stake is on root.
+    const netuid =
+      event.kind === "ShortRootCollateralDrawn" ? 0 : event.netuid!;
+    const key = `${mark}:${pairKey(netuid, event.hotkey)}`;
+    const group = lending.get(key);
+    if (group) group.events.push(event);
+    else lending.set(key, { netuid, mark, events: [event] });
+  }
+  for (const { netuid, mark, events } of lending.values()) {
+    const signed = (event: PerformanceEvent) =>
+      LENDING_TAKES.includes(event.kind) ? -event.alpha! : event.alpha!;
+    const net = events.reduce((sum, event) => sum + signed(event), 0);
+    const { block, hotkey } = events[0]!;
+    const shown = (row: Holding) => {
+      if (mark === 0 || seenAt(row, mark) < block) return 0;
+      const moved = row.moves
+        .filter(
+          (move) =>
+            move.row.block > marks[mark - 1]!.block &&
+            move.row.block <= marks[mark]!.block,
+        )
+        .reduce((sum, move) => sum + move.stake, 0);
+      return row.alpha[mark]! - row.alpha[mark - 1]! - moved;
+    };
+    const [row] = [...holdings.values()]
+      .filter(
+        (entry) =>
+          entry.netuid === netuid &&
+          (hotkey === null || entry.hotkey === hotkey),
+      )
+      .sort(
+        (a, b) =>
+          Math.sign(net) * (shown(b) - shown(a)) ||
+          b.alpha[mark]! - a.alpha[mark]!,
+      );
+    if (!row) continue;
+    const price = priceAt(netuid, mark) ?? priceAt(netuid, mark - 1) ?? 0;
+    for (const event of events) {
+      const stake = signed(event);
+      marks.forEach((entry, i) => {
+        if (
+          row.alpha[i] !== null &&
+          event.block <= entry.block &&
+          event.block > seenAt(row, i)
+        )
+          row.alpha[i] = settled(row.alpha[i]! + stake);
+      });
+      const tao = stake * price;
+      const kind = stake < 0 ? "stake_sent" : "stake_received";
+      carry(row, event, kind, stake, tao, tao);
+    }
+  }
   const held = [...holdings.values()];
   const stakeFrom = state.stake_from;
   const points = marks.map((_, i) =>
@@ -608,27 +734,8 @@ export function buildAccountPerformance(
       counterparty: string | null = null,
     ) => {
       const tao = stake * priceIn(row, a, b, between(row, a, b).moves);
-      const move: Movement = {
-        row: {
-          block: event.block,
-          event_index: event.event,
-          extrinsic_index: event.extrinsic,
-          at: new Date(event.ms).toISOString(),
-          kind,
-          netuid: row.netuid,
-          hotkey: row.hotkey,
-          counterparty,
-          tao: amount(tao),
-          alpha: amount(stake),
-          source_url: `${SITE_ORIGIN}/events/${event.block}/${event.event}`,
-        },
-        cash: 0,
-        stake,
-        fee: 0,
-        external: counterparty === null ? 0 : tao,
-      };
-      row.moves.push(move);
-      movements.push(move);
+      const external = counterparty === null ? 0 : tao;
+      carry(row, event, kind, stake, tao, external, counterparty);
     };
     // Positions that began, and ones that lost stake, with no event for it.
     const open = [...holdings.values()].map((row) => ({

@@ -551,6 +551,141 @@ describe("buildAccountPerformance", () => {
     );
   });
 
+  test("lending collateral is sent and comes back, and rewards stay rewards", () => {
+    // 60 of 100 alpha is locked for a long and 58 of it comes back; the owned
+    // position earns 1 beside each. The other one on the subnet has no part.
+    const given = pair([5, 5, 5], [100, 41, 100]);
+    for (const row of given.holdings!)
+      row.seen = row.position === 1 ? [90, 190, 290][row.mark]! : 1;
+    const answer = build(
+      input(given, {
+        events: [
+          event("BuyLongOpened", 150, { netuid: 7, alpha: 60 }),
+          event("BuyLongClosed", 250, { netuid: 7, alpha: 58 }),
+          // Nothing went back to the stake.
+          event("BuyLongExpired", 260, { netuid: 7, alpha: 0 }),
+          // Past the last mark, and of a subnet the account holds nothing on.
+          event("LongOpened", 350, { netuid: 7, alpha: 9 }),
+          event("LongOpened", 150, { netuid: 9, alpha: 9 }),
+        ],
+      }),
+    );
+    const parts = answer.reconciliation!;
+    assert.equal(parts.stake_sent_tao, -30);
+    assert.equal(parts.stake_received_tao, 29);
+    assert.equal(parts.own_hotkey_tao, 1);
+    assert.equal(parts.residual_tao, 0);
+    assert.deepEqual(
+      answer.transactions.map((row) => [
+        row.kind,
+        row.netuid,
+        row.hotkey,
+        row.counterparty,
+        row.alpha,
+        row.tao,
+      ]),
+      [
+        ["stake_received", 7, W, null, 58, 29],
+        ["stake_sent", 7, W, null, -60, -30],
+      ],
+    );
+  });
+
+  test("a long opened and closed between two marks is one position's", () => {
+    const given = pair([80, 80, 80], [70, 69, 69]);
+    for (const row of given.holdings!)
+      if (row.position === 1 && row.mark > 0) row.seen = 190;
+    const answer = build(
+      input(given, {
+        events: [
+          // A stake event in the same step is no part of the change it shows.
+          added(110, 5, 10, { hotkey: W }),
+          event("LongOpened", 150, { netuid: 7, alpha: 50 }),
+          event("LongClosed", 160, { netuid: 7, alpha: 39 }),
+        ],
+      }),
+    );
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    assert.deepEqual(
+      answer.transactions
+        .filter((row) => row.kind.startsWith("stake_"))
+        .map((row) => [row.kind, row.hotkey, row.alpha]),
+      [
+        ["stake_received", W, 39],
+        ["stake_sent", W, -50],
+        ["stake_received", W, 10],
+      ],
+    );
+  });
+
+  test("collateral locked after the last observation leaves the mark too", () => {
+    const at = (block: number) =>
+      build(
+        input(pair([100, 100, 100], [10, 10, 10]), {
+          events: [event("BuyLongOpened", block, { netuid: 7, alpha: 60 })],
+        }),
+      );
+    const answer = at(150);
+    assert.deepEqual(
+      answer.points.map((point) => point.alpha_tao),
+      [55, 25, 25],
+    );
+    assert.equal(answer.reconciliation!.stake_sent_tao, -30);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    assert.equal(answer.transactions[0]!.hotkey, MINE);
+    // Before the first mark it is no flow of the window, but it is gone.
+    const before = at(60);
+    assert.deepEqual(
+      before.points.map((point) => point.alpha_tao),
+      [25, 25, 25],
+    );
+    assert.deepEqual(before.transactions, []);
+  });
+
+  test("a short's draw leaves the root stake it names", () => {
+    const given = position([50, 48, 48], [1, 1, 1], [], { netuid: 0 });
+    given.holdings![1]!.seen = 160;
+    given.holdings![2]!.seen = 160;
+    const drawn = (hotkey: string) =>
+      build(
+        input(given, {
+          events: [
+            event("ShortRootCollateralDrawn", 150, {
+              hotkey,
+              netuid: 7,
+              alpha: 2,
+            }),
+          ],
+        }),
+      );
+    const answer = drawn(V);
+    assert.equal(answer.reconciliation!.stake_sent_tao, -2);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    assert.equal(answer.transactions[0]!.netuid, 0);
+    // Another hotkey's draw is not this position's.
+    assert.equal(drawn(W).reconciliation!.residual_tao, -2);
+  });
+
+  test("collateral is priced at the step's end, else its start, else not", () => {
+    const sent = (prices: (number | null)[], rates: (number | null)[]) => {
+      const given = position([100, 100, 40], rates, prices);
+      given.holdings![2]!.seen = 290;
+      return build(
+        input(given, {
+          events: [event("LongOpened", 150, { netuid: 7, alpha: 60 })],
+        }),
+      );
+    };
+    // The mark between has no price, so the step it is part of starts at 100.
+    const from = sent([0.5, null, 0.5], [1, 1, 1]);
+    assert.equal(from.points[1]!.unavailable, "price_missing");
+    assert.equal(from.reconciliation!.stake_sent_tao, -30);
+    // A pool not observed at the mark leaves the mark unmeasured.
+    const unseen = sent([0.5, 0.5, 0.5], [1, null, 1]);
+    assert.equal(unseen.points[1]!.unavailable, "pool_observation_missing");
+    assert.equal(sent([null, null, null], [1, 1, 1]).status, "unavailable");
+  });
+
   test("root claims are rewards, and root is TAO", () => {
     const given = position([50, 52, 52], [1, 1, 1], [], { netuid: 0 });
     given.holdings![1]!.seen = 160;
