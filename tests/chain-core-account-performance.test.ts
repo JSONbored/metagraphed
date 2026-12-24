@@ -191,7 +191,7 @@ describe("loadAccountPerformance", () => {
       selectors
         .filter((selector) => selector.side === "hotkey")
         .map((selector) => selector.kind),
-      ["Transfer"],
+      ["Transfer", "ColdkeySwapped"],
     );
     assert.equal(aggregate, false);
     assert.equal(page, PERFORMANCE_EVENT_CAP + 1);

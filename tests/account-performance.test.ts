@@ -393,6 +393,164 @@ describe("buildAccountPerformance", () => {
     assert.equal(lost.residual_tao, -5);
   });
 
+  /** Two positions on one subnet: `a` and `b` alpha at each mark, price 0.5. */
+  const pair = (a: number[], b: number[]): Partial<PerformanceStateRead> => ({
+    positions: [
+      { hotkey: MINE, netuid: 7, owned: true },
+      { hotkey: W, netuid: 7, owned: true },
+    ],
+    holdings: [a, b].flatMap((alpha, at) =>
+      alpha.map((shares, mark) => ({
+        position: at,
+        mark,
+        shares: shares * 1e9,
+        seen: 1,
+      })),
+    ),
+    rates: [0, 1].flatMap((at) =>
+      [0, 1, 2].map((mark) => ({
+        position: at,
+        mark,
+        rate: 1,
+        block: 90 + mark,
+      })),
+    ),
+    prices: [0, 1, 2].map((mark) => ({ netuid: 7, mark, price: 0.5 })),
+  });
+
+  test("stake taken over by a coldkey swap is received, never a reward", () => {
+    const answer = build(
+      input(pair([0, 100, 100], [0, 0, 0]), {
+        events: [
+          event("ColdkeySwapped", 150, { hotkey: ME, coldkey: OTHER }),
+          // One before the first mark has nothing left to explain.
+          event("ColdkeySwapped", 60, { hotkey: ME, coldkey: OTHER }),
+        ],
+      }),
+    );
+    const parts = answer.reconciliation!;
+    assert.equal(parts.own_hotkey_tao, 0);
+    assert.equal(parts.stake_received_tao, 50);
+    assert.equal(parts.residual_tao, 0);
+    assert.equal(answer.benchmark!.difference_tao, 0);
+    assert.equal(answer.benchmark!.time_weighted_return, 0);
+    assert.deepEqual(answer.rewards, []);
+    assert.deepEqual(
+      answer.transactions.map((row) => [
+        row.kind,
+        row.netuid,
+        row.hotkey,
+        row.counterparty,
+        row.alpha,
+        row.tao,
+      ]),
+      [["stake_received", 7, MINE, OTHER, 100, 50]],
+    );
+  });
+
+  test("stake given up in a coldkey swap is sent", () => {
+    const answer = build(
+      input(pair([100, 0, 0], [0, 0, 0]), {
+        events: [event("ColdkeySwapped", 150, { hotkey: OTHER, coldkey: ME })],
+      }),
+    );
+    const parts = answer.reconciliation!;
+    assert.equal(parts.stake_sent_tao, -50);
+    assert.equal(parts.residual_tao, 0);
+    assert.equal(answer.transactions[0]!.counterparty, OTHER);
+  });
+
+  test("a hotkey swap moves the stake, and leaves only what was earned", () => {
+    for (const [kind, netuid] of [
+      ["HotkeySwapped", null],
+      ["HotkeySwappedOnSubnet", 7],
+    ] as const) {
+      const answer = build(
+        input(pair([100, 0, 0], [0, 104, 104]), {
+          events: [event(kind, 150, { hotkey: W, netuid })],
+        }),
+      );
+      const parts = answer.reconciliation!;
+      assert.equal(parts.own_hotkey_tao, 2);
+      assert.equal(parts.residual_tao, 0);
+      assert.deepEqual(
+        answer.transactions.map((row) => [row.kind, row.hotkey, row.alpha]),
+        [
+          ["move_in", W, 100],
+          ["move_out", MINE, -100],
+        ],
+      );
+    }
+    // Another subnet's swap, or one with nothing given up, explains nothing.
+    for (const given of [
+      input(pair([100, 0, 0], [0, 100, 100]), {
+        events: [event("HotkeySwappedOnSubnet", 150, { hotkey: W, netuid: 8 })],
+      }),
+      input(pair([100, 100, 100], [0, 100, 100]), {
+        events: [event("HotkeySwapped", 150, { hotkey: W })],
+      }),
+    ]) {
+      const answer = build(given);
+      assert.equal(answer.reconciliation!.own_hotkey_tao, 50);
+      assert.deepEqual(answer.transactions, []);
+    }
+  });
+
+  test("a hotkey swap explains no more than the stake given up", () => {
+    // Subnet 7 gives up 100 alpha and three positions begin with 120; subnet 8
+    // loses 20 in the same step, which no position of its own took.
+    const alpha: [string, number, number[]][] = [
+      [MINE, 7, [100, 0, 0]],
+      [MINE, 8, [20, 0, 0]],
+      [W, 7, [0, 60, 60]],
+      [V, 7, [0, 50, 50]],
+      [OTHER, 7, [0, 10, 10]],
+    ];
+    const answer = build(
+      input(
+        {
+          positions: alpha.map(([hotkey, netuid]) => ({
+            hotkey,
+            netuid,
+            owned: true,
+          })),
+          holdings: alpha.flatMap(([, , held], at) =>
+            held.map((shares, mark) => ({
+              position: at,
+              mark,
+              shares: shares * 1e9,
+              seen: 1,
+            })),
+          ),
+          rates: alpha.flatMap((_, at) =>
+            [0, 1, 2].map((mark) => ({
+              position: at,
+              mark,
+              rate: 1,
+              block: 90 + mark,
+            })),
+          ),
+          prices: [7, 8].flatMap((netuid) =>
+            [0, 1, 2].map((mark) => ({ netuid, mark, price: 0.5 })),
+          ),
+          tenures: [7, 8].map((netuid) => ({ netuid, from: 10, to: null })),
+        },
+        { events: [event("HotkeySwapped", 150, { hotkey: W })] },
+      ),
+    );
+    assert.equal(answer.reconciliation!.own_hotkey_tao, 10);
+    assert.equal(answer.reconciliation!.residual_tao, -10);
+    assert.deepEqual(
+      answer.transactions
+        .filter((row) => row.kind === "move_in")
+        .map((row) => [row.hotkey, row.alpha]),
+      [
+        [V, 40],
+        [W, 60],
+      ],
+    );
+  });
+
   test("root claims are rewards, and root is TAO", () => {
     const given = position([50, 52, 52], [1, 1, 1], [], { netuid: 0 });
     given.holdings![1]!.seen = 160;

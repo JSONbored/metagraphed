@@ -15,6 +15,12 @@
 // two hotkeys inside one subnet is a StakeRemoved and, at the next event, a
 // StakeAdded of the same amounts: a move, not a sale and a purchase.
 //
+// A KEY SWAP IS A FLOW. A coldkey swap hands every position to another account,
+// and a hotkey swap moves the account's own from one hotkey to another, with no
+// stake event for either. What appeared or left with one is stake received,
+// sent or moved, at the next mark's spot price; it is never a reward. An
+// emission credited between the swap and that mark is inside it.
+//
 // SHARES ARE OBSERVED, EVENTS ARE EXACT. A mark's stake is the shares last
 // observed plus every stake event after that observation, so a pass that runs
 // behind the chain does not become an unexplained change.
@@ -216,6 +222,15 @@ export function accountMovements(
       a.row.block - b.row.block || a.row.event_index - b.row.event_index,
   );
 }
+
+/** Events that move whole positions and leave no stake event. */
+export const KEY_SWAP_KINDS = [
+  "ColdkeySwapped",
+  "HotkeySwapped",
+  "HotkeySwappedOnSubnet",
+] as const;
+const isKeySwap = (event: PerformanceEvent) =>
+  (KEY_SWAP_KINDS as readonly string[]).includes(event.kind);
 
 const pairKey = (netuid: number | null, hotkey: string | null) =>
   `${netuid}:${hotkey}`;
@@ -440,7 +455,10 @@ export function buildAccountPerformance(
   input: PerformanceInput,
 ): AccountPerformance {
   const { ss58, window, marks, state } = input;
-  const movements = accountMovements(input.events, ss58);
+  const movements = accountMovements(
+    input.events.filter((event) => !isKeySwap(event)),
+    ss58,
+  );
 
   const holdings = new Map<string, Holding>();
   const holding = (netuid: number, hotkey: string, owned: boolean) => {
@@ -527,10 +545,6 @@ export function buildAccountPerformance(
   const final = valued.at(-1)!;
   const begin = points[first]!;
   const end = points[final]!;
-  const inRange = movements.filter(
-    (move) => move.row.block > begin.block && move.row.block <= end.block,
-  );
-
   /** The registration a netuid held at a block, by the block it began at;
    * -1 once it had ended with none after it. */
   const tenure = (netuid: number, block: number) => {
@@ -539,6 +553,123 @@ export function buildAccountPerformance(
     );
     return row?.to != null && row.to <= block ? -1 : (row?.from ?? 0);
   };
+
+  /** One position between two marks: what was carried in, how much its pool
+   * grew, its movements, and the change none of them explains. */
+  const between = (row: Holding, a: number, b: number) => {
+    const from = points[a]!;
+    const to = points[b]!;
+    const moves = row.moves.filter(
+      (move) => move.row.block > from.block && move.row.block <= to.block,
+    );
+    const held = row.alpha[a]!;
+    // Another registration's alpha: the old stake went with its subnet.
+    const removed =
+      held !== 0 &&
+      tenure(row.netuid, from.block) !== tenure(row.netuid, to.block);
+    const was = removed ? 0 : held;
+    const before = row.rate[a]!;
+    const after = row.rate[b]!;
+    const growth =
+      was !== 0 && before !== null && after !== null
+        ? was * (after / before - 1)
+        : 0;
+    const flow = moves.reduce((sum, move) => sum + move.stake, 0);
+    const credited = row.alpha[b]! - was - growth - flow;
+    return { moves, removed, was, growth, credited };
+  };
+
+  /** The spot price a position's changes between two marks are valued at. It
+   * is always known where alpha is held at a mark. For stake that came and
+   * went between two, its last trade is the only price there is. */
+  const priceIn = (
+    row: Holding,
+    a: number,
+    b: number,
+    moves: readonly Movement[],
+  ) => {
+    const trade = moves.at(-1);
+    return (
+      priceAt(row.netuid, b) ??
+      priceAt(row.netuid, a) ??
+      Math.abs(trade!.row.tao) / Math.abs(trade!.stake)
+    );
+  };
+
+  for (const event of input.events.filter(isKeySwap)) {
+    const step = valued.findIndex((mark) => points[mark]!.block >= event.block);
+    if (step < 1) continue;
+    const a = valued[step - 1]!;
+    const b = valued[step]!;
+    const add = (
+      row: Holding,
+      kind: Transaction["kind"],
+      stake: number,
+      counterparty: string | null = null,
+    ) => {
+      const tao = stake * priceIn(row, a, b, between(row, a, b).moves);
+      const move: Movement = {
+        row: {
+          block: event.block,
+          event_index: event.event,
+          extrinsic_index: event.extrinsic,
+          at: new Date(event.ms).toISOString(),
+          kind,
+          netuid: row.netuid,
+          hotkey: row.hotkey,
+          counterparty,
+          tao: amount(tao),
+          alpha: amount(stake),
+          source_url: `${SITE_ORIGIN}/events/${event.block}/${event.event}`,
+        },
+        cash: 0,
+        stake,
+        fee: 0,
+        external: counterparty === null ? 0 : tao,
+      };
+      row.moves.push(move);
+      movements.push(move);
+    };
+    // Positions that began, and ones that lost stake, with no event for it.
+    const open = [...holdings.values()].map((row) => ({
+      row,
+      credited: between(row, a, b).credited,
+    }));
+    const began = open.filter(
+      ({ row, credited }) => row.alpha[a] === 0 && amount(credited) > 0,
+    );
+    const lost = open.filter(({ credited }) => amount(credited) < 0);
+    if (event.kind === "ColdkeySwapped") {
+      // The event's hotkey is the account that took over, its coldkey the one
+      // that gave everything up.
+      if (event.coldkey !== ss58)
+        for (const { row, credited } of began)
+          add(row, "stake_received", credited, event.coldkey);
+      else
+        for (const { row, credited } of lost)
+          add(row, "stake_sent", credited, event.hotkey);
+      continue;
+    }
+    for (const into of began) {
+      if (event.netuid !== null && event.netuid !== into.row.netuid) continue;
+      for (const source of lost) {
+        if (source.row.netuid !== into.row.netuid) continue;
+        const moved = Math.min(into.credited, -source.credited);
+        if (amount(moved) <= 0) continue;
+        add(source.row, "move_out", -moved);
+        add(into.row, "move_in", moved);
+        source.credited += moved;
+        into.credited -= moved;
+      }
+    }
+  }
+  movements.sort(
+    (x, y) =>
+      x.row.block - y.row.block || x.row.event_index - y.row.event_index,
+  );
+  const inRange = movements.filter(
+    (move) => move.row.block > begin.block && move.row.block <= end.block,
+  );
 
   const total = {
     pool_growth_tao: 0,
@@ -608,43 +739,21 @@ export function buildAccountPerformance(
       const b = valued[step]!;
       const from = points[a]!;
       const to = points[b]!;
-      const moves = row.moves.filter(
-        (move) => move.row.block > from.block && move.row.block <= to.block,
-      );
-      let was = row.alpha[a]!;
+      const { moves, removed, was, growth, credited } = between(row, a, b);
+      const carried = row.alpha[a]!;
       const now = row.alpha[b]!;
-      if (was === 0 && now === 0 && moves.length === 0) continue;
+      if (carried === 0 && now === 0 && moves.length === 0) continue;
       active = true;
-      // A price is always known where alpha is held at a mark. For stake that
-      // came and went between two, its last trade is the only price there is.
-      const trade = moves.at(-1);
       const priceA = priceAt(row.netuid, a);
-      const price =
-        priceAt(row.netuid, b) ??
-        priceA ??
-        Math.abs(trade!.row.tao) / Math.abs(trade!.stake);
-      if (step === 1) position.begin_tao = was * (priceA ?? 0);
+      const price = priceIn(row, a, b, moves);
+      if (step === 1) position.begin_tao = carried * (priceA ?? 0);
       if (step === valued.length - 1) position.end_tao = now * price;
-      let growthRate = 0;
-      if (
-        was !== 0 &&
-        tenure(row.netuid, from.block) !== tenure(row.netuid, to.block)
-      ) {
-        // Another registration's alpha: the old stake went with its subnet.
-        const lost = was * priceA!;
+      if (removed) {
+        const lost = carried * priceA!;
         total.removed_subnets_tao -= lost;
         position.unattributed_tao -= lost;
-        was = 0;
-      } else if (was !== 0) {
-        position.market_tao += was * (price - priceA!);
-        const before = row.rate[a]!;
-        const after = row.rate[b]!;
-        if (before !== null && after !== null) growthRate = after / before - 1;
-      }
-      const growth = was * growthRate;
-      let flow = 0;
+      } else if (was !== 0) position.market_tao += was * (price - priceA!);
       for (const move of moves) {
-        flow += move.stake;
         if (move.row.kind === "root_claim") {
           total.root_claims_tao += move.stake;
           reward("root_claim", from, to, move.stake, move.stake);
@@ -661,7 +770,6 @@ export function buildAccountPerformance(
         total.pool_growth_tao += growth * price;
         reward("pool_growth", from, to, growth, growth * price);
       }
-      const credited = now - was - growth - flow;
       if (row.owned && credited > 0) {
         total.own_hotkey_tao += credited * price;
         reward("own_hotkey", from, to, credited, credited * price);

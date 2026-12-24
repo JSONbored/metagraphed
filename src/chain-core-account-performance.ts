@@ -14,6 +14,7 @@
 import {
   buildAccountPerformance,
   declineAccountPerformance,
+  KEY_SWAP_KINDS,
   type AccountPerformance,
   type GainHistory,
   type PerformanceEvent,
@@ -175,17 +176,25 @@ async function readGainHistory(
   chain: ChainViewsStore,
   account: string,
 ): Promise<GainHistory> {
-  const groups = await loadChainCoreAccountGroups(
-    env,
-    [{ side: "coldkey", account }],
-    DEFAULT_CHAIN_NETWORK,
-  );
-  if (!groups) return { unavailable: "history_unavailable" };
+  const [groups, taken] = await Promise.all([
+    loadChainCoreAccountGroups(
+      env,
+      [{ side: "coldkey", account }],
+      DEFAULT_CHAIN_NETWORK,
+    ),
+    // A coldkey swap names the account that took over in the hotkey column.
+    loadChainCoreAccountGroups(
+      env,
+      [{ side: "hotkey", account, kind: "ColdkeySwapped" }],
+      DEFAULT_CHAIN_NETWORK,
+    ),
+  ]);
+  if (!groups || !taken) return { unavailable: "history_unavailable" };
   // A swap moves whole positions with no stake event, so their cost is lost.
   // One on a single subnet (HotkeySwappedOnSubnet) is not: the position keeps
   // its coldkey and its subnet, which are what a gain is reckoned by.
   if (
-    groups.some((group) =>
+    [...groups, ...taken].some((group) =>
       /^(Coldkey|Hotkey)Swapped$/.test(String(group.event_kind)),
     )
   )
@@ -374,19 +383,25 @@ async function readAccountPerformance(
       env,
       chain,
       [
-        ...[...BALANCE_KINDS, ...STAKE_KINDS, "BasketClaimed"].map((kind) => ({
+        ...[
+          ...BALANCE_KINDS,
+          ...STAKE_KINDS,
+          "BasketClaimed",
+          ...KEY_SWAP_KINDS,
+        ].map((kind) => ({
           side: "coldkey" as const,
           account: ss58,
           kind,
           blockStart,
         })),
-        // A Transfer names its sender in the hotkey column.
-        {
+        // A Transfer names its sender in the hotkey column, and a coldkey swap
+        // the account that took over.
+        ...["Transfer", "ColdkeySwapped"].map((kind) => ({
           side: "hotkey" as const,
           account: ss58,
-          kind: "Transfer",
+          kind,
           blockStart,
-        },
+        })),
       ],
       PERFORMANCE_EVENT_CAP,
     );
