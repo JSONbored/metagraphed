@@ -667,8 +667,8 @@ const SAMPLE_COLUMNS = [
   ["recycled_for_registration", "bigint"],
   ["balancer_quote", "bigint"],
   ["scrap_alpha", "bigint"],
-  // Migration 0143's columns.
-  ["burn", "bigint"],
+  // Migration 0143's columns; burn is a whole u64 since 0154.
+  ["burn", "numeric"],
   ["slots", "integer"],
   ["network_added", "boolean"],
   ["mechanism_count", "integer"],
