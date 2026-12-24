@@ -286,7 +286,7 @@ const METAGRAPH = {
     EPOCH_ARRAYS.map(([column]) => `${column} jsonb`).join(", "),
   values: [
     ["uids", "r.uids"],
-    ["burn", "r.burn::bigint"],
+    ["burn", "r.burn::numeric"],
     ["moving_price", "r.moving_price::numeric"],
     ...EPOCH_ARRAYS.map(kept),
   ],

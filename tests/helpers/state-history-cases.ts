@@ -33,18 +33,22 @@ export const STATE_HISTORY_MIGRATIONS = [
   "0061_subnet_commitments.sql",
   "0070_state_subnets_and_stake.sql",
   "0073_state_chain_census.sql",
+  "0074_market.sql",
   "0077_state_storage_values.sql",
+  "0078_market_economics.sql",
   "0089_state_param_scopes.sql",
   "0095_state_relations.sql",
   "0117_mechanism_neurons.sql",
   "0122_metagraph_day_passes.sql",
   "0128_state_subnet_history.sql",
   "0142_storage_key_width.sql",
+  "0143_market_registration_samples.sql",
   "0145_state_history.sql",
   "0146_state_history_metagraph.sql",
   "0147_state_history_columns.sql",
   "0148_state_registration_rewrites.sql",
   "0153_chain_contract_state_history.sql",
+  "0154_metagraph_burn_u64.sql",
 ] as const;
 
 /** The live lanes' first block, and their second. */
@@ -1632,6 +1636,41 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
         await assert.rejects(
           h.sql("UPDATE account_info SET flags = NULL WHERE valid_to IS NULL"),
           /account_info_live_fields_check/,
+        );
+      },
+    ],
+    [
+      "burn keeps the chain's whole u64 range exactly",
+      async (h) => {
+        const max = "18446744073709551615";
+        await accepted(
+          h,
+          epochs("metagraph", 99_000, metagraph(1, 98_990, { burn: max })),
+        );
+        await accepted(
+          h,
+          epochs(
+            "metagraph",
+            98_000,
+            metagraph(1, 97_990, { burn: max, day_pass: true }),
+          ),
+        );
+        assert.deepEqual(
+          await h.sql(
+            "SELECT burn::text AS burn FROM metagraph_epochs WHERE netuid = 1 AND block_number IN (98000, 99000) " +
+              "UNION ALL SELECT burn::text FROM metagraph_day_passes WHERE netuid = 1 AND block_number = 98000",
+          ),
+          [{ burn: max }, { burn: max }],
+        );
+        await refused(
+          h,
+          epochs(
+            "metagraph",
+            97_000,
+            metagraph(28, 96_990, { burn: "18446744073709551616" }),
+          ),
+          400,
+          /burn: out of range/,
         );
       },
     ],

@@ -371,7 +371,7 @@ async function writeMetagraph(
   const columns = `netuid, block_number, block_time, epoch_block, uids, burn, moving_price, ${EPOCH_ARRAYS.map(([column]) => column).join(", ")}`;
   const select =
     "SELECT r.netuid, ?, to_timestamp(?::double precision / 1000), r.epoch_block, " +
-    `jsonb_array_length(r.active), r.burn::bigint, r.moving_price::numeric, ${EPOCH_ARRAYS.map(([column, type]) => typedArray(column, type)).join(", ")} ` +
+    `jsonb_array_length(r.active), r.burn::numeric, r.moving_price::numeric, ${EPOCH_ARRAYS.map(([column, type]) => typedArray(column, type)).join(", ")} ` +
     "FROM jsonb_to_recordset(?::jsonb) AS r(netuid integer, epoch_block bigint, burn text, moving_price text, " +
     `${EPOCH_ARRAYS.map(([column]) => `${column} jsonb`).join(", ")})`;
   // One row per subnet and epoch: the first observation after the epoch

@@ -250,14 +250,19 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0061_subnet_commitments.sql"));
     await db.exec(migration("0070_state_subnets_and_stake.sql"));
     await db.exec(migration("0073_state_chain_census.sql"));
+    await db.exec(migration("0074_market.sql"));
+    await db.exec(migration("0078_market_economics.sql"));
     await db.exec(migration("0089_state_param_scopes.sql"));
     await db.exec(migration("0117_mechanism_neurons.sql"));
     await db.exec(migration("0122_metagraph_day_passes.sql"));
     await db.exec(migration("0136_state_balance_close_parts.sql"));
     await db.exec(migration("0137_state_balance_day_locks.sql"));
     await db.exec(migration("0138_state_genesis_balances.sql"));
+    await db.exec(migration("0143_market_registration_samples.sql"));
     await db.exec(migration("0145_state_history.sql"));
+    await db.exec(migration("0146_state_history_metagraph.sql"));
     await db.exec(migration("0148_state_registration_rewrites.sql"));
+    await db.exec(migration("0154_metagraph_burn_u64.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     nextBlock = undefined;
@@ -1039,6 +1044,41 @@ describe("the writer lands passes in the state schema", () => {
     assert.deepEqual(
       await sql("SELECT netuid FROM metagraph_current ORDER BY netuid"),
       [{ netuid: 1 }],
+    );
+  });
+
+  test("the metagraph stores a full u64 burn exactly", async () => {
+    const max = "18446744073709551615";
+    const row = { ...subnet(28, 1), burn: max };
+    const body = {
+      family: "metagraph",
+      ...read(100),
+      range: whole,
+      subnets: [row],
+    };
+    await write(body);
+    assert.deepEqual(
+      await sql(
+        "SELECT burn::text AS burn FROM metagraph_epochs WHERE netuid = 28 " +
+          "UNION ALL SELECT burn::text FROM metagraph_current WHERE netuid = 28",
+      ),
+      [{ burn: max }, { burn: max }],
+    );
+    await sql(
+      `INSERT INTO market.pool_samples (netuid, block_number, observed_at, burn) VALUES (28, 4258440, now(), ${max})`,
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT burn::text AS burn FROM market.pool_samples WHERE netuid = 28",
+      ),
+      [{ burn: max }],
+    );
+    assert.equal(
+      StateSyncSchema.safeParse({
+        ...body,
+        subnets: [{ ...row, burn: "18446744073709551616" }],
+      }).success,
+      false,
     );
   });
 
