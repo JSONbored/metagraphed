@@ -15,6 +15,7 @@
 import { afterAll, vi } from "vitest";
 
 import { resetModuleState } from "../../src/module-state-registry.ts";
+import { restoreRealTimers } from "../helpers/real-timers.ts";
 
 afterAll(() => {
   resetModuleState();
@@ -46,5 +47,15 @@ afterAll(() => {
         "assertion.",
     );
   }
+  vi.restoreAllMocks();
   vi.useRealTimers();
+  // A spy on a fake timer, restored after the real ones came back, reinstalls
+  // the fake for good: isFakeTimers() says no and no timer fires again in this
+  // worker (#14576).
+  const replaced = restoreRealTimers();
+  if (replaced.length > 0)
+    throw new Error(
+      `This file left ${replaced.join(", ")} replaced for every file after ` +
+        "it. Call vi.restoreAllMocks() before vi.useRealTimers().",
+    );
 });
