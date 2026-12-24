@@ -15,6 +15,7 @@ import {
   buildAccountPerformance,
   declineAccountPerformance,
   KEY_SWAP_KINDS,
+  LENDING_STAKE_FIELDS,
   type AccountPerformance,
   type GainHistory,
   type PerformanceEvent,
@@ -80,6 +81,16 @@ const MARKS_SQL =
 const FEES_SQL =
   "SELECT k.block::float8 AS block, k.event, (e.args -> 5)::text AS fee " +
   "FROM unnest(?::bigint[], ?::integer[]) AS k(block, event) " +
+  "CROSS JOIN LATERAL (SELECT args FROM chain.events WHERE network_id = ? " +
+  "AND block_number = k.block AND event_index = k.event LIMIT 1) e";
+
+/** (blocks, event indexes, fields, network): the alpha, in rao, each lending
+ * event took from or gave back to the holder's stake. What a buying long bought
+ * is locked with the holder's own collateral, and was never their stake. */
+const LENDING_SQL =
+  "SELECT k.block::float8 AS block, k.event, (e.args ->> k.field)::float8 " +
+  "- COALESCE((e.args ->> 'alpha_bought')::float8, 0) AS rao " +
+  "FROM unnest(?::bigint[], ?::integer[], ?::text[]) AS k(block, event, field) " +
   "CROSS JOIN LATERAL (SELECT args FROM chain.events WHERE network_id = ? " +
   "AND block_number = k.block AND event_index = k.event LIMIT 1) e";
 
@@ -165,6 +176,26 @@ async function readEvents(
         byKey.get(eventKey(Number(row.block), Number(row.event)))!.fee =
           Number(rao[1]) / 1e9;
     }
+  }
+  const lending = new Map(
+    events
+      .filter((event) => Object.hasOwn(LENDING_STAKE_FIELDS, event.kind))
+      .map((event) => [eventKey(event.block, event.event), event]),
+  );
+  for (const batch of batches([...lending.values()])) {
+    const rows = await chain.query<{
+      block: number;
+      event: number;
+      rao: number | null;
+    }>(LENDING_SQL, [
+      batch.map((event) => event.block),
+      batch.map((event) => event.event),
+      batch.map((event) => LENDING_STAKE_FIELDS[event.kind]),
+      NETWORK,
+    ]);
+    for (const row of rows)
+      lending.get(eventKey(Number(row.block), Number(row.event)))!.alpha =
+        Number(row.rao) / 1e9;
   }
   return events;
 }
@@ -389,6 +420,7 @@ async function readAccountPerformance(
           ...STAKE_KINDS,
           "BasketClaimed",
           ...KEY_SWAP_KINDS,
+          ...Object.keys(LENDING_STAKE_FIELDS),
         ].map((kind) => ({
           side: "coldkey" as const,
           account: ss58,
