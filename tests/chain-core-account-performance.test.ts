@@ -226,12 +226,14 @@ describe("loadAccountPerformance", () => {
     // bounded step each: never a join over the network's stake events.
     const lookup = calls.find((call) => call.text.includes("o.added"))!;
     assert.match(lookup.text, /CROSS JOIN LATERAL .* LIMIT 1\) x$/);
+    // The purchase, its transfer (this feed ignores the kinds asked for), and
+    // the stake sent.
     assert.deepEqual(lookup.values, [
-      [BOUGHT, BOUGHT + 1],
-      [9, 4],
-      [2, 2],
-      [10e9, 1e9],
-      [true, false],
+      [BOUGHT, BOUGHT, BOUGHT + 1],
+      [8, 9, 4],
+      [2, 2, 2],
+      [10e9, 10e9, 1e9],
+      [false, true, false],
       "finney",
       ME,
     ]);
