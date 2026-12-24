@@ -275,6 +275,39 @@ describe("a history body", () => {
       false,
     );
   });
+
+  test("contract state is read at every block and stays within its segment", () => {
+    const account = `0x${"11".repeat(20)}`;
+    const body = {
+      family: "contract-state",
+      historical: true,
+      segment: { from: 10, to: 20, interval: 1 },
+      chunk,
+      codes: [{ hash: k(1), code: "0x6000", block_number: 10 }],
+      assignments: [
+        { account, code_hash: k(1), block_number: 10 },
+        { account, code_hash: null, block_number: 19 },
+      ],
+      storage: [
+        { account, slot: k(2), block_number: 10, value: "0x01" },
+        { account, slot: k(2), block_number: 19, value: "0x" },
+      ],
+    };
+    assert.equal(postOf("contract-state", body)?.kind, "contracts");
+    for (const over of [
+      { segment: { from: 10, to: 20, interval: 2 } },
+      { codes: [{ hash: k(1), code: "0x0", block_number: 10 }] },
+      { storage: [{ account, slot: k(2), block_number: 20, value: "0x" }] },
+      { assignments: [{ account, code_hash: k(2), block_number: 9 }] },
+      {
+        codes: [
+          { hash: k(1), code: "0x6000", block_number: 10 },
+          { hash: k(1), code: "0x6001", block_number: 11 },
+        ],
+      },
+    ])
+      assert.equal(taken("contract-state", { ...body, ...over }), false);
+  });
 });
 
 describe("what a walk shares with a live pass", () => {

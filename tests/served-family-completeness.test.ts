@@ -923,6 +923,23 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-history.ts", symbol: "INSERT INTO block_roots" },
     ],
   },
+  // EVM contract code, its assignment ranges, and storage changes, read
+  // privately from the state trie.
+  "0153_chain_contract_state_history.sql": {
+    tables: [
+      "state.contract_codes",
+      "state.contract_code_changes",
+      "state.contract_storage_changes",
+    ],
+    anchors: [
+      { file: "src/db/state-history.ts", symbol: "contract_codes" },
+      { file: "src/db/state-history.ts", symbol: "contract_storage_changes" },
+      {
+        file: "schemas-src/state-history.ts",
+        symbol: "CONTRACT_STATE_FAMILY",
+      },
+    ],
+  },
   // Call arguments too long for their row, posted by the producer.
   "0152_chain_blobs.sql": {
     tables: ["chain.blobs", "chain.blob_uses", "chain.blob_scans"],

@@ -330,9 +330,34 @@ const STATE_HISTORY_EPOCH_SUBNETS = Object.freeze({
 export type StateHistoryEpochFamily = keyof typeof STATE_HISTORY_EPOCH_SUBNETS;
 
 export const BLOCK_ROOTS_FAMILY = "block-roots";
+export const CONTRACT_STATE_FAMILY = "contract-state";
+export const CONTRACT_STATE_MAX_CODES = 64;
+export const CONTRACT_STATE_MAX_ROWS = 6_000;
 
 const Head = { historical: z.literal(true) };
 const root = z.string().regex(/^0x[0-9a-f]{64}$/);
+const address = z.string().regex(/^0x[0-9a-f]{40}$/);
+const boundedHex = (bytes: number) =>
+  z
+    .string()
+    .regex(/^0x(?:[0-9a-f]{2})*$/)
+    .refine((value) => value.length <= 2 + bytes * 2, `at most ${bytes} bytes`);
+const ContractCode = z.strictObject({
+  hash: root,
+  code: boundedHex(131072),
+  block_number: block,
+});
+const ContractAssignment = z.strictObject({
+  account: address,
+  code_hash: root.nullable(),
+  block_number: block,
+});
+const ContractStorage = z.strictObject({
+  account: address,
+  slot: root,
+  block_number: block,
+  value: boundedHex(32),
+});
 
 const isRange = (family: string): family is StateHistoryRangeFamily =>
   Object.hasOwn(STATE_HISTORY_RANGE_LISTS, family);
@@ -341,7 +366,10 @@ const isEpoch = (family: string): family is StateHistoryEpochFamily =>
 
 /** Whether the family's history is written by the walk protocol above. */
 export const isStateHistoryFamily = (family: string): boolean =>
-  isRange(family) || isEpoch(family) || family === BLOCK_ROOTS_FAMILY;
+  isRange(family) ||
+  isEpoch(family) ||
+  family === BLOCK_ROOTS_FAMILY ||
+  family === CONTRACT_STATE_FAMILY;
 
 type HistoryRow = Record<string, unknown> & {
   valid_from: number;
@@ -363,6 +391,22 @@ export type StateHistoryPost =
       kind: "roots";
       chunk: { index: number; count: number };
       rows: [number, string, string, string][];
+    })
+  | (Declared & {
+      kind: "contracts";
+      chunk: { index: number; count: number };
+      codes: { hash: string; code: string; block_number: number }[];
+      assignments: {
+        account: string;
+        code_hash: string | null;
+        block_number: number;
+      }[];
+      storage: {
+        account: string;
+        slot: string;
+        block_number: number;
+        value: string;
+      }[];
     })
   | (Declared & {
       kind: "close";
@@ -415,6 +459,18 @@ function schemaOf(
         .min(1)
         .max(STATE_HISTORY_MAX_ROOTS),
     });
+  if (family === CONTRACT_STATE_FAMILY)
+    return z.strictObject({
+      ...declared,
+      segment: Segment.refine(
+        (segment) => segment.interval === 1,
+        "contract state is read at every block",
+      ),
+      chunk: Chunk,
+      codes: z.array(ContractCode).max(CONTRACT_STATE_MAX_CODES),
+      assignments: z.array(ContractAssignment).max(CONTRACT_STATE_MAX_ROWS),
+      storage: z.array(ContractStorage).max(CONTRACT_STATE_MAX_ROWS),
+    });
   if (!isEpoch(family)) return null;
   if ("segment" in body)
     return z.strictObject({
@@ -455,6 +511,56 @@ export function parseStateHistory(
   const scope = (read.scope ?? "") as string;
   const segment = read.segment as StateHistorySegment;
   if ("drop" in read) return { post: { kind: "drop", family, scope, segment } };
+  if (family === CONTRACT_STATE_FAMILY) {
+    const codes = read.codes as {
+      hash: string;
+      code: string;
+      block_number: number;
+    }[];
+    const assignments = read.assignments as {
+      account: string;
+      code_hash: string | null;
+      block_number: number;
+    }[];
+    const storage = read.storage as {
+      account: string;
+      slot: string;
+      block_number: number;
+      value: string;
+    }[];
+    const within = (row: { block_number: number }) =>
+      row.block_number >= segment.from && row.block_number < segment.to;
+    for (const [name, rows] of [
+      ["codes", codes],
+      ["assignments", assignments],
+      ["storage", storage],
+    ] as const) {
+      const at = rows.findIndex((row) => !within(row));
+      if (at >= 0)
+        return {
+          failed: `${name}.${at}: a row's block is inside its segment`,
+        };
+    }
+    const held = new Map<string, string>();
+    for (const [at, code] of codes.entries()) {
+      if (held.has(code.hash) && held.get(code.hash) !== code.code)
+        return { failed: `codes.${at}: one hash names other code` };
+      held.set(code.hash, code.code);
+    }
+    const chunk = read.chunk as { index: number; count: number };
+    return {
+      post: {
+        kind: "contracts",
+        family,
+        scope,
+        segment,
+        chunk,
+        codes,
+        assignments,
+        storage,
+      },
+    };
+  }
   if (isRange(family)) {
     const lists = Object.fromEntries(
       Object.keys(STATE_HISTORY_RANGE_LISTS[family]).map((name) => [
