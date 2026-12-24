@@ -1055,7 +1055,8 @@ async function landContracts(
     "WITH written AS (INSERT INTO contract_codes (code_hash, code, first_block) " +
       "SELECT decode(substr(r.hash, 3), 'hex'), decode(substr(r.code, 3), 'hex'), r.block_number " +
       "FROM jsonb_to_recordset(?::jsonb) AS r(hash text, code text, block_number bigint) " +
-      "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
+      "ON CONFLICT (code_hash) DO UPDATE SET first_block = LEAST(contract_codes.first_block, EXCLUDED.first_block) " +
+      "RETURNING 1) SELECT count(*)::integer AS n FROM written",
     [codes],
   );
   const [otherCode] = await tx.query<{ hash: string }>(

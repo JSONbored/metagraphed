@@ -1994,6 +1994,7 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
         const segment = { from: 100, to: 110, interval: 1 };
         const first = code(1);
         const second = code(2);
+        const third = code(3);
         const body = (
           chunk: { index: number; count: number },
           codes: object[],
@@ -2122,6 +2123,49 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
           ),
           400,
           /assigned but not carried/,
+        );
+        await h.sql(
+          "INSERT INTO contract_codes (code_hash, code, first_block) " +
+            "VALUES (decode($1, 'hex'), decode('00', 'hex'), 0)",
+          [codeHash(third).slice(2)],
+        );
+        await refused(
+          h,
+          body({ index: 0, count: 1 }, [codeRow(third, 200)], [], [], {
+            segment: { from: 200, to: 201, interval: 1 },
+          }),
+          409,
+          /held otherwise/,
+        );
+        await h.sql(
+          "INSERT INTO contract_code_changes (account, code_hash, block_number) " +
+            "VALUES (decode($1, 'hex'), decode($2, 'hex'), 300)",
+          [account(1).slice(2), codeHash(second).slice(2)],
+        );
+        await refused(
+          h,
+          body(
+            { index: 0, count: 1 },
+            [codeRow(first, 300)],
+            [assign(1, codeHash(first), 300)],
+            [],
+            { segment: { from: 300, to: 301, interval: 1 } },
+          ),
+          409,
+          /held with other code/,
+        );
+        await h.sql(
+          "INSERT INTO contract_storage_changes (account, slot, block_number, value) " +
+            "VALUES (decode($1, 'hex'), decode($2, 'hex'), 300, decode('02', 'hex'))",
+          [account(1).slice(2), k(1).slice(2)],
+        );
+        await refused(
+          h,
+          body({ index: 0, count: 1 }, [], [], [slot(1, 1, 300, "0x03")], {
+            segment: { from: 300, to: 301, interval: 1 },
+          }),
+          409,
+          /another value/,
         );
       },
     ],
