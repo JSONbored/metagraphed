@@ -132,6 +132,12 @@ export const READ_QUERIES: Record<string, Record<string, string | number>> = {
     block_start: 9_700_000,
     block_end: 9_740_000,
   },
+  // A past period on two subnets: what changed in it no longer moves.
+  "/api/v1/chain/watchlist-changes": {
+    netuids: "1,64",
+    since: "2026-12-20T00:00:00.000Z",
+    until: "2026-12-22T00:00:00.000Z",
+  },
   "/api/v1/search/semantic": { q: "inference", limit: 5 },
   "/api/v1/subnets/{netuid}/swap-quote": {
     direction: "tao_for_alpha",

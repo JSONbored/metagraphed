@@ -984,6 +984,25 @@ describe("get_basket_returns and get_basket_coverage (MCP)", () => {
     );
   });
 
+  test("a start block is accepted without a window", async () => {
+    const env = { ...createLocalArtifactEnv(), ...boundEnv() };
+    const returns = await call(
+      "get_basket_returns",
+      { block_start: START, block_end: END },
+      env,
+    );
+    assert.notEqual(returns.isError, true);
+    assert.deepEqual(
+      returns.structuredContent,
+      buildBasketBenchmark(loaded(), {
+        window: null,
+        blockStart: START,
+        blockEnd: END,
+        rankBy: "root_staker_return",
+      }),
+    );
+  });
+
   test("a request the route refuses is refused as invalid_params", async () => {
     const env = { ...createLocalArtifactEnv(), ...boundEnv() };
     for (const args of [

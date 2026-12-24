@@ -10,11 +10,13 @@ import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
 import {
+  activityQuery,
   compareTopLevel,
   DELIBERATELY_UNPAIRED,
   feedQuery,
   formatReport,
   matchesSubject,
+  sameActivity,
   sameCandlePage,
   sameEvmPage,
   sameTurnoverWindow,
@@ -324,6 +326,33 @@ describe("finalized feed comparisons", () => {
     assert.equal(sameEvmPage(seconds, seconds), false);
     assert.equal(sameEvmPage(page, { ...page, transactions: [] }), false);
     assert.equal(sameEvmPage(page, { ...page, next_cursor: null }), false);
+  });
+});
+
+describe("the newest blocks' event count", () => {
+  const row = {
+    window_blocks: 1000,
+    groups: 92,
+    total_groups: 92,
+    total_events: 407_797,
+  };
+
+  test("three readers agree only on one head", () => {
+    assert.equal(sameActivity([row, { ...row }, { ...row }]), true);
+    assert.equal(
+      sameActivity([row, { ...row }, { ...row, total_events: 407_795 }]),
+      false,
+    );
+    assert.equal(sameActivity([{}, {}, {}]), false);
+  });
+
+  test("each attempt asks all three for the same new window", () => {
+    assert.deepEqual(activityQuery("chain_events_stats", 2), {
+      args: { blocks: 1002 },
+      search: "blocks=1002",
+      query:
+        "{ chain_events_stats(blocks: 1002) { window_blocks groups total_groups total_events } }",
+    });
   });
 });
 

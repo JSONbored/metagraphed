@@ -38,6 +38,23 @@ describe("the shared OHLC page", () => {
   });
 });
 
+describe("the shared watchlist", () => {
+  test("REST and MCP are asked one past period on the same subnets", () => {
+    const route = "/api/v1/chain/watchlist-changes";
+    const { context, ...args } = toolArguments(route);
+    assert.equal(context, SWEEP_CONTEXT);
+    assert.deepEqual(args, {
+      netuids: "1,64",
+      since: "2026-12-20T00:00:00.000Z",
+      until: "2026-12-22T00:00:00.000Z",
+    });
+    assert.equal(
+      concreteRoute(route),
+      `${route}?${new URLSearchParams(args as Record<string, string>)}`,
+    );
+  });
+});
+
 describe("the argument every MCP tool requires", () => {
   test("a tool requiring only `context` is askable", () => {
     // 107 of the 242 live tools have exactly this required list. Before the

@@ -108,6 +108,8 @@ export const GetSubnetOutputSchema = z
     // for by name. The ROUTE'S OWN declaration, imported rather than restated.
     compute_requirements:
       SubnetOverviewArtifactSchema.shape.compute_requirements,
+    // How the published record stands against the chain, on every overview.
+    registry_state: SubnetOverviewArtifactSchema.shape.registry_state,
     // The artifact stamps the overview carries. `get_subnet` reads
     // /metagraph/overview/{netuid}.json whole, so it carries them too.
     schema_version: z.literal(1).optional(),

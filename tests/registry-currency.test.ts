@@ -399,7 +399,8 @@ test("REST, GraphQL and MCP name the same birth", async () => {
           params: { name, arguments: args },
         }),
       }),
-      env as never,
+      // As production runs it: a reply its published schema refuses is an error.
+      { ...env, METAGRAPH_VALIDATE_RESPONSES: "true" } as never,
       { readArtifact, waitUntil() {} } as never,
     );
     const body = (await response.json()) as { result: Row };
