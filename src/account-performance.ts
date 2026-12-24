@@ -654,6 +654,10 @@ export function buildAccountPerformance(
     }
   }
   const held = [...holdings.values()];
+  // More left than was observed: the stake had earned the rest since, and a
+  // holding is never below nothing.
+  for (const row of held)
+    row.alpha = row.alpha.map((alpha) => alpha && Math.max(0, alpha));
   const stakeFrom = state.stake_from;
   const points = marks.map((_, i) =>
     valueMark(i, input, held, balances, priceAt),
@@ -696,13 +700,19 @@ export function buildAccountPerformance(
     const was = removed ? 0 : held;
     const before = row.rate[a]!;
     const after = row.rate[b]!;
-    const growth =
+    const flow = moves.reduce((sum, move) => sum + move.stake, 0);
+    const gained = row.alpha[b]! - was - flow;
+    const whole =
       was !== 0 && before !== null && after !== null
         ? was * (after / before - 1)
         : 0;
-    const flow = moves.reduce((sum, move) => sum + move.stake, 0);
-    const credited = row.alpha[b]! - was - growth - flow;
-    return { moves, removed, was, growth, credited };
+    // Stake that left on the way earned for part of the step only, and a pool
+    // it emptied starts again at another rate: its growth is no more than what
+    // the position gained.
+    const growth = moves.some((move) => move.stake < 0)
+      ? Math.min(whole, Math.max(0, gained))
+      : whole;
+    return { moves, removed, was, growth, credited: gained - growth };
   };
 
   /** The spot price a position's changes between two marks are valued at. It

@@ -642,6 +642,51 @@ describe("buildAccountPerformance", () => {
     assert.deepEqual(before.transactions, []);
   });
 
+  test("a pool that emptied and began again credits no growth it did not pay", () => {
+    // All 100 alpha leaves at 150; the pool then restarts at a rate 1e9 times
+    // the dust it was left at.
+    const answer = build(
+      input(position([100, 0, 0], [1e-9, 1, 1], [0.5, 0.5, 0.5]), {
+        events: [removed(150, 5e-8, 1e-7), transfer(150, POOL, ME, 5e-8)],
+      }),
+    );
+    assert.equal(answer.reconciliation!.pool_growth_tao, 0);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    assert.deepEqual(answer.rewards, []);
+  });
+
+  test("stake that left during a step earned what it gained, not the whole step's", () => {
+    // 100 alpha earned 1 before 81 of it left; the rate then rose 10% in all.
+    const given = position([100, 20 / 1.1, 20 / 1.1], [1, 1.1, 1.1], [1, 1, 1]);
+    given.holdings![1]!.seen = 190;
+    given.holdings![2]!.seen = 290;
+    const answer = build(
+      input(given, {
+        events: [removed(150, 81, 81), transfer(150, POOL, ME, 81)],
+      }),
+    );
+    assert.equal(answer.reconciliation!.pool_growth_tao, 1);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    // With no stake leaving, a change the pool does not explain stays shown.
+    const lost = build(input(given));
+    assert.equal(lost.reconciliation!.pool_growth_tao, 10);
+    assert.equal(lost.reconciliation!.residual_tao, -90);
+  });
+
+  test("a holding is never negative: what left beyond it had been earned", () => {
+    // 100 was observed at the start; 130 has left since.
+    const answer = build(
+      input(
+        position([100, 100, 100], [1, 1, 1], [0.5, 0.5, 0.5], { owned: true }),
+        { events: [removed(150, 65, 130), transfer(150, POOL, ME, 65)] },
+      ),
+    );
+    assert.equal(answer.end!.alpha_tao, 0);
+    assert.equal(answer.positions[0]!.end_alpha, 0);
+    assert.equal(answer.reconciliation!.own_hotkey_tao, 15);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+  });
+
   test("a short's draw leaves the root stake it names", () => {
     const given = position([50, 48, 48], [1, 1, 1], [], { netuid: 0 });
     given.holdings![1]!.seen = 160;
