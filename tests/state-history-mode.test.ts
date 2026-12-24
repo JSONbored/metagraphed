@@ -294,6 +294,16 @@ describe("a history body", () => {
       ],
     };
     assert.equal(postOf("contract-state", body)?.kind, "contracts");
+    assert.equal(
+      postOf("contract-state", {
+        ...body,
+        codes: [
+          body.codes[0],
+          { hash: k(1), code: "0x6000", block_number: 11 },
+        ],
+      })?.kind,
+      "contracts",
+    );
     for (const over of [
       { segment: { from: 10, to: 20, interval: 2 } },
       { codes: [{ hash: k(1), code: "0x0", block_number: 10 }] },

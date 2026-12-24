@@ -687,11 +687,15 @@ describe("data-api's bundle boundary", () => {
     // (#14540): +1,914 source bytes, in schemas-src/state-sync.ts (+912),
     // schemas-src/state-history.ts (+719) and src/state-sync-route.ts (+283).
     // No new module. The ceiling rises by the same 1,914.
+    // The contract-state history family: its wire contract in
+    // schemas-src/state-history.ts, which the data-api route parses. The
+    // writer in src/db/state-history.ts stays out, behind the store. Measured
+    // at 5,358,021 first-party bytes, so the ceiling rises to 5,358,022.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_356_813,
+      firstParty < 5_358_022,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
