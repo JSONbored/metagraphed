@@ -48,6 +48,7 @@ export const PERFORMANCE_TRANSACTION_KINDS = [
   "move_out",
   "stake_received",
   "stake_sent",
+  "stake_burned",
   "root_claim",
   "protocol_payment",
   "fee",
@@ -139,6 +140,9 @@ export const AccountPerformanceReconciliationSchema = z
     ),
     stake_sent_tao: tao.describe(
       "Stake transferred to another account, negative, at the chain's recorded value.",
+    ),
+    stake_burned_tao: tao.describe(
+      "The account's own stake burned or recycled, negative, at the spot price. Minting gamma from stake burns it.",
     ),
     pool_growth_tao: tao.describe(
       "Rewards from staking: growth in alpha per share of the pools the account held.",
@@ -238,7 +242,7 @@ export const AccountPerformanceTransactionSchema = z
     hotkey: z.string().nullable(),
     counterparty: z.string().nullable(),
     tao: tao.describe(
-      "Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer.",
+      "Signed effect in TAO on the balance, or on the stake for a claim, move, burn or stake transfer.",
     ),
     alpha: tao.nullable().describe("Signed change in stake, in alpha."),
     source_url: z.string(),

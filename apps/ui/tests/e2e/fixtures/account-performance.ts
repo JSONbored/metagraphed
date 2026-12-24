@@ -50,6 +50,7 @@ export const measured: Answer = {
     withdrawals_tao: 0,
     stake_received_tao: 0,
     stake_sent_tao: 0,
+    stake_burned_tao: 0,
     pool_growth_tao: 3,
     root_claims_tao: 0,
     own_hotkey_tao: 0,

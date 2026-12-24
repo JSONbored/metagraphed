@@ -16596,6 +16596,11 @@ type AccountPerformanceReconciliation {
   stake_sent_tao: Float!
 
   """
+  The account's own stake burned or recycled, negative, at the spot price. Minting gamma from stake burns it.
+  """
+  stake_burned_tao: Float!
+
+  """
   Rewards from staking: growth in alpha per share of the pools the account held.
   """
   pool_growth_tao: Float!
@@ -16775,7 +16780,7 @@ type AccountPerformanceTransaction {
   counterparty: String
 
   """
-  Signed effect in TAO on the balance, or on the stake for a claim, move or stake transfer.
+  Signed effect in TAO on the balance, or on the stake for a claim, move, burn or stake transfer.
   """
   tao: Float!
 
