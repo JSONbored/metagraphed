@@ -42,6 +42,8 @@ export const PERFORMANCE_POSITION_CAP = 512;
 export const PERFORMANCE_POOL_BLOCKS = 7_200;
 /** The most owned hotkeys whose delegated stake is summed. */
 export const PERFORMANCE_OWNED_CAP = 256;
+/** The most hotkeys of an account's events whose ownership is read. */
+export const PERFORMANCE_NAMED_CAP = 1_024;
 /** How long the first held block is served from memory; it only moves back. */
 export const STAKE_FROM_TTL_MS = 60 * 60 * 1000;
 
@@ -120,6 +122,14 @@ const OWNED_SQL =
   "SELECT encode(hotkey, 'hex') AS hotkey FROM hotkey_owners " +
   "WHERE coldkey = decode(?, 'hex') AND valid_to IS NULL ORDER BY hotkey LIMIT ?";
 
+/** (hotkeys, coldkey): the ones of them the coldkey owns now, by one indexed
+ * probe each. A position no mark observed is in no share row, so its
+ * ownership is asked by the hotkey its events name. */
+const OWNED_NAMED_SQL =
+  "SELECT h.hotkey FROM unnest(?::text[]) AS h(hotkey) WHERE EXISTS (" +
+  "SELECT FROM hotkey_owners o WHERE o.hotkey = decode(h.hotkey, 'hex') " +
+  "AND o.valid_to IS NULL AND o.coldkey = decode(?, 'hex'))";
+
 /** (netuids, blocks, ms): the spot price at each mark, at most two hours old. */
 const PRICES_SQL =
   "SELECT n.netuid, m.i::integer - 1 AS mark, (p.price / 1e9)::float8 AS price " +
@@ -174,10 +184,14 @@ export function createStateAccountPerformance(
       account: string,
       marks: readonly PerformanceMark[],
       asked: readonly number[],
+      traded: readonly string[],
     ): Promise<PerformanceStateRead> {
       const key = finneyKeyHex(account);
       if (key === null) throw new TypeError("Invalid native account identity");
-      const [stake_from, held, owned] = await Promise.all([
+      const named = [...new Set(traded.map(finneyKeyHex))]
+        .filter((hex): hex is string => hex !== null)
+        .slice(0, PERFORMANCE_NAMED_CAP);
+      const [stake_from, held, owned, ownedNamed] = await Promise.all([
         stakeFrom(),
         state.query<{ hotkey: string; netuid: number; owned: boolean }>(
           POSITIONS_SQL,
@@ -195,6 +209,7 @@ export function createStateAccountPerformance(
           key,
           PERFORMANCE_OWNED_CAP,
         ]),
+        state.query<{ hotkey: string }>(OWNED_NAMED_SQL, [named, key]),
       ]);
       const read: PerformanceStateRead = {
         stake_from,
@@ -208,6 +223,7 @@ export function createStateAccountPerformance(
         tenures: [],
         pools: [],
         owned_hotkeys: owned.map((row) => ss58(row.hotkey)),
+        owned_named: ownedNamed.map((row) => ss58(row.hotkey)),
       };
       if (read.overflow) return read;
       const hotkeys = held.map((row) => row.hotkey);

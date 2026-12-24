@@ -100,6 +100,7 @@ const read = (rest: Partial<PerformanceStateRead> = {}) =>
     tenures: [{ netuid: 7, from: 1, to: null }],
     pools: [],
     owned_hotkeys: [MINE],
+    owned_named: [],
     ...rest,
   }) satisfies PerformanceStateRead;
 
@@ -202,7 +203,8 @@ describe("loadAccountPerformance", () => {
     );
     assert.equal(aggregate, false);
     assert.equal(page, PERFORMANCE_EVENT_CAP + 1);
-    assert.deepEqual(stateRead.mock.calls[0]!.slice(2), [[7]]);
+    // The subnets its events name, and the hotkeys its stake events do.
+    assert.deepEqual(stateRead.mock.calls[0]!.slice(2), [[7], [V]]);
     assert.ok(calls.every((call) => call.values.includes("finney")));
   });
 
