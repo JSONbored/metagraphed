@@ -255,10 +255,11 @@ describe("the account event refill's job on TimescaleDB", () => {
     await client.query(
       migration("0155_chain_account_event_refill_decompression.sql"),
     );
-    // The limit still stands for a statement outside the function.
+    // The limit still stands for a statement outside the function: an update,
+    // since a delete of whole batches opens none.
     await assert.rejects(
       client.query(
-        "DELETE FROM chain.account_events WHERE network_id = 'finney' AND event_index = 1",
+        "UPDATE chain.account_events SET uid = 1 WHERE network_id = 'finney' AND event_index = 1",
       ),
       /tuple decompression limit exceeded by operation/,
     );
