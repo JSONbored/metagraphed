@@ -940,7 +940,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
-  // Subnet registration cost over the chain's full u64 range, with no new relation.
+  // Full u64 burn, with no new relation.
   "0154_metagraph_burn_u64.sql": {
     tables: [],
     anchors: [
