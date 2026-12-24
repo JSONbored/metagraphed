@@ -664,7 +664,8 @@ describe("buildAccountPerformance", () => {
       input(given, { events: [added(150, 5, 10, { event: 900 })] }),
     );
     assert.equal(answer.reconciliation!.pool_growth_tao, 0);
-    assert.equal(answer.reconciliation!.residual_tao, 0);
+    // Only the dust is gone.
+    assert.equal(answer.reconciliation!.residual_tao, -5e-8);
   });
 
   test("stake that left during a step earned what it gained, not the whole step's", () => {
