@@ -738,6 +738,10 @@ import { sampleEmissionGateWithFailover } from "../src/emission-gate-sampler.ts"
 import { checkEmissionDriftWithFailover } from "../src/emission-drift-check.ts";
 import { emissionRpcUrls } from "../src/emission-rpc.ts";
 import { runFinneyRuntimeWatchdog } from "../src/finney-runtime-watchdog.ts";
+import {
+  runStorageCoverageWatchdog,
+  selectedStorageCoverageStore,
+} from "../src/storage-coverage.ts";
 import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
@@ -3107,6 +3111,18 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     run: ({ env }) =>
       runFinneyRuntimeWatchdog(
         laneHealthStore(env),
+        emissionRpcUrls(env.EMISSION_DRIFT_RPC_URL),
+      ),
+  },
+  {
+    // The spec against the rows: every storage item the newest runtime
+    // declares, and each subnet's, is held or named.
+    name: "storage-coverage",
+    everyMinutes: 60,
+    run: ({ env }) =>
+      runStorageCoverageWatchdog(
+        laneHealthStore(env),
+        selectedStorageCoverageStore(env),
         emissionRpcUrls(env.EMISSION_DRIFT_RPC_URL),
       ),
   },

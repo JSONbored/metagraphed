@@ -102,6 +102,7 @@ import { createPgChainConcentrationStore } from "./pg-chain-concentration.ts";
 import { createPgChainCore } from "./chain-core-pg.ts";
 import { createPgRawCapture } from "./pg-raw-capture.ts";
 import { createPgRuntimeMetadataStore } from "./chain-core-runtime-metadata.ts";
+import { createStorageCoverageStore } from "./db/state-storage-coverage.ts";
 import { runtimeMetadataReceiver } from "./runtime-metadata-sync.ts";
 import { chainBlobReceiver } from "./chain-blobs-sync.ts";
 import { createPgChainBlobStore } from "./chain-core-blobs.ts";
@@ -339,6 +340,13 @@ export function createNativeStateBindings(
     CHAIN_CORE_STORE: createPgChainCore(chain),
     // Each runtime's stored metadata and its comparison (migration 0149).
     RUNTIME_METADATA_STORE: createPgRuntimeMetadataStore(chain),
+    // What the database holds of each item the newest runtime declares
+    // (src/storage-coverage.ts).
+    STORAGE_COVERAGE_STORE: createStorageCoverageStore({
+      state: state.read,
+      chain: chain.read,
+      market: market.read,
+    }),
     // What decodes and compares a posted runtime, for the data role's route.
     RUNTIME_METADATA_RECEIVER: runtimeMetadataReceiver,
     // Call arguments too long for their row (migration 0152), and what takes

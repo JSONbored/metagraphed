@@ -93,6 +93,7 @@ describe("the staleness watchdog registry", () => {
         // was 22,52
         "top-holders-flow-staleness": 30,
         "finney-runtime": 15,
+        "storage-coverage": 60,
         "subnet-deregistration-recovery": 15,
       },
     );

@@ -86,6 +86,7 @@ export const PRODUCER_CADENCE_SECS = {
    */
   top_holders_staleness_watchdog: 1_800,
   finney_runtime_watchdog: 900,
+  storage_coverage_watchdog: 3_600,
   /**
    * The STORE-backed half of that same artifact, republished three-hourly by
    * TOP_HOLDERS_HOLDINGS_REFRESH_CRON (#9632).
@@ -188,6 +189,7 @@ export const WORKER_REGISTRY_LANES: Readonly<
 > = {
   top_holders_staleness_watchdog: "top-holders-flow-staleness",
   finney_runtime_watchdog: "finney-runtime",
+  storage_coverage_watchdog: "storage-coverage",
 } as const;
 
 /**
@@ -295,6 +297,7 @@ export const LANE_PRODUCER: Readonly<Record<string, ProducerLane>> = {
   // `tests/lane-silence-cadence.test.ts` now forbids.
   neurons: "metagraph",
   "finney-runtime": "finney_runtime_watchdog",
+  "storage-coverage": "storage_coverage_watchdog",
   "account-identity": "account_identity",
   "neon:account-identity": "account_identity",
   "subnet-hyperparams": "subnet_hyperparams",
