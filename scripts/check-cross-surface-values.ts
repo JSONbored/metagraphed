@@ -225,7 +225,10 @@ const CAPTURE_FIELDS: Record<string, string[]> = {
 };
 
 const ROLLING_CAPTURE: Record<string, string> = {
+  get_chain_concentration: "captured_at",
   get_chain_idle_stake: "captured_at",
+  get_chain_performance: "captured_at",
+  get_chain_yield: "captured_at",
   get_subnet_ownership_history: "observed_through",
   get_subnet_stake_transfers: "observed_at",
 };
