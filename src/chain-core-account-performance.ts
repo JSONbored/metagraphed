@@ -12,8 +12,10 @@
 // process. The answer names the block it reaches (events_through_block), so a
 // reader can see its age.
 import {
+  BURN_KINDS,
   buildAccountPerformance,
   declineAccountPerformance,
+  isBurn,
   KEY_SWAP_KINDS,
   LENDING_STAKE_FIELDS,
   type AccountPerformance,
@@ -62,6 +64,8 @@ const KEYS_PER_STATEMENT = 500;
 
 const BALANCE_KINDS = ["Transfer", "Deposit", "Withdraw"] as const;
 const STAKE_KINDS = ["StakeAdded", "StakeRemoved"] as const;
+/** What a gain is reckoned from: a burn uses up lots and sells nothing. */
+const GAIN_KINDS: readonly string[] = [...STAKE_KINDS, ...BURN_KINDS];
 
 /** (targets, network, head, network): the last block before each instant, and
  * the newest indexed block. */
@@ -230,7 +234,7 @@ async function readGainHistory(
   )
     return { unavailable: "keys_were_swapped" };
   const isStake = (group: (typeof groups)[number]) =>
-    (STAKE_KINDS as readonly string[]).includes(String(group.event_kind));
+    GAIN_KINDS.includes(String(group.event_kind));
   // Before subnet pools (block 4,920,351) a stake event names no subnet and
   // buys no alpha, so it is no part of any gain: it neither counts toward the
   // bounds nor moves the read's first block.
@@ -249,7 +253,7 @@ async function readGainHistory(
   const events = await readEvents(
     env,
     chain,
-    STAKE_KINDS.map((kind) => ({
+    GAIN_KINDS.map((kind) => ({
       side: "coldkey" as const,
       account,
       kind,
@@ -282,7 +286,7 @@ async function readGainHistory(
       return {
         ...event,
         received: transferred && event.kind === "StakeAdded",
-        sent: transferred && event.kind === "StakeRemoved",
+        sent: isBurn(event) || (transferred && event.kind === "StakeRemoved"),
       };
     }),
   };
@@ -421,6 +425,7 @@ async function readAccountPerformance(
           "BasketClaimed",
           ...KEY_SWAP_KINDS,
           ...Object.keys(LENDING_STAKE_FIELDS),
+          ...BURN_KINDS,
         ].map((kind) => ({
           side: "coldkey" as const,
           account: ss58,

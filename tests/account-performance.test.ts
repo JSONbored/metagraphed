@@ -642,6 +642,68 @@ describe("buildAccountPerformance", () => {
     assert.deepEqual(before.transactions, []);
   });
 
+  test("burned stake is spent, and what the hotkey earned beside it is whole", () => {
+    // 40 of 100 alpha is burned on an owned hotkey that earned 5 meanwhile.
+    const given = position([100, 65, 65], [1, 1, 1], [0.5, 0.5, 0.5], {
+      owned: true,
+    });
+    given.holdings![1]!.seen = 190;
+    given.holdings![2]!.seen = 290;
+    for (const kind of ["AlphaBurned", "AlphaRecycled"]) {
+      const answer = build(
+        input(given, {
+          events: [event(kind, 150, { hotkey: V, netuid: 7, alpha: 40 })],
+        }),
+      );
+      const parts = answer.reconciliation!;
+      assert.equal(parts.stake_burned_tao, -20);
+      assert.equal(parts.stake_sent_tao, 0);
+      assert.equal(parts.own_hotkey_tao, 2.5);
+      assert.equal(parts.residual_tao, 0);
+      // It went to nobody: it counts against holding TAO, as a payment does.
+      assert.equal(answer.benchmark!.difference_tao, -17.5);
+      assert.deepEqual(
+        answer.transactions.map((row) => [
+          row.kind,
+          row.netuid,
+          row.hotkey,
+          row.counterparty,
+          row.alpha,
+          row.tao,
+        ]),
+        [["stake_burned", 7, V, null, -40, -20]],
+      );
+    }
+  });
+
+  test("stake bought and burned at once is not held, seen or not", () => {
+    // Nothing observed since: the purchase is replayed, so the burn must be.
+    const answer = build(
+      input(
+        { prices: [0, 1, 2].map((mark) => ({ netuid: 7, mark, price: 0.5 })) },
+        {
+          events: [
+            transfer(250, ME, POOL, 10, { event: 700 }),
+            added(250, 10, 20, { event: 701 }),
+            event("AlphaBurned", 250, {
+              event: 702,
+              hotkey: V,
+              netuid: 7,
+              alpha: 20,
+            }),
+          ],
+        },
+      ),
+    );
+    assert.equal(answer.end!.alpha_tao, 0);
+    assert.equal(answer.reconciliation!.stake_burned_tao, -10);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    assert.deepEqual(
+      answer.positions.map((row) => row.end_alpha),
+      [0],
+    );
+  });
+
   test("a short's draw leaves the root stake it names", () => {
     const given = position([50, 48, 48], [1, 1, 1], [], { netuid: 0 });
     given.holdings![1]!.seen = 160;

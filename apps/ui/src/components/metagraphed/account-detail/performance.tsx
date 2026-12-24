@@ -55,6 +55,7 @@ const COMPONENTS: readonly (readonly [keyof Reconciliation, string])[] = [
   ["withdrawals_tao", "TAO sent"],
   ["stake_received_tao", "Stake received"],
   ["stake_sent_tao", "Stake sent"],
+  ["stake_burned_tao", "Stake burned"],
   ["pool_growth_tao", "Staking rewards"],
   ["root_claims_tao", "Root claims"],
   ["own_hotkey_tao", "Own hotkey emission"],

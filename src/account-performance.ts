@@ -27,6 +27,11 @@
 // the amount, so what the stake earned beside it stays a reward. A buying long
 // names no hotkey: the position on its subnet that shows the change is the one.
 //
+// A BURN IS SPENT. Burning or recycling alpha takes it out of the holder's
+// stake with no stake event, and minting gamma from stake burns it too. It went
+// to nobody, so it is its own component and, like a payment to a subnet, counts
+// against the account's return.
+//
 // SHARES ARE OBSERVED, EVENTS ARE EXACT. A mark's stake is the shares last
 // observed plus every stake event after that observation, so a pass that runs
 // behind the chain does not become an unexplained change.
@@ -253,13 +258,20 @@ export const LENDING_STAKE_FIELDS: Readonly<Record<string, string>> = {
   BuyLongExpired: "alpha_refunded",
   LongExpired: "alpha_refunded",
 };
-const LENDING_TAKES = [
+/** Events that destroy the holder's own stake; each states how much. */
+export const BURN_KINDS = ["AlphaBurned", "AlphaRecycled"] as const;
+export const isBurn = (event: PerformanceEvent) =>
+  (BURN_KINDS as readonly string[]).includes(event.kind);
+const STAKE_TAKES: readonly string[] = [
   "BuyLongOpened",
   "LongOpened",
   "ShortRootCollateralDrawn",
+  ...BURN_KINDS,
 ];
-const isLending = (event: PerformanceEvent) =>
-  Object.hasOwn(LENDING_STAKE_FIELDS, event.kind);
+/** Whether an event changes the holder's stake by an amount it states, with no
+ * stake event beside it. */
+const isUnstaked = (event: PerformanceEvent) =>
+  isBurn(event) || Object.hasOwn(LENDING_STAKE_FIELDS, event.kind);
 
 const pairKey = (netuid: number | null, hotkey: string | null) =>
   `${netuid}:${hotkey}`;
@@ -485,7 +497,7 @@ export function buildAccountPerformance(
 ): AccountPerformance {
   const { ss58, window, marks, state } = input;
   const movements = accountMovements(
-    input.events.filter((event) => !isKeySwap(event) && !isLending(event)),
+    input.events.filter((event) => !isKeySwap(event) && !isUnstaked(event)),
     ss58,
   );
 
@@ -593,25 +605,26 @@ export function buildAccountPerformance(
   };
 
   // One subnet's lending between two marks went through one position: the one
-  // whose change it explains, else (none was observed since) the largest.
-  const lending = new Map<
+  // whose change it explains, else (none was observed since) the largest. A
+  // burn names its own.
+  const unstaked = new Map<
     string,
     { netuid: number; mark: number; events: PerformanceEvent[] }
   >();
-  for (const event of input.events.filter(isLending)) {
+  for (const event of input.events.filter(isUnstaked)) {
     const mark = marks.findIndex((entry) => entry.block >= event.block);
     if (mark < 0 || !event.alpha) continue;
     // A draw names the subnet that was shorted; the stake is on root.
     const netuid =
       event.kind === "ShortRootCollateralDrawn" ? 0 : event.netuid!;
     const key = `${mark}:${pairKey(netuid, event.hotkey)}`;
-    const group = lending.get(key);
+    const group = unstaked.get(key);
     if (group) group.events.push(event);
-    else lending.set(key, { netuid, mark, events: [event] });
+    else unstaked.set(key, { netuid, mark, events: [event] });
   }
-  for (const { netuid, mark, events } of lending.values()) {
+  for (const { netuid, mark, events } of unstaked.values()) {
     const signed = (event: PerformanceEvent) =>
-      LENDING_TAKES.includes(event.kind) ? -event.alpha! : event.alpha!;
+      STAKE_TAKES.includes(event.kind) ? -event.alpha! : event.alpha!;
     const net = events.reduce((sum, event) => sum + signed(event), 0);
     const { block, hotkey } = events[0]!;
     const shown = (row: Holding) => {
@@ -649,8 +662,11 @@ export function buildAccountPerformance(
           row.alpha[i] = settled(row.alpha[i]! + stake);
       });
       const tao = stake * price;
-      const kind = stake < 0 ? "stake_sent" : "stake_received";
-      carry(row, event, kind, stake, tao, tao);
+      if (isBurn(event)) carry(row, event, "stake_burned", stake, tao, 0);
+      else {
+        const kind = stake < 0 ? "stake_sent" : "stake_received";
+        carry(row, event, kind, stake, tao, tao);
+      }
     }
   }
   const held = [...holdings.values()];
@@ -920,6 +936,9 @@ export function buildAccountPerformance(
     withdrawals_tao: cashOf("withdrawal"),
     stake_received_tao: cashOf("stake_received"),
     stake_sent_tao: cashOf("stake_sent"),
+    stake_burned_tao: inRange
+      .filter((move) => move.row.kind === "stake_burned")
+      .reduce((sum, move) => sum + move.row.tao, 0),
     pool_growth_tao: total.pool_growth_tao,
     root_claims_tao: total.root_claims_tao,
     own_hotkey_tao: total.own_hotkey_tao,

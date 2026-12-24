@@ -275,6 +275,31 @@ describe("loadAccountPerformance", () => {
     );
   });
 
+  test("burned stake uses up its lots and sells nothing", async () => {
+    events.mockResolvedValue({
+      rows: [
+        row("AlphaBurned", BOUGHT + 1, 4, {
+          hotkey: V,
+          netuid: 7,
+          alpha_amount: "5",
+        }),
+        ...purchase,
+      ],
+      partial: false,
+    });
+    const answer = await load(environment().env);
+    assert.equal(answer.reconciliation!.stake_burned_tao, -2.5);
+    assert.equal(answer.reconciliation!.residual_tao, 0);
+    const [gain] = answer.gains!.subnets;
+    assert.equal(gain!.unavailable, null);
+    assert.equal(gain!.realized_tao, 0);
+    assert.equal(gain!.cost_tao, 7.5);
+    assert.equal(gain!.purchased_alpha, 15);
+    // Both reads ask for the burns: the window's, and the whole life's.
+    for (const call of events.mock.calls.slice(-2))
+      assert.ok(call[1].some((selector) => selector.kind === "AlphaBurned"));
+  });
+
   test("gains say why they are unknown", async () => {
     const reason = async (answered: Row[] | undefined) => {
       groups.mockImplementation(
