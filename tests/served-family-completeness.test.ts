@@ -1585,6 +1585,13 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/chain-core-read.ts", symbol: "FROM chain.account_events" },
     ],
   },
+  // The refill's stake calls read once a slice, with no new relation.
+  "0157_chain_account_event_refill_signers.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/chain-core-read.ts", symbol: "FROM chain.account_events" },
+    ],
+  },
   "0142_storage_key_width.sql": {
     tables: [],
     anchors: [
