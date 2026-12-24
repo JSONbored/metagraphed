@@ -90,7 +90,7 @@ export function createStorageCoverageStore(sources: {
             ),
           };
     },
-    async filled(tables) {
+    async filled(tables: readonly string[]) {
       const held = await Promise.all(
         tables.map(async (table) => {
           // Names from the caller's own constant, never from a request.
@@ -106,7 +106,7 @@ export function createStorageCoverageStore(sources: {
       );
       return tables.filter((_, index) => held[index]);
     },
-    async undecoded(blocks) {
+    async undecoded(blocks: number) {
       const rows = await chain.query<{ name: string }>(UNDECODED_SQL, [
         blocks,
         blocks,
