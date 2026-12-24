@@ -1990,7 +1990,7 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
         const account = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
         const code = (n: number) => `0x600${n}600${n}`;
         const codeHash = (bytes: string) =>
-          `0x${bytesToHex(keccak_256(hexToBytes(bytes)))}`;
+          `0x${bytesToHex(keccak_256(hexToBytes(bytes.slice(2))))}`;
         const segment = { from: 100, to: 110, interval: 1 };
         const first = code(1);
         const second = code(2);

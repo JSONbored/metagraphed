@@ -1038,7 +1038,7 @@ async function landContracts(
   body: Post<"contracts">,
 ): Promise<Landed> {
   for (const code of body.codes) {
-    const hash = `0x${bytesToHex(keccak_256(hexToBytes(code.code)))}`;
+    const hash = `0x${bytesToHex(keccak_256(hexToBytes(code.code.slice(2))))}`;
     if (hash !== code.hash)
       fail(STATE_SYNC_INVALID, `contract code ${code.hash} hashes to ${hash}`);
   }
