@@ -7,7 +7,8 @@
 // - its next run returns every chunk it passed to the columnstore whole, and
 //   the rows still read the same;
 // - 0155: a slice opens more compressed rows than TimescaleDB lets a statement;
-// - 0156: two slices at once refill two ranges, and the totals they share add up.
+// - 0156: two slices at once refill two ranges, and the totals they share add up;
+// - 0157: a slice reads its extrinsics once, however many stake events it holds.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
@@ -330,6 +331,52 @@ describe("the account event refill's job on TimescaleDB", () => {
         { netuid: 74, events: 15 },
       ],
     );
+  });
+
+  it("a slice reads its extrinsics once, however many stakes it holds", async () => {
+    await client.query(
+      migration("0157_chain_account_event_refill_signers.sql"),
+    );
+    interface PlanNode {
+      Alias?: string;
+      "Actual Loops": number;
+      Plans?: PlanNode[];
+    }
+    const plans: PlanNode[] = [];
+    const collect = ({ message }: { message?: string }) => {
+      const json = message?.indexOf("{") ?? -1;
+      if (!message?.includes("plan:") || json < 0) return;
+      const plan = JSON.parse(message.slice(json)) as {
+        "Query Text": string;
+        Plan: PlanNode;
+      };
+      if (plan["Query Text"].includes("signed AS MATERIALIZED"))
+        plans.push(plan.Plan);
+    };
+    await client.query("LOAD 'auto_explain'");
+    client.on("notice", collect);
+    await client.query("BEGIN");
+    try {
+      await client.query(`
+        SET LOCAL auto_explain.log_min_duration = 0;
+        SET LOCAL auto_explain.log_analyze = on;
+        SET LOCAL auto_explain.log_nested_statements = on;
+        SET LOCAL auto_explain.log_format = json;
+        SET LOCAL max_parallel_workers_per_gather = 0;
+        SET LOCAL client_min_messages = log`);
+      await client.query("SELECT chain.fill_account_event_refill(5)");
+      await client.query("COMMIT");
+    } finally {
+      client.off("notice", collect);
+    }
+    assert.equal(plans.length, 1);
+    const loops: number[] = [];
+    const walk = (node: PlanNode) => {
+      if (/^x(_\d+)?$/.test(node.Alias ?? "")) loops.push(node["Actual Loops"]);
+      node.Plans?.forEach(walk);
+    };
+    walk(plans[0]!);
+    assert.deepEqual([...new Set(loops)], [1]);
   });
 
   it("adds and attributes rows in compressed chunks, folded into the rollups", async () => {
