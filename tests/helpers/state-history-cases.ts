@@ -35,6 +35,7 @@ export const STATE_HISTORY_MIGRATIONS = [
   "0073_state_chain_census.sql",
   "0074_market.sql",
   "0077_state_storage_values.sql",
+  "0078_market_economics.sql",
   "0089_state_param_scopes.sql",
   "0095_state_relations.sql",
   "0117_mechanism_neurons.sql",

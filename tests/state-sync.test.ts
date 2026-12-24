@@ -251,6 +251,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0070_state_subnets_and_stake.sql"));
     await db.exec(migration("0073_state_chain_census.sql"));
     await db.exec(migration("0074_market.sql"));
+    await db.exec(migration("0078_market_economics.sql"));
     await db.exec(migration("0089_state_param_scopes.sql"));
     await db.exec(migration("0117_mechanism_neurons.sql"));
     await db.exec(migration("0122_metagraph_day_passes.sql"));
