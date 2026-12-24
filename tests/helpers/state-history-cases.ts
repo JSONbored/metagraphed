@@ -1643,12 +1643,12 @@ export const HISTORY_CASES: readonly [string, (h: Harness) => Promise<void>][] =
       "burn keeps the chain's whole u64 range exactly",
       async (h) => {
         const max = "18446744073709551615";
-        await accepted(h, epochs("metagraph", 99_000, metagraph(28, 98_990, { burn: max })));
-        await accepted(h, epochs("metagraph", 98_000, metagraph(28, 97_990, { burn: max, day_pass: true })));
+        await accepted(h, epochs("metagraph", 99_000, metagraph(1, 98_990, { burn: max })));
+        await accepted(h, epochs("metagraph", 98_000, metagraph(1, 97_990, { burn: max, day_pass: true })));
         assert.deepEqual(
           await h.sql(
-            "SELECT burn::text AS burn FROM metagraph_epochs WHERE netuid = 28 " +
-              "UNION ALL SELECT burn::text FROM metagraph_day_passes WHERE netuid = 28",
+            "SELECT burn::text AS burn FROM metagraph_epochs WHERE netuid = 1 " +
+              "UNION ALL SELECT burn::text FROM metagraph_day_passes WHERE netuid = 1",
           ),
           [{ burn: max }, { burn: max }],
         );
