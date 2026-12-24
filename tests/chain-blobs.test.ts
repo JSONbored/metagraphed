@@ -285,15 +285,15 @@ describe("the route", () => {
   });
 
   test("one request reads slice after slice until its time is up", async () => {
-    const top = CHAIN_BLOB_SCAN_BLOCKS * 3;
+    const top = CHAIN_BLOB_SCAN_BLOCKS * 4;
     await hold(0, top, { [top]: [arg(cut(CODE))] });
     let clock = 0;
     const through = async () =>
       (await send(request("GET"), env(), () => (clock += 100))).body
         .scanned_through;
-    // Read at 100, 200, 300 and 400 ms: the first slice, and two more before the end.
+    // Read at 100, 200, 300 and 400 ms: the first slice, and three more before the end.
     assert.equal(CHAIN_BLOB_SCAN_MS, 400);
-    assert.equal(await through(), CHAIN_BLOB_SCAN_BLOCKS * 3 - 1);
+    assert.equal(await through(), CHAIN_BLOB_SCAN_BLOCKS * 4 - 1);
     assert.equal(await through(), top);
     // One that waits below a gap ends at once.
     await db.exec(
