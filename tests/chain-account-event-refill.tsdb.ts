@@ -5,7 +5,8 @@
 //   row, take in compressed chunks, and the statement triggers fold them;
 // - the job commits each slice, sets its own range, and stops when done;
 // - its next run returns every chunk it passed to the columnstore whole, and
-//   the rows still read the same.
+//   the rows still read the same;
+// - 0155: a slice opens more compressed rows than TimescaleDB lets a statement.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
@@ -239,6 +240,28 @@ describe("the account event refill's job on TimescaleDB", () => {
     } finally {
       await client.query("ROLLBACK");
     }
+  });
+
+  it("a slice opens more compressed rows than a statement may by default", async () => {
+    // The default is 100,000 rows; this fixture's slice opens 80. The session
+    // keeps the lower limit, so every later run here is held to it too.
+    await client.query(
+      "SET timescaledb.max_tuples_decompressed_per_dml_transaction = 10",
+    );
+    await assert.rejects(
+      client.query("CALL chain.run_account_event_refill(0, '{}')"),
+      /tuple decompression limit exceeded by operation/,
+    );
+    await client.query(
+      migration("0155_chain_account_event_refill_decompression.sql"),
+    );
+    // The limit still stands for a statement outside the function.
+    await assert.rejects(
+      client.query(
+        "DELETE FROM chain.account_events WHERE network_id = 'finney' AND event_index = 1",
+      ),
+      /tuple decompression limit exceeded by operation/,
+    );
   });
 
   it("adds and attributes rows in compressed chunks, folded into the rollups", async () => {

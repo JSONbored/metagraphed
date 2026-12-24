@@ -1571,6 +1571,13 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/chain-core-pg.ts", symbol: "chainCoreReceiptsPending" },
     ],
   },
+  // The refill's own limit on compressed rows, with no new relation.
+  "0155_chain_account_event_refill_decompression.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/chain-core-read.ts", symbol: "FROM chain.account_events" },
+    ],
+  },
   "0142_storage_key_width.sql": {
     tables: [],
     anchors: [
