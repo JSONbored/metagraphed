@@ -354,6 +354,7 @@ import {
   readExplorerDirectoryCacheStamp,
   hasNeuronCapitalPolicy,
   normalizeNeuronCapitalForRoute,
+  rejectCapacityRefusal,
 } from "./data-api-tier.ts";
 import {
   ACCOUNT_HOLDER_DIRECTORY_CACHE_LABEL,
@@ -4031,11 +4032,15 @@ async function fetchDataApiOrUnreachable(
   env: Env,
   request: Request,
 ): Promise<{ upstream: Response } | { unreachable: true }> {
+  let upstream: Response;
   try {
-    return { upstream: await env.DATA_API.fetch(request) };
+    upstream = await env.DATA_API.fetch(request);
   } catch {
     return { unreachable: true };
   }
+  // Not one of the caller's own codes: the tier is there, and a retry works.
+  await rejectCapacityRefusal(upstream, request);
+  return { upstream };
 }
 
 /**

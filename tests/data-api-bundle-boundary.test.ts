@@ -694,12 +694,14 @@ describe("data-api's bundle boundary", () => {
     // One capacity refusal for the pool and the internal call slots (#14572):
     // +191 source bytes, src/pg-admission.ts (+389) less what it replaces in
     // workers/data-api.ts (-198). No new module; the refusal log stays out, in
-    // src/refusal-log.ts. Measured at 5,358,201, so the ceiling is 5,358,202.
+    // src/refusal-log.ts. The proxied routes share the read path's check for
+    // it, +307 in workers/data-api-tier.ts. That makes 5,358,508, so the
+    // ceiling is 5,358,509.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_358_202,
+      firstParty < 5_358_509,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
