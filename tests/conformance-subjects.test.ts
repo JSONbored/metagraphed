@@ -38,6 +38,18 @@ describe("the shared OHLC page", () => {
   });
 });
 
+describe("the shared watchlist", () => {
+  test("REST and MCP are asked one past period on the same subnets", () => {
+    const route = "/api/v1/chain/watchlist-changes";
+    const { netuids, since, until } = toolArguments(route);
+    assert.equal(netuids, "1,64");
+    assert.equal(
+      concreteRoute(route),
+      `${route}?${new URLSearchParams({ netuids, since, until })}`,
+    );
+  });
+});
+
 describe("the argument every MCP tool requires", () => {
   test("a tool requiring only `context` is askable", () => {
     // 107 of the 242 live tools have exactly this required list. Before the

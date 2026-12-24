@@ -237,6 +237,36 @@ const FINALIZED_BLOCK_RANGE = {
   limit: 50,
 };
 
+/** The newest-blocks event count: it moves with the head and names no block. */
+export const ACTIVITY_READS = { tool: "get_chain_activity", attempts: 6 };
+const ACTIVITY_FIELDS = [
+  "window_blocks",
+  "groups",
+  "total_groups",
+  "total_events",
+];
+
+/**
+ * The same three reads over a window one block longer each attempt, so no
+ * reader answers from a cached copy of an earlier head.
+ */
+export function activityQuery(field: string, attempt: number) {
+  const blocks = 1000 + attempt;
+  return {
+    args: { blocks },
+    search: `blocks=${blocks}`,
+    query: `{ ${field}(blocks: ${blocks}) { ${ACTIVITY_FIELDS.join(" ")} } }`,
+  };
+}
+
+export function sameActivity(rows: Row[]): boolean {
+  return ACTIVITY_FIELDS.every(
+    (key) =>
+      Number.isInteger(rows[0]?.[key]) &&
+      rows.every((row) => row[key] === rows[0]![key]),
+  );
+}
+
 const FEED_FIXTURES: Record<
   string,
   { field: string; args: Record<string, number | string>; selection: string }
@@ -842,6 +872,20 @@ export async function run(
           mcp = freshMcp;
           graphql = freshGraphql;
         }
+      }
+    }
+
+    // Ask again until all three read one head. Readers that truly differ never
+    // agree, and the comparison below reports them.
+    if (tool === ACTIVITY_READS.tool) {
+      for (let attempt = 1; attempt <= ACTIVITY_READS.attempts; attempt += 1) {
+        if (!rest || !mcp || !graphql || sameActivity([rest, mcp, graphql]))
+          break;
+        const { args, search, query } = activityQuery(plan.field, attempt);
+        rest = await restBody(`${path}?${search}`);
+        mcp = await mcpTool(tool, { ...mcpArgs, ...args });
+        graphql = await graphqlField({ ...plan, query, narrowQuery: query });
+        await sleep(CALL_SPACING_MS);
       }
     }
 
