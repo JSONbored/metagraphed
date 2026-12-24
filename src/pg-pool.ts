@@ -1,12 +1,9 @@
 import { Pool, type PoolConfig } from "pg";
 import { toPositionalPlaceholders } from "./pg-sql.ts";
-import {
-  PgRuntimeAtCapacityError,
-  refusalLog,
-  type RefusalBound,
-} from "./pg-admission.ts";
+import { PgRuntimeAtCapacityError } from "./pg-admission.ts";
 import { pgCaller, pgCallerIsBackground } from "./pg-caller.ts";
 import type { ProducerStatement, ProducerStore } from "./producer-store.ts";
+import { refusalLog, type RefusalBound } from "./refusal-log.ts";
 
 type QueryResult = { rows?: unknown[]; rowCount?: number | null };
 

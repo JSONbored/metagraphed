@@ -691,11 +691,15 @@ describe("data-api's bundle boundary", () => {
     // schemas-src/state-history.ts, which the data-api route parses. The
     // writer in src/db/state-history.ts stays out, behind the store. Measured
     // at 5,358,021 first-party bytes, so the ceiling rises to 5,358,022.
+    // One capacity refusal for the pool and the internal call slots (#14572):
+    // +191 source bytes, src/pg-admission.ts (+389) less what it replaces in
+    // workers/data-api.ts (-198). No new module; the refusal log stays out, in
+    // src/refusal-log.ts. Measured at 5,358,201, so the ceiling is 5,358,202.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_358_022,
+      firstParty < 5_358_202,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

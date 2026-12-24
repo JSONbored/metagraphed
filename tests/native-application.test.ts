@@ -864,6 +864,7 @@ describe("native application composition", () => {
     // The slot stays the second call's; a third waits its whole time.
     const third = await call("third");
     assert.equal(third.status, 503);
+    assert.deepEqual(await third.json(), { error: "capacity" });
     assert.equal(calls, 2);
     gates[1]!.resolve(new Response("two"));
     assert.equal(await (await second).text(), "two");

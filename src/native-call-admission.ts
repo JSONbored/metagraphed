@@ -1,4 +1,4 @@
-import { refusalLog } from "./pg-admission.ts";
+import { refusalLog } from "./refusal-log.ts";
 
 /** The longest a call waits for a slot. A burst of short reads drains well
  * inside it; past it the caller is better served by a fast refusal. */
