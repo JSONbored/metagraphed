@@ -387,7 +387,10 @@ export function createStateStakeReads(
               // pass, and has no alpha to report (null), unless the subnet the
               // shares were begun on is gone; so has a hotkey with
               // no pool in the row (or an empty one). Its share fraction is
-              // over the pool's holders at the same block.
+              // over the pool's own total in that row. Only a position without
+              // one adds up its pool's holders: doing so for every position
+              // read each holder of 144 pools for one account, and ran into
+              // the 30 s statement timeout.
               `WITH RECURSIVE ${ANSWER_BLOCKS}, q AS (SELECT decode(?, 'hex') AS coldkey), ` +
                 "s AS (SELECT b.netuid, b.block_number, b.block_time, x.hotkey, x.shares FROM b CROSS JOIN q " +
                 `CROSS JOIN LATERAL ${sharesAt("hotkey, shares", "coldkey = q.coldkey AND netuid = b.netuid", "b.block_number")} x ` +
@@ -396,10 +399,10 @@ export function createStateStakeReads(
                 "AND c.valid_to IS NULL AND NOT EXISTS (SELECT 1 FROM b WHERE b.netuid = c.netuid) " +
                 `AND ${activeAt("c.netuid", "c.valid_from")}) ` +
                 "SELECT encode(s.hotkey, 'hex') AS hotkey, s.netuid, s.block_number::text AS block, " +
-                `${ms("s.block_time")} AS ms, (s.shares / t.total)::float8 AS share_fraction, ` +
+                `${ms("s.block_time")} AS ms, least(s.shares / COALESCE(p.shares, ` +
+                "(SELECT sum(x.shares) FROM " +
+                `${sharesAt("shares", "hotkey = s.hotkey AND netuid = s.netuid", "s.block_number")} x)), 1)::float8 AS share_fraction, ` +
                 `(${ALPHA} / 1e9)::float8 AS alpha FROM s ` +
-                "CROSS JOIN LATERAL (SELECT sum(x.shares) AS total FROM " +
-                `${sharesAt("shares", "hotkey = s.hotkey AND netuid = s.netuid", "s.block_number")} x) t ` +
                 "LEFT JOIN LATERAL (SELECT e.total_alpha[i] AS alpha, e.total_shares[i] AS shares " +
                 "FROM hotkey_alpha_epochs e CROSS JOIN LATERAL array_position(e.hotkeys, s.hotkey) AS i " +
                 "WHERE e.netuid = s.netuid AND e.block_number = s.block_number " +

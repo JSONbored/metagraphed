@@ -600,7 +600,8 @@ describe("the stake reads", () => {
       {
         hotkey: ss58(H2),
         netuid: 64,
-        share_fraction: 1,
+        // Of the pool's own total, not of the one holder this test wrote.
+        share_fraction: 0.268288,
         quantity_basis: "pool_shares",
         stake_alpha: 61_188.03746198837,
         stake_tao: 61_188.037461988,
