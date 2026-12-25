@@ -28,6 +28,7 @@ import {
   type InsiderSignal,
   type InsiderSignalsReads,
 } from "./insider-signals.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 
 type Row = Record<string, unknown>;
 
@@ -56,6 +57,9 @@ type Factor = z.infer<typeof FactorSchema>;
 /** The last setting read and what it held, so a request does not parse it
  * again and a malformed one is reported once. */
 let held: { text: string; method: InsiderScoreMethod | null } | null = null;
+registerModuleStateReset("src/insider-score.ts", () => {
+  held = null;
+});
 
 /** The deployment's method, or null when it supplies none that reads. The
  * report names the setting, never its content. */
