@@ -421,6 +421,11 @@ type Query {
   subnet_collateral(netuid: Int!): SubnetCollateral!
 
   """
+  The weight commits the chain still holds for one subnet, newest first, on every mechanism: who committed, by hash or by timelock, and the drand round a timelocked one opens at, with the count of all of them. A hash commit whose reveal window has passed can remain. 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/weight-commits.
+  """
+  subnet_weight_commits(netuid: Int!): SubnetWeightCommits!
+
+  """
   One subnet's LimitOrders order book (#13165, runtime v490): each captured order's H256 key, owner, OrderType variant, amount (u64 atomic units as a decimal string), raw price (canonical decimal text -- the engine's decode owns the scaling) and state, newest capture first and store-capped. Until the engine's order-book capture lands, the book holds no rows and this resolves to the schema-stable decline -- an empty orders array with order_count NULL, never 0, because an empty book is not a measured order-less subnet. Mirrors GET /api/v1/subnets/{netuid}/limit-orders.
   """
   subnet_limit_orders(netuid: Int!): SubnetLimitOrders!
@@ -6421,6 +6426,53 @@ type MinerCollateral {
   Alpha released for each alpha of emission earned, fixed at the miner's last registration.
   """
   drain_ratio: Float!
+}
+
+"""
+The weight commits the chain still holds for one subnet, on every mechanism. A hash commit whose reveal window has passed can remain. Mirrors GET /api/v1/subnets/{netuid}/weight-commits.
+"""
+type SubnetWeightCommits {
+  schema_version: Int!
+  netuid: Int!
+
+  """Block the commits were read at; null when not read."""
+  observed_block: Int
+
+  """Commits held, all of them. 0 is measured; null when not read."""
+  commit_count: Int
+
+  """The newest first, at most 1,024."""
+  commits: [WeightCommit!]!
+}
+
+"""One validator's committed weights, not yet cleared by the chain."""
+type WeightCommit {
+  """The subnet's mechanism the weights are for; 0 is the first."""
+  mechanism: Int!
+
+  """The validator's hotkey (ss58)."""
+  hotkey: String!
+
+  """
+  \`hash\`: the validator reveals the weights itself. \`timelocked\`: the chain opens them at \`reveal_round\`.
+  """
+  kind: String!
+
+  """The committed hash; null for a timelocked commit."""
+  commit_hash: String
+
+  """
+  Block the commit was made at; null for the oldest timelocked form, which does not record it.
+  """
+  commit_block: Int
+
+  """The subnet's epoch the commit was made in."""
+  commit_epoch: Int!
+
+  """
+  The drand round a timelocked commit opens at; null for a hash commit, and for a round too large ever to come.
+  """
+  reveal_round: Int
 }
 
 """

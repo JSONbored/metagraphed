@@ -91,6 +91,7 @@
     "subnet-validator-economics-history",
     "subnet-validators",
     "subnet-wallets",
+    "subnet-weight-commits",
     "subnet-weight-delegates",
     "subnet-weight-matrix",
     "subnet-weight-setters",

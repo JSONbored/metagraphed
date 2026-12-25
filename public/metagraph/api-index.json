@@ -716,6 +716,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-weight-commits",
+      "path": "/metagraph/subnets/{netuid}/weight-commits.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightCommitsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-limit-orders",
       "path": "/metagraph/subnets/{netuid}/limit-orders.json",
       "retirement": null,
@@ -3191,7 +3200,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 249,
+    "mainnet_only_route_count": 250,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -8525,6 +8534,22 @@
         "mainnet"
       ],
       "path": "/api/v1/subnets/{netuid}/collateral",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/weight-commits.json",
+      "cache": "short",
+      "description": "Fetch the weight commits the chain still holds for one subnet, on every mechanism: who committed, whether by hash or by timelock, the block and epoch of the commit and the drand round a timelocked one opens at. The 1,024 newest, with the count of all of them and the block they were read at. The weights themselves are hidden until they are revealed, and a hash commit whose reveal window has passed can remain. A subnet with none is a measured zero; every measure is null when it was not read.",
+      "id": "subnet-weight-commits",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/weight-commits",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],
