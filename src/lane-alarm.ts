@@ -552,7 +552,10 @@ function isCompleteRepair(record: LaneHealthRecord): boolean {
   }
   return (
     record.lane === "chain-repost" &&
-    /^complete -- #\d+\.\.=#\d+ re-posted$/.test(record.detail ?? "")
+    // The poller names what it re-posted: "complete -- all blocks in #1..=#2".
+    /^complete -- (?:[a-z ]+ in )?#\d+\.\.=#\d+ re-posted$/.test(
+      record.detail ?? "",
+    )
   );
 }
 
