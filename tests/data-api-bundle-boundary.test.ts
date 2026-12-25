@@ -697,11 +697,14 @@ describe("data-api's bundle boundary", () => {
     // src/refusal-log.ts. The proxied routes share the read path's check for
     // it, +307 in workers/data-api-tier.ts. That makes 5,358,508, so the
     // ceiling is 5,358,509.
+    // The block a balance was read at (#14596): +44 source bytes, the route's
+    // description in src/contracts.ts. Its loader and schema are outside this
+    // graph. That makes 5,358,552, so the ceiling is 5,358,553.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_358_509,
+      firstParty < 5_358_553,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

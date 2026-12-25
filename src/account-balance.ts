@@ -213,6 +213,7 @@ export const ACCOUNT_BALANCE_FIELD_SOURCES = {
   free_tao: { kind: "measured", storage: "System.Account" },
   reserved_tao: { kind: "measured", storage: "System.Account" },
   frozen_tao: { kind: "measured", storage: "System.Account" },
+  queried_at_block: { kind: "measured", storage: "System.Number" },
 } as const satisfies FieldSources;
 
 /** A bigint cell as rao, or null for anything that is not a non-negative
