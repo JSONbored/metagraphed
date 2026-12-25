@@ -316,7 +316,9 @@ describe("subnets that share a step and not the whole", () => {
     );
     const factor = (data.factors as Row[]).find((f) => f.id === "D6")!;
     assert.equal(factor.value, d6.value);
-    assert.deepEqual(data.notices, []);
+    // The account outside the group holds the rest, which is D4's to state.
+    assert.equal(data.notices.length, 1);
+    assert.match(String(data.notices[0]), /\(D4\)/);
   });
 
   test("a raised price, a burst before the change or a day after it is no prepared entry", () => {

@@ -12,10 +12,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
-import type {
-  InsiderSignalRow,
-  OwnerLinkedAccountRow,
-} from "@/lib/metagraphed/types";
+import type { InsiderSignalRow, OwnerLinkedAccountRow } from "@/lib/metagraphed/types";
 import { AddressDisplay } from "../address-display";
 
 /** The linked accounts an opened subnet lists; the count says how many. */
