@@ -272,17 +272,13 @@ test("create: 201 on success, mints a fresh owner_token distinct from any stored
 });
 
 test("create: 201 with a condition, binds it as JSON text into the jsonb column and answers the stored object", async () => {
-  const condition = {
-    metric: "subnet_alpha_price_rank",
-    operator: "gt",
-    threshold: 100,
-  };
-  mockQueue.current.push([row({ condition })]);
+  const condition = { metric: "subnet_change", netuids: [7], min_flow_tao: 5 };
+  mockQueue.current.push([row({ netuid: null, condition })]);
   const res = await fetch(
     req("/api/v1/alerts/triggers", {
       method: "POST",
       headers: { "x-alert-trigger-create-token": CREATE_TOKEN },
-      body: { channel: "email", destination: "a@b.com", netuid: 7, condition },
+      body: { channel: "email", destination: "a@b.com", condition },
     }),
   );
   assert.equal(res.status, 201);
@@ -822,20 +818,15 @@ test("update: omitting condition on PATCH keeps the existing row's condition -- 
 });
 
 test("update: a resent condition replaces the existing one", async () => {
-  const oldCondition = {
-    metric: "subnet_alpha_price_rank",
-    operator: "gt",
-    threshold: 100,
-  };
-  const newCondition = {
-    metric: "neuron_immunity_countdown_blocks",
-    operator: "lte",
-    threshold: 500,
-  };
-  mockQueue.current.push([
-    row({ owner_token: "correct-token", netuid: 7, condition: oldCondition }),
-  ]);
-  mockQueue.current.push([row({ netuid: 7, condition: newCondition })]);
+  const oldCondition = { metric: "subnet_change", netuids: [7] };
+  const newCondition = { metric: "subnet_change", netuids: [8] };
+  const existing = row({
+    owner_token: "correct-token",
+    netuid: null,
+    condition: oldCondition,
+  });
+  mockQueue.current.push([existing]);
+  mockQueue.current.push([row({ netuid: null, condition: newCondition })]);
   const res = await fetch(
     req("/api/v1/alerts/triggers/1", {
       method: "PATCH",
@@ -846,6 +837,26 @@ test("update: a resent condition replaces the existing one", async () => {
   assert.equal(res.status, 200);
   const body = (await res.json()) as Row;
   assert.deepEqual(body.condition, newCondition);
+
+  // One that nothing watches is refused, and the stored one stays.
+  sqlCalls.length = 0;
+  mockQueue.current.push([existing]);
+  const refused = await fetch(
+    req("/api/v1/alerts/triggers/1", {
+      method: "PATCH",
+      headers: { "x-alert-trigger-owner-token": "correct-token" },
+      body: {
+        condition: {
+          metric: "subnet_alpha_price_rank",
+          operator: "gt",
+          threshold: 100,
+        },
+      },
+    }),
+  );
+  assert.equal(refused.status, 400);
+  assert.match(String(((await refused.json()) as Row).error), /never fire/);
+  assert.equal(sqlCalls.length, 1);
 });
 
 test("update: an explicit null on PATCH is a no-op, NOT a clear -- the existing value survives (validateAlertTriggerInput rejects a real null for most fields, so PATCH can't safely route an intentional-clear through the CREATE-shared validator)", async () => {
@@ -1480,27 +1491,34 @@ test("account events: off until the daily limit is set, then claimed with the in
   );
 });
 
-test("create: an account-event alert is refused while they are off, a subnet_change one is not", async () => {
+test("create: an alert that nothing watches is refused, a subnet_change one is not", async () => {
   const off = dataApiEnv({
     ...env,
     ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: undefined,
   });
-  const create = (filter: Row) =>
+  const create = (filter: Row, bound: DataApiWorkerEnv = off) =>
     fetch(
       req("/api/v1/alerts/triggers", {
         method: "POST",
         headers: { "x-alert-trigger-create-token": CREATE_TOKEN },
         body: { channel: "email", destination: "a@b.com", ...filter },
       }),
-      off,
+      bound,
     );
-  for (const filter of [
-    { netuid: 7 },
-    { account: "COLD" },
-    { event_kind: "StakeAdded" },
-    { min_amount_tao: 1 },
-  ]) {
-    const refused = await create(filter);
+  const ranked = {
+    metric: "subnet_alpha_price_rank",
+    operator: "gt",
+    threshold: 100,
+  };
+  for (const [filter, bound] of [
+    [{ netuid: 7 }, off],
+    [{ account: "COLD" }, off],
+    [{ event_kind: "StakeAdded" }, off],
+    [{ min_amount_tao: 1 }, off],
+    [{ netuid: 7, condition: ranked }, env],
+    [{ netuid: 7, table_filter: ["blocks"] }, env],
+  ] as const) {
+    const refused = await create(filter, bound);
     assert.equal(refused.status, 400);
     assert.match(
       String(((await refused.json()) as Row).error),

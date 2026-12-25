@@ -806,6 +806,7 @@ describe(
         ALERT_TRIGGER_CREATE_TOKEN: "create",
         ALERT_TRIGGERS_INTERNAL_TOKEN: "internal",
         WATCH_TRIGGER_TOKEN_SECRET: "watch",
+        ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: "50",
       });
       const ctx = {
         waitUntil() {},
@@ -840,11 +841,19 @@ describe(
         }),
       };
       const internal = { "x-alert-triggers-internal-token": "internal" };
-      const condition = {
-        metric: "neuron_immunity_countdown_blocks",
-        operator: "lte",
-        threshold: 500,
-      };
+      const condition = { metric: "subnet_change", netuids: [11] };
+      const watching = await call("alerts/triggers", {
+        method: "POST",
+        headers: watch,
+        body: { channel: "email", destination: "e@f.com", condition },
+      });
+      assert.equal(watching.status, 201);
+      assert.deepEqual(watching.body.condition, condition);
+      const unwatched = await call(`alerts/triggers/${watching.body.id}`, {
+        method: "DELETE",
+        headers: { "x-alert-trigger-owner-token": watching.body.owner_token },
+      });
+      assert.equal(unwatched.status, 200);
 
       const createdTrigger = await call("alerts/triggers", {
         method: "POST",
@@ -855,7 +864,6 @@ describe(
           netuid: 11,
           table_filter: ["account_events"],
           min_amount_tao: 0.1,
-          condition,
         },
       });
       assert.equal(createdTrigger.status, 201);
@@ -873,7 +881,7 @@ describe(
           event_kind: null,
           account: null,
           min_amount_tao: 0.1,
-          condition,
+          condition: null,
           channel: "email",
           destination: "e@f.com",
           active: true,
@@ -938,7 +946,7 @@ describe(
         eventKind: null,
         account: null,
         minAmountTao: 0.1,
-        condition,
+        condition: null,
         channel: "email",
         destination: "e@f.com",
       });
