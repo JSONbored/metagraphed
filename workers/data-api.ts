@@ -499,8 +499,10 @@ import {
   deliveryRecordView,
   evaluatorAlertTriggerView,
   generateAlertTriggerOwnerToken,
+  isSubnetChangeCondition,
   isValidAlertTriggerId,
   ownerAlertTriggerView,
+  takesAccountEvents,
   validateAlertTriggerInput,
   WATCH_TRIGGER_TOKEN_HEADER,
   WATCH_TRIGGERS_MAX_PER_ADDRESS,
@@ -3016,6 +3018,18 @@ async function handleAlertTriggerCreate(
   }
   const refusal = eventKindRefusal(validated.value.eventKind);
   if (refusal) return writeJson({ error: refusal }, 400);
+  const events =
+    accountEventDailyLimit(env.ALERT_ACCOUNT_EVENTS_DAILY_LIMIT) !== null;
+  if (
+    !isSubnetChangeCondition(validated.value.condition) &&
+    !(events && takesAccountEvents(validated.value))
+  )
+    return writeJson(
+      {
+        error: `This alert would never fire: only ${events ? "account events and " : ""}subnet_change conditions are watched.`,
+      },
+      400,
+    );
 
   return withAlertTriggersSql(env, ctx, async (sql) => {
     if (ownerSs58) {
@@ -3146,6 +3160,14 @@ async function runAlertTriggerUpdate(
   const refusal =
     eventKind === existing.event_kind ? null : eventKindRefusal(eventKind);
   if (refusal) return writeJson({ error: refusal }, 400);
+  if (body.condition && !isSubnetChangeCondition(validated.value.condition))
+    return writeJson(
+      {
+        error:
+          "This condition would never fire: only subnet_change conditions are watched.",
+      },
+      400,
+    );
   const row = await updateAlertTrigger(sql, id, validated.value, Date.now());
   return writeJson(ownerAlertTriggerView(row));
 }

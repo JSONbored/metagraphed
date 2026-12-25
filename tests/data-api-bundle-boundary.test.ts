@@ -700,11 +700,14 @@ describe("data-api's bundle boundary", () => {
     // The block a balance was read at (#14596): +44 source bytes, the route's
     // description in src/contracts.ts. Its loader and schema are outside this
     // graph. That makes 5,358,552, so the ceiling is 5,358,553.
+    // Refusing an alert that nothing watches (#14590): +687 source bytes, the
+    // two checks and their answers in workers/data-api.ts. No new module. The
+    // ceiling rises by the same 687.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_358_553,
+      firstParty < 5_359_240,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
