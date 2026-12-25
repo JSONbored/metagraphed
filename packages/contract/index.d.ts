@@ -1524,6 +1524,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch several accounts' TAO balances at one block
+         * @description Fetch the TAO balances of up to 25 accounts at one block. `accounts` is a required comma-separated list of 1-25 SS58 addresses; a repeat is answered once. Every balance is read at the same block of the producer's System.Account pass, named by queried_at_block. An account with no entry is a measured zero. Returns 400 on a missing, oversized or invalid list; with no pass every amount is null (200).
+         */
+        get: operations["accountBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/directory": {
         parameters: {
             query?: never;
@@ -7273,6 +7293,36 @@ export interface components {
             total_rao: string;
             /** @description free_tao plus reserved_tao, summed in rao: the figure GET /api/v1/accounts/{ss58}/balance reports as balance_tao. */
             total_tao: number;
+        };
+        /** @description TAO balances for up to 25 Finney accounts, all read at one block of the producer's System.Account pass. Mirrors GET /api/v1/accounts/balances. */
+        AccountBalancesArtifact: {
+            /** @description How many distinct accounts were asked for. */
+            account_count: number;
+            /** @description One entry per distinct account, in the order asked. */
+            balances: {
+                /** @description Free plus reserved, in TAO (rao / 1e9), summed in rao. Zero for an account the pass holds no System.Account entry for. Null when no pass could be read. */
+                balance_tao: number | null;
+                free_tao: number | null;
+                /** @description The amount locks and freezes hold, which overlaps free and reserved rather than adding to them. */
+                frozen_tao: number | null;
+                reserved_tao: number | null;
+                ss58: string;
+            }[];
+            /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
+            field_sources: {
+                [key: string]: {
+                    /** @enum {string} */
+                    kind: "measured" | "reconstructed";
+                    /** @enum {string} */
+                    read_at?: "capture" | "chain_state.block";
+                    storage: string | null;
+                };
+            };
+            /** @description Time of queried_at_block. Null when no pass could be read, never the time of the request. */
+            queried_at: string | null;
+            /** @description Block of the one System.Account pass every balance in this answer was read at. Null when no pass could be read. */
+            queried_at_block: number | null;
+            schema_version: number;
         };
         /** @description One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
         AccountBasketsArtifact: {
@@ -32907,6 +32957,132 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["AccountWeightSettersArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountBalances: {
+        parameters: {
+            query?: {
+                /** @description 1-25 SS58 account addresses, comma-separated. A repeat is answered once. */
+                accounts?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "account_count": 1,
+                     *         "balances": [
+                     *           {
+                     *             "balance_tao": 0.5,
+                     *             "free_tao": 0.5,
+                     *             "frozen_tao": 0.5,
+                     *             "reserved_tao": 0.5,
+                     *             "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *           }
+                     *         ],
+                     *         "field_sources": {
+                     *           "example": {
+                     *             "kind": "measured",
+                     *             "storage": "example"
+                     *           }
+                     *         },
+                     *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "queried_at_block": 5000000,
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountBalancesArtifact"];
                     };
                 };
             };

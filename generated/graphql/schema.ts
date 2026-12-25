@@ -1301,6 +1301,11 @@ type Query {
   account_balance(ss58: String!, network: Network): AccountBalance
 
   """
+  TAO balances for up to 25 Finney accounts, all read at one block of the producer's System.Account pass: queried_at_block names it. Asking account_balance once per account can read two passes. An account with no entry is a measured zero; with no pass every amount is null. Mirrors GET /api/v1/accounts/balances.
+  """
+  account_balances(accounts: [String!]!): AccountBalances!
+
+  """
   Recorded UTC balance changes in TAO and exact rao. Pass next_before as before for earlier observations. A carried value retains its original source_day and block. The table start does not certify continuous coverage. Mirrors GET /api/v1/accounts/{ss58}/balance/history.
   """
   account_balance_history(ss58: String!, before: String, window: String): AccountBalanceHistory!
@@ -16369,6 +16374,50 @@ type AccountBalance {
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
   """
   field_sources: JSON!
+}
+
+"""
+TAO balances for up to 25 Finney accounts, all read at one block of the producer's System.Account pass. Mirrors GET /api/v1/accounts/balances.
+"""
+type AccountBalances {
+  schema_version: Int!
+
+  """How many distinct accounts were asked for."""
+  account_count: Int!
+
+  """
+  Time of queried_at_block. Null when no pass could be read, never the time of the request.
+  """
+  queried_at: String
+
+  """
+  Block of the one System.Account pass every balance in this answer was read at. Null when no pass could be read.
+  """
+  queried_at_block: Int
+
+  """One entry per distinct account, in the order asked."""
+  balances: [AccountBalancesEntry!]!
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+type AccountBalancesEntry {
+  ss58: String!
+
+  """
+  Free plus reserved, in TAO (rao / 1e9), summed in rao. Zero for an account the pass holds no System.Account entry for. Null when no pass could be read.
+  """
+  balance_tao: Float
+  free_tao: Float
+  reserved_tao: Float
+
+  """
+  The amount locks and freezes hold, which overlaps free and reserved rather than adding to them.
+  """
+  frozen_tao: Float
 }
 
 """
