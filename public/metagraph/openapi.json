@@ -18862,6 +18862,8 @@
               }
             },
             "max_validators": 1,
+            "metagraph_block": 5000000,
+            "metagraph_observed_at": "2026-06-01T00:00:00.000Z",
             "min_childkey_take_ratio": 0.9966,
             "model_agreement": {
               "agreement": 0.5,
@@ -81387,6 +81389,32 @@
                 "type": "null"
               }
             ]
+          },
+          "metagraph_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block of the metagraph the floors, the composition and the takes were computed from: the newest among this subnet's neuron rows. Null when no neuron row names its block."
+          },
+          "metagraph_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time of metagraph_block. Null whenever that is."
           },
           "min_childkey_take_ratio": {
             "type": [

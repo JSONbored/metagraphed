@@ -173,7 +173,15 @@ export function createStateNeuronLiveStore(
         )
       ).map((neuron) => ({
         ...(scoped ? {} : { netuid: neuron.netuid }),
-        ...project(neuron, ["uid", "hotkey", ...NEURON_ECONOMICS_FIELDS]),
+        // The block and time the row was read at let the validator economics
+        // routes say which metagraph they were computed from.
+        ...project(neuron, [
+          "uid",
+          "hotkey",
+          ...NEURON_ECONOMICS_FIELDS,
+          "block_number",
+          "captured_at",
+        ]),
       }));
     },
     async directoryRows(validatorsOnly = false) {
