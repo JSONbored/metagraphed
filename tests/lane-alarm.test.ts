@@ -1372,10 +1372,15 @@ describe("the published lane-alarm feed", () => {
 
   test("a completed range repost clears an alarm after the job is switched off", () => {
     const lane = "chain-repost";
-    const detail = "complete -- #9484619..=#9686000 re-posted";
+    const span = "#9484619..=#9686000 re-posted";
     const checkedAt = NOW - 36 * HOUR;
     const flapping = { sampled: 24, faulty: 8, since: checkedAt - 24 * HOUR };
-    for (const rate of [null, flapping]) {
+    for (const [detail, rate] of [
+      [`complete -- ${span}`, null],
+      [`complete -- ${span}`, flapping],
+      [`complete -- all blocks in ${span}`, null],
+      [`complete -- lock event blocks in ${span}`, null],
+    ] as const) {
       const feed = buildLaneAlarmFeed({
         ...base,
         latest: {
