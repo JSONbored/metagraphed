@@ -416,9 +416,8 @@ import {
 } from "../../src/subnet-price-share-composition.ts";
 
 import {
-  buildEmissionChanges,
   emissionFilter,
-  loadEmissionChanges,
+  loadEmissionChangesFeed,
   EMISSION_CHANGE_KINDS,
 } from "../../src/emission-gate-changes.ts";
 import {
@@ -5316,7 +5315,35 @@ const VALIDATOR_ECONOMICS_FIELD_SOURCES = {
     storage: "SubtensorModule.StakeThreshold",
   },
   tao_weight: { kind: "measured", storage: "SubtensorModule.TaoWeight" },
+  metagraph_block: { kind: "measured", storage: "System.Number" },
+  metagraph_observed_at: { kind: "measured", storage: "Timestamp.Now" },
 } as const;
+
+/** The metagraph a subnet's floors, composition and takes were computed from:
+ * the newest block among its neuron rows, and that block's time. Rows that
+ * name no block leave both null, never the time of the request. */
+interface MetagraphObservation {
+  metagraph_block: number | null;
+  metagraph_observed_at: string | null;
+}
+
+function metagraphObservation(
+  rows: Array<Record<string, unknown>>,
+): MetagraphObservation {
+  let block: number | null = null;
+  let time: unknown = null;
+  for (const row of rows) {
+    const read = row.block_number;
+    if (typeof read !== "number" || (block !== null && read <= block)) continue;
+    block = read;
+    time = row.captured_at;
+  }
+  return {
+    metagraph_block: block,
+    metagraph_observed_at:
+      typeof time === "number" ? new Date(time).toISOString() : null,
+  };
+}
 
 function toValidatorNeurons(
   rows: Array<Record<string, unknown>>,
@@ -5450,6 +5477,7 @@ export async function buildSubnetValidatorEconomicsPayload(
     { ...economicsResult, netuid: Number(netuid), maxValidators },
     maxValidators,
     params,
+    metagraphObservation(rows),
   );
 
   return { data, generatedAt };
@@ -5465,10 +5493,12 @@ function validatorEconomicsWire(
     stake_threshold_tao: number | null;
     tao_weight: number | null;
   } | null,
+  observation: MetagraphObservation,
 ): Record<string, unknown> {
   return {
     schema_version: 1,
     netuid: economicsResult.netuid,
+    ...observation,
     permit_floor_units: economicsResult.permitFloorUnits,
     permit_floor_cost_tao: economicsResult.permitFloorCostTao,
     permit_entry_cost_tao: economicsResult.permitEntryCostTao,
@@ -5837,6 +5867,15 @@ export async function buildValidatorEconomicsRankingPayload(
       ...toValidatorNeurons([row])[0],
     })),
   );
+  // Each subnet's rows are read at its own block, so each row of the ranking
+  // names its own.
+  const neuronRowsByNetuid = new Map<number, Array<Record<string, unknown>>>();
+  for (const row of neuronRows as Array<Record<string, unknown>>) {
+    const netuid = Number(row.netuid);
+    const subnetRows = neuronRowsByNetuid.get(netuid);
+    if (subnetRows) subnetRows.push(row);
+    else neuronRowsByNetuid.set(netuid, [row]);
+  }
 
   const rows: ValidatorEconomicsRow[] = [];
   for (const [netuid, neurons] of grouped) {
@@ -5894,7 +5933,12 @@ export async function buildValidatorEconomicsRankingPayload(
       order: ranked.order,
       total: ranked.total,
       rows: ranked.rows.map((row) =>
-        validatorEconomicsWire(row, row.maxValidators, params),
+        validatorEconomicsWire(
+          row,
+          row.maxValidators,
+          params,
+          metagraphObservation(neuronRowsByNetuid.get(row.netuid)!),
+        ),
       ),
       excluded: ranked.excluded,
       stake_threshold_units: params?.stake_threshold_tao ?? null,
@@ -7914,14 +7958,13 @@ export async function handleEmissionChanges(
   const filter = emissionFilter(kindParam, routeText(url, "param"));
   if (filter.error)
     return analyticsQueryError({ parameter: "param", message: filter.error });
-  const rows = await loadEmissionChanges(
+  // These tables gain a row only when a value MOVED, so an empty feed is the
+  // steady state -- never a 404.
+  const data = await loadEmissionChangesFeed(
     readStore(env, EMISSION_CHANGES_TABLES),
     { limit, ...filter },
     env,
   );
-  // These tables gain a row only when a value MOVED, so an empty feed is the
-  // steady state -- never a 404.
-  const data = buildEmissionChanges(rows, { limit, ...filter });
   return envelopeResponse(
     request,
     { data, meta: { contract_version: contractVersion(env) } },

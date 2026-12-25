@@ -402,6 +402,7 @@ describe("emission changes from the state schema", () => {
     };
     const store = createStateEmissionChangesStore({ query: run(db) }, chain);
     assert.equal(await store.rows(10, undefined), null);
+    assert.equal(await store.observed?.(), null);
     const params = (block: number, bar: string) => ({
       family: "chain-params",
       ...read(block),
@@ -454,6 +455,11 @@ describe("emission changes from the state schema", () => {
     await write(params(200, String(1n << 64n)));
     await values(200, 190, true);
     await values(300, 290, false);
+    // Each family's last whole pass: its block and that block's time.
+    assert.deepEqual(await store.observed?.(), {
+      params: { block: 200, ms: T0 + 200 * 12_000 },
+      subnets: { block: 300, ms: recent + 300 * 12_000 },
+    });
     const captured = await store.rows(10, undefined);
     const latest = await store.rows(1, "param");
     assert.deepEqual(

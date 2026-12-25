@@ -480,6 +480,8 @@ describe("after the producer's passes", () => {
         dividends: 0,
         active: 1,
         take: 6554 / 65535,
+        block_number: 500,
+        captured_at: P5,
       },
       {
         uid: 1,
@@ -489,6 +491,8 @@ describe("after the producer's passes", () => {
         dividends: 0,
         active: 1,
         take: null,
+        block_number: 500,
+        captured_at: P5,
       },
     ]);
     assert.deepEqual(await s.live.economicsRows(-1), []);
