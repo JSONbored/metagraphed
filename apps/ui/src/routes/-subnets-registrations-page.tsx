@@ -30,8 +30,10 @@ import {
   medianTenure,
   newestObservedAt,
   priceTrend,
+  settingRules,
   shortTenureCount,
   tenureDays,
+  type RuleRow,
 } from "@/components/metagraphed/subnet-metagraph/registration-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import {
@@ -41,13 +43,12 @@ import {
   subnetHyperparametersQuery,
   subnetRegistrationsQuery,
 } from "@/lib/metagraphed/queries";
-import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatTao } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import type {
   AccountEvent,
   SubnetBurnHistoryPoint,
   SubnetDeregistrationEvent,
-  SubnetSettings,
 } from "@/lib/metagraphed/types";
 import type { TrailingWindow } from "@/lib/metagraphed/url-state";
 import { Route } from "./subnets.$netuid_.registrations";
@@ -60,13 +61,6 @@ const SECTIONS = [
   { id: "participation", name: "Participation" },
   { id: "timeline", name: "Timeline" },
 ] as const;
-
-interface RuleRow {
-  key: string;
-  label: string;
-  value: string;
-  definition: string;
-}
 
 const RULE_COLUMNS: DataTableColumn<RuleRow>[] = [
   { key: "label", label: "Rule", kind: "text", lead: true, value: (row) => row.label },
@@ -242,32 +236,6 @@ export function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
       )}
     </div>
   );
-}
-
-/** The registration and displacement rules held beside the hyperparameters. */
-export function settingRules(settings: SubnetSettings | null): RuleRow[] {
-  if (!settings) return [];
-  const locked = settings.collateral_lock_share_ratio;
-  return [
-    {
-      key: "owner_immune_uid_limit",
-      label: "Protected owner UIDs",
-      value: formatNumber(settings.owner_immune_uid_limit),
-      definition: "At most this many of the owner's UIDs can never be displaced.",
-    },
-    {
-      key: "min_non_immune_uids",
-      label: "UIDs kept displaceable",
-      value: formatNumber(settings.min_non_immune_uids),
-      definition: "At least this many UIDs stay open to displacement, whatever immunity others hold.",
-    },
-    {
-      key: "collateral_lock_share_ratio",
-      label: "Cost locked as collateral",
-      value: locked === null ? "—" : locked === 0 ? "none" : formatPct(locked),
-      definition: "The share of the registration cost locked for the miner instead of burned.",
-    },
-  ];
 }
 
 export function SubnetRegistrationsPage() {

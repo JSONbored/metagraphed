@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
+import type { SubnetDeregistrationEvent, SubnetSettings } from "@/lib/metagraphed/types";
 import {
   costCursor,
   costThrough,
   medianTenure,
   newestObservedAt,
   priceTrend,
+  settingRules,
   shortTenureCount,
   tenureDays,
 } from "./registration-logic";
@@ -107,5 +108,29 @@ describe("newestObservedAt", () => {
     expect(
       newestObservedAt([{ observed_at: "zzz" }, { observed_at: "2026-12-01T00:00:00.000Z" }]),
     ).toBe("2026-12-01T00:00:00.000Z");
+  });
+});
+
+describe("Rules from the stored settings", () => {
+  const settings = {
+    owner_immune_uid_limit: 1,
+    min_non_immune_uids: 10,
+    collateral_lock_share_ratio: 0,
+  } as SubnetSettings;
+  const shown = (value: SubnetSettings | null) =>
+    settingRules(value).map((row) => [row.key, row.value]);
+
+  it("shows each rule, and no collateral as none rather than zero", () => {
+    expect(shown(settings)).toEqual([
+      ["owner_immune_uid_limit", "1"],
+      ["min_non_immune_uids", "10"],
+      ["collateral_lock_share_ratio", "none"],
+    ]);
+    expect(shown({ ...settings, collateral_lock_share_ratio: 0.5 })[2]![1]).toBe("50.0%");
+    expect(shown({ ...settings, collateral_lock_share_ratio: null })[2]![1]).toBe("—");
+  });
+
+  it("adds no row when the settings could not be read", () => {
+    expect(shown(null)).toEqual([]);
   });
 });

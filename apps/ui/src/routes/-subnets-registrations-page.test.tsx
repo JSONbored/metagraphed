@@ -8,8 +8,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { normalizeSubnetBurnHistory, subnetBurnHistoryQuery } from "@/lib/metagraphed/queries";
-import type { SubnetSettings } from "@/lib/metagraphed/types";
-import { PriceRecords, settingRules } from "./-subnets-registrations-page";
+import { PriceRecords } from "./-subnets-registrations-page";
 
 vi.mock("./subnets.$netuid_.registrations", () => ({
   Route: {
@@ -44,30 +43,6 @@ async function render(series: "metagraph" | "timed", response: unknown) {
 }
 
 const sample = { observed_at: "2026-08-29T23:59:59.117Z", burn_tao: 0 };
-
-describe("Rules from the stored settings", () => {
-  const settings = {
-    owner_immune_uid_limit: 1,
-    min_non_immune_uids: 10,
-    collateral_lock_share_ratio: 0,
-  } as SubnetSettings;
-  const shown = (value: SubnetSettings | null) =>
-    settingRules(value).map((row) => [row.key, row.value]);
-
-  it("shows each rule, and no collateral as none rather than zero", () => {
-    expect(shown(settings)).toEqual([
-      ["owner_immune_uid_limit", "1"],
-      ["min_non_immune_uids", "10"],
-      ["collateral_lock_share_ratio", "none"],
-    ]);
-    expect(shown({ ...settings, collateral_lock_share_ratio: 0.5 })[2]![1]).toBe("50.0%");
-    expect(shown({ ...settings, collateral_lock_share_ratio: null })[2]![1]).toBe("—");
-  });
-
-  it("adds no row when the settings could not be read", () => {
-    expect(shown(null)).toEqual([]);
-  });
-});
 
 describe("Registration prices", () => {
   it("shows a measured zero and links each finalized block on a historical page", async () => {
