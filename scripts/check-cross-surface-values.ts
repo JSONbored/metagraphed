@@ -224,12 +224,13 @@ const CAPTURE_FIELDS: Record<string, string[]> = {
   ],
 };
 
-const ROLLING_CAPTURE: Record<string, string> = {
+const ROLLING_CAPTURE: Record<string, string | string[]> = {
   get_chain_concentration: "captured_at",
   get_chain_idle_stake: "captured_at",
   get_chain_performance: "captured_at",
   get_chain_subnet_changes: "captured_at",
   get_chain_yield: "captured_at",
+  get_emission_changes: ["params_observed_at", "subnets_observed_at"],
   get_subnet_ownership_history: "observed_through",
   get_subnet_stake_transfers: "observed_at",
 };
@@ -857,10 +858,15 @@ export async function run(
 
     // A snapshot can change between the three serial requests. Repeat this
     // comparison once after a witnessed change and use a shared capture only.
-    const rollingCapture = ROLLING_CAPTURE[tool];
-    if (rollingCapture && rest && mcp && graphql) {
-      const stamps = [rest, mcp, graphql].map((row) => row[rollingCapture]);
-      if (stamps.every(isCaptureStamp) && new Set(stamps).size > 1) {
+    const rollingCapture = [ROLLING_CAPTURE[tool] ?? []].flat();
+    // Every stamp a read carries, as one value: all of them must be shared.
+    const captureOf = (row: Row) =>
+      rollingCapture.every((field) => isCaptureStamp(row[field]))
+        ? rollingCapture.map((field) => row[field]).join(" ")
+        : null;
+    if (rollingCapture.length && rest && mcp && graphql) {
+      const stamps = [rest, mcp, graphql].map(captureOf);
+      if (!stamps.includes(null) && new Set(stamps).size > 1) {
         process.stderr.write(
           `  Rechecking ${tool} across captures ${stamps.join(", ")}\n`,
         );
@@ -872,14 +878,14 @@ export async function run(
         await sleep(CALL_SPACING_MS);
         const freshGraphql = await graphqlField(plan);
         await sleep(CALL_SPACING_MS);
-        const stamp = freshRest?.[rollingCapture];
+        const stamp = freshRest ? captureOf(freshRest) : null;
         if (
           freshRest &&
           freshMcp &&
           freshGraphql &&
-          isCaptureStamp(stamp) &&
-          freshMcp[rollingCapture] === stamp &&
-          freshGraphql[rollingCapture] === stamp
+          stamp !== null &&
+          captureOf(freshMcp) === stamp &&
+          captureOf(freshGraphql) === stamp
         ) {
           rest = freshRest;
           mcp = freshMcp;

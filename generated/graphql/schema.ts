@@ -8103,6 +8103,22 @@ type EmissionGateChanges {
   schema_version: Int!
   kind: String
   limit: Int
+
+  """
+  Block of the last whole pass over the chain's parameters, which the param entries are read from. A change after it is not in the feed yet. Null when the changes come from the sampled history or could not be read.
+  """
+  params_observed_block: Int
+
+  """Time of params_observed_block."""
+  params_observed_at: String
+
+  """
+  Block of the last whole pass over the subnets' values, which the subnet entries are read from. Null as params_observed_block is. Flow entries are sampled and carry only their own observed_at.
+  """
+  subnets_observed_block: Int
+
+  """Time of subnets_observed_block."""
+  subnets_observed_at: String
   change_count: Int!
 
   """How many returned entries are first observations rather than changes."""

@@ -703,11 +703,17 @@ describe("data-api's bundle boundary", () => {
     // Refusing an alert that nothing watches (#14590): +687 source bytes, the
     // two checks and their answers in workers/data-api.ts. No new module. The
     // ceiling rises by the same 687.
+    // How far the emission changes feed has observed (#14602): +936 source
+    // bytes. The four fields' schema and descriptions in
+    // schemas-src/routes/emission-gate-changes.ts, the one loader the three
+    // surfaces share in src/emission-gate-changes.ts, and the marks read in
+    // src/db/state-census-reads.ts. No new module. That makes 5,360,175, so
+    // the ceiling is 5,360,176.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_359_240,
+      firstParty < 5_360_176,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

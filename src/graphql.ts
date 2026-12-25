@@ -558,9 +558,8 @@ import {
   loadEvmTransactionFeed,
 } from "./evm-transactions.ts";
 import {
-  buildEmissionChanges,
   emissionFilter,
-  loadEmissionChanges,
+  loadEmissionChangesFeed,
   EMISSION_CHANGES_LIMIT_DEFAULT,
   EMISSION_CHANGES_LIMIT_MAX,
 } from "./emission-gate-changes.ts";
@@ -3463,12 +3462,11 @@ const rootValue = {
       throw new GraphQLError(filter.error, {
         extensions: { code: "BAD_USER_INPUT" },
       });
-    const rows = await loadEmissionChanges(
+    return loadEmissionChangesFeed(
       readStore(context.env, EMISSION_CHANGES_TABLES),
       { limit: safeLimit, ...filter },
       context.env,
     );
-    return buildEmissionChanges(rows, { limit: safeLimit, ...filter });
   },
 
   async chain_holders(

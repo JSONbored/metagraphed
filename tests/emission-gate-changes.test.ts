@@ -29,6 +29,7 @@ import {
   buildEmissionChanges,
   emissionChangesSql,
   loadEmissionChanges,
+  loadEmissionChangesFeed,
 } from "../src/emission-gate-changes.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
@@ -302,6 +303,96 @@ describe("the feed is unioned, not merged per table", () => {
     const only = emissionChangesSql(10, "param");
     assert.match(only, /emission_gate_param_history/);
     assert.doesNotMatch(only, /subnet_emission_enabled_history/);
+  });
+});
+
+describe("the feed says how far the state has observed", () => {
+  const observed = {
+    params: { block: 9_000_100, ms: T },
+    subnets: { block: 9_000_125, ms: T + 300_000 },
+  };
+  const stateWith = (store: Record<string, unknown>) => ({
+    EMISSION_CHANGES_STATE_STORE: store,
+  });
+  const marks = (card: Row) => [
+    card.params_observed_block,
+    card.params_observed_at,
+    card.subnets_observed_block,
+    card.subnets_observed_at,
+  ];
+
+  test("both families' marks stand beside the changes, read first", async () => {
+    const calls: string[] = [];
+    const card = await loadEmissionChangesFeed(
+      null,
+      { limit: 5, kind: "subnet" },
+      stateWith({
+        observed: async () => {
+          calls.push("observed");
+          return observed;
+        },
+        rows: async () => {
+          calls.push("rows");
+          return [];
+        },
+      }),
+    );
+    // A pass landing between the two reads then leaves the changes covering
+    // more than the marks claim, never less.
+    assert.deepEqual(calls, ["observed", "rows"]);
+    assert.deepEqual(marks(card), [
+      9_000_100,
+      new Date(T).toISOString(),
+      9_000_125,
+      new Date(T + 300_000).toISOString(),
+    ]);
+    // Nothing moved through those blocks: a measurement, not a missing read.
+    assert.equal(card.change_count, 0);
+    assert.equal(card.limit, 5);
+    assert.equal(card.kind, "subnet");
+    EmissionGateChangesArtifactSchema.parse(card);
+  });
+
+  test("a store with no marks, or none yet, claims none", async () => {
+    const none = [null, null, null, null];
+    const rows = async () => [];
+    for (const env of [
+      stateWith({ rows }),
+      stateWith({ rows, observed: async () => null }),
+      stateWith({
+        rows,
+        observed: async () => {
+          throw new Error("down");
+        },
+      }),
+      {},
+    ]) {
+      const card = await loadEmissionChangesFeed(
+        { query: async () => [] } as never,
+        {},
+        env,
+      );
+      assert.deepEqual(marks(card), none);
+      assert.equal(card.limit, null);
+      EmissionGateChangesArtifactSchema.parse(card);
+    }
+  });
+
+  test("a failed read of the changes claims no mark", async () => {
+    // An empty feed beside a mark says nothing moved. A read that failed
+    // cannot say that.
+    const card = await loadEmissionChangesFeed(
+      null,
+      {},
+      stateWith({
+        observed: async () => observed,
+        rows: async () => {
+          throw new Error("down");
+        },
+      }),
+    );
+    assert.deepEqual(marks(card), [null, null, null, null]);
+    assert.equal(card.change_count, 0);
   });
 });
 
