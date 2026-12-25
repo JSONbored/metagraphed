@@ -24,6 +24,10 @@ interface Query {
  * lock outlives its registration. */
 export const SUBNET_COLLATERAL_ROW_CAP = 1024;
 
+/** The most locks one read visits, far past any subnet's: a lock costs a
+ * registration. A subnet over it is refused, never counted short. */
+export const SUBNET_COLLATERAL_SCAN_CAP = 50_000;
+
 const READ_SQL =
   "SELECT i.block_number::text AS block, e.* " +
   "FROM storage_items i JOIN observations o ON o.family = 'storage_values' " +
@@ -33,7 +37,8 @@ const READ_SQL =
   "v.value->>'earned' AS earned, v.value->'drain_ratio'->>'bits' AS drain_ratio, " +
   "count(*) OVER ()::text AS entry_count, " +
   "(sum((v.value->>'locked')::numeric) OVER ())::text AS total_locked " +
-  "FROM storage_values v WHERE v.item = i.id AND v.valid_to IS NULL AND v.netuid = ? " +
+  "FROM (SELECT s.key, s.accounts, s.value FROM storage_values s " +
+  "WHERE s.item = i.id AND s.valid_to IS NULL AND s.netuid = ? LIMIT ?) v " +
   "ORDER BY (v.value->>'locked')::numeric DESC, v.key " +
   `LIMIT ${SUBNET_COLLATERAL_ROW_CAP}) e ON true ` +
   "WHERE i.pallet = 'SubtensorModule' AND i.item = 'MinerCollateral'";
@@ -58,14 +63,17 @@ const account = (hex: string | null): string => {
 
 export function createStateSubnetCollateralStore(
   state: Query,
+  scanCap = SUBNET_COLLATERAL_SCAN_CAP,
 ): SubnetCollateralStore {
   return Object.freeze({
     async read(netuid: number) {
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid native subnet collateral identity");
-      const rows = await state.query<LockRow>(READ_SQL, [netuid]);
+      const rows = await state.query<LockRow>(READ_SQL, [netuid, scanCap + 1]);
       const first = rows[0];
       if (!first) return null;
+      if (Number(first.entry_count) > scanCap)
+        throw new TypeError("Subnet collateral is past its read bound");
       // A lateral join with nothing to join is one row of nulls.
       const held = first.entry_count === null ? [] : rows;
       return {

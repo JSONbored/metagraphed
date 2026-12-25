@@ -105,11 +105,12 @@ describe("buildSubnetCollateral", () => {
 
 describe("the state reader", () => {
   const pg = new PGlite();
-  const store = createStateSubnetCollateralStore({
+  const query = {
     query: async <T>(text: string, values: unknown[] = []) =>
       (await pg.query(toPositionalPlaceholders(text), values as never[]))
         .rows as T[],
-  });
+  };
+  const store = createStateSubnetCollateralStore(query);
   let next = 0;
   const lock = (
     netuid: number,
@@ -184,6 +185,11 @@ describe("the state reader", () => {
     assert.deepEqual({ ...read, entries: read!.entries.slice(0, 1) }, READ);
     assert.equal(read!.entries[1]!.locked, "500000000");
     assert.ok(SUBNET_COLLATERAL_ROW_CAP > 256);
+    // A subnet at the scan's bound is read whole; one past it is refused.
+    const bounded = (cap: number) =>
+      createStateSubnetCollateralStore(query, cap).read(7);
+    assert.equal((await bounded(2))!.entry_count, 2);
+    await assert.rejects(bounded(1), /past its read bound/);
   });
 
   test("a value or a key that does not decode fails the read", async () => {
