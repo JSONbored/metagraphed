@@ -120,6 +120,8 @@ describe("csv", () => {
     expect(csvField("plain")).toBe("plain");
     expect(csvField('say "hi", ok')).toBe('"say ""hi"", ok"');
     expect(csvField(null)).toBe("");
+    expect(csvField("—")).toBe("");
+    expect(csvField("a — b")).toBe("a — b");
   });
 
   it("exports the visible columns of the sorted rows", () => {

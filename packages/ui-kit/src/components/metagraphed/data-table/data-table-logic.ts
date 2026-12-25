@@ -136,9 +136,10 @@ export function truncateIdentifier(value: string, head = 6, tail = 6): string {
   return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
-/** RFC 4180 field: quoted only when it has to be, quotes doubled. */
+/** RFC 4180 field: quoted only when it has to be, quotes doubled. The "—" a
+ * table shows for a missing value is an empty field: it is not data. */
 export function csvField(value: CellValue): string {
-  if (value === null || value === undefined) return "";
+  if (value === null || value === undefined || value === "—") return "";
   const text = String(value);
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }

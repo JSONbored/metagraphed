@@ -63,6 +63,8 @@ describe("account performance", () => {
       "Subnet 7",
     ])
       expect(html).toContain(text);
+    // Six TAO figures in one row are too narrow to show in full.
+    expect(html).toMatch(/<dl class="mg-facts" data-variant="grid" data-count="6">/);
   });
 
   it("gives the reason when nothing could be measured", async () => {
