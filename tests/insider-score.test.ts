@@ -1,16 +1,15 @@
-// The insider score: method insider-v2's weights and anchors, the scoring of
-// measured and missing signals, its decline, and the REST handler, router
-// and MCP mirror.
+// The insider score: reading the deployment's method, the scoring of measured
+// and missing signals under one, its decline, and the REST handler, router
+// and MCP mirror. The method here is made up (tests/helpers).
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { afterEach, describe, test, vi } from "vitest";
+import { z } from "zod";
 import {
   buildSubnetInsiderScore,
   INSIDER_SCORE_CANNOT_SEE,
-  INSIDER_SCORE_FACTORS,
-  INSIDER_SCORE_METHOD,
-  INSIDER_SCORE_MIN_COVERAGE,
   INSIDER_YOUNG_DAYS,
   insiderFactorPoints,
+  insiderScoreMethod,
   scoreInsiderSignals,
 } from "../src/insider-score.ts";
 import type { InsiderSignal } from "../src/insider-signals.ts";
@@ -29,6 +28,10 @@ import { handleSubnetInsiderScore } from "../workers/request-handlers/entities.t
 import { handleRequest } from "../workers/api.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
+import {
+  TEST_INSIDER_METHOD,
+  TEST_INSIDER_METHOD_ENV,
+} from "./helpers/insider-score-method.ts";
 import type { Row } from "./row-type.ts";
 
 const GROUPS: Record<string, InsiderSignal["group"]> = {
@@ -55,50 +58,58 @@ const sig = (id: string, value: number | null): InsiderSignal => ({
   detail: null,
 });
 
-// Every scored factor measured: each value's points, times its weight, sum
-// to 50 of 100.
-const MEASURED: Record<string, number> = {
-  C1: 0.5, // 0.5 x 11
-  C2: 0.8, // 1 x 9
-  C3: 0.2, // 0 x 7
-  D1: 0.35, // 0.5 x 11
-  D2: 0.1, // 0 x 6
-  D3: 5, // 1 x 5
-  D4: 0.5, // 0.5 x 8
-  D6: 0.475, // 0.45 x 10
-  E1: 0.3, // 0.5 x 15
-  E2: 1, // 0.5 x 6
-  G2: 0.18, // 0 x 2
-  G3: 0.4, // 1 x 2
-  G4: 3, // 1 x 4
-  O1: 0, // 0 x 4
-};
+// Every scored factor measured: 32 + 8 + 5 + 5 of 100.
+const MEASURED: Record<string, number> = { C1: 0.8, D4: 0.2, D6: 0.5, E1: 0.3 };
 const signals = (overrides: Record<string, number | null> = {}) => [
   ...Object.entries({ ...MEASURED, ...overrides }).map(([id, value]) =>
     sig(id, value),
   ),
-  // Shown only: never a factor, whatever its value.
+  // In no factor of the method, whatever its value.
   sig("D5", 1),
   sig("E3", 1_000_000),
-  sig("E5", 9),
 ];
+const score = (
+  overrides: Record<string, number | null> = {},
+  age: number | null = 400,
+) => scoreInsiderSignals(signals(overrides), age, TEST_INSIDER_METHOD);
 
-describe("method insider-v2", () => {
-  test("the weights sum to 100: control 27, self-dealing 40, exit 21, levers 8, ownership 4", () => {
-    const byGroup = new Map<string, number>();
-    for (const [id, factor] of Object.entries(INSIDER_SCORE_FACTORS))
-      byGroup.set(id[0]!, (byGroup.get(id[0]!) ?? 0) + factor.weight);
-    assert.deepEqual(Object.fromEntries(byGroup), {
-      C: 27,
-      D: 40,
-      E: 21,
-      G: 8,
-      O: 4,
-    });
-    assert.equal(INSIDER_SCORE_METHOD, "insider-v2");
+describe("the deployment's method", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test("is read from its setting, once per value", () => {
+    const method = insiderScoreMethod(TEST_INSIDER_METHOD_ENV);
+    assert.deepEqual(method, TEST_INSIDER_METHOD);
+    assert.equal(insiderScoreMethod({ ...TEST_INSIDER_METHOD_ENV }), method);
+    assert.equal(insiderScoreMethod({}), null);
   });
 
-  test("a value scores linearly between its anchors, clamped to [0, 1]", () => {
+  test("a malformed one is none, reported once without its content", () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { factors, ...rest } = TEST_INSIDER_METHOD;
+    const malformed = [
+      "not json",
+      JSON.stringify({ ...rest }),
+      JSON.stringify({ ...rest, factors: {} }),
+      JSON.stringify({ ...TEST_INSIDER_METHOD, extra: 1 }),
+      JSON.stringify({
+        ...rest,
+        factors: { ...factors, C1: { weight: 40, low: 1, high: 1 } },
+      }),
+    ];
+    for (const text of malformed) {
+      const env = { INSIDER_SCORE_METHOD_PARAMETERS: text };
+      assert.equal(insiderScoreMethod(env), null, text);
+      assert.equal(insiderScoreMethod(env), null, text);
+    }
+    assert.equal(report.mock.calls.length, malformed.length);
+    for (const [message] of report.mock.calls)
+      assert.equal(
+        message,
+        "INSIDER_SCORE_METHOD_PARAMETERS is malformed; insider scores are withheld.",
+      );
+  });
+
+  test("a value scores linearly between its cut-offs, clamped to [0, 1]", () => {
     const factor = { weight: 1, low: 0.25, high: 0.75 };
     assert.equal(insiderFactorPoints(0.1, factor), 0);
     assert.equal(insiderFactorPoints(0.25, factor), 0);
@@ -110,70 +121,64 @@ describe("method insider-v2", () => {
 
 describe("scoreInsiderSignals", () => {
   test("every factor measured: the weight-averaged points times 100", () => {
-    const scored = scoreInsiderSignals(signals(), 400);
+    const scored = score();
     assert.equal(scored.score, 50);
     assert.equal(scored.band, "elevated");
-    assert.equal(scored.coverage, 1);
     assert.equal(scored.withheld_reason, null);
     assert.equal(scored.young, false);
+    // A factor states what was measured, and nothing of the method.
+    assert.deepEqual(
+      scored.factors.find((f) => f.id === "E1"),
+      { id: "E1", group: "exit", label: "E1", value: 0.3, detail: null },
+    );
     assert.deepEqual(
       scored.factors.map((f) => f.id),
-      Object.keys(INSIDER_SCORE_FACTORS),
+      Object.keys(TEST_INSIDER_METHOD.factors),
     );
-    const e1 = scored.factors.find((f) => f.id === "E1")!;
-    assert.deepEqual(
-      [e1.value, e1.weight, e1.low, e1.high],
-      [0.3, 15, 0.1, 0.5],
-    );
-    assert.ok(Math.abs(e1.points! - 0.5) < 1e-9);
   });
 
-  test("an unmeasured factor scores nothing and the rest rescale", () => {
-    const scored = scoreInsiderSignals(signals({ C2: null }), 400);
-    // (50 - 9) / 91
-    assert.equal(scored.score, 45.1);
-    assert.equal(scored.band, "moderate");
-    assert.equal(scored.coverage, 0.91);
-    assert.equal(scored.factors.find((f) => f.id === "C2")!.points, null);
+  test("an unmeasured factor is left out and the rest rescale", () => {
+    // (50 - 8) / 60
+    const scored = score({ D4: null });
+    assert.equal(scored.score, 70);
+    assert.equal(scored.factors.find((f) => f.id === "D4")!.value, null);
   });
 
-  test("below the coverage floor the score is withheld with its reason", () => {
-    const missing = Object.fromEntries(
-      ["E1", "E2", "G2", "G3", "G4", "O1"].map((id) => [id, null]),
-    );
-    const scored = scoreInsiderSignals(signals(missing), 400);
-    assert.ok(scored.coverage < INSIDER_SCORE_MIN_COVERAGE);
+  test("with too little measured the score is withheld, without saying how much", () => {
+    const reason = "Too few of the signals the score rests on are measured.";
+    for (const scored of [
+      score({ C1: null, D6: null, E1: null }),
+      scoreInsiderSignals([], 400, { ...TEST_INSIDER_METHOD, min_coverage: 0 }),
+    ]) {
+      assert.equal(scored.score, null);
+      assert.equal(scored.band, null);
+      assert.equal(scored.withheld_reason, reason);
+    }
+  });
+
+  test("without a method the score is withheld and the measured notices stay", () => {
+    const scored = scoreInsiderSignals(signals({ D4: 1 }), 400, null);
     assert.equal(scored.score, null);
-    assert.equal(scored.band, null);
-    assert.match(scored.withheld_reason!, /67% of the method's weight/);
+    assert.equal(
+      scored.withheld_reason,
+      "This deployment holds no scoring method.",
+    );
+    assert.deepEqual(scored.factors, []);
+    assert.equal(scored.notices.length, 1);
   });
 
-  test("a young subnet's control factors weigh half", () => {
-    const scored = scoreInsiderSignals(signals(), INSIDER_YOUNG_DAYS - 30);
+  test("a young subnet's control factors weigh less", () => {
+    const scored = score({}, INSIDER_YOUNG_DAYS - 30);
     assert.equal(scored.young, true);
-    assert.deepEqual(
-      scored.factors.filter((f) => f.group === "control").map((f) => f.weight),
-      [5.5, 4.5, 3.5],
-    );
-    // (2.75 + 4.5 + 0 + 35.5) / 86.5
-    assert.equal(scored.score, 49.4);
+    // (8 + 8 + 5 + 5) / 70
+    assert.equal(scored.score, 37.1);
     // An unknown age is not young.
-    assert.equal(scoreInsiderSignals(signals(), null).young, false);
+    assert.equal(score({}, null).young, false);
   });
 
   test("the bands split at 25, 50 and 75", () => {
     const at = (points: number) =>
-      scoreInsiderSignals(
-        signals(
-          Object.fromEntries(
-            Object.entries(INSIDER_SCORE_FACTORS).map(([id, f]) => [
-              id,
-              f.low + points * (f.high - f.low),
-            ]),
-          ),
-        ),
-        400,
-      );
+      score({ C1: points, D4: points, D6: points, E1: points * 0.6 });
     assert.equal(at(0).band, "low");
     assert.equal(at(0.249).band, "low");
     assert.equal(at(0.25).band, "moderate");
@@ -185,7 +190,7 @@ describe("scoreInsiderSignals", () => {
 
 // A minimal subnet for the surfaces: the owner holds the one permitted
 // validator; one outside miner earns all the paid incentive; nothing else
-// is observed, so most of the method's weight is unmeasured.
+// is observed, so too little of the method is measured.
 const hex = (byte: string) => byte.repeat(32);
 const ss58 = (key: string) =>
   encodeAccountId32(Uint8Array.from(Buffer.from(key, "hex"))) as string;
@@ -268,6 +273,7 @@ const LEVERS: InsiderLeversRead = {
   owner_events: null,
 };
 const stores = () => ({
+  ...TEST_INSIDER_METHOD_ENV,
   INSIDER_SIGNALS_STORE: {
     inputs: async () => READ,
     levers: async () => LEVERS,
@@ -277,12 +283,11 @@ const stores = () => ({
 
 describe("buildSubnetInsiderScore", () => {
   test("no read is the decline: no score, no factors, the reason and the method stated", () => {
-    const data = buildSubnetInsiderScore(null, 7);
+    const data = buildSubnetInsiderScore(null, 7, TEST_INSIDER_METHOD);
     assert.equal(data.netuid, 7);
-    assert.equal(data.method, "insider-v2");
+    assert.equal(data.method, "insider-test");
     assert.equal(data.score, null);
     assert.equal(data.band, null);
-    assert.equal(data.coverage, null);
     assert.ok(data.withheld_reason);
     assert.deepEqual(data.factors, []);
     assert.deepEqual(data.notices, []);
@@ -294,15 +299,42 @@ describe("buildSubnetInsiderScore", () => {
     const data = buildSubnetInsiderScore(
       { links: LINKS, inputs: READ, levers: LEVERS },
       7,
+      TEST_INSIDER_METHOD,
     );
-    // C1, C3, D1 and G3 measured: 31 of 100.
-    assert.equal(data.coverage, 0.31);
+    // Only C1 is measured: 40 of 100.
     assert.equal(data.score, null);
-    assert.match(data.withheld_reason as string, /31%/);
-    assert.equal((data.factors as Row[]).length, 14);
+    assert.match(data.withheld_reason as string, /^Too few/);
+    assert.deepEqual(
+      (data.factors as Row[]).map((f) => [f.id, f.value]),
+      [
+        ["C1", 1],
+        ["D4", null],
+        ["D6", null],
+        ["E1", null],
+      ],
+    );
     assert.equal(data.observed_block, 9_000_000);
     assert.equal(data.young, false);
     SubnetInsiderScoreArtifactSchema.parse(data);
+  });
+
+  test("a deployment with no method names none and says why", () => {
+    const data = buildSubnetInsiderScore(
+      { links: LINKS, inputs: READ, levers: LEVERS },
+      7,
+      null,
+    );
+    assert.equal(data.method, null);
+    assert.equal(data.score, null);
+    assert.match(data.withheld_reason as string, /no scoring method/);
+    SubnetInsiderScoreArtifactSchema.parse(data);
+  });
+
+  test("no answer carries the method's figures", () => {
+    const schema = JSON.stringify(
+      z.toJSONSchema(SubnetInsiderScoreArtifactSchema),
+    );
+    assert.doesNotMatch(schema, /"(weight|low|high|points|coverage)":/);
   });
 });
 
@@ -335,7 +367,8 @@ describe("the REST handler and router", () => {
     );
     assert.equal(res.status, 200);
     const data = ((await res.json()) as Row).data as Row;
-    assert.equal((data.factors as Row[]).length, 14);
+    assert.equal(data.method, "insider-test");
+    assert.equal((data.factors as Row[]).length, 4);
   });
 
   test("a spent data budget is a 429 before any read", async () => {
@@ -411,7 +444,7 @@ describe("the MCP mirror", () => {
     );
     const body = (await res.json()) as Row;
     const data = (body.result as Row).structuredContent as Row;
-    assert.equal(data.method, "insider-v2");
-    assert.equal(data.coverage, 0.31);
+    assert.equal(data.method, "insider-test");
+    assert.equal((data.factors as Row[]).length, 4);
   });
 });

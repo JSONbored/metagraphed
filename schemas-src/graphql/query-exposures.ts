@@ -1341,7 +1341,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "subnet-insider-score",
     returns: "SubnetInsiderScore!",
     description:
-      "A subnet's insider score with each factor's value, anchors and points. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score.",
+      "A subnet's insider score with each factor's measured value. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score.",
   },
   {
     field: "subnet_insider_score_history",

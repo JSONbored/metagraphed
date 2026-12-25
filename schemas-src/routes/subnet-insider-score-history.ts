@@ -3,14 +3,13 @@
 // buildInsiderScoreHistory().
 //
 // Each day stores the measured signal values, never a score; the score is
-// replayed from them under the current method on every read, and the values
-// ride on each point so a caller can weight them differently.
+// replayed from them under the current method on every read.
 import { z } from "zod";
 import { ObservedHistoryWindowFields } from "../shared.ts";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
 import {
-  INSIDER_SCORE_METHOD,
   InsiderScoreBandSchema,
+  InsiderScoreMethodNameSchema,
   InsiderScoreNoticesSchema,
 } from "./subnet-insider-score.ts";
 
@@ -30,27 +29,19 @@ export const InsiderScoreHistoryPointSchema = z
     subnet_age_days: z.int().min(0).nullable(),
     young: z
       .boolean()
-      .describe("True under 60 days, when the control factors weigh half."),
+      .describe(
+        "True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.",
+      ),
     score: z
       .number()
       .min(0)
       .max(100)
       .nullable()
       .describe(
-        "The day's signals scored under the current method; null when under 70% of its weight was measured.",
+        "The day's signals scored under the current method; null when withheld, as when too few were measured.",
       ),
     band: InsiderScoreBandSchema,
-    coverage: z
-      .number()
-      .min(0)
-      .max(1)
-      .describe("The share of the method's weight measured that day."),
     notices: InsiderScoreNoticesSchema,
-    values: z
-      .record(z.string(), z.number().nullable())
-      .describe(
-        "Each signal's measured value that day by id, null when unmeasured.",
-      ),
   })
   .strict();
 
@@ -58,7 +49,7 @@ export const SubnetInsiderScoreHistoryArtifactSchema = z
   .object({
     schema_version: z.int(),
     netuid: z.int().min(0).max(65535),
-    method: z.literal(INSIDER_SCORE_METHOD),
+    method: InsiderScoreMethodNameSchema,
     window: z.string().nullable(),
     point_count: z
       .int()

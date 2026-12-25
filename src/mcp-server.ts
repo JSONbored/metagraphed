@@ -1833,6 +1833,7 @@ import {
 } from "./chain-core-transfer-days.ts";
 import {
   buildSubnetInsiderScore,
+  insiderScoreMethod,
   loadSubnetInsiderScore,
 } from "./insider-score.ts";
 import {
@@ -11193,17 +11194,15 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_subnet_insider_score",
     title: "Get a subnet's insider score",
     description:
-      "Fetch a subnet's insider score under method insider-v2: " +
-      "the measured insider signals (get_subnet_insider_signals) weighted " +
-      "into 0 to 100 -- control 27, self-dealing 40, exit 21, levers 8, " +
-      "ownership 4 -- each signal scoring 0 to 1 between two published " +
-      "anchors, with a band (low, moderate, elevated, high). An unmeasured " +
-      "signal scores nothing and the weights rescale; below 70% of the " +
-      "weight measured the score is NULL with its reason. Every factor's " +
-      "value, weight, anchors and points are listed. Read `notices` with " +
+      "Fetch a subnet's insider score: the measured insider signals " +
+      "(get_subnet_insider_signals) weighted into 0 to 100, with a band " +
+      "(low, moderate, elevated, high). `method` names the weighting, which " +
+      "is a judgement and is not published; each factor's measured value is " +
+      "listed. An unmeasured signal is left out, and when too few are " +
+      "measured the score is NULL with its reason. Read `notices` with " +
       "the band: it states when one miner account or one group sharing a " +
-      "first funder holds 90% or more of the miner incentive. The weights " +
-      "are a judgement and the score measures holdings, not intent. Mirrors GET " +
+      "first funder holds 90% or more of the miner incentive. The score " +
+      "measures holdings, not intent. Mirrors GET " +
       "/api/v1/subnets/{netuid}/insider-score.",
     inputSchema: inputJsonSchema(GetSubnetInsiderScoreInputSchema),
     async handler(
@@ -11214,6 +11213,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       return buildSubnetInsiderScore(
         await loadSubnetInsiderScore(ctx.env, netuid),
         netuid,
+        insiderScoreMethod(ctx.env),
       );
     },
   },
@@ -11221,11 +11221,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_subnet_insider_score_history",
     title: "Get a subnet's insider score by day",
     description:
-      "Fetch a subnet's insider score by UTC day under method insider-v2. " +
+      "Fetch a subnet's insider score by UTC day. " +
       "A daily lane stores each subnet's measured insider signal values, " +
       "never a score; each day is scored on read under the current method, " +
-      "so a reweighting reaches the whole series. Each point carries the " +
-      "score, band, measured weight, and every signal's value by id. " +
+      "so a revised method reaches the whole series. Each point carries the " +
+      "score, its band and its notices. " +
       "distinct_observations counts the distinct observed blocks: read it, " +
       "not point_count, before claiming the score moved. window is 30d, " +
       "90d (default), 180d or 365d. An empty series is a measurement. " +
@@ -11239,24 +11239,25 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const window =
         optionalEnum(args, "window", [...INSIDER_SCORE_HISTORY_WINDOWS]) ??
         DEFAULT_INSIDER_SCORE_HISTORY_WINDOW;
+      const method = insiderScoreMethod(ctx.env);
       const rows = await loadInsiderScoreHistory(
         readStore(ctx.env, SUBNET_INSIDER_DAILY_TABLES),
         netuid,
         { window },
       );
       return rows === null
-        ? declineInsiderScoreHistory(netuid, { window })
-        : buildInsiderScoreHistory(rows, netuid, { window });
+        ? declineInsiderScoreHistory(netuid, method, { window })
+        : buildInsiderScoreHistory(rows, netuid, method, { window });
     },
   },
   {
     name: "get_chain_insider_scores",
     title: "List every subnet's insider score",
     description:
-      "List every subnet's insider score under method insider-v2 on the " +
+      "List every subnet's insider score on the " +
       "newest UTC day the insider daily lane wrote, the highest first. rank " +
-      "counts the scored subnets; a withheld score (under 70% of the " +
-      "method's weight measured) has rank null and sorts last. The score " +
+      "counts the scored subnets; a withheld score (too few signals " +
+      "measured) has rank null and sorts last. The score " +
       "measures what the owner-linked set or one group of accounts holds, " +
       "not intent, and each row's `notices` belong with its band. Mainnet " +
       "only. Mirrors GET /api/v1/chain/insider-scores.",
@@ -11269,6 +11270,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         await loadInsiderScoresLatest(
           readStore(ctx.env, SUBNET_INSIDER_DAILY_TABLES),
         ),
+        insiderScoreMethod(ctx.env),
       );
     },
   },

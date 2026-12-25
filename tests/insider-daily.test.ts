@@ -32,6 +32,7 @@ import type {
   InsiderLeversRead,
   InsiderSignalsRead,
 } from "../src/insider-signals-store.ts";
+import { insiderSignals } from "../src/insider-signals.ts";
 import type { OwnerLinksRead } from "../src/owner-links-store.ts";
 import { SubnetInsiderScoreHistoryArtifactSchema } from "../schemas-src/routes/subnet-insider-score-history.ts";
 import { ChainInsiderScoresArtifactSchema } from "../schemas-src/routes/chain-insider-scores.ts";
@@ -40,6 +41,10 @@ import { handleRequest, handleScheduled } from "../workers/api.ts";
 import { CHAIN_CONCENTRATION_ROLLUP_CRON } from "../workers/config.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
+import {
+  TEST_INSIDER_METHOD,
+  TEST_INSIDER_METHOD_ENV,
+} from "./helpers/insider-score-method.ts";
 import type { Row } from "./row-type.ts";
 
 const MIGRATION = readFileSync(
@@ -142,23 +147,11 @@ const GROUP: Record<string, string> = {
   G: "levers",
   O: "ownership",
 };
-// Every scored factor measured, summing to 50 of 100 (tests/insider-score.test.ts).
-const MEASURED: Record<string, number> = {
-  C1: 0.5,
-  C2: 0.8,
-  C3: 0.2,
-  D1: 0.35,
-  D2: 0.1,
-  D3: 5,
-  D4: 0.5,
-  D6: 0.475,
-  E1: 0.3,
-  E2: 1,
-  G2: 0.18,
-  G3: 0.4,
-  G4: 3,
-  O1: 0,
-};
+// Every factor of the test method measured, summing to 50 of 100
+// (tests/insider-score.test.ts).
+const MEASURED: Record<string, number> = { C1: 0.8, D4: 0.2, D6: 0.5, E1: 0.3 };
+/** A method that needs no more than what READS measures. */
+const ONLY_CONTROL = { ...TEST_INSIDER_METHOD, min_coverage: 0.4 };
 const stored = (values: Record<string, number | null>) =>
   JSON.stringify(
     Object.entries(values).map(([id, value]) => ({
@@ -199,6 +192,7 @@ const readStoreEnv = () => {
   const query = async <T>(text: string, values: unknown[] = []) =>
     (await db.query<T>(toPositionalPlaceholders(text), values)).rows;
   return {
+    ...TEST_INSIDER_METHOD_ENV,
     NATIVE_READ_STORE: {
       tables: [...SUBNET_INSIDER_DAILY_TABLES],
       store: {
@@ -325,10 +319,15 @@ describe("the lane", () => {
       await db.query<Row>("SELECT * FROM subnet_insider_daily WHERE netuid = 1")
     ).rows;
     assert.equal(Number(row!.subnet_age_days), 138);
-    const point = buildInsiderScoreHistory([row!], 1).points[0]!;
-    assert.equal(point.coverage, 0.31);
-    assert.equal(point.score, null);
-    assert.equal(point.values.C1, 1);
+    const live = scoreInsiderSignals(
+      insiderSignals(LINKS, READ, LEVERS),
+      138,
+      ONLY_CONTROL,
+    );
+    const point = buildInsiderScoreHistory([row!], 1, ONLY_CONTROL).points[0]!;
+    assert.equal(live.score, 100);
+    assert.equal(point.score, live.score);
+    assert.equal(point.band, live.band);
   });
 
   test("a short pass keeps what it read and says the day is short", async () => {
@@ -659,10 +658,11 @@ describe("the lane", () => {
 });
 
 describe("the score replayed from stored values", () => {
-  test("a day scores as the method scores its values, and the values ride along", () => {
+  test("a day scores as the method scores its values", () => {
     const data = buildInsiderScoreHistory(
       [dayRow(7, "2025-12-01", 8_990_000), dayRow(7, DAY, 9_000_000)],
       7,
+      TEST_INSIDER_METHOD,
       { window: "30d" },
     );
     const expected = scoreInsiderSignals(
@@ -672,11 +672,11 @@ describe("the score replayed from stored values", () => {
         value,
       })),
       400,
+      TEST_INSIDER_METHOD,
     );
     assert.equal(expected.score, 50);
     assert.equal(data.points[1]!.score, 50);
     assert.equal(data.points[1]!.band, "elevated");
-    assert.equal(data.points[1]!.values.D3, 5);
     assert.equal(data.point_count, 2);
     assert.equal(data.distinct_observations, 2);
     assert.equal(data.oldest_day, "2025-12-01");
@@ -689,15 +689,23 @@ describe("the score replayed from stored values", () => {
     const data = buildInsiderScoreHistory(
       [dayRow(7, "2025-12-01", 9_000_000), dayRow(7, DAY, 9_000_000)],
       7,
+      TEST_INSIDER_METHOD,
     );
     assert.equal(data.points[1]!.repeats_previous_observation, true);
     assert.equal(data.distinct_observations, 1);
   });
 
-  test("a young subnet's control weighs half on replay too", () => {
-    const old = buildInsiderScoreHistory([dayRow(7, DAY, 1)], 7).points[0]!;
-    const young = buildInsiderScoreHistory([dayRow(7, DAY, 1, MEASURED, 10)], 7)
-      .points[0]!;
+  test("a young subnet's control weighs less on replay too", () => {
+    const old = buildInsiderScoreHistory(
+      [dayRow(7, DAY, 1)],
+      7,
+      TEST_INSIDER_METHOD,
+    ).points[0]!;
+    const young = buildInsiderScoreHistory(
+      [dayRow(7, DAY, 1, MEASURED, 10)],
+      7,
+      TEST_INSIDER_METHOD,
+    ).points[0]!;
     assert.equal(old.young, false);
     assert.equal(young.young, true);
     assert.notEqual(young.score, old.score);
@@ -711,44 +719,53 @@ describe("the score replayed from stored values", () => {
           ...dayRow(7, "2025-12-03", 2),
           signals: [
             { id: "C1", group: "control", value: 0.5 },
-            { id: "C2", group: "bogus", value: 1 },
+            { id: "D4", group: "bogus", value: 1 },
           ],
         },
       ],
       7,
+      ONLY_CONTROL,
     );
-    assert.deepEqual(data.points[0]!.values, {});
     assert.equal(data.points[0]!.score, null);
-    assert.deepEqual(data.points[1]!.values, { C1: 0.5 });
+    // C1 alone: the malformed D4 neither scores nor makes a notice.
+    assert.equal(data.points[1]!.score, 50);
+    assert.deepEqual(data.points[1]!.notices, []);
   });
 
   test("the decline says the read was not made", () => {
-    const data = declineInsiderScoreHistory(7, { window: "90d" });
+    const data = declineInsiderScoreHistory(7, TEST_INSIDER_METHOD, {
+      window: "90d",
+    });
     assert.deepEqual(data.degraded, { reason: "unavailable" });
+    assert.equal(data.method, "insider-test");
     assert.equal(data.point_count, null);
     assert.equal(data.captured_from, null);
     assert.equal(data.window_truncated, null);
     SubnetInsiderScoreHistoryArtifactSchema.parse(data);
   });
 
-  test("a day stored before v2 keeps its measured score and says how much was measured", () => {
+  test("a day stored before a signal existed still scores, and states its concentration", () => {
     const earlier = Object.fromEntries(
-      Object.entries(MEASURED).filter(([id]) => id !== "D6" && id !== "G4"),
+      Object.entries(MEASURED).filter(([id]) => id !== "D6"),
     );
     const data = buildInsiderScoreHistory(
       [dayRow(114, DAY, 1, { ...earlier, G1: 0, D4: 1 })],
       114,
+      TEST_INSIDER_METHOD,
     );
     const [point] = data.points;
-    assert.ok(Math.abs(point!.coverage - 0.86) < 1e-9);
-    // Its concentration is stated on replay, and in the ranking.
+    // (32 + 40 + 5) / 90
+    assert.equal(point!.score, 85.6);
     assert.deepEqual(point!.notices, [
       "One miner account, or accounts sharing one first funder, hold 100% of the miner incentive (D4).",
     ]);
-    const ranked = buildChainInsiderScores([
-      dayRow(114, DAY, 1, { ...earlier, D4: 1 }),
-      dayRow(3, DAY, 1, { ...earlier, D4: 0.33 }),
-    ]);
+    const ranked = buildChainInsiderScores(
+      [
+        dayRow(114, DAY, 1, { ...earlier, D4: 1 }),
+        dayRow(3, DAY, 1, { ...earlier, D4: 0.33 }),
+      ],
+      TEST_INSIDER_METHOD,
+    );
     assert.deepEqual(
       ranked.subnets.map((s) => [s.netuid, s.notices.length]),
       [
@@ -759,12 +776,28 @@ describe("the score replayed from stored values", () => {
     ChainInsiderScoresArtifactSchema.parse(ranked);
   });
 
+  test("without a method every day and subnet is withheld and none is named", () => {
+    const history = buildInsiderScoreHistory([dayRow(7, DAY, 1)], 7, null);
+    assert.equal(history.method, null);
+    assert.equal(history.points[0]!.score, null);
+    SubnetInsiderScoreHistoryArtifactSchema.parse(history);
+    assert.equal(declineInsiderScoreHistory(7, null).method, null);
+    const chain = buildChainInsiderScores([dayRow(7, DAY, 1)], null);
+    assert.equal(chain.method, null);
+    assert.equal(chain.scored_count, 0);
+    assert.equal(chain.subnets[0]!.rank, null);
+    ChainInsiderScoresArtifactSchema.parse(chain);
+  });
+
   test("the chain ranking puts the highest first and the withheld last", () => {
-    const data = buildChainInsiderScores([
-      dayRow(3, DAY, 1, { C1: 0.5 }),
-      dayRow(5, DAY, 1, { ...MEASURED, E1: 0.5, E2: 2 }),
-      dayRow(9, DAY, 1),
-    ]);
+    const data = buildChainInsiderScores(
+      [
+        dayRow(3, DAY, 1, { C1: 0.5 }),
+        dayRow(5, DAY, 1, { ...MEASURED, E1: 0.6 }),
+        dayRow(9, DAY, 1),
+      ],
+      TEST_INSIDER_METHOD,
+    );
     assert.deepEqual(
       data.subnets.map((s) => [s.netuid, s.rank]),
       [
@@ -778,7 +811,7 @@ describe("the score replayed from stored values", () => {
     assert.equal(data.day, DAY);
     assert.equal(data.degraded, undefined);
     ChainInsiderScoresArtifactSchema.parse(data);
-    const declined = buildChainInsiderScores(null);
+    const declined = buildChainInsiderScores(null, TEST_INSIDER_METHOD);
     assert.deepEqual(declined.degraded, { reason: "unavailable" });
     assert.equal(declined.subnet_count, null);
     ChainInsiderScoresArtifactSchema.parse(declined);
@@ -985,6 +1018,6 @@ describe("the routes and MCP tools", () => {
       })
     ).structuredContent as Row;
     assert.equal(history.window, "365d");
-    assert.equal(history.method, "insider-v2");
+    assert.equal(history.method, "insider-test");
   });
 });

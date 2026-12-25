@@ -27,6 +27,7 @@ import {
 import type { OwnerLinksRead } from "../src/owner-links-store.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
+import { TEST_INSIDER_METHOD } from "./helpers/insider-score-method.ts";
 import type { Row } from "./row-type.ts";
 
 const key = (n: number) =>
@@ -236,6 +237,7 @@ describe("subnet 114's entry", () => {
     const data = buildSubnetInsiderScore(
       { links, inputs: SN114, levers: SN114_LEVERS },
       114,
+      TEST_INSIDER_METHOD,
     );
     SubnetInsiderScoreArtifactSchema.parse(data);
     const notices = data.notices as string[];
@@ -245,8 +247,8 @@ describe("subnet 114's entry", () => {
     const factors = new Map(
       (data.factors as Row[]).map((factor) => [factor.id, factor]),
     );
-    assert.equal(factors.get("D4")!.points, 1);
-    assert.equal(factors.get("D6")!.points, 1);
+    assert.equal(factors.get("D4")!.value, 1);
+    assert.equal(factors.get("D6")!.value, 1);
     // Both eased changes the burst followed, in chain order.
     assert.match(
       String(factors.get("D6")!.detail),
@@ -287,7 +289,11 @@ describe("subnets that share a step and not the whole", () => {
     assert.deepEqual(d6.figures, [
       { key: "eased_entry_changes", value: 1, unit: "count" },
     ]);
-    const data = buildSubnetInsiderScore({ links, inputs, levers: lever }, 3);
+    const data = buildSubnetInsiderScore(
+      { links, inputs, levers: lever },
+      3,
+      TEST_INSIDER_METHOD,
+    );
     assert.deepEqual(data.notices, []);
   });
 
@@ -306,9 +312,11 @@ describe("subnets that share a step and not the whole", () => {
     const data = buildSubnetInsiderScore(
       { links, inputs, levers: SN114_LEVERS },
       9,
+      TEST_INSIDER_METHOD,
     );
     const factor = (data.factors as Row[]).find((f) => f.id === "D6")!;
-    assert.equal(factor.points, 0);
+    assert.equal(factor.value, d6.value);
+    assert.deepEqual(data.notices, []);
   });
 
   test("a raised price, a burst before the change or a day after it is no prepared entry", () => {
@@ -404,6 +412,7 @@ describe("subnets that share a step and not the whole", () => {
     const data = buildSubnetInsiderScore(
       { links, inputs, levers: levers([]) },
       5,
+      TEST_INSIDER_METHOD,
     );
     assert.ok(!(data.factors as Row[]).some((factor) => factor.id === "D5"));
     assert.deepEqual(data.notices, []);
