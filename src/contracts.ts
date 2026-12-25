@@ -1457,6 +1457,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-weight-commits",
+    "/metagraph/subnets/{netuid}/weight-commits.json",
+    "The weight commits the chain still holds for one subnet, on every mechanism: who committed, whether by hash or by timelock, the block and epoch of the commit and the drand round a timelocked one opens at, newest first, with the count of all of them. The weights themselves are hidden until they are revealed. Served live from stored chain state at /api/v1/subnets/{netuid}/weight-commits (no static file). A subnet with none is a measured zero; every measure is null when it was not read.",
+    "SubnetWeightCommitsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-limit-orders",
     "/metagraph/subnets/{netuid}/limit-orders.json",
     "One subnet's LimitOrders order book (#13165, runtime v490) — each captured order's H256 key, owner, OrderType variant, amount (u64 atomic units as a decimal string), raw price (canonical decimal text — the engine's decode owns the scaling) and state with its capture stamp, newest capture first and store-capped — served live from the limit-orders store at /api/v1/subnets/{netuid}/limit-orders (no static file). Empty with a null order_count until the engine's order-book capture lands: an empty book is not a measured order-less subnet, so a zero count is never published.",
@@ -3753,6 +3760,17 @@ export const API_ROUTES = [
     "/api/v1/subnets/{netuid}/collateral",
     "/metagraph/subnets/{netuid}/collateral.json",
     "Fetch the registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the alpha it releases per alpha earned. The 1,024 largest locks, with the count and total of all of them and the block they were read at. A lock outlives deregistration, so a listed hotkey need not hold a UID. A subnet with none is a measured zero; every measure is null when it was not read.",
+    "short",
+    ["subnets"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
+    "subnet-weight-commits",
+    "GET",
+    "/api/v1/subnets/{netuid}/weight-commits",
+    "/metagraph/subnets/{netuid}/weight-commits.json",
+    "Fetch the weight commits the chain still holds for one subnet, on every mechanism: who committed, whether by hash or by timelock, the block and epoch of the commit and the drand round a timelocked one opens at. The 1,024 newest, with the count of all of them and the block they were read at. The weights themselves are hidden until they are revealed, and a hash commit whose reveal window has passed can remain. A subnet with none is a measured zero; every measure is null when it was not read.",
     "short",
     ["subnets"],
     [],
@@ -6835,6 +6853,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/subnets/{netuid}/alpha-assets",
   // state.storage_values carries no network dimension.
   "/api/v1/subnets/{netuid}/collateral",
+  // state.weight_commits carries no network dimension.
+  "/api/v1/subnets/{netuid}/weight-commits",
   // #13165: the LimitOrders relation events have no network column either.
   "/api/v1/subnets/{netuid}/limit-orders",
   // #9607: the cross-subnet twin, reading the same two mainnet-only tables.
@@ -7764,6 +7784,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-swap": "Fetch one subnet's balancer Swap state",
   "subnet-alpha-assets": "Fetch one subnet's alpha-asset accounting",
   "subnet-collateral": "Fetch the collateral miners hold on one subnet",
+  "subnet-weight-commits":
+    "Fetch the weight commits the chain holds for one subnet",
   "subnet-limit-orders": "Fetch one subnet's limit-order book",
   "subnet-emission-split":
     "Fetch one subnet's emission split and lifecycle state",

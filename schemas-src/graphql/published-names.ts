@@ -674,6 +674,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetAlphaAssetsState: "SubnetAlphaAssetsState",
   SubnetCollateralArtifact: "SubnetCollateral",
   MinerCollateral: "MinerCollateral",
+  SubnetWeightCommitsArtifact: "SubnetWeightCommits",
+  WeightCommit: "WeightCommit",
   SubnetLimitOrdersArtifact: "SubnetLimitOrders",
   SubnetLimitOrder: "SubnetLimitOrder",
   AccountLocksArtifact: "AccountLocks",

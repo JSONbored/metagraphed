@@ -269,6 +269,7 @@ import {
   loadSubnetAlphaAssets,
 } from "../../src/subnet-alpha-assets.ts";
 import { loadSubnetCollateral } from "../../src/subnet-collateral.ts";
+import { loadSubnetWeightCommits } from "../../src/subnet-weight-commits.ts";
 import { loadSubnetLimitOrderBook } from "../../src/subnet-limit-orders.ts";
 import {
   buildTaoUsdOracle,
@@ -4587,6 +4588,31 @@ export async function handleSubnetCollateral(
       meta: await metagraphMeta(
         env,
         `/metagraph/subnets/${netuid}/collateral.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return data.observed_block === null
+    ? markDataApiTierFallbackResponse(response)
+    : response;
+}
+
+// GET /api/v1/subnets/{netuid}/weight-commits: the weight commits the chain holds.
+// A decline is marked as a tier fallback; a measured nothing is not.
+export async function handleSubnetWeightCommits(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const data = await loadSubnetWeightCommits(env, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/weight-commits.json`,
         null,
       ),
     },

@@ -229,6 +229,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["get_subnet_validator_economics_history", "validators"],
   ["get_subnet_volume", "economics"],
   ["get_subnet_wallets", "subnets"],
+  ["get_subnet_weight_commits", "subnets"],
   ["get_subnet_weight_delegates", "subnets"],
   ["get_subnet_weight_matrix", "subnets"],
   ["get_subnet_weight_setters", "subnets"],

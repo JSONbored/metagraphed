@@ -5,6 +5,7 @@ import {
   chainEconomicsQuery,
   subnetPoolQuery,
   subnetCollateralQuery,
+  subnetWeightCommitsQuery,
   subnetWeightDelegatesQuery,
   subnetWeightSimilarityQuery,
 } from "./queries";
@@ -123,6 +124,26 @@ describe("subnetCollateralQuery", () => {
       observed_block: null,
       entry_count: null,
       total_locked_alpha: null,
+    });
+  });
+});
+
+describe("subnetWeightCommitsQuery", () => {
+  it("keeps a reading whole, and a decline a decline", async () => {
+    const reading = {
+      schema_version: 1,
+      netuid: 3,
+      observed_block: 12,
+      commit_count: 0,
+      commits: [],
+    };
+    resolveWith("/api/v1/subnets/3/weight-commits", reading);
+    expect((await run(subnetWeightCommitsQuery(3))).data).toEqual(reading);
+    resolveWith("/api/v1/subnets/3/weight-commits", "nope");
+    expect((await run(subnetWeightCommitsQuery(3))).data).toEqual({
+      ...reading,
+      observed_block: null,
+      commit_count: null,
     });
   });
 });

@@ -392,6 +392,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_collateral: {
     operation: "subnet-collateral",
   },
+  get_subnet_weight_commits: {
+    operation: "subnet-weight-commits",
+  },
   get_subnet_limit_orders: {
     operation: "subnet-limit-orders",
   },

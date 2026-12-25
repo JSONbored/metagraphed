@@ -272,6 +272,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^subnets\/(?:\d+|\{netuid\})\/alpha-assets\.json$/,
   // One subnet's miner collateral, computed live from stored chain state.
   /^subnets\/(?:\d+|\{netuid\})\/collateral\.json$/,
+  // One subnet's weight commits, computed live from stored chain state.
+  /^subnets\/(?:\d+|\{netuid\})\/weight-commits\.json$/,
   // #13165: one subnet's LimitOrders order book, computed live from the
   // limit-orders store, same reasoning.
   /^subnets\/(?:\d+|\{netuid\})\/limit-orders\.json$/,

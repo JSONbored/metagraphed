@@ -460,6 +460,8 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   "/api/v1/subnets/{netuid}/alpha-assets",
   // Per-netuid collateral: the row bound lives in the store.
   "/api/v1/subnets/{netuid}/collateral",
+  // Per-netuid weight commits: the row bound lives in the store.
+  "/api/v1/subnets/{netuid}/weight-commits",
   // #13165: per-netuid LimitOrders book -- the row bound lives in the store
   // (SUBNET_LIMIT_ORDERS_ROW_CAP), not in a query parameter a caller could
   // widen.

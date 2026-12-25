@@ -23,6 +23,7 @@ import type {
   SubnetPoolSample,
   SubnetRegistration,
   SubnetCollateral,
+  SubnetWeightCommits,
   SubnetWeightDelegates,
   SubnetWeightSimilarity,
   SwapQuote,
@@ -721,6 +722,16 @@ export function collateralNote(data: SubnetCollateral | null | undefined): strin
   return `${formatAmount(data.total_locked_alpha, "α")} locked in all · block ${formatNumber(
     data.observed_block,
   )} · a lock outlives deregistration · chain-direct`;
+}
+
+/** What the chain holds of the subnet's committed weights, in a line. */
+export function weightCommitsNote(data: SubnetWeightCommits | null | undefined): string {
+  if (!data || data.observed_block === null || data.commit_count === null)
+    return "Weight commits could not be read · chain-direct";
+  const count = data.commit_count;
+  return `${formatNumber(count)} ${count === 1 ? "commit" : "commits"} held · block ${formatNumber(
+    data.observed_block,
+  )} · chain-direct`;
 }
 
 export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefined): string {

@@ -29,6 +29,7 @@ import type {
   SubnetHeldBasket,
   SubnetServices,
   SubnetCollateral,
+  SubnetWeightCommits,
   SubnetWeightDelegates,
   SubnetWeightSimilarity,
   WeightDelegate,
@@ -696,6 +697,32 @@ export const subnetCollateralQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetCollateral>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** The weight commits the chain holds (`/subnets/{netuid}/weight-commits`), a
+ * declined read keeping its null count. */
+export const subnetWeightCommitsQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-weight-commits", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/weight-commits`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          schema_version: 1,
+          netuid,
+          observed_block: nonNegativeInteger(d.observed_block),
+          commit_count: nonNegativeInteger(d.commit_count),
+          commits: Array.isArray(d.commits) ? d.commits : [],
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetWeightCommits>;
     },
     staleTime: STALE_MED,
   });
