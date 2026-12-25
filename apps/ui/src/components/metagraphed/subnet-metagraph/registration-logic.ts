@@ -1,5 +1,9 @@
-import { formatDecimal } from "@/lib/metagraphed/format";
-import type { SubnetBurnHistory, SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
+import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
+import type {
+  SubnetBurnHistory,
+  SubnetDeregistrationEvent,
+  SubnetSettings,
+} from "@/lib/metagraphed/types";
 
 /** Do not draw a line through a reused ID or an unknown registration. */
 export function priceTrend(history: SubnetBurnHistory | undefined) {
@@ -64,4 +68,39 @@ export function newestObservedAt(
       newest = { at: point.observed_at, ms };
   }
   return newest?.at ?? null;
+}
+
+/** One rule of the registrations page. */
+export interface RuleRow {
+  key: string;
+  label: string;
+  value: string;
+  definition: string;
+}
+
+/** The registration and displacement rules held beside the hyperparameters. */
+export function settingRules(settings: SubnetSettings | null): RuleRow[] {
+  if (!settings) return [];
+  const locked = settings.collateral_lock_share_ratio;
+  return [
+    {
+      key: "owner_immune_uid_limit",
+      label: "Protected owner UIDs",
+      value: formatNumber(settings.owner_immune_uid_limit),
+      definition: "At most this many of the owner's UIDs can never be displaced.",
+    },
+    {
+      key: "min_non_immune_uids",
+      label: "UIDs kept displaceable",
+      value: formatNumber(settings.min_non_immune_uids),
+      definition:
+        "At least this many UIDs stay open to displacement, whatever immunity others hold.",
+    },
+    {
+      key: "collateral_lock_share_ratio",
+      label: "Cost locked as collateral",
+      value: locked === null ? "—" : locked === 0 ? "none" : formatPct(locked),
+      definition: "The share of the registration cost locked for the miner instead of burned.",
+    },
+  ];
 }

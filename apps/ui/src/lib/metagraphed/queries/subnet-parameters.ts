@@ -188,6 +188,7 @@ export const subnetHyperparametersQuery = (netuid: number) =>
           captured_at: firstString(d.captured_at) ?? null,
           block_number: firstFiniteNumber(d.block_number) ?? null,
           hyperparameters: normalizeSubnetHyperparameters(d.hyperparameters),
+          settings: isRecord(d.settings) ? d.settings : null,
         } as SubnetHyperparametersDetail,
         meta: res.meta,
         url: res.url,

@@ -715,11 +715,15 @@ describe("data-api's bundle boundary", () => {
     // src/account-balance.ts, the store's one statement in
     // src/db/state-balance-days.ts and the cap in src/route-limits.ts. No new
     // module in this graph. That makes 5,362,523, so the ceiling is 5,362,524.
+    // The stored subnet settings and the network limits (#14612), over the
+    // insider score text that left (#14610): +144 source bytes, all of it the
+    // two summaries in src/contracts.ts. No new module in this graph. That
+    // makes 5,362,667, so the ceiling is 5,362,668.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_362_524,
+      firstParty < 5_362_668,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

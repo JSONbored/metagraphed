@@ -297,6 +297,7 @@ import {
   loadAttributionCandidates,
 } from "../../src/attribution-candidates-review.ts";
 import { buildSubnetHyperparams } from "../../src/subnet-hyperparams.ts";
+import { loadSubnetSettings } from "../../src/chain-settings.ts";
 import { buildSubnetHyperparamsHistory } from "../../src/subnet-hyperparams-history.ts";
 import {
   buildSubnetLifecycle,
@@ -1309,10 +1310,11 @@ export async function handleSubnetHyperparams(
       "METAGRAPH_SUBNET_HYPERPARAMS_SOURCE",
     )) as ReturnType<typeof buildSubnetHyperparams> | null) ??
     buildSubnetHyperparams(null, netuid);
-  (data as Record<string, unknown>).subnet_status = await loadSubnetStatus(
-    env,
-    netuid,
-  );
+  const [status, settings] = await Promise.all([
+    loadSubnetStatus(env, netuid),
+    loadSubnetSettings(env, netuid),
+  ]);
+  Object.assign(data, { subnet_status: status, settings });
   return envelopeResponse(
     request,
     {

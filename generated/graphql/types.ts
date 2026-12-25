@@ -6143,6 +6143,57 @@ export type NetworkCapability = {
   unserved_families: Array<NetworkRouteFamily>;
 };
 
+/** Network-wide waits and bounds, read from stored state. Mainnet only. */
+export type NetworkLimits = {
+  __typename?: 'NetworkLimits';
+  /** Blocks at the end of each tempo in which a subnet's settings cannot be changed. */
+  admin_freeze_window_blocks?: Maybe<Scalars['Int']['output']>;
+  /** Blocks between changes of a child key's take. */
+  childkey_take_rate_limit_blocks?: Maybe<Scalars['Int']['output']>;
+  /** Blocks between announcing a coldkey swap and being able to perform it. */
+  coldkey_swap_delay_blocks?: Maybe<Scalars['Int']['output']>;
+  /** The runtime version those defaults were declared by. */
+  defaults_spec_version: Scalars['Int']['output'];
+  /** Blocks between increases of a validator's take. */
+  delegate_take_rate_limit_blocks?: Maybe<Scalars['Int']['output']>;
+  /** The highest child-key take allowed. */
+  max_childkey_take_ratio?: Maybe<Scalars['Float']['output']>;
+  /** The highest take a validator can set. */
+  max_delegate_take_ratio?: Maybe<Scalars['Float']['output']>;
+  /** The most subnet epochs one block runs. */
+  max_epochs_per_block?: Maybe<Scalars['Int']['output']>;
+  /** The lowest activity cutoff a subnet can set. */
+  min_activity_cutoff_blocks?: Maybe<Scalars['Int']['output']>;
+  /** The lowest child-key take allowed. */
+  min_childkey_take_ratio?: Maybe<Scalars['Float']['output']>;
+  /** The lowest take a validator can set. */
+  min_delegate_take_ratio?: Maybe<Scalars['Float']['output']>;
+  /** The least TAO registering a subnet costs. */
+  min_subnet_lock_tao?: Maybe<Scalars['Float']['output']>;
+  /** The block the values were read at. */
+  observed_block: Scalars['Int']['output'];
+  /** Tempos a subnet's owner waits between changes of one hyperparameter. */
+  owner_hyperparameter_rate_limit_tempos?: Maybe<Scalars['Int']['output']>;
+  /** Blocks root stake must be held before it can leave root; 0 is no wait. */
+  root_unstake_wait_blocks?: Maybe<Scalars['Int']['output']>;
+  /** The settings above that the chain holds no value for: each shows the default its runtime declares. */
+  runtime_defaults: Array<Scalars['String']['output']>;
+  /** Blocks between scheduling a subnet's dissolution and its execution. */
+  subnet_dissolve_delay_blocks?: Maybe<Scalars['Int']['output']>;
+  /** Blocks after registration in which a subnet cannot be pruned. */
+  subnet_immunity_blocks?: Maybe<Scalars['Int']['output']>;
+  /** The most subnets the network holds. */
+  subnet_limit?: Maybe<Scalars['Int']['output']>;
+  /** Blocks between subnet registrations, network-wide. */
+  subnet_registration_rate_limit_blocks?: Maybe<Scalars['Int']['output']>;
+  /** Blocks after registration before a subnet can be started. */
+  subnet_start_delay_blocks?: Maybe<Scalars['Int']['output']>;
+  /** Blocks a key waits between rate-limited key changes, such as a hotkey swap. */
+  tx_rate_limit_blocks?: Maybe<Scalars['Int']['output']>;
+  /** Tempos between changes of a subnet's weights version. */
+  weights_version_rate_limit_tempos?: Maybe<Scalars['Int']['output']>;
+};
+
 /** Live global Subtensor protocol/governance parameters, read live from chain via RPC. Each field is independently null on its own RPC failure (schema-stable). Mirrors GET /api/v1/network/parameters's data envelope. */
 export type NetworkParameters = {
   __typename?: 'NetworkParameters';
@@ -6154,6 +6205,8 @@ export type NetworkParameters = {
   emission_gate_exponent_effective?: Maybe<Scalars['Float']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
+  /** Network-wide waits and bounds from stored state, with the block they were read at; null on another network or when they could not be read. */
+  limits?: Maybe<NetworkLimits>;
   pending_childkey_cooldown_blocks?: Maybe<Scalars['Int']['output']>;
   queried_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
@@ -11714,7 +11767,7 @@ export type SubnetHoldersConcentration = {
   top20_share?: Maybe<Scalars['Float']['output']>;
 };
 
-/** Per-subnet neuron-registration activity over a window (#5720). Zeroed card (0 counts) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/registrations. */
+/** One subnet's current hyperparameters and further settings. hyperparameters is null when the subnet has never been captured. Mirrors GET /api/v1/subnets/{netuid}/hyperparameters. */
 export type SubnetHyperparameters = {
   __typename?: 'SubnetHyperparameters';
   block_number?: Maybe<Scalars['Int']['output']>;
@@ -11722,6 +11775,8 @@ export type SubnetHyperparameters = {
   hyperparameters?: Maybe<Hyperparameters>;
   netuid: Scalars['Int']['output'];
   schema_version: Scalars['Int']['output'];
+  /** Settings the subnet holds beyond its hyperparameter block; null when they could not be read. */
+  settings?: Maybe<SubnetSettings>;
   subnet_status?: Maybe<Scalars['String']['output']>;
 };
 
@@ -12947,6 +13002,37 @@ export type SubnetServing = {
   observed_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   window?: Maybe<Scalars['String']['output']>;
+};
+
+/** Settings the subnet holds beyond its hyperparameter block, read from its stored record. */
+export type SubnetSettings = {
+  __typename?: 'SubnetSettings';
+  /** Alpha of locked collateral released for each alpha of emission the hotkey earns. */
+  collateral_drain_ratio?: Maybe<Scalars['Float']['output']>;
+  /** The share of a registration's price locked as the miner's collateral rather than burned; 0 is no collateral. */
+  collateral_lock_share_ratio?: Maybe<Scalars['Float']['output']>;
+  /** The runtime version those defaults were declared by. */
+  defaults_spec_version: Scalars['Int']['output'];
+  /** Which consensus liquid alpha compares weights with. */
+  liquid_alpha_consensus_mode?: Maybe<Scalars['String']['output']>;
+  /** Encrypted weight commits one hotkey can have waiting in an epoch. */
+  max_timelocked_commits_per_hotkey?: Maybe<Scalars['Int']['output']>;
+  /** The fewest UID slots the subnet can be trimmed to. */
+  min_allowed_uids?: Maybe<Scalars['Int']['output']>;
+  /** UIDs that must stay prunable, whatever immunity the others hold. */
+  min_non_immune_uids?: Maybe<Scalars['Int']['output']>;
+  /** The block the values were read at. */
+  observed_block: Scalars['Int']['output'];
+  /** How many of the owner's UIDs are protected from being pruned. */
+  owner_immune_uid_limit?: Maybe<Scalars['Int']['output']>;
+  /** Whether the subnet's proof-of-work registration is on. */
+  pow_registration_allowed?: Maybe<Scalars['Boolean']['output']>;
+  /** Blocks over which the subnet's moving price average halves its distance to the price. */
+  price_ema_halving_blocks?: Maybe<Scalars['Int']['output']>;
+  /** What the chain does with the miner incentive the owner's own UIDs earn: burn it, or recycle it so it can be emitted again. */
+  recycle_or_burn?: Maybe<Scalars['String']['output']>;
+  /** The settings above that the chain holds no value for: each shows the default its runtime declares. */
+  runtime_defaults: Array<Scalars['String']['output']>;
 };
 
 /** What shorts cost on one subnet. */
@@ -15070,6 +15156,7 @@ export type ResolversTypes = ResolversObject<{
   Network: ResolverTypeWrapper<Network>;
   NetworkCapabilities: ResolverTypeWrapper<NetworkCapabilities>;
   NetworkCapability: ResolverTypeWrapper<NetworkCapability>;
+  NetworkLimits: ResolverTypeWrapper<NetworkLimits>;
   NetworkParameters: ResolverTypeWrapper<NetworkParameters>;
   NetworkRandomness: ResolverTypeWrapper<NetworkRandomness>;
   NetworkRouteFamily: ResolverTypeWrapper<NetworkRouteFamily>;
@@ -15337,6 +15424,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetService: ResolverTypeWrapper<SubnetService>;
   SubnetServices: ResolverTypeWrapper<SubnetServices>;
   SubnetServing: ResolverTypeWrapper<SubnetServing>;
+  SubnetSettings: ResolverTypeWrapper<SubnetSettings>;
   SubnetShortMarket: ResolverTypeWrapper<SubnetShortMarket>;
   SubnetStakeFlow: ResolverTypeWrapper<SubnetStakeFlow>;
   SubnetStakeMoves: ResolverTypeWrapper<SubnetStakeMoves>;
@@ -15856,6 +15944,7 @@ export type ResolversParentTypes = ResolversObject<{
   LiveBetaPricing: LiveBetaPricing;
   NetworkCapabilities: NetworkCapabilities;
   NetworkCapability: NetworkCapability;
+  NetworkLimits: NetworkLimits;
   NetworkParameters: NetworkParameters;
   NetworkRandomness: NetworkRandomness;
   NetworkRouteFamily: NetworkRouteFamily;
@@ -16123,6 +16212,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetService: SubnetService;
   SubnetServices: SubnetServices;
   SubnetServing: SubnetServing;
+  SubnetSettings: SubnetSettings;
   SubnetShortMarket: SubnetShortMarket;
   SubnetStakeFlow: SubnetStakeFlow;
   SubnetStakeMoves: SubnetStakeMoves;
@@ -20605,6 +20695,32 @@ export type NetworkCapabilityResolvers<ContextType = GqlContext, ParentType exte
   unserved_families?: Resolver<Array<ResolversTypes['NetworkRouteFamily']>, ParentType, ContextType>;
 }>;
 
+export type NetworkLimitsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['NetworkLimits'] = ResolversParentTypes['NetworkLimits']> = ResolversObject<{
+  admin_freeze_window_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  childkey_take_rate_limit_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  coldkey_swap_delay_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  defaults_spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  delegate_take_rate_limit_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  max_childkey_take_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  max_delegate_take_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  max_epochs_per_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  min_activity_cutoff_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  min_childkey_take_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  min_delegate_take_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  min_subnet_lock_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  owner_hyperparameter_rate_limit_tempos?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  root_unstake_wait_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  runtime_defaults?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  subnet_dissolve_delay_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  subnet_immunity_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  subnet_limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  subnet_registration_rate_limit_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  subnet_start_delay_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  tx_rate_limit_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  weights_version_rate_limit_tempos?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
 export type NetworkParametersResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['NetworkParameters'] = ResolversParentTypes['NetworkParameters']> = ResolversObject<{
   block_emission_halvings?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   block_emission_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -20613,6 +20729,7 @@ export type NetworkParametersResolvers<ContextType = GqlContext, ParentType exte
   emission_gate_exponent?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_gate_exponent_effective?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
+  limits?: Resolver<Maybe<ResolversTypes['NetworkLimits']>, ParentType, ContextType>;
   pending_childkey_cooldown_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -23067,6 +23184,7 @@ export type SubnetHyperparametersResolvers<ContextType = GqlContext, ParentType 
   hyperparameters?: Resolver<Maybe<ResolversTypes['Hyperparameters']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  settings?: Resolver<Maybe<ResolversTypes['SubnetSettings']>, ParentType, ContextType>;
   subnet_status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
@@ -23968,6 +24086,22 @@ export type SubnetServingResolvers<ContextType = GqlContext, ParentType extends 
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type SubnetSettingsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetSettings'] = ResolversParentTypes['SubnetSettings']> = ResolversObject<{
+  collateral_drain_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  collateral_lock_share_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  defaults_spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  liquid_alpha_consensus_mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_timelocked_commits_per_hotkey?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  min_allowed_uids?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  min_non_immune_uids?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  owner_immune_uid_limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pow_registration_allowed?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  price_ema_halving_blocks?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  recycle_or_burn?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  runtime_defaults?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type SubnetShortMarketResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetShortMarket'] = ResolversParentTypes['SubnetShortMarket']> = ResolversObject<{
@@ -25512,6 +25646,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   LiveBetaPricing?: LiveBetaPricingResolvers<ContextType>;
   NetworkCapabilities?: NetworkCapabilitiesResolvers<ContextType>;
   NetworkCapability?: NetworkCapabilityResolvers<ContextType>;
+  NetworkLimits?: NetworkLimitsResolvers<ContextType>;
   NetworkParameters?: NetworkParametersResolvers<ContextType>;
   NetworkRandomness?: NetworkRandomnessResolvers<ContextType>;
   NetworkRouteFamily?: NetworkRouteFamilyResolvers<ContextType>;
@@ -25778,6 +25913,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetService?: SubnetServiceResolvers<ContextType>;
   SubnetServices?: SubnetServicesResolvers<ContextType>;
   SubnetServing?: SubnetServingResolvers<ContextType>;
+  SubnetSettings?: SubnetSettingsResolvers<ContextType>;
   SubnetShortMarket?: SubnetShortMarketResolvers<ContextType>;
   SubnetStakeFlow?: SubnetStakeFlowResolvers<ContextType>;
   SubnetStakeMoves?: SubnetStakeMovesResolvers<ContextType>;

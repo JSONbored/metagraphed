@@ -9,6 +9,7 @@
 // SudoKeyArtifact components they replace.
 import { z } from "zod";
 import { FieldSourcesSchema } from "../shared.ts";
+import { NetworkLimitsSchema } from "./chain-settings.ts";
 
 export const EvmAssociationSchema = z
   .object({
@@ -115,6 +116,11 @@ export const NetworkParametersArtifactSchema = z
       description:
         "SubnetOwnerCut's share: the stored numerator over 65535, or the runtime default 11796/65535 = 0.17999... when the item is unset. Never 0 from absence. Since runtime 497 a subnet's owner is paid its own declared split's owner slot instead: read /api/v1/subnets/{netuid}/emission-split.",
     }),
+    limits: NetworkLimitsSchema.nullable()
+      .optional()
+      .describe(
+        "Network-wide waits and bounds from stored state, with the block they were read at; null on another network or when they could not be read.",
+      ),
     queried_at: z.string().nullable().optional(),
     // #9078. Required, not optional: it is attached outside the KV cache on
     // every read (src/network-parameters.ts), so there is no response shape

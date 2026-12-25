@@ -30,8 +30,10 @@ import {
   medianTenure,
   newestObservedAt,
   priceTrend,
+  settingRules,
   shortTenureCount,
   tenureDays,
+  type RuleRow,
 } from "@/components/metagraphed/subnet-metagraph/registration-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import {
@@ -59,13 +61,6 @@ const SECTIONS = [
   { id: "participation", name: "Participation" },
   { id: "timeline", name: "Timeline" },
 ] as const;
-
-interface RuleRow {
-  key: string;
-  label: string;
-  value: string;
-  definition: string;
-}
 
 const RULE_COLUMNS: DataTableColumn<RuleRow>[] = [
   { key: "label", label: "Rule", kind: "text", lead: true, value: (row) => row.label },
@@ -337,6 +332,7 @@ export function SubnetRegistrationsPage() {
           value: blocks(hp.immunity_period),
           definition: "A new UID cannot be displaced until this many blocks after it registers.",
         },
+        ...settingRules(params.data?.data.settings ?? null),
       ]
     : [];
   const dereg = deregistrations.data?.data;

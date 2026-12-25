@@ -1634,7 +1634,11 @@ export interface SubnetHyperparametersDetail {
   captured_at?: string | null;
   block_number?: number | null;
   hyperparameters: SubnetHyperparameters | null;
+  /** What the subnet holds beyond that block; null when it could not be read. */
+  settings: SubnetSettings | null;
 }
+
+export type SubnetSettings = NonNullable<ApiSchema<"SubnetHyperparametersArtifact">["settings"]>;
 
 /** One historic hyperparameter snapshot in a subnet's append-only change
  * timeline, from GET /api/v1/subnets/{netuid}/hyperparameters/history. */
