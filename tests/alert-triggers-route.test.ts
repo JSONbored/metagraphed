@@ -1439,7 +1439,8 @@ test("account events: off until the daily limit is set, then claimed with the in
       },
     ],
   };
-  const on = dataApiEnv({ ...env, METAGRAPH_CONTROL, ALERT_EVENT_STORE });
+  const bindings = { ...env, METAGRAPH_CONTROL, ALERT_EVENT_STORE };
+  const on = dataApiEnv(bindings);
   const off = dataApiEnv({
     ...on,
     ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: undefined,

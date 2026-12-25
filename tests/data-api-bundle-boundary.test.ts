@@ -697,11 +697,14 @@ describe("data-api's bundle boundary", () => {
     // src/refusal-log.ts. The proxied routes share the read path's check for
     // it, +307 in workers/data-api-tier.ts. That makes 5,358,508, so the
     // ceiling is 5,358,509.
+    // Refusing an account-event alert while they are off (#14590): +401 source
+    // bytes, the check and its answer in workers/data-api.ts. No new module.
+    // The ceiling rises by the same 401.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_358_509,
+      firstParty < 5_358_910,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
