@@ -14,7 +14,7 @@ import { z } from "zod";
 import { FieldSourcesSchema } from "../shared.ts";
 import { ACCOUNT_BALANCES_MAX } from "../../src/route-limits.ts";
 
-export const AccountBalancesEntrySchema = z
+const AccountBalancesEntrySchema = z
   .object({
     ss58: z.string(),
     balance_tao: z

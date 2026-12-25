@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { Panel } from "@jsonbored/ui-kit";
+import { AddressLabelBalances } from "@/components/metagraphed/address-label-balances";
 import {
   exportAddressLabels,
   importAddressLabels,
@@ -25,7 +26,7 @@ import {
  * asking for that.
  */
 export function AddressLabelPortability() {
-  const { count } = useAddressLabels();
+  const { count, labels } = useAddressLabels();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -102,6 +103,7 @@ export function AddressLabelPortability() {
           {status}
         </p>
       ) : null}
+      <AddressLabelBalances labels={labels} />
     </Panel>
   );
 }

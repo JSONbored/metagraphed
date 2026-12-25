@@ -6,6 +6,7 @@ import { isValidSs58, ss58PathSegment } from "../accounts";
 import { isPoolCapital, poolValue } from "../validator-principal";
 import type {
   AccountBalance,
+  AccountBalances,
   AccountIdentity,
   AccountEvent,
   AccountEventsPage,
@@ -183,6 +184,46 @@ export const accountBalanceQuery = (ss58: string) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<AccountBalance>;
+    },
+    staleTime: STALE_SHORT,
+  });
+
+/** The most accounts one bulk balance read takes (the API's own bound). */
+export const ACCOUNT_BALANCES_LIMIT = 25;
+
+function accountBalances(raw: unknown): AccountBalances {
+  const d = isRecord(raw) ? raw : {};
+  const rows: unknown[] = Array.isArray(d.balances) ? d.balances : [];
+  return {
+    queried_at_block: nonNegativeInteger(d.queried_at_block),
+    queried_at: firstString(d.queried_at) ?? null,
+    balances: rows.flatMap((row) => {
+      const ss58 = isRecord(row) ? firstString(row.ss58) : undefined;
+      return ss58 && isRecord(row)
+        ? [{ ss58, balance_tao: firstFiniteNumber(row.balance_tao) ?? null }]
+        : [];
+    }),
+  };
+}
+
+/**
+ * TAO balances of up to ACCOUNT_BALANCES_LIMIT accounts, all read at one
+ * block. The API answers them from one statement, so the amounts can be
+ * compared or added up, which separate reads a block apart cannot promise.
+ */
+export const accountBalancesQuery = (accounts: readonly string[]) =>
+  queryOptions({
+    queryKey: k("account-balances", accounts.join(",")),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<unknown>("/api/v1/accounts/balances", {
+        signal,
+        params: { accounts: accounts.join(",") },
+      });
+      return {
+        data: accountBalances(res.data),
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<AccountBalances>;
     },
     staleTime: STALE_SHORT,
   });

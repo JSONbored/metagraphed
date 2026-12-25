@@ -21,11 +21,5 @@ export const GetAccountBalancesInputSchema = z
       }),
   })
   .strict();
-export type GetAccountBalancesInput = z.infer<
-  typeof GetAccountBalancesInputSchema
->;
 
 export const GetAccountBalancesOutputSchema = AccountBalancesArtifactSchema;
-export type GetAccountBalancesOutput = z.infer<
-  typeof GetAccountBalancesOutputSchema
->;

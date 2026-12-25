@@ -1390,6 +1390,15 @@ export interface AccountIdentity {
 }
 
 /** Live TAO balance for an account from /api/v1/accounts/{ss58}/balance. */
+/** Several accounts' TAO balances, all read at one block. */
+export interface AccountBalances {
+  /** The block every amount was read at; null when no read is available. */
+  queried_at_block: number | null;
+  queried_at: string | null;
+  /** One row per account asked for, in the order asked; null where unread. */
+  balances: { ss58: string; balance_tao: number | null }[];
+}
+
 export interface AccountBalance {
   ss58: string;
   /** Free + reserved balance in TAO; null when the RPC lookup failed. */
