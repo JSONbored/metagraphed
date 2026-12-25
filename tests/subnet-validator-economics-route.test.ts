@@ -267,6 +267,46 @@ describe("buildSubnetValidatorEconomicsPayload", () => {
     assert.equal(data.schema_version, 1);
   });
 
+  // The neurons, the pool reserves and the burn are separate reads. The answer
+  // names the neurons' own block, never the time it was asked.
+  test("names the newest metagraph block among the neurons, and its time", async () => {
+    const at = Date.UTC(2026, 7, 3, 12);
+    const { env } = envWith({
+      neurons: [
+        permitted(0, { block_number: 498, captured_at: at - 24_000 }),
+        permitted(1, { block_number: 500, captured_at: at }),
+        permitted(2, { block_number: 499, captured_at: at - 12_000 }),
+        permitted(3),
+      ],
+    });
+    const { data } = await buildSubnetValidatorEconomicsPayload(env, 7, deps());
+    assert.equal(data.metagraph_block, 500);
+    assert.equal(data.metagraph_observed_at, "2026-08-03T12:00:00.000Z");
+    const sources = data.field_sources as Record<string, Row>;
+    assert.deepEqual(sources.metagraph_block, {
+      kind: "measured",
+      storage: "System.Number",
+    });
+    assert.deepEqual(sources.metagraph_observed_at, {
+      kind: "measured",
+      storage: "Timestamp.Now",
+    });
+  });
+
+  test("neurons that name no block claim none", async () => {
+    const { env } = envWith({ neurons: [permitted(0)] });
+    const { data } = await buildSubnetValidatorEconomicsPayload(env, 7, deps());
+    assert.equal(data.metagraph_block, null);
+    assert.equal(data.metagraph_observed_at, null);
+  });
+
+  test("a block read without its time is the block alone", async () => {
+    const { env } = envWith({ neurons: [permitted(0, { block_number: 500 })] });
+    const { data } = await buildSubnetValidatorEconomicsPayload(env, 7, deps());
+    assert.equal(data.metagraph_block, 500);
+    assert.equal(data.metagraph_observed_at, null);
+  });
+
   test("degrades with a stated reason when no store is bound", async () => {
     // An unbound store must not read as "this subnet has no validators".
     const { data } = await buildSubnetValidatorEconomicsPayload(
@@ -628,6 +668,31 @@ describe("buildValidatorEconomicsRankingPayload", () => {
     );
     assert.equal(data.total, 2);
     assert.deepEqual((data.rows as Row[]).map((r) => r.netuid).sort(), [5, 7]);
+  });
+
+  test("each ranked subnet names its own metagraph block and time", async () => {
+    const at = Date.UTC(2026, 7, 3, 12);
+    const { env } = rankEnv([
+      scanRow(5, 0, { block_number: 500, captured_at: at }),
+      scanRow(5, 1, { block_number: 500, captured_at: at }),
+      scanRow(7, 0, { block_number: 497, captured_at: at - 36_000 }),
+      scanRow(9, 0),
+    ]);
+    const { data } = await buildValidatorEconomicsRankingPayload(
+      env,
+      {},
+      rankDeps([pool(5), pool(7), pool(9)]),
+    );
+    assert.deepEqual(
+      (data.rows as Row[])
+        .map((r) => [r.netuid, r.metagraph_block, r.metagraph_observed_at])
+        .sort(),
+      [
+        [5, 500, "2026-08-03T12:00:00.000Z"],
+        [7, 497, "2026-08-03T11:59:24.000Z"],
+        [9, null, null],
+      ],
+    );
   });
 
   test("echoes the governance parameters once for the whole ranking", async () => {
