@@ -27,6 +27,7 @@ import { withoutTypesOnlyMdxDeps } from "./src/lib/vite-optimize-deps";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { PUBLIC_ASSETS_MODULE, withoutSourceMaps } from "./scripts/native-public-assets.ts";
 import {
   POSTHOG_UI_RELEASE_NAME,
   resolveHogCredentials,
@@ -328,6 +329,16 @@ export default defineConfig(async ({ command, mode }) => {
       // Leave SSR's external import intact. Only Nitro owns the WASM loader.
       applyToEnvironment: (environment: { name: string }) => environment.name === "nitro",
       load: (id: string) => (id === renderer ? loadRenderer() : null),
+    },
+    // The native server never lists a source map as a public asset: the maps
+    // are deleted after upload, and a listed file that is gone answers 500
+    // (#14606, scripts/native-public-assets.ts).
+    {
+      name: "metagraphed-native-source-maps-unlisted",
+      apply: "build",
+      applyToEnvironment: (environment: { name: string }) => environment.name === "nitro",
+      transform: (code: string, id: string) =>
+        id === PUBLIC_ASSETS_MODULE ? { code: withoutSourceMaps(code), map: null } : null,
     },
     // PostHog error tracking (metagraphed#7759) source-map upload, wrapped
     // for the two build-safety gaps documented above this file's
