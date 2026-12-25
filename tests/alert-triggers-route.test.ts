@@ -49,6 +49,7 @@ const env: DataApiWorkerEnv = dataApiEnv({
   ALERT_TRIGGER_CREATE_TOKEN: CREATE_TOKEN,
   ALERT_TRIGGERS_INTERNAL_TOKEN: INTERNAL_TOKEN,
   WATCH_TRIGGER_TOKEN_SECRET: WATCH_SECRET,
+  ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: "50",
 });
 
 beforeEach(() => {
@@ -1438,9 +1439,11 @@ test("account events: off until the daily limit is set, then claimed with the in
       },
     ],
   };
-  const bindings = { ...env, METAGRAPH_CONTROL, ALERT_EVENT_STORE };
-  const off = dataApiEnv(bindings);
-  const on = dataApiEnv({ ...off, ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: "50" });
+  const on = dataApiEnv({ ...env, METAGRAPH_CONTROL, ALERT_EVENT_STORE });
+  const off = dataApiEnv({
+    ...on,
+    ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: undefined,
+  });
   const post = (bound: DataApiWorkerEnv, given = headers) =>
     fetch(req(path, { method: "POST", headers: given }), bound);
   for (const missing of [
@@ -1474,6 +1477,40 @@ test("account events: off until the daily limit is set, then claimed with the in
     ]),
     [["1", "a@b.com", 1, true]],
   );
+});
+
+test("create: an account-event alert is refused while they are off, a subnet_change one is not", async () => {
+  const off = dataApiEnv({
+    ...env,
+    ALERT_ACCOUNT_EVENTS_DAILY_LIMIT: undefined,
+  });
+  const create = (filter: Row) =>
+    fetch(
+      req("/api/v1/alerts/triggers", {
+        method: "POST",
+        headers: { "x-alert-trigger-create-token": CREATE_TOKEN },
+        body: { channel: "email", destination: "a@b.com", ...filter },
+      }),
+      off,
+    );
+  for (const filter of [
+    { netuid: 7 },
+    { account: "COLD" },
+    { event_kind: "StakeAdded" },
+    { min_amount_tao: 1 },
+  ]) {
+    const refused = await create(filter);
+    assert.equal(refused.status, 400);
+    assert.match(
+      String(((await refused.json()) as Row).error),
+      /would never fire/,
+    );
+  }
+  assert.equal(sqlCalls.length, 0);
+
+  const condition = { metric: "subnet_change", netuids: [7] };
+  mockQueue.current.push([row({ netuid: null, condition })]);
+  assert.equal((await create({ condition })).status, 201);
 });
 
 test("a kind the feeds do not index is refused where it is set, and nowhere else", async () => {

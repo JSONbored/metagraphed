@@ -501,6 +501,7 @@ import {
   generateAlertTriggerOwnerToken,
   isValidAlertTriggerId,
   ownerAlertTriggerView,
+  takesAccountEvents,
   validateAlertTriggerInput,
   WATCH_TRIGGER_TOKEN_HEADER,
   WATCH_TRIGGERS_MAX_PER_ADDRESS,
@@ -3016,6 +3017,17 @@ async function handleAlertTriggerCreate(
   }
   const refusal = eventKindRefusal(validated.value.eventKind);
   if (refusal) return writeJson({ error: refusal }, 400);
+  if (
+    takesAccountEvents(validated.value) &&
+    accountEventDailyLimit(env.ALERT_ACCOUNT_EVENTS_DAILY_LIMIT) === null
+  )
+    return writeJson(
+      {
+        error:
+          "Alerts on an account, event kind, subnet or amount are not being sent, so this one would never fire. A subnet_change condition can watch subnets for changes instead.",
+      },
+      400,
+    );
 
   return withAlertTriggersSql(env, ctx, async (sql) => {
     if (ownerSs58) {
