@@ -18046,8 +18046,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_account: () => outputJsonSchema(GetAccountOutputSchema),
   get_account_entities: () => outputJsonSchema(GetAccountEntitiesOutputSchema),
   get_account_balance: () => outputJsonSchema(GetAccountBalanceOutputSchema),
-  get_account_balances: () =>
-    outputJsonSchema(GetAccountBalancesOutputSchema),
+  get_account_balances: () => outputJsonSchema(GetAccountBalancesOutputSchema),
   get_account_root_claim: () =>
     outputJsonSchema(GetAccountRootClaimOutputSchema),
   get_account_children: () => outputJsonSchema(GetAccountChildrenOutputSchema),

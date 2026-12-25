@@ -7448,10 +7448,15 @@ export async function handleAccountBalance(
 // completes mid-request cannot split the list across two blocks -- which
 // asking the route above once per account can. Bounded by the address cap, and
 // a read of typed state alone: no chain call stands behind it.
+//
+// `admit` is the caller's rate limit. It runs AFTER the list is parsed, as the
+// account routes' gate runs after their checksum guard: a malformed list is a
+// 400 that costs nothing to determine, and must not spend the client's budget.
 export async function handleAccountBalances(
   request: Request,
   env: Env,
   url: URL,
+  admit: () => Promise<Response | null>,
 ) {
   const accounts = parseBalanceAccounts(routeText(url, "accounts"));
   if (!accounts) {
@@ -7462,6 +7467,8 @@ export async function handleAccountBalances(
       { parameter: "accounts" },
     );
   }
+  const limited = await admit();
+  if (limited) return limited;
   const data = await loadAccountBalances(env, accounts);
   return envelopeResponse(
     request,

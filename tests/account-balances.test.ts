@@ -263,6 +263,46 @@ describe("the three surfaces answer one read", () => {
     }
   });
 
+  test("REST spends the client's data budget, and only on a well-formed list", async () => {
+    const limiter = (success: boolean, keys: string[]) => ({
+      DATA_RATE_LIMITER: {
+        limit({ key }: { key: string }) {
+          keys.push(key);
+          return Promise.resolve({ success });
+        },
+      },
+    });
+    const ask = async (query: string, success: boolean, keys: string[]) => {
+      const calls: string[][] = [];
+      const env = {
+        ...storeEnv(balances, {}, calls),
+        ...limiter(success, keys),
+      };
+      const res = await get(`/api/v1/accounts/balances${query}`, env as Env);
+      return { res, calls };
+    };
+    const refusedKeys: string[] = [];
+    const refused = await ask(`?accounts=${A},${B}`, false, refusedKeys);
+    assert.equal(refused.res.status, 429);
+    const refusal = (await refused.res.json()) as Row;
+    assert.equal((refusal.error as Row).code, "data_rate_limited");
+    // Refused before the store is read.
+    assert.deepEqual(refused.calls, []);
+    assert.ok(refusedKeys.length > 0);
+
+    const admittedKeys: string[] = [];
+    const admitted = await ask(`?accounts=${A},${B}`, true, admittedKeys);
+    assert.equal(admitted.res.status, 200);
+    assert.deepEqual(admitted.calls, [[A, B]]);
+    assert.ok(admittedKeys.length > 0);
+
+    // A malformed list is a 400 that spends nothing.
+    const badKeys: string[] = [];
+    const bad = await ask("?accounts=nope", false, badKeys);
+    assert.equal(bad.res.status, 400);
+    assert.deepEqual(badKeys, []);
+  });
+
   test("GraphQL answers the same balances and refuses a bad list", async () => {
     const ask = async (query: string) =>
       (await (

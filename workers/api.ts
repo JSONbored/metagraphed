@@ -6981,10 +6981,13 @@ async function dispatchRequest(
   }
 
   // Several accounts' balances at one block. Checked before the generic
-  // /api/v1/accounts/{ss58} pattern, as top-holders is, and uncached: the
-  // answer is one bounded statement against typed state.
+  // /api/v1/accounts/{ss58} pattern, as top-holders is. No cache stands in
+  // front of its statement, so a well-formed request draws on the same
+  // per-client data budget as the address-shaped account routes.
   if (url.pathname === "/api/v1/accounts/balances") {
-    return handleAccountBalances(request, env, url);
+    return handleAccountBalances(request, env, url, () =>
+      dataRouteRateLimit(request, env, ctx, "account"),
+    );
   }
 
   // Cross-subnet validator detail (#4334/7.1): single-entity drill-in of the
