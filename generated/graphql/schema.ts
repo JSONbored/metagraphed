@@ -16361,6 +16361,11 @@ type AccountBalance {
   queried_at: String
 
   """
+  Block of the System.Account pass the amounts were read at. Null where the chain is read at request time without a pinned block, and when no pass could be read.
+  """
+  queried_at_block: Int
+
+  """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
   """
   field_sources: JSON!
