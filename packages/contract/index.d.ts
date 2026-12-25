@@ -4357,7 +4357,7 @@ export interface paths {
         };
         /**
          * Fetch live global Subtensor parameters
-         * @description Fetch live global Subtensor protocol/governance parameters (#6343) — TaoWeight, StakeThreshold, PendingChildKeyCooldown — queried from the finney RPC at request time with 300s KV cache. Each field is independently null on its own RPC failure. READ `field_sources` BEFORE CITING ANY VALUE HERE: it labels every field measured (with the storage item behind it) or reconstructed (our arithmetic), and three are reconstructed. `block_emission_tao` and `block_emission_halvings` are derived from TotalIssuance, never read from the `BlockEmission` storage item, which is stale at 1.0 TAO (#8747). `emission_gate_exponent_effective` is the runtime default (3) whenever the storage item is unset, which is its current state on finney — that 3 comes from our source tree, not from chain.
+         * @description Fetch live global Subtensor protocol/governance parameters (#6343) — TaoWeight, StakeThreshold, PendingChildKeyCooldown — queried from the finney RPC at request time with 300s KV cache. Each field is independently null on its own RPC failure. READ `field_sources` BEFORE CITING ANY VALUE HERE: it labels every field measured (with the storage item behind it) or reconstructed (our arithmetic), and three are reconstructed. `block_emission_tao` and `block_emission_halvings` are derived from TotalIssuance, never read from the `BlockEmission` storage item, which is stale at 1.0 TAO (#8747). `emission_gate_exponent_effective` is the runtime default (3) whenever the storage item is unset, which is its current state on finney — that 3 comes from our source tree, not from chain. `limits` holds network-wide waits and bounds from stored state, mainnet only: transaction rate limits, the admin freeze window, the root unstaking wait, coldkey-swap and subnet delays, and take bounds. Its `runtime_defaults` names the ones the chain holds no value for, which show the runtime's declared default.
          */
         get: operations["networkParameters"];
         put?: never;
@@ -5717,7 +5717,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's hyperparameters
-         * @description Fetch one subnet's consensus, economic, and governance hyperparameters (kappa, weight/activity settings, burn cost, liquid alpha, commit-reveal, yuma version, and more), refreshed daily and computed live from the subnet_hyperparams tier.
+         * @description Fetch one subnet's consensus, economic, and governance hyperparameters (kappa, weight/activity settings, burn cost, liquid alpha, commit-reveal, yuma version, and more) and, in `settings`, what that block leaves out: burn or recycle, the owner's protected UIDs, UID floors, proof-of-work registration, commit limits and miner collateral terms, with the block they were read at and which of them show a runtime default because the chain holds no value. Refreshed daily and computed live from the subnet_hyperparams tier.
          */
         get: operations["subnetHyperparameters"];
         put?: never;
@@ -14039,6 +14039,55 @@ export interface components {
                     storage: string | null;
                 };
             };
+            /** @description Network-wide waits and bounds from stored state, with the block they were read at; null on another network or when they could not be read. */
+            limits?: {
+                /** @description Blocks at the end of each tempo in which a subnet's settings cannot be changed. */
+                admin_freeze_window_blocks: number | null;
+                /** @description Blocks between changes of a child key's take. */
+                childkey_take_rate_limit_blocks: number | null;
+                /** @description Blocks between announcing a coldkey swap and being able to perform it. */
+                coldkey_swap_delay_blocks: number | null;
+                /** @description The runtime version those defaults were declared by. */
+                defaults_spec_version: number;
+                /** @description Blocks between increases of a validator's take. */
+                delegate_take_rate_limit_blocks: number | null;
+                /** @description The highest child-key take allowed. */
+                max_childkey_take_ratio: number | null;
+                /** @description The highest take a validator can set. */
+                max_delegate_take_ratio: number | null;
+                /** @description The most subnet epochs one block runs. */
+                max_epochs_per_block: number | null;
+                /** @description The lowest activity cutoff a subnet can set. */
+                min_activity_cutoff_blocks: number | null;
+                /** @description The lowest child-key take allowed. */
+                min_childkey_take_ratio: number | null;
+                /** @description The lowest take a validator can set. */
+                min_delegate_take_ratio: number | null;
+                /** @description The least TAO registering a subnet costs. */
+                min_subnet_lock_tao: number | null;
+                /** @description The block the values were read at. */
+                observed_block: number;
+                /** @description Tempos a subnet's owner waits between changes of one hyperparameter. */
+                owner_hyperparameter_rate_limit_tempos: number | null;
+                /** @description Blocks root stake must be held before it can leave root; 0 is no wait. */
+                root_unstake_wait_blocks: number | null;
+                /** @description The settings above that the chain holds no value for: each shows the default its runtime declares. */
+                runtime_defaults: string[];
+                /** @description Blocks between scheduling a subnet's dissolution and its execution. */
+                subnet_dissolve_delay_blocks: number | null;
+                /** @description Blocks after registration in which a subnet cannot be pruned. */
+                subnet_immunity_blocks: number | null;
+                /** @description The most subnets the network holds. */
+                subnet_limit: number | null;
+                /** @description Blocks between subnet registrations, network-wide. */
+                subnet_registration_rate_limit_blocks: number | null;
+                /** @description Blocks after registration before a subnet can be started. */
+                subnet_start_delay_blocks: number | null;
+                /** @description Blocks a key waits between rate-limited key changes, such as a hotkey swap. */
+                tx_rate_limit_blocks: number | null;
+                /** @description Tempos between changes of a subnet's weights version. */
+                weights_version_rate_limit_tempos: number | null;
+            } | null;
             pending_childkey_cooldown_blocks?: number | null;
             queried_at?: string | null;
             schema_version: number;
@@ -17634,7 +17683,7 @@ export interface components {
             /** @enum {string} */
             reason: "pool_totals_unproven" | "root_not_in_alpha_map" | "unavailable";
         };
-        /** @description Per-subnet neuron-registration activity over a window (#5720). Zeroed card (0 counts) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/registrations. */
+        /** @description One subnet's current hyperparameters and further settings. hyperparameters is null when the subnet has never been captured. Mirrors GET /api/v1/subnets/{netuid}/hyperparameters. */
         SubnetHyperparametersArtifact: {
             block_number?: number | null;
             captured_at?: string | null;
@@ -17675,6 +17724,35 @@ export interface components {
             } | null;
             netuid: number;
             schema_version: number;
+            /** @description Settings the subnet holds beyond its hyperparameter block; null when they could not be read. */
+            settings?: {
+                /** @description Alpha of locked collateral released for each alpha of emission the hotkey earns. */
+                collateral_drain_ratio: number | null;
+                /** @description The share of a registration's price locked as the miner's collateral rather than burned; 0 is no collateral. */
+                collateral_lock_share_ratio: number | null;
+                /** @description The runtime version those defaults were declared by. */
+                defaults_spec_version: number;
+                /** @description Which consensus liquid alpha compares weights with. */
+                liquid_alpha_consensus_mode: ("current" | "previous" | "auto") | null;
+                /** @description Encrypted weight commits one hotkey can have waiting in an epoch. */
+                max_timelocked_commits_per_hotkey: number | null;
+                /** @description The fewest UID slots the subnet can be trimmed to. */
+                min_allowed_uids: number | null;
+                /** @description UIDs that must stay prunable, whatever immunity the others hold. */
+                min_non_immune_uids: number | null;
+                /** @description The block the values were read at. */
+                observed_block: number;
+                /** @description How many of the owner's UIDs are protected from being pruned. */
+                owner_immune_uid_limit: number | null;
+                /** @description Whether the subnet's proof-of-work registration is on. */
+                pow_registration_allowed: boolean | null;
+                /** @description Blocks over which the subnet's moving price average halves its distance to the price. */
+                price_ema_halving_blocks: number | null;
+                /** @description What the chain does with the miner incentive the owner's own UIDs earn: burn it, or recycle it so it can be emitted again. */
+                recycle_or_burn: ("burn" | "recycle") | null;
+                /** @description The settings above that the chain holds no value for: each shows the default its runtime declares. */
+                runtime_defaults: string[];
+            } | null;
             subnet_status?: ("live" | "deregistered") | null;
         };
         SubnetHyperparamsHistoryArtifact: {
@@ -25556,6 +25634,33 @@ export interface operations {
                      *             "kind": "measured",
                      *             "storage": "example"
                      *           }
+                     *         },
+                     *         "limits": {
+                     *           "admin_freeze_window_blocks": 5000000,
+                     *           "childkey_take_rate_limit_blocks": 5000000,
+                     *           "coldkey_swap_delay_blocks": 5000000,
+                     *           "defaults_spec_version": 1,
+                     *           "delegate_take_rate_limit_blocks": 5000000,
+                     *           "max_childkey_take_ratio": 0.9966,
+                     *           "max_delegate_take_ratio": 0.9966,
+                     *           "max_epochs_per_block": 5000000,
+                     *           "min_activity_cutoff_blocks": 5000000,
+                     *           "min_childkey_take_ratio": 0.9966,
+                     *           "min_delegate_take_ratio": 0.9966,
+                     *           "min_subnet_lock_tao": 0.5,
+                     *           "observed_block": 5000000,
+                     *           "owner_hyperparameter_rate_limit_tempos": 1,
+                     *           "root_unstake_wait_blocks": 5000000,
+                     *           "runtime_defaults": [
+                     *             "example"
+                     *           ],
+                     *           "subnet_dissolve_delay_blocks": 5000000,
+                     *           "subnet_immunity_blocks": 5000000,
+                     *           "subnet_limit": 1,
+                     *           "subnet_registration_rate_limit_blocks": 5000000,
+                     *           "subnet_start_delay_blocks": 5000000,
+                     *           "tx_rate_limit_blocks": 5000000,
+                     *           "weights_version_rate_limit_tempos": 1
                      *         },
                      *         "pending_childkey_cooldown_blocks": 5000000,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
@@ -50725,6 +50830,33 @@ export interface operations {
                      *             "storage": "example"
                      *           }
                      *         },
+                     *         "limits": {
+                     *           "admin_freeze_window_blocks": 5000000,
+                     *           "childkey_take_rate_limit_blocks": 5000000,
+                     *           "coldkey_swap_delay_blocks": 5000000,
+                     *           "defaults_spec_version": 1,
+                     *           "delegate_take_rate_limit_blocks": 5000000,
+                     *           "max_childkey_take_ratio": 0.9966,
+                     *           "max_delegate_take_ratio": 0.9966,
+                     *           "max_epochs_per_block": 5000000,
+                     *           "min_activity_cutoff_blocks": 5000000,
+                     *           "min_childkey_take_ratio": 0.9966,
+                     *           "min_delegate_take_ratio": 0.9966,
+                     *           "min_subnet_lock_tao": 0.5,
+                     *           "observed_block": 5000000,
+                     *           "owner_hyperparameter_rate_limit_tempos": 1,
+                     *           "root_unstake_wait_blocks": 5000000,
+                     *           "runtime_defaults": [
+                     *             "example"
+                     *           ],
+                     *           "subnet_dissolve_delay_blocks": 5000000,
+                     *           "subnet_immunity_blocks": 5000000,
+                     *           "subnet_limit": 1,
+                     *           "subnet_registration_rate_limit_blocks": 5000000,
+                     *           "subnet_start_delay_blocks": 5000000,
+                     *           "tx_rate_limit_blocks": 5000000,
+                     *           "weights_version_rate_limit_tempos": 1
+                     *         },
                      *         "pending_childkey_cooldown_blocks": 5000000,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1,
@@ -61775,6 +61907,23 @@ export interface operations {
                      *         },
                      *         "netuid": 7,
                      *         "schema_version": 1,
+                     *         "settings": {
+                     *           "collateral_drain_ratio": 0.9966,
+                     *           "collateral_lock_share_ratio": 0.9966,
+                     *           "defaults_spec_version": 1,
+                     *           "liquid_alpha_consensus_mode": "current",
+                     *           "max_timelocked_commits_per_hotkey": 1,
+                     *           "min_allowed_uids": 1,
+                     *           "min_non_immune_uids": 1,
+                     *           "observed_block": 5000000,
+                     *           "owner_immune_uid_limit": 1,
+                     *           "pow_registration_allowed": false,
+                     *           "price_ema_halving_blocks": 5000000,
+                     *           "recycle_or_burn": "burn",
+                     *           "runtime_defaults": [
+                     *             "example"
+                     *           ]
+                     *         },
                      *         "subnet_status": "live"
                      *       },
                      *       "meta": {

@@ -1854,7 +1854,7 @@ type DegradedInfo {
 }
 
 """
-Per-subnet neuron-registration activity over a window (#5720). Zeroed card (0 counts) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/registrations.
+One subnet's current hyperparameters and further settings. hyperparameters is null when the subnet has never been captured. Mirrors GET /api/v1/subnets/{netuid}/hyperparameters.
 """
 type SubnetHyperparameters {
   schema_version: Int!
@@ -1863,6 +1863,11 @@ type SubnetHyperparameters {
   block_number: Int
   hyperparameters: Hyperparameters
   subnet_status: String
+
+  """
+  Settings the subnet holds beyond its hyperparameter block; null when they could not be read.
+  """
+  settings: SubnetSettings
 }
 
 """
@@ -1902,6 +1907,60 @@ type Hyperparameters {
   owner_cut_enabled: Boolean!
   owner_cut_auto_lock_enabled: Boolean!
   min_childkey_take_ratio: Float
+}
+
+"""
+Settings the subnet holds beyond its hyperparameter block, read from its stored record.
+"""
+type SubnetSettings {
+  """
+  What the chain does with the miner incentive the owner's own UIDs earn: burn it, or recycle it so it can be emitted again.
+  """
+  recycle_or_burn: String
+
+  """How many of the owner's UIDs are protected from being pruned."""
+  owner_immune_uid_limit: Int
+
+  """The fewest UID slots the subnet can be trimmed to."""
+  min_allowed_uids: Int
+
+  """UIDs that must stay prunable, whatever immunity the others hold."""
+  min_non_immune_uids: Int
+
+  """Whether the subnet's proof-of-work registration is on."""
+  pow_registration_allowed: Boolean
+
+  """Which consensus liquid alpha compares weights with."""
+  liquid_alpha_consensus_mode: String
+
+  """Encrypted weight commits one hotkey can have waiting in an epoch."""
+  max_timelocked_commits_per_hotkey: Int
+
+  """
+  Blocks over which the subnet's moving price average halves its distance to the price.
+  """
+  price_ema_halving_blocks: Int
+
+  """
+  The share of a registration's price locked as the miner's collateral rather than burned; 0 is no collateral.
+  """
+  collateral_lock_share_ratio: Float
+
+  """
+  Alpha of locked collateral released for each alpha of emission the hotkey earns.
+  """
+  collateral_drain_ratio: Float
+
+  """The block the values were read at."""
+  observed_block: Int!
+
+  """
+  The settings above that the chain holds no value for: each shows the default its runtime declares.
+  """
+  runtime_defaults: [String!]!
+
+  """The runtime version those defaults were declared by."""
+  defaults_spec_version: Int!
 }
 
 type SubnetHyperparamsHistory {
@@ -18020,12 +18079,95 @@ type NetworkParameters {
   SubnetOwnerCut's share: the stored numerator over 65535, or the runtime default 11796/65535 = 0.17999... when the item is unset. Never 0 from absence. Since runtime 497 a subnet's owner is paid its own declared split's owner slot instead: read /api/v1/subnets/{netuid}/emission-split.
   """
   subnet_owner_cut_effective: Float
+
+  """
+  Network-wide waits and bounds from stored state, with the block they were read at; null on another network or when they could not be read.
+  """
+  limits: NetworkLimits
   queried_at: String
 
   """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
   """
   field_sources: JSON!
+}
+
+"""Network-wide waits and bounds, read from stored state. Mainnet only."""
+type NetworkLimits {
+  """
+  Blocks a key waits between rate-limited key changes, such as a hotkey swap.
+  """
+  tx_rate_limit_blocks: Int
+
+  """Blocks between increases of a validator's take."""
+  delegate_take_rate_limit_blocks: Int
+
+  """Blocks between changes of a child key's take."""
+  childkey_take_rate_limit_blocks: Int
+
+  """Blocks between subnet registrations, network-wide."""
+  subnet_registration_rate_limit_blocks: Int
+
+  """Tempos a subnet's owner waits between changes of one hyperparameter."""
+  owner_hyperparameter_rate_limit_tempos: Int
+
+  """Tempos between changes of a subnet's weights version."""
+  weights_version_rate_limit_tempos: Int
+
+  """
+  Blocks at the end of each tempo in which a subnet's settings cannot be changed.
+  """
+  admin_freeze_window_blocks: Int
+
+  """Blocks root stake must be held before it can leave root; 0 is no wait."""
+  root_unstake_wait_blocks: Int
+
+  """Blocks between announcing a coldkey swap and being able to perform it."""
+  coldkey_swap_delay_blocks: Int
+
+  """Blocks after registration before a subnet can be started."""
+  subnet_start_delay_blocks: Int
+
+  """Blocks between scheduling a subnet's dissolution and its execution."""
+  subnet_dissolve_delay_blocks: Int
+
+  """Blocks after registration in which a subnet cannot be pruned."""
+  subnet_immunity_blocks: Int
+
+  """The most subnets the network holds."""
+  subnet_limit: Int
+
+  """The least TAO registering a subnet costs."""
+  min_subnet_lock_tao: Float
+
+  """The most subnet epochs one block runs."""
+  max_epochs_per_block: Int
+
+  """The lowest activity cutoff a subnet can set."""
+  min_activity_cutoff_blocks: Int
+
+  """The lowest take a validator can set."""
+  min_delegate_take_ratio: Float
+
+  """The highest take a validator can set."""
+  max_delegate_take_ratio: Float
+
+  """The lowest child-key take allowed."""
+  min_childkey_take_ratio: Float
+
+  """The highest child-key take allowed."""
+  max_childkey_take_ratio: Float
+
+  """The block the values were read at."""
+  observed_block: Int!
+
+  """
+  The settings above that the chain holds no value for: each shows the default its runtime declares.
+  """
+  runtime_defaults: [String!]!
+
+  """The runtime version those defaults were declared by."""
+  defaults_spec_version: Int!
 }
 
 """

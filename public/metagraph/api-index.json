@@ -10390,7 +10390,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/hyperparameters.json",
       "cache": "short",
-      "description": "Fetch one subnet's consensus, economic, and governance hyperparameters (kappa, weight/activity settings, burn cost, liquid alpha, commit-reveal, yuma version, and more), refreshed daily and computed live from the subnet_hyperparams tier.",
+      "description": "Fetch one subnet's consensus, economic, and governance hyperparameters (kappa, weight/activity settings, burn cost, liquid alpha, commit-reveal, yuma version, and more) and, in `settings`, what that block leaves out: burn or recycle, the owner's protected UIDs, UID floors, proof-of-work registration, commit limits and miner collateral terms, with the block they were read at and which of them show a runtime default because the chain holds no value. Refreshed daily and computed live from the subnet_hyperparams tier.",
       "id": "subnet-hyperparameters",
       "mainnet_only": true,
       "method": "GET",
@@ -12701,7 +12701,7 @@
     {
       "artifact_path": "/metagraph/network/parameters.json",
       "cache": "short",
-      "description": "Fetch live global Subtensor protocol/governance parameters (#6343) — TaoWeight, StakeThreshold, PendingChildKeyCooldown — queried from the finney RPC at request time with 300s KV cache. Each field is independently null on its own RPC failure. READ `field_sources` BEFORE CITING ANY VALUE HERE: it labels every field measured (with the storage item behind it) or reconstructed (our arithmetic), and three are reconstructed. `block_emission_tao` and `block_emission_halvings` are derived from TotalIssuance, never read from the `BlockEmission` storage item, which is stale at 1.0 TAO (#8747). `emission_gate_exponent_effective` is the runtime default (3) whenever the storage item is unset, which is its current state on finney — that 3 comes from our source tree, not from chain.",
+      "description": "Fetch live global Subtensor protocol/governance parameters (#6343) — TaoWeight, StakeThreshold, PendingChildKeyCooldown — queried from the finney RPC at request time with 300s KV cache. Each field is independently null on its own RPC failure. READ `field_sources` BEFORE CITING ANY VALUE HERE: it labels every field measured (with the storage item behind it) or reconstructed (our arithmetic), and three are reconstructed. `block_emission_tao` and `block_emission_halvings` are derived from TotalIssuance, never read from the `BlockEmission` storage item, which is stale at 1.0 TAO (#8747). `emission_gate_exponent_effective` is the runtime default (3) whenever the storage item is unset, which is its current state on finney — that 3 comes from our source tree, not from chain. `limits` holds network-wide waits and bounds from stored state, mainnet only: transaction rate limits, the admin freeze window, the root unstaking wait, coldkey-swap and subnet delays, and take bounds. Its `runtime_defaults` names the ones the chain holds no value for, which show the runtime's declared default.",
       "id": "network-parameters",
       "mainnet_only": false,
       "method": "GET",
