@@ -19556,6 +19556,10 @@ export interface components {
                 };
             };
             max_validators: number | null;
+            /** @description Block of the metagraph the floors, the composition and the takes were computed from: the newest among this subnet's neuron rows. Null when no neuron row names its block. */
+            metagraph_block?: number | null;
+            /** @description Time of metagraph_block. Null whenever that is. */
+            metagraph_observed_at?: string | null;
             min_childkey_take_ratio: number | null;
             model_agreement: components["schemas"]["ValidatorPermitModelAgreement"] | null;
             netuid: number;
@@ -68801,6 +68805,8 @@ export interface operations {
                      *           }
                      *         },
                      *         "max_validators": 1,
+                     *         "metagraph_block": 5000000,
+                     *         "metagraph_observed_at": "2026-06-01T00:00:00.000Z",
                      *         "min_childkey_take_ratio": 0.9966,
                      *         "model_agreement": {
                      *           "agreement": 0.5,

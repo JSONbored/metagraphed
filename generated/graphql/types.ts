@@ -13294,6 +13294,10 @@ export type SubnetValidatorEconomics = {
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
   max_validators?: Maybe<Scalars['Int']['output']>;
+  /** Block of the metagraph the floors, the composition and the takes were computed from: the newest among this subnet's neuron rows. Null when no neuron row names its block. */
+  metagraph_block?: Maybe<Scalars['Int']['output']>;
+  /** Time of metagraph_block. Null whenever that is. */
+  metagraph_observed_at?: Maybe<Scalars['String']['output']>;
   min_childkey_take_ratio?: Maybe<Scalars['Float']['output']>;
   model_agreement?: Maybe<ValidatorPermitModelAgreement>;
   netuid: Scalars['Int']['output'];
@@ -24187,6 +24191,8 @@ export type SubnetValidatorEconomicsResolvers<ContextType = GqlContext, ParentTy
   emission_gate_open?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   max_validators?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  metagraph_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  metagraph_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   min_childkey_take_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   model_agreement?: Resolver<Maybe<ResolversTypes['ValidatorPermitModelAgreement']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
