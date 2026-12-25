@@ -189,6 +189,9 @@ export interface AccountBalanceResultSnapshot {
   reserved_tao?: number | null;
   frozen_tao?: number | null;
   queried_at: string;
+  /** The block of the pass the amounts were read at; null where the chain is
+   * read at request time. Optional as the parts are, for a cached body. */
+  queried_at_block?: number | null;
 }
 
 // Query live balance for one finney ss58. Uses METAGRAPH_CONTROL KV (60s TTL) when
@@ -210,6 +213,7 @@ export const ACCOUNT_BALANCE_FIELD_SOURCES = {
   free_tao: { kind: "measured", storage: "System.Account" },
   reserved_tao: { kind: "measured", storage: "System.Account" },
   frozen_tao: { kind: "measured", storage: "System.Account" },
+  queried_at_block: { kind: "measured", storage: "System.Number" },
 } as const satisfies FieldSources;
 
 /** A bigint cell as rao, or null for anything that is not a non-negative
@@ -234,11 +238,14 @@ async function loadStoredAccountBalance(
 ): Promise<AccountBalanceResultSnapshot> {
   let parts: { free: bigint; reserved: bigint; frozen: bigint } | null = null;
   let queriedAt: string | null = null;
+  let queriedAtBlock: number | null = null;
   try {
     const read = accountIdFromSs58(ss58) ? await store.current(ss58) : null;
     const observedMs = Number(read?.observed_ms);
     if (read && Number.isSafeInteger(observedMs) && observedMs > 0) {
       queriedAt = new Date(observedMs).toISOString();
+      const block = storedRao(read.observed_block);
+      queriedAtBlock = block === null ? null : Number(block);
       // No row: the chain holds no System.Account entry for the account.
       const absent = read.free === null;
       const free = absent ? 0n : storedRao(read.free);
@@ -262,6 +269,7 @@ async function loadStoredAccountBalance(
     // The observation the value was read at; the request time only when no
     // pass could be read, so a decline still says when it was asked.
     queried_at: queriedAt ?? new Date().toISOString(),
+    queried_at_block: queriedAtBlock,
   };
 }
 
@@ -346,6 +354,8 @@ async function loadAccountBalanceSnapshot(
         ? null
         : raoBigToTao(parts.frozen),
     queried_at: queriedAt,
+    // The storage read names no block, so none is claimed.
+    queried_at_block: null,
   };
 
   if (typeof kv?.put === "function") {

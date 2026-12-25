@@ -37,6 +37,14 @@ export const AccountBalanceArtifactSchema = z
         "Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field.",
       ),
     queried_at: z.string().nullable().optional(),
+    // Optional because a body cached before it existed lacks it for its TTL.
+    queried_at_block: z
+      .int()
+      .nullable()
+      .optional()
+      .describe(
+        "Block of the System.Account pass the amounts were read at. Null where the chain is read at request time without a pinned block, and when no pass could be read.",
+      ),
     // #9108. Required: attached outside the KV cache on every read, so no
     // response shape legitimately lacks it.
     field_sources: FieldSourcesSchema,
