@@ -184,6 +184,26 @@ describe("the state reader", () => {
     assert.equal((await store.read(8))!.commits[0]!.reveal_round, 9001);
   });
 
+  test("a round nobody will reach hides itself, not the other commits", async () => {
+    await timelocked(14, 41, "timelocked", [
+      [`0x${hex(2)}`, "20", "0x", "18446744073709551615"],
+      [`0x${hex(3)}`, "10", "0x", "9000"],
+    ]);
+    const read = await store.read(14);
+    assert.equal(read!.commit_count, 2);
+    assert.deepEqual(
+      read!.commits.map((commit) => [commit.hotkey, commit.reveal_round]),
+      [
+        [ss58(2), null],
+        [ss58(3), 9000],
+      ],
+    );
+    assert.equal(
+      buildSubnetWeightCommits(read, 14).commits[0]!.kind,
+      "timelocked",
+    );
+  });
+
   test("a commit that does not decode fails the read", async () => {
     await hashed(9, hex(1), [["0x01", "1", "1", "0"]]);
     await hashed(10, hex(1), [[null, "1", "1", "0"]]);

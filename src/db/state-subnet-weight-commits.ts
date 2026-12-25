@@ -66,6 +66,14 @@ const whole = (value: string | null): number => {
   return number;
 };
 
+/** The round a timelocked commit names. The committer picks it and the chain
+ * takes any u64, so one past the safe integers is null rather than a refusal:
+ * no such round will come, and one commit must not hide the others. */
+const round = (value: string): number | null =>
+  /^\d+$/.test(value) && !Number.isSafeInteger(Number(value))
+    ? null
+    : whole(value);
+
 function commitOf(row: Row) {
   const hotkey = ss58FromKeyHex(row.hotkey);
   // A row with neither a hash nor a round is not a commit of either kind.
@@ -81,7 +89,7 @@ function commitOf(row: Row) {
     commit_hash: row.commit_hash,
     commit_block: row.commit_block === null ? null : whole(row.commit_block),
     commit_epoch: whole(row.commit_epoch),
-    reveal_round: row.reveal_round === null ? null : whole(row.reveal_round),
+    reveal_round: row.reveal_round === null ? null : round(row.reveal_round),
   };
 }
 

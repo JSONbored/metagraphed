@@ -4,7 +4,8 @@
 // which the builder renders as the schema-stable decline; a key present with
 // the wrong shape is a configuration error worth throwing on.
 
-/** One stored commit. A hash commit has a hash, a timelocked one a round. */
+/** One stored commit. A hash commit has a hash and no round; a timelocked one
+ * has no hash, and a null round where it names one that will never come. */
 export interface StoredWeightCommit {
   mechanism: number;
   hotkey: string;

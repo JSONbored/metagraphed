@@ -36,7 +36,7 @@ export const WeightCommitSchema = z
       .min(0)
       .nullable()
       .describe(
-        "The drand round a timelocked commit opens at; null for a hash commit.",
+        "The drand round a timelocked commit opens at; null for a hash commit, and for a round too large ever to come.",
       ),
   })
   .strict()
