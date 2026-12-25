@@ -7201,6 +7201,8 @@ export interface components {
             /** @description Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field. */
             frozen_tao?: number | null;
             queried_at?: string | null;
+            /** @description Block of the System.Account pass the amounts were read at. Null where the chain is read at request time without a pinned block, and when no pass could be read. */
+            queried_at_block?: number | null;
             /** @description Reserved balance in TAO (rao / 1e9), at rao precision. */
             reserved_tao?: number | null;
             schema_version: number;
@@ -21322,6 +21324,7 @@ export interface operations {
                      *         "free_tao": 0.5,
                      *         "frozen_tao": 0.5,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "queried_at_block": 5000000,
                      *         "reserved_tao": 0.5,
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
@@ -27776,6 +27779,7 @@ export interface operations {
                      *         "free_tao": 0.5,
                      *         "frozen_tao": 0.5,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "queried_at_block": 5000000,
                      *         "reserved_tao": 0.5,
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"

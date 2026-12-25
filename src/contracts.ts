@@ -2173,7 +2173,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-balance",
     "/metagraph/accounts/{ss58}/balance.json",
-    "TAO balance (free+reserved, in TAO) for an account: on mainnet the producer's newest System.Account pass from typed state (state.balances), queried_at that pass's observation time; on testnet a chain read at request time with a 60s KV cache. balance_tao is null when no value can be read. (#1818)",
+    "TAO balance (free+reserved, in TAO) for an account: on mainnet the producer's newest System.Account pass from typed state (state.balances), queried_at that pass's observation time and queried_at_block its block; on testnet a chain read at request time with a 60s KV cache and no block. balance_tao is null when no value can be read. (#1818)",
     "AccountBalanceArtifact",
     COMPUTED_LIVE,
   ),

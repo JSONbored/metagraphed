@@ -78,6 +78,8 @@ export type AccountBalance = {
   /** Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field. */
   frozen_tao?: Maybe<Scalars['Float']['output']>;
   queried_at?: Maybe<Scalars['String']['output']>;
+  /** Block of the System.Account pass the amounts were read at. Null where the chain is read at request time without a pinned block, and when no pass could be read. */
+  queried_at_block?: Maybe<Scalars['Int']['output']>;
   /** Reserved balance in TAO (rao / 1e9), at rao precision. */
   reserved_tao?: Maybe<Scalars['Float']['output']>;
   schema_version: Scalars['Int']['output'];
@@ -16237,6 +16239,7 @@ export type AccountBalanceResolvers<ContextType = GqlContext, ParentType extends
   free_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   frozen_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  queried_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   reserved_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
