@@ -68,6 +68,32 @@ export const EmissionGateChangesArtifactSchema = z
     schema_version: z.int(),
     kind: z.string().nullable(),
     limit: z.int().min(1).nullable(),
+    params_observed_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "Block of the last whole pass over the chain's parameters, which the param entries are read from. A change after it is not in the feed yet. Null when the changes come from the sampled history or could not be read.",
+      ),
+    params_observed_at: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe("Time of params_observed_block."),
+    subnets_observed_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "Block of the last whole pass over the subnets' values, which the subnet entries are read from. Null as params_observed_block is. Flow entries are sampled and carry only their own observed_at.",
+      ),
+    subnets_observed_at: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe("Time of subnets_observed_block."),
     change_count: z.int().min(0),
     /** Entries that are a first observation rather than a change. A reader
      * counting governance events must subtract these. */

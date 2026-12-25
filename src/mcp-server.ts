@@ -2151,9 +2151,8 @@ import {
   EMISSION_PIPELINE_MCP_LIMIT_DEFAULT,
 } from "./route-limits.ts";
 import {
-  buildEmissionChanges,
   emissionFilter,
-  loadEmissionChanges,
+  loadEmissionChangesFeed,
   EMISSION_CHANGE_KINDS,
   EMISSION_CHANGES_LIMIT_DEFAULT,
   EMISSION_CHANGES_LIMIT_MAX,
@@ -12914,12 +12913,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       );
       const filter = emissionFilter(kind, args.param);
       if (filter.error) throw toolError("invalid_params", filter.error);
-      const rows = await loadEmissionChanges(
+      return loadEmissionChangesFeed(
         readStore(ctx.env, EMISSION_CHANGES_TABLES),
         { limit, ...filter },
         ctx.env,
       );
-      return buildEmissionChanges(rows, { limit, ...filter });
     },
   },
   {

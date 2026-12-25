@@ -411,9 +411,8 @@ import {
 } from "../../src/subnet-price-share-composition.ts";
 
 import {
-  buildEmissionChanges,
   emissionFilter,
-  loadEmissionChanges,
+  loadEmissionChangesFeed,
   EMISSION_CHANGE_KINDS,
 } from "../../src/emission-gate-changes.ts";
 import {
@@ -7875,14 +7874,13 @@ export async function handleEmissionChanges(
   const filter = emissionFilter(kindParam, routeText(url, "param"));
   if (filter.error)
     return analyticsQueryError({ parameter: "param", message: filter.error });
-  const rows = await loadEmissionChanges(
+  // These tables gain a row only when a value MOVED, so an empty feed is the
+  // steady state -- never a 404.
+  const data = await loadEmissionChangesFeed(
     readStore(env, EMISSION_CHANGES_TABLES),
     { limit, ...filter },
     env,
   );
-  // These tables gain a row only when a value MOVED, so an empty feed is the
-  // steady state -- never a 404.
-  const data = buildEmissionChanges(rows, { limit, ...filter });
   return envelopeResponse(
     request,
     { data, meta: { contract_version: contractVersion(env) } },

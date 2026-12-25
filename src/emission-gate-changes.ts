@@ -41,7 +41,10 @@ import {
 } from "./route-limits.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 import { GATE_PARAMS } from "./emission-gate-history.ts";
-import { selectedEmissionChangesStateStore } from "./emission-changes-state-store.ts";
+import {
+  selectedEmissionChangesStateStore,
+  type EmissionChangesObserved,
+} from "./emission-changes-state-store.ts";
 
 export { EMISSION_CHANGES_LIMIT_DEFAULT, EMISSION_CHANGES_LIMIT_MAX };
 
@@ -174,9 +177,53 @@ export async function loadEmissionChanges(
   }
 }
 
+/** How far the state has observed the two families, or null where no store
+ * names it or the read fails. */
+async function loadEmissionObserved(
+  env?: unknown,
+): Promise<EmissionChangesObserved | null> {
+  try {
+    return (await selectedEmissionChangesStateStore(env)?.observed?.()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The feed as every surface answers it: how far the state has observed, then
+ * the changes.
+ *
+ * The marks are read FIRST. A pass that lands between the two reads then
+ * leaves the changes covering more than the marks claim, never less -- an
+ * empty feed beside a mark is a measurement of "nothing moved through this
+ * block". A failed read of the changes claims no mark at all, so it cannot
+ * pass for that measurement.
+ */
+export async function loadEmissionChangesFeed(
+  db: EmissionChangesDb | null | undefined,
+  options: { limit?: number; kind?: string; param?: string },
+  env?: unknown,
+): Promise<Row> {
+  const observed = await loadEmissionObserved(env);
+  const rows = await loadEmissionChanges(db, options, env);
+  return buildEmissionChanges(rows, {
+    limit: options.limit,
+    kind: options.kind,
+    observed: rows === null ? null : observed,
+  });
+}
+
 export function buildEmissionChanges(
   rows: Row[] | null | undefined,
-  { limit, kind }: { limit?: number; kind?: string } = {},
+  {
+    limit,
+    kind,
+    observed,
+  }: {
+    limit?: number;
+    kind?: string;
+    observed?: EmissionChangesObserved | null;
+  } = {},
 ): Row {
   const changes = (Array.isArray(rows) ? rows : [])
     .map((r) => shapeChange(r))
@@ -186,6 +233,12 @@ export function buildEmissionChanges(
     schema_version: 1,
     kind: kind ?? null,
     limit: limit ?? null,
+    // The last whole pass over each family the state rows are read from. A
+    // change after these blocks is not in the feed yet.
+    params_observed_block: observed?.params.block ?? null,
+    params_observed_at: toIsoOrNull(observed?.params.ms),
+    subnets_observed_block: observed?.subnets.block ?? null,
+    subnets_observed_at: toIsoOrNull(observed?.subnets.ms),
     change_count: changes.length,
     // How many entries are the FIRST observation of a value rather than a
     // change to it. A reader counting governance events must subtract these,

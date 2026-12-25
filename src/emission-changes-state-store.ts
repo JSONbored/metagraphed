@@ -14,6 +14,22 @@ export interface EmissionChangesStateStore {
     kind: string | undefined,
     param?: string,
   ): Promise<Record<string, unknown>[] | null>;
+  /** How far each family has been observed, or null before the producer
+   * observed both. A store that names no marks claims none. */
+  observed?(): Promise<EmissionChangesObserved | null>;
+}
+
+/** The block of a family's last whole pass, and that block's time. */
+export interface EmissionObservation {
+  block: number;
+  ms: number;
+}
+
+/** The two families the feed's state rows are read from: the chain's
+ * parameters and each subnet's values. */
+export interface EmissionChangesObserved {
+  params: EmissionObservation;
+  subnets: EmissionObservation;
 }
 
 export function selectedEmissionChangesStateStore(

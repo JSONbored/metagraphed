@@ -233,12 +233,29 @@ export function createStateEmissionChangesStore(
   state: Query,
   chain: Query,
 ): EmissionChangesStateStore {
+  const readMarks = () =>
+    state.query<{ family: string; block: string; ms: string }>(
+      "SELECT family, block_number::text AS block, " +
+        "(extract(epoch FROM observed_at) * 1000)::bigint::text AS ms " +
+        "FROM observations WHERE family IN ('chain_params', 'subnet_values')",
+    );
   return Object.freeze({
-    async rows(limit: number, kind: string | undefined, param?: string) {
-      const marks = await state.query<{ family: string; block: string }>(
-        "SELECT family, block_number::text AS block FROM observations " +
-          "WHERE family IN ('chain_params', 'subnet_values')",
+    async observed() {
+      const marks = await readMarks();
+      if (marks.length !== 2) return null;
+      const at = new Map(
+        marks.map((row) => [
+          row.family,
+          { block: Number(row.block), ms: Number(row.ms) },
+        ]),
       );
+      return {
+        params: at.get("chain_params")!,
+        subnets: at.get("subnet_values")!,
+      };
+    },
+    async rows(limit: number, kind: string | undefined, param?: string) {
+      const marks = await readMarks();
       if (marks.length !== 2) return null;
       const observed = new Map(marks.map((row) => [row.family, row.block]));
       // A replacement closes one range and opens its successor at the same
