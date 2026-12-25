@@ -498,6 +498,7 @@ describe("loadAccountBalance from typed state", () => {
       assert.equal(data.frozen_tao, 1);
       // When the producer read the chain, not when the route was asked.
       assert.equal(data.queried_at, new Date(OBSERVED_MS).toISOString());
+      assert.equal(data.queried_at_block, 7_000_000);
       assert.deepEqual(data.field_sources, ACCOUNT_BALANCE_FIELD_SOURCES);
     } finally {
       restore();
@@ -577,7 +578,29 @@ describe("loadAccountBalance from typed state", () => {
         assert.equal(data.reserved_tao, null);
         assert.equal(data.frozen_tao, null);
         assert.ok(data.queried_at);
+        assert.equal(data.queried_at_block, null);
       }
+    } finally {
+      restore();
+    }
+  });
+
+  test("a pass whose block cannot be read still answers, with no block claimed", async () => {
+    const restore = failFetch();
+    try {
+      const data = await loadAccountBalance(
+        storeEnv(async () => ({
+          free: "1000000000",
+          reserved: "0",
+          frozen: "0",
+          observed_block: "latest",
+          observed_ms: String(OBSERVED_MS),
+        })),
+        SS58,
+      );
+      assert.equal(data.balance_tao, 1);
+      assert.equal(data.queried_at, new Date(OBSERVED_MS).toISOString());
+      assert.equal(data.queried_at_block, null);
     } finally {
       restore();
     }
@@ -645,6 +668,8 @@ describe("loadAccountBalance from typed state", () => {
       );
       assert.equal(fetched, 1);
       assert.equal(data.balance_tao, 3);
+      // The request-time storage read names no block.
+      assert.equal(data.queried_at_block, null);
     } finally {
       globalThis.fetch = orig;
     }
