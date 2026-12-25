@@ -6401,7 +6401,7 @@ type MinerCollateral {
   """The miner's hotkey (ss58)."""
   hotkey: String!
 
-  """The coldkey that owns the locked stake (ss58)."""
+  """The account that owns the locked stake (ss58)."""
   coldkey: String!
 
   """Alpha still locked: real stake on the hotkey that cannot be withdrawn."""

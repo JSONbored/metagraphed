@@ -54863,7 +54863,7 @@
         "description": "One miner's locked registration collateral on a subnet.",
         "properties": {
           "coldkey": {
-            "description": "The coldkey that owns the locked stake (ss58).",
+            "description": "The account that owns the locked stake (ss58).",
             "type": "string"
           },
           "drain_ratio": {

@@ -8,7 +8,7 @@ export const MinerCollateralSchema = z
     hotkey: z.string().describe("The miner's hotkey (ss58)."),
     coldkey: z
       .string()
-      .describe("The coldkey that owns the locked stake (ss58)."),
+      .describe("The account that owns the locked stake (ss58)."),
     locked_alpha: z
       .number()
       .min(0)

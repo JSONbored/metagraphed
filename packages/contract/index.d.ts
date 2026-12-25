@@ -14032,7 +14032,7 @@ export interface components {
         };
         /** @description One miner's locked registration collateral on a subnet. */
         MinerCollateral: {
-            /** @description The coldkey that owns the locked stake (ss58). */
+            /** @description The account that owns the locked stake (ss58). */
             coldkey: string;
             /** @description Alpha released for each alpha of emission earned, fixed at the miner's last registration. */
             drain_ratio: number;

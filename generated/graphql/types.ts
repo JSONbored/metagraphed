@@ -6139,7 +6139,7 @@ export type LiveBetaPricing = {
 /** One miner's locked registration collateral on a subnet. */
 export type MinerCollateral = {
   __typename?: 'MinerCollateral';
-  /** The coldkey that owns the locked stake (ss58). */
+  /** The account that owns the locked stake (ss58). */
   coldkey: Scalars['String']['output'];
   /** Alpha released for each alpha of emission earned, fixed at the miner's last registration. */
   drain_ratio: Scalars['Float']['output'];
