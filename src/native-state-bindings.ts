@@ -63,6 +63,7 @@ import {
 } from "./db/state-neuron-stores.ts";
 import { createStateAccountLendingStore } from "./db/state-account-lending.ts";
 import { createStateAutostakeStore } from "./db/state-autostake.ts";
+import { createStateChainSettingsStore } from "./db/state-chain-settings.ts";
 import {
   createStateBalanceDaysStore,
   createStateBalancesStore,
@@ -232,6 +233,9 @@ export function createNativeStateBindings(
     ACCOUNT_LENDING_STORE: createStateAccountLendingStore(state.read),
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
     AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
+    // SubtensorModule settings, a subnet's and the network's
+    // (src/db/state-chain-settings.ts).
+    CHAIN_SETTINGS_STORE: createStateChainSettingsStore(state.read),
     // One account's balance by UTC day (src/db/state-balance-days.ts).
     BALANCE_HISTORY_STORE: Object.freeze({ read: balanceDays.read }),
     // One account's current balance (state.balances), what

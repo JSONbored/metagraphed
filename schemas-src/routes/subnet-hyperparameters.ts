@@ -18,6 +18,7 @@
 // batch, so both hand-edited component keys become fully orphaned.
 import { z } from "zod";
 import { subnetEntryListSchema } from "../shared.ts";
+import { SubnetSettingsSchema } from "./chain-settings.ts";
 
 const SubnetHyperparametersSchema = z
   .object({
@@ -81,10 +82,15 @@ export const SubnetHyperparametersArtifactSchema = z
      * distinct from `deregistered`, and not a claim either way.
      */
     subnet_status: z.enum(["live", "deregistered"]).nullable().optional(),
+    settings: SubnetSettingsSchema.nullable()
+      .optional()
+      .describe(
+        "Settings the subnet holds beyond its hyperparameter block; null when they could not be read.",
+      ),
   })
   .strict()
   .describe(
-    "Per-subnet neuron-registration activity over a window (#5720). Zeroed card (0 counts) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/registrations.",
+    "One subnet's current hyperparameters and further settings. hyperparameters is null when the subnet has never been captured. Mirrors GET /api/v1/subnets/{netuid}/hyperparameters.",
   );
 export type SubnetHyperparametersArtifact = z.infer<
   typeof SubnetHyperparametersArtifactSchema

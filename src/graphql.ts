@@ -372,6 +372,7 @@ import {
   CHAIN_PROMETHEUS_LIMIT_MAX,
 } from "./chain-prometheus.ts";
 import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
+import { loadSubnetSettings } from "./chain-settings.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
 import { delegationReturns } from "./delegation-returns.ts";
 import { screenSubnets } from "./subnet-screen.ts";
@@ -2731,6 +2732,7 @@ const rootValue = {
       // field resolver reads it, so an absent key surfaces as null without a
       // per-field fallback here.
       hyperparameters: data.hyperparameters ?? null,
+      settings: await loadSubnetSettings(context.env, netuid),
     };
   },
 

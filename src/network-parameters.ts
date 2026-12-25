@@ -34,6 +34,7 @@ import { NETWORK_PARAMETERS_KV_TTL } from "./network-parameters-cache.ts";
 export { NETWORK_PARAMETERS_KV_TTL } from "./network-parameters-cache.ts";
 
 import { blockEmissionForIssuance } from "./block-emission.ts";
+import { loadNetworkLimits, type NetworkLimits } from "./chain-settings.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import {
   type ChainNetworkId,
@@ -386,6 +387,9 @@ export const NETWORK_PARAMETERS_FIELD_SOURCES = {
   // reason emission_gate_exponent_effective is: which source it came from
   // depends on chain state the caller cannot see.
   subnet_owner_cut_effective: { kind: "reconstructed", storage: null },
+  // Many items under one key, each possibly the runtime's default instead of
+  // a stored value: `runtime_defaults` inside says which.
+  limits: { kind: "reconstructed", storage: null },
 } as const satisfies FieldSources;
 
 /**
@@ -432,6 +436,9 @@ export interface NetworkParametersSnapshot {
 }
 
 export interface NetworkParameters extends NetworkParametersSnapshot {
+  /** Network-wide waits and bounds from stored state (src/chain-settings.ts),
+   * read beside the snapshot and never cached with it. */
+  limits: NetworkLimits | null;
   field_sources: typeof NETWORK_PARAMETERS_FIELD_SOURCES;
 }
 
@@ -676,8 +683,13 @@ export async function loadNetworkParameters(
   env: Env,
   network?: ChainNetworkId,
 ): Promise<NetworkParameters> {
+  const [snapshot, limits] = await Promise.all([
+    loadNetworkParametersSnapshot(env, network),
+    loadNetworkLimits(env, network),
+  ]);
   return {
-    ...(await loadNetworkParametersSnapshot(env, network)),
+    ...snapshot,
+    limits,
     field_sources: NETWORK_PARAMETERS_FIELD_SOURCES,
   };
 }

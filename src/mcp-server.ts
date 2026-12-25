@@ -2190,6 +2190,7 @@ import {
   SURFACE_HISTORY_LIMIT_MAX,
 } from "./surface-history.ts";
 import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
+import { loadSubnetSettings } from "./chain-settings.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
 import {
   buildChainSubnetLifecycle,
@@ -12077,7 +12078,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "Fetch one subnet's current on-chain hyperparameters (tempo, weight " +
       "limits, activity cutoff, immunity period, registration allowed, and the " +
-      "rest of the SubtensorModule hyperparameter set). hyperparameters:null " +
+      "rest of the SubtensorModule hyperparameter set). `settings` adds what " +
+      "that set leaves out: burn or recycle, the owner's protected UIDs, UID " +
+      "floors, proof-of-work registration, commit limits and miner " +
+      "collateral terms; its runtime_defaults names the ones the chain holds " +
+      "no value for. hyperparameters:null " +
       "when the subnet has never been captured. Mirrors " +
       "GET /api/v1/subnets/{netuid}/hyperparameters.",
     inputSchema: inputJsonSchema(GetSubnetHyperparamsInputSchema),
@@ -12095,6 +12100,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       return {
         ...data,
         subnet_status: await loadSubnetStatus(ctx.env, netuid),
+        settings: await loadSubnetSettings(ctx.env, netuid),
       };
     },
   },
@@ -15031,7 +15037,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "storage item, which is stale at 1.0 TAO. " +
       "`emission_gate_exponent_effective` is the runtime default (3) whenever " +
       "the storage item is unset, which is its current state on finney -- so " +
-      "that 3 comes from our source tree, not from chain. Mirrors GET " +
+      "that 3 comes from our source tree, not from chain. `limits` holds the " +
+      "network-wide waits and bounds from stored state: rate limits, the " +
+      "admin freeze window, the root unstaking wait, coldkey-swap and subnet " +
+      "delays, and take bounds. Mirrors GET " +
       "/api/v1/network/parameters.",
     inputSchema: inputJsonSchema(GetNetworkParametersInputSchema),
     async handler(args: Row, ctx: McpCtx) {

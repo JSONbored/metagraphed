@@ -473,6 +473,7 @@ describe("loadNetworkParameters", () => {
         // on the next read rather than after the 300s TTL.
         assert.deepEqual(data, {
           ...cached,
+          limits: null,
           field_sources: NETWORK_PARAMETERS_FIELD_SOURCES,
         });
         assert.equal(fetchCalled, false);
