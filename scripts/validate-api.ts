@@ -3309,6 +3309,21 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/accounts/balances?accounts=5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+    (body) => {
+      assert.equal(body.data.account_count, 1);
+      assert.equal(body.data.balances.length, 1);
+      assert.equal(
+        body.data.balances[0].ss58,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+      // Cold harness (no pass) declines: no amount and no block.
+      assert.equal(body.data.balances[0].balance_tao, null);
+      assert.equal(body.data.queried_at_block, null);
+      assert.equal(body.data.queried_at, null);
+    },
+  ],
+  [
     "/api/v1/compare/validators?hotkeys=5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
     (body) => {
       assert.equal(Array.isArray(body.data.validators), true);

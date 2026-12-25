@@ -801,6 +801,12 @@ export function apiRouteUrl(
       "hotkeys",
       "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM",
     );
+  } else if (routePath === "/api/v1/accounts/balances") {
+    // The bulk balance read requires `accounts`: a bare GET is a 400.
+    url.searchParams.set(
+      "accounts",
+      "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM",
+    );
   } else if (
     [
       "/api/v1/surfaces",

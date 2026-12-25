@@ -1921,6 +1921,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached, not the Postgres tier). balance_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/accounts/{ss58}/balance.",
   },
   {
+    field: "account_balances",
+    operation: "account-balances",
+    returns: "AccountBalances!",
+    description:
+      "TAO balances for up to 25 Finney accounts, all read at one block of the producer's System.Account pass: queried_at_block names it. Asking account_balance once per account can read two passes. An account with no entry is a measured zero; with no pass every amount is null. Mirrors GET /api/v1/accounts/balances.",
+  },
+  {
     field: "account_balance_history",
     operation: "account-balance-history",
     returns: "AccountBalanceHistory!",

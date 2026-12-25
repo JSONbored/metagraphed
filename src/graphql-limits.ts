@@ -334,6 +334,8 @@ export const FIELD_COMPLEXITY = {
   subnet_burn: LIVE_RPC_FIELD_COMPLEXITY,
   subnet_lease: LIVE_RPC_FIELD_COMPLEXITY,
   account_balance: LIVE_RPC_FIELD_COMPLEXITY,
+  // One statement over at most 25 primary keys, not a chain call.
+  account_balances: RELATIONSHIP_FIELD_COMPLEXITY,
   account_root_claim: LIVE_RPC_FIELD_COMPLEXITY,
   account_children: LIVE_RPC_FIELD_COMPLEXITY,
   account_parents: LIVE_RPC_FIELD_COMPLEXITY,

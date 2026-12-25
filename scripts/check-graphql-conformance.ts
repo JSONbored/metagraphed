@@ -135,6 +135,7 @@ const ARGUMENT_FIXTURES: Record<string, unknown> = {
   spec_version: SUBJECTS.spec_version,
   netuids: SUBJECTS.netuids,
   hotkeys: SUBJECTS.hotkeys,
+  accounts: SUBJECTS.accounts,
   ids: "s64",
 };
 

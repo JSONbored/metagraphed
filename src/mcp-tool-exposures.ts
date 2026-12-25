@@ -410,6 +410,7 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_account: { operation: "account-summary" },
   get_account_entities: { operation: "account-entities" },
   get_account_balance: { operation: "account-balance" },
+  get_account_balances: { operation: "account-balances" },
   get_account_root_claim: { operation: "account-root-claim" },
   get_account_children: { operation: "account-children" },
   get_account_parents: { operation: "account-parents" },

@@ -922,6 +922,10 @@ import {
   GetAccountBalanceOutputSchema,
 } from "../schemas-src/mcp-tools/account-balance.ts";
 import {
+  GetAccountBalancesInputSchema,
+  GetAccountBalancesOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-balances.ts";
+import {
   GetAccountRootClaimInputSchema,
   GetAccountRootClaimOutputSchema,
 } from "../schemas-src/mcp-tools/account-root-claim.ts";
@@ -2040,7 +2044,13 @@ import {
   MOVERS_LIMIT_DEFAULT,
   MOVERS_LIMIT_MAX,
 } from "./movers.ts";
-import { isFinneySs58Address, loadAccountBalance } from "./account-balance.ts";
+import {
+  isFinneySs58Address,
+  loadAccountBalance,
+  loadAccountBalances,
+  parseBalanceAccounts,
+} from "./account-balance.ts";
+import { ACCOUNT_BALANCES_MAX } from "./route-limits.ts";
 import { loadAccountRootClaim } from "./account-root-claim.ts";
 import {
   loadAccountChildren,
@@ -13599,6 +13609,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_account_balances",
+    title: "Get several accounts' TAO balances at one block",
+    description:
+      "Fetch the native-TAO balances (free + reserved, with the free, reserved " +
+      "and frozen parts) of up to 25 accounts in one call, every one read at " +
+      "the same block of the producer's System.Account pass: queried_at_block " +
+      "names that block and queried_at its time. Calling get_account_balance " +
+      "once per account can read two passes, so use this to total or compare " +
+      "wallets. An account with no entry is a measured zero; with no pass " +
+      "every amount is null (schema-stable, not an error). Mainnet only. " +
+      "Mirrors GET /api/v1/accounts/balances.",
+    inputSchema: inputJsonSchema(GetAccountBalancesInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountBalancesInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const accounts = parseBalanceAccounts(args?.accounts);
+      if (!accounts) {
+        throw toolError(
+          "invalid_params",
+          `accounts must be a non-empty array of 1-${ACCOUNT_BALANCES_MAX} valid SS58 account addresses.`,
+        );
+      }
+      return loadAccountBalances(ctx.env, accounts);
+    },
+  },
+  {
     name: "get_account_root_claim",
     title: "Get an account's Root-claim currency",
     description:
@@ -18009,6 +18046,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_account: () => outputJsonSchema(GetAccountOutputSchema),
   get_account_entities: () => outputJsonSchema(GetAccountEntitiesOutputSchema),
   get_account_balance: () => outputJsonSchema(GetAccountBalanceOutputSchema),
+  get_account_balances: () =>
+    outputJsonSchema(GetAccountBalancesOutputSchema),
   get_account_root_claim: () =>
     outputJsonSchema(GetAccountRootClaimOutputSchema),
   get_account_children: () => outputJsonSchema(GetAccountChildrenOutputSchema),

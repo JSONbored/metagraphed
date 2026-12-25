@@ -1155,6 +1155,24 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       ).optional(),
       format: formatSchema().optional(),
     }),
+  // The list is comma-joined because a query string has no list type; the
+  // pattern bounds it at ACCOUNT_BALANCES_MAX addresses (src/route-limits.ts).
+  "/api/v1/accounts/balances": () =>
+    z.object({
+      accounts: z
+        .string()
+        .regex(
+          /^[1-9A-HJ-NP-Za-km-z]{47,48}(,[1-9A-HJ-NP-Za-km-z]{47,48}){0,24}$/,
+        )
+        .max(1224)
+        .describe(
+          "1-25 SS58 account addresses, comma-separated. A repeat is answered once.",
+        )
+        .meta({
+          examples: ["5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F"],
+        })
+        .optional(),
+    }),
   "/api/v1/accounts/top-holders": () =>
     z.object({
       // `sort` is TOP_HOLDERS_SORTS, not a copy of it. The copy that used to sit
