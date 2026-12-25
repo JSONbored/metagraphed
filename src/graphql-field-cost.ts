@@ -76,6 +76,7 @@ export const GRAPHQL_METERED_FIELDS: ReadonlySet<string> = new Set([
   "subnet_insider_score",
   "subnet_insider_score_history",
   "subnet_insider_signals",
+  "subnet_weight_commits",
   "validator_basket_history",
 ]);
 

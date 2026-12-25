@@ -48,7 +48,7 @@ const READ_SQL =
   `LIMIT ${SUBNET_WEIGHT_COMMITS_ROW_CAP}) c ON true ` +
   "WHERE o.family = 'weight_commits'";
 
-interface Row {
+interface CommitRow {
   block: string;
   commit_count: string | null;
   mechanism: number;
@@ -74,7 +74,7 @@ const round = (value: string): number | null =>
     ? null
     : whole(value);
 
-function commitOf(row: Row) {
+function commitOf(row: CommitRow) {
   const hotkey = ss58FromKeyHex(row.hotkey);
   // A row with neither a hash nor a round is not a commit of either kind.
   if (
@@ -101,7 +101,7 @@ export function createStateSubnetWeightCommitsStore(
       if (!Number.isInteger(netuid) || netuid < 0 || netuid >= MECHANISM_STRIDE)
         throw new TypeError("Invalid native subnet weight commits identity");
       const indexes = MECHANISMS.map((m) => netuid + m * MECHANISM_STRIDE);
-      const rows = await state.query<Row>(READ_SQL, [indexes, indexes]);
+      const rows = await state.query<CommitRow>(READ_SQL, [indexes, indexes]);
       const first = rows[0];
       if (!first) return null;
       // A lateral join with nothing to join is one row of nulls.

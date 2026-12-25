@@ -16,6 +16,7 @@ import {
   type WeightCommitsRead,
 } from "../src/subnet-weight-commits-store.ts";
 import { createStateSubnetWeightCommitsStore } from "../src/db/state-subnet-weight-commits.ts";
+import { GRAPHQL_METERED_FIELDS } from "../src/graphql-field-cost.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
@@ -279,4 +280,33 @@ test("REST, GraphQL and MCP give one subnet the same commits", async () => {
       { hotkey: ss58(3), kind: "timelocked", reveal_round: 77 },
     ],
   });
+});
+
+test("a caller over the data budget is refused before the store is read", async () => {
+  const reads: number[] = [];
+  const env = {
+    ...createLocalArtifactEnv(),
+    SUBNET_WEIGHT_COMMITS_STORE: {
+      read: async (netuid: number) => {
+        reads.push(netuid);
+        return READ;
+      },
+    },
+    DATA_RATE_LIMITER: { limit: async () => ({ success: false }) },
+  } as unknown as Env;
+  const response = await handleRequest(
+    new Request("https://api.metagraph.sh/api/v1/subnets/7/weight-commits"),
+    env,
+    {} as never,
+  );
+  assert.equal(response.status, 429);
+  await assert.rejects(
+    async () =>
+      MCP_TOOLS.find(
+        (tool) => tool.name === "get_subnet_weight_commits",
+      )!.handler({ netuid: 7 }, { env, clientIp: "203.0.113.1" } as never),
+    /Too many data API requests/,
+  );
+  assert.ok(GRAPHQL_METERED_FIELDS.has("subnet_weight_commits"));
+  assert.deepEqual(reads, []);
 });

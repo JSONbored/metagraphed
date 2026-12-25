@@ -11400,7 +11400,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetSubnetWeightCommitsInputSchema>,
       ctx: McpCtx,
     ) {
-      return loadSubnetWeightCommits(ctx.env, requireNetuid(args));
+      const netuid = requireNetuid(args);
+      await requireDataTierRateLimit(ctx);
+      return loadSubnetWeightCommits(ctx.env, netuid);
     },
   },
   {

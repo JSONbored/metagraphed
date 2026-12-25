@@ -8115,6 +8115,15 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (subnetWeightCommitsMatch) {
+      // Every commit the subnet holds is opened and counted for each request,
+      // so the caller's data budget is spent first.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-weight-commits",
+      );
+      if (limited) return limited;
       return handleSubnetWeightCommits(
         request,
         env,
