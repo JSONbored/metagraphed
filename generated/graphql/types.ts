@@ -6136,6 +6136,23 @@ export type LiveBetaPricing = {
   staker_yield: Scalars['String']['output'];
 };
 
+/** One miner's locked registration collateral on a subnet. */
+export type MinerCollateral = {
+  __typename?: 'MinerCollateral';
+  /** The coldkey that owns the locked stake (ss58). */
+  coldkey: Scalars['String']['output'];
+  /** Alpha released for each alpha of emission earned, fixed at the miner's last registration. */
+  drain_ratio: Scalars['Float']['output'];
+  /** Emission the hotkey has earned while this entry has existed, incentive and dividends. */
+  earned_alpha: Scalars['Float']['output'];
+  /** The miner's hotkey (ss58). */
+  hotkey: Scalars['String']['output'];
+  /** Alpha still locked: real stake on the hotkey that cannot be withdrawn. */
+  locked_alpha: Scalars['Float']['output'];
+  /** The floor the miner set: nothing is released below it, and emission tops the lock up to it. 0 is no floor. */
+  min_locked_alpha: Scalars['Float']['output'];
+};
+
 /** The Bittensor network whose static subnet artifact to read: finney (mainnet, default) or test (testnet). Mirrors the list_subnets MCP tool's network argument. */
 export enum Network {
   Finney = 'finney',
@@ -7296,6 +7313,8 @@ export type Query = {
   subnet_burn_history: SubnetBurnHistory;
   /** One subnet's unpromoted candidate-surface queue — the baked per-subnet /metagraph/candidates/{netuid}.json artifact the REST route and get_subnet_candidates MCP tool read. Filter with kind, provider, state, id, and confidence; sort with sort + order; and page with limit (1-100) / cursor, exactly as REST does — an unsupported filter/sort value is a GraphQL error, not a silently substituted default. The envelope carries the same pagination meta REST returns (total, returned, limit, cursor, next_cursor, sort, order) alongside the candidates rows. Null when no candidate artifact has been baked for the netuid (rather than a GraphQL error). Distinct from candidates(...) (the filterable network-wide candidate catalog). Mirrors GET /api/v1/subnets/{netuid}/candidates. */
   subnet_candidates?: Maybe<Scalars['JSON']['output']>;
+  /** The registration collateral miners hold on one subnet, largest lock first: the alpha still locked, the miner's own floor, the emission earned and the alpha released per alpha earned, with the count and total of all of them. A lock outlives deregistration. 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/collateral. */
+  subnet_collateral: SubnetCollateral;
   /** A subnet's current on-chain commitments (MET-7365, runtime spec 497): each hotkey's deposit and Data fields from Commitments.set_commitment, with their bytes and printable text, and the timelock payloads the chain has revealed, most recently committed first and paged. With no capture observed, observed_block and total are null and there are no rows. Mirrors GET /api/v1/subnets/{netuid}/commitments. */
   subnet_commitments: SubnetCommitments;
   /** Concentration within one subnet by UID, controlling account and validator permit, including Gini, HHI and top shares. Stake measures metagraph voting weight. Outside Root it combines subnet alpha with weighted Root stake. The same Root stake can contribute on several subnets. For alpha ownership outside Root, use the subnet holders endpoint. Emission measures one tempo in TAO on Root and in the subnet's own alpha elsewhere. Each subnet UID counts separately. Entity metrics group UIDs with matching coldkeys. Each UID without a reported address counts separately. Validator weight includes only UIDs with a validator permit. Only positive values count. The Nakamoto coefficient counts the fewest entries whose combined share exceeds 50%. Entropy uses bits. A null scorecard means no positive distribution could be measured. Mirrors GET /api/v1/subnets/{netuid}/concentration. */
@@ -8719,6 +8738,11 @@ export type QuerySubnet_CandidatesArgs = {
   provider?: InputMaybe<Scalars['String']['input']>;
   sort?: InputMaybe<Scalars['String']['input']>;
   state?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QuerySubnet_CollateralArgs = {
+  netuid: Scalars['Int']['input'];
 };
 
 
@@ -10874,6 +10898,21 @@ export type SubnetBurnHistoryPoint = {
   observed_at: Scalars['String']['output'];
   /** Registration active at the observation block, when independently known. */
   registered_at_block?: Maybe<Scalars['Int']['output']>;
+};
+
+/** The registration collateral miners hold on one subnet. A lock outlives deregistration, so a listed hotkey need not hold a UID. Mirrors GET /api/v1/subnets/{netuid}/collateral. */
+export type SubnetCollateral = {
+  __typename?: 'SubnetCollateral';
+  /** The largest locks first, at most 1,024. */
+  entries: Array<MinerCollateral>;
+  /** Miners holding collateral, all of them. 0 is measured; null when it was not read. */
+  entry_count?: Maybe<Scalars['Int']['output']>;
+  netuid: Scalars['Int']['output'];
+  /** Block the collateral was read at; null when it was not read. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** Alpha locked across all of them; null when it was not read. */
+  total_locked_alpha?: Maybe<Scalars['Float']['output']>;
 };
 
 /** One hotkey's current commitment and reveals on the subnet. */
@@ -15188,6 +15227,7 @@ export type ResolversTypes = ResolversObject<{
   LiveBasketHolding: ResolverTypeWrapper<LiveBasketHolding>;
   LiveBasketSummary: ResolverTypeWrapper<LiveBasketSummary>;
   LiveBetaPricing: ResolverTypeWrapper<LiveBetaPricing>;
+  MinerCollateral: ResolverTypeWrapper<MinerCollateral>;
   Network: ResolverTypeWrapper<Network>;
   NetworkCapabilities: ResolverTypeWrapper<NetworkCapabilities>;
   NetworkCapability: ResolverTypeWrapper<NetworkCapability>;
@@ -15330,6 +15370,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetBurn: ResolverTypeWrapper<SubnetBurn>;
   SubnetBurnHistory: ResolverTypeWrapper<SubnetBurnHistory>;
   SubnetBurnHistoryPoint: ResolverTypeWrapper<SubnetBurnHistoryPoint>;
+  SubnetCollateral: ResolverTypeWrapper<SubnetCollateral>;
   SubnetCommitmentEntry: ResolverTypeWrapper<SubnetCommitmentEntry>;
   SubnetCommitments: ResolverTypeWrapper<SubnetCommitments>;
   SubnetComputeDeclaration: ResolverTypeWrapper<SubnetComputeDeclaration>;
@@ -15979,6 +16020,7 @@ export type ResolversParentTypes = ResolversObject<{
   LiveBasketHolding: LiveBasketHolding;
   LiveBasketSummary: LiveBasketSummary;
   LiveBetaPricing: LiveBetaPricing;
+  MinerCollateral: MinerCollateral;
   NetworkCapabilities: NetworkCapabilities;
   NetworkCapability: NetworkCapability;
   NetworkLimits: NetworkLimits;
@@ -16120,6 +16162,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetBurn: SubnetBurn;
   SubnetBurnHistory: SubnetBurnHistory;
   SubnetBurnHistoryPoint: SubnetBurnHistoryPoint;
+  SubnetCollateral: SubnetCollateral;
   SubnetCommitmentEntry: SubnetCommitmentEntry;
   SubnetCommitments: SubnetCommitments;
   SubnetComputeDeclaration: SubnetComputeDeclaration;
@@ -20724,6 +20767,15 @@ export type LiveBetaPricingResolvers<ContextType = GqlContext, ParentType extend
   staker_yield?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type MinerCollateralResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['MinerCollateral'] = ResolversParentTypes['MinerCollateral']> = ResolversObject<{
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  drain_ratio?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  earned_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  locked_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  min_locked_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type NetworkCapabilitiesResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['NetworkCapabilities'] = ResolversParentTypes['NetworkCapabilities']> = ResolversObject<{
   default_network?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   network_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -21439,6 +21491,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_burn?: Resolver<Maybe<ResolversTypes['SubnetBurn']>, ParentType, ContextType, RequireFields<QuerySubnet_BurnArgs, 'netuid'>>;
   subnet_burn_history?: Resolver<ResolversTypes['SubnetBurnHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Burn_HistoryArgs, 'netuid'>>;
   subnet_candidates?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, RequireFields<QuerySubnet_CandidatesArgs, 'netuid'>>;
+  subnet_collateral?: Resolver<ResolversTypes['SubnetCollateral'], ParentType, ContextType, RequireFields<QuerySubnet_CollateralArgs, 'netuid'>>;
   subnet_commitments?: Resolver<ResolversTypes['SubnetCommitments'], ParentType, ContextType, RequireFields<QuerySubnet_CommitmentsArgs, 'netuid'>>;
   subnet_concentration?: Resolver<ResolversTypes['SubnetConcentration'], ParentType, ContextType, RequireFields<QuerySubnet_ConcentrationArgs, 'netuid'>>;
   subnet_concentration_history?: Resolver<ResolversTypes['SubnetConcentrationHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Concentration_HistoryArgs, 'netuid'>>;
@@ -22611,6 +22664,15 @@ export type SubnetBurnHistoryPointResolvers<ContextType = GqlContext, ParentType
   epoch_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type SubnetCollateralResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetCollateral'] = ResolversParentTypes['SubnetCollateral']> = ResolversObject<{
+  entries?: Resolver<Array<ResolversTypes['MinerCollateral']>, ParentType, ContextType>;
+  entry_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  total_locked_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type SubnetCommitmentEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetCommitmentEntry'] = ResolversParentTypes['SubnetCommitmentEntry']> = ResolversObject<{
@@ -25701,6 +25763,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   LiveBasketHolding?: LiveBasketHoldingResolvers<ContextType>;
   LiveBasketSummary?: LiveBasketSummaryResolvers<ContextType>;
   LiveBetaPricing?: LiveBetaPricingResolvers<ContextType>;
+  MinerCollateral?: MinerCollateralResolvers<ContextType>;
   NetworkCapabilities?: NetworkCapabilitiesResolvers<ContextType>;
   NetworkCapability?: NetworkCapabilityResolvers<ContextType>;
   NetworkLimits?: NetworkLimitsResolvers<ContextType>;
@@ -25841,6 +25904,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetBurn?: SubnetBurnResolvers<ContextType>;
   SubnetBurnHistory?: SubnetBurnHistoryResolvers<ContextType>;
   SubnetBurnHistoryPoint?: SubnetBurnHistoryPointResolvers<ContextType>;
+  SubnetCollateral?: SubnetCollateralResolvers<ContextType>;
   SubnetCommitmentEntry?: SubnetCommitmentEntryResolvers<ContextType>;
   SubnetCommitments?: SubnetCommitmentsResolvers<ContextType>;
   SubnetComputeDeclaration?: SubnetComputeDeclarationResolvers<ContextType>;

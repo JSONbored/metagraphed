@@ -20,6 +20,7 @@
     "subnet-burn",
     "subnet-burn-by-network",
     "subnet-burn-history",
+    "subnet-collateral",
     "subnet-commitments",
     "subnet-concentration",
     "subnet-concentration-history",

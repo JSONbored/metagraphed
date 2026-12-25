@@ -5208,6 +5208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/collateral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the collateral miners hold on one subnet
+         * @description Fetch the registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the alpha it releases per alpha earned. The 1,024 largest locks, with the count and total of all of them and the block they were read at. A lock outlives deregistration, so a listed hotkey need not hold a UID. A subnet with none is a measured zero; every measure is null when it was not read.
+         */
+        get: operations["subnetCollateral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/commitments": {
         parameters: {
             query?: never;
@@ -14010,6 +14030,21 @@ export interface components {
             /** @description U64F64, exact. */
             staker_yield: string;
         };
+        /** @description One miner's locked registration collateral on a subnet. */
+        MinerCollateral: {
+            /** @description The coldkey that owns the locked stake (ss58). */
+            coldkey: string;
+            /** @description Alpha released for each alpha of emission earned, fixed at the miner's last registration. */
+            drain_ratio: number;
+            /** @description Emission the hotkey has earned while this entry has existed, incentive and dividends. */
+            earned_alpha: number;
+            /** @description The miner's hotkey (ss58). */
+            hotkey: string;
+            /** @description Alpha still locked: real stake on the hotkey that cannot be withdrawn. */
+            locked_alpha: number;
+            /** @description The floor the miner set: nothing is released below it, and emission tops the lock up to it. 0 is no floor. */
+            min_locked_alpha: number;
+        };
         NetworkCapabilitiesArtifact: {
             default_network: string;
             network_count: number;
@@ -16496,6 +16531,19 @@ export interface components {
             /** @constant */
             schema_version: 1;
             slug?: string;
+        };
+        /** @description The registration collateral miners hold on one subnet. A lock outlives deregistration, so a listed hotkey need not hold a UID. Mirrors GET /api/v1/subnets/{netuid}/collateral. */
+        SubnetCollateralArtifact: {
+            /** @description The largest locks first, at most 1,024. */
+            entries: components["schemas"]["MinerCollateral"][];
+            /** @description Miners holding collateral, all of them. 0 is measured; null when it was not read. */
+            entry_count: number | null;
+            netuid: number;
+            /** @description Block the collateral was read at; null when it was not read. */
+            observed_block: number | null;
+            schema_version: number;
+            /** @description Alpha locked across all of them; null when it was not read. */
+            total_locked_alpha: number | null;
         };
         /** @description One hotkey's current commitment and reveals on the subnet. */
         SubnetCommitmentEntry: {
@@ -57851,6 +57899,131 @@ export interface operations {
                      *     7,Allways
                      */
                     "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetCollateral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "entries": [
+                     *           {
+                     *             "coldkey": "example",
+                     *             "drain_ratio": 0.9966,
+                     *             "earned_alpha": 0.5,
+                     *             "hotkey": "example",
+                     *             "locked_alpha": 0.5,
+                     *             "min_locked_alpha": 0.5
+                     *           }
+                     *         ],
+                     *         "entry_count": 1,
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "total_locked_alpha": 0.5
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetCollateralArtifact"];
+                    };
                 };
             };
             /** @description ETag matched and the cached response is still valid. */

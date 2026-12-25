@@ -3,7 +3,7 @@ title: Subnets
 description: Every Subnets endpoint in the metagraphed API, with its method and path.
 ---
 
-97 endpoints.
+98 endpoints.
 
 - [Alpha Pool History](/docs/api-reference/subnets/alpha-pool-history) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history`\
   Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first.
@@ -41,6 +41,8 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
   Network-scoped form of /api/v1/subnets/\{netuid}/burn — prefix the route with a network to choose which chain answers it.
 - [Subnet Burn History](/docs/api-reference/subnets/subnet-burn-history) — `GET /api/v1/subnets/{netuid}/burn/history`\
   Fetch one subnet's registration-cost series.
+- [Subnet Collateral](/docs/api-reference/subnets/subnet-collateral) — `GET /api/v1/subnets/{netuid}/collateral`\
+  Fetch the registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the alpha it releases per alpha earned.
 - [Subnet Commitments](/docs/api-reference/subnets/subnet-commitments) — `GET /api/v1/subnets/{netuid}/commitments`\
   Fetch what a subnet's miners and validators have published on chain (MET-7365, runtime spec 497): each hotkey's current commitment — the deposit and Data fields it set with Commitments.set_commitment, such as model revisions, peer ids, endpoints, content hashes and timelocked payloads, each with its bytes and its text where printable — and the timelock payloads the chain has revealed for it.
 - [Subnet Concentration](/docs/api-reference/subnets/subnet-concentration) — `GET /api/v1/subnets/{netuid}/concentration`\
