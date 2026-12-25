@@ -2669,7 +2669,7 @@ function truncateIdentifier(value, head = 6, tail = 6) {
   return `${value.slice(0, head)}\u2026${value.slice(-tail)}`;
 }
 function csvField(value) {
-  if (value === null || value === void 0) return "";
+  if (value === null || value === void 0 || value === "\u2014") return "";
   const text = String(value);
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }

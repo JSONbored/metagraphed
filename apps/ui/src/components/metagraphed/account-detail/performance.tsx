@@ -216,6 +216,7 @@ function Measured({
         source="account-performance"
       />
       <FactStrip
+        variant="grid"
         cells={[
           { label: "Beginning", value: fmtTao(parts.begin_tao, 4) },
           { label: "Ending", value: fmtTao(parts.end_tao, 4) },
@@ -240,7 +241,8 @@ function Measured({
       {exit ? (
         <p>
           Estimated value if sold now · {exit.value_tao === null ? "—" : fmtTao(exit.value_tao, 4)}.
-          One sale a subnet into its current pool, so it differs from the marks above.
+          This sells all of each subnet's stake at once, after pool fees and the price drop the sale
+          causes, so it differs from the ending value above.
         </p>
       ) : null}
       {delegated ? (
