@@ -3083,6 +3083,8 @@ export interface SubnetWeightDelegates {
   delegates: WeightDelegate[];
 }
 
+export type SubnetCollateral = ApiSchema<"SubnetCollateralArtifact">;
+
 /** Two validators and the cosine of their weight vectors. */
 export interface WeightSimilarityPair {
   uid_a: number;

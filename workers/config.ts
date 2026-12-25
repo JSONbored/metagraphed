@@ -843,6 +843,9 @@ export const SUBNET_SWAP_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/swap$/;
 // alpha-assets store, no static file.
 export const SUBNET_ALPHA_ASSETS_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/alpha-assets$/;
+// One subnet's miner collateral, live from stored chain state, no static file.
+export const SUBNET_COLLATERAL_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/collateral$/;
 // One subnet's LimitOrders order book (#13165), live from the limit-orders
 // store, no static file.
 export const SUBNET_LIMIT_ORDERS_PATH_PATTERN =

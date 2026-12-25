@@ -4,6 +4,7 @@ import { apiFetch } from "./client";
 import {
   chainEconomicsQuery,
   subnetPoolQuery,
+  subnetCollateralQuery,
   subnetWeightDelegatesQuery,
   subnetWeightSimilarityQuery,
 } from "./queries";
@@ -101,6 +102,28 @@ describe("chainEconomicsQuery", () => {
   it("keeps the decline a decline", async () => {
     resolveWith("/api/v1/chain/economics", undefined);
     expect((await run(chainEconomicsQuery())).data).toEqual({ latest: null, history: [] });
+  });
+});
+
+describe("subnetCollateralQuery", () => {
+  it("keeps a reading whole, and a decline a decline", async () => {
+    const reading = {
+      schema_version: 1,
+      netuid: 3,
+      observed_block: 12,
+      entry_count: 0,
+      total_locked_alpha: 0,
+      entries: [],
+    };
+    resolveWith("/api/v1/subnets/3/collateral", reading);
+    expect((await run(subnetCollateralQuery(3))).data).toEqual(reading);
+    resolveWith("/api/v1/subnets/3/collateral", "nope");
+    expect((await run(subnetCollateralQuery(3))).data).toEqual({
+      ...reading,
+      observed_block: null,
+      entry_count: null,
+      total_locked_alpha: null,
+    });
   });
 });
 

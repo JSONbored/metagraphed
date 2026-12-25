@@ -722,11 +722,16 @@ describe("data-api's bundle boundary", () => {
     // The holds, freezes and pending proxy calls of an account (#14614): +402
     // source bytes, all of it the two summaries in src/contracts.ts. No new
     // module in this graph. That makes 5,363,069, so the ceiling is 5,363,070.
+    // The collateral miners hold on a subnet (#14616): +1,913 source bytes.
+    // The route, its artifact and its summary in src/contracts.ts, the route
+    // query in schemas-src/route-queries.ts, the artifact path in
+    // src/artifact-storage.ts and the cache class in workers/config.ts. No new
+    // module in this graph. That makes 5,364,982, so the ceiling is 5,364,983.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_363_070,
+      firstParty < 5_364_983,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

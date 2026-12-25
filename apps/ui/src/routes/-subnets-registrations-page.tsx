@@ -24,6 +24,7 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
 import { WINDOW_OPTIONS } from "@/components/metagraphed/subnet-detail/subnet-detail-logic";
+import { CollateralSection } from "@/components/metagraphed/subnet-detail/collateral";
 import { SubnetTimelineSection } from "@/components/metagraphed/subnet-detail/timeline";
 import {
   costCursor,
@@ -58,6 +59,7 @@ const SECTIONS = [
   { id: "arrivals", name: "Arrivals" },
   { id: "evictions", name: "Evictions" },
   { id: "rules", name: "Rules" },
+  { id: "collateral", name: "Collateral" },
   { id: "participation", name: "Participation" },
   { id: "timeline", name: "Timeline" },
 ] as const;
@@ -268,6 +270,7 @@ export function SubnetRegistrationsPage() {
       `/api/v1/subnets/${netuid}/deregistrations`,
       `/api/v1/subnets/${netuid}/events?kind=NeuronRegistered`,
       `/api/v1/subnets/${netuid}/hyperparameters`,
+      `/api/v1/subnets/${netuid}/collateral`,
       `/api/v1/subnets/${netuid}/cost-to-participate`,
       `/api/v1/subnets/${netuid}/timeline`,
     ],
@@ -600,6 +603,7 @@ export function SubnetRegistrationsPage() {
               : "chain-direct"
           }
         />
+        <CollateralSection netuid={netuid} />
         <ParticipationSection netuid={netuid} />
         <SubnetTimelineSection key={netuid} netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} registration API`} />

@@ -268,6 +268,7 @@ import {
   buildSubnetAlphaAssets,
   loadSubnetAlphaAssets,
 } from "../../src/subnet-alpha-assets.ts";
+import { loadSubnetCollateral } from "../../src/subnet-collateral.ts";
 import { loadSubnetLimitOrderBook } from "../../src/subnet-limit-orders.ts";
 import {
   buildTaoUsdOracle,
@@ -4569,6 +4570,31 @@ export async function handleSubnetAlphaAssets(
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/collateral: the collateral miners hold.
+// A decline is marked as a tier fallback; a measured nothing is not.
+export async function handleSubnetCollateral(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const data = await loadSubnetCollateral(env, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/collateral.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return data.observed_block === null
+    ? markDataApiTierFallbackResponse(response)
+    : response;
 }
 
 // GET /api/v1/subnets/{netuid}/limit-orders (#13165): one subnet's

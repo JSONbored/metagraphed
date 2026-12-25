@@ -142,7 +142,8 @@ describe("checkQueryArguments", () => {
     // subnet_emission_recipients takes netuid and window.
     // runtime_version takes the spec_version path argument.
     // account_balances takes the accounts list.
-    assert.equal(report.exact, 280);
+    // subnet_collateral takes the netuid path argument.
+    assert.equal(report.exact, 281);
     assert.equal(report.skipped, 0);
   });
 

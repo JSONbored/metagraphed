@@ -522,6 +522,10 @@ import {
   SubnetLimitOrdersArtifactSchema,
 } from "./routes/subnet-limit-orders.ts";
 import {
+  MinerCollateralSchema,
+  SubnetCollateralArtifactSchema,
+} from "./routes/subnet-collateral.ts";
+import {
   ShortRootCollateralSchema,
   RootStakeLockedTotalSchema,
   LendingFlowClockSchema,
@@ -1351,6 +1355,8 @@ register(SubnetSwapArtifactSchema, "SubnetSwapArtifact");
 register(SubnetAlphaAssetsStateSchema, "SubnetAlphaAssetsState");
 register(SubnetAlphaAssetsArtifactSchema, "SubnetAlphaAssetsArtifact");
 register(SubnetLimitOrderSchema, "SubnetLimitOrder");
+register(MinerCollateralSchema, "MinerCollateral");
+register(SubnetCollateralArtifactSchema, "SubnetCollateralArtifact");
 register(SubnetLimitOrdersArtifactSchema, "SubnetLimitOrdersArtifact");
 register(ShortRootCollateralSchema, "ShortRootCollateral");
 register(RootStakeLockedTotalSchema, "RootStakeLockedTotal");

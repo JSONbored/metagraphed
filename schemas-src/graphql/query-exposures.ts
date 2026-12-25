@@ -657,6 +657,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "One subnet's current AlphaAssets accounting (#13165, runtime v490): total alpha issuance and its burn/recycle sinks (AlphaAssets.TotalAlphaIssuance / AlphaAssets.AlphaBurned / AlphaAssets.AlphaRecycled; u64 alpha atomic units as decimal strings) with their capture stamp. Until the engine's alpha-assets capture lands, the store holds no rows and this resolves to the schema-stable decline -- alpha_assets NULL, never a zeroed state, because an absent capture is not a measured zero issuance. Mirrors GET /api/v1/subnets/{netuid}/alpha-assets.",
   },
   {
+    field: "subnet_collateral",
+    operation: "subnet-collateral",
+    returns: "SubnetCollateral!",
+    description:
+      "The registration collateral miners hold on one subnet, largest lock first: the alpha still locked, the miner's own floor, the emission earned and the alpha released per alpha earned, with the count and total of all of them. A lock outlives deregistration. 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/collateral.",
+  },
+  {
     field: "subnet_limit_orders",
     operation: "subnet-limit-orders",
     returns: "SubnetLimitOrders!",
