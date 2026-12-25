@@ -19,6 +19,7 @@ import {
   createStateSubnetCollateralStore,
   SUBNET_COLLATERAL_ROW_CAP,
 } from "../src/db/state-subnet-collateral.ts";
+import { GRAPHQL_METERED_FIELDS } from "../src/graphql-field-cost.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
@@ -261,4 +262,34 @@ test("REST, GraphQL and MCP give one subnet the same collateral", async () => {
     total_locked_alpha: 3.5,
     entries: [{ hotkey: ss58(1), locked_alpha: 3 }],
   });
+});
+
+test("a caller over the data budget is refused before the store is read", async () => {
+  const reads: number[] = [];
+  const env = {
+    ...createLocalArtifactEnv(),
+    SUBNET_COLLATERAL_STORE: {
+      read: async (netuid: number) => {
+        reads.push(netuid);
+        return READ;
+      },
+    },
+    DATA_RATE_LIMITER: { limit: async () => ({ success: false }) },
+  } as unknown as Env;
+  const response = await handleRequest(
+    new Request("https://api.metagraph.sh/api/v1/subnets/7/collateral"),
+    env,
+    {} as never,
+  );
+  assert.equal(response.status, 429);
+  await assert.rejects(
+    async () =>
+      MCP_TOOLS.find((tool) => tool.name === "get_subnet_collateral")!.handler(
+        { netuid: 7 },
+        { env, clientIp: "203.0.113.1" } as never,
+      ),
+    /Too many data API requests/,
+  );
+  assert.ok(GRAPHQL_METERED_FIELDS.has("subnet_collateral"));
+  assert.deepEqual(reads, []);
 });

@@ -72,6 +72,7 @@ export const GRAPHQL_METERED_FIELDS: ReadonlySet<string> = new Set([
   "chain_insider_scores",
   "feed",
   "subnet_baskets",
+  "subnet_collateral",
   "subnet_insider_score",
   "subnet_insider_score_history",
   "subnet_insider_signals",

@@ -11380,7 +11380,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetSubnetCollateralInputSchema>,
       ctx: McpCtx,
     ) {
-      return loadSubnetCollateral(ctx.env, requireNetuid(args));
+      const netuid = requireNetuid(args);
+      await requireDataTierRateLimit(ctx);
+      return loadSubnetCollateral(ctx.env, netuid);
     },
   },
   {

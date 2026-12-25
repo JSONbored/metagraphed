@@ -38,7 +38,7 @@ const READ_SQL =
   `LIMIT ${SUBNET_COLLATERAL_ROW_CAP}) e ON true ` +
   "WHERE i.pallet = 'SubtensorModule' AND i.item = 'MinerCollateral'";
 
-type Row = { [K in keyof CollateralEntry]: string | null } & {
+type LockRow = { [K in keyof CollateralEntry]: string | null } & {
   block: string;
   entry_count: string | null;
   total_locked: string | null;
@@ -63,7 +63,7 @@ export function createStateSubnetCollateralStore(
     async read(netuid: number) {
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid native subnet collateral identity");
-      const rows = await state.query<Row>(READ_SQL, [netuid]);
+      const rows = await state.query<LockRow>(READ_SQL, [netuid]);
       const first = rows[0];
       if (!first) return null;
       // A lateral join with nothing to join is one row of nulls.

@@ -8094,6 +8094,15 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (subnetCollateralMatch) {
+      // Every lock on the subnet is counted and summed for each request,
+      // so the caller's data budget is spent first.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-collateral",
+      );
+      if (limited) return limited;
       return handleSubnetCollateral(
         request,
         env,
