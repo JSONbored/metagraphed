@@ -4771,9 +4771,17 @@ export type EmissionGateChanges = {
   kind?: Maybe<Scalars['String']['output']>;
   latest_change_at?: Maybe<Scalars['String']['output']>;
   limit?: Maybe<Scalars['Int']['output']>;
+  /** Time of params_observed_block. */
+  params_observed_at?: Maybe<Scalars['String']['output']>;
+  /** Block of the last whole pass over the chain's parameters, which the param entries are read from. A change after it is not in the feed yet. Null when the changes come from the sampled history or could not be read. */
+  params_observed_block?: Maybe<Scalars['Int']['output']>;
   /** How many returned entries are first observations rather than changes. */
   predates_capture_count: Scalars['Int']['output'];
   schema_version: Scalars['Int']['output'];
+  /** Time of subnets_observed_block. */
+  subnets_observed_at?: Maybe<Scalars['String']['output']>;
+  /** Block of the last whole pass over the subnets' values, which the subnet entries are read from. Null as params_observed_block is. Flow entries are sampled and carry only their own observed_at. */
+  subnets_observed_block?: Maybe<Scalars['Int']['output']>;
 };
 
 /** One identity, reported whether it passed or failed. */
@@ -19603,8 +19611,12 @@ export type EmissionGateChangesResolvers<ContextType = GqlContext, ParentType ex
   kind?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   latest_change_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  params_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  params_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   predates_capture_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  subnets_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  subnets_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type EmissionIdentityCheckResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EmissionIdentityCheck'] = ResolversParentTypes['EmissionIdentityCheck']> = ResolversObject<{

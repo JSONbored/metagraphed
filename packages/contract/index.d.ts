@@ -12253,9 +12253,17 @@ export interface components {
             kind: string | null;
             latest_change_at: string | null;
             limit: number | null;
+            /** @description Time of params_observed_block. */
+            params_observed_at?: string | null;
+            /** @description Block of the last whole pass over the chain's parameters, which the param entries are read from. A change after it is not in the feed yet. Null when the changes come from the sampled history or could not be read. */
+            params_observed_block?: number | null;
             /** @description How many returned entries are first observations rather than changes. */
             predates_capture_count: number;
             schema_version: number;
+            /** @description Time of subnets_observed_block. */
+            subnets_observed_at?: string | null;
+            /** @description Block of the last whole pass over the subnets' values, which the subnet entries are read from. Null as params_observed_block is. Flow entries are sampled and carry only their own observed_at. */
+            subnets_observed_block?: number | null;
         };
         EmissionParamChange: {
             block_number: number | null;
@@ -39260,8 +39268,12 @@ export interface operations {
                      *         "kind": "example",
                      *         "latest_change_at": "2026-06-01T00:00:00.000Z",
                      *         "limit": 1,
+                     *         "params_observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "params_observed_block": 5000000,
                      *         "predates_capture_count": 1,
-                     *         "schema_version": 1
+                     *         "schema_version": 1,
+                     *         "subnets_observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "subnets_observed_block": 5000000
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
