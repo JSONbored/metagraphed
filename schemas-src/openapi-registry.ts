@@ -568,6 +568,7 @@ import {
 import {
   AccountProxySchema,
   AccountProxiesArtifactSchema,
+  ProxyAnnouncementSchema,
 } from "./routes/account-proxies.ts";
 import {
   GammaSpendSchema,
@@ -617,7 +618,10 @@ import {
 import { AccountsListArtifactSchema } from "./routes/accounts-list.ts";
 import { AccountHolderDirectoryArtifactSchema } from "./routes/account-holder-directory.ts";
 import { TopHoldersArtifactSchema } from "./routes/top-holders.ts";
-import { AccountBalanceArtifactSchema } from "./routes/account-balance.ts";
+import {
+  AccountBalanceArtifactSchema,
+  BalanceReasonSchema,
+} from "./routes/account-balance.ts";
 import { AccountBalancesArtifactSchema } from "./routes/account-balances.ts";
 import { AccountPortfolioArtifactSchema } from "./routes/account-portfolio.ts";
 import {
@@ -1135,6 +1139,7 @@ register(
   "AccountHolderDirectoryArtifact",
 );
 register(TopHoldersArtifactSchema, "TopHoldersArtifact");
+register(BalanceReasonSchema, "BalanceReason");
 register(AccountBalanceArtifactSchema, "AccountBalanceArtifact");
 register(AccountBalancesArtifactSchema, "AccountBalancesArtifact");
 register(AccountPortfolioArtifactSchema, "AccountPortfolioArtifact");
@@ -1385,6 +1390,7 @@ register(HotkeyLineageEntrySchema, "HotkeyLineageEntry");
 register(AccountKeyLineageSchema, "AccountKeyLineage");
 register(AccountColdkeySwapArtifactSchema, "AccountColdkeySwapArtifact");
 register(AccountProxySchema, "AccountProxy");
+register(ProxyAnnouncementSchema, "ProxyAnnouncement");
 register(AccountProxiesArtifactSchema, "AccountProxiesArtifact");
 register(GammaSpendSchema, "GammaSpend");
 register(GammaSpendsArtifactSchema, "GammaSpendsArtifact");

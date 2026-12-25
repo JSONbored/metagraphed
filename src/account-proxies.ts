@@ -9,6 +9,7 @@
 // proxy capture has not run", and `proxy_count: null` with an empty
 // `proxies` is how the artifact says so.
 import { selectedAccountProxiesStore } from "./account-proxies-store.ts";
+import type { ProxyAnnouncements } from "./account-storage.ts";
 import { u64TextOrNull } from "./subnet-alpha-dividends.ts";
 
 type Row = Record<string, unknown>;
@@ -46,6 +47,10 @@ function formatProxy(row: Row): Row | null {
 export function buildAccountProxies(
   rows: readonly Row[] | null,
   ss58: unknown,
+  pending: ProxyAnnouncements = {
+    announcements: null,
+    announcements_block: null,
+  },
 ): Row {
   const proxies = (rows ?? [])
     .map((row) => formatProxy(row))
@@ -73,6 +78,7 @@ export function buildAccountProxies(
     deposit,
     captured_at: newest,
     proxies,
+    ...pending,
   };
 }
 

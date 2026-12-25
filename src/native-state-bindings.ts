@@ -62,6 +62,7 @@ import {
   createStateValidatorHistoryStore,
 } from "./db/state-neuron-stores.ts";
 import { createStateAccountLendingStore } from "./db/state-account-lending.ts";
+import { createStateAccountStorageStore } from "./db/state-account-storage.ts";
 import { createStateAutostakeStore } from "./db/state-autostake.ts";
 import { createStateChainSettingsStore } from "./db/state-chain-settings.ts";
 import {
@@ -232,6 +233,9 @@ export function createNativeStateBindings(
     ),
     ACCOUNT_LENDING_STORE: createStateAccountLendingStore(state.read),
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
+    // Balance holds and freezes, and pending proxy announcements
+    // (src/db/state-account-storage.ts).
+    ACCOUNT_STORAGE_STORE: createStateAccountStorageStore(state.read),
     AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
     // SubtensorModule settings, a subnet's and the network's
     // (src/db/state-chain-settings.ts).

@@ -27,6 +27,25 @@ export const AccountProxySchema = z
     "One proxy definition of an account: the delegate it runs to, its variant, its announcement delay and the capture stamp.",
   );
 
+export const ProxyAnnouncementSchema = z
+  .object({
+    delegate: z
+      .string()
+      .describe("The proxy that announced the call and will make it (ss58)."),
+    real: z.string().describe("The account the call will act for (ss58)."),
+    call_hash: z
+      .string()
+      .describe("Hash of the announced call; the call itself is not on chain."),
+    announced_block: z
+      .int()
+      .min(0)
+      .describe(
+        "Block it was announced at. It can be made once the proxy's delay has passed from here.",
+      ),
+  })
+  .strict()
+  .describe("A call a delayed proxy has announced and not yet made.");
+
 export const AccountProxiesArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -57,6 +76,17 @@ export const AccountProxiesArtifactSchema = z
       .describe(
         "The account's proxy definitions, ordered by (delegate, proxy_type, delay).",
       ),
+    announcements: z
+      .array(ProxyAnnouncementSchema)
+      .nullable()
+      .describe(
+        "Calls announced and still pending, where this account is the proxy or the account acted for; newest first. Empty when there are none; null when they could not be read.",
+      ),
+    announcements_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("Block the pending announcements were read at."),
   })
   .strict()
   .describe(

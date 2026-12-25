@@ -12,6 +12,20 @@
 import { z } from "zod";
 import { FieldSourcesSchema } from "../shared.ts";
 
+export const BalanceReasonSchema = z
+  .object({
+    pallet: z
+      .string()
+      .describe("The runtime pallet that placed it, such as Preimage."),
+    reason: z
+      .string()
+      .nullable()
+      .describe("That pallet's own reason; null when it states none."),
+    amount_tao: z.number().describe("The amount in TAO (rao / 1e9)."),
+  })
+  .strict()
+  .describe("One amount of an account's balance a pallet holds or freezes.");
+
 export const AccountBalanceArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -44,6 +58,28 @@ export const AccountBalanceArtifactSchema = z
       .optional()
       .describe(
         "Block of the System.Account pass the amounts were read at. Null where the chain is read at request time without a pinned block, and when no pass could be read.",
+      ),
+    // Optional: a body built before they existed lacks them.
+    holds: z
+      .array(BalanceReasonSchema)
+      .nullable()
+      .optional()
+      .describe(
+        "What holds the reserved balance, by reason. Empty when nothing does; null when it could not be read, and on testnet.",
+      ),
+    freezes: z
+      .array(BalanceReasonSchema)
+      .nullable()
+      .optional()
+      .describe(
+        "What freezes the balance, by reason. Freezes overlap one another, so they do not sum. Empty when nothing does; null when it could not be read, and on testnet.",
+      ),
+    holds_block: z
+      .int()
+      .nullable()
+      .optional()
+      .describe(
+        "Block the holds and freezes were read at, which is not the amounts' own.",
       ),
     // #9108. Required: attached outside the KV cache on every read, so no
     // response shape legitimately lacks it.

@@ -179,6 +179,8 @@ export const accountBalanceQuery = (ss58: string) =>
           free_tao: firstFiniteNumber(d.free_tao) ?? null,
           reserved_tao: firstFiniteNumber(d.reserved_tao) ?? null,
           frozen_tao: firstFiniteNumber(d.frozen_tao) ?? null,
+          holds: Array.isArray(d.holds) ? d.holds : null,
+          freezes: Array.isArray(d.freezes) ? d.freezes : null,
           queried_at: firstString(d.queried_at) ?? null,
         } as AccountBalance,
         meta: res.meta,

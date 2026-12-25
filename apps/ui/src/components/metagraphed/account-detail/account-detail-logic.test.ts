@@ -10,6 +10,7 @@ import type {
 } from "@/lib/metagraphed/types";
 import {
   accountEventPeer,
+  balanceReasonRows,
   counterpartyRail,
   eventKindOptions,
   eventSubnetOptions,
@@ -34,6 +35,23 @@ const nameOf = (netuid: number) => `SN${netuid}`;
 /** A minimal snapshot position; every test spreads over what it cares about. */
 const position = (): AccountPosition =>
   ({ hotkey: "5A", netuid: 1, stake_tao: 1, share_fraction: 0 }) as AccountPosition;
+
+describe("what holds a balance", () => {
+  it("names each pallet with its amount, and says nothing when nothing holds it", () => {
+    const hold = (pallet: string, amount_tao: number) => ({ pallet, reason: null, amount_tao });
+    expect(
+      balanceReasonRows({
+        holds: [hold("Preimage", 1.5), hold("Contracts", 0.25)],
+        freezes: [hold("Lending", 2)],
+      }),
+    ).toEqual([
+      { label: "Held by", value: "Preimage 1.5000τ / Contracts 0.2500τ" },
+      { label: "Frozen by", value: "Lending 2.0000τ" },
+    ]);
+    for (const none of [undefined, {}, { holds: null, freezes: [] }])
+      expect(balanceReasonRows(none)).toEqual([]);
+  });
+});
 
 describe("formatters", () => {
   it("renders TAO at the requested precision and a dash for nothing", () => {

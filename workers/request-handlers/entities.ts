@@ -174,6 +174,7 @@ import {
   buildAccountProxies,
   loadAccountProxies,
 } from "../../src/account-proxies.ts";
+import { loadProxyAnnouncements } from "../../src/account-storage.ts";
 import {
   buildAccountMultisigs,
   loadAccountMultisigs,
@@ -3581,8 +3582,11 @@ export async function handleAccountProxies(
       400,
     );
   }
-  const rows = await loadAccountProxies(env, ss58);
-  const data = buildAccountProxies(rows, ss58);
+  const [rows, pending] = await Promise.all([
+    loadAccountProxies(env, ss58),
+    loadProxyAnnouncements(env, ss58),
+  ]);
+  const data = buildAccountProxies(rows, ss58, pending);
   const response = await envelopeResponse(
     request,
     {
