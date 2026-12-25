@@ -1143,6 +1143,8 @@ describe("get_account_proxies / get_account_multisigs (#13166)", () => {
         deposit: null,
         captured_at: null,
         proxies: [],
+        announcements: null,
+        announcements_block: null,
       },
     );
     assert.deepEqual(

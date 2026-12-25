@@ -357,10 +357,13 @@ describe("loadAccountBalance", () => {
       const data = await loadAccountBalance(mockEnv(env), SS58);
       // The cached body verbatim, PLUS provenance (#9108) -- attached outside
       // the cache, so an entry written before the map existed still comes
-      // back with one.
+      // back with one. The holds are read beside the cache; none are bound.
       assert.deepEqual(data, {
         ...cached,
         field_sources: ACCOUNT_BALANCE_FIELD_SOURCES,
+        holds: null,
+        freezes: null,
+        holds_block: null,
       });
       assert.equal(fetchCalled, false);
     } finally {
