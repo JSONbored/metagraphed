@@ -75,8 +75,14 @@ export type AccountBalance = {
   field_sources: Scalars['JSON']['output'];
   /** Free balance in TAO (rao / 1e9), at rao precision. */
   free_tao?: Maybe<Scalars['Float']['output']>;
+  /** What freezes the balance, by reason. Freezes overlap one another, so they do not sum. Empty when nothing does; null when it could not be read, and on testnet. */
+  freezes?: Maybe<Array<BalanceReason>>;
   /** Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field. */
   frozen_tao?: Maybe<Scalars['Float']['output']>;
+  /** What holds the reserved balance, by reason. Empty when nothing does; null when it could not be read, and on testnet. */
+  holds?: Maybe<Array<BalanceReason>>;
+  /** Block the holds and freezes were read at, which is not the amounts' own. */
+  holds_block?: Maybe<Scalars['Int']['output']>;
   queried_at?: Maybe<Scalars['String']['output']>;
   /** Block of the System.Account pass the amounts were read at. Null where the chain is read at request time without a pinned block, and when no pass could be read. */
   queried_at_block?: Maybe<Scalars['Int']['output']>;
@@ -1216,6 +1222,10 @@ export type AccountPrometheusSubnet = {
 /** One account's Proxy-pallet delegation state (#13166). Empty with a null proxy_count until the engine's proxy capture lands. Mirrors GET /api/v1/accounts/{ss58}/proxies. */
 export type AccountProxies = {
   __typename?: 'AccountProxies';
+  /** Calls announced and still pending, where this account is the proxy or the account acted for; newest first. Empty when there are none; null when they could not be read. */
+  announcements?: Maybe<Array<ProxyAnnouncement>>;
+  /** Block the pending announcements were read at. */
+  announcements_block?: Maybe<Scalars['Int']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   /** The account-level reserve held against its proxy vector (u64 atomic units as a decimal string, stored once per delegating account). Null when the capture did not carry it. */
   deposit?: Maybe<Scalars['String']['output']>;
@@ -1908,6 +1918,17 @@ export type AutostakeIncoming = {
   /** The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000. */
   coldkeys: Array<Scalars['String']['output']>;
   netuid: Scalars['Int']['output'];
+};
+
+/** One amount of an account's balance a pallet holds or freezes. */
+export type BalanceReason = {
+  __typename?: 'BalanceReason';
+  /** The amount in TAO (rao / 1e9). */
+  amount_tao: Scalars['Float']['output'];
+  /** The runtime pallet that placed it, such as Preimage. */
+  pallet: Scalars['String']['output'];
+  /** That pallet's own reason; null when it states none. */
+  reason?: Maybe<Scalars['String']['output']>;
 };
 
 /** The one period every fund's return in this answer covers. */
@@ -6900,6 +6921,19 @@ export type ProviderList = {
   items: Array<Provider>;
   next_cursor?: Maybe<Scalars['String']['output']>;
   total: Scalars['Int']['output'];
+};
+
+/** A call a delayed proxy has announced and not yet made. */
+export type ProxyAnnouncement = {
+  __typename?: 'ProxyAnnouncement';
+  /** Block it was announced at. It can be made once the proxy's delay has passed from here. */
+  announced_block: Scalars['Int']['output'];
+  /** Hash of the announced call; the call itself is not on chain. */
+  call_hash: Scalars['String']['output'];
+  /** The proxy that announced the call and will make it (ss58). */
+  delegate: Scalars['String']['output'];
+  /** The account the call will act for (ss58). */
+  real: Scalars['String']['output'];
 };
 
 export type Query = {
@@ -14874,6 +14908,7 @@ export type ResolversTypes = ResolversObject<{
   AutostakeDestination: ResolverTypeWrapper<AutostakeDestination>;
   AutostakeHistory: ResolverTypeWrapper<AutostakeHistory>;
   AutostakeIncoming: ResolverTypeWrapper<AutostakeIncoming>;
+  BalanceReason: ResolverTypeWrapper<BalanceReason>;
   BasketBenchmark: ResolverTypeWrapper<BasketBenchmark>;
   BasketBenchmarkFund: ResolverTypeWrapper<BasketBenchmarkFund>;
   BasketCapture: ResolverTypeWrapper<BasketCapture>;
@@ -15193,6 +15228,7 @@ export type ResolversTypes = ResolversObject<{
   ProfileList: ResolverTypeWrapper<ProfileList>;
   Provider: ResolverTypeWrapper<Provider>;
   ProviderList: ResolverTypeWrapper<ProviderList>;
+  ProxyAnnouncement: ResolverTypeWrapper<ProxyAnnouncement>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   RecipientAccount: ResolverTypeWrapper<RecipientAccount>;
   RecipientEpochs: ResolverTypeWrapper<RecipientEpochs>;
@@ -15664,6 +15700,7 @@ export type ResolversParentTypes = ResolversObject<{
   AutostakeDestination: AutostakeDestination;
   AutostakeHistory: AutostakeHistory;
   AutostakeIncoming: AutostakeIncoming;
+  BalanceReason: BalanceReason;
   BasketBenchmark: BasketBenchmark;
   BasketBenchmarkFund: BasketBenchmarkFund;
   BasketCapture: BasketCapture;
@@ -15981,6 +16018,7 @@ export type ResolversParentTypes = ResolversObject<{
   ProfileList: ProfileList;
   Provider: Provider;
   ProviderList: ProviderList;
+  ProxyAnnouncement: ProxyAnnouncement;
   Query: Record<PropertyKey, never>;
   RecipientAccount: RecipientAccount;
   RecipientEpochs: RecipientEpochs;
@@ -16364,7 +16402,10 @@ export type AccountBalanceResolvers<ContextType = GqlContext, ParentType extends
   balance_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   free_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  freezes?: Resolver<Maybe<Array<ResolversTypes['BalanceReason']>>, ParentType, ContextType>;
   frozen_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  holds?: Resolver<Maybe<Array<ResolversTypes['BalanceReason']>>, ParentType, ContextType>;
+  holds_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   queried_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   reserved_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -17158,6 +17199,8 @@ export type AccountPrometheusSubnetResolvers<ContextType = GqlContext, ParentTyp
 }>;
 
 export type AccountProxiesResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountProxies'] = ResolversParentTypes['AccountProxies']> = ResolversObject<{
+  announcements?: Resolver<Maybe<Array<ResolversTypes['ProxyAnnouncement']>>, ParentType, ContextType>;
+  announcements_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   deposit?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   proxies?: Resolver<Array<ResolversTypes['AccountProxy']>, ParentType, ContextType>;
@@ -17682,6 +17725,12 @@ export type AutostakeIncomingResolvers<ContextType = GqlContext, ParentType exte
   coldkey_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   coldkeys?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type BalanceReasonResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['BalanceReason'] = ResolversParentTypes['BalanceReason']> = ResolversObject<{
+  amount_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  pallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type BasketBenchmarkResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['BasketBenchmark'] = ResolversParentTypes['BasketBenchmark']> = ResolversObject<{
@@ -21201,6 +21250,13 @@ export type ProviderListResolvers<ContextType = GqlContext, ParentType extends R
   items?: Resolver<Array<ResolversTypes['Provider']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type ProxyAnnouncementResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ProxyAnnouncement'] = ResolversParentTypes['ProxyAnnouncement']> = ResolversObject<{
+  announced_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  call_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  delegate?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  real?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type QueryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = ResolversObject<{
@@ -25369,6 +25425,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AutostakeDestination?: AutostakeDestinationResolvers<ContextType>;
   AutostakeHistory?: AutostakeHistoryResolvers<ContextType>;
   AutostakeIncoming?: AutostakeIncomingResolvers<ContextType>;
+  BalanceReason?: BalanceReasonResolvers<ContextType>;
   BasketBenchmark?: BasketBenchmarkResolvers<ContextType>;
   BasketBenchmarkFund?: BasketBenchmarkFundResolvers<ContextType>;
   BasketCapture?: BasketCaptureResolvers<ContextType>;
@@ -25683,6 +25740,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ProfileList?: ProfileListResolvers<ContextType>;
   Provider?: ProviderResolvers<ContextType>;
   ProviderList?: ProviderListResolvers<ContextType>;
+  ProxyAnnouncement?: ProxyAnnouncementResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   RecipientAccount?: RecipientAccountResolvers<ContextType>;
   RecipientEpochs?: RecipientEpochsResolvers<ContextType>;

@@ -16444,9 +16444,36 @@ type AccountBalance {
   queried_at_block: Int
 
   """
+  What holds the reserved balance, by reason. Empty when nothing does; null when it could not be read, and on testnet.
+  """
+  holds: [BalanceReason!]
+
+  """
+  What freezes the balance, by reason. Freezes overlap one another, so they do not sum. Empty when nothing does; null when it could not be read, and on testnet.
+  """
+  freezes: [BalanceReason!]
+
+  """
+  Block the holds and freezes were read at, which is not the amounts' own.
+  """
+  holds_block: Int
+
+  """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
   """
   field_sources: JSON!
+}
+
+"""One amount of an account's balance a pallet holds or freezes."""
+type BalanceReason {
+  """The runtime pallet that placed it, such as Preimage."""
+  pallet: String!
+
+  """That pallet's own reason; null when it states none."""
+  reason: String
+
+  """The amount in TAO (rao / 1e9)."""
+  amount_tao: Float!
 }
 
 """
@@ -17509,6 +17536,14 @@ type AccountProxies {
   The account's proxy definitions, ordered by (delegate, proxy_type, delay).
   """
   proxies: [AccountProxy!]!
+
+  """
+  Calls announced and still pending, where this account is the proxy or the account acted for; newest first. Empty when there are none; null when they could not be read.
+  """
+  announcements: [ProxyAnnouncement!]
+
+  """Block the pending announcements were read at."""
+  announcements_block: Int
 }
 
 """
@@ -17528,6 +17563,23 @@ type AccountProxy {
   """
   delay: Int!
   captured_at: String
+}
+
+"""A call a delayed proxy has announced and not yet made."""
+type ProxyAnnouncement {
+  """The proxy that announced the call and will make it (ss58)."""
+  delegate: String!
+
+  """The account the call will act for (ss58)."""
+  real: String!
+
+  """Hash of the announced call; the call itself is not on chain."""
+  call_hash: String!
+
+  """
+  Block it was announced at. It can be made once the proxy's delay has passed from here.
+  """
+  announced_block: Int!
 }
 
 """
