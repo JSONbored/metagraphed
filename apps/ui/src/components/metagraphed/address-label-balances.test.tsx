@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AddressLabel } from "@/lib/metagraphed/address-labels";
 import { formatNumber, formatTao } from "@/lib/metagraphed/format";
+import { accountBalancesQuery } from "@/lib/metagraphed/queries";
 import { AddressLabelBalances, LabeledBalances, labeledAccounts } from "./address-label-balances";
 
 const ALICE = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
@@ -25,8 +26,7 @@ const many = (count: number) =>
     ]),
   );
 
-async function render(element: ReactElement) {
-  const client = new QueryClient();
+async function render(element: ReactElement, client = new QueryClient()) {
   const root = createRootRoute({ component: () => element });
   const router = createRouter({ routeTree: root, history: createMemoryHistory() });
   await router.load();
@@ -82,6 +82,8 @@ describe("LabeledBalances", () => {
     expect(html).toContain(`>${BOB}</a>`);
     expect(html).toContain(formatTao(null));
     expect(html).toContain(`All read at block ${formatNumber(9798330)}.`);
+    // The user's own names, addresses and amounts are kept out of analytics.
+    expect(html).toContain('<div class="ph-no-capture mt-3"><ul');
   });
 
   it("says so when no read is available", async () => {
@@ -113,6 +115,26 @@ describe("AddressLabelBalances", () => {
     expect(html).toContain("Label names and notes are not sent.");
     expect(html).not.toContain("All read at block");
     expect(html).not.toContain("Couldn");
+  });
+
+  it("shows no answer for a list that was not approved by a press, cached or not", async () => {
+    const client = new QueryClient();
+    for (const accounts of [[], [ALICE]]) {
+      client.setQueryData(accountBalancesQuery(accounts).queryKey, {
+        data: {
+          queried_at_block: 9798330,
+          queried_at: null,
+          balances: [{ ss58: ALICE, balance_tao: 1 }],
+        },
+        meta: {},
+        url: "/api/v1/accounts/balances",
+      });
+    }
+    const labels = { [ALICE]: label("cold") };
+    const html = await render(<AddressLabelBalances labels={labels} />, client);
+    expect(html).toContain("Show balances");
+    expect(html).not.toContain("All read at block");
+    expect(html).not.toContain(">cold</a>");
   });
 
   it("names how many it sends when there are more labels than one read takes", async () => {

@@ -22,7 +22,11 @@ export function labeledAccounts(labels: Record<string, AddressLabel>): string[] 
     .slice(0, ACCOUNT_BALANCES_LIMIT);
 }
 
-/** The rows of one answer, each beside its label, and the block they share. */
+/**
+ * The rows of one answer, each beside its label, and the block they share.
+ * `ph-no-capture` keeps a label's name, its address and its amount out of
+ * analytics: they are the user's own and stay on this page.
+ */
 export function LabeledBalances({
   labels,
   answer,
@@ -31,7 +35,7 @@ export function LabeledBalances({
   answer: AccountBalances;
 }) {
   return (
-    <div className="mt-3">
+    <div className="ph-no-capture mt-3">
       <ul className="divide-y divide-border rounded border border-border">
         {answer.balances.map((row) => (
           <li key={row.ss58} className="flex items-center justify-between gap-3 px-2.5 py-1.5">
@@ -63,13 +67,17 @@ export function LabeledBalances({
  * Labels never leave this browser, and reading balances has to name the
  * addresses to the API. So nothing is asked until the button is pressed, and
  * the button says what it sends: the addresses, never a label's name or note.
+ *
+ * A press approves the addresses on screen at that moment and no others: the
+ * request is made for that list alone. A label added or imported afterwards
+ * is not sent until the button is pressed again.
  */
 export function AddressLabelBalances({ labels }: { labels: Record<string, AddressLabel> }) {
   const accounts = useMemo(() => labeledAccounts(labels), [labels]);
-  const [asked, setAsked] = useState(false);
+  const [approved, setApproved] = useState<readonly string[] | null>(null);
   const query = useQuery({
-    ...accountBalancesQuery(accounts),
-    enabled: asked && accounts.length > 0,
+    ...accountBalancesQuery(approved ?? []),
+    enabled: approved !== null,
     retry: 0,
   });
   if (accounts.length === 0) return null;
@@ -79,8 +87,8 @@ export function AddressLabelBalances({ labels }: { labels: Record<string, Addres
     <div className="mt-3">
       <button
         type="button"
-        onClick={() => setAsked(true)}
-        disabled={asked && query.isFetching}
+        onClick={() => setApproved(accounts)}
+        disabled={query.isFetching}
         className="inline-flex min-h-9 items-center gap-1.5 rounded border border-border bg-card px-2.5 py-1 text-13 font-medium text-ink-strong transition-colors hover:border-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Wallet className="size-3.5" aria-hidden />
@@ -94,7 +102,9 @@ export function AddressLabelBalances({ labels }: { labels: Record<string, Addres
           Couldn&apos;t read the balances. Try again in a moment.
         </p>
       ) : null}
-      {query.data ? <LabeledBalances labels={labels} answer={query.data.data} /> : null}
+      {approved !== null && query.data ? (
+        <LabeledBalances labels={labels} answer={query.data.data} />
+      ) : null}
     </div>
   );
 }
