@@ -331,6 +331,16 @@ describe("the three surfaces answer one read", () => {
       `{ account_balances(accounts: ["nope"]) { account_count } }`,
     );
     assert.ok(Array.isArray(bad.errors) && bad.errors.length > 0);
+    // An address of the right shape and a wrong checksum passes the argument's
+    // pattern, so the resolver refuses it.
+    const forged = A.slice(0, -1) + (A.endsWith("a") ? "b" : "a");
+    const unchecked = await ask(
+      `{ account_balances(accounts: ["${forged}"]) { account_count } }`,
+    );
+    assert.match(
+      String((unchecked.errors as Row[])[0]?.message),
+      /valid SS58 account addresses/,
+    );
   });
 
   test("GraphQL spends the client's data budget before the store is read", async () => {
