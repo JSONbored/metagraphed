@@ -3850,6 +3850,14 @@ type SubnetValidatorEconomics {
   netuid: Int!
 
   """
+  Block of the metagraph the floors, the composition and the takes were computed from: the newest among this subnet's neuron rows. Null when no neuron row names its block.
+  """
+  metagraph_block: Int
+
+  """Time of metagraph_block. Null whenever that is."""
+  metagraph_observed_at: String
+
+  """
   Floors are in total_stake UNITS (alpha + tao_weight * root), the quantity the chain threshold actually tests -- not alpha alone.
   """
   permit_floor_units: Float

@@ -74,6 +74,24 @@ export const SubnetValidatorEconomicsArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0),
 
+    // The neurons are one read and the pool reserves, the registration burn and
+    // the governance parameters are others, each with its own freshness. These
+    // two name the neurons' read, which the floors, the composition and the
+    // takes all come from.
+    metagraph_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "Block of the metagraph the floors, the composition and the takes were computed from: the newest among this subnet's neuron rows. Null when no neuron row names its block.",
+      ),
+    metagraph_observed_at: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe("Time of metagraph_block. Null whenever that is."),
+
     // Floors are in total_stake UNITS (alpha + tao_weight * root), not alpha alone —
     // the quantity the chain threshold actually tests.
     permit_floor_units: z
