@@ -24,6 +24,7 @@ import { chainRpc } from "./chain-rpc.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 export { isFinneySs58Address } from "./finney-ss58.ts";
 import type { FieldSources } from "./field-provenance.ts";
+import { loadBalanceHolds, type BalanceHolds } from "./account-storage.ts";
 import { raoBigToTao } from "./lib/rao.ts";
 import {
   type ChainNetworkId,
@@ -207,7 +208,8 @@ export interface AccountBalanceResultSnapshot {
  * balance, which is why the item names `System` rather than `SubtensorModule`,
  * and why it is real TAO rather than any subnet's alpha.
  */
-export interface AccountBalanceResult extends AccountBalanceResultSnapshot {
+export interface AccountBalanceResult
+  extends AccountBalanceResultSnapshot, BalanceHolds {
   field_sources: typeof ACCOUNT_BALANCE_FIELD_SOURCES;
 }
 
@@ -217,6 +219,9 @@ export const ACCOUNT_BALANCE_FIELD_SOURCES = {
   reserved_tao: { kind: "measured", storage: "System.Account" },
   frozen_tao: { kind: "measured", storage: "System.Account" },
   queried_at_block: { kind: "measured", storage: "System.Number" },
+  holds: { kind: "measured", storage: "Balances.Holds" },
+  freezes: { kind: "measured", storage: "Balances.Freezes" },
+  holds_block: { kind: "measured", storage: "System.Number" },
 } as const satisfies FieldSources;
 
 /** A bigint cell as rao, or null for anything that is not a non-negative
@@ -405,8 +410,17 @@ export async function loadAccountBalance(
   ss58: string,
   network?: ChainNetworkId,
 ): Promise<AccountBalanceResult> {
+  const [snapshot, holds] = await Promise.all([
+    loadAccountBalanceSnapshot(env, ss58, network),
+    // The stored entries are mainnet's.
+    loadBalanceHolds(
+      (network ?? DEFAULT_CHAIN_NETWORK) === DEFAULT_CHAIN_NETWORK ? env : null,
+      ss58,
+    ),
+  ]);
   return {
-    ...(await loadAccountBalanceSnapshot(env, ss58, network)),
+    ...snapshot,
+    ...holds,
     field_sources: ACCOUNT_BALANCE_FIELD_SOURCES,
   };
 }

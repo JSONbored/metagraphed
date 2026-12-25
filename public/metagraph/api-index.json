@@ -12235,7 +12235,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/balance.json",
       "cache": "short",
-      "description": "Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).",
+      "description": "Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. On mainnet `holds` and `freezes` say which pallet holds or freezes how much of it, and why, as read at `holds_block`. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).",
       "id": "account-balance",
       "mainnet_only": false,
       "method": "GET",
@@ -12447,7 +12447,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/proxies.json",
       "cache": "short",
-      "description": "Fetch one account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (the chain's 23-and-growing enum, spelled as the chain spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve (u64 atomic units as a decimal string). Served live from the proxies store; until the engine's Proxy.Proxies capture lands the state holds no rows and the response is the schema-stable decline — an empty proxies array with proxy_count null, never 0, because an empty list is not a measured delegation-free account. Returns 400 on invalid ss58.",
+      "description": "Fetch one account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (the chain's 23-and-growing enum, spelled as the chain spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve (u64 atomic units as a decimal string). Served live from the proxies store; until the engine's Proxy.Proxies capture lands the state holds no rows and the response is the schema-stable decline — an empty proxies array with proxy_count null, never 0, because an empty list is not a measured delegation-free account. `announcements` lists the calls delayed proxies have announced and not yet made, where this account is the proxy or the one acted for, newest first. Returns 400 on invalid ss58.",
       "id": "account-proxies",
       "mainnet_only": true,
       "method": "GET",

@@ -80,6 +80,8 @@ describe("buildAccountProxies", () => {
         deposit: null,
         captured_at: null,
         proxies: [],
+        announcements: null,
+        announcements_block: null,
       });
     }
   });

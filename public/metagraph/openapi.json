@@ -133,7 +133,22 @@
               }
             },
             "free_tao": 0.5,
+            "freezes": [
+              {
+                "amount_tao": 0.5,
+                "pallet": "example",
+                "reason": "example"
+              }
+            ],
             "frozen_tao": 0.5,
+            "holds": [
+              {
+                "amount_tao": 0.5,
+                "pallet": "example",
+                "reason": "example"
+              }
+            ],
+            "holds_block": 5000000,
             "queried_at": "2026-06-01T00:00:00.000Z",
             "queried_at_block": 5000000,
             "reserved_tao": 0.5,
@@ -2056,6 +2071,15 @@
       "AccountProxiesArtifactResponse": {
         "value": {
           "data": {
+            "announcements": [
+              {
+                "announced_block": 5000000,
+                "call_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                "delegate": "example",
+                "real": "example"
+              }
+            ],
+            "announcements_block": 5000000,
             "captured_at": "2026-06-01T00:00:00.000Z",
             "deposit": "example",
             "proxies": [
@@ -21279,12 +21303,49 @@
               "null"
             ]
           },
+          "freezes": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/BalanceReason" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What freezes the balance, by reason. Freezes overlap one another, so they do not sum. Empty when nothing does; null when it could not be read, and on testnet."
+          },
           "frozen_tao": {
             "description": "Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field.",
             "type": [
               "number",
               "null"
             ]
+          },
+          "holds": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/BalanceReason" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What holds the reserved balance, by reason. Empty when nothing does; null when it could not be read, and on testnet."
+          },
+          "holds_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block the holds and freezes were read at, which is not the amounts' own."
           },
           "queried_at": {
             "type": [
@@ -26558,6 +26619,31 @@
         "additionalProperties": false,
         "description": "One account's Proxy-pallet delegation state (#13166). Empty with a null proxy_count until the engine's proxy capture lands. Mirrors GET /api/v1/accounts/{ss58}/proxies.",
         "properties": {
+          "announcements": {
+            "anyOf": [
+              {
+                "items": { "$ref": "#/components/schemas/ProxyAnnouncement" },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calls announced and still pending, where this account is the proxy or the account acted for; newest first. Empty when there are none; null when they could not be read."
+          },
+          "announcements_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block the pending announcements were read at."
+          },
           "captured_at": {
             "type": [
               "string",
@@ -26604,7 +26690,9 @@
           "proxy_count",
           "deposit",
           "captured_at",
-          "proxies"
+          "proxies",
+          "announcements",
+          "announcements_block"
         ],
         "type": "object"
       },
@@ -31438,6 +31526,33 @@
           "netuid",
           "coldkeys",
           "coldkey_count"
+        ],
+        "type": "object"
+      },
+      "BalanceReason": {
+        "additionalProperties": false,
+        "description": "One amount of an account's balance a pallet holds or freezes.",
+        "properties": {
+          "amount_tao": {
+            "description": "The amount in TAO (rao / 1e9).",
+            "type": "number"
+          },
+          "pallet": {
+            "description": "The runtime pallet that placed it, such as Preimage.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "That pallet's own reason; null when it states none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pallet",
+          "reason",
+          "amount_tao"
         ],
         "type": "object"
       },
@@ -57968,6 +58083,37 @@
           "generated_at",
           "schema_version",
           "providers"
+        ],
+        "type": "object"
+      },
+      "ProxyAnnouncement": {
+        "additionalProperties": false,
+        "description": "A call a delayed proxy has announced and not yet made.",
+        "properties": {
+          "announced_block": {
+            "description": "Block it was announced at. It can be made once the proxy's delay has passed from here.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "call_hash": {
+            "description": "Hash of the announced call; the call itself is not on chain.",
+            "type": "string"
+          },
+          "delegate": {
+            "description": "The proxy that announced the call and will make it (ss58).",
+            "type": "string"
+          },
+          "real": {
+            "description": "The account the call will act for (ss58).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delegate",
+          "real",
+          "call_hash",
+          "announced_block"
         ],
         "type": "object"
       },
@@ -94712,7 +94858,7 @@
     },
     "/api/v1/accounts/{ss58}/balance": {
       "get": {
-        "description": "Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).",
+        "description": "Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. On mainnet `holds` and `freezes` say which pallet holds or freezes how much of it, and why, as read at `holds_block`. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).",
         "operationId": "accountBalance",
         "parameters": [
           {
@@ -97424,7 +97570,7 @@
     },
     "/api/v1/accounts/{ss58}/proxies": {
       "get": {
-        "description": "Fetch one account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (the chain's 23-and-growing enum, spelled as the chain spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve (u64 atomic units as a decimal string). Served live from the proxies store; until the engine's Proxy.Proxies capture lands the state holds no rows and the response is the schema-stable decline — an empty proxies array with proxy_count null, never 0, because an empty list is not a measured delegation-free account. Returns 400 on invalid ss58.",
+        "description": "Fetch one account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (the chain's 23-and-growing enum, spelled as the chain spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve (u64 atomic units as a decimal string). Served live from the proxies store; until the engine's Proxy.Proxies capture lands the state holds no rows and the response is the schema-stable decline — an empty proxies array with proxy_count null, never 0, because an empty list is not a measured delegation-free account. `announcements` lists the calls delayed proxies have announced and not yet made, where this account is the proxy or the one acted for, newest first. Returns 400 on invalid ss58.",
         "operationId": "accountProxies",
         "parameters": [
           {

@@ -1408,6 +1408,9 @@ export interface AccountBalance {
   reserved_tao?: number | null;
   /** Held by locks and freezes, overlapping free and reserved. */
   frozen_tao?: number | null;
+  /** What holds and freezes it, by reason; null when it could not be read. */
+  holds?: ApiSchema<"AccountBalanceArtifact">["holds"];
+  freezes?: ApiSchema<"AccountBalanceArtifact">["freezes"];
   queried_at?: string | null;
 }
 

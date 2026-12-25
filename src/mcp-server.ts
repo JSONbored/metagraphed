@@ -1852,6 +1852,7 @@ import {
   loadPendingColdkeySwaps,
 } from "./coldkey-swaps.ts";
 import { buildAccountProxies, loadAccountProxies } from "./account-proxies.ts";
+import { loadProxyAnnouncements } from "./account-storage.ts";
 import {
   buildAccountMultisigs,
   loadAccountMultisigs,
@@ -10307,7 +10308,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "string). Until the engine's Proxy.Proxies capture lands, the state " +
       "holds no rows and the response is the schema-stable decline: an " +
       "empty proxies array with proxy_count NULL -- never 0, because an " +
-      "empty list is not a measured delegation-free account. Mirrors GET " +
+      "empty list is not a measured delegation-free account. `announcements` " +
+      "lists the calls delayed proxies have announced and not yet made, where " +
+      "this account is the proxy or the one acted for. Mirrors GET " +
       "/api/v1/accounts/{ss58}/proxies.",
     inputSchema: inputJsonSchema(GetAccountProxiesInputSchema),
     async handler(
@@ -10319,7 +10322,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const ss58 = requireSs58(args);
       // Same loadAccountProxies -> buildAccountProxies decline contract the
       // REST handler and the GraphQL resolver share.
-      return buildAccountProxies(await loadAccountProxies(ctx.env, ss58), ss58);
+      const [rows, pending] = await Promise.all([
+        loadAccountProxies(ctx.env, ss58),
+        loadProxyAnnouncements(ctx.env, ss58),
+      ]);
+      return buildAccountProxies(rows, ss58, pending);
     },
   },
   {
@@ -13579,7 +13586,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "SS58 address. Mainnet reads the producer's newest System.Account pass from " +
       "typed state (queried_at is that pass's time); testnet reads the chain at " +
       "request time with a 60s KV cache. balance_tao is null when no value can be " +
-      "read (schema-stable, not an error). Use " +
+      "read (schema-stable, not an error). `holds` and `freezes` say which " +
+      "pallet holds or freezes how much of it, and why (mainnet). Use " +
       "it alongside get_account when an agent needs the wallet's current holdings. " +
       "Mirrors GET /api/v1/accounts/{ss58}/balance.",
     inputSchema: inputJsonSchema(GetAccountBalanceInputSchema),

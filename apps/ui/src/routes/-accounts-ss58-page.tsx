@@ -25,6 +25,7 @@ import { GammaSection } from "@/components/metagraphed/account-detail/gamma";
 import { BasketsSection } from "@/components/metagraphed/account-detail/baskets";
 import {
   EVENT_SCAN_CAP,
+  balanceReasonRows,
   fmtSignedTao,
   fmtTao,
   type FlowWindow,
@@ -208,6 +209,7 @@ export function AccountDetailPage() {
           },
         ]
       : []),
+    ...balanceReasonRows(parts),
     ...(identity.data?.data.name ? [{ label: "Identity", value: identity.data.data.name }] : []),
     ...(identity.data?.data.url
       ? [{ label: "Identity URL", value: identity.data.data.url, href: identity.data.data.url }]

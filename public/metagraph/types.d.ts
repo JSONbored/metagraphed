@@ -853,7 +853,7 @@ export interface paths {
         };
         /**
          * Fetch one account's live TAO balance
-         * @description Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).
+         * @description Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. On mainnet `holds` and `freezes` say which pallet holds or freezes how much of it, and why, as read at `holds_block`. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).
          */
         get: operations["accountBalance"];
         put?: never;
@@ -1313,7 +1313,7 @@ export interface paths {
         };
         /**
          * Fetch one account's proxy delegations
-         * @description Fetch one account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (the chain's 23-and-growing enum, spelled as the chain spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve (u64 atomic units as a decimal string). Served live from the proxies store; until the engine's Proxy.Proxies capture lands the state holds no rows and the response is the schema-stable decline — an empty proxies array with proxy_count null, never 0, because an empty list is not a measured delegation-free account. Returns 400 on invalid ss58.
+         * @description Fetch one account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (the chain's 23-and-growing enum, spelled as the chain spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve (u64 atomic units as a decimal string). Served live from the proxies store; until the engine's Proxy.Proxies capture lands the state holds no rows and the response is the schema-stable decline — an empty proxies array with proxy_count null, never 0, because an empty list is not a measured delegation-free account. `announcements` lists the calls delayed proxies have announced and not yet made, where this account is the proxy or the one acted for, newest first. Returns 400 on invalid ss58.
          */
         get: operations["accountProxies"];
         put?: never;
@@ -7218,8 +7218,14 @@ export interface components {
             };
             /** @description Free balance in TAO (rao / 1e9), at rao precision. */
             free_tao?: number | null;
+            /** @description What freezes the balance, by reason. Freezes overlap one another, so they do not sum. Empty when nothing does; null when it could not be read, and on testnet. */
+            freezes?: components["schemas"]["BalanceReason"][] | null;
             /** @description Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field. */
             frozen_tao?: number | null;
+            /** @description What holds the reserved balance, by reason. Empty when nothing does; null when it could not be read, and on testnet. */
+            holds?: components["schemas"]["BalanceReason"][] | null;
+            /** @description Block the holds and freezes were read at, which is not the amounts' own. */
+            holds_block?: number | null;
             queried_at?: string | null;
             /** @description Block of the System.Account pass the amounts were read at. Null where the chain is read at request time without a pinned block, and when no pass could be read. */
             queried_at_block?: number | null;
@@ -8283,6 +8289,10 @@ export interface components {
         };
         /** @description One account's Proxy-pallet delegation state (#13166). Empty with a null proxy_count until the engine's proxy capture lands. Mirrors GET /api/v1/accounts/{ss58}/proxies. */
         AccountProxiesArtifact: {
+            /** @description Calls announced and still pending, where this account is the proxy or the account acted for; newest first. Empty when there are none; null when they could not be read. */
+            announcements: components["schemas"]["ProxyAnnouncement"][] | null;
+            /** @description Block the pending announcements were read at. */
+            announcements_block: number | null;
             captured_at: string | null;
             /** @description The account-level reserve held against its proxy vector (u64 atomic units as a decimal string, stored once per delegating account). Null when the capture did not carry it. */
             deposit: string | null;
@@ -9243,6 +9253,15 @@ export interface components {
             /** @description The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000. */
             coldkeys: string[];
             netuid: number;
+        };
+        /** @description One amount of an account's balance a pallet holds or freezes. */
+        BalanceReason: {
+            /** @description The amount in TAO (rao / 1e9). */
+            amount_tao: number;
+            /** @description The runtime pallet that placed it, such as Preimage. */
+            pallet: string;
+            /** @description That pallet's own reason; null when it states none. */
+            reason: string | null;
         };
         /** @description The one period every fund's return in this answer covers. */
         BasketBenchmark: {
@@ -14701,6 +14720,17 @@ export interface components {
             providers: components["schemas"]["Provider"][];
             /** @constant */
             schema_version: 1;
+        };
+        /** @description A call a delayed proxy has announced and not yet made. */
+        ProxyAnnouncement: {
+            /** @description Block it was announced at. It can be made once the proxy's delay has passed from here. */
+            announced_block: number;
+            /** @description Hash of the announced call; the call itself is not on chain. */
+            call_hash: string;
+            /** @description The proxy that announced the call and will make it (ss58). */
+            delegate: string;
+            /** @description The account the call will act for (ss58). */
+            real: string;
         };
         R2ManifestArtifact: {
             /** @description Entries in THIS manifest's `artifacts`. On a compact manifest that is the git/dual subset, not the whole archive -- read `full_artifact_count` for that. */
@@ -21444,7 +21474,22 @@ export interface operations {
                      *           }
                      *         },
                      *         "free_tao": 0.5,
+                     *         "freezes": [
+                     *           {
+                     *             "amount_tao": 0.5,
+                     *             "pallet": "example",
+                     *             "reason": "example"
+                     *           }
+                     *         ],
                      *         "frozen_tao": 0.5,
+                     *         "holds": [
+                     *           {
+                     *             "amount_tao": 0.5,
+                     *             "pallet": "example",
+                     *             "reason": "example"
+                     *           }
+                     *         ],
+                     *         "holds_block": 5000000,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "queried_at_block": 5000000,
                      *         "reserved_tao": 0.5,
@@ -27926,7 +27971,22 @@ export interface operations {
                      *           }
                      *         },
                      *         "free_tao": 0.5,
+                     *         "freezes": [
+                     *           {
+                     *             "amount_tao": 0.5,
+                     *             "pallet": "example",
+                     *             "reason": "example"
+                     *           }
+                     *         ],
                      *         "frozen_tao": 0.5,
+                     *         "holds": [
+                     *           {
+                     *             "amount_tao": 0.5,
+                     *             "pallet": "example",
+                     *             "reason": "example"
+                     *           }
+                     *         ],
+                     *         "holds_block": 5000000,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "queried_at_block": 5000000,
                      *         "reserved_tao": 0.5,
@@ -31585,6 +31645,15 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "announcements": [
+                     *           {
+                     *             "announced_block": 5000000,
+                     *             "call_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "delegate": "example",
+                     *             "real": "example"
+                     *           }
+                     *         ],
+                     *         "announcements_block": 5000000,
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "deposit": "example",
                      *         "proxies": [

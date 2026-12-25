@@ -74,6 +74,7 @@ import {
   loadAccountColdkeySwap,
 } from "./coldkey-swaps.ts";
 import { buildAccountProxies, loadAccountProxies } from "./account-proxies.ts";
+import { loadProxyAnnouncements } from "./account-storage.ts";
 import {
   buildAccountMultisigs,
   loadAccountMultisigs,
@@ -10421,10 +10422,11 @@ const rootValue = {
     // the REST handler and the MCP tool share -- an unbound or unfilled
     // proxies store is a schema-stable card with proxy_count null, never a
     // GraphQL error.
-    return buildAccountProxies(
-      await loadAccountProxies(context.env, ss58),
-      ss58,
-    );
+    const [rows, pending] = await Promise.all([
+      loadAccountProxies(context.env, ss58),
+      loadProxyAnnouncements(context.env, ss58),
+    ]);
+    return buildAccountProxies(rows, ss58, pending);
   },
 
   async account_gamma({ ss58 }: { ss58: string }, context: GqlContext) {

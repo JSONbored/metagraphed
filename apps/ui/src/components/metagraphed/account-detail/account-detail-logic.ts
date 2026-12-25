@@ -9,6 +9,7 @@ import { truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import type { LinePoint } from "@jsonbored/ui-kit";
 import { dayToMs } from "@/components/metagraphed/metric-history";
 import type {
+  AccountBalance,
   AccountBalanceDay,
   AccountBalanceHistory,
   AccountBasketClaims,
@@ -51,6 +52,26 @@ export const EVENT_SCAN_CAP = 5000;
 
 export const fmtTao = (value: number | null | undefined, places = 2): string =>
   formatAmountFixed(value, places);
+
+/** What holds and what freezes a balance, one raw row each, by the pallet that
+ * placed it. No row when nothing does or it could not be read. */
+export function balanceReasonRows(
+  balance: Pick<AccountBalance, "holds" | "freezes"> | undefined,
+): { label: string; value: string }[] {
+  return [
+    { label: "Held by", reasons: balance?.holds },
+    { label: "Frozen by", reasons: balance?.freezes },
+  ].flatMap(({ label, reasons }) =>
+    reasons?.length
+      ? [
+          {
+            label,
+            value: reasons.map((row) => `${row.pallet} ${fmtTao(row.amount_tao, 4)}`).join(" / "),
+          },
+        ]
+      : [],
+  );
+}
 
 export const fmtCompactTao = (value: number | null | undefined): string => formatAmount(value, "τ");
 

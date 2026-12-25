@@ -2105,7 +2105,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "One account's Proxy-pallet delegation state (#13166) — each proxy definition's delegate, variant (spelled as the chain's enum spells it) and announcement delay with its capture stamp, plus the account-level reserve — served live from the proxies store at /api/v1/accounts/{ss58}/proxies (no static file). Empty with a null proxy_count until the engine's proxy capture lands: an empty list is not a measured delegation-free account, so a zero count is never published.",
+      "description": "One account's Proxy-pallet delegation state (#13166) — each proxy definition's delegate, variant (spelled as the chain's enum spells it) and announcement delay with its capture stamp, plus the account-level reserve — served live from the proxies store at /api/v1/accounts/{ss58}/proxies (no static file). Empty with a null proxy_count until the engine's proxy capture lands: an empty list is not a measured delegation-free account, so a zero count is never published. `announcements` lists the calls delayed proxies have announced and not yet made, where this account is the proxy or the one acted for.",
       "id": "account-proxies",
       "path": "/metagraph/accounts/{ss58}/proxies.json",
       "retirement": null,
