@@ -48,6 +48,9 @@ interface RuntimeSecretEnv {
   /** The most messages one account-event alert sends a UTC day. Absent, the
    * alerts are off (src/alert-events.ts). */
   ALERT_ACCOUNT_EVENTS_DAILY_LIMIT?: string;
+  /** The insider score's method as JSON (src/insider-score.ts). Absent, every
+   * score is withheld. */
+  INSIDER_SCORE_METHOD_PARAMETERS?: string;
   API_KEY_LOOKUP_INTERNAL_TOKEN?: string;
   /**
    * infra#629: where x402 payments settle. A PUBLIC value kept in the native

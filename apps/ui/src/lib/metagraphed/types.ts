@@ -4981,18 +4981,12 @@ export interface SubnetInsiderSignals {
   signals: InsiderSignalRow[];
 }
 
-/** One weighted factor in a subnet's insider score: its measured value, the
- * method's weight, the low/high anchors it is judged against, and the points
- * that value contributes. */
+/** One factor in a subnet's insider score and its measured value. */
 export interface InsiderScoreFactor {
   id: string;
   group: string;
   label: string;
   value: number | null;
-  weight: number | null;
-  low: number | null;
-  high: number | null;
-  points: number | null;
   /** The measured facts behind the value, when the signal states them. */
   detail: string | null;
 }
@@ -5003,8 +4997,6 @@ export interface SubnetInsiderScore {
   method: string;
   score: number | null;
   band: string | null;
-  /** The share of the method's weight that is measured. */
-  coverage: number | null;
   withheld_reason: string | null;
   young: boolean;
   /** Facts to read with the band, whatever it is. */

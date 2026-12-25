@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CompositionBreakdown, LineWithWindow, MarkerRail, SectionHead } from "@jsonbored/ui-kit";
+import { LineWithWindow, MarkerRail, SectionHead } from "@jsonbored/ui-kit";
 import {
   insiderScoreStandingQuery,
   subnetInsiderScoreHistoryQuery,
@@ -12,11 +12,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
-import type {
-  InsiderScoreFactor,
-  InsiderSignalRow,
-  OwnerLinkedAccountRow,
-} from "@/lib/metagraphed/types";
+import type { InsiderSignalRow, OwnerLinkedAccountRow } from "@/lib/metagraphed/types";
 import { AddressDisplay } from "../address-display";
 
 /** The linked accounts an opened subnet lists; the count says how many. */
@@ -44,9 +40,8 @@ function signalValue(row: InsiderSignalRow): string {
 }
 
 /**
- * The subnet's insider score: the signals below weighted by the named
- * method, with how much of its weight is measured, or the reason it is
- * withheld.
+ * The subnet's insider score: the signals below weighted into one number, or
+ * the reason it is withheld, with the measured facts behind it.
  */
 function InsiderScoreLine({ netuid, enabled }: { netuid: number; enabled: boolean }) {
   useRegisterApiSource(enabled ? [`/api/v1/subnets/${netuid}/insider-score`] : []);
@@ -56,81 +51,27 @@ function InsiderScoreLine({ netuid, enabled }: { netuid: number; enabled: boolea
     retry: 0,
   });
   const score = data?.data;
-  if (isError || !score || !score.method) return null;
+  if (isError || !score || (score.score === null && !score.withheld_reason)) return null;
   return (
     <>
       <p>
         {score.score === null
           ? `Insider score withheld · ${score.withheld_reason ?? "not measured"}`
-          : `Insider score ${formatDecimal(score.score, 1)} · ${score.band ?? ""} · ${
-              score.method
-            } · ${formatPct(score.coverage, 0)} of its weight measured${
-              score.young ? " · control weighs half on a young subnet" : ""
+          : `Insider score ${formatDecimal(score.score, 1)} · ${score.band ?? ""}${
+              score.young ? " · control counts for less on a young subnet" : ""
             }`}
       </p>
       {score.notices.map((notice) => (
         <p key={notice}>{notice}</p>
       ))}
-      {score.factors.length > 0 ? (
-        <InsiderScoreFactors factors={score.factors} netuid={netuid} />
-      ) : null}
+      {score.factors.map((factor) =>
+        factor.detail ? (
+          <p key={factor.id} className="text-11 text-ink-muted [overflow-wrap:anywhere]">
+            {factor.id} · {factor.detail}
+          </p>
+        ) : null,
+      )}
     </>
-  );
-}
-
-/** The weighted factors that make up the current insider score, grouped by
- * what they measure. The bars are the points each group contributes; every
- * factor keeps its value, weight and low/high anchors visible below. */
-function InsiderScoreFactors({
-  factors,
-  netuid,
-}: {
-  factors: InsiderScoreFactor[];
-  netuid: number;
-}) {
-  const groups = new Map<string, number>();
-  for (const factor of factors) {
-    groups.set(factor.group, (groups.get(factor.group) ?? 0) + (factor.points ?? 0));
-  }
-  return (
-    <div className="grid min-w-0 gap-2">
-      <CompositionBreakdown
-        segments={[...groups].map(([group, points]) => ({
-          key: group,
-          label: group.replaceAll("_", " "),
-          value: points,
-        }))}
-        formatValue={(value) => `${formatDecimal(value, 2)} pts`}
-        legendCols={5}
-        ariaLabel={`Subnet ${netuid} insider score by factor group`}
-        source={`sn-${netuid}-insider-factors`}
-      />
-      <dl className="grid gap-1">
-        {factors.map((factor) => (
-          <div key={factor.id} className="flex flex-wrap justify-between gap-x-3">
-            <dt>
-              {factor.id} · {factor.label}
-            </dt>
-            <dd className="tabular-nums text-ink-muted">
-              {factor.value === null
-                ? "not measured"
-                : factor.id === "D3"
-                  ? `${formatDecimal(factor.value)}× lift`
-                  : formatPct(factor.value)}
-              {factor.weight !== null ? ` · weight ${formatNumber(factor.weight)}` : ""}
-              {factor.low !== null || factor.high !== null
-                ? ` · anchors ${factor.low ?? "—"}–${factor.high ?? "—"}`
-                : ""}
-            </dd>
-            {factor.detail ? (
-              <dd className="basis-full text-11 text-ink-muted [overflow-wrap:anywhere]">
-                {factor.detail}
-              </dd>
-            ) : null}
-          </div>
-        ))}
-      </dl>
-    </div>
   );
 }
 
@@ -138,8 +79,7 @@ function InsiderScoreFactors({
  * The score's trend and standing from the daily lane: the first and newest
  * scored day in the last 90 days, how many distinct readings lie between
  * them, and this subnet's rank among every scored subnet on the newest day.
- * Each day is replayed under the current method, so the trend follows the
- * published weights.
+ * Each day is replayed under the current method.
  */
 function InsiderScoreTrend({ netuid, enabled }: { netuid: number; enabled: boolean }) {
   useRegisterApiSource(

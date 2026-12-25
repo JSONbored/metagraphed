@@ -3113,8 +3113,6 @@ export type ChainInsiderScoreEntry = {
   __typename?: 'ChainInsiderScoreEntry';
   /** Under 25, 25 to 50, 50 to 75, 75 and over. */
   band?: Maybe<Scalars['String']['output']>;
-  /** The share of the method's weight measured. */
-  coverage: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
   /** Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
   notices: Array<Scalars['String']['output']>;
@@ -3133,7 +3131,8 @@ export type ChainInsiderScores = {
   /** The newest UTC day written; null before the first. */
   day?: Maybe<Scalars['String']['output']>;
   degraded?: Maybe<UnavailableDegraded>;
-  method: Scalars['String']['output'];
+  /** The name of the scoring method, which is not published; null when the deployment holds none, and then every score is withheld. */
+  method?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   /** Subnets whose score is not withheld; null on a decline. */
   scored_count?: Maybe<Scalars['Int']['output']>;
@@ -5804,18 +5803,10 @@ export type InsiderScoreFactor = {
   /** The measured facts behind the value in one sentence, where the signal states them; else null. */
   detail?: Maybe<Scalars['String']['output']>;
   group?: Maybe<Scalars['String']['output']>;
-  /** The anchor at or above which the factor scores 1. */
-  high: Scalars['Float']['output'];
   id: Scalars['String']['output'];
   label: Scalars['String']['output'];
-  /** The anchor at or below which the factor scores 0. */
-  low: Scalars['Float']['output'];
-  /** The value interpolated between the anchors; null when unmeasured. */
-  points?: Maybe<Scalars['Float']['output']>;
-  /** The signal's value; null when unmeasured, which scores nothing. */
+  /** The signal's measured value; null when unmeasured, and then left out of the score. */
   value?: Maybe<Scalars['Float']['output']>;
-  /** The factor's weight out of 100; control factors weigh half on a young subnet. */
-  weight: Scalars['Float']['output'];
 };
 
 export type InsiderScoreHistoryPoint = {
@@ -5823,8 +5814,6 @@ export type InsiderScoreHistoryPoint = {
   /** Under 25, 25 to 50, 50 to 75, 75 and over. */
   band?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
-  /** The share of the method's weight measured that day. */
-  coverage: Scalars['Float']['output'];
   day: Scalars['String']['output'];
   /** Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
   notices: Array<Scalars['String']['output']>;
@@ -5832,12 +5821,10 @@ export type InsiderScoreHistoryPoint = {
   observed_block: Scalars['Int']['output'];
   /** True when the day carries the previous day's block: not an independent reading, so an unchanged score may simply not have been re-measured. */
   repeats_previous_observation: Scalars['Boolean']['output'];
-  /** The day's signals scored under the current method; null when under 70% of its weight was measured. */
+  /** The day's signals scored under the current method; null when withheld, as when too few were measured. */
   score?: Maybe<Scalars['Float']['output']>;
   subnet_age_days?: Maybe<Scalars['Int']['output']>;
-  /** Each signal's measured value that day by id, null when unmeasured. */
-  values: Scalars['JSON']['output'];
-  /** True under 60 days, when the control factors weigh half. */
+  /** True under 60 days: a new owner holds most of any new subnet, so its control signals count for less. */
   young: Scalars['Boolean']['output'];
 };
 
@@ -7278,7 +7265,7 @@ export type Query = {
   subnet_identity_history: SubnetIdentityHistory;
   /** The legacy idle_stake_alpha field sums metagraph voting weight for UIDs with a zero dividends score in the current snapshot. Outside Root this includes subnet alpha and weighted Root stake. The score alone cannot establish delegated principal or actual payouts. Check neuron_count and captured_at before interpreting zeros. An unavailable snapshot can return a zeroed card. Mirrors GET /api/v1/subnets/{netuid}/idle-stake. */
   subnet_idle_stake: SubnetIdleStake;
-  /** A subnet's insider score with each factor's value, anchors and points. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score. */
+  /** A subnet's insider score with each factor's measured value. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score. */
   subnet_insider_score: SubnetInsiderScore;
   /** One subnet's insider score by UTC day, oldest first. captured_from and window_truncated state how much of the window was recorded. Mirrors GET /api/v1/subnets/{netuid}/insider-score/history. */
   subnet_insider_score_history: SubnetInsiderScoreHistory;
@@ -11797,27 +11784,26 @@ export type SubnetIndexEntryAlsoOn = {
   network?: Maybe<Scalars['String']['output']>;
 };
 
-/** A subnet's insider score under method insider-v2, with every factor behind it. */
+/** A subnet's insider score, with the measured value of every factor behind it. */
 export type SubnetInsiderScore = {
   __typename?: 'SubnetInsiderScore';
   /** Under 25, 25 to 50, 50 to 75, 75 and over. */
   band?: Maybe<Scalars['String']['output']>;
   cannot_see: Array<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
-  /** The share of the method's weight that is measured. */
-  coverage?: Maybe<Scalars['Float']['output']>;
   factors: Array<InsiderScoreFactor>;
-  method: Scalars['String']['output'];
+  /** The name of the scoring method, which is not published; null when the deployment holds none, and then every score is withheld. */
+  method?: Maybe<Scalars['String']['output']>;
   netuid: Scalars['Int']['output'];
   /** Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
   notices: Array<Scalars['String']['output']>;
   observed_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
-  /** The weight-averaged points of the measured factors times 100; null when withheld. */
+  /** The measured factors weighted into one number; null when withheld. */
   score?: Maybe<Scalars['Float']['output']>;
   subnet_age_days?: Maybe<Scalars['Int']['output']>;
   withheld_reason?: Maybe<Scalars['String']['output']>;
-  /** True under 60 days, when the control factors weigh half. */
+  /** True under 60 days: a new owner holds most of any new subnet, so its control signals count for less. */
   young?: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -11829,7 +11815,8 @@ export type SubnetInsiderScoreHistory = {
   degraded?: Maybe<UnavailableDegraded>;
   /** Distinct observed blocks among the points: the denominator for any claim that the score moved. */
   distinct_observations?: Maybe<Scalars['Int']['output']>;
-  method: Scalars['String']['output'];
+  /** The name of the scoring method, which is not published; null when the deployment holds none, and then every score is withheld. */
+  method?: Maybe<Scalars['String']['output']>;
   netuid: Scalars['Int']['output'];
   newest_day?: Maybe<Scalars['String']['output']>;
   oldest_day?: Maybe<Scalars['String']['output']>;
@@ -18447,7 +18434,6 @@ export type ChainIdleStakeSubnetResolvers<ContextType = GqlContext, ParentType e
 
 export type ChainInsiderScoreEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainInsiderScoreEntry'] = ResolversParentTypes['ChainInsiderScoreEntry']> = ResolversObject<{
   band?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  coverage?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   notices?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -18461,7 +18447,7 @@ export type ChainInsiderScoresResolvers<ContextType = GqlContext, ParentType ext
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
-  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   scored_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   subnet_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -20390,26 +20376,20 @@ export type IndexerLagWindowResolvers<ContextType = GqlContext, ParentType exten
 export type InsiderScoreFactorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['InsiderScoreFactor'] = ResolversParentTypes['InsiderScoreFactor']> = ResolversObject<{
   detail?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   group?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  high?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  low?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  points?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   value?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
-  weight?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type InsiderScoreHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['InsiderScoreHistoryPoint'] = ResolversParentTypes['InsiderScoreHistoryPoint']> = ResolversObject<{
   band?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  coverage?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   notices?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   repeats_previous_observation?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   score?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   subnet_age_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
-  values?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   young?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
@@ -23143,9 +23123,8 @@ export type SubnetInsiderScoreResolvers<ContextType = GqlContext, ParentType ext
   band?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   cannot_see?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  coverage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   factors?: Resolver<Array<ResolversTypes['InsiderScoreFactor']>, ParentType, ContextType>;
-  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   notices?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -23160,7 +23139,7 @@ export type SubnetInsiderScoreHistoryResolvers<ContextType = GqlContext, ParentT
   captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
   distinct_observations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
-  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;

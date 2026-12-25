@@ -4,8 +4,8 @@
 import { z } from "zod";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
 import {
-  INSIDER_SCORE_METHOD,
   InsiderScoreBandSchema,
+  InsiderScoreMethodNameSchema,
   InsiderScoreNoticesSchema,
 } from "./subnet-insider-score.ts";
 
@@ -24,11 +24,6 @@ export const ChainInsiderScoreEntrySchema = z
     young: z.boolean(),
     score: z.number().min(0).max(100).nullable(),
     band: InsiderScoreBandSchema,
-    coverage: z
-      .number()
-      .min(0)
-      .max(1)
-      .describe("The share of the method's weight measured."),
     notices: InsiderScoreNoticesSchema,
   })
   .strict();
@@ -36,7 +31,7 @@ export const ChainInsiderScoreEntrySchema = z
 export const ChainInsiderScoresArtifactSchema = z
   .object({
     schema_version: z.int(),
-    method: z.literal(INSIDER_SCORE_METHOD),
+    method: InsiderScoreMethodNameSchema,
     day: z
       .string()
       .nullable()

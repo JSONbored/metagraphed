@@ -4,12 +4,11 @@
 //
 // ## It stores the signals, never the score
 //
-// The score (src/insider-score.ts) is a published weighting: weights and
-// anchors are the method's judgement, and they will be revised. Persisting
-// the score would freeze one revision into history. Persisting each signal's
-// measured value means the score is replayed on read under the current
-// method, so a reweighting reaches every past day, and the values themselves
-// are published beside each point for anyone weighting them differently.
+// The score (src/insider-score.ts) is a weighting whose method is a judgement
+// the deployment supplies, and it will be revised. Persisting the score would
+// freeze one revision into history. Persisting each signal's measured value
+// means the score is replayed on read under the current method, so a revision
+// reaches every past day.
 // A signal's definition is its id: a changed measurement is a new id, never
 // a new meaning under an old one.
 //
@@ -58,7 +57,10 @@ import {
   type InsiderSignal,
   type InsiderSignalsReads,
 } from "./insider-signals.ts";
-import { INSIDER_SCORE_METHOD, scoreInsiderSignals } from "./insider-score.ts";
+import {
+  scoreInsiderSignals,
+  type InsiderScoreMethod,
+} from "./insider-score.ts";
 import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 import { INSIDER_SCORE_HISTORY_WINDOW_DAYS } from "./route-limits.ts";
 import type { SubnetInsiderScoreHistoryArtifact } from "../schemas-src/routes/subnet-insider-score-history.ts";
@@ -446,10 +448,10 @@ function isoOrNull(value: unknown): string | null {
 }
 
 /** One stored day, replayed under the current method. */
-function replay(row: Row) {
+function replay(row: Row, method: InsiderScoreMethod | null) {
   const signals = storedSignals(row.signals);
   const age = intOrNull(row.subnet_age_days);
-  const scored = scoreInsiderSignals(signals, age);
+  const scored = scoreInsiderSignals(signals, age, method);
   return {
     observed_block: intOrNull(row.observed_block) ?? 0,
     captured_at: isoOrNull(row.captured_at),
@@ -457,16 +459,15 @@ function replay(row: Row) {
     young: scored.young,
     score: scored.score,
     band: scored.band,
-    coverage: scored.coverage,
     notices: scored.notices,
-    values: Object.fromEntries(signals.map((s) => [s.id, s.value])),
   };
 }
 
-/** The series. Pure: the same rows give the same payload. */
+/** The series. Pure: the same rows and method give the same payload. */
 export function buildInsiderScoreHistory(
   rows: Row[] | null | undefined,
   netuid: number,
+  method: InsiderScoreMethod | null,
   { window }: { window?: string } = {},
 ): SubnetInsiderScoreHistoryArtifact {
   let previousBlock: number | null = null;
@@ -475,7 +476,7 @@ export function buildInsiderScoreHistory(
     const day =
       typeof row.snapshot_date === "string" ? row.snapshot_date : null;
     if (day === null) return [];
-    const point = replay(row);
+    const point = replay(row, method);
     const repeats = previousBlock === point.observed_block;
     if (!repeats) distinct += 1;
     previousBlock = point.observed_block;
@@ -489,7 +490,7 @@ export function buildInsiderScoreHistory(
   return {
     schema_version: 1,
     netuid,
-    method: INSIDER_SCORE_METHOD,
+    method: method?.name ?? null,
     window: window ?? null,
     point_count: points.length,
     distinct_observations: distinct,
@@ -504,12 +505,13 @@ export function buildInsiderScoreHistory(
 /** The decline for a read that could not be made. */
 export function declineInsiderScoreHistory(
   netuid: number,
+  method: InsiderScoreMethod | null,
   { window }: { window?: string } = {},
 ): SubnetInsiderScoreHistoryArtifact {
   return {
     schema_version: 1,
     netuid,
-    method: INSIDER_SCORE_METHOD,
+    method: method?.name ?? null,
     window: window ?? null,
     degraded: { reason: "unavailable" },
     point_count: null,
@@ -526,12 +528,13 @@ export function declineInsiderScoreHistory(
  * last; rank counts the scored only. Pure. A null `rows` is the decline. */
 export function buildChainInsiderScores(
   rows: Row[] | null | undefined,
+  method: InsiderScoreMethod | null,
 ): ChainInsiderScoresArtifact {
   const entries = (Array.isArray(rows) ? rows : [])
     .map((row) => ({ netuid: intOrNull(row.netuid), row }))
     .filter((e): e is { netuid: number; row: Row } => e.netuid !== null)
     .map(({ netuid, row }) => {
-      const point = replay(row);
+      const point = replay(row, method);
       return {
         netuid,
         observed_block: point.observed_block,
@@ -539,7 +542,6 @@ export function buildChainInsiderScores(
         young: point.young,
         score: point.score,
         band: point.band,
-        coverage: point.coverage,
         notices: point.notices,
       };
     })
@@ -552,7 +554,7 @@ export function buildChainInsiderScores(
   const first = Array.isArray(rows) ? rows[0] : undefined;
   return {
     schema_version: 1,
-    method: INSIDER_SCORE_METHOD,
+    method: method?.name ?? null,
     ...(rows === null || rows === undefined
       ? { degraded: { reason: "unavailable" as const } }
       : {}),

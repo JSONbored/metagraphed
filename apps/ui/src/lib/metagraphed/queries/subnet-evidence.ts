@@ -403,8 +403,8 @@ export const subnetInsiderSignalsQuery = (netuid: number) =>
     staleTime: STALE_MED,
   });
 
-/** A subnet's insider score: the insider signals weighted by a published
- * method, or withheld with its reason. */
+/** A subnet's insider score: the insider signals weighted into one
+ * number, or withheld with its reason. */
 export const subnetInsiderScoreQuery = (netuid: number) =>
   queryOptions({
     queryKey: k("subnet-insider-score", netuid),
@@ -419,7 +419,6 @@ export const subnetInsiderScoreQuery = (netuid: number) =>
           method: coerceString(d.method) ?? "",
           score: firstFiniteNumber(d.score) ?? null,
           band: coerceString(d.band) ?? null,
-          coverage: firstFiniteNumber(d.coverage) ?? null,
           withheld_reason: coerceString(d.withheld_reason) ?? null,
           young: booleanValue(d.young) ?? false,
           notices: (Array.isArray(d.notices) ? d.notices : []).filter(
@@ -433,10 +432,6 @@ export const subnetInsiderScoreQuery = (netuid: number) =>
                 group: coerceString(f.group) ?? "",
                 label: coerceString(f.label) ?? "",
                 value: firstFiniteNumber(f.value) ?? null,
-                weight: firstFiniteNumber(f.weight) ?? null,
-                low: firstFiniteNumber(f.low) ?? null,
-                high: firstFiniteNumber(f.high) ?? null,
-                points: firstFiniteNumber(f.points) ?? null,
                 detail: coerceString(f.detail) ?? null,
               },
             ];

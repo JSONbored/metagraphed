@@ -1,16 +1,23 @@
-// GET /api/v1/subnets/{netuid}/insider-score: method `insider-v2`'s
-// weighting of the measured insider signals into one score per subnet, with
-// every factor's value, weight, anchors and points so the score can be
-// recomputed or reweighted. Modeled from src/insider-score.ts's builder.
+// GET /api/v1/subnets/{netuid}/insider-score: a weighting of the measured
+// insider signals into one score per subnet, with every factor's measured
+// value. Modeled from src/insider-score.ts's builder.
 //
-// `score` is NULLABLE for two reasons, each stated in `withheld_reason`: the
-// signals are not observed yet (the decline, with an empty factor list), or
-// less than 70% of the method's weight is measured.
+// The weighting is the deployment's and is not published: no answer carries a
+// weight, a cut-off, or how much of the weight was measured.
+//
+// `score` is NULLABLE, each reason stated in `withheld_reason`: the signals
+// are not observed yet (the decline, with an empty factor list), too few of
+// them are measured, or the deployment holds no method.
 import { z } from "zod";
 import { INSIDER_SIGNAL_GROUPS } from "./subnet-insider-signals.ts";
 
-/** The method in force. Each stored day is replayed under it. */
-export const INSIDER_SCORE_METHOD = "insider-v2";
+/** The method in force, shared with the history and the chain ranking. */
+export const InsiderScoreMethodNameSchema = z
+  .string()
+  .nullable()
+  .describe(
+    "The name of the scoring method, which is not published; null when the deployment holds none, and then every score is withheld.",
+  );
 
 /** Facts stated beside the band, shared with the history and the ranking. */
 export const InsiderScoreNoticesSchema = z
@@ -35,27 +42,7 @@ export const InsiderScoreFactorSchema = z
       .min(0)
       .nullable()
       .describe(
-        "The signal's value; null when unmeasured, which scores nothing.",
-      ),
-    weight: z
-      .number()
-      .min(0)
-      .describe(
-        "The factor's weight out of 100; control factors weigh half on a young subnet.",
-      ),
-    low: z
-      .number()
-      .describe("The anchor at or below which the factor scores 0."),
-    high: z
-      .number()
-      .describe("The anchor at or above which the factor scores 1."),
-    points: z
-      .number()
-      .min(0)
-      .max(1)
-      .nullable()
-      .describe(
-        "The value interpolated between the anchors; null when unmeasured.",
+        "The signal's measured value; null when unmeasured, and then left out of the score.",
       ),
     detail: z
       .string()
@@ -71,29 +58,25 @@ export const SubnetInsiderScoreArtifactSchema = z
   .object({
     schema_version: z.int(),
     netuid: z.int().min(0),
-    method: z.literal(INSIDER_SCORE_METHOD),
+    method: InsiderScoreMethodNameSchema,
     observed_block: z.int().min(0).nullable(),
     captured_at: z.string().nullable(),
     subnet_age_days: z.int().min(0).nullable(),
     young: z
       .boolean()
       .nullable()
-      .describe("True under 60 days, when the control factors weigh half."),
+      .describe(
+        "True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.",
+      ),
     score: z
       .number()
       .min(0)
       .max(100)
       .nullable()
       .describe(
-        "The weight-averaged points of the measured factors times 100; null when withheld.",
+        "The measured factors weighted into one number; null when withheld.",
       ),
     band: InsiderScoreBandSchema,
-    coverage: z
-      .number()
-      .min(0)
-      .max(1)
-      .nullable()
-      .describe("The share of the method's weight that is measured."),
     withheld_reason: z.string().nullable(),
     notices: InsiderScoreNoticesSchema,
     factors: z.array(InsiderScoreFactorSchema),
@@ -101,5 +84,5 @@ export const SubnetInsiderScoreArtifactSchema = z
   })
   .strict()
   .describe(
-    "A subnet's insider score under method insider-v2, with every factor behind it.",
+    "A subnet's insider score, with the measured value of every factor behind it.",
   );

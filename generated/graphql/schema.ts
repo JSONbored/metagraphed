@@ -886,7 +886,7 @@ type Query {
   validator_basket_history(hotkey: String!, block_start: Int, block_end: Int): ValidatorBasketHistory!
 
   """
-  A subnet's insider score with each factor's value, anchors and points. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score.
+  A subnet's insider score with each factor's measured value. The score is null with withheld_reason when too little could be measured. Mirrors GET /api/v1/subnets/{netuid}/insider-score.
   """
   subnet_insider_score(netuid: Int!): SubnetInsiderScore!
 
@@ -11977,29 +11977,30 @@ type BasketFundLife {
 }
 
 """
-A subnet's insider score under method insider-v2, with every factor behind it.
+A subnet's insider score, with the measured value of every factor behind it.
 """
 type SubnetInsiderScore {
   schema_version: Int!
   netuid: Int!
-  method: String!
+
+  """
+  The name of the scoring method, which is not published; null when the deployment holds none, and then every score is withheld.
+  """
+  method: String
   observed_block: Int
   captured_at: String
   subnet_age_days: Int
 
-  """True under 60 days, when the control factors weigh half."""
+  """
+  True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.
+  """
   young: Boolean
 
-  """
-  The weight-averaged points of the measured factors times 100; null when withheld.
-  """
+  """The measured factors weighted into one number; null when withheld."""
   score: Float
 
   """Under 25, 25 to 50, 50 to 75, 75 and over."""
   band: String
-
-  """The share of the method's weight that is measured."""
-  coverage: Float
   withheld_reason: String
 
   """
@@ -12016,22 +12017,10 @@ type InsiderScoreFactor {
   group: String
   label: String!
 
-  """The signal's value; null when unmeasured, which scores nothing."""
+  """
+  The signal's measured value; null when unmeasured, and then left out of the score.
+  """
   value: Float
-
-  """
-  The factor's weight out of 100; control factors weigh half on a young subnet.
-  """
-  weight: Float!
-
-  """The anchor at or below which the factor scores 0."""
-  low: Float!
-
-  """The anchor at or above which the factor scores 1."""
-  high: Float!
-
-  """The value interpolated between the anchors; null when unmeasured."""
-  points: Float
 
   """
   The measured facts behind the value in one sentence, where the signal states them; else null.
@@ -12045,7 +12034,11 @@ A subnet's insider score by day, replayed from each day's measured signals under
 type SubnetInsiderScoreHistory {
   schema_version: Int!
   netuid: Int!
-  method: String!
+
+  """
+  The name of the scoring method, which is not published; null when the deployment holds none, and then every score is withheld.
+  """
+  method: String
   window: String
 
   """Days returned, one per UTC day the lane wrote."""
@@ -12082,27 +12075,23 @@ type InsiderScoreHistoryPoint {
   captured_at: String
   subnet_age_days: Int
 
-  """True under 60 days, when the control factors weigh half."""
+  """
+  True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.
+  """
   young: Boolean!
 
   """
-  The day's signals scored under the current method; null when under 70% of its weight was measured.
+  The day's signals scored under the current method; null when withheld, as when too few were measured.
   """
   score: Float
 
   """Under 25, 25 to 50, 50 to 75, 75 and over."""
   band: String
 
-  """The share of the method's weight measured that day."""
-  coverage: Float!
-
   """
   Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.
   """
   notices: [String!]!
-
-  """Each signal's measured value that day by id, null when unmeasured."""
-  values: JSON!
 }
 
 """
@@ -12110,7 +12099,11 @@ Every subnet's insider score on the newest day written, replayed under the curre
 """
 type ChainInsiderScores {
   schema_version: Int!
-  method: String!
+
+  """
+  The name of the scoring method, which is not published; null when the deployment holds none, and then every score is withheld.
+  """
+  method: String
 
   """The newest UTC day written; null before the first."""
   day: String
@@ -12138,9 +12131,6 @@ type ChainInsiderScoreEntry {
 
   """Under 25, 25 to 50, 50 to 75, 75 and over."""
   band: String
-
-  """The share of the method's weight measured."""
-  coverage: Float!
 
   """
   Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds.

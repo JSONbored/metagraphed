@@ -134,6 +134,7 @@ import {
 } from "../../src/chain-core-account-funding.ts";
 import {
   buildSubnetInsiderScore,
+  insiderScoreMethod,
   loadSubnetInsiderScore,
 } from "../../src/insider-score.ts";
 import {
@@ -4405,7 +4406,7 @@ export async function handleSubnetTimeline(
   return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
-// GET /api/v1/subnets/{netuid}/insider-score: method insider-v2's weighting of
+// GET /api/v1/subnets/{netuid}/insider-score: the deployment's weighting of
 // the subnet's insider signals into one score, with every factor. No store
 // bound, a failed read, or unobserved families is the same schema-stable
 // decline -- score null with its reason -- marked as a tier fallback.
@@ -4415,7 +4416,7 @@ export async function handleSubnetInsiderScore(
   netuid: number,
 ) {
   const read = await loadSubnetInsiderScore(env, netuid);
-  const data = buildSubnetInsiderScore(read, netuid);
+  const data = buildSubnetInsiderScore(read, netuid, insiderScoreMethod(env));
   const response = await envelopeResponse(
     request,
     {
@@ -4444,6 +4445,7 @@ export async function handleSubnetInsiderScoreHistory(
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
   const window = routeValue<string>(url, "window");
+  const method = insiderScoreMethod(env);
   const rows = await loadInsiderScoreHistory(
     readStore(env, SUBNET_INSIDER_DAILY_TABLES),
     netuid,
@@ -4451,8 +4453,8 @@ export async function handleSubnetInsiderScoreHistory(
   );
   const data =
     rows === null
-      ? declineInsiderScoreHistory(netuid, { window })
-      : buildInsiderScoreHistory(rows, netuid, { window });
+      ? declineInsiderScoreHistory(netuid, method, { window })
+      : buildInsiderScoreHistory(rows, netuid, method, { window });
   return envelopeResponse(
     request,
     { data, meta: { contract_version: contractVersion(env) } },
@@ -4475,7 +4477,7 @@ export async function handleChainInsiderScores(
   return envelopeResponse(
     request,
     {
-      data: buildChainInsiderScores(rows),
+      data: buildChainInsiderScores(rows, insiderScoreMethod(env)),
       meta: { contract_version: contractVersion(env) },
     },
     "short",

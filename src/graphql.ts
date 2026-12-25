@@ -166,6 +166,7 @@ import {
 } from "./validator-baskets.ts";
 import {
   buildSubnetInsiderScore,
+  insiderScoreMethod,
   loadSubnetInsiderScore,
 } from "./insider-score.ts";
 import {
@@ -10586,6 +10587,7 @@ const rootValue = {
     return buildSubnetInsiderScore(
       await loadSubnetInsiderScore(context.env, netuid),
       netuid,
+      insiderScoreMethod(context.env),
     );
   },
 
@@ -10606,14 +10608,15 @@ const rootValue = {
   ) {
     assertNetuidArgument(netuid);
     const page = { window };
+    const method = insiderScoreMethod(context.env);
     const rows = await loadInsiderScoreHistory(
       readStore(context.env, SUBNET_INSIDER_DAILY_TABLES),
       netuid,
       page,
     );
     return rows === null
-      ? declineInsiderScoreHistory(netuid, page)
-      : buildInsiderScoreHistory(rows, netuid, page);
+      ? declineInsiderScoreHistory(netuid, method, page)
+      : buildInsiderScoreHistory(rows, netuid, method, page);
   },
 
   async chain_insider_scores(_args: unknown, context: GqlContext) {
@@ -10621,6 +10624,7 @@ const rootValue = {
       await loadInsiderScoresLatest(
         readStore(context.env, SUBNET_INSIDER_DAILY_TABLES),
       ),
+      insiderScoreMethod(context.env),
     );
   },
 
