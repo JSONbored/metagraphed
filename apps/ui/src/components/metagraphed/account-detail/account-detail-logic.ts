@@ -66,9 +66,7 @@ export function balanceReasonRows(
       ? [
           {
             label,
-            value: reasons
-              .map((row) => `${row.pallet} ${fmtTao(row.amount_tao, 4)}`)
-              .join(" / "),
+            value: reasons.map((row) => `${row.pallet} ${fmtTao(row.amount_tao, 4)}`).join(" / "),
           },
         ]
       : [],
