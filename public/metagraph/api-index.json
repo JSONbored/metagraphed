@@ -1643,6 +1643,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "account-balances",
+      "path": "/metagraph/accounts/balances.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountBalancesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "account-root-claim",
       "path": "/metagraph/accounts/{ss58}/root-claim.json",
       "retirement": null,
@@ -3173,7 +3182,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 247,
+    "mainnet_only_route_count": 248,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -12241,6 +12250,32 @@
       "query_collection": null,
       "query_filter_names": [],
       "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/accounts/balances.json",
+      "cache": "short",
+      "description": "Fetch the TAO balances of up to 25 accounts at one block. `accounts` is a required comma-separated list of 1-25 SS58 addresses; a repeat is answered once. Every balance is read at the same block of the producer's System.Account pass, named by queried_at_block. An account with no entry is a measured zero. Returns 400 on a missing, oversized or invalid list; with no pass every amount is null (200).",
+      "id": "account-balances",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/accounts/balances",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "description": "1-25 SS58 account addresses, comma-separated. A repeat is answered once.",
+          "name": "accounts",
+          "schema": {
+            "maxLength": 1224,
+            "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}(,[1-9A-HJ-NP-Za-km-z]{47,48}){0,24}$",
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "artifact_path": "/metagraph/accounts/{ss58}/balance/history.json",

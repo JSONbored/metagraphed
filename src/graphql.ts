@@ -634,7 +634,13 @@ import {
   type ChainNetworkId,
 } from "./chain-network.ts";
 import { loadSubnetLease } from "./subnet-lease.ts";
-import { loadAccountBalance, isFinneySs58Address } from "./account-balance.ts";
+import {
+  loadAccountBalance,
+  loadAccountBalances,
+  isFinneySs58Address,
+  parseBalanceAccounts,
+} from "./account-balance.ts";
+import { ACCOUNT_BALANCES_MAX } from "./route-limits.ts";
 import {
   buildAccountFunding,
   loadAccountFunding,
@@ -10282,6 +10288,23 @@ const rootValue = {
       ss58,
       chainNetworkFromChainName(network),
     );
+  },
+
+  async account_balances(
+    { accounts }: { accounts: string[] },
+    context: GqlContext,
+  ) {
+    // The same parse and loader as REST's handleAccountBalances: one
+    // statement, so every balance is read at one block.
+    const parsed = parseBalanceAccounts(accounts);
+    // The route's pattern bounds the list's shape and arity. The checksum is
+    // not a bound a pattern can state, so it is refused here.
+    if (!parsed) {
+      throw routeInputError(
+        `accounts must be a non-empty list of 1-${ACCOUNT_BALANCES_MAX} valid SS58 account addresses.`,
+      );
+    }
+    return loadAccountBalances(context.env, parsed);
   },
 
   async account_balance_history(

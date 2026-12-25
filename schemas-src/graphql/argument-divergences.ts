@@ -300,6 +300,10 @@ export const ARGUMENT_CODECS: Readonly<Record<string, ArgumentCodec>> = {
     graphql: "[String!]!",
     reason: COMMA_JOINED_LIST,
   },
+  "account_balances.accounts": {
+    graphql: "[String!]!",
+    reason: COMMA_JOINED_LIST,
+  },
   "rpc_endpoints.fields": { graphql: "[String!]", reason: COMMA_JOINED_LIST },
   // `endpoints.fields` and `surfaces.fields` lived here until #10214, each
   // justifying itself by a JSON member its return type no longer carries --

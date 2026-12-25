@@ -2006,6 +2006,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "TAO balances for up to 25 accounts in one answer, all read at one block of the producer's System.Account pass in typed state (state.balances): queried_at_block names that block and queried_at its time. Asking the single-account route once per account can read two passes. An account the pass holds no entry for is a measured zero. With no pass every amount is null and no block is claimed. Computed live, no static file.",
+      "id": "account-balances",
+      "path": "/metagraph/accounts/balances.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountBalancesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Per-account Root-claim currency: the deprecated per-subnet compatibility read at a finalized block (the audited node-subtensor v440 adapter supplies legacy values; v441+ is unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys stay null unless supported; runtime is checked before the 120s KV cache) plus the ≥v441 basket-claim era block (#13163), assembled fresh from the ingested Basket* event stream — claims now flow through BasketClaimed and BasketRedeemed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root.",
       "id": "account-root-claim",
       "path": "/metagraph/accounts/{ss58}/root-claim.json",
@@ -3772,7 +3783,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 247,
+    "mainnet_only_route_count": 248,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

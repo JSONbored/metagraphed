@@ -64,6 +64,8 @@ export const GRAPHQL_FIELD_COST_PATHS: Record<string, string> = {
  * charged as that route is, one unit a selection.
  */
 export const GRAPHQL_METERED_FIELDS: ReadonlySet<string> = new Set([
+  // One statement over as many as 25 accounts, as its REST route admits it.
+  "account_balances",
   "basket_coverage",
   "basket_returns",
   "chain_concentration_subnets",

@@ -21,7 +21,7 @@
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { chainRpc } from "./chain-rpc.ts";
-import { accountIdFromSs58 } from "./finney-ss58.ts";
+import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 export { isFinneySs58Address } from "./finney-ss58.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import { raoBigToTao } from "./lib/rao.ts";
@@ -34,7 +34,10 @@ import {
 import {
   selectedBalanceStore,
   type BalanceStore,
+  type CurrentBalanceRead,
+  type CurrentBalancesRead,
 } from "./account-balance-history-store.ts";
+import { ACCOUNT_BALANCES_MAX } from "./route-limits.ts";
 
 export const BALANCE_KV_TTL = 60; // seconds
 // Logical retry seconds; physical KV expiration is at least 60 seconds.
@@ -224,6 +227,35 @@ function storedRao(cell: unknown): bigint | null {
   return /^\d+$/.test(text) ? BigInt(text) : null;
 }
 
+type StoredParts = { free: bigint; reserved: bigint; frozen: bigint };
+
+/** A stored row's amounts in rao, or null when one of them is unreadable. A
+ * null `free` is no row at all: the chain holds no System.Account entry for
+ * the account, a measured zero. */
+function storedParts(
+  row: Pick<CurrentBalanceRead, "free" | "reserved" | "frozen">,
+): StoredParts | null {
+  const absent = row.free === null;
+  const free = absent ? 0n : storedRao(row.free);
+  const reserved = absent ? 0n : storedRao(row.reserved);
+  const frozen = absent ? 0n : storedRao(row.frozen);
+  return free !== null && reserved !== null && frozen !== null
+    ? { free, reserved, frozen }
+    : null;
+}
+
+/** The four published amounts, every one null when the parts are. */
+function storedAmounts(parts: StoredParts | null) {
+  return {
+    // Summed in rao, then converted once, as the RPC path does.
+    balance_tao:
+      parts === null ? null : raoBigToTao(parts.free + parts.reserved),
+    free_tao: parts === null ? null : raoBigToTao(parts.free),
+    reserved_tao: parts === null ? null : raoBigToTao(parts.reserved),
+    frozen_tao: parts === null ? null : raoBigToTao(parts.frozen),
+  };
+}
+
 /**
  * The mainnet balance from typed state (state.balances).
  *
@@ -236,7 +268,7 @@ async function loadStoredAccountBalance(
   store: BalanceStore,
   ss58: string,
 ): Promise<AccountBalanceResultSnapshot> {
-  let parts: { free: bigint; reserved: bigint; frozen: bigint } | null = null;
+  let parts: StoredParts | null = null;
   let queriedAt: string | null = null;
   let queriedAtBlock: number | null = null;
   try {
@@ -246,13 +278,7 @@ async function loadStoredAccountBalance(
       queriedAt = new Date(observedMs).toISOString();
       const block = storedRao(read.observed_block);
       queriedAtBlock = block === null ? null : Number(block);
-      // No row: the chain holds no System.Account entry for the account.
-      const absent = read.free === null;
-      const free = absent ? 0n : storedRao(read.free);
-      const reserved = absent ? 0n : storedRao(read.reserved);
-      const frozen = absent ? 0n : storedRao(read.frozen);
-      if (free !== null && reserved !== null && frozen !== null)
-        parts = { free, reserved, frozen };
+      parts = storedParts(read);
     }
   } catch (error) {
     console.error("balance store read failed:", error);
@@ -260,12 +286,7 @@ async function loadStoredAccountBalance(
   return {
     schema_version: 1,
     ss58,
-    // Summed in rao, then converted once, as the RPC path does.
-    balance_tao:
-      parts === null ? null : raoBigToTao(parts.free + parts.reserved),
-    free_tao: parts === null ? null : raoBigToTao(parts.free),
-    reserved_tao: parts === null ? null : raoBigToTao(parts.reserved),
-    frozen_tao: parts === null ? null : raoBigToTao(parts.frozen),
+    ...storedAmounts(parts),
     // The observation the value was read at; the request time only when no
     // pass could be read, so a decline still says when it was asked.
     queried_at: queriedAt ?? new Date().toISOString(),
@@ -387,5 +408,71 @@ export async function loadAccountBalance(
   return {
     ...(await loadAccountBalanceSnapshot(env, ss58, network)),
     field_sources: ACCOUNT_BALANCE_FIELD_SOURCES,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/accounts/balances: several accounts at one block.
+// ---------------------------------------------------------------------------
+
+/**
+ * The accounts one bulk read names: 1 to ACCOUNT_BALANCES_MAX valid Finney
+ * addresses, as the REST route's comma-joined text or as the list MCP and
+ * GraphQL carry. A repeat is answered once, in its first position. Anything
+ * else is null, the caller's 400.
+ *
+ * The count is checked before any address is, so an oversized list costs no
+ * checksum work.
+ */
+export function parseBalanceAccounts(asked: unknown): string[] | null {
+  const values = typeof asked === "string" ? asked.split(",") : asked;
+  if (!Array.isArray(values) || values.length > ACCOUNT_BALANCES_MAX)
+    return null;
+  const accounts: string[] = [];
+  for (const value of values) {
+    if (typeof value !== "string" || !isFinneySs58Address(value)) return null;
+    if (!accounts.includes(value)) accounts.push(value);
+  }
+  return accounts.length ? accounts : null;
+}
+
+export const ACCOUNT_BALANCES_FIELD_SOURCES = {
+  balances: { kind: "measured", storage: "System.Account" },
+  queried_at_block: { kind: "measured", storage: "System.Number" },
+} as const satisfies FieldSources;
+
+/**
+ * Several accounts' balances from typed state, all at one observation.
+ *
+ * Never throws. With no store, no whole pass, or a failed read, every amount
+ * is null and no block or time is claimed: there is no chain read at request
+ * time behind this route, so nothing else could stand in for the pass.
+ */
+export async function loadAccountBalances(
+  env: Env,
+  accounts: readonly string[],
+) {
+  let read: CurrentBalancesRead | null = null;
+  try {
+    read = (await selectedBalanceStore(env)?.currentMany(accounts)) ?? null;
+  } catch (error) {
+    console.error("balance store read failed:", error);
+  }
+  const observedMs = Number(read?.observed_ms);
+  const observed =
+    read !== null && Number.isSafeInteger(observedMs) && observedMs > 0
+      ? read
+      : null;
+  const block = observed === null ? null : storedRao(observed.observed_block);
+  return {
+    schema_version: 1 as const,
+    account_count: accounts.length,
+    queried_at: observed === null ? null : new Date(observedMs).toISOString(),
+    queried_at_block: block === null ? null : Number(block),
+    balances: accounts.map((ss58, index) => {
+      const row = observed?.balances[index];
+      return { ss58, ...storedAmounts(row ? storedParts(row) : null) };
+    }),
+    field_sources: ACCOUNT_BALANCES_FIELD_SOURCES,
   };
 }

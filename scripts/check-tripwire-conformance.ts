@@ -47,6 +47,7 @@ const REQUIRED_QUERY: Readonly<Record<string, string>> = {
   "subnet-stake-quote": "amount=1",
   compare: `netuids=${(SUBJECTS.netuids as readonly number[]).join(",")}`,
   "compare-validators": `hotkeys=${String(SUBJECTS.hotkeys)}`,
+  "account-balances": `accounts=${String(SUBJECTS.accounts)}`,
 };
 
 export interface TripwireSweepResult {

@@ -533,6 +533,7 @@ import {
   handleAccount,
   handleAccountHistory,
   handleAccountBalance,
+  handleAccountBalances,
   handleAccountRootClaim,
   handleAccountChildren,
   handleAccountParents,
@@ -6979,6 +6980,16 @@ async function dispatchRequest(
     );
   }
 
+  // Several accounts' balances at one block. Checked before the generic
+  // /api/v1/accounts/{ss58} pattern, as top-holders is. No cache stands in
+  // front of its statement, so a well-formed request draws on the same
+  // per-client data budget as the address-shaped account routes.
+  if (url.pathname === "/api/v1/accounts/balances") {
+    return handleAccountBalances(request, env, url, () =>
+      dataRouteRateLimit(request, env, ctx, "account"),
+    );
+  }
+
   // Cross-subnet validator detail (#4334/7.1): single-entity drill-in of the
   // leaderboard above, keyed by hotkey. Direct dispatch (no edge cache), same
   // as the other single-entity-by-key routes (handleAccount, handleNeuron).
@@ -9128,6 +9139,8 @@ const REGISTRY_ONLY_API_PATHS = new Set([
   // D1 hot-tier reads with no network column, so a testnet-addressed request
   // would be served MAINNET rows. Same posture as /api/v1/chain/holders.
   "/api/v1/accounts/top-holders",
+  // state.balances is finney's, and carries no network dimension.
+  "/api/v1/accounts/balances",
   "/api/v1/chain/emission-pipeline",
   "/api/v1/chain/deregistration-ranking",
   "/api/v1/chain/tokenomics",

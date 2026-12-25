@@ -141,7 +141,8 @@ describe("checkQueryArguments", () => {
     // subnet_screener takes its route's filters, order and page.
     // subnet_emission_recipients takes netuid and window.
     // runtime_version takes the spec_version path argument.
-    assert.equal(report.exact, 279);
+    // account_balances takes the accounts list.
+    assert.equal(report.exact, 280);
     assert.equal(report.skipped, 0);
   });
 

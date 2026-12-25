@@ -18,6 +18,7 @@ import type {
   BalanceHistoryStore,
   BalanceStore,
   CurrentBalanceRead,
+  CurrentBalancesRead,
 } from "../account-balance-history-store.ts";
 import { finneyKeyHex } from "../state-account-keys.ts";
 
@@ -179,6 +180,39 @@ export function createStateBalancesStore(state: Query): BalanceStore {
         [hex],
       );
       return row ?? null;
+    },
+    // One statement, so every account is read against the same observation:
+    // a pass completing mid-request cannot split the list across two blocks.
+    async currentMany(
+      accounts: readonly string[],
+    ): Promise<CurrentBalancesRead | null> {
+      const keys = accounts.map((account) => {
+        const hex = finneyKeyHex(account);
+        if (hex === null)
+          throw new TypeError("Invalid native balance identity");
+        return hex;
+      });
+      const rows = await state.query<CurrentBalanceRead>(
+        "SELECT o.block_number::text AS observed_block, " +
+          "(extract(epoch FROM o.observed_at) * 1000)::bigint::text AS observed_ms, " +
+          "b.free::text AS free, b.reserved::text AS reserved, " +
+          "b.frozen::text AS frozen FROM observations o " +
+          "CROSS JOIN unnest(?::text[]) WITH ORDINALITY AS a(hex, position) " +
+          "LEFT JOIN balances b ON b.account = decode(a.hex, 'hex') " +
+          "WHERE o.family = 'balances' ORDER BY a.position",
+        [keys],
+      );
+      const [first] = rows;
+      if (!first) return null;
+      return {
+        observed_block: first.observed_block,
+        observed_ms: first.observed_ms,
+        balances: rows.map(({ free, reserved, frozen }) => ({
+          free,
+          reserved,
+          frozen,
+        })),
+      };
     },
   });
 }

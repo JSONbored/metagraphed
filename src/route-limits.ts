@@ -153,6 +153,13 @@ export const SURFACE_HISTORY_LIMIT_MAX = 200;
 export const EMISSION_CHANGES_LIMIT_DEFAULT = 50;
 export const EMISSION_CHANGES_LIMIT_MAX = 200;
 
+/**
+ * `/api/v1/accounts/balances` -- how many accounts one request may name. Each
+ * is one primary-key lookup in one statement, so the cap bounds the statement
+ * rather than the scan.
+ */
+export const ACCOUNT_BALANCES_MAX = 25;
+
 /** `/api/v1/accounts` -- site-wide accounts leaderboard. */
 export const ACCOUNTS_LIST_LIMIT_DEFAULT = 20;
 export const ACCOUNTS_LIST_LIMIT_MAX = 100;

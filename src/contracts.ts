@@ -2178,6 +2178,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "account-balances",
+    "/metagraph/accounts/balances.json",
+    "TAO balances for up to 25 accounts in one answer, all read at one block of the producer's System.Account pass in typed state (state.balances): queried_at_block names that block and queried_at its time. Asking the single-account route once per account can read two passes. An account the pass holds no entry for is a measured zero. With no pass every amount is null and no block is claimed. Computed live, no static file.",
+    "AccountBalancesArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "account-root-claim",
     "/metagraph/accounts/{ss58}/root-claim.json",
     "Per-account Root-claim currency: the deprecated per-subnet compatibility read at a finalized block (the audited node-subtensor v440 adapter supplies legacy values; v441+ is unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys stay null unless supported; runtime is checked before the 120s KV cache) plus the ≥v441 basket-claim era block (#13163), assembled fresh from the ingested Basket* event stream — claims now flow through BasketClaimed and BasketRedeemed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root.",
@@ -4955,6 +4962,17 @@ export const API_ROUTES = [
     [{ name: "ss58", schema: { type: "string" } }],
   ),
   route(
+    "account-balances",
+    "GET",
+    "/api/v1/accounts/balances",
+    "/metagraph/accounts/balances.json",
+    "Fetch the TAO balances of up to 25 accounts at one block. `accounts` is a required comma-separated list of 1-25 SS58 addresses; a repeat is answered once. Every balance is read at the same block of the producer's System.Account pass, named by queried_at_block. An account with no entry is a measured zero. Returns 400 on a missing, oversized or invalid list; with no pass every amount is null (200).",
+    "short",
+    ["accounts"],
+    [],
+    [],
+  ),
+  route(
     "account-balance-history",
     "GET",
     "/api/v1/accounts/{ss58}/balance/history",
@@ -6997,6 +7015,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/subnets/{netuid}/axon-removals",
   "/api/v1/subnets/{netuid}/deregistrations",
   "/api/v1/accounts/top-holders",
+  "/api/v1/accounts/balances",
   "/api/v1/subnets/{netuid}/hyperparameters/history",
   "/api/v1/subnets/{netuid}/lifecycle",
   "/api/v1/chain/delegation-returns",
@@ -7933,6 +7952,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-identity-history":
     "Fetch one account's chain-identity change timeline",
   "account-balance": "Fetch one account's live TAO balance",
+  "account-balances": "Fetch several accounts' TAO balances at one block",
   "account-root-claim": "Read one account's Root-claim currency",
   "account-children": "Fetch one account's child-hotkey delegations",
   "account-parents": "Fetch one account's parent-hotkey delegations",

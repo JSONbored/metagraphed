@@ -709,11 +709,17 @@ describe("data-api's bundle boundary", () => {
     // surfaces share in src/emission-gate-changes.ts, and the marks read in
     // src/db/state-census-reads.ts. No new module. That makes 5,360,175, so
     // the ceiling is 5,360,176.
+    // Several accounts' balances at one block (#14604): +2,348 source bytes.
+    // The route, its artifact and its summary in src/contracts.ts, the route
+    // query in schemas-src/route-queries.ts, the loader and the list parser in
+    // src/account-balance.ts, the store's one statement in
+    // src/db/state-balance-days.ts and the cap in src/route-limits.ts. No new
+    // module in this graph. That makes 5,362,523, so the ceiling is 5,362,524.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_360_176,
+      firstParty < 5_362_524,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

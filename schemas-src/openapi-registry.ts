@@ -618,6 +618,7 @@ import { AccountsListArtifactSchema } from "./routes/accounts-list.ts";
 import { AccountHolderDirectoryArtifactSchema } from "./routes/account-holder-directory.ts";
 import { TopHoldersArtifactSchema } from "./routes/top-holders.ts";
 import { AccountBalanceArtifactSchema } from "./routes/account-balance.ts";
+import { AccountBalancesArtifactSchema } from "./routes/account-balances.ts";
 import { AccountPortfolioArtifactSchema } from "./routes/account-portfolio.ts";
 import {
   AccountIdentityArtifactSchema,
@@ -1135,6 +1136,7 @@ register(
 );
 register(TopHoldersArtifactSchema, "TopHoldersArtifact");
 register(AccountBalanceArtifactSchema, "AccountBalanceArtifact");
+register(AccountBalancesArtifactSchema, "AccountBalancesArtifact");
 register(AccountPortfolioArtifactSchema, "AccountPortfolioArtifact");
 register(AccountIdentityArtifactSchema, "AccountIdentityArtifact");
 register(
@@ -1834,6 +1836,7 @@ export const OPENAPI_ZOD_COMPONENT_NAMES = [
   "AccountsListArtifact",
   "TopHoldersArtifact",
   "AccountBalanceArtifact",
+  "AccountBalancesArtifact",
   "AccountPortfolioArtifact",
   "AccountIdentityArtifact",
   "AccountIdentityHistoryArtifact",

@@ -101,6 +101,11 @@ export const SUBJECTS: Readonly<
     ACCOUNT_FIXTURE,
     "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
   ],
+  // The bulk balance read takes its accounts the same way.
+  accounts: [
+    ACCOUNT_FIXTURE,
+    "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+  ],
   ...Object.fromEntries(
     ACCOUNT_PARAMETER_NAMES.map((name) => [name, ACCOUNT_FIXTURE]),
   ),
@@ -109,6 +114,7 @@ export const SUBJECTS: Readonly<
 const COMPARISON_PARAMETERS = new Map([
   ["/api/v1/compare", "netuids"],
   ["/api/v1/compare/validators", "hotkeys"],
+  ["/api/v1/accounts/balances", "accounts"],
 ]);
 
 // The compatibility quote takes TAO. The runtime reads take decimal strings

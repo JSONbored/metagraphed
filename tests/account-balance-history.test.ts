@@ -1169,4 +1169,41 @@ describe("createStateBalancesStore", () => {
     await assert.rejects(store.current(BAD), /Invalid native balance identity/);
     assert.equal(queried, false);
   });
+
+  test("several accounts are read at one observation, in the order asked", async () => {
+    await observe();
+    await balance(ACCOUNT_HEX, 5n * RAO, RAO, 2n);
+    await balance(OTHER_HEX, 9n * RAO, 0n, 0n);
+    const got = await createStateBalancesStore({
+      query: run(db),
+    }).currentMany([ss58(OTHER_HEX), EMPTY, ACCOUNT]);
+    assert.deepEqual(got, {
+      observed_block: "7000000",
+      observed_ms: String(Date.parse(OBSERVED_AT)),
+      balances: [
+        { free: String(9n * RAO), reserved: "0", frozen: "0" },
+        // No row: the chain holds no System.Account entry for the account.
+        { free: null, reserved: null, frozen: null },
+        { free: String(5n * RAO), reserved: String(RAO), frozen: "2" },
+      ],
+    });
+  });
+
+  test("several accounts with no whole pass are null, and a bad one is refused", async () => {
+    await balance(ACCOUNT_HEX, 5n * RAO, 0n, 0n);
+    const store = createStateBalancesStore({ query: run(db) });
+    assert.equal(await store.currentMany([ACCOUNT, EMPTY]), null);
+    let queried = false;
+    const unread = createStateBalancesStore({
+      query: async () => {
+        queried = true;
+        return [];
+      },
+    });
+    await assert.rejects(
+      unread.currentMany([ACCOUNT, BAD]),
+      /Invalid native balance identity/,
+    );
+    assert.equal(queried, false);
+  });
 });

@@ -428,6 +428,7 @@ const CONSTRAINT_DIVERGENCES: Record<string, Divergence> = {
   "compare_subnets.dimensions": "SHAPE",
   "compare_subnets.netuids": "SHAPE",
   "compare_validators.hotkeys": "SHAPE",
+  "get_account_balances.accounts": "SHAPE",
   "get_governance_config_changes.success": "SHAPE",
   "get_neuron.fields": "SHAPE",
   // Endpoint flags use JSON Booleans in MCP and Boolean words in REST;

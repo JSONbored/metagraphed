@@ -83,10 +83,23 @@ export interface CurrentBalanceRead {
   observed_ms: string;
 }
 
+/** Several accounts' current balances, all read against one observation of
+ * the balances family in one statement. */
+export interface CurrentBalancesRead {
+  observed_block: string;
+  observed_ms: string;
+  /** One entry per account asked for, in the order asked. An account the
+   * pass holds no row for has null amounts: a measured zero balance. */
+  balances: Array<Pick<CurrentBalanceRead, "free" | "reserved" | "frozen">>;
+}
+
 export interface BalanceStore {
   /** The account's balance as of the newest whole balances observation, or
    * null while the producer has observed no whole pass. */
   current(account: string): Promise<CurrentBalanceRead | null>;
+  /** The same read for several accounts at one observation, or null while
+   * the producer has observed no whole pass. */
+  currentMany(accounts: readonly string[]): Promise<CurrentBalancesRead | null>;
 }
 
 export function selectedBalanceStore(env: unknown): BalanceStore | null {

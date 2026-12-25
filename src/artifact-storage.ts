@@ -616,6 +616,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // /api/v1/compare/validators — never written as a file. Same R2-only
   // reasoning as its subnet-side sibling above.
   /^compare\/validators\.json$/,
+  // Several accounts' balances at one block, read live from typed state at
+  // /api/v1/accounts/balances. Never written as a file.
+  /^accounts\/balances\.json$/,
   // Per-domain rollup overview (#6749), composed live from the subnets index
   // + economics tier at /api/v1/domains — never written as a file. Same
   // R2-only reasoning as /api/v1/compare above.

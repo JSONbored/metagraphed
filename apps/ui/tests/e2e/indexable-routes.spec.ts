@@ -743,7 +743,11 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     "/extrinsics/0x986f1f7da3d93882e8c19bbe3b303ef8ba5454062272446598d17aa599ca4428": 90,
     "/docs": 240,
     "/docs/mcp": 270,
-    "/docs/api-reference/subnets/subnets-by-network": 430,
+    // 430 -> 431: the reference's navigation lists one more operation, several
+    // accounts' balances at one block (#14604). That is one more link in the
+    // sidebar of every reference page, rendered information and not a
+    // regression; nothing more is dehydrated. Measured 431 KiB in CI.
+    "/docs/api-reference/subnets/subnets-by-network": 431,
     "/news": 540,
     "/news/sn19/2026-w17": 340,
   } as const;

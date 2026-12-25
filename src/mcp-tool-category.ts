@@ -14,6 +14,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, string> = new Map([
   ["get_account_autostake", "accounts"],
   ["get_account_axon_removals", "accounts"],
   ["get_account_balance", "accounts"],
+  ["get_account_balances", "accounts"],
   ["get_account_balance_history", "accounts"],
   ["get_account_baskets", "accounts"],
   ["get_account_children", "accounts"],

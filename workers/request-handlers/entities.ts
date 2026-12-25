@@ -5,7 +5,10 @@ import {
   loadEvmTransaction,
   loadEvmTransactionFeed,
 } from "../../src/evm-transactions.ts";
-import { EVM_TRANSACTIONS_LIMIT_DEFAULT } from "../../src/route-limits.ts";
+import {
+  ACCOUNT_BALANCES_MAX,
+  EVM_TRANSACTIONS_LIMIT_DEFAULT,
+} from "../../src/route-limits.ts";
 import {
   buildChainTransfersDaily,
   loadChainTransferDays,
@@ -356,6 +359,8 @@ import { buildAccountIdentityHistory } from "../../src/account-identity-history.
 import {
   isFinneySs58Address,
   loadAccountBalance,
+  loadAccountBalances,
+  parseBalanceAccounts,
 } from "../../src/account-balance.ts";
 import { loadAccountRootClaim } from "../../src/account-root-claim.ts";
 import {
@@ -7475,6 +7480,40 @@ export async function handleAccountBalance(
   }
 
   const data = await loadAccountBalance(env, ss58, network);
+  return envelopeResponse(
+    request,
+    { data, meta: { contract_version: contractVersion(env) } },
+    "short",
+  );
+}
+
+// GET /api/v1/accounts/balances?accounts=...: several accounts' balances at one
+// block of the producer's pass. One statement reads them all, so a pass that
+// completes mid-request cannot split the list across two blocks -- which
+// asking the route above once per account can. Bounded by the address cap, and
+// a read of typed state alone: no chain call stands behind it.
+//
+// `admit` is the caller's rate limit. It runs AFTER the list is parsed, as the
+// account routes' gate runs after their checksum guard: a malformed list is a
+// 400 that costs nothing to determine, and must not spend the client's budget.
+export async function handleAccountBalances(
+  request: Request,
+  env: Env,
+  url: URL,
+  admit: () => Promise<Response | null>,
+) {
+  const accounts = parseBalanceAccounts(routeText(url, "accounts"));
+  if (!accounts) {
+    return errorResponse(
+      "invalid_query",
+      `accounts is required: a comma-separated list of 1-${ACCOUNT_BALANCES_MAX} valid SS58 account addresses.`,
+      400,
+      { parameter: "accounts" },
+    );
+  }
+  const limited = await admit();
+  if (limited) return limited;
+  const data = await loadAccountBalances(env, accounts);
   return envelopeResponse(
     request,
     { data, meta: { contract_version: contractVersion(env) } },
