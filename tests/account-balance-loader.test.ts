@@ -580,7 +580,10 @@ describe("loadAccountBalance from typed state", () => {
         assert.ok(data.queried_at);
       }
       // No pass was read, so no block is claimed.
-      const none = await loadAccountBalance(storeEnv(async () => null), SS58);
+      const none = await loadAccountBalance(
+        storeEnv(async () => null),
+        SS58,
+      );
       assert.equal(none.queried_at_block, null);
     } finally {
       restore();
