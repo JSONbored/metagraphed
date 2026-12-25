@@ -10297,10 +10297,11 @@ const rootValue = {
     // The same parse and loader as REST's handleAccountBalances: one
     // statement, so every balance is read at one block.
     const parsed = parseBalanceAccounts(accounts);
+    // The route's pattern bounds the list's shape and arity. The checksum is
+    // not a bound a pattern can state, so it is refused here.
     if (!parsed) {
-      throw new GraphQLError(
+      throw routeInputError(
         `accounts must be a non-empty list of 1-${ACCOUNT_BALANCES_MAX} valid SS58 account addresses.`,
-        { extensions: { code: "BAD_USER_INPUT" } },
       );
     }
     return loadAccountBalances(context.env, parsed);
