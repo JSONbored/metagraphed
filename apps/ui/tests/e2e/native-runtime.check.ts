@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -113,6 +113,19 @@ describe("built native UI", { concurrency: false }, () => {
     const head = await get("/logos/metagraphed.png", "HEAD");
     assert.equal(head.status, 200);
     assert.equal((await head.arrayBuffer()).byteLength, 0);
+  });
+
+  it("answers a script's source map as an unknown path, with nothing read from disk", async () => {
+    const assets = fileURLToPath(new URL("../../dist/native/public/assets", import.meta.url));
+    const script = readdirSync(assets).find((name) => name.endsWith(".js"));
+    assert(script, "the native build emitted no script");
+    assert.equal((await get(`/assets/${script}`)).status, 200);
+    // The build without upload credentials leaves the map in the public tree,
+    // and the build with them deletes it. Neither is a public asset (#14606).
+    const response = await get(`/assets/${script}.map`);
+    assert.equal(response.status, 404);
+    await response.arrayBuffer();
+    assert.doesNotMatch(output, /ENOENT/);
   });
 
   it("serves backend discovery without external network access", async () => {
