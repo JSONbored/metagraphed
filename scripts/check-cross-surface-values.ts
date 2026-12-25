@@ -609,6 +609,15 @@ export function compareTopLevel(
   return out;
 }
 
+// The default REST URL answers from a response cache that the other two
+// surfaces do not have, so an older capture shows as REST alone differing.
+export function restAloneDiffers(rest: Row, mcp: Row, graphql: Row): boolean {
+  return (
+    compareTopLevel(mcp, graphql, "mcp", "graphql").length === 0 &&
+    compareTopLevel(rest, mcp, "rest", "mcp").length > 0
+  );
+}
+
 function extrinsicEvents(data: Row) {
   if (!Array.isArray(data.events)) return [];
   return data.events.map((event: unknown) =>
@@ -951,6 +960,24 @@ export async function run(
       const current = await restBody(`${path}?format=json`);
       await sleep(CALL_SPACING_MS);
       if (current && captureFields.every((key) => current[key] === mcp[key])) {
+        rest = current;
+      }
+    }
+
+    // The same holds for every other read. Reread REST's explicit JSON
+    // representation when it alone differs, and keep that answer only if it
+    // agrees with both. A reader that truly differs is still reported below.
+    if (rest && mcp && graphql && restAloneDiffers(rest, mcp, graphql)) {
+      process.stderr.write(`  Rechecking ${tool}: REST alone differed\n`);
+      const current = await restBody(
+        `${path}${path.includes("?") ? "&" : "?"}format=json`,
+      );
+      await sleep(CALL_SPACING_MS);
+      if (
+        current &&
+        compareTopLevel(current, mcp, "rest", "mcp").length === 0 &&
+        compareTopLevel(current, graphql, "rest", "graphql").length === 0
+      ) {
         rest = current;
       }
     }

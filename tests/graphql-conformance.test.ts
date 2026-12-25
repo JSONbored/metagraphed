@@ -16,6 +16,7 @@ import {
   feedQuery,
   formatReport,
   matchesSubject,
+  restAloneDiffers,
   sameActivity,
   sameCandlePage,
   sameEvmPage,
@@ -581,6 +582,16 @@ describe("the mirrored route comes from the field's own description", () => {
 });
 
 describe("the cross-surface comparison is deliberately narrow", () => {
+  test("only REST differing alone warrants an uncached read", () => {
+    const live = { block_number: 9_797_291, total: 4, entries: [1] };
+    const cached = { ...live, block_number: 9_797_266 };
+    assert.equal(restAloneDiffers(cached, live, live), true);
+    assert.equal(restAloneDiffers(live, live, live), false);
+    // The other two disagree, so no cache explains the difference.
+    assert.equal(restAloneDiffers(cached, live, { ...live, total: 5 }), false);
+    assert.equal(restAloneDiffers(live, live, { ...live, total: 5 }), false);
+  });
+
   test("a number both surfaces report, and disagree on, is a finding", () => {
     // The #10246 class: same question, same second, two different totals.
     assert.deepEqual(
