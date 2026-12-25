@@ -64,6 +64,3 @@ export const AccountBalancesArtifactSchema = z
   .describe(
     "TAO balances for up to 25 Finney accounts, all read at one block of the producer's System.Account pass. Mirrors GET /api/v1/accounts/balances.",
   );
-export type AccountBalancesArtifact = z.infer<
-  typeof AccountBalancesArtifactSchema
->;

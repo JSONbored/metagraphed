@@ -16,8 +16,7 @@ export function labeledAccounts(labels: Record<string, AddressLabel>): string[] 
   return Object.keys(labels)
     .filter(isValidSs58)
     .sort(
-      (a, b) =>
-        (labels[a]?.name ?? "").localeCompare(labels[b]?.name ?? "") || a.localeCompare(b),
+      (a, b) => (labels[a]?.name ?? "").localeCompare(labels[b]?.name ?? "") || a.localeCompare(b),
     )
     .slice(0, ACCOUNT_BALANCES_LIMIT);
 }

@@ -333,6 +333,46 @@ describe("the three surfaces answer one read", () => {
     assert.ok(Array.isArray(bad.errors) && bad.errors.length > 0);
   });
 
+  test("GraphQL spends the client's data budget before the store is read", async () => {
+    const ask = async (success: boolean) => {
+      const keys: string[] = [];
+      const calls: string[][] = [];
+      const env = {
+        ...storeEnv(balances, {}, calls),
+        DATA_RATE_LIMITER: {
+          limit({ key }: { key: string }) {
+            keys.push(key);
+            return Promise.resolve({ success });
+          },
+        },
+      };
+      const res = await handleGraphQLRequest(
+        new Request("https://api.metagraph.sh/api/v1/graphql", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            query: `{ account_balances(accounts: ["${A}", "${B}"]) { account_count } }`,
+          }),
+        }),
+        env as Env,
+      );
+      return { res, keys, calls };
+    };
+    const refused = await ask(false);
+    assert.equal(refused.res.status, 429);
+    assert.equal(
+      refused.res.headers.get("x-metagraph-error-code"),
+      "graphql_rate_limited",
+    );
+    assert.deepEqual(refused.calls, []);
+    assert.ok(refused.keys.length > 0);
+
+    const admitted = await ask(true);
+    assert.equal(admitted.res.status, 200);
+    assert.deepEqual(admitted.calls, [[A, B]]);
+    assert.ok(admitted.keys.length > 0);
+  });
+
   test("the MCP tool answers the same balances and refuses a bad list", async () => {
     const tool = MCP_TOOLS.find((t) => t.name === "get_account_balances");
     assert.ok(tool, "get_account_balances is not registered");
