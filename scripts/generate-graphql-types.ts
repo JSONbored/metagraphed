@@ -161,10 +161,8 @@ async function generateGraphqlTypeOutput(
     },
     config: {
       ...outputConfig.config,
-      emitLegacyCommonJSImports: true,
       importExtension: "",
     },
-    emitLegacyCommonJSImports: true,
     importExtension: "",
   });
   return { filename: GRAPHQL_TYPES_PATH, content };

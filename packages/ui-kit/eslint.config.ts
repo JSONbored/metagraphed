@@ -161,7 +161,10 @@ export default tseslint.config(
       "react-hooks": reactHooks,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // Version 7's recommended set also turns on the React Compiler rules.
+      // These packages do not use the compiler, so only the two hook rules apply.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       "@typescript-eslint/no-unused-vars": "off",
       // The whole point of packages/ui-kit is that it's a real, standalone,
       // dependency-free library (#4867). These two packages are apps/ui's

@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { afterAll, beforeAll, test } from "vitest";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createSqliteSum, sqliteJsonNumber } from "../src/sqlite-sum.ts";
 
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  d1Databases: ["DB"],
-  compatibilityDate: "2026-06-06",
-});
+const runtime = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    script: "export default {fetch(){return new Response('fixture')}}",
+    d1Databases: ["DB"],
+    compatibilityDate: "2026-06-06",
+  }),
+);
 let db: D1Database;
 beforeAll(async () => {
   db = await runtime.getD1Database("DB");

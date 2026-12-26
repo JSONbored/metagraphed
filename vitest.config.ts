@@ -5,6 +5,7 @@ const junitPath = process.env.VITEST_JUNIT_PATH;
 export default defineConfig({
   test: {
     environment: "node",
+    clearMocks: false,
     // graphql-ws shares GraphQLSchema/GraphQLError identity with the app.
     // Resolve both through Vite's same conditions instead of mixing its
     // development GraphQL export with the external library's Node export.

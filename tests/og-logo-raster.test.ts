@@ -9,7 +9,11 @@ import path from "node:path";
 import type { ReactNode } from "react";
 import { Resvg } from "@resvg/resvg-js";
 import { build } from "esbuild";
-import { Miniflare, Response as MiniflareResponse } from "miniflare";
+import {
+  convertV4MiniflareOptions,
+  Miniflare,
+  Response as MiniflareResponse,
+} from "miniflare";
 import satori from "satori";
 import { html } from "satori-html";
 import sharp from "sharp";
@@ -302,56 +306,58 @@ beforeAll(async () => {
       a === "worker.js" ? -1 : b === "worker.js" ? 1 : a.localeCompare(b),
     );
   assert.ok(names.some((name) => name.endsWith(".wasm")));
-  workerRuntime = new Miniflare({
-    modules: names.map((name) => ({
-      type: name.endsWith(".wasm") ? "CompiledWasm" : "ESModule",
-      path: path.join(workerOutdir, name),
-    })),
-    modulesRoot: workerOutdir,
-    compatibilityDate: "2026-06-06",
-    compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
-    host: "127.0.0.1",
-    port: 0,
-    cf: false,
-    outboundService(request) {
-      const url = new URL(request.url);
-      workerOutbound.push(url.href);
-      if (request.method === "GET") {
-        const asset = workerAssets.get(url.href);
-        if (asset)
-          return new MiniflareResponse(asset, {
-            headers: {
-              "content-type": "image/png",
-              "content-length": String(asset.length),
-            },
-          });
-        const face = fontFaces.indexOf(url.searchParams.get("family") ?? "");
-        if (
-          url.origin === "https://fonts.googleapis.com" &&
-          url.pathname === "/css2" &&
-          face >= 0 &&
-          url.searchParams.get("text") &&
-          [...url.searchParams.keys()].sort().join(",") === "family,text"
-        )
-          return new MiniflareResponse(
-            `@font-face { src: url(https://fonts.gstatic.com/s/og-logo-fixture/${face}.ttf); }`,
-            { headers: { "content-type": "text/css" } },
-          );
-        if (
-          url.origin === "https://fonts.gstatic.com" &&
-          /^\/s\/og-logo-fixture\/[0-4]\.ttf$/.test(url.pathname) &&
-          !url.search
-        )
-          return new MiniflareResponse(fontFixture, {
-            headers: { "content-type": "font/ttf" },
-          });
-      }
-      unexpectedOutbound.push(url.href);
-      throw new Error(
-        `Unexpected Worker fixture outbound request: ${url.href}`,
-      );
-    },
-  });
+  workerRuntime = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: names.map((name) => ({
+        type: name.endsWith(".wasm") ? "CompiledWasm" : "ESModule",
+        path: path.join(workerOutdir, name),
+      })),
+      modulesRoot: workerOutdir,
+      compatibilityDate: "2026-06-06",
+      compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+      host: "127.0.0.1",
+      port: 0,
+      cf: false,
+      outboundService(request) {
+        const url = new URL(request.url);
+        workerOutbound.push(url.href);
+        if (request.method === "GET") {
+          const asset = workerAssets.get(url.href);
+          if (asset)
+            return new MiniflareResponse(asset, {
+              headers: {
+                "content-type": "image/png",
+                "content-length": String(asset.length),
+              },
+            });
+          const face = fontFaces.indexOf(url.searchParams.get("family") ?? "");
+          if (
+            url.origin === "https://fonts.googleapis.com" &&
+            url.pathname === "/css2" &&
+            face >= 0 &&
+            url.searchParams.get("text") &&
+            [...url.searchParams.keys()].sort().join(",") === "family,text"
+          )
+            return new MiniflareResponse(
+              `@font-face { src: url(https://fonts.gstatic.com/s/og-logo-fixture/${face}.ttf); }`,
+              { headers: { "content-type": "text/css" } },
+            );
+          if (
+            url.origin === "https://fonts.gstatic.com" &&
+            /^\/s\/og-logo-fixture\/[0-4]\.ttf$/.test(url.pathname) &&
+            !url.search
+          )
+            return new MiniflareResponse(fontFixture, {
+              headers: { "content-type": "font/ttf" },
+            });
+        }
+        unexpectedOutbound.push(url.href);
+        throw new Error(
+          `Unexpected Worker fixture outbound request: ${url.href}`,
+        );
+      },
+    }),
+  );
   await workerRuntime.ready;
 }, 60_000);
 

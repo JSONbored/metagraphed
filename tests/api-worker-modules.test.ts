@@ -1,7 +1,7 @@
 // Exercise the compiled deploy entry in workerd, where native Node imports,
 // cloudflare:workers, WASM and deferred ESM chunks must all resolve together.
 // Source-only handler tests cannot catch a broken deployed module graph.
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -50,20 +50,22 @@ beforeAll(async () => {
     .sort((a, b) =>
       a === "api.entry.js" ? -1 : b === "api.entry.js" ? 1 : a.localeCompare(b),
     );
-  runtime = new Miniflare({
-    modules: names.map((name) => ({
-      type: name.endsWith(".wasm") ? "CompiledWasm" : "ESModule",
-      path: path.join(outdir, name),
-    })),
-    modulesRoot: outdir,
-    compatibilityDate: "2026-06-06",
-    compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
-    kvNamespaces: ["METAGRAPH_CONTROL", "OAUTH_KV"],
-    bindings: {
-      METAGRAPH_NEURONS_SOURCE: "data-api",
-      METAGRAPH_AUDIT_RESPONSES: "enforce",
-    },
-  });
+  runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: names.map((name) => ({
+        type: name.endsWith(".wasm") ? "CompiledWasm" : "ESModule",
+        path: path.join(outdir, name),
+      })),
+      modulesRoot: outdir,
+      compatibilityDate: "2026-06-06",
+      compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+      kvNamespaces: ["METAGRAPH_CONTROL", "OAUTH_KV"],
+      bindings: {
+        METAGRAPH_NEURONS_SOURCE: "data-api",
+        METAGRAPH_AUDIT_RESPONSES: "enforce",
+      },
+    }),
+  );
   const kv = await runtime.getKVNamespace("METAGRAPH_CONTROL");
   const stamp = {
     schema_version: 1,

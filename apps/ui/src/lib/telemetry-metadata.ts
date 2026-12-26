@@ -40,7 +40,7 @@ export function boundedLabel(value: unknown): string | undefined {
 /** Error type + message suitable for a PostHog `$exception_list` entry. */
 export function boundedErrorDetail(error: unknown): { type: string; value: string } {
   let type = "Error";
-  let value = "";
+  let value: string;
   if (typeof error === "string") {
     value = error;
   } else if (error instanceof Error) {
