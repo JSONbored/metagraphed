@@ -3,7 +3,7 @@
 import { lookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
 import { isIP, type LookupFunction } from "node:net";
-import { Agent } from "undici";
+import { Agent, Dispatcher1Wrapper, type Dispatcher } from "undici";
 import {
   isUnsafeIpAddress,
   isUnsafeUrl,
@@ -185,8 +185,13 @@ export function createPinnedAddressDispatcher(
   hostname: string,
   address: string,
   family: number,
-): Agent {
-  return new Agent({
-    connect: { lookup: createPinnedLookup(hostname, address, family) },
-  });
+): Dispatcher {
+  // Every caller hands this to Node's built-in fetch, whose bundled undici
+  // still speaks the version 1 handler interface that undici 8 removed. The
+  // wrapper translates it and, as before, keeps each connection on HTTP/1.1.
+  return new Dispatcher1Wrapper(
+    new Agent({
+      connect: { lookup: createPinnedLookup(hostname, address, family) },
+    }),
+  );
 }
