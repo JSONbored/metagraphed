@@ -83,6 +83,7 @@ import {
 import { readCreditedFlow } from "./credited-flow-runtime-api.ts";
 import { readFinneyMarkets } from "./finney-markets.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
+import { minerReadinessMethod } from "./miner-readiness.ts";
 import {
   decodeLeU64,
   decodeLeU128,
@@ -904,6 +905,7 @@ export async function refreshLiveEconomics(
       capturedAt: stampedAt,
       priceHistoryByNetuid,
       priceHourByNetuid,
+      readinessMethod: minerReadinessMethod(env),
       // ABSENT, not partial, when issuance could not be read. Every share in
       // the decomposition is checked against the issuance-derived block
       // emission, so a chain_state without it is a block number that looks

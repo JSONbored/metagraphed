@@ -3,7 +3,8 @@
 // value. Modeled from src/insider-score.ts's builder.
 //
 // The weighting is the deployment's and is not published: no answer carries a
-// weight, a cut-off, or how much of the weight was measured.
+// weight, a cut-off, where a band starts, or how much of the weight was
+// measured.
 //
 // `score` is NULLABLE, each reason stated in `withheld_reason`: the signals
 // are not observed yet (the decline, with an empty factor list), too few of
@@ -30,7 +31,9 @@ export const InsiderScoreNoticesSchema = z
 export const InsiderScoreBandSchema = z
   .enum(["low", "moderate", "elevated", "high"])
   .nullable()
-  .describe("Under 25, 25 to 50, 50 to 75, 75 and over.");
+  .describe(
+    "Where the score falls, from low to high. The bands are the method's and are not published.",
+  );
 
 export const InsiderScoreFactorSchema = z
   .object({
@@ -66,7 +69,7 @@ export const SubnetInsiderScoreArtifactSchema = z
       .boolean()
       .nullable()
       .describe(
-        "True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.",
+        "True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less.",
       ),
     score: z
       .number()

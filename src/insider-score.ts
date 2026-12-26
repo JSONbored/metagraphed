@@ -3,11 +3,12 @@
 // handler, GraphQL and the MCP tool. Pure and exported for tests.
 //
 // WHERE THE METHOD IS. This file holds how a method is applied, never a
-// method: which signals score, their weights and cut-offs, and how much must
-// be measured come from the deployment (INSIDER_SCORE_METHOD_PARAMETERS). No
-// answer states them either: a factor carries its measured value, and a
-// withheld score says that too little was measured, not how much. Without the
-// setting every score is withheld and says so.
+// method: which signals score, their weights and cut-offs, how much must be
+// measured, where the bands split and how long a subnet counts as young come
+// from the deployment (INSIDER_SCORE_METHOD_PARAMETERS). No answer states them
+// either: a factor carries its measured value, and a withheld score says that
+// too little was measured, not how much. Without the setting every score is
+// withheld and says so.
 //
 // WHAT THE SCORE IS. Each scored signal becomes points in [0, 1] between its
 // two cut-offs, and the score is the weight-averaged points times 100. It
@@ -17,8 +18,8 @@
 // MISSING IS NOT ZERO. A signal whose input is unobserved is left out and
 // the remaining weights rescale, and when too little of the weight is
 // measured the score is withheld rather than guessed. The control signals of
-// a subnet younger than INSIDER_YOUNG_DAYS weigh less, since a new owner
-// holding most of a new subnet's stake is how every subnet starts. Whatever
+// a subnet the method counts as young weigh less, since a new owner holding
+// most of a new subnet's stake is how every subnet starts. Whatever
 // the band, one group holding nearly all of the pay is stated in `notices`.
 import { z } from "zod";
 import {
@@ -41,12 +42,23 @@ const FactorSchema = z
   .refine((factor) => factor.high > factor.low);
 
 /** A scoring method as the deployment supplies it: its public name, the least
- * share of the weight that must be measured, what a young subnet's control
- * weights are multiplied by, and each scored signal by id. */
+ * share of the weight that must be measured, the age in days a subnet is young
+ * under and what its control weights are then multiplied by, the score each
+ * band above the lowest starts at, and each scored signal by id. */
 const InsiderScoreMethodSchema = z.strictObject({
   name: z.string().min(1),
   min_coverage: z.number().min(0).max(1),
+  young_days: z.number().positive(),
   young_control_weight: z.number().positive().max(1),
+  bands: z
+    .strictObject({
+      moderate: z.number().positive(),
+      elevated: z.number(),
+      high: z.number().max(100),
+    })
+    .refine(
+      (from) => from.moderate < from.elevated && from.elevated < from.high,
+    ),
   factors: z
     .record(z.string().regex(/^[A-Z][0-9]$/), FactorSchema)
     .refine((factors) => Object.keys(factors).length > 0),
@@ -81,15 +93,15 @@ export function insiderScoreMethod(env: {
   return method;
 }
 
-/** A subnet younger than this many days is marked young. */
-export const INSIDER_YOUNG_DAYS = 60;
-
-const BANDS = [
-  { band: "low", below: 25 },
-  { band: "moderate", below: 50 },
-  { band: "elevated", below: 75 },
-  { band: "high", below: Infinity },
-] as const;
+/** The band a score falls in: the highest one it reaches the start of. */
+function insiderBand(
+  score: number,
+  from: InsiderScoreMethod["bands"],
+): "low" | keyof InsiderScoreMethod["bands"] {
+  if (score >= from.high) return "high";
+  if (score >= from.elevated) return "elevated";
+  return score >= from.moderate ? "moderate" : "low";
+}
 
 /** A value's points in [0, 1] between its cut-offs. */
 export function insiderFactorPoints(value: number, factor: Factor): number {
@@ -137,7 +149,8 @@ export function scoreInsiderSignals(
   ageDays: number | null,
   method: InsiderScoreMethod | null,
 ) {
-  const young = ageDays !== null && ageDays < INSIDER_YOUNG_DAYS;
+  const young =
+    method !== null && ageDays !== null && ageDays < method.young_days;
   const byId = new Map(signals.map((signal) => [signal.id, signal]));
   let total = 0;
   let measured = 0;
@@ -172,8 +185,7 @@ export function scoreInsiderSignals(
     withheld === null ? Math.round((points / measured) * 1000) / 10 : null;
   return {
     score,
-    band:
-      score === null ? null : BANDS.find((entry) => score < entry.below)!.band,
+    band: score === null ? null : insiderBand(score, method!.bands),
     withheld_reason: withheld,
     young,
     notices: insiderNotices((id) => byId.get(id)?.value ?? null),

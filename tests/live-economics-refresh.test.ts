@@ -56,6 +56,7 @@ import {
   ALPHA_PRICE_HOUR_SQL,
 } from "../src/alpha-price-change.ts";
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
+import { TEST_READINESS_METHOD_ENV } from "./helpers/miner-readiness-method.ts";
 import { CONTRACT_VERSION } from "../src/contracts.ts";
 import {
   CREDITED_FLOW_RUNTIME_API,
@@ -856,6 +857,25 @@ describe("refreshLiveEconomics", () => {
       assert.equal(result.ok, false);
       assert.equal(puts.length, 0);
     }
+  });
+
+  test("serves miner readiness under the deployment's method, and null without one", async () => {
+    const published = async (
+      setting: Partial<typeof TEST_READINESS_METHOD_ENV>,
+    ) => {
+      const { env, readArtifact, puts } = harness();
+      const { impl } = chainFetch(defaultChain());
+      await refreshLiveEconomics(
+        { ...env, ...setting },
+        { readArtifact, fetchImpl: impl, now: NOW },
+      );
+      const blob = JSON.parse(puts[0].value) as Row;
+      return (blob.subnets as Row[]).map((row) => row.miner_readiness);
+    };
+    const scored = await published(TEST_READINESS_METHOD_ENV);
+    assert.equal(scored.length, 3);
+    assert.ok(scored.every((value) => Number.isInteger(value)));
+    assert.deepEqual(await published({}), [null, null, null]);
   });
 
   test("publishes a blob whose shape matches the R2 builder and the contract", async () => {

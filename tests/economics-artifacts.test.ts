@@ -4,129 +4,11 @@ import {
   ALPHA_MAX_SUPPLY,
   computeAlphaFdvTao,
   computeAlphaMarketCapTao,
-  computeMinerReadiness,
   computeNetworkValueSummary,
   buildEconomicsArtifact,
 } from "../scripts/lib/economics-artifacts.ts";
+import { TEST_READINESS_METHOD } from "./helpers/miner-readiness-method.ts";
 import type { Row } from "./row-type.ts";
-
-// --- computeMinerReadiness --------------------------------------------------
-
-describe("computeMinerReadiness", () => {
-  test("nullish or non-object economics returns null", () => {
-    assert.equal(computeMinerReadiness(null, 5, 0.1), null);
-    assert.equal(computeMinerReadiness(undefined, 5, 0.1), null);
-    assert.equal(
-      computeMinerReadiness(
-        "not-an-object" as unknown as Record<string, unknown>,
-        5,
-        0.1,
-      ),
-      null,
-    );
-  });
-
-  test("open registration + slots + cheap + active reaches the 100 ceiling", () => {
-    assert.equal(
-      computeMinerReadiness(
-        {
-          registration_allowed: true,
-          registration_cost_tao: 0.5,
-          total_stake_alpha: 100,
-        },
-        50,
-        0.01,
-      ),
-      100,
-    );
-  });
-
-  test("closed + full + expensive + inactive scores 0", () => {
-    assert.equal(
-      computeMinerReadiness(
-        { registration_allowed: false, registration_cost_tao: 500 },
-        0,
-        0,
-      ),
-      0,
-    );
-  });
-
-  test("registration_allowed alone contributes 40 (cost unknown adds 10)", () => {
-    // registration_allowed (+40) + unknown cost (+10); no slots, inactive.
-    assert.equal(
-      computeMinerReadiness({ registration_allowed: true }, null, null),
-      50,
-    );
-  });
-
-  test("open UID slots contribute 30", () => {
-    // registration (+40) + open slots (+30) + unknown cost (+10).
-    assert.equal(
-      computeMinerReadiness({ registration_allowed: true }, 5, null),
-      80,
-    );
-    // openSlots must be a positive number — 0 and non-numbers add nothing.
-    assert.equal(computeMinerReadiness({}, 0, null), 10);
-    assert.equal(computeMinerReadiness({}, "5", null), 10);
-  });
-
-  test("registration cost tiers award 20 / 10 / 5 / 0", () => {
-    assert.equal(computeMinerReadiness({ registration_cost_tao: 1 }, 0, 0), 20);
-    assert.equal(
-      computeMinerReadiness({ registration_cost_tao: 10 }, 0, 0),
-      10,
-    );
-    assert.equal(
-      computeMinerReadiness({ registration_cost_tao: 100 }, 0, 0),
-      5,
-    );
-    assert.equal(
-      computeMinerReadiness({ registration_cost_tao: 101 }, 0, 0),
-      0,
-    );
-  });
-
-  test("a missing or non-finite cost is treated as unknown (+10), not free", () => {
-    assert.equal(computeMinerReadiness({}, null, null), 10);
-    assert.equal(
-      computeMinerReadiness({ registration_cost_tao: Number.NaN }, null, null),
-      10,
-    );
-    assert.equal(
-      computeMinerReadiness(
-        { registration_cost_tao: Number.POSITIVE_INFINITY },
-        null,
-        null,
-      ),
-      10,
-    );
-    // A non-finite cost in an otherwise-strong subnet still scores through the
-    // unknown-cost path: 40 + 30 + 10 + 10 = 90, never a free zero-cost bonus.
-    assert.equal(
-      computeMinerReadiness(
-        {
-          registration_allowed: true,
-          registration_cost_tao: Number.NaN,
-          total_stake_alpha: 100,
-        },
-        50,
-        0.01,
-      ),
-      90,
-    );
-  });
-
-  test("activity is satisfied by positive emission share alone", () => {
-    // unknown cost (+10) + active via emission share (+10).
-    assert.equal(computeMinerReadiness({ total_stake_alpha: 0 }, 0, 0.5), 20);
-  });
-
-  test("activity is satisfied by positive total stake alone", () => {
-    // unknown cost (+10) + active via stake (+10).
-    assert.equal(computeMinerReadiness({ total_stake_alpha: 5 }, 0, 0), 20);
-  });
-});
 
 // --- computeAlphaMarketCapTao ----------------------------------------------
 
@@ -295,6 +177,7 @@ describe("buildEconomicsArtifact", () => {
         ],
       ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
+      readinessMethod: TEST_READINESS_METHOD,
     });
     const row = artifact.subnets[0];
     assert.equal(row.block, 1_234_567);
@@ -302,8 +185,8 @@ describe("buildEconomicsArtifact", () => {
     assert.equal(row.alpha_market_cap_tao, 40);
     assert.equal(row.alpha_fdv_tao, 0.04 * ALPHA_MAX_SUPPLY);
     assert.equal(row.open_slots, 47); // 256 − 9 − 200
-    // 40 registration + 30 open slots + 20 cost≤1 + 10 active.
-    assert.equal(row.miner_readiness, 100);
+    // Registration open, a free slot, the first cost step, active.
+    assert.equal(row.miner_readiness, 1 + 2 + 16 + 32);
     // #7227: change fields always present; null without price history.
     assert.equal(row.alpha_price_change_1h, null);
     assert.equal(row.alpha_price_change_1d, null);

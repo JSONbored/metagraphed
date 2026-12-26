@@ -12157,14 +12157,16 @@ type SubnetInsiderScore {
   subnet_age_days: Int
 
   """
-  True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.
+  True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less.
   """
   young: Boolean
 
   """The measured factors weighted into one number; null when withheld."""
   score: Float
 
-  """Under 25, 25 to 50, 50 to 75, 75 and over."""
+  """
+  Where the score falls, from low to high. The bands are the method's and are not published.
+  """
   band: String
   withheld_reason: String
 
@@ -12241,7 +12243,7 @@ type InsiderScoreHistoryPoint {
   subnet_age_days: Int
 
   """
-  True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.
+  True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less.
   """
   young: Boolean!
 
@@ -12250,7 +12252,9 @@ type InsiderScoreHistoryPoint {
   """
   score: Float
 
-  """Under 25, 25 to 50, 50 to 75, 75 and over."""
+  """
+  Where the score falls, from low to high. The bands are the method's and are not published.
+  """
   band: String
 
   """
@@ -12294,7 +12298,9 @@ type ChainInsiderScoreEntry {
   young: Boolean!
   score: Float
 
-  """Under 25, 25 to 50, 50 to 75, 75 and over."""
+  """
+  Where the score falls, from low to high. The bands are the method's and are not published.
+  """
   band: String
 
   """
