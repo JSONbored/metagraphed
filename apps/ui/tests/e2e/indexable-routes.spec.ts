@@ -749,7 +749,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // regression; nothing more is dehydrated. Measured 431 KiB in CI.
     // 431 -> 432: the same navigation lists a subnet's miner collateral (#14616).
     // Measured 432 KiB in CI.
-    "/docs/api-reference/subnets/subnets-by-network": 432,
+    // 432 -> 433: the same navigation lists a subnet's weight commits (#14618).
+    // Measured 433 KiB in CI.
+    "/docs/api-reference/subnets/subnets-by-network": 433,
     "/news": 540,
     "/news/sn19/2026-w17": 340,
   } as const;

@@ -47,6 +47,7 @@ import {
   poolFlowFacts,
   poolFlowNote,
   collateralNote,
+  weightCommitsNote,
   weightDelegatesNote,
   basketsNote,
   weightSimilarityNote,
@@ -621,6 +622,16 @@ describe("pool flow", () => {
     expect(weightDelegatesNote({ observed_block: 12, delegate_count: null, delegates: [] })).toBe(
       "0 delegations · block 12 · chain-direct",
     );
+  });
+
+  it("counts the weight commits held, and declines on no reading", () => {
+    const read = { schema_version: 1, netuid: 3, observed_block: 12, commit_count: 0, commits: [] };
+    expect(weightCommitsNote(read)).toBe("0 commits held · block 12 · chain-direct");
+    expect(weightCommitsNote({ ...read, commit_count: 1 })).toBe(
+      "1 commit held · block 12 · chain-direct",
+    );
+    for (const none of [undefined, { ...read, observed_block: null, commit_count: null }])
+      expect(weightCommitsNote(none)).toBe("Weight commits could not be read · chain-direct");
   });
 
   it("totals the whole subnet's collateral, and claims nothing unread", () => {

@@ -3,7 +3,7 @@ title: Subnets
 description: Every Subnets endpoint in the metagraphed API, with its method and path.
 ---
 
-98 endpoints.
+99 endpoints.
 
 - [Alpha Pool History](/docs/api-reference/subnets/alpha-pool-history) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history`\
   Fetch every recorded epoch of a subnet for an SS58 hotkey, newest first.
@@ -183,6 +183,8 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
   Fetch the validators (validator_permit) of one subnet ranked by stake, computed live from the neurons store.
 - [Subnet Wallets](/docs/api-reference/subnets/subnet-wallets) — `GET /api/v1/subnets/{netuid}/wallets`\
   Fetch one subnet's declared wallets: the chain-derived owner keys, plus any treasury, burn, payment-collector or multisig address the team has published and somebody has evidenced.
+- [Subnet Weight Commits](/docs/api-reference/subnets/subnet-weight-commits) — `GET /api/v1/subnets/{netuid}/weight-commits`\
+  Fetch the weight commits the chain still holds for one subnet, on every mechanism: who committed, whether by hash or by timelock, the block and epoch of the commit and the drand round a timelocked one opens at.
 - [Subnet Weight Delegates](/docs/api-reference/subnets/subnet-weight-delegates) — `GET /api/v1/subnets/{netuid}/weight-delegates`\
   Fetch every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole.
 - [Subnet Weight Matrix](/docs/api-reference/subnets/subnet-weight-matrix) — `GET /api/v1/subnets/{netuid}/weight-matrix`\

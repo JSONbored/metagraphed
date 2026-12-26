@@ -7465,6 +7465,8 @@ export type Query = {
   subnet_volume: SubnetVolume;
   /** A subnet's owner keys and the wallets it has declared, each with its sources. attribution_search says whether anyone has looked; without it an empty list is not a finding. Mirrors GET /api/v1/subnets/{netuid}/wallets. */
   subnet_wallets: SubnetWallets;
+  /** The weight commits the chain still holds for one subnet, newest first, on every mechanism: who committed, by hash or by timelock, and the drand round a timelocked one opens at, with the count of all of them. A hash commit whose reveal window has passed can remain. 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/weight-commits. */
+  subnet_weight_commits: SubnetWeightCommits;
   /** Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Mirrors GET /api/v1/subnets/{netuid}/weight-delegates. */
   subnet_weight_delegates: SubnetWeightDelegates;
   /** One subnet's weight matrix: every validator's current mechanism-0 weights as shares of its whole weight (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across every setter, self-weights excluded, largest share sum first. `setter` adds that UID's whole vector, or vector NULL when it holds no weight row. Until the producer has observed the weights family this resolves to the schema-stable decline -- setter_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix. */
@@ -9237,6 +9239,11 @@ export type QuerySubnet_VolumeArgs = {
 
 
 export type QuerySubnet_WalletsArgs = {
+  netuid: Scalars['Int']['input'];
+};
+
+
+export type QuerySubnet_Weight_CommitsArgs = {
   netuid: Scalars['Int']['input'];
 };
 
@@ -13620,6 +13627,19 @@ export type SubnetWalletsAttributionSearch = {
   verdict?: Maybe<Scalars['String']['output']>;
 };
 
+/** The weight commits the chain still holds for one subnet, on every mechanism. A hash commit whose reveal window has passed can remain. Mirrors GET /api/v1/subnets/{netuid}/weight-commits. */
+export type SubnetWeightCommits = {
+  __typename?: 'SubnetWeightCommits';
+  /** Commits held, all of them. 0 is measured; null when not read. */
+  commit_count?: Maybe<Scalars['Int']['output']>;
+  /** The newest first, at most 1,024. */
+  commits: Array<WeightCommit>;
+  netuid: Scalars['Int']['output'];
+  /** Block the commits were read at; null when not read. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+};
+
 /** Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate). Mirrors GET /api/v1/subnets/{netuid}/weight-delegates. */
 export type SubnetWeightDelegates = {
   __typename?: 'SubnetWeightDelegates';
@@ -14610,6 +14630,25 @@ export type WatchlistChanges = {
   until: Scalars['String']['output'];
 };
 
+/** One validator's committed weights, not yet cleared by the chain. */
+export type WeightCommit = {
+  __typename?: 'WeightCommit';
+  /** Block the commit was made at; null for the oldest timelocked form, which does not record it. */
+  commit_block?: Maybe<Scalars['Int']['output']>;
+  /** The subnet's epoch the commit was made in. */
+  commit_epoch: Scalars['Int']['output'];
+  /** The committed hash; null for a timelocked commit. */
+  commit_hash?: Maybe<Scalars['String']['output']>;
+  /** The validator's hotkey (ss58). */
+  hotkey: Scalars['String']['output'];
+  /** `hash`: the validator reveals the weights itself. `timelocked`: the chain opens them at `reveal_round`. */
+  kind: Scalars['String']['output'];
+  /** The subnet's mechanism the weights are for; 0 is the first. */
+  mechanism: Scalars['Int']['output'];
+  /** The drand round a timelocked commit opens at; null for a hash commit, and for a round too large ever to come. */
+  reveal_round?: Maybe<Scalars['Int']['output']>;
+};
+
 /** One validator's weight delegate on one mechanism (MechWeightDelegate). */
 export type WeightDelegate = {
   __typename?: 'WeightDelegate';
@@ -15531,6 +15570,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetWallet: ResolverTypeWrapper<SubnetWallet>;
   SubnetWallets: ResolverTypeWrapper<SubnetWallets>;
   SubnetWalletsAttributionSearch: ResolverTypeWrapper<SubnetWalletsAttributionSearch>;
+  SubnetWeightCommits: ResolverTypeWrapper<SubnetWeightCommits>;
   SubnetWeightDelegates: ResolverTypeWrapper<SubnetWeightDelegates>;
   SubnetWeightMatrix: ResolverTypeWrapper<SubnetWeightMatrix>;
   SubnetWeightSetter: ResolverTypeWrapper<SubnetWeightSetter>;
@@ -15595,6 +15635,7 @@ export type ResolversTypes = ResolversObject<{
   WatchSource: ResolverTypeWrapper<WatchSource>;
   WatchThresholds: ResolverTypeWrapper<WatchThresholds>;
   WatchlistChanges: ResolverTypeWrapper<WatchlistChanges>;
+  WeightCommit: ResolverTypeWrapper<WeightCommit>;
   WeightDelegate: ResolverTypeWrapper<WeightDelegate>;
   WeightMatrixReceived: ResolverTypeWrapper<WeightMatrixReceived>;
   WeightMatrixSetter: ResolverTypeWrapper<WeightMatrixSetter>;
@@ -16323,6 +16364,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetWallet: SubnetWallet;
   SubnetWallets: SubnetWallets;
   SubnetWalletsAttributionSearch: SubnetWalletsAttributionSearch;
+  SubnetWeightCommits: SubnetWeightCommits;
   SubnetWeightDelegates: SubnetWeightDelegates;
   SubnetWeightMatrix: SubnetWeightMatrix;
   SubnetWeightSetter: SubnetWeightSetter;
@@ -16387,6 +16429,7 @@ export type ResolversParentTypes = ResolversObject<{
   WatchSource: WatchSource;
   WatchThresholds: WatchThresholds;
   WatchlistChanges: WatchlistChanges;
+  WeightCommit: WeightCommit;
   WeightDelegate: WeightDelegate;
   WeightMatrixReceived: WeightMatrixReceived;
   WeightMatrixSetter: WeightMatrixSetter;
@@ -21567,6 +21610,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_validators?: Resolver<ResolversTypes['SubnetValidatorList'], ParentType, ContextType, RequireFields<QuerySubnet_ValidatorsArgs, 'netuid'>>;
   subnet_volume?: Resolver<ResolversTypes['SubnetVolume'], ParentType, ContextType, RequireFields<QuerySubnet_VolumeArgs, 'netuid'>>;
   subnet_wallets?: Resolver<ResolversTypes['SubnetWallets'], ParentType, ContextType, RequireFields<QuerySubnet_WalletsArgs, 'netuid'>>;
+  subnet_weight_commits?: Resolver<ResolversTypes['SubnetWeightCommits'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_CommitsArgs, 'netuid'>>;
   subnet_weight_delegates?: Resolver<ResolversTypes['SubnetWeightDelegates'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_DelegatesArgs, 'netuid'>>;
   subnet_weight_matrix?: Resolver<ResolversTypes['SubnetWeightMatrix'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_MatrixArgs, 'netuid'>>;
   subnet_weight_setters?: Resolver<ResolversTypes['SubnetWeightSetters'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_SettersArgs, 'netuid'>>;
@@ -24587,6 +24631,14 @@ export type SubnetWalletsAttributionSearchResolvers<ContextType = GqlContext, Pa
   verdict?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
+export type SubnetWeightCommitsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeightCommits'] = ResolversParentTypes['SubnetWeightCommits']> = ResolversObject<{
+  commit_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  commits?: Resolver<Array<ResolversTypes['WeightCommit']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export type SubnetWeightDelegatesResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeightDelegates'] = ResolversParentTypes['SubnetWeightDelegates']> = ResolversObject<{
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   delegate_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -25273,6 +25325,16 @@ export type WatchlistChangesResolvers<ContextType = GqlContext, ParentType exten
   thresholds?: Resolver<ResolversTypes['WatchThresholds'], ParentType, ContextType>;
   total?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   until?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type WeightCommitResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightCommit'] = ResolversParentTypes['WeightCommit']> = ResolversObject<{
+  commit_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  commit_epoch?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  commit_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  reveal_round?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type WeightDelegateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightDelegate'] = ResolversParentTypes['WeightDelegate']> = ResolversObject<{
@@ -26065,6 +26127,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetWallet?: SubnetWalletResolvers<ContextType>;
   SubnetWallets?: SubnetWalletsResolvers<ContextType>;
   SubnetWalletsAttributionSearch?: SubnetWalletsAttributionSearchResolvers<ContextType>;
+  SubnetWeightCommits?: SubnetWeightCommitsResolvers<ContextType>;
   SubnetWeightDelegates?: SubnetWeightDelegatesResolvers<ContextType>;
   SubnetWeightMatrix?: SubnetWeightMatrixResolvers<ContextType>;
   SubnetWeightSetter?: SubnetWeightSetterResolvers<ContextType>;
@@ -26129,6 +26192,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   WatchSource?: WatchSourceResolvers<ContextType>;
   WatchThresholds?: WatchThresholdsResolvers<ContextType>;
   WatchlistChanges?: WatchlistChangesResolvers<ContextType>;
+  WeightCommit?: WeightCommitResolvers<ContextType>;
   WeightDelegate?: WeightDelegateResolvers<ContextType>;
   WeightMatrixReceived?: WeightMatrixReceivedResolvers<ContextType>;
   WeightMatrixSetter?: WeightMatrixSetterResolvers<ContextType>;

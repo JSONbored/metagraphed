@@ -490,6 +490,7 @@ import {
   handleSubnetSwap,
   handleSubnetAlphaAssets,
   handleSubnetCollateral,
+  handleSubnetWeightCommits,
   handleSubnetLimitOrders,
   handleSubnetWeights,
   canonicalSubnetWeightsCachePath,
@@ -998,6 +999,7 @@ import {
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
   SUBNET_COLLATERAL_PATH_PATTERN,
+  SUBNET_WEIGHT_COMMITS_PATH_PATTERN,
   SUBNET_LIMIT_ORDERS_PATH_PATTERN,
   SUBNET_WEIGHTS_PATH_PATTERN,
   SUBNET_WEIGHT_SETTERS_PATH_PATTERN,
@@ -8109,6 +8111,25 @@ async function dispatchRequest(
         Number(subnetCollateralMatch[1]),
       );
     }
+    const subnetWeightCommitsMatch = SUBNET_WEIGHT_COMMITS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (subnetWeightCommitsMatch) {
+      // Every commit the subnet holds is opened and counted for each request,
+      // so the caller's data budget is spent first.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-weight-commits",
+      );
+      if (limited) return limited;
+      return handleSubnetWeightCommits(
+        request,
+        env,
+        Number(subnetWeightCommitsMatch[1]),
+      );
+    }
     const limitOrdersMatch = SUBNET_LIMIT_ORDERS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -9344,6 +9365,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     SUBNET_ALPHA_ASSETS_PATH_PATTERN.test(pathname) ||
     // state.storage_values carries no network dimension.
     SUBNET_COLLATERAL_PATH_PATTERN.test(pathname) ||
+    // state.weight_commits carries no network dimension.
+    SUBNET_WEIGHT_COMMITS_PATH_PATTERN.test(pathname) ||
     SUBNET_LIMIT_ORDERS_PATH_PATTERN.test(pathname) ||
     // Chain history is served off mainnet only while another network is
     // ingested (src/chain-history-routes.ts); none is, so a testnet block or

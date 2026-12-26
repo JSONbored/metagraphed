@@ -6748,6 +6748,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/weight-commits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the weight commits the chain holds for one subnet
+         * @description Fetch the weight commits the chain still holds for one subnet, on every mechanism: who committed, whether by hash or by timelock, the block and epoch of the commit and the drand round a timelocked one opens at. The 1,024 newest, with the count of all of them and the block they were read at. The weights themselves are hidden until they are revealed, and a hash commit whose reveal window has passed can remain. A subnet with none is a measured zero; every measure is null when it was not read.
+         */
+        get: operations["subnetWeightCommits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/weight-delegates": {
         parameters: {
             query?: never;
@@ -19945,6 +19965,17 @@ export interface components {
             }[];
             window_days: number;
         };
+        /** @description The weight commits the chain still holds for one subnet, on every mechanism. A hash commit whose reveal window has passed can remain. Mirrors GET /api/v1/subnets/{netuid}/weight-commits. */
+        SubnetWeightCommitsArtifact: {
+            /** @description Commits held, all of them. 0 is measured; null when not read. */
+            commit_count: number | null;
+            /** @description The newest first, at most 1,024. */
+            commits: components["schemas"]["WeightCommit"][];
+            netuid: number;
+            /** @description Block the commits were read at; null when not read. */
+            observed_block: number | null;
+            schema_version: number;
+        };
         /** @description Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate). Mirrors GET /api/v1/subnets/{netuid}/weight-delegates. */
         SubnetWeightDelegatesArtifact: {
             captured_at: string | null;
@@ -21144,6 +21175,26 @@ export interface components {
             };
             id: string;
             url: string;
+        };
+        /** @description One validator's committed weights, not yet cleared by the chain. */
+        WeightCommit: {
+            /** @description Block the commit was made at; null for the oldest timelocked form, which does not record it. */
+            commit_block: number | null;
+            /** @description The subnet's epoch the commit was made in. */
+            commit_epoch: number;
+            /** @description The committed hash; null for a timelocked commit. */
+            commit_hash: string | null;
+            /** @description The validator's hotkey (ss58). */
+            hotkey: string;
+            /**
+             * @description `hash`: the validator reveals the weights itself. `timelocked`: the chain opens them at `reveal_round`.
+             * @enum {string}
+             */
+            kind: "hash" | "timelocked";
+            /** @description The subnet's mechanism the weights are for; 0 is the first. */
+            mechanism: number;
+            /** @description The drand round a timelocked commit opens at; null for a hash commit, and for a round too large ever to come. */
+            reveal_round: number | null;
         };
         /** @description One validator's weight delegate on one mechanism (MechWeightDelegate). */
         WeightDelegate: {
@@ -70021,6 +70072,131 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetWalletsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetWeightCommits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "commit_count": 1,
+                     *         "commits": [
+                     *           {
+                     *             "commit_block": 5000000,
+                     *             "commit_epoch": 1,
+                     *             "commit_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "hotkey": "example",
+                     *             "kind": "hash",
+                     *             "mechanism": 1,
+                     *             "reveal_round": 1
+                     *           }
+                     *         ],
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "found": false,
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetWeightCommitsArtifact"];
                     };
                 };
             };

@@ -664,6 +664,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "The registration collateral miners hold on one subnet, largest lock first: the alpha still locked, the miner's own floor, the emission earned and the alpha released per alpha earned, with the count and total of all of them. A lock outlives deregistration. 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/collateral.",
   },
   {
+    field: "subnet_weight_commits",
+    operation: "subnet-weight-commits",
+    returns: "SubnetWeightCommits!",
+    description:
+      "The weight commits the chain still holds for one subnet, newest first, on every mechanism: who committed, by hash or by timelock, and the drand round a timelocked one opens at, with the count of all of them. A hash commit whose reveal window has passed can remain. 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/weight-commits.",
+  },
+  {
     field: "subnet_limit_orders",
     operation: "subnet-limit-orders",
     returns: "SubnetLimitOrders!",

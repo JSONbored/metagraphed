@@ -1744,6 +1744,10 @@ import {
   GetSubnetCollateralOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-collateral.ts";
 import {
+  GetSubnetWeightCommitsInputSchema,
+  GetSubnetWeightCommitsOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-weight-commits.ts";
+import {
   GetSubnetLimitOrdersInputSchema,
   GetSubnetLimitOrdersOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-limit-orders.ts";
@@ -1791,6 +1795,7 @@ import {
   loadSubnetAlphaAssets,
 } from "./subnet-alpha-assets.ts";
 import { loadSubnetCollateral } from "./subnet-collateral.ts";
+import { loadSubnetWeightCommits } from "./subnet-weight-commits.ts";
 import { loadSubnetLimitOrderBook } from "./subnet-limit-orders.ts";
 import { buildTaoUsdOracle, loadTaoUsdOracle } from "./tao-usd-oracle.ts";
 import {
@@ -11386,6 +11391,21 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_weight_commits",
+    title: "Get the weight commits the chain holds for a subnet",
+    description:
+      "Fetch the weight commits the chain still holds for one subnet, on every mechanism: who committed, whether by hash or by timelock, the block and epoch of the commit and the drand round a timelocked one opens at. The 1,024 newest, with the count of all of them. The weights themselves are hidden until they are revealed, and a hash commit whose reveal window has passed can remain. commit_count 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/weight-commits.",
+    inputSchema: inputJsonSchema(GetSubnetWeightCommitsInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetWeightCommitsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      await requireDataTierRateLimit(ctx);
+      return loadSubnetWeightCommits(ctx.env, netuid);
+    },
+  },
+  {
     name: "get_subnet_limit_orders",
     title: "Get a subnet's limit-order book",
     description:
@@ -18059,6 +18079,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetAlphaAssetsOutputSchema),
   get_subnet_collateral: () =>
     outputJsonSchema(GetSubnetCollateralOutputSchema),
+  get_subnet_weight_commits: () =>
+    outputJsonSchema(GetSubnetWeightCommitsOutputSchema),
   get_subnet_limit_orders: () =>
     outputJsonSchema(GetSubnetLimitOrdersOutputSchema),
   get_emission_pipeline_history: () =>

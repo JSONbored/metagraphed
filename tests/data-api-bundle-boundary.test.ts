@@ -727,11 +727,16 @@ describe("data-api's bundle boundary", () => {
     // query in schemas-src/route-queries.ts, the artifact path in
     // src/artifact-storage.ts and the cache class in workers/config.ts. No new
     // module in this graph. That makes 5,364,982, so the ceiling is 5,364,983.
+    // The weight commits the chain holds for a subnet (#14618): +2,023 source
+    // bytes. The route, its artifact and its summary in src/contracts.ts, the
+    // route query in schemas-src/route-queries.ts, the artifact path in
+    // src/artifact-storage.ts and the path pattern in workers/config.ts. No new
+    // module in this graph. That makes 5,367,005, so the ceiling is 5,367,006.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_364_983,
+      firstParty < 5_367_006,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

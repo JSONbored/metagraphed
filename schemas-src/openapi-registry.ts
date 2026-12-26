@@ -522,6 +522,10 @@ import {
   SubnetLimitOrdersArtifactSchema,
 } from "./routes/subnet-limit-orders.ts";
 import {
+  WeightCommitSchema,
+  SubnetWeightCommitsArtifactSchema,
+} from "./routes/subnet-weight-commits.ts";
+import {
   MinerCollateralSchema,
   SubnetCollateralArtifactSchema,
 } from "./routes/subnet-collateral.ts";
@@ -1357,6 +1361,8 @@ register(SubnetAlphaAssetsArtifactSchema, "SubnetAlphaAssetsArtifact");
 register(SubnetLimitOrderSchema, "SubnetLimitOrder");
 register(MinerCollateralSchema, "MinerCollateral");
 register(SubnetCollateralArtifactSchema, "SubnetCollateralArtifact");
+register(WeightCommitSchema, "WeightCommit");
+register(SubnetWeightCommitsArtifactSchema, "SubnetWeightCommitsArtifact");
 register(SubnetLimitOrdersArtifactSchema, "SubnetLimitOrdersArtifact");
 register(ShortRootCollateralSchema, "ShortRootCollateral");
 register(RootStakeLockedTotalSchema, "RootStakeLockedTotal");

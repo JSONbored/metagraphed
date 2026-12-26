@@ -143,7 +143,8 @@ describe("checkQueryArguments", () => {
     // runtime_version takes the spec_version path argument.
     // account_balances takes the accounts list.
     // subnet_collateral takes the netuid path argument.
-    assert.equal(report.exact, 281);
+    // subnet_weight_commits takes the netuid path argument.
+    assert.equal(report.exact, 282);
     assert.equal(report.skipped, 0);
   });
 

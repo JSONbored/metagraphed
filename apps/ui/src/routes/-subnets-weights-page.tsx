@@ -21,6 +21,7 @@ import { AppShell } from "@/components/metagraphed/app-shell";
 import { SubnetNavigation } from "@/components/metagraphed/family-nav/family-navigation";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
+import { WeightCommitsEvidence } from "@/components/metagraphed/subnet-detail/weight-commits";
 import { WeightDelegatesEvidence } from "@/components/metagraphed/subnet-detail/weight-delegates";
 import { WeightSimilarityEvidence } from "@/components/metagraphed/subnet-detail/weight-similarity";
 import { WeightMatrixHeatmap } from "@/components/metagraphed/subnet-metagraph/weight-matrix-heatmap";
@@ -373,6 +374,7 @@ export function SubnetWeightsPage() {
         >
           <WeightSimilarityEvidence netuid={netuid} />
           <WeightDelegatesEvidence netuid={netuid} />
+          <WeightCommitsEvidence netuid={netuid} />
         </AnalyticsSection>
         <Raw rows={rawRows} title={`SN${netuid} weights API`} />
       </AnalyticsPage>

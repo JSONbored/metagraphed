@@ -65,6 +65,7 @@ import { createStateAccountLendingStore } from "./db/state-account-lending.ts";
 import { createStateAccountStorageStore } from "./db/state-account-storage.ts";
 import { createStateAutostakeStore } from "./db/state-autostake.ts";
 import { createStateChainSettingsStore } from "./db/state-chain-settings.ts";
+import { createStateSubnetWeightCommitsStore } from "./db/state-subnet-weight-commits.ts";
 import { createStateSubnetCollateralStore } from "./db/state-subnet-collateral.ts";
 import {
   createStateBalanceDaysStore,
@@ -241,6 +242,11 @@ export function createNativeStateBindings(
     // SubtensorModule settings, a subnet's and the network's
     // (src/db/state-chain-settings.ts).
     CHAIN_SETTINGS_STORE: createStateChainSettingsStore(state.read),
+    // The weight commits the chain holds for a subnet
+    // (src/db/state-subnet-weight-commits.ts).
+    SUBNET_WEIGHT_COMMITS_STORE: createStateSubnetWeightCommitsStore(
+      state.read,
+    ),
     // The collateral miners hold on a subnet
     // (src/db/state-subnet-collateral.ts).
     SUBNET_COLLATERAL_STORE: createStateSubnetCollateralStore(state.read),

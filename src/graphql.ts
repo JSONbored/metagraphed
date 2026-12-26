@@ -149,6 +149,7 @@ import {
   loadSubnetAlphaAssets,
 } from "./subnet-alpha-assets.ts";
 import { loadSubnetCollateral } from "./subnet-collateral.ts";
+import { loadSubnetWeightCommits } from "./subnet-weight-commits.ts";
 import { loadSubnetLimitOrderBook } from "./subnet-limit-orders.ts";
 import { buildTaoUsdOracle, loadTaoUsdOracle } from "./tao-usd-oracle.ts";
 import {
@@ -4467,6 +4468,14 @@ const rootValue = {
   async subnet_collateral({ netuid }: { netuid: number }, context: GqlContext) {
     assertNetuidArgument(netuid);
     return loadSubnetCollateral(context.env, netuid);
+  },
+
+  async subnet_weight_commits(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    return loadSubnetWeightCommits(context.env, netuid);
   },
 
   async subnet_limit_orders(

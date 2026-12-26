@@ -2714,6 +2714,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_subnet_alpha_assets", HARNESS_SERVES_NO_ROWS],
   // The harness binds no state store.
   ["get_subnet_collateral", HARNESS_SERVES_NO_ROWS],
+  // The harness binds no state store.
+  ["get_subnet_weight_commits", HARNESS_SERVES_NO_ROWS],
   // #13165: the LimitOrders order book is engine-gated the same way.
   ["get_subnet_limit_orders", HARNESS_SERVES_NO_ROWS],
   // #13165: the associations block on the EVM address mapping is engine-gated

@@ -19311,6 +19311,57 @@
           "schema_version": 1
         }
       },
+      "SubnetWeightCommitsArtifactResponse": {
+        "value": {
+          "data": {
+            "commit_count": 1,
+            "commits": [
+              {
+                "commit_block": 5000000,
+                "commit_epoch": 1,
+                "commit_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                "hotkey": "example",
+                "kind": "hash",
+                "mechanism": 1,
+                "reveal_round": 1
+              }
+            ],
+            "netuid": 7,
+            "observed_block": 5000000,
+            "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "found": false,
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetWeightDelegatesArtifactResponse": {
         "value": {
           "data": {
@@ -83292,6 +83343,61 @@
         ],
         "type": "object"
       },
+      "SubnetWeightCommitsArtifact": {
+        "additionalProperties": false,
+        "description": "The weight commits the chain still holds for one subnet, on every mechanism. A hash commit whose reveal window has passed can remain. Mirrors GET /api/v1/subnets/{netuid}/weight-commits.",
+        "properties": {
+          "commit_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commits held, all of them. 0 is measured; null when not read."
+          },
+          "commits": {
+            "description": "The newest first, at most 1,024.",
+            "items": { "$ref": "#/components/schemas/WeightCommit" },
+            "type": "array"
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block the commits were read at; null when not read."
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "observed_block",
+          "commit_count",
+          "commits"
+        ],
+        "type": "object"
+      },
       "SubnetWeightDelegatesArtifact": {
         "additionalProperties": false,
         "description": "Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate). Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.",
@@ -88845,6 +88951,79 @@
           "id",
           "url",
           "active"
+        ],
+        "type": "object"
+      },
+      "WeightCommit": {
+        "additionalProperties": false,
+        "description": "One validator's committed weights, not yet cleared by the chain.",
+        "properties": {
+          "commit_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Block the commit was made at; null for the oldest timelocked form, which does not record it."
+          },
+          "commit_epoch": {
+            "description": "The subnet's epoch the commit was made in.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "commit_hash": {
+            "description": "The committed hash; null for a timelocked commit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hotkey": {
+            "description": "The validator's hotkey (ss58).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`hash`: the validator reveals the weights itself. `timelocked`: the chain opens them at `reveal_round`.",
+            "enum": [
+              "hash",
+              "timelocked"
+            ],
+            "type": "string"
+          },
+          "mechanism": {
+            "description": "The subnet's mechanism the weights are for; 0 is the first.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reveal_round": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The drand round a timelocked commit opens at; null for a hash commit, and for a round too large ever to come."
+          }
+        },
+        "required": [
+          "mechanism",
+          "hotkey",
+          "kind",
+          "commit_hash",
+          "commit_block",
+          "commit_epoch",
+          "reveal_round"
         ],
         "type": "object"
       },
@@ -132013,6 +132192,96 @@
           }
         },
         "summary": "Fetch one subnet's declared wallets",
+        "tags": [
+          "subnets"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/weight-commits": {
+      "get": {
+        "description": "Fetch the weight commits the chain still holds for one subnet, on every mechanism: who committed, whether by hash or by timelock, the block and epoch of the commit and the drand round a timelocked one opens at. The 1,024 newest, with the count of all of them and the block they were read at. The weights themselves are hidden until they are revealed, and a hash commit whose reveal window has passed can remain. A subnet with none is a measured zero; every measure is null when it was not read.",
+        "operationId": "subnetWeightCommits",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetWeightCommitsArtifactResponse": { "$ref": "#/components/examples/SubnetWeightCommitsArtifactResponse" }
+                },
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/SuccessEnvelope" },
+                    {
+                      "properties": {
+                        "data": { "$ref": "#/components/schemas/SubnetWeightCommitsArtifact" }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": { "$ref": "#/components/headers/CacheControl" },
+              "etag": { "$ref": "#/components/headers/ETag" },
+              "x-metagraph-contract-version": { "$ref": "#/components/headers/ContractVersion" }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch the weight commits the chain holds for one subnet",
         "tags": [
           "subnets"
         ],
