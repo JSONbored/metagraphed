@@ -29,6 +29,24 @@
         "https://ormas.ai/docs/api"
       ],
       "url": "https://api.ormas.ai/v1/public/catalog.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-76-ormas-openapi",
+      "kind": "openapi",
+      "name": "Ormas Public Outcomes API OpenAPI spec",
+      "notes": "OpenAPI 3.1 spec of the outcomes API. Paid and account routes need a signed hotkey request; the spec itself needs no key.",
+      "provider": "ormas",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "schema_status": "machine-readable",
+      "schema_url": "https://api.ormas.ai/v1/public/openapi.json",
+      "source_urls": ["https://ormas.ai/docs/api"],
+      "url": "https://api.ormas.ai/v1/public/openapi.json"
     }
   ]
 }
