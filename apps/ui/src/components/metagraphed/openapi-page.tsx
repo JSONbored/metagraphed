@@ -1,6 +1,7 @@
 import { createOpenAPIPageBase } from "fumadocs-openapi/ui/base";
 import type { OpenAPIPageProps_Preloaded } from "fumadocs-openapi/ui";
 import type { GeneratedPageProps } from "fumadocs-openapi";
+import { OpenAPICodeBlock } from "@/components/metagraphed/openapi-code-block";
 import { useOpenAPIPreload } from "@/lib/openapi-preload-context";
 import { openapiShikiFactory } from "@/lib/openapi-shiki";
 
@@ -12,7 +13,10 @@ import { openapiShikiFactory } from "@/lib/openapi-shiki";
 // createOpenAPIPageBase, rather than createOpenAPIPage, is intentional: the
 // convenience wrapper keeps the full Shiki catalog reachable even when a
 // scoped factory is supplied. This base entry is the supported escape hatch.
-const RawAPIPage = createOpenAPIPageBase({ shiki: openapiShikiFactory });
+const RawAPIPage = createOpenAPIPageBase({
+  shiki: openapiShikiFactory,
+  components: { CodeBlock: OpenAPICodeBlock },
+});
 
 // Generated MDX supplies the operation identity but not the resolved schema.
 // The route loader slices and serializes that schema, then this wrapper reads

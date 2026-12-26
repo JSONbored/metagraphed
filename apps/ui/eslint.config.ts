@@ -373,6 +373,7 @@ export default tseslint.config(
     // React context modules: the provider component and its hook both need
     // the same module-private createContext() value (#7850).
     files: [
+      "src/lib/openapi-preload-context.tsx",
       "src/lib/metagraphed/api-source-context.tsx",
       "src/lib/metagraphed/subnet-window.tsx",
       "src/lib/metagraphed/value-unit.tsx",

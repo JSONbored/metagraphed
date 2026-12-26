@@ -80,8 +80,11 @@ import { repoRoot } from "./lib.ts";
  * meant "the backend's unreferenced exports" through six changes, and widening
  * what it counts would hide 154 of them behind a bigger figure instead of
  * putting a ratchet on them.
+ *
+ * 724 as knip 6.57 counts them (6.32 before). A
+ * measurement change: no export was deleted.
  */
-export const MAX_UNREFERENCED_EXPORTS: number = 730;
+export const MAX_UNREFERENCED_EXPORTS: number = 724;
 
 /**
  * The same ceiling for the two UI workspaces. THE CEILING ONLY FALLS.

@@ -14,6 +14,7 @@ import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { TimeAgo } from "@jsonbored/ui-kit";
 import type * as SourceConfig from "../../source.config";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { DocsPageContainer } from "@/components/metagraphed/docs-page-container";
 import { getMDXComponents } from "@/components/metagraphed/mdx";
 import { baseOptions } from "@/lib/docs-layout-shared";
 import { OpenAPIPreloadProvider } from "@/lib/openapi-preload-context";
@@ -37,7 +38,7 @@ const docsCollection = browser<
 const clientLoader = docsCollection.createClientLoader<{ markdownUrl: string }>({
   component({ toc, frontmatter, default: MDX, lastModified }, { markdownUrl }) {
     return (
-      <DocsPage toc={toc}>
+      <DocsPage toc={toc} slots={{ container: DocsPageContainer }}>
         <DocsTitle>{frontmatter.title}</DocsTitle>
         <DocsDescription>{frontmatter.description}</DocsDescription>
         {/* Anchored to "Last updated," not the title -- floating this next
