@@ -2793,45 +2793,6 @@
       "drift_status": "new",
       "hash": "24b97f3f1bf9646a5d5618ebcd78da1dadc6aff6b689c8a5441497363fa671f5",
       "netuid": 137,
-      "path": "/metagraph/schemas/sn-137-openapi-probe-api-prexonai-com.json",
-      "previous_hash": null,
-      "schema_url": "https://api.prexonai.com/openapi.json",
-      "snapshot": {
-        "auth_detail": null,
-        "auth_required": false,
-        "auth_schemes": [],
-        "component_schema_count": 3,
-        "contract_version": "2026-07-03.2",
-        "drift_status": "new",
-        "generated_at": "2026-12-21T20:45:56.722Z",
-        "hash": "24b97f3f1bf9646a5d5618ebcd78da1dadc6aff6b689c8a5441497363fa671f5",
-        "netuid": 137,
-        "non_get_operation_count": 1,
-        "observed_at": "2026-12-21T20:45:56.722Z",
-        "openapi_version": "3.1.0",
-        "path_count": 2,
-        "previous_hash": null,
-        "schema_url": "https://api.prexonai.com/openapi.json",
-        "schema_version": 1,
-        "server_count": 0,
-        "subnet_name": "Prexon AI",
-        "subnet_slug": "sn-137",
-        "surface_id": "sn-137-openapi-probe-api-prexonai-com",
-        "surface_url": "https://api.prexonai.com/openapi.json",
-        "tag_count": 0,
-        "title": "Prexon upload API",
-        "version": "0.1.0"
-      },
-      "status": "captured",
-      "subnet_slug": "sn-137",
-      "surface_id": "sn-137-openapi-probe-api-prexonai-com",
-      "url": "https://api.prexonai.com/openapi.json"
-    },
-    {
-      "content_type": "application/json",
-      "drift_status": "new",
-      "hash": "24b97f3f1bf9646a5d5618ebcd78da1dadc6aff6b689c8a5441497363fa671f5",
-      "netuid": 137,
       "path": "/metagraph/schemas/sn-137-openapi-probe-prexonai-com.json",
       "previous_hash": null,
       "schema_url": "https://prexonai.com/api/openapi.json",
@@ -2865,6 +2826,19 @@
       "subnet_slug": "sn-137",
       "surface_id": "sn-137-openapi-probe-prexonai-com",
       "url": "https://prexonai.com/api/openapi.json"
+    },
+    {
+      "drift_status": "not-captured",
+      "error": null,
+      "hash": null,
+      "netuid": 137,
+      "path": null,
+      "previous_hash": null,
+      "schema_url": "https://api.prexonai.com/openapi.json",
+      "status": "not-captured",
+      "subnet_slug": "sn-137",
+      "surface_id": "sn-137-prexon-openapi",
+      "url": "https://api.prexonai.com/openapi.json"
     },
     {
       "content_type": "application/json",
@@ -2911,17 +2885,17 @@
     "by_drift_status": {
       "changed": 19,
       "missing-after-previous-capture": 2,
-      "new": 15,
-      "not-captured": 20,
+      "new": 14,
+      "not-captured": 21,
       "unchanged": 26
     },
     "by_status": {
-      "captured": 60,
-      "not-captured": 4,
+      "captured": 59,
+      "not-captured": 5,
       "not-found": 14,
       "unsafe": 4
     },
-    "schema_count": 60,
+    "schema_count": 59,
     "surface_count": 82
   }
 }
