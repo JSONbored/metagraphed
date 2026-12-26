@@ -94,7 +94,10 @@ export function insiderScoreMethod(env: {
 }
 
 /** The band a score falls in: the highest one it reaches the start of. */
-function insiderBand(score: number, from: InsiderScoreMethod["bands"]) {
+function insiderBand(
+  score: number,
+  from: InsiderScoreMethod["bands"],
+): "low" | keyof InsiderScoreMethod["bands"] {
   if (score >= from.high) return "high";
   if (score >= from.elevated) return "elevated";
   return score >= from.moderate ? "moderate" : "low";
