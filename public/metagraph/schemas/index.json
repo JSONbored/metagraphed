@@ -1932,6 +1932,19 @@
       "url": "https://api.ormas.ai/openapi.json"
     },
     {
+      "drift_status": "not-captured",
+      "error": null,
+      "hash": null,
+      "netuid": 76,
+      "path": null,
+      "previous_hash": null,
+      "schema_url": "https://api.ormas.ai/v1/public/openapi.json",
+      "status": "not-captured",
+      "subnet_slug": "sn-76",
+      "surface_id": "sn-76-ormas-openapi",
+      "url": "https://api.ormas.ai/v1/public/openapi.json"
+    },
+    {
       "content_type": "application/json",
       "drift_status": "unchanged",
       "hash": "350c90980c6fe9dd6d0ce0922e8a46e6281c5f43def8884c7b2e1de84a1b922f",
@@ -2925,16 +2938,16 @@
       "changed": 19,
       "missing-after-previous-capture": 2,
       "new": 16,
-      "not-captured": 18,
+      "not-captured": 19,
       "unchanged": 26
     },
     "by_status": {
       "captured": 61,
-      "not-captured": 2,
+      "not-captured": 3,
       "not-found": 14,
       "unsafe": 4
     },
     "schema_count": 61,
-    "surface_count": 81
+    "surface_count": 82
   }
 }
