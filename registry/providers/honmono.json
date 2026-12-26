@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/Honmono-ai",
+  "id": "honmono",
+  "kind": "subnet-team",
+  "name": "Honmono",
+  "public_notes": "Team behind SN140 Honmono.",
+  "schema_version": 1,
+  "website_url": "https://honmono.io/"
+}
