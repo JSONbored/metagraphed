@@ -29,6 +29,27 @@
         "https://api.robotensor.ai/v1/services.json"
       ],
       "url": "https://api.robotensor.ai/v1/prices"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-58-robotensor-openapi",
+      "kind": "openapi",
+      "name": "Attune API OpenAPI spec",
+      "notes": "OpenAPI 3.1 spec of the Attune API: prices, orders and Gamma payment. Orders are paid; the spec itself needs no key.",
+      "provider": "robotensor",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "schema_status": "machine-readable",
+      "schema_url": "https://api.robotensor.ai/openapi.json",
+      "source_urls": [
+        "https://www.robotensor.ai/pricing",
+        "https://api.robotensor.ai/v1/services.json"
+      ],
+      "url": "https://api.robotensor.ai/openapi.json"
     }
   ]
 }

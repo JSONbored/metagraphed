@@ -1434,42 +1434,16 @@
       "url": "https://api.gradients.io/docs"
     },
     {
-      "content_type": "application/json",
-      "drift_status": "new",
-      "hash": "aa6c4e6e53a6173e767628301553d950202c8667ff7a1b56a6b57e438ac2e4bd",
+      "drift_status": "not-captured",
+      "error": null,
+      "hash": null,
       "netuid": 58,
-      "path": "/metagraph/schemas/sn-58-openapi-probe-api-robotensor-ai.json",
+      "path": null,
       "previous_hash": null,
       "schema_url": "https://api.robotensor.ai/openapi.json",
-      "snapshot": {
-        "auth_detail": null,
-        "auth_required": false,
-        "auth_schemes": [],
-        "component_schema_count": 45,
-        "contract_version": "2026-07-03.2",
-        "drift_status": "new",
-        "generated_at": "2026-12-21T20:45:56.722Z",
-        "hash": "aa6c4e6e53a6173e767628301553d950202c8667ff7a1b56a6b57e438ac2e4bd",
-        "netuid": 58,
-        "non_get_operation_count": 11,
-        "observed_at": "2026-12-21T20:45:56.722Z",
-        "openapi_version": "3.1.0",
-        "path_count": 21,
-        "previous_hash": null,
-        "schema_url": "https://api.robotensor.ai/openapi.json",
-        "schema_version": 1,
-        "server_count": 1,
-        "subnet_name": "Attune",
-        "subnet_slug": "sn-58",
-        "surface_id": "sn-58-openapi-probe-api-robotensor-ai",
-        "surface_url": "https://api.robotensor.ai/openapi.json",
-        "tag_count": 0,
-        "title": "Attune",
-        "version": "1"
-      },
-      "status": "captured",
+      "status": "not-captured",
       "subnet_slug": "sn-58",
-      "surface_id": "sn-58-openapi-probe-api-robotensor-ai",
+      "surface_id": "sn-58-robotensor-openapi",
       "url": "https://api.robotensor.ai/openapi.json"
     },
     {
@@ -2950,17 +2924,17 @@
     "by_drift_status": {
       "changed": 19,
       "missing-after-previous-capture": 2,
-      "new": 17,
-      "not-captured": 17,
+      "new": 16,
+      "not-captured": 18,
       "unchanged": 26
     },
     "by_status": {
-      "captured": 62,
-      "not-captured": 1,
+      "captured": 61,
+      "not-captured": 2,
       "not-found": 14,
       "unsafe": 4
     },
-    "schema_count": 62,
+    "schema_count": 61,
     "surface_count": 81
   }
 }
