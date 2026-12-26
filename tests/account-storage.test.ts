@@ -72,6 +72,11 @@ describe("balanceReasons", () => {
     ]);
   });
 
+  test("a list of one, stored as its only entry, reads as one reason", () => {
+    assert.deepEqual(read(HOLDS[0]), read(HOLDS));
+    assert.equal(read({ id: "Lending", amount: "-1" }), null);
+  });
+
   test("a reason without a part of its own names its pallet alone", () => {
     assert.deepEqual(read([{ id: "Lending", amount: "1" }]), [
       { pallet: "Lending", reason: null, amount_tao: 1e-9 },

@@ -205,6 +205,18 @@ describe("the state reader", () => {
     );
   });
 
+  test("a list of one, stored as its only tuple, reads as one commit", async () => {
+    await hashed(15, hex(1), [HASH, "40", String(BLOCK - 20), "0"]);
+    await timelocked(4096 + 15, 41, "timelocked", [
+      `0x${hex(2)}`,
+      String(BLOCK - 10),
+      "0xdead",
+      "9000",
+    ]);
+    await timelocked(15, 12, "crv3", [`0x${hex(3)}`, "0xdead", "77"]);
+    assert.deepEqual(await store.read(15), READ);
+  });
+
   test("a commit that does not decode fails the read", async () => {
     await hashed(9, hex(1), [["0x01", "1", "1", "0"]]);
     await hashed(10, hex(1), [[null, "1", "1", "0"]]);

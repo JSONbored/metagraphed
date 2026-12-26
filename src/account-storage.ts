@@ -53,8 +53,9 @@ export function balanceReasons(
 ): BalanceReason[] | null {
   if (read === null) return null;
   if (read.value === null) return [];
-  if (!Array.isArray(read.value)) return null;
-  const reasons = read.value.map(reasonOf);
+  // The producer stores a list of one as its only entry.
+  const entries = Array.isArray(read.value) ? read.value : [read.value];
+  const reasons = entries.map(reasonOf);
   return reasons.every((reason) => reason !== null) ? reasons : null;
 }
 

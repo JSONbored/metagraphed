@@ -7,7 +7,8 @@
 // six hours, into storage_values: each entry's `accounts` are its key's
 // account parts, so the account's own entries are found through
 // storage_values_accounts (a GIN index) without decoding any other. A value
-// is the chain's account rendered as 0x hex, or a list of them.
+// is the chain's account rendered as 0x hex, or a list of them; a list of one
+// is stored as that account alone.
 //
 // Each chunk updates storage_items and the open ranges together. Only the
 // last chunk advances observations, so both items must match that completed
@@ -95,9 +96,9 @@ export function createStateAutostakeStore(state: Query): AutostakeStore {
         incoming: entries
           .filter((row) => row.item === COLDKEYS)
           .map((row) => {
-            const coldkeys: unknown = JSON.parse(row.value!);
-            if (!Array.isArray(coldkeys))
-              throw new TypeError("Invalid native autostake value");
+            // The producer stores a list of one as its only account.
+            const value: unknown = JSON.parse(row.value!);
+            const coldkeys: unknown[] = Array.isArray(value) ? value : [value];
             return {
               netuid: Number(row.netuid),
               coldkeys: coldkeys.slice(0, AUTOSTAKE_COLDKEY_CAP).map(account),

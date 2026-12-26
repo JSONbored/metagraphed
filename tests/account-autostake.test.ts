@@ -281,13 +281,27 @@ describe("createStateAutostakeStore", () => {
     assert.equal(await createStateAutostakeStore(state).read(ACCOUNT), null);
   });
 
-  test("an incoming value that is not a list, or a destination that is not text, fails the read", async () => {
-    for (const row of [
+  test("a list of one, stored as its only account, reads as one account", async () => {
+    const state = fakeState([
+      item("AutoStakeDestination"),
       {
         item: "AutoStakeDestinationColdkeys",
         block: "9646000",
         netuid: 9,
         value: JSON.stringify(`0x${COLDKEY_HEX}`),
+      },
+    ]);
+    const read = await createStateAutostakeStore(state).read(ACCOUNT);
+    assert.deepEqual(read!.incoming, READ.incoming);
+  });
+
+  test("an incoming value that names no account, or a destination that is not text, fails the read", async () => {
+    for (const row of [
+      {
+        item: "AutoStakeDestinationColdkeys",
+        block: "9646000",
+        netuid: 9,
+        value: "7",
       },
       {
         item: "AutoStakeDestination",
