@@ -2776,42 +2776,16 @@
       "url": "https://kitani.ai/openapi.json"
     },
     {
-      "content_type": "application/json",
-      "drift_status": "new",
-      "hash": "516e99403b939f078538553701bc6b6140c18e9555c8c6c699e592d28477ec47",
+      "drift_status": "not-captured",
+      "error": null,
+      "hash": null,
       "netuid": 133,
-      "path": "/metagraph/schemas/sn-133-openapi-probe-signtech-ai.json",
+      "path": null,
       "previous_hash": null,
       "schema_url": "https://signtech.ai/api/openapi.json",
-      "snapshot": {
-        "auth_detail": null,
-        "auth_required": false,
-        "auth_schemes": [],
-        "component_schema_count": 3,
-        "contract_version": "2026-07-03.2",
-        "drift_status": "new",
-        "generated_at": "2026-12-21T20:45:56.722Z",
-        "hash": "516e99403b939f078538553701bc6b6140c18e9555c8c6c699e592d28477ec47",
-        "netuid": 133,
-        "non_get_operation_count": 9,
-        "observed_at": "2026-12-21T20:45:56.722Z",
-        "openapi_version": "3.1.0",
-        "path_count": 35,
-        "previous_hash": null,
-        "schema_url": "https://signtech.ai/api/openapi.json",
-        "schema_version": 1,
-        "server_count": 0,
-        "subnet_name": "signet",
-        "subnet_slug": "sn-133",
-        "surface_id": "sn-133-openapi-probe-signtech-ai",
-        "surface_url": "https://signtech.ai/api/openapi.json",
-        "tag_count": 0,
-        "title": "Signet website API",
-        "version": "0.2.0"
-      },
-      "status": "captured",
+      "status": "not-captured",
       "subnet_slug": "sn-133",
-      "surface_id": "sn-133-openapi-probe-signtech-ai",
+      "surface_id": "sn-133-signtech-openapi",
       "url": "https://signtech.ai/api/openapi.json"
     },
     {
@@ -2937,17 +2911,17 @@
     "by_drift_status": {
       "changed": 19,
       "missing-after-previous-capture": 2,
-      "new": 16,
-      "not-captured": 19,
+      "new": 15,
+      "not-captured": 20,
       "unchanged": 26
     },
     "by_status": {
-      "captured": 61,
-      "not-captured": 3,
+      "captured": 60,
+      "not-captured": 4,
       "not-found": 14,
       "unsafe": 4
     },
-    "schema_count": 61,
+    "schema_count": 60,
     "surface_count": 82
   }
 }
