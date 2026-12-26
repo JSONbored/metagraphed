@@ -46,6 +46,26 @@
         "https://github.com/prexon-ai/prexon-subnet/blob/8482a2242f0f6a88ff21d3b16ce179dfa6914403/docs/api.md"
       ],
       "url": "https://s3.hippius.com/prexon-public/dashboard/snapshot.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-137-prexon-openapi",
+      "kind": "openapi",
+      "name": "Prexon upload API OpenAPI spec",
+      "notes": "OpenAPI 3.1 spec of the upload API: the health route and the signed miner upload.",
+      "provider": "prexon",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "schema_status": "machine-readable",
+      "schema_url": "https://api.prexonai.com/openapi.json",
+      "source_urls": [
+        "https://github.com/prexon-ai/prexon-subnet/blob/d53f4a64540942dcbbce4fe97cb5707e902fb9b1/docs/api.md"
+      ],
+      "url": "https://api.prexonai.com/openapi.json"
     }
   ]
 }
