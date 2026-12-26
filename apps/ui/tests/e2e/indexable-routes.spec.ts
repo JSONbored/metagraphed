@@ -826,7 +826,8 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // it. Then seroval 1.9.4 (3.7 kB, four security fixes), tailwind-merge
     // 3.7 (2.6 kB, Tailwind 4.3's classes) and sonner 2.0.8 (1.1 kB). React
     // stays on 19.2: 19.3 adds 29 kB here for features this app does not use.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(782);
+    // 782 -> 769: Vite 8's bundler and minifier; measured on that build.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(769);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw
@@ -837,7 +838,8 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // the same estimate.
     // gzip 246 -> 245: the hub prose, the raw 767 -> 762 above, compressed.
     // gzip 245 -> 251: the dependency updates, the raw 762 -> 782 above.
-    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(251);
+    // gzip 251 -> 242: the raw 782 -> 769 above.
+    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(242);
     const source = entry.toString("utf8");
     expect(source, "the global entry includes the runtime summary table").not.toContain(
       "AdminUtils.FlowBurnBonusBpsSet",

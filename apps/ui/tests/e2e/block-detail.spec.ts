@@ -234,6 +234,8 @@ test.describe("block detail progressive technical record", () => {
     page,
   }) => {
     await gotoThroughRestart(page, ROUTE);
+    // The button is in the server's HTML; a click before hydration is lost.
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
     await expect(page.getByRole("table", { name: /Extrinsics in this block/ })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Inspect decoded events", exact: true }),

@@ -756,6 +756,7 @@ function fmtNumber(value) {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : null;
   return n == null || !Number.isFinite(n) ? null : n.toLocaleString("en-US");
 }
+// @__NO_SIDE_EFFECTS__
 function stakeMoveTemplate(verb, prep, amountKey) {
   return (callArgs, ctx) => {
     const netuid = subnetLabel(callArgValue(callArgs, "netuid"));
@@ -767,6 +768,7 @@ function stakeMoveTemplate(verb, prep, amountKey) {
     return `${addressLabel(ctx.signer)} ${verb} ${amount} ${prep} ${addressLabel(hotkey)} on ${netuid}.`;
   };
 }
+// @__NO_SIDE_EFFECTS__
 function transferTemplate(verb) {
   return (callArgs, ctx) => {
     const amount = amountLabel(callArgValue(callArgs, "value"));
@@ -775,6 +777,7 @@ function transferTemplate(verb) {
     return `${addressLabel(ctx.signer)} ${verb} ${amount} to ${addressLabel(dest)}.`;
   };
 }
+// @__NO_SIDE_EFFECTS__
 function timelockedWeightsTemplate() {
   return (callArgs, ctx) => {
     const netuid = subnetLabel(callArgValue(callArgs, "netuid"));
@@ -843,6 +846,7 @@ function describeInner(call, ctx) {
   const summary = summarizeCall(call.call_module, call.call_function, call.call_args, ctx);
   return summary ?? `${call.call_module}.${call.call_function}`;
 }
+// @__NO_SIDE_EFFECTS__
 function lendingRequest(action) {
   return (args, ctx) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
@@ -883,7 +887,7 @@ var CALL_TEMPLATES = {
     if (!subnet || count === null) return null;
     return count === 0 ? `Requested a childkey clear on ${subnet}.` : `Requested a childkey update on ${subnet}.`;
   },
-  "Lending.open_short": lendingRequest("open a short"),
+  "Lending.open_short": /* @__PURE__ */ lendingRequest("open a short"),
   "Lending.open_short_with_root_stake": (args, ctx) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const quantity = exactBalance(callArgValue(args, "q"));
@@ -894,11 +898,11 @@ var CALL_TEMPLATES = {
       return null;
     return `${addressLabel(ctx.signer)} requested a ${quantity} \u03B1 short on ${subnet} with ${collateral} \u03C4 of root stake on ${addressLabel(hotkey)} as collateral and minimum proceeds of ${minimum} \u03C4.`;
   },
-  "Lending.close_short": lendingRequest("close a short"),
-  "Lending.open_long": lendingRequest("open a long"),
-  "Lending.close_long": lendingRequest("close a long"),
-  "Lending.open_buy_long": lendingRequest("open a buy long"),
-  "Lending.close_buy_long": lendingRequest("close a buy long"),
+  "Lending.close_short": /* @__PURE__ */ lendingRequest("close a short"),
+  "Lending.open_long": /* @__PURE__ */ lendingRequest("open a long"),
+  "Lending.close_long": /* @__PURE__ */ lendingRequest("close a long"),
+  "Lending.open_buy_long": /* @__PURE__ */ lendingRequest("open a buy long"),
+  "Lending.close_buy_long": /* @__PURE__ */ lendingRequest("close a buy long"),
   "Lending.close_buy_long_v2": (args, ctx) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const most = exactBalance(callArgValue(args, "max_tao_in"));
@@ -945,8 +949,8 @@ var CALL_TEMPLATES = {
   "Lending.set_short_funding": () => "Requested a change to short funding.",
   "Lending.set_short_yield_per_root_proportion": () => "Requested a new short yield multiplier.",
   "Lending.set_long_yield_per_root_proportion": () => "Requested a new long yield multiplier.",
-  "SubtensorModule.commit_timelocked_mechanism_weights": timelockedWeightsTemplate(),
-  "SubtensorModule.commit_timelocked_weights": timelockedWeightsTemplate(),
+  "SubtensorModule.commit_timelocked_mechanism_weights": /* @__PURE__ */ timelockedWeightsTemplate(),
+  "SubtensorModule.commit_timelocked_weights": /* @__PURE__ */ timelockedWeightsTemplate(),
   "SubtensorModule.commit_mechanism_weights": (callArgs, ctx) => {
     const netuid = subnetLabel(callArgValue(callArgs, "netuid"));
     return netuid ? `${addressLabel(ctx.signer)} committed weights for ${netuid}.` : null;
@@ -984,7 +988,7 @@ var CALL_TEMPLATES = {
   "MevShield.submit_encrypted": (_args, ctx) => `${addressLabel(ctx.signer)} submitted an encrypted MEV-shield bid.`,
   "MevShield.announce_next_key": (_args, ctx) => `${addressLabel(ctx.signer)} announced the next MEV-shield key.`,
   "Timestamp.set": () => "Set the chain timestamp.",
-  "SubtensorModule.add_stake": stakeMoveTemplate("staked", "to", "amount_staked"),
+  "SubtensorModule.add_stake": /* @__PURE__ */ stakeMoveTemplate("staked", "to", "amount_staked"),
   "SubtensorModule.add_stake_and_lock": (args, ctx) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const amount = exactBalance(callArgValue(args, "amount_staked"));
@@ -1001,16 +1005,16 @@ var CALL_TEMPLATES = {
     }
     return `${addressLabel(ctx.signer)} requested to stake ${amount} \u03C4 on ${addressLabel(hotkey)} in ${subnet} and lock all purchased \u03B1${terms}.`;
   },
-  "SubtensorModule.add_stake_limit": stakeMoveTemplate("staked", "to", "amount_staked"),
-  "SubtensorModule.remove_stake": stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
-  "SubtensorModule.remove_stake_limit": stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
-  "SubtensorModule.remove_stake_full_limit": stakeMoveTemplate(
+  "SubtensorModule.add_stake_limit": /* @__PURE__ */ stakeMoveTemplate("staked", "to", "amount_staked"),
+  "SubtensorModule.remove_stake": /* @__PURE__ */ stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
+  "SubtensorModule.remove_stake_limit": /* @__PURE__ */ stakeMoveTemplate("unstaked", "from", "amount_unstaked"),
+  "SubtensorModule.remove_stake_full_limit": /* @__PURE__ */ stakeMoveTemplate(
     "unstaked",
     "from",
     "amount_unstaked"
   ),
-  "Balances.transfer_keep_alive": transferTemplate("transferred"),
-  "Balances.transfer_allow_death": transferTemplate("transferred"),
+  "Balances.transfer_keep_alive": /* @__PURE__ */ transferTemplate("transferred"),
+  "Balances.transfer_allow_death": /* @__PURE__ */ transferTemplate("transferred"),
   "Balances.transfer_all": (_args, ctx) => {
     const dest = callArgValue(_args, "dest");
     return `${addressLabel(ctx.signer)} transferred their full balance to ${addressLabel(dest)}.`;
@@ -1072,6 +1076,7 @@ function unwrapScalar(value) {
 function positionalNetuid(value) {
   return subnetLabel(unwrapScalar(value));
 }
+// @__NO_SIDE_EFFECTS__
 function amountOnlyEvent(verb) {
   return (args) => {
     const s = summarizeChainEvent(args);
@@ -1080,12 +1085,14 @@ function amountOnlyEvent(verb) {
     return s.from ? `${addressLabel(s.from)} ${verb} ${amount}.` : `${verb[0]?.toUpperCase()}${verb.slice(1)} ${amount}.`;
   };
 }
+// @__NO_SIDE_EFFECTS__
 function netuidOnlyEvent(sentence) {
   return (args) => {
     const s = summarizeChainEvent(args);
     return s.netuid == null ? null : `${sentence} SN${s.netuid}.`;
   };
 }
+// @__NO_SIDE_EFFECTS__
 function positionalStakeEvent(verb) {
   return (args) => {
     const a = asPositionalArgs(args);
@@ -1097,12 +1104,14 @@ function positionalStakeEvent(verb) {
     return `${addressLabel(hotkey)} ${verb} ${amount} on ${netuid}.`;
   };
 }
+// @__NO_SIDE_EFFECTS__
 function lendingEvent(action) {
   return (args) => {
     const subnet = nonRootSubnet(args?.netuid);
     return subnet ? `${action} on ${subnet}.` : null;
   };
 }
+// @__NO_SIDE_EFFECTS__
 function lendingSwitch(mode) {
   return (args) => {
     const value = args?.enabled;
@@ -1110,6 +1119,7 @@ function lendingSwitch(mode) {
     return `${mode} ${value ? "enabled" : "disabled"}.`;
   };
 }
+// @__NO_SIDE_EFFECTS__
 function rootCollateral(action) {
   return (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
@@ -1220,18 +1230,18 @@ var EVENT_TEMPLATES = {
     if (!subnet || count === null) return null;
     return count === 0 ? `Childkeys cleared on ${subnet}.` : `Childkeys updated on ${subnet}.`;
   },
-  "Lending.IsShortingEnabledSet": lendingSwitch("Shorts"),
-  "Lending.IsLongingEnabledSet": lendingSwitch("Longs"),
-  "Lending.IsBuyLongingEnabledSet": lendingSwitch("Buy longs"),
+  "Lending.IsShortingEnabledSet": /* @__PURE__ */ lendingSwitch("Shorts"),
+  "Lending.IsLongingEnabledSet": /* @__PURE__ */ lendingSwitch("Longs"),
+  "Lending.IsBuyLongingEnabledSet": /* @__PURE__ */ lendingSwitch("Buy longs"),
   "Lending.ShortParamsSet": () => "Short parameters updated.",
   "Lending.LongParamsSet": () => "Long parameters updated.",
   "Lending.LendingParamsSet": () => "Lending parameters updated.",
   "Lending.ShortFundingSet": () => "Short funding mode updated.",
   "Lending.ShortYieldPerRootProportionSet": () => "Short yield multiplier updated.",
   "Lending.LongYieldPerRootProportionSet": () => "Long yield multiplier updated.",
-  "Lending.PositionOpened": lendingEvent("Short opened"),
-  "Lending.PositionClosed": lendingEvent("Short closed"),
-  "Lending.InterestCharged": lendingEvent("Short interest charged"),
+  "Lending.PositionOpened": /* @__PURE__ */ lendingEvent("Short opened"),
+  "Lending.PositionClosed": /* @__PURE__ */ lendingEvent("Short closed"),
+  "Lending.InterestCharged": /* @__PURE__ */ lendingEvent("Short interest charged"),
   "Lending.ShortDefaulted": (args) => {
     const subnet = nonRootSubnet(callArgValue(args, "netuid"));
     const bought = exactBalance(callArgValue(args, "alpha_bought"));
@@ -1245,37 +1255,37 @@ var EVENT_TEMPLATES = {
     const burn = burned === null ? "" : `, ${burned} \u03B1 burned from reserves`;
     return `Short defaulted on ${subnet}. Bought back ${bought} \u03B1 for ${spent} \u03C4, ${pool} \u03C4 to the pool${burn}, ${residual} \u03B1 residual.`;
   },
-  "Lending.ShortRootCollateralLocked": rootCollateral("locked"),
-  "Lending.ShortRootCollateralDrawn": rootCollateral("drawn"),
-  "Lending.ShortRootCollateralReleased": rootCollateral("released"),
-  "Lending.ShortExpired": lendingEvent("Short expired"),
-  "Lending.ShortOverdue": lendingEvent("Short overdue"),
-  "Lending.ShortSettledOnDissolution": lendingEvent("Short settled at dissolution"),
-  "Lending.PositionRekeyed": lendingEvent("Position moved to a new coldkey"),
-  "Lending.BuyLongOpened": lendingEvent("Buy long opened"),
-  "Lending.BuyLongClosed": lendingEvent("Buy long closed"),
-  "Lending.BuyLongDefaulted": lendingEvent("Buy long defaulted"),
-  "Lending.BuyLongExpired": lendingEvent("Buy long expired"),
-  "Lending.ShortLifted": lendingEvent("Pool liquidity lifted for a short"),
-  "Lending.ShortLiftReturned": lendingEvent("Short liquidity returned to the pool"),
-  "Lending.CollateralReturnedToOwnerHotkey": lendingEvent("Collateral returned via owner hotkey"),
-  "Lending.CollateralReturnRefused": lendingEvent("Collateral return refused"),
-  "Lending.LongOpened": lendingEvent("Long opened"),
-  "Lending.LongClosed": lendingEvent("Long closed"),
-  "Lending.LongInterestCharged": lendingEvent("Long interest charged"),
-  "Lending.LongDefaulted": lendingEvent("Long defaulted"),
-  "Lending.LongExpired": lendingEvent("Long expired"),
-  "Lending.LongSettledOnDissolution": lendingEvent("Long settled at dissolution"),
-  "Lending.ShortSqueezeBurned": lendingEvent("TAO burned during a short squeeze"),
+  "Lending.ShortRootCollateralLocked": /* @__PURE__ */ rootCollateral("locked"),
+  "Lending.ShortRootCollateralDrawn": /* @__PURE__ */ rootCollateral("drawn"),
+  "Lending.ShortRootCollateralReleased": /* @__PURE__ */ rootCollateral("released"),
+  "Lending.ShortExpired": /* @__PURE__ */ lendingEvent("Short expired"),
+  "Lending.ShortOverdue": /* @__PURE__ */ lendingEvent("Short overdue"),
+  "Lending.ShortSettledOnDissolution": /* @__PURE__ */ lendingEvent("Short settled at dissolution"),
+  "Lending.PositionRekeyed": /* @__PURE__ */ lendingEvent("Position moved to a new coldkey"),
+  "Lending.BuyLongOpened": /* @__PURE__ */ lendingEvent("Buy long opened"),
+  "Lending.BuyLongClosed": /* @__PURE__ */ lendingEvent("Buy long closed"),
+  "Lending.BuyLongDefaulted": /* @__PURE__ */ lendingEvent("Buy long defaulted"),
+  "Lending.BuyLongExpired": /* @__PURE__ */ lendingEvent("Buy long expired"),
+  "Lending.ShortLifted": /* @__PURE__ */ lendingEvent("Pool liquidity lifted for a short"),
+  "Lending.ShortLiftReturned": /* @__PURE__ */ lendingEvent("Short liquidity returned to the pool"),
+  "Lending.CollateralReturnedToOwnerHotkey": /* @__PURE__ */ lendingEvent("Collateral returned via owner hotkey"),
+  "Lending.CollateralReturnRefused": /* @__PURE__ */ lendingEvent("Collateral return refused"),
+  "Lending.LongOpened": /* @__PURE__ */ lendingEvent("Long opened"),
+  "Lending.LongClosed": /* @__PURE__ */ lendingEvent("Long closed"),
+  "Lending.LongInterestCharged": /* @__PURE__ */ lendingEvent("Long interest charged"),
+  "Lending.LongDefaulted": /* @__PURE__ */ lendingEvent("Long defaulted"),
+  "Lending.LongExpired": /* @__PURE__ */ lendingEvent("Long expired"),
+  "Lending.LongSettledOnDissolution": /* @__PURE__ */ lendingEvent("Long settled at dissolution"),
+  "Lending.ShortSqueezeBurned": /* @__PURE__ */ lendingEvent("TAO burned during a short squeeze"),
   "Balances.Transfer": (args) => {
     const s = summarizeChainEvent(args);
     const amount = s.amountTao == null ? null : formatTao(s.amountTao);
     if (!amount || !s.from) return null;
     return s.to ? `Transferred ${amount} from ${addressLabel(s.from)} to ${addressLabel(s.to)}.` : `Transferred ${amount} from ${addressLabel(s.from)}.`;
   },
-  "Balances.Deposit": amountOnlyEvent("received a deposit of"),
-  "Balances.Withdraw": amountOnlyEvent("withdrew"),
-  "Balances.Issued": amountOnlyEvent("triggered the issuance of"),
+  "Balances.Deposit": /* @__PURE__ */ amountOnlyEvent("received a deposit of"),
+  "Balances.Withdraw": /* @__PURE__ */ amountOnlyEvent("withdrew"),
+  "Balances.Issued": /* @__PURE__ */ amountOnlyEvent("triggered the issuance of"),
   "Balances.Endowed": (args) => {
     const s = summarizeChainEvent(args);
     const record = args && typeof args === "object" && !Array.isArray(args) ? args : null;
@@ -1284,7 +1294,7 @@ var EVENT_TEMPLATES = {
     );
     return s.from && amount ? `${addressLabel(s.from)} was endowed with ${amount}.` : null;
   },
-  "TransactionPayment.TransactionFeePaid": amountOnlyEvent("paid a transaction fee of"),
+  "TransactionPayment.TransactionFeePaid": /* @__PURE__ */ amountOnlyEvent("paid a transaction fee of"),
   "System.ExtrinsicSuccess": () => "Extrinsic executed successfully.",
   "System.ExtrinsicFailed": () => "Extrinsic failed.",
   "System.NewAccount": () => "A new account was created.",
@@ -1332,8 +1342,8 @@ var EVENT_TEMPLATES = {
   },
   // Real args: [coldkey, hotkey, [amount], [amount2], [netuid], version] --
   // positional, both add/remove share this exact shape.
-  "SubtensorModule.StakeRemoved": positionalStakeEvent("unstaked"),
-  "SubtensorModule.StakeAdded": positionalStakeEvent("staked"),
+  "SubtensorModule.StakeRemoved": /* @__PURE__ */ positionalStakeEvent("unstaked"),
+  "SubtensorModule.StakeAdded": /* @__PURE__ */ positionalStakeEvent("staked"),
   // Real args: {owner, hotkey, netuid, incentive, destination} -- "incentive"
   // isn't in summarizeChainEvent's shared AMOUNT_KEYS (see Balances.Endowed's
   // own note), so this reads it directly rather than widening that list.
@@ -1362,7 +1372,7 @@ var EVENT_TEMPLATES = {
     if (!from || !netuid || !amount) return null;
     return to ? `${addressLabel(from)} transferred ${amount} of stake to ${addressLabel(to)} on ${netuid}.` : `${addressLabel(from)} transferred ${amount} of stake on ${netuid}.`;
   },
-  "SubtensorModule.IncentiveAlphaEmittedToMiners": netuidOnlyEvent(
+  "SubtensorModule.IncentiveAlphaEmittedToMiners": /* @__PURE__ */ netuidOnlyEvent(
     "Incentive alpha was emitted to miners on"
   ),
   "Drand.NewPulse": () => "A new randomness beacon pulse was recorded.",
@@ -1370,7 +1380,7 @@ var EVENT_TEMPLATES = {
   "Utility.ItemCompleted": () => "A batched call completed.",
   "Utility.BatchCompleted": () => "A batch of calls completed.",
   "MevShield.EncryptedSubmitted": () => "An encrypted MEV-shield bid was submitted.",
-  "Commitments.Commitment": netuidOnlyEvent("A commitment was published for"),
+  "Commitments.Commitment": /* @__PURE__ */ netuidOnlyEvent("A commitment was published for"),
   "Proxy.ProxyExecuted": () => "A proxied call was executed."
 };
 function summarizeEvent(pallet, method, args) {

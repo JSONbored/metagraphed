@@ -7,8 +7,7 @@ import react from "@vitejs/plugin-react";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import mdx from "fumadocs-mdx/vite";
 import { nitro, type NitroPluginConfig } from "nitro/vite";
-import type { NormalizedOutputOptions, OutputBundle, Plugin, PluginContext } from "rollup";
-import { defineConfig, loadEnv, type PluginOption, type Plugin as VitePlugin } from "vite";
+import { defineConfig, loadEnv, type PluginOption, type Plugin, type Rolldown } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
 import { withoutTypesOnlyMdxDeps } from "./src/lib/vite-optimize-deps";
 // OPTIONAL AT INSTALL TIME (#10916), so this import must tolerate absence.
@@ -85,8 +84,8 @@ function loadRenderer() {
   `;
 }
 
-// Returns a Vite/Rollup plugin -- typed as the plugin array's own element
-// so `withTolerantSourcemapUpload` still type-checks its argument.
+// Returns a Rollup plugin, which Vite runs in Rolldown -- typed as the plugin
+// array's own element so `withTolerantSourcemapUpload` type-checks its argument.
 type PosthogRollupPlugin = (options: Record<string, unknown>) => Plugin;
 let posthogRollupPlugin: PosthogRollupPlugin | null = null;
 try {
@@ -148,15 +147,19 @@ function withTolerantSourcemapUpload(plugin: Plugin): Plugin {
   const writeBundle = plugin.writeBundle;
   if (typeof writeBundle !== "object" || writeBundle === null) return plugin;
   const originalHandler = writeBundle.handler as (
-    this: PluginContext,
-    options: NormalizedOutputOptions,
-    bundle: OutputBundle,
+    this: Rolldown.PluginContext,
+    options: Rolldown.NormalizedOutputOptions,
+    bundle: Rolldown.OutputBundle,
   ) => void | Promise<void>;
   return {
     ...plugin,
     writeBundle: {
       ...writeBundle,
-      async handler(this: PluginContext, options: NormalizedOutputOptions, bundle: OutputBundle) {
+      async handler(
+        this: Rolldown.PluginContext,
+        options: Rolldown.NormalizedOutputOptions,
+        bundle: Rolldown.OutputBundle,
+      ) {
         try {
           await originalHandler.call(this, options, bundle);
         } catch (err) {
@@ -195,14 +198,14 @@ if (posthogCredentials && !posthogRelease) {
 
 /**
  * Route-owned content boundaries for both Vite's SSR environment and Nitro's
- * final Worker rollup (#11756).
+ * final server bundle (#11756).
  *
  * The first boundary is the load-bearing one: once Vite folds the MDX modules
  * into a generic shared SSR asset, Nitro sees only that already-combined file
  * and cannot split it back apart. Applying the same naming rule again during
- * Nitro's rollup keeps the boundary explicit if its input shape changes.
+ * Nitro's build keeps the boundary explicit if its input shape changes.
  */
-function contentServerChunk(id: string): string | undefined {
+function contentServerChunk(id: string): string | null {
   const normalizedId = id.replaceAll("\\", "/");
   if (
     normalizedId.includes("/apps/ui/content/docs/") ||
@@ -217,7 +220,7 @@ function contentServerChunk(id: string): string | undefined {
     return "_content/news";
   }
   // Every compiled page imports fumadocs' Markdown helper. Without a chunk of
-  // its own, Rollup folds it into whichever content chunk it meets first, and
+  // its own, the bundler folds it into whichever content chunk it meets first, and
   // the other collection then loads all of that content to reach it.
   if (
     /\/fumadocs-core\/dist\/(?:server|mdx-plugins\/remark-llms\.runtime)\.js$/.test(normalizedId) ||
@@ -225,14 +228,23 @@ function contentServerChunk(id: string): string | undefined {
   ) {
     return "_content-runtime/markdown";
   }
-  return undefined;
+  return null;
 }
+
+// A group normally takes its modules' dependencies with it. Here the first
+// collection would take the JSX runtime and every other shared helper, and the
+// other one would load all of its content to reach them.
+const contentServerChunks: Rolldown.CodeSplittingGroup = {
+  name: contentServerChunk,
+  includeDependenciesRecursively: false,
+  priority: 2,
+};
 
 // fumadocs-mdx's dependency crawl adds types-only `@types/mdx` entries to
 // `optimizeDeps.include`; esbuild cannot pre-bundle them, which breaks `vite
 // dev` dependency optimization entirely (see the helper's own comment).
 // `enforce: "post"` makes this config hook run after fumadocs-mdx adds them.
-const stripTypesOnlyMdxOptimizeDeps = (): VitePlugin => ({
+const stripTypesOnlyMdxOptimizeDeps = (): Plugin => ({
   name: "metagraphed-strip-types-only-optimize-deps",
   enforce: "post",
   config(config) {
@@ -266,42 +278,44 @@ const nitroConfig = {
       // node_modules, built by rolldown with a shared per-package
       // "_virtual/_rolldown/runtime.js" CJS-interop helper (__commonJSMin)
       // that the vendored deps' wrapper functions call back into. Nitro's
-      // default manualChunks puts every node_modules package in its own
+      // default code splitting puts every node_modules package in its own
       // chunk by name, splitting each vendored dep from the runtime helper
       // it depends on. Under Node/`vite preview` this happened to still
-      // work; under workerd's strict ESM evaluation order it doesn't --
-      // whichever chunk evaluates second sees the other's export as
+      // work; under workerd's strict ESM evaluation order it didn't --
+      // whichever chunk evaluated second saw the other's export as
       // undefined, throwing "__commonJSMin is not a function" and crashing
       // worker init for every route (this actually shipped to production
       // and took the whole site down -- see the #6257 incident writeup).
       // Force this entire package tree into one physical chunk so no
       // cross-chunk split between a vendored dep and its interop helper can
       // happen; every other package keeps its default per-package chunk.
-      const outputConfig = rollupConfig.output;
-      const prevManualChunks =
-        outputConfig && !Array.isArray(outputConfig) ? outputConfig.manualChunks : undefined;
-      if (outputConfig && !Array.isArray(outputConfig) && typeof prevManualChunks === "function") {
-        outputConfig.manualChunks = (id: string, meta) => {
-          // Keep the compiled MDX bodies out of Nitro's sitewide shared
-          // server chunk (#11756). The default chunker groups app-owned
-          // modules together; because fumadocs also contributes tiny path
-          // helpers to that group, every explorer route ended up importing
-          // the same 4.27 MB module as all 652 docs/news pages. These two
-          // boundaries leave the route-owned import.meta.glob() loaders
-          // lazy on the server just as they already are in the client build.
-          //
-          // Normalize for Windows builders even though production builds on
-          // Linux and local verification is commonly macOS. Query suffixes
-          // on virtualized MDX ids are intentionally harmless: the stable
-          // directory segment still matches before the suffix.
-          const contentChunk = contentServerChunk(id);
-          if (contentChunk) return contentChunk;
-          if (id.includes("/fumadocs-openapi/") || id.includes("/@fumadocs/api-docs/")) {
-            return "_libs/fumadocs-openapi-vendor";
-          }
-          return prevManualChunks(id, meta);
-        };
+      //
+      // The content group keeps the compiled MDX bodies out of Nitro's sitewide
+      // shared server chunk (#11756). The default chunker groups app-owned
+      // modules together; because fumadocs also contributes tiny path helpers
+      // to that group, every explorer route ended up importing the same
+      // 4.27 MB module as all 652 docs/news pages. These two boundaries leave
+      // the route-owned import.meta.glob() loaders lazy on the server just as
+      // they already are in the client build.
+      //
+      // Nitro types this hook for Rollup; with Vite 8 it passes its Rolldown
+      // config, whose groups Nitro has already filled with its own.
+      const output: object | undefined = rollupConfig.output;
+      const splitting = output && "codeSplitting" in output ? output.codeSplitting : undefined;
+      const groups =
+        typeof splitting === "object" && splitting !== null && "groups" in splitting
+          ? splitting.groups
+          : undefined;
+      if (!Array.isArray(groups)) {
+        throw new Error(
+          "Nitro's server build no longer splits code by group; review vite.config.ts",
+        );
       }
+      groups.unshift(contentServerChunks, {
+        name: "_libs/fumadocs-openapi-vendor",
+        test: /\/(?:fumadocs-openapi|@fumadocs\/api-docs)\//,
+        priority: 1,
+      });
     },
   },
 } satisfies NitroPluginConfig;
@@ -395,14 +409,6 @@ export default defineConfig(async ({ command, mode }) => {
 
   return {
     define: envDefine,
-    ...(command === "build" && mode === "development"
-      ? {
-          environments: {
-            client: { define: { "process.env.NODE_ENV": JSON.stringify("development") } },
-          },
-          esbuild: { keepNames: true },
-        }
-      : {}),
     css: { transformer: "lightningcss" as const },
     resolve: {
       alias: { "@": `${process.cwd()}/src` },
@@ -435,12 +441,18 @@ export default defineConfig(async ({ command, mode }) => {
     // output; doing it only in `rollup:before` is too late because the 652
     // MDX modules have already been coalesced by then.
     environments: {
+      ...(command === "build" && mode === "development"
+        ? {
+            client: {
+              define: { "process.env.NODE_ENV": JSON.stringify("development") },
+              build: { rolldownOptions: { output: { keepNames: true } } },
+            },
+          }
+        : {}),
       ssr: {
         build: {
-          rollupOptions: {
-            output: {
-              manualChunks: contentServerChunk,
-            },
+          rolldownOptions: {
+            output: { codeSplitting: { groups: [contentServerChunks] } },
           },
         },
       },
