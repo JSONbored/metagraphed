@@ -7,6 +7,8 @@
 //   weight_commits             [hash, commit epoch, commit block, 0]
 //   timelocked and crv3_v2     [hotkey, commit block, ciphertext, round]
 //   crv3, the oldest           [hotkey, ciphertext, round]
+// The producer stores a list of one as its only tuple, which opens with the
+// hash or hotkey where a longer list opens with a tuple.
 // The timelocked maps carry their epoch in the key. The ciphertext never
 // leaves the database.
 
@@ -28,6 +30,10 @@ const MECHANISM_STRIDE = 4096;
 /** Every index one subnet can hold in the chain's u16. */
 const MECHANISMS = Array.from({ length: 16 }, (_, mechanism) => mechanism);
 
+const commitsOf = (column: string): string =>
+  `jsonb_array_elements(CASE WHEN jsonb_typeof(${column}->0) = 'string' ` +
+  `THEN jsonb_build_array(${column}) ELSE ${column} END) t(c) `;
+
 const READ_SQL =
   "SELECT o.block_number::text AS block, c.* " +
   "FROM observations o LEFT JOIN LATERAL (" +
@@ -35,13 +41,13 @@ const READ_SQL =
   `SELECT w.netuid_index / ${MECHANISM_STRIDE} AS mechanism, encode(w.hotkey, 'hex') AS hotkey, ` +
   "t.c->>0 AS commit_hash, t.c->>1 AS commit_epoch, t.c->>2 AS commit_block, " +
   "NULL::text AS reveal_round " +
-  "FROM weight_commits w CROSS JOIN LATERAL jsonb_array_elements(w.commits) t(c) " +
+  `FROM weight_commits w CROSS JOIN LATERAL ${commitsOf("w.commits")}` +
   "WHERE w.valid_to IS NULL AND w.netuid_index = ANY(?::integer[]) " +
   "UNION ALL " +
   `SELECT e.netuid_index / ${MECHANISM_STRIDE}, substr(t.c->>0, 3), NULL, e.epoch::text, ` +
   "CASE WHEN e.item <> 'crv3' THEN t.c->>1 END, " +
   "COALESCE(t.c->>(CASE WHEN e.item = 'crv3' THEN 2 ELSE 3 END), '') " +
-  "FROM epoch_weight_commits e CROSS JOIN LATERAL jsonb_array_elements(e.commits) t(c) " +
+  `FROM epoch_weight_commits e CROSS JOIN LATERAL ${commitsOf("e.commits")}` +
   "WHERE e.valid_to IS NULL AND e.netuid_index = ANY(?::integer[])" +
   ") x ORDER BY x.commit_block::numeric DESC NULLS LAST, x.commit_epoch::numeric DESC, " +
   "x.hotkey, x.mechanism " +
