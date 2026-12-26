@@ -747,7 +747,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // accounts' balances at one block (#14604). That is one more link in the
     // sidebar of every reference page, rendered information and not a
     // regression; nothing more is dehydrated. Measured 431 KiB in CI.
-    "/docs/api-reference/subnets/subnets-by-network": 431,
+    // 431 -> 432: the same navigation lists a subnet's miner collateral (#14616).
+    // Measured 432 KiB in CI.
+    "/docs/api-reference/subnets/subnets-by-network": 432,
     "/news": 540,
     "/news/sn19/2026-w17": 340,
   } as const;
