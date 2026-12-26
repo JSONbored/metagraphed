@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Honmono",
+  "netuid": 140,
+  "registered_at_block": 9746671,
+  "schema_version": 1,
+  "slug": "sn-140",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-140-honmono-subnet-api",
+      "kind": "subnet-api",
+      "name": "Honmono miner leaderboard",
+      "notes": "Current miner leaderboard: rank, UID, lane, score, share and status. No key needed.",
+      "provider": "honmono",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/Honmono-ai/Honmono_io/blob/67c7db8a996f482455a520f36b42b26a80fce2df/docs/telemetry.md"
+      ],
+      "url": "https://api.honmono.io/v1/dt/leaderboard"
+    }
+  ]
+}
