@@ -8,6 +8,10 @@ import {
   type AlphaPriceHour,
   withAlphaPriceChanges,
 } from "../../src/alpha-price-change.ts";
+import {
+  computeMinerReadiness,
+  type MinerReadinessMethod,
+} from "../../src/miner-readiness.ts";
 
 // Chain economics/subnet records are untrusted dynamic JSON, read only for
 // artifact derivation -- never trusted for control flow. Mirrors the
@@ -27,37 +31,6 @@ type Row = Record<string, any>;
 // Pure + side-effect free so it is
 // fully unit-testable; subnets with no economics block are omitted (graceful
 // when the snapshot predates the economics fetcher).
-// Miner-readiness heuristic (#1306): 0-100 "how easy is it for a new miner to
-// join + earn on this subnet". Weighs registration being open, free UID slots
-// (vs. having to outcompete an existing miner), the registration cost, and
-// whether the subnet is actually active. A display/ranking signal for miner
-// discovery — never a guarantee, never feeds completeness.
-export function computeMinerReadiness(
-  economics: Row | null | undefined,
-  openSlots: unknown,
-  emissionShare: unknown,
-): number | null {
-  if (!economics || typeof economics !== "object") return null;
-  let score = 0;
-  if (economics.registration_allowed) score += 40; // can register at all
-  if (typeof openSlots === "number" && openSlots > 0) score += 30; // room
-  const cost = economics.registration_cost_tao;
-  if (Number.isFinite(cost)) {
-    if (cost <= 1) score += 20;
-    else if (cost <= 10) score += 10;
-    else if (cost <= 100) score += 5;
-  } else {
-    // unknown cost (missing, or a NaN/Infinity that slipped through a typeof
-    // check) — don't over-penalize.
-    score += 10;
-  }
-  const active =
-    (typeof emissionShare === "number" && emissionShare > 0) ||
-    (typeof economics.total_stake_alpha === "number" &&
-      economics.total_stake_alpha > 0);
-  if (active) score += 10; // worth mining
-  return Math.max(0, Math.min(100, score));
-}
 
 // Fixed per-subnet alpha max supply on Bittensor — the denominator for FDV.
 export const ALPHA_MAX_SUPPLY = 21_000_000;
@@ -171,6 +144,11 @@ interface BuildEconomicsArtifactOptions {
    * looks like provenance.
    */
   chainState?: Row | null;
+  /**
+   * The deployment's readiness method (src/miner-readiness.ts). Only the live
+   * refresh holds one; a public build passes none and writes null.
+   */
+  readinessMethod?: MinerReadinessMethod | null;
 }
 
 export function buildEconomicsArtifact({
@@ -182,6 +160,7 @@ export function buildEconomicsArtifact({
   priceHistoryByNetuid = null,
   priceHourByNetuid = null,
   chainState = null,
+  readinessMethod = null,
 }: BuildEconomicsArtifactOptions): Row {
   const numericOrZero = (value: unknown): number =>
     typeof value === "number" ? value : 0;
@@ -242,6 +221,7 @@ export function buildEconomicsArtifact({
           economics,
           openSlots,
           emissionShare,
+          readinessMethod,
         ),
       },
       history,

@@ -2849,10 +2849,7 @@ export {
 // under scripts/lib/ (#510 maintainability decomposition). They are re-exported
 // here verbatim so every existing importer of scripts/lib.ts keeps its import
 // path unchanged — this is pure code-motion with byte-identical artifact output.
-export {
-  computeMinerReadiness,
-  buildEconomicsArtifact,
-} from "./lib/economics-artifacts.ts";
+export { buildEconomicsArtifact } from "./lib/economics-artifacts.ts";
 export {
   buildRpcEndpointArtifact,
   buildEndpointResourceArtifact,

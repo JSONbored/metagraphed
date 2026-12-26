@@ -30,7 +30,7 @@ export const InsiderScoreHistoryPointSchema = z
     young: z
       .boolean()
       .describe(
-        "True under 60 days: a new owner holds most of any new subnet, so its control signals count for less.",
+        "True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less.",
       ),
     score: z
       .number()

@@ -7,7 +7,6 @@ import { z } from "zod";
 import {
   buildSubnetInsiderScore,
   INSIDER_SCORE_CANNOT_SEE,
-  INSIDER_YOUNG_DAYS,
   insiderFactorPoints,
   insiderScoreMethod,
   scoreInsiderSignals,
@@ -95,6 +94,10 @@ describe("the deployment's method", () => {
         ...rest,
         factors: { ...factors, C1: { weight: 40, low: 1, high: 1 } },
       }),
+      JSON.stringify({
+        ...TEST_INSIDER_METHOD,
+        bands: { moderate: 40, elevated: 40, high: 60 },
+      }),
     ];
     for (const text of malformed) {
       const env = { INSIDER_SCORE_METHOD_PARAMETERS: text };
@@ -165,25 +168,28 @@ describe("scoreInsiderSignals", () => {
     );
     assert.deepEqual(scored.factors, []);
     assert.equal(scored.notices.length, 1);
+    // Young is the method's judgement, so without one no subnet is.
+    assert.equal(scoreInsiderSignals(signals(), 1, null).young, false);
   });
 
   test("a young subnet's control factors weigh less", () => {
-    const scored = score({}, INSIDER_YOUNG_DAYS - 30);
+    const scored = score({}, 29);
     assert.equal(scored.young, true);
     // (8 + 8 + 5 + 5) / 70
     assert.equal(scored.score, 37.1);
+    assert.equal(score({}, 30).young, false);
     // An unknown age is not young.
     assert.equal(score({}, null).young, false);
   });
 
-  test("the bands split at 25, 50 and 75", () => {
+  test("a band starts where the method says", () => {
     const at = (points: number) =>
       score({ C1: points, D4: points, D6: points, E1: points * 0.6 });
     assert.equal(at(0).band, "low");
-    assert.equal(at(0.249).band, "low");
-    assert.equal(at(0.25).band, "moderate");
-    assert.equal(at(0.5).band, "elevated");
-    assert.equal(at(0.75).band, "high");
+    assert.equal(at(0.299).band, "low");
+    assert.equal(at(0.3).band, "moderate");
+    assert.equal(at(0.4).band, "elevated");
+    assert.equal(at(0.6).band, "high");
     assert.equal(at(1).score, 100);
   });
 });
