@@ -458,6 +458,8 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   "/api/v1/subnets/{netuid}/swap",
   // #13165: per-netuid AlphaAssets card -- one current state, not a series.
   "/api/v1/subnets/{netuid}/alpha-assets",
+  // Per-netuid collateral: the row bound lives in the store.
+  "/api/v1/subnets/{netuid}/collateral",
   // #13165: per-netuid LimitOrders book -- the row bound lives in the store
   // (SUBNET_LIMIT_ORDERS_ROW_CAP), not in a query parameter a caller could
   // widen.

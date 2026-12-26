@@ -46,6 +46,7 @@ import {
   withoutSubnetPrefix,
   poolFlowFacts,
   poolFlowNote,
+  collateralNote,
   weightDelegatesNote,
   basketsNote,
   weightSimilarityNote,
@@ -620,6 +621,22 @@ describe("pool flow", () => {
     expect(weightDelegatesNote({ observed_block: 12, delegate_count: null, delegates: [] })).toBe(
       "0 delegations · block 12 · chain-direct",
     );
+  });
+
+  it("totals the whole subnet's collateral, and claims nothing unread", () => {
+    const read = {
+      schema_version: 1,
+      netuid: 3,
+      observed_block: 12,
+      entry_count: 2000,
+      total_locked_alpha: 1500,
+      entries: [],
+    };
+    expect(collateralNote(read)).toBe(
+      "1.5k α locked in all · block 12 · a lock outlives deregistration · chain-direct",
+    );
+    for (const none of [undefined, { ...read, observed_block: null }])
+      expect(collateralNote(none)).toBe("chain-direct");
   });
 
   it("says what the weight similarity measured, and declines on no capture", () => {

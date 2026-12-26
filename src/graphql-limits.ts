@@ -196,6 +196,8 @@ export const FIELD_COMPLEXITY = {
   subnet_swap: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded newest-capture read of market.pool_samples.
   subnet_alpha_assets: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One bounded read of a subnet's stored collateral entries (store-capped).
+  subnet_collateral: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded read of the LimitOrders relation events (store-capped).
   subnet_limit_orders: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13163: one bounded read of a handful of state.stake_locks rows.

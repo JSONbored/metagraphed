@@ -489,6 +489,7 @@ import {
   handleSubnetInsiderSignals,
   handleSubnetSwap,
   handleSubnetAlphaAssets,
+  handleSubnetCollateral,
   handleSubnetLimitOrders,
   handleSubnetWeights,
   canonicalSubnetWeightsCachePath,
@@ -996,6 +997,7 @@ import {
   SUBNET_INSIDER_SIGNALS_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
+  SUBNET_COLLATERAL_PATH_PATTERN,
   SUBNET_LIMIT_ORDERS_PATH_PATTERN,
   SUBNET_WEIGHTS_PATH_PATTERN,
   SUBNET_WEIGHT_SETTERS_PATH_PATTERN,
@@ -8088,6 +8090,25 @@ async function dispatchRequest(
       // native alpha-assets store seam.
       return handleSubnetAlphaAssets(request, env, Number(alphaAssetsMatch[1]));
     }
+    const subnetCollateralMatch = SUBNET_COLLATERAL_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (subnetCollateralMatch) {
+      // Every lock on the subnet is counted and summed for each request,
+      // so the caller's data budget is spent first.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-collateral",
+      );
+      if (limited) return limited;
+      return handleSubnetCollateral(
+        request,
+        env,
+        Number(subnetCollateralMatch[1]),
+      );
+    }
     const limitOrdersMatch = SUBNET_LIMIT_ORDERS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -9321,6 +9342,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13165: market.pool_samples carries no network dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||
     SUBNET_ALPHA_ASSETS_PATH_PATTERN.test(pathname) ||
+    // state.storage_values carries no network dimension.
+    SUBNET_COLLATERAL_PATH_PATTERN.test(pathname) ||
     SUBNET_LIMIT_ORDERS_PATH_PATTERN.test(pathname) ||
     // Chain history is served off mainnet only while another network is
     // ingested (src/chain-history-routes.ts); none is, so a testnet block or

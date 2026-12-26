@@ -2172,6 +2172,16 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/collateral",
+    (body) => {
+      // No store is bound in this harness, so every measure is null.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.observed_block, null);
+      assert.equal(body.data.entry_count, null);
+      assert.deepEqual(body.data.entries, []);
+    },
+  ],
+  [
     "/api/v1/subnets/64/limit-orders",
     (body) => {
       // #13165: no limit-orders store is bound in this harness, so the one

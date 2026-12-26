@@ -1450,6 +1450,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-collateral",
+    "/metagraph/subnets/{netuid}/collateral.json",
+    "The registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the share of that emission it releases, largest lock first, with the count and total of all of them. Served live from stored chain state at /api/v1/subnets/{netuid}/collateral (no static file). A subnet with none is a measured zero; every measure is null when it was not read.",
+    "SubnetCollateralArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-limit-orders",
     "/metagraph/subnets/{netuid}/limit-orders.json",
     "One subnet's LimitOrders order book (#13165, runtime v490) — each captured order's H256 key, owner, OrderType variant, amount (u64 atomic units as a decimal string), raw price (canonical decimal text — the engine's decode owns the scaling) and state with its capture stamp, newest capture first and store-capped — served live from the limit-orders store at /api/v1/subnets/{netuid}/limit-orders (no static file). Empty with a null order_count until the engine's order-book capture lands: an empty book is not a measured order-less subnet, so a zero count is never published.",
@@ -3735,6 +3742,17 @@ export const API_ROUTES = [
     "/api/v1/subnets/{netuid}/alpha-assets",
     "/metagraph/subnets/{netuid}/alpha-assets.json",
     "Fetch one subnet's current AlphaAssets accounting (#13165, runtime v490): total alpha issuance and its burn/recycle sinks (AlphaAssets.TotalAlphaIssuance / AlphaAssets.AlphaBurned / AlphaAssets.AlphaRecycled) as u64 alpha atomic units in decimal strings, with their capture stamp. Served live from the alpha-assets store; until the engine's alpha-assets capture lands the store holds no rows and the response is the schema-stable decline — alpha_assets null, never a zeroed state, because an absent capture is not a measured zero issuance.",
+    "short",
+    ["subnets"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
+    "subnet-collateral",
+    "GET",
+    "/api/v1/subnets/{netuid}/collateral",
+    "/metagraph/subnets/{netuid}/collateral.json",
+    "Fetch the registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the alpha it releases per alpha earned. The 1,024 largest locks, with the count and total of all of them and the block they were read at. A lock outlives deregistration, so a listed hotkey need not hold a UID. A subnet with none is a measured zero; every measure is null when it was not read.",
     "short",
     ["subnets"],
     [],
@@ -6815,6 +6833,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // request would be served MAINNET balancer state.
   "/api/v1/subnets/{netuid}/swap",
   "/api/v1/subnets/{netuid}/alpha-assets",
+  // state.storage_values carries no network dimension.
+  "/api/v1/subnets/{netuid}/collateral",
   // #13165: the LimitOrders relation events have no network column either.
   "/api/v1/subnets/{netuid}/limit-orders",
   // #9607: the cross-subnet twin, reading the same two mainnet-only tables.
@@ -7743,6 +7763,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-services": "Fetch one subnet's on-chain service URLs",
   "subnet-swap": "Fetch one subnet's balancer Swap state",
   "subnet-alpha-assets": "Fetch one subnet's alpha-asset accounting",
+  "subnet-collateral": "Fetch the collateral miners hold on one subnet",
   "subnet-limit-orders": "Fetch one subnet's limit-order book",
   "subnet-emission-split":
     "Fetch one subnet's emission split and lifecycle state",

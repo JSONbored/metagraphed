@@ -270,6 +270,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // engine has yet to fill.
   /^subnets\/(?:\d+|\{netuid\})\/swap\.json$/,
   /^subnets\/(?:\d+|\{netuid\})\/alpha-assets\.json$/,
+  // One subnet's miner collateral, computed live from stored chain state.
+  /^subnets\/(?:\d+|\{netuid\})\/collateral\.json$/,
   // #13165: one subnet's LimitOrders order book, computed live from the
   // limit-orders store, same reasoning.
   /^subnets\/(?:\d+|\{netuid\})\/limit-orders\.json$/,

@@ -862,6 +862,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "The registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the share of that emission it releases, largest lock first, with the count and total of all of them. Served live from stored chain state at /api/v1/subnets/{netuid}/collateral (no static file). A subnet with none is a measured zero; every measure is null when it was not read.",
+      "id": "subnet-collateral",
+      "path": "/metagraph/subnets/{netuid}/collateral.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetCollateralArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "One subnet's LimitOrders order book (#13165, runtime v490) — each captured order's H256 key, owner, OrderType variant, amount (u64 atomic units as a decimal string), raw price (canonical decimal text — the engine's decode owns the scaling) and state with its capture stamp, newest capture first and store-capped — served live from the limit-orders store at /api/v1/subnets/{netuid}/limit-orders (no static file). Empty with a null order_count until the engine's order-book capture lands: an empty book is not a measured order-less subnet, so a zero count is never published.",
       "id": "subnet-limit-orders",
       "path": "/metagraph/subnets/{netuid}/limit-orders.json",
@@ -3783,7 +3794,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 248,
+    "mainnet_only_route_count": 249,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

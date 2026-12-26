@@ -28,6 +28,7 @@ import type {
   SubnetBaskets,
   SubnetHeldBasket,
   SubnetServices,
+  SubnetCollateral,
   SubnetWeightDelegates,
   SubnetWeightSimilarity,
   WeightDelegate,
@@ -669,6 +670,32 @@ export const subnetGammaHistoryQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetGammaHistory>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** The collateral miners hold (`/subnets/{netuid}/collateral`). A declined read
+ * keeps its null count, so the page can tell "not read" from "none held". */
+export const subnetCollateralQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-collateral", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/collateral`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          schema_version: 1,
+          netuid,
+          observed_block: nonNegativeInteger(d.observed_block),
+          entry_count: nonNegativeInteger(d.entry_count),
+          total_locked_alpha: firstFiniteNumber(d.total_locked_alpha) ?? null,
+          entries: Array.isArray(d.entries) ? d.entries : [],
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetCollateral>;
     },
     staleTime: STALE_MED,
   });

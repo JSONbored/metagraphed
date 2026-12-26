@@ -707,6 +707,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-collateral",
+      "path": "/metagraph/subnets/{netuid}/collateral.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetCollateralArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-limit-orders",
       "path": "/metagraph/subnets/{netuid}/limit-orders.json",
       "retirement": null,
@@ -3182,7 +3191,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 248,
+    "mainnet_only_route_count": 249,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -8500,6 +8509,22 @@
         "mainnet"
       ],
       "path": "/api/v1/subnets/{netuid}/alpha-assets",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/collateral.json",
+      "cache": "short",
+      "description": "Fetch the registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the alpha it releases per alpha earned. The 1,024 largest locks, with the count and total of all of them and the block they were read at. A lock outlives deregistration, so a listed hotkey need not hold a UID. A subnet with none is a measured zero; every measure is null when it was not read.",
+      "id": "subnet-collateral",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/collateral",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],

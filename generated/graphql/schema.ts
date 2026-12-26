@@ -416,6 +416,11 @@ type Query {
   subnet_alpha_assets(netuid: Int!): SubnetAlphaAssets!
 
   """
+  The registration collateral miners hold on one subnet, largest lock first: the alpha still locked, the miner's own floor, the emission earned and the alpha released per alpha earned, with the count and total of all of them. A lock outlives deregistration. 0 is measured; null means it was not read. Mirrors GET /api/v1/subnets/{netuid}/collateral.
+  """
+  subnet_collateral(netuid: Int!): SubnetCollateral!
+
+  """
   One subnet's LimitOrders order book (#13165, runtime v490): each captured order's H256 key, owner, OrderType variant, amount (u64 atomic units as a decimal string), raw price (canonical decimal text -- the engine's decode owns the scaling) and state, newest capture first and store-capped. Until the engine's order-book capture lands, the book holds no rows and this resolves to the schema-stable decline -- an empty orders array with order_count NULL, never 0, because an empty book is not a measured order-less subnet. Mirrors GET /api/v1/subnets/{netuid}/limit-orders.
   """
   subnet_limit_orders(netuid: Int!): SubnetLimitOrders!
@@ -6367,6 +6372,55 @@ type SubnetAlphaAssetsState {
   """
   recycled: String
   captured_at: String
+}
+
+"""
+The registration collateral miners hold on one subnet. A lock outlives deregistration, so a listed hotkey need not hold a UID. Mirrors GET /api/v1/subnets/{netuid}/collateral.
+"""
+type SubnetCollateral {
+  schema_version: Int!
+  netuid: Int!
+
+  """Block the collateral was read at; null when it was not read."""
+  observed_block: Int
+
+  """
+  Miners holding collateral, all of them. 0 is measured; null when it was not read.
+  """
+  entry_count: Int
+
+  """Alpha locked across all of them; null when it was not read."""
+  total_locked_alpha: Float
+
+  """The largest locks first, at most 1,024."""
+  entries: [MinerCollateral!]!
+}
+
+"""One miner's locked registration collateral on a subnet."""
+type MinerCollateral {
+  """The miner's hotkey (ss58)."""
+  hotkey: String!
+
+  """The account that owns the locked stake (ss58)."""
+  coldkey: String!
+
+  """Alpha still locked: real stake on the hotkey that cannot be withdrawn."""
+  locked_alpha: Float!
+
+  """
+  The floor the miner set: nothing is released below it, and emission tops the lock up to it. 0 is no floor.
+  """
+  min_locked_alpha: Float!
+
+  """
+  Emission the hotkey has earned while this entry has existed, incentive and dividends.
+  """
+  earned_alpha: Float!
+
+  """
+  Alpha released for each alpha of emission earned, fixed at the miner's last registration.
+  """
+  drain_ratio: Float!
 }
 
 """

@@ -22,6 +22,7 @@ import type {
   SubnetSwapState,
   SubnetPoolSample,
   SubnetRegistration,
+  SubnetCollateral,
   SubnetWeightDelegates,
   SubnetWeightSimilarity,
   SwapQuote,
@@ -711,6 +712,15 @@ export function weightSimilarityNote(data: SubnetWeightSimilarity | null | undef
     data.near_identical_threshold,
     2,
   )} · state.weights`;
+}
+
+/** What the subnet's collateral reading covers: all of it, however few rows
+ * the table holds. */
+export function collateralNote(data: SubnetCollateral | null | undefined): string {
+  if (!data || data.observed_block === null) return "chain-direct";
+  return `${formatAmount(data.total_locked_alpha, "α")} locked in all · block ${formatNumber(
+    data.observed_block,
+  )} · a lock outlives deregistration · chain-direct`;
 }
 
 export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefined): string {

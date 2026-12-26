@@ -65,6 +65,7 @@ import { createStateAccountLendingStore } from "./db/state-account-lending.ts";
 import { createStateAccountStorageStore } from "./db/state-account-storage.ts";
 import { createStateAutostakeStore } from "./db/state-autostake.ts";
 import { createStateChainSettingsStore } from "./db/state-chain-settings.ts";
+import { createStateSubnetCollateralStore } from "./db/state-subnet-collateral.ts";
 import {
   createStateBalanceDaysStore,
   createStateBalancesStore,
@@ -240,6 +241,9 @@ export function createNativeStateBindings(
     // SubtensorModule settings, a subnet's and the network's
     // (src/db/state-chain-settings.ts).
     CHAIN_SETTINGS_STORE: createStateChainSettingsStore(state.read),
+    // The collateral miners hold on a subnet
+    // (src/db/state-subnet-collateral.ts).
+    SUBNET_COLLATERAL_STORE: createStateSubnetCollateralStore(state.read),
     // One account's balance by UTC day (src/db/state-balance-days.ts).
     BALANCE_HISTORY_STORE: Object.freeze({ read: balanceDays.read }),
     // One account's current balance (state.balances), what

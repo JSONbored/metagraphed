@@ -1740,6 +1740,10 @@ import {
   GetSubnetAlphaAssetsOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-alpha-assets.ts";
 import {
+  GetSubnetCollateralInputSchema,
+  GetSubnetCollateralOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-collateral.ts";
+import {
   GetSubnetLimitOrdersInputSchema,
   GetSubnetLimitOrdersOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-limit-orders.ts";
@@ -1786,6 +1790,7 @@ import {
   buildSubnetAlphaAssets,
   loadSubnetAlphaAssets,
 } from "./subnet-alpha-assets.ts";
+import { loadSubnetCollateral } from "./subnet-collateral.ts";
 import { loadSubnetLimitOrderBook } from "./subnet-limit-orders.ts";
 import { buildTaoUsdOracle, loadTaoUsdOracle } from "./tao-usd-oracle.ts";
 import {
@@ -11366,6 +11371,21 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_collateral",
+    title: "Get the collateral miners hold on a subnet",
+    description:
+      "Fetch the registration collateral miners hold on one subnet: each lock's hotkey and coldkey, the alpha still locked, the miner's own floor, the emission earned while it has existed and the alpha it releases per alpha earned. The 1,024 largest locks, with the count and total of all of them. A lock outlives deregistration, so a listed hotkey need not hold a UID. entry_count 0 is measured; null means it was not read. The share of a registration that is locked is get_subnet_hyperparams' settings.collateral_lock_share_ratio. Mirrors GET /api/v1/subnets/{netuid}/collateral.",
+    inputSchema: inputJsonSchema(GetSubnetCollateralInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetCollateralInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      await requireDataTierRateLimit(ctx);
+      return loadSubnetCollateral(ctx.env, netuid);
+    },
+  },
+  {
     name: "get_subnet_limit_orders",
     title: "Get a subnet's limit-order book",
     description:
@@ -18037,6 +18057,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_subnet_swap: () => outputJsonSchema(GetSubnetSwapOutputSchema),
   get_subnet_alpha_assets: () =>
     outputJsonSchema(GetSubnetAlphaAssetsOutputSchema),
+  get_subnet_collateral: () =>
+    outputJsonSchema(GetSubnetCollateralOutputSchema),
   get_subnet_limit_orders: () =>
     outputJsonSchema(GetSubnetLimitOrdersOutputSchema),
   get_emission_pipeline_history: () =>
