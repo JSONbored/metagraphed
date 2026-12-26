@@ -5817,7 +5817,7 @@ export interface paths {
         };
         /**
          * Fetch a subnet's insider score and the factors behind it
-         * @description Fetch a subnet's insider score: the measured insider signals weighted into one number from 0 to 100, with a band: low under 25, moderate to 50, elevated to 75, high from 75. `method` names the weighting, which is a judgement and is not published; every factor's measured value is listed. A signal that is unmeasured is left out, and when too few are measured the score is withheld with its reason. `young` marks a subnet under 60 days old, whose control signals count for less. The score measures what the owner-linked set or one group of accounts holds, not intent. `notices` states, whatever the band, when one miner account or one group sharing a first funder holds 90% or more of the miner incentive. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.
+         * @description Fetch a subnet's insider score: the measured insider signals weighted into one number from 0 to 100, with a band: low, moderate, elevated or high. `method` names the weighting and the bands, which are a judgement and are not published; every factor's measured value is listed. A signal that is unmeasured is left out, and when too few are measured the score is withheld with its reason. `young` marks a subnet new enough that its control signals count for less. The score measures what the owner-linked set or one group of accounts holds, not intent. `notices` states, whatever the band, when one miner account or one group sharing a first funder holds 90% or more of the miner incentive. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.
          */
         get: operations["subnetInsiderScore"];
         put?: never;
@@ -5837,7 +5837,7 @@ export interface paths {
         };
         /**
          * Fetch a subnet's insider score by day
-         * @description Fetch a subnet's insider score by day. A subnet's insider score by UTC day. A daily lane stores each subnet's measured insider signal values -- the same reads /subnets/{netuid}/insider-signals serves -- never a score; each day is scored on read under the current method, so a revised method reaches the whole series. Each point carries the day's score, its band, its notices and whether the subnet was under 60 days old. observed_block is the newest epoch the day's signals were read at; repeats_previous_observation marks a day carrying the previous day's block, and distinct_observations counts the distinct blocks, the denominator for any claim that the score moved. ?window= is 30d, 90d (default), 180d or 365d; oldest_day and newest_day are the depth found, not the window asked for. An empty series is a measurement, not an error; a read that cannot be made returns degraded. Mainnet only: the daily table carries no network dimension.
+         * @description Fetch a subnet's insider score by day. A subnet's insider score by UTC day. A daily lane stores each subnet's measured insider signal values -- the same reads /subnets/{netuid}/insider-signals serves -- never a score; each day is scored on read under the current method, so a revised method reaches the whole series. Each point carries the day's score, its band, its notices and whether the subnet was young. observed_block is the newest epoch the day's signals were read at; repeats_previous_observation marks a day carrying the previous day's block, and distinct_observations counts the distinct blocks, the denominator for any claim that the score moved. ?window= is 30d, 90d (default), 180d or 365d; oldest_day and newest_day are the depth found, not the window asked for. An empty series is a measurement, not an error; a read that cannot be made returns degraded. Mainnet only: the daily table carries no network dimension.
          */
         get: operations["subnetInsiderScoreHistory"];
         put?: never;
@@ -10567,7 +10567,7 @@ export interface components {
             total_idle_stake_alpha: number;
         };
         ChainInsiderScoreEntry: {
-            /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
+            /** @description Where the score falls, from low to high. The bands are the method's and are not published. */
             band: ("low" | "moderate" | "elevated" | "high") | null;
             netuid: number;
             /** @description Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
@@ -13735,7 +13735,7 @@ export interface components {
             value: number | null;
         };
         InsiderScoreHistoryPoint: {
-            /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
+            /** @description Where the score falls, from low to high. The bands are the method's and are not published. */
             band: ("low" | "moderate" | "elevated" | "high") | null;
             captured_at: string | null;
             day: string;
@@ -13748,7 +13748,7 @@ export interface components {
             /** @description The day's signals scored under the current method; null when withheld, as when too few were measured. */
             score: number | null;
             subnet_age_days: number | null;
-            /** @description True under 60 days: a new owner holds most of any new subnet, so its control signals count for less. */
+            /** @description True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less. */
             young: boolean;
         };
         /** @description One measured insider signal. */
@@ -18014,7 +18014,7 @@ export interface components {
         };
         /** @description A subnet's insider score, with the measured value of every factor behind it. */
         SubnetInsiderScoreArtifact: {
-            /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
+            /** @description Where the score falls, from low to high. The bands are the method's and are not published. */
             band: ("low" | "moderate" | "elevated" | "high") | null;
             cannot_see: string[];
             captured_at: string | null;
@@ -18030,7 +18030,7 @@ export interface components {
             score: number | null;
             subnet_age_days: number | null;
             withheld_reason: string | null;
-            /** @description True under 60 days: a new owner holds most of any new subnet, so its control signals count for less. */
+            /** @description True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less. */
             young: boolean | null;
         };
         /** @description A subnet's insider score by day, replayed from each day's measured signals under the current method. */

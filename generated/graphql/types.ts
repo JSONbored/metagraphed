@@ -3132,7 +3132,7 @@ export type ChainIdleStakeSubnet = {
 
 export type ChainInsiderScoreEntry = {
   __typename?: 'ChainInsiderScoreEntry';
-  /** Under 25, 25 to 50, 50 to 75, 75 and over. */
+  /** Where the score falls, from low to high. The bands are the method's and are not published. */
   band?: Maybe<Scalars['String']['output']>;
   netuid: Scalars['Int']['output'];
   /** Measured facts to read with the band, whatever it is: one miner account, or accounts sharing one first funder, holding 90% or more of the miner incentive (D4), and a group that registered after entry was eased holding 90% or more of it since (D6). Empty when neither holds. */
@@ -5832,7 +5832,7 @@ export type InsiderScoreFactor = {
 
 export type InsiderScoreHistoryPoint = {
   __typename?: 'InsiderScoreHistoryPoint';
-  /** Under 25, 25 to 50, 50 to 75, 75 and over. */
+  /** Where the score falls, from low to high. The bands are the method's and are not published. */
   band?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   day: Scalars['String']['output'];
@@ -5845,7 +5845,7 @@ export type InsiderScoreHistoryPoint = {
   /** The day's signals scored under the current method; null when withheld, as when too few were measured. */
   score?: Maybe<Scalars['Float']['output']>;
   subnet_age_days?: Maybe<Scalars['Int']['output']>;
-  /** True under 60 days: a new owner holds most of any new subnet, so its control signals count for less. */
+  /** True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less. */
   young: Scalars['Boolean']['output'];
 };
 
@@ -11922,7 +11922,7 @@ export type SubnetIndexEntryAlsoOn = {
 /** A subnet's insider score, with the measured value of every factor behind it. */
 export type SubnetInsiderScore = {
   __typename?: 'SubnetInsiderScore';
-  /** Under 25, 25 to 50, 50 to 75, 75 and over. */
+  /** Where the score falls, from low to high. The bands are the method's and are not published. */
   band?: Maybe<Scalars['String']['output']>;
   cannot_see: Array<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
@@ -11938,7 +11938,7 @@ export type SubnetInsiderScore = {
   score?: Maybe<Scalars['Float']['output']>;
   subnet_age_days?: Maybe<Scalars['Int']['output']>;
   withheld_reason?: Maybe<Scalars['String']['output']>;
-  /** True under 60 days: a new owner holds most of any new subnet, so its control signals count for less. */
+  /** True for a new subnet: a new owner holds most of any new subnet, so its control signals count for less. */
   young?: Maybe<Scalars['Boolean']['output']>;
 };
 
